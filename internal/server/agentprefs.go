@@ -6,42 +6,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"rift/internal/protocol"
+	"rift/internal/providers"
 )
 
 var ErrAgentPrefsConflict = &Error{http.StatusConflict, "这个 Agent 的模型设置刚在别处改过，请刷新后再改"}
 
-const (
-	maxPrefsModel  = 200
-	maxHiddenModel = 500
-)
-
 // checkAgentPrefs normalizes and validates one agent's settings against the caller's account.
 func (s *Server) checkAgentPrefs(ctx context.Context, userID string, agent protocol.AgentKind, req protocol.SaveAgentPrefsRequest) (protocol.AgentPrefs, error) {
-	p := protocol.AgentPrefs{Agent: agent, DefaultProviderID: strings.TrimSpace(req.DefaultProviderID),
-		DefaultModel: strings.TrimSpace(req.DefaultModel), DefaultEffort: req.DefaultEffort, HiddenModels: []protocol.ModelRef{}, Revision: req.Revision}
-	switch {
-	case agent != protocol.AgentClaudeCode && agent != protocol.AgentAntigravity:
-		return p, badRequest("不认识的 Agent")
-	case len(p.DefaultModel) > maxPrefsModel:
-		return p, badRequest("模型名称太长")
-	case !p.DefaultEffort.Valid():
-		return p, badRequest("不认识的推理强度")
-	case agent == protocol.AgentAntigravity && p.DefaultEffort != "":
-		return p, badRequest("agy 暂不支持设置推理强度")
-	case agent == protocol.AgentAntigravity && p.DefaultProviderID != "":
-		return p, badRequest("模型供应商目前只支持 Claude Code")
-	case len(req.HiddenModels) > maxHiddenModel:
-		return p, badRequest("隐藏的模型太多")
-	}
-	for _, m := range req.HiddenModels {
-		m.ProviderID, m.Model = strings.TrimSpace(m.ProviderID), strings.TrimSpace(m.Model)
-		if len(m.Model) > maxPrefsModel || len(m.ProviderID) > maxPrefsModel {
-			return p, badRequest("模型名称太长")
-		}
-		p.HiddenModels = append(p.HiddenModels, m)
+	p, err := providers.CheckAgentPrefs(agent, req)
+	if err != nil {
+		return p, badRequest(err.Error())
 	}
 	if p.DefaultProviderID != "" {
 		var n int

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -44,6 +45,9 @@ var (
 type Service struct {
 	Secrets *Secrets
 	Account Account
+	// Local and LocalSecrets stand in for the account and its keys while this device is logged out (decision 0187).
+	Local        Backend
+	LocalSecrets *Secrets
 	// Prober lists models and tests providers; nil uses NewProber.
 	Prober *Prober
 	// Dial reaches the other devices' riftd over mutual TLS 1.3; nil while this device is logged out.
@@ -66,6 +70,8 @@ type Service struct {
 	mu     sync.Mutex
 	cache  protocol.ProvidersResponse
 	cached bool
+	// cacheOf is whose providers cache holds; another account's are never shown.
+	cacheOf Backend
 	// readAt is when cache was last asked for; refreshing is set while reach asks in the background.
 	readAt     time.Time
 	refreshing bool
@@ -79,6 +85,8 @@ type Service struct {
 	entry *Entry
 	// creating holds IDs whose key is saved before the server has the provider, so a sync in between keeps the key.
 	creating map[string]bool
+	// importMu lets one import run at a time.
+	importMu sync.Mutex
 	// relaying counts the model requests being forwarded for other devices.
 	relaying atomic.Int32
 }
@@ -99,35 +107,81 @@ type Launch struct {
 	key string
 }
 
-func (s *Service) account() (Backend, string, []string, error) {
-	if s.Account == nil {
-		return nil, "", nil, ErrNotLoggedIn
+// LocalDeviceID is this device's ID among the providers it keeps while logged out.
+const LocalDeviceID = "local"
+
+// scope is the account one operation works on, from start to end: a login or logout in between never mixes two.
+type scope struct {
+	b    Backend
+	self string
+	own  []string
+	keys *Secrets
+	// local is set while logged out: nothing in it is known to any other device.
+	local bool
+}
+
+func (s *Service) account() (scope, error) {
+	if s.Account != nil {
+		if b, self, own, ok := s.Account(); ok {
+			return scope{b: b, self: self, own: own, keys: s.Secrets}, nil
+		}
 	}
-	b, self, own, ok := s.Account()
-	if !ok {
-		return nil, "", nil, ErrNotLoggedIn
+	if s.Local == nil {
+		return scope{}, ErrNotLoggedIn
 	}
-	return b, self, own, nil
+	return scope{b: s.Local, self: LocalDeviceID, keys: s.LocalSecrets, local: true}, nil
+}
+
+// holder is the account a task's provider belongs to. One kept here while logged out goes on serving its tasks after a
+// login, whether or not it is ever added to the account (decision 0187).
+func (s *Service) holder(ctx context.Context, id string) (scope, error) {
+	a, err := s.account()
+	if err != nil || a.local || s.Local == nil {
+		return a, err
+	}
+	kept, err := s.Local.Providers(ctx)
+	if err != nil {
+		log.Printf("providers: what was kept while logged out could not be read: %v", err)
+		return a, nil
+	}
+	if slices.ContainsFunc(kept.Providers, func(p protocol.ProviderConfig) bool { return p.ID == id }) {
+		return scope{b: s.Local, self: LocalDeviceID, keys: s.LocalSecrets, local: true}, nil
+	}
+	return a, nil
+}
+
+// signedIn is account for what only makes sense between the account's devices.
+func (s *Service) signedIn() (scope, error) {
+	a, err := s.account()
+	if err == nil && a.local {
+		return scope{}, ErrNotLoggedIn
+	}
+	return a, err
 }
 
 // fetch reads the server's copy, falling back to the last one when it is unreachable; synced says which.
-func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersResponse, bool, error) {
-	known := s.settledKeys()
-	resp, err := b.Providers(ctx)
+func (s *Service) fetch(ctx context.Context, a scope) (protocol.ProvidersResponse, bool, error) {
+	if a.local {
+		// Its own file, so there is nothing to fall back on, and the account's copy stays as it is.
+		resp, err := a.b.Providers(ctx)
+		return resp, err == nil, err
+	}
+	known := s.settledKeys(a)
+	resp, err := a.b.Providers(ctx)
 	if err == nil {
-		resp = s.adopt(ctx, b, resp)
+		resp = adopt(ctx, a, resp)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.readAt = time.Now()
 	if err == nil {
-		s.cache, s.cached = resp, true
-		if err := s.reconcileKeys(resp, known); err != nil {
+		s.cache, s.cached, s.cacheOf = resp, true, a.b
+		if err := s.reconcileKeys(a, resp, known); err != nil {
 			return protocol.ProvidersResponse{}, false, err
 		}
 		return resp, true, nil
 	}
-	if !s.cached || serverRefused(err) {
+	if !s.cached || s.cacheOf != a.b || serverRefused(err) {
 		return protocol.ProvidersResponse{}, false, err
 	}
 	return s.cache, false, nil
@@ -136,13 +190,13 @@ func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersRespo
 // adopt makes this device the home of providers whose home left the account while it holds the account's key, so the
 // other devices go through a device that can serve them again. It is a repair on the side of a read: a write that fails
 // (another device adopted first) leaves resp as read, and the next read sees the winner.
-func (s *Service) adopt(ctx context.Context, b Backend, resp protocol.ProvidersResponse) protocol.ProvidersResponse {
-	_, self, own, ok := s.Account()
+func adopt(ctx context.Context, a scope, resp protocol.ProvidersResponse) protocol.ProvidersResponse {
+	self, own := a.self, a.own
 	// Without the account's devices read yet every home looks gone.
-	if !ok || self == "" || len(own) == 0 {
+	if self == "" || len(own) == 0 {
 		return resp
 	}
-	keys, err := s.Secrets.All()
+	keys, err := a.keys.All()
 	if err != nil {
 		return resp
 	}
@@ -151,7 +205,7 @@ func (s *Service) adopt(ctx context.Context, b Backend, resp protocol.ProvidersR
 			continue
 		}
 		p.HomeDeviceID = self
-		stored, err := b.PutProvider(ctx, p)
+		stored, err := a.b.PutProvider(ctx, p)
 		if err != nil {
 			continue
 		}
@@ -160,7 +214,7 @@ func (s *Service) adopt(ctx context.Context, b Backend, resp protocol.ProvidersR
 		at := slices.IndexFunc(resp.Routes, func(r protocol.ProviderDeviceRoute) bool {
 			return r.ProviderID == p.ID && r.DeviceID == self && r.Mode == protocol.RouteDirect
 		})
-		if at >= 0 && b.PutProviderRoute(ctx, protocol.ProviderDeviceRoute{ProviderID: p.ID, DeviceID: self}) == nil {
+		if at >= 0 && a.b.PutProviderRoute(ctx, protocol.ProviderDeviceRoute{ProviderID: p.ID, DeviceID: self}) == nil {
 			resp.Routes = slices.Delete(resp.Routes, at, at+1)
 		}
 	}
@@ -168,11 +222,11 @@ func (s *Service) adopt(ctx context.Context, b Backend, resp protocol.ProvidersR
 }
 
 // settledKeys are the providers whose key was here, and that the server had, before a list is read.
-func (s *Service) settledKeys() map[string]bool {
+func (s *Service) settledKeys(a scope) map[string]bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Unreadable keys are none to delete; reconcileKeys reports the error.
-	keys, _ := s.Secrets.All()
+	keys, _ := a.keys.All()
 	known := map[string]bool{}
 	for id := range keys {
 		known[id] = !s.creating[id]
@@ -183,8 +237,8 @@ func (s *Service) settledKeys() map[string]bool {
 // reconcileKeys lines this device's keys up with the server's list (decision 0108): a deleted provider's key goes, so
 // does one the account cleared, and a key from before addresses were recorded takes the address in use. A provider not
 // known before the list was read may be newer than it, so its key stays. Caller holds s.mu.
-func (s *Service) reconcileKeys(resp protocol.ProvidersResponse, known map[string]bool) error {
-	keys, err := s.Secrets.All()
+func (s *Service) reconcileKeys(a scope, resp protocol.ProvidersResponse, known map[string]bool) error {
+	keys, err := a.keys.All()
 	if err != nil {
 		return err
 	}
@@ -192,7 +246,7 @@ func (s *Service) reconcileKeys(resp protocol.ProvidersResponse, known map[strin
 		at := slices.IndexFunc(resp.Providers, func(p protocol.ProviderConfig) bool { return p.ID == id })
 		if at < 0 {
 			if known[id] {
-				if err := s.Secrets.Delete(id); err != nil {
+				if err := a.keys.Delete(id); err != nil {
 					return err
 				}
 				s.keySync().drop(id)
@@ -202,12 +256,12 @@ func (s *Service) reconcileKeys(resp protocol.ProvidersResponse, known map[strin
 		p := resp.Providers[at]
 		switch {
 		case p.KeyCleared && k.Revision <= p.KeyRevision:
-			if err := s.Secrets.Delete(id); err != nil {
+			if err := a.keys.Delete(id); err != nil {
 				return err
 			}
 			s.keySync().drop(id)
 		case k.BaseURL == "":
-			if err := s.Secrets.Bind(id, p.BaseURL); err != nil {
+			if err := a.keys.Bind(id, p.BaseURL); err != nil {
 				return err
 			}
 		}
@@ -221,10 +275,10 @@ func serverRefused(err error) bool {
 	return errors.As(err, &st) && st.HTTPStatus() > 0
 }
 
-// Forget drops the cached copy and every key, for logout or another account signing in.
+// Forget drops the cached copy and every key of the account, for logout or another account signing in.
 func (s *Service) Forget() error {
 	s.mu.Lock()
-	s.cache, s.cached = protocol.ProvidersResponse{}, false
+	s.cache, s.cached, s.cacheOf = protocol.ProvidersResponse{}, false, nil
 	s.mu.Unlock()
 	s.keySync().clear()
 	return s.Secrets.Clear()
@@ -243,21 +297,21 @@ func (s *Service) keySync() *KeySync {
 
 // List is every provider of the account as this device sees it.
 func (s *Service) List(ctx context.Context) (protocol.ProvidersView, error) {
-	b, self, own, err := s.account()
+	a, err := s.account()
 	if err != nil {
 		return protocol.ProvidersView{}, err
 	}
-	resp, synced, err := s.fetch(ctx, b)
+	resp, synced, err := s.fetch(ctx, a)
 	if err != nil {
 		return protocol.ProvidersView{}, err
 	}
-	keys, err := s.Secrets.All()
+	keys, err := a.keys.All()
 	if err != nil {
 		return protocol.ProvidersView{}, err
 	}
-	out := protocol.ProvidersView{Providers: []protocol.ProviderView{}, Synced: synced, SelfDeviceID: self}
+	out := protocol.ProvidersView{Providers: []protocol.ProviderView{}, Synced: synced, SelfDeviceID: a.self}
 	for _, p := range resp.Providers {
-		out.Providers = append(out.Providers, view(p, resp.Routes, self, own, current(keys[p.ID], p)))
+		out.Providers = append(out.Providers, view(p, resp.Routes, a.self, a.own, current(keys[p.ID], p)))
 	}
 	return out, nil
 }
@@ -298,8 +352,8 @@ func ready(p protocol.ProviderConfig, st protocol.ProviderDeviceState, self stri
 	return true, ""
 }
 
-func (s *Service) find(ctx context.Context, b Backend, id string) (protocol.ProviderConfig, []protocol.ProviderDeviceRoute, error) {
-	resp, _, err := s.fetch(ctx, b)
+func (s *Service) find(ctx context.Context, a scope, id string) (protocol.ProviderConfig, []protocol.ProviderDeviceRoute, error) {
+	resp, _, err := s.fetch(ctx, a)
 	if err != nil {
 		return protocol.ProviderConfig{}, nil, err
 	}
@@ -319,21 +373,21 @@ func configOf(cur protocol.ProviderConfig, req protocol.SaveProviderRequest) pro
 }
 
 // setKey stores k for provider id; an empty one removes the entry.
-func (s *Service) setKey(id string, k Key) error {
+func setKey(a scope, id string, k Key) error {
 	if k.Value == "" {
-		return s.Secrets.Delete(id)
+		return a.keys.Delete(id)
 	}
-	return s.Secrets.Set(id, k)
+	return a.keys.Set(id, k)
 }
 
 // Create sets up a provider with this device as its home; an API provider needs its key here.
 func (s *Service) Create(ctx context.Context, req protocol.SaveProviderRequest) (protocol.ProviderView, error) {
-	b, self, own, err := s.account()
+	a, err := s.account()
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
 	key := strings.TrimSpace(req.APIKey)
-	p := configOf(protocol.ProviderConfig{ID: "p_" + randHex(8), HomeDeviceID: self}, req)
+	p := configOf(protocol.ProviderConfig{ID: "p_" + randHex(8), HomeDeviceID: a.self}, req)
 	if key != "" {
 		p.KeyRevision = 1
 	}
@@ -344,39 +398,21 @@ func (s *Service) Create(ctx context.Context, req protocol.SaveProviderRequest) 
 	if p.Kind == protocol.ProviderAnthropic && key == "" {
 		return protocol.ProviderView{}, &ValidationError{"请填写密钥"}
 	}
-	if key != "" {
-		// Key first: a provider whose home has no key would be unusable everywhere.
-		s.mu.Lock()
-		if s.creating == nil {
-			s.creating = map[string]bool{}
-		}
-		s.creating[p.ID] = true
-		s.mu.Unlock()
-		defer func() {
-			s.mu.Lock()
-			delete(s.creating, p.ID)
-			s.mu.Unlock()
-		}()
-		if err := s.Secrets.Set(p.ID, Key{Value: key, Revision: p.KeyRevision, BaseURL: p.BaseURL}); err != nil {
-			return protocol.ProviderView{}, err
-		}
-	}
-	stored, err := b.PutProvider(ctx, p)
+	stored, err := s.create(ctx, a, p, Key{Value: key, Revision: p.KeyRevision, BaseURL: p.BaseURL})
 	if err != nil {
-		_ = s.Secrets.Delete(p.ID)
 		return protocol.ProviderView{}, err
 	}
-	return view(stored, nil, self, own, key != ""), nil
+	return view(stored, nil, a.self, a.own, key != ""), nil
 }
 
 // Update edits the shared config at the revision read. A key typed here or a clear is the whole account's (decision 0108):
 // every device gets the key or loses it, and how any device reaches the provider is not touched.
 func (s *Service) Update(ctx context.Context, id string, req protocol.SaveProviderRequest) (protocol.ProviderView, error) {
-	b, self, own, err := s.account()
+	a, err := s.account()
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
-	cur, _, err := s.find(ctx, b, id)
+	cur, _, err := s.find(ctx, a, id)
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
@@ -385,116 +421,116 @@ func (s *Service) Update(ctx context.Context, id string, req protocol.SaveProvid
 	}
 	key, clearing := strings.TrimSpace(req.APIKey), req.ClearKey
 	if key == "" && !clearing {
-		if _, err := b.PutProvider(ctx, configOf(cur, req)); err != nil {
+		if _, err := a.b.PutProvider(ctx, configOf(cur, req)); err != nil {
 			return protocol.ProviderView{}, err
 		}
-		return s.viewOf(ctx, b, id, self, own)
+		return s.viewOf(ctx, a, id)
 	}
 	next := Key{Value: key, Revision: cur.KeyRevision + 1, BaseURL: strings.TrimSpace(req.BaseURL)}
-	if err := s.changeKey(ctx, b, id, cur, req, next); err != nil {
+	if err := s.changeKey(ctx, a, id, cur, req, next); err != nil {
 		return protocol.ProviderView{}, err
 	}
 	if clearing {
 		s.keySync().drop(id)
 	}
-	return s.viewOf(ctx, b, id, self, own)
+	return s.viewOf(ctx, a, id)
 }
 
 // changeKey writes a key change through: the key lands here first, the server then counts the next revision with the rest
 // of the form, and SyncKeys carries it on. A server that refuses leaves this device as it was.
-func (s *Service) changeKey(ctx context.Context, b Backend, id string, cur protocol.ProviderConfig, req protocol.SaveProviderRequest, k Key) error {
-	before, _, err := s.Secrets.Get(id)
+func (s *Service) changeKey(ctx context.Context, a scope, id string, cur protocol.ProviderConfig, req protocol.SaveProviderRequest, k Key) error {
+	before, _, err := a.keys.Get(id)
 	if err != nil {
 		return err
 	}
-	if err := s.setKey(id, k); err != nil {
+	if err := setKey(a, id, k); err != nil {
 		return err
 	}
-	stored, err := s.writeKeyChange(ctx, b, id, cur, req, k.Value == "")
+	stored, err := s.writeKeyChange(ctx, a, id, cur, req, k.Value == "")
 	if err != nil {
-		return errors.Join(err, s.setKey(id, before))
+		return errors.Join(err, setKey(a, id, before))
 	}
 	// Another device's write made the retry land on a later revision.
 	if k.Value != "" && (k.Revision != stored.KeyRevision || k.BaseURL != stored.BaseURL) {
-		return s.setKey(id, Key{Value: k.Value, Revision: stored.KeyRevision, BaseURL: stored.BaseURL})
+		return setKey(a, id, Key{Value: k.Value, Revision: stored.KeyRevision, BaseURL: stored.BaseURL})
 	}
 	return nil
 }
 
 // writeKeyChange stores the form with the key change on top of cur. A write another device got in first makes the server
 // refuse; it is made once more on top of that device's write, so the later key wins and the revision counts both.
-func (s *Service) writeKeyChange(ctx context.Context, b Backend, id string, cur protocol.ProviderConfig, req protocol.SaveProviderRequest, cleared bool) (protocol.ProviderConfig, error) {
+func (s *Service) writeKeyChange(ctx context.Context, a scope, id string, cur protocol.ProviderConfig, req protocol.SaveProviderRequest, cleared bool) (protocol.ProviderConfig, error) {
 	write := func(revision int64) (protocol.ProviderConfig, error) {
 		p := configOf(cur, req)
 		p.Revision, p.KeyRevision, p.KeyCleared = revision, cur.KeyRevision+1, cleared
-		return b.PutProvider(ctx, p)
+		return a.b.PutProvider(ctx, p)
 	}
 	stored, err := write(req.Revision)
 	var refused interface{ HTTPStatus() int }
 	if err == nil || !errors.As(err, &refused) || refused.HTTPStatus() != http.StatusConflict {
 		return stored, err
 	}
-	if cur, _, err = s.find(ctx, b, id); err != nil {
+	if cur, _, err = s.find(ctx, a, id); err != nil {
 		return protocol.ProviderConfig{}, err
 	}
 	return write(cur.Revision)
 }
 
-func (s *Service) viewOf(ctx context.Context, b Backend, id, self string, own []string) (protocol.ProviderView, error) {
-	p, routes, err := s.find(ctx, b, id)
+func (s *Service) viewOf(ctx context.Context, a scope, id string) (protocol.ProviderView, error) {
+	p, routes, err := s.find(ctx, a, id)
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
-	k, _, err := s.Secrets.Get(id)
+	k, _, err := a.keys.Get(id)
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
-	return view(p, routes, self, own, current(k, p)), nil
+	return view(p, routes, a.self, a.own, current(k, p)), nil
 }
 
 // Delete removes the provider for the whole account and this device's key for it.
 func (s *Service) Delete(ctx context.Context, id string, revision int64) error {
-	b, _, _, err := s.account()
+	a, err := s.account()
 	if err != nil {
 		return err
 	}
-	if err := b.DeleteProvider(ctx, id, revision); err != nil {
+	if err := a.b.DeleteProvider(ctx, id, revision); err != nil {
 		return err
 	}
 	s.keySync().drop(id)
-	return s.Secrets.Delete(id)
+	return a.keys.Delete(id)
 }
 
 // SetRoute chooses how one of the account's devices reaches a provider; an empty mode returns to the default.
 func (s *Service) SetRoute(ctx context.Context, id string, r protocol.ProviderDeviceRoute) (protocol.ProviderView, error) {
-	b, self, own, err := s.account()
+	a, err := s.account()
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
 	r.ProviderID = id
-	if err := s.setRoute(ctx, b, r); err != nil {
+	if err := s.setRoute(ctx, a, r); err != nil {
 		return protocol.ProviderView{}, err
 	}
-	return s.viewOf(ctx, b, id, self, own)
+	return s.viewOf(ctx, a, id)
 }
 
-func (s *Service) setRoute(ctx context.Context, b Backend, r protocol.ProviderDeviceRoute) error {
-	return b.PutProviderRoute(ctx, r)
+func (s *Service) setRoute(ctx context.Context, a scope, r protocol.ProviderDeviceRoute) error {
+	return a.b.PutProviderRoute(ctx, r)
 }
 
 // Launch resolves how this device reaches provider id right now. Given a task it also carries what that task's process
 // needs: the loopback entry's address and a token standing in for the key, good until Release. base is the environment
 // the process starts with, for the proxies in it.
 func (s *Service) Launch(ctx context.Context, taskID, id string, base []string) (Launch, error) {
-	b, _, _, err := s.account()
+	a, err := s.holder(ctx, id)
 	if err != nil {
 		return Launch{}, err
 	}
-	p, routes, err := s.find(ctx, b, id)
+	p, routes, err := s.find(ctx, a, id)
 	if err != nil {
 		return Launch{}, err
 	}
-	l, err := s.route(p, routes)
+	l, err := route(a, p, routes)
 	if err != nil || taskID == "" {
 		return l, err
 	}
@@ -510,23 +546,20 @@ func (s *Service) Launch(ctx context.Context, taskID, id string, base []string) 
 }
 
 // route is how this device reaches p now. The mode goes back with a failure too.
-func (s *Service) route(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute) (Launch, error) {
-	_, self, own, err := s.account()
-	if err != nil {
-		return Launch{}, err
-	}
-	st := Resolve(p, routes, self)
+func route(a scope, p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute) (Launch, error) {
+	st := Resolve(p, routes, a.self)
 	l := Launch{Provider: p, Mode: st.Mode, ViaDeviceID: st.ViaDeviceID}
 	switch st.Mode {
 	case protocol.RouteOff:
 		return l, ErrOff
 	case protocol.RouteVia:
-		if ok, reason := ready(p, st, self, own, false); !ok {
+		if ok, reason := ready(p, st, a.self, a.own, false); !ok {
 			return l, &ServiceError{409, reason}
 		}
 		return l, nil
 	}
-	l.key, err = s.directKey(p)
+	var err error
+	l.key, err = directKey(a, p)
 	return l, err
 }
 
@@ -536,12 +569,12 @@ const routeFresh = 30 * time.Second
 // reach is route for one model request. A provider this device reaches itself does not wait for rift-server: the last
 // copy serves, and is read again in the background.
 func (s *Service) reach(ctx context.Context, id string) (Launch, error) {
-	b, _, _, err := s.account()
+	a, err := s.holder(ctx, id)
 	if err != nil {
 		return Launch{}, err
 	}
 	s.mu.Lock()
-	resp, cached := s.cache, s.cached
+	resp, cached := s.cache, s.cached && s.cacheOf == a.b
 	refresh := cached && !s.refreshing && time.Since(s.readAt) > routeFresh
 	if refresh {
 		s.refreshing = true
@@ -551,22 +584,22 @@ func (s *Service) reach(ctx context.Context, id string) (Launch, error) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), routeFresh)
 			defer cancel()
-			_, _, _ = s.fetch(ctx, b)
+			_, _, _ = s.fetch(ctx, a)
 			s.mu.Lock()
 			s.refreshing = false
 			s.mu.Unlock()
 		}()
 	}
 	if at := slices.IndexFunc(resp.Providers, func(p protocol.ProviderConfig) bool { return p.ID == id }); cached && at >= 0 {
-		if l, err := s.route(resp.Providers[at], resp.Routes); err == nil && l.Mode == protocol.RouteDirect {
+		if l, err := route(a, resp.Providers[at], resp.Routes); err == nil && l.Mode == protocol.RouteDirect {
 			return l, nil
 		}
 	}
 	return s.Launch(ctx, "", id, nil)
 }
 
-func (s *Service) directKey(p protocol.ProviderConfig) (string, error) {
-	k, _, err := s.Secrets.Get(p.ID)
+func directKey(a scope, p protocol.ProviderConfig) (string, error) {
+	k, _, err := a.keys.Get(p.ID)
 	if err != nil {
 		return "", err
 	}
@@ -612,11 +645,11 @@ func (s *Service) probeKey(ctx context.Context, req protocol.ProbeProviderReques
 		return key, nil
 	}
 	if req.ProviderID != "" {
-		b, self, _, err := s.account()
+		a, err := s.account()
 		if err != nil {
 			return "", err
 		}
-		p, routes, err := s.find(ctx, b, req.ProviderID)
+		p, routes, err := s.find(ctx, a, req.ProviderID)
 		if err != nil {
 			return "", err
 		}
@@ -624,10 +657,10 @@ func (s *Service) probeKey(ctx context.Context, req protocol.ProbeProviderReques
 		if p.Kind != req.Kind || strings.TrimSpace(p.BaseURL) != strings.TrimSpace(req.BaseURL) {
 			return "", invalid("改了服务地址，请重新填写密钥再获取或测试")
 		}
-		if !probesHere(p, routes, self) {
+		if !probesHere(p, routes, a.self) {
 			return "", &ServiceError{409, "这台电脑不直接连接这个供应商，请在填了密钥的设备上获取或测试"}
 		}
-		k, _, err := s.Secrets.Get(p.ID)
+		k, _, err := a.keys.Get(p.ID)
 		if err != nil {
 			return "", err
 		}

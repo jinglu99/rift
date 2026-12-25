@@ -138,20 +138,20 @@ type try struct {
 // Nothing here is trouble for the person on this device: while logged out or cut off from the server there is nothing to
 // go by, a device that could not take a key is left alone for a while, and what did not get through is only logged.
 func (s *Service) SyncKeys(ctx context.Context) {
-	b, self, _, err := s.account()
+	a, err := s.signedIn()
 	if err != nil {
 		return
 	}
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
-	resp, _, err := s.fetch(ctx, b)
+	resp, _, err := s.fetch(ctx, a)
 	if err != nil {
 		return
 	}
 	if s.Devices == nil {
 		return
 	}
-	keys, err := s.Secrets.All()
+	keys, err := a.keys.All()
 	if err != nil {
 		log.Printf("providers: keys were not carried on, the key file could not be read: %v", err)
 		return
@@ -169,7 +169,7 @@ func (s *Service) SyncKeys(ctx context.Context) {
 			continue
 		}
 		for _, d := range s.Devices() {
-			if d.Info.DeviceID == self || d.Info.DeviceID == "" || !d.Online || !d.Mine || d.Kind != protocol.KindComputer && d.Kind != protocol.KindServer {
+			if d.Info.DeviceID == a.self || d.Info.DeviceID == "" || !d.Online || !d.Mine || d.Kind != protocol.KindComputer && d.Kind != protocol.KindServer {
 				continue
 			}
 			if rev, ok := record.confirmed(p.ID, d.Info.DeviceID); ok && rev == p.KeyRevision {
@@ -228,18 +228,18 @@ func (s *Service) ReceiveKey(ctx context.Context, id string, push protocol.Provi
 	if push.APIKey == "" || push.BaseURL == "" {
 		return &ValidationError{Msg: "缺少密钥或服务地址"}
 	}
-	b, _, _, err := s.account()
+	a, err := s.signedIn()
 	if err != nil {
 		return err
 	}
-	p, _, err := s.find(ctx, b, id)
+	p, _, err := s.find(ctx, a, id)
 	if err != nil {
 		return err
 	}
 	if p.Kind != protocol.ProviderAnthropic {
 		return &ServiceError{http.StatusConflict, "这个供应商不需要密钥"}
 	}
-	k, _, err := s.Secrets.Get(id)
+	k, _, err := a.keys.Get(id)
 	if err != nil {
 		return err
 	}
@@ -248,7 +248,7 @@ func (s *Service) ReceiveKey(ctx context.Context, id string, push protocol.Provi
 		return nil
 	case push.KeyRevision > p.KeyRevision:
 		// The server may not have been read since the key was saved; it is read once more before the push is doubted.
-		resp, synced, err := s.fetch(ctx, b)
+		resp, synced, err := s.fetch(ctx, a)
 		if err != nil {
 			return err
 		}
@@ -269,5 +269,5 @@ func (s *Service) ReceiveKey(ctx context.Context, id string, push protocol.Provi
 	if err := validateURL(p.Kind, push.BaseURL); err != nil {
 		return err
 	}
-	return s.Secrets.Set(id, Key{Value: push.APIKey, Revision: push.KeyRevision, BaseURL: push.BaseURL})
+	return a.keys.Set(id, Key{Value: push.APIKey, Revision: push.KeyRevision, BaseURL: push.BaseURL})
 }

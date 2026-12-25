@@ -33,3 +33,11 @@ type SaveAgentPrefsRequest struct {
 	HiddenModels      []ModelRef `json:"hidden_models"`
 	Revision          int64      `json:"revision"`
 }
+
+// LocalSettings is GET /v1/local-settings: what this device keeps from being used without an account, for the user to
+// add to the one logged in now (decision 0187).
+type LocalSettings struct {
+	// Providers are names only.
+	Providers []string    `json:"providers"`
+	Agents    []AgentKind `json:"agents"`
+}

@@ -21,6 +21,8 @@ type fakeBackend struct {
 	// stale makes every provider write lose to a concurrent one.
 	stale  bool
 	bodies []string
+	// taken is an ID a deleted provider still holds.
+	taken string
 	// read runs after a list was taken and before it is handed over; writing runs before a provider is stored.
 	read, writing func()
 }
@@ -60,7 +62,7 @@ func (f *fakeBackend) PutProvider(_ context.Context, p protocol.ProviderConfig) 
 	if f.down {
 		return protocol.ProviderConfig{}, errors.New("连不上服务端")
 	}
-	if f.stale {
+	if f.stale || f.taken != "" && f.taken == p.ID {
 		return protocol.ProviderConfig{}, statusErr(409)
 	}
 	for i, cur := range f.resp.Providers {

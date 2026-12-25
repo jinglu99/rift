@@ -40,6 +40,7 @@ import (
 	"rift/internal/envrun"
 	"rift/internal/envvars"
 	"rift/internal/extensions"
+	"rift/internal/localsettings"
 	"rift/internal/memory"
 	"rift/internal/peerlink"
 	"rift/internal/portmap"
@@ -418,7 +419,8 @@ func up(v variant.Variant, args []string) error {
 		}
 		return auth.Trust{}, false
 	}
-	provSvc := &providers.Service{Secrets: providers.NewSecrets(filepath.Join(*dataDir, "provider-secrets.json")), Prober: providers.NewProber(),
+	kept := localsettings.NewStore(filepath.Join(*dataDir, "local-settings.json"))
+	provSvc := &providers.Service{Local: kept, LocalSecrets: providers.NewSecrets(filepath.Join(*dataDir, "local-provider-secrets.json")), Secrets: providers.NewSecrets(filepath.Join(*dataDir, "provider-secrets.json")), Prober: providers.NewProber(),
 		Account: func() (providers.Backend, string, []string, bool) {
 			m := acct.Load()
 			if m == nil {
@@ -813,7 +815,13 @@ func up(v variant.Variant, args []string) error {
 	acct.Store(m)
 	defer m.Close()
 
-	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, EnvVars: envSvc, Memories: memSvc, Installer: installer, LoginDone: forgetDetect,
+	localSvc := &localsettings.Service{Store: kept, ImportProviders: provSvc.Import, Account: func() (localsettings.AccountPrefs, bool) {
+		if s := m.Session(); s != nil {
+			return s.Client, true
+		}
+		return nil, false
+	}}
+	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, LocalSettings: localSvc, Providers: provSvc, EnvVars: envSvc, Memories: memSvc, Installer: installer, LoginDone: forgetDetect,
 		Extensions: extSvc, DeviceSettings: devSettings, PortMaps: portMaps, PortReach: sess.ports,
 		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	local := auth.Local(api.Handler(info, svc))

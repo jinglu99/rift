@@ -35,7 +35,7 @@ type keyFile struct {
 func NewSecrets(path string) *Secrets { return &Secrets{path: path} }
 
 var (
-	errLoose   = errors.New("密钥文件的权限过宽（应为仅自己可读写），请检查 provider-secrets.json")
+	errLoose   = errors.New("密钥文件的权限过宽（应为仅自己可读写）")
 	errCorrupt = errors.New("密钥文件已损坏，请重新填写供应商密钥")
 )
 
@@ -60,7 +60,7 @@ func (s *Secrets) load() (map[string]Key, error) {
 		return nil, fmt.Errorf("stat provider secrets: %w", err)
 	}
 	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
-		return nil, errLoose
+		return nil, fmt.Errorf("%w，请检查 %s", errLoose, filepath.Base(s.path))
 	}
 	b, err := os.ReadFile(s.path)
 	if err != nil {

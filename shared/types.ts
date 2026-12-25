@@ -464,6 +464,13 @@ export type SaveAgentPrefsRequest = {
   revision: number;
 };
 
+// What this device keeps from being used without an account (decision 0187).
+export type LocalSettings = {
+  // Names only.
+  providers: string[];
+  agents: AgentKind[];
+};
+
 export type ProbeProviderRequest = {
   provider_id?: string;
   kind: ProviderKind;

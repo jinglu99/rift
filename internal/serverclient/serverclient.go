@@ -342,6 +342,19 @@ func (c *Client) DeleteProvider(ctx context.Context, id string, revision int64) 
 }
 
 // EnvVars fetches what the server knows of the account's variables; there are never values in it.
+// AgentPrefs reads the account's model settings per agent.
+func (c *Client) AgentPrefs(ctx context.Context) (protocol.AgentPrefsResponse, error) {
+	var out protocol.AgentPrefsResponse
+	err := c.do(ctx, http.MethodGet, "/v1/agent-prefs", nil, &out)
+	return out, err
+}
+
+func (c *Client) PutAgentPrefs(ctx context.Context, agent protocol.AgentKind, req protocol.SaveAgentPrefsRequest) (protocol.AgentPrefs, error) {
+	var out protocol.AgentPrefs
+	err := c.do(ctx, http.MethodPut, "/v1/agent-prefs/"+url.PathEscape(string(agent)), req, &out)
+	return out, err
+}
+
 func (c *Client) EnvVars(ctx context.Context) (protocol.EnvVarsResponse, error) {
 	var out protocol.EnvVarsResponse
 	err := c.do(ctx, http.MethodGet, "/v1/env-vars", nil, &out)

@@ -37,7 +37,7 @@ var protocolTypes = []any{
 	EnvVarMeta{}, EnvVarsResponse{}, EnvVarHeld{}, EnvVarDevice{}, EnvVarPush{}, SaveEnvVarRequest{}, EnvVarDeviceState{}, EnvVarView{}, EnvVarsView{}, EnvVarRef{}, EnvVarsSole{}, AgentEnvRequest{}, AgentEnvResponse{}, AgentSaveEnvRequest{}, AgentEnvList{},
 	Memory{}, MemoryVersion{}, AgentMemoryRequest{}, AgentMemoryResponse{}, MemoryNote{}, LegacyMemory{}, LegacyProject{}, ImportMemoriesRequest{}, ImportMemoriesResponse{},
 	SaveMemoryRequest{}, MemoryVersionRequest{}, MemoryMember{}, MemoryMark{}, MemorySync{}, MemorySyncReply{}, MemoryDevice{}, MemoryScopeView{}, SetMemoryDevicesRequest{}, JoinMemoryScopeRequest{}, SetMemoryDevicesResponse{},
-	ModelRef{}, AgentPrefs{}, AgentPrefsResponse{}, SaveAgentPrefsRequest{},
+	ModelRef{}, AgentPrefs{}, AgentPrefsResponse{}, SaveAgentPrefsRequest{}, LocalSettings{},
 	ProbeProviderRequest{}, ProviderModelsResponse{}, ProviderTestResult{},
 	ContextUsage{}, ContextUsageCategory{}, ForkOptions{}, ForkTaskRequest{}, ForkWorktree{}, RewindInfo{}, RewindOptions{}, RewindRequest{},
 	ExtensionSource{}, MCPSummary{}, Extension{}, FoundExtension{}, ExtensionsResponse{}, ScanExtensionsResponse{},

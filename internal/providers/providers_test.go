@@ -95,21 +95,25 @@ func TestResolve(t *testing.T) {
 }
 
 func TestDirectKey(t *testing.T) {
-	a, _, _ := twoDevices(t)
-	p := valid()
-	if _, err := a.directKey(p); err == nil {
-		t.Fatal("an API provider without a key on this device must not start")
-	}
-	if err := a.Secrets.Set(p.ID, Key{Value: "sk-abc", Revision: p.KeyRevision, BaseURL: p.BaseURL}); err != nil {
+	svc, _, _ := twoDevices(t)
+	a, err := svc.account()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if k, err := a.directKey(p); err != nil || k != "sk-abc" {
+	p := valid()
+	if _, err := directKey(a, p); err == nil {
+		t.Fatal("an API provider without a key on this device must not start")
+	}
+	if err := a.keys.Set(p.ID, Key{Value: "sk-abc", Revision: p.KeyRevision, BaseURL: p.BaseURL}); err != nil {
+		t.Fatal(err)
+	}
+	if k, err := directKey(a, p); err != nil || k != "sk-abc" {
 		t.Fatalf("key = %q %v", k, err)
 	}
 	// A local model needs none; its placeholder only satisfies servers that want to see one.
 	local := valid()
 	local.ID, local.Kind, local.BaseURL = "p_local", protocol.ProviderLocal, "http://127.0.0.1:11434"
-	if k, err := a.directKey(local); err != nil || k != localPlaceholderKey {
+	if k, err := directKey(a, local); err != nil || k != localPlaceholderKey {
 		t.Fatalf("local key = %q %v", k, err)
 	}
 }

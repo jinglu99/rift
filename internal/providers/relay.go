@@ -27,21 +27,21 @@ func relayPath(path string) bool {
 
 // relayKey is the provider and the key this device sends to it for a relayed request.
 func (s *Service) relayKey(ctx context.Context, id string) (protocol.ProviderConfig, string, error) {
-	b, self, _, err := s.account()
+	a, err := s.signedIn()
 	if err != nil {
 		return protocol.ProviderConfig{}, "", err
 	}
-	p, routes, err := s.find(ctx, b, id)
+	p, routes, err := s.find(ctx, a, id)
 	if err != nil {
 		return protocol.ProviderConfig{}, "", err
 	}
 	if s.Settings != nil && !s.Settings.RelayAllowed(p.ID) {
 		return protocol.ProviderConfig{}, "", &ServiceError{http.StatusForbidden, s.selfName() + " 不替其他设备转发「" + p.Name + "」"}
 	}
-	if Resolve(p, routes, self).Mode == protocol.RouteOff {
+	if Resolve(p, routes, a.self).Mode == protocol.RouteOff {
 		return protocol.ProviderConfig{}, "", ErrOff
 	}
-	k, _, err := s.Secrets.Get(p.ID)
+	k, _, err := a.keys.Get(p.ID)
 	if err != nil {
 		return protocol.ProviderConfig{}, "", err
 	}

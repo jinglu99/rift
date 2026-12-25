@@ -40,6 +40,8 @@ type Services struct {
 	Joined func() Joined
 	// Account serves login, logout and the forwarded account routes; nil leaves them unmounted.
 	Account Account
+	// LocalSettings stands in for the account while logged out; mounted with Account, nil leaves it out.
+	LocalSettings LocalSettings
 	// Terminals backs the owner's task terminals; nil leaves them unmounted.
 	Terminals *terminal.Manager
 	// TerminalPing is the terminal WebSocket keep-alive interval.
@@ -128,6 +130,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		svc.mountDevices(mux, info)
 		if svc.Account != nil {
 			MountAccount(mux, svc.Account)
+			if svc.LocalSettings != nil {
+				svc.mountLocalSettings(mux)
+			}
 		}
 	}
 	if svc.Providers != nil {
