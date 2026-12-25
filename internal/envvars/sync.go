@@ -23,11 +23,18 @@ const (
 	reportWithin = 5 * time.Second
 )
 
-// push is the last time a revision was sent to a device, and whether the device took it.
+// push is the last time a revision was sent to a device, and whether the device took it or how often it has failed.
 type push struct {
-	rev  int64
-	at   time.Time
-	took bool
+	rev   int64
+	at    time.Time
+	took  bool
+	fails int
+}
+
+// wait is how long to leave the device alone after p. A device that just restarted is back within seconds, which may go
+// unnoticed here, so the first tries follow soon.
+func (p push) wait(every time.Duration) time.Duration {
+	return min(every, reportWithin<<min(max(p.fails-1, 0), 10))
 }
 
 var (
@@ -139,11 +146,10 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 			if d.DeviceID == self || !mine || !dev.Online || down[d.DeviceID] || held && !r.Leaving {
 				continue
 			}
-			wait := every
-			if last.took {
-				wait = min(every, reportWithin)
+			if last.rev != r.Revision {
+				last = push{}
 			}
-			if last.rev == r.Revision && time.Since(last.at) < wait {
+			if !last.at.IsZero() && time.Since(last.at) < last.wait(every) {
 				continue
 			}
 			err := s.send(ctx, d, r)
@@ -152,7 +158,11 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 			if s.lastPush == nil {
 				s.lastPush, s.outdated = map[string]push{}, map[tooOld]bool{}
 			}
-			s.lastPush[at] = push{r.Revision, time.Now(), err == nil}
+			sent := push{rev: r.Revision, at: time.Now(), took: err == nil}
+			if err != nil {
+				sent.fails = last.fails + 1
+			}
+			s.lastPush[at] = sent
 			s.outdated[tooOld{d.DeviceID, r.Kind}] = errors.Is(err, errTooOld)
 			// Only the device's own answer counts here: the server's word must not make the last copy go.
 			if now, aerr := s.Store.All(); err == nil && r.Leaving && aerr == nil && now[id].WriteID == r.WriteID {
@@ -308,11 +318,11 @@ func (s *Service) Receive(ctx context.Context, fromDevice, fromKeyHash string, p
 // receivePlain takes only what the server counts as the latest: any computer of the account may send a plain variable, and
 // one gone wrong must not put a value here that no later edit gets past.
 func (s *Service) receivePlain(ctx context.Context, b Backend, p protocol.EnvVarPush, value string) error {
-	vars, synced, err := s.fetch(ctx, b)
+	vars, _, err := s.fetch(ctx, b)
 	if err != nil {
 		return err
 	}
-	if v, ok := find(vars, p.ID); !synced || !ok || v.Revision != p.Revision || v.WriteID != p.WriteID {
+	if v, ok := find(vars, p.ID); !ok || v.Revision != p.Revision || v.WriteID != p.WriteID {
 		return errChanged
 	}
 	s.mu.Lock()

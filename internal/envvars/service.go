@@ -65,7 +65,7 @@ type Service struct {
 	// Secret says why text looks like it holds a credential, or one of known, which maps values to names; empty when it does
 	// not. nil asks nobody.
 	Secret func(text string, known map[string]string) string
-	// RetryEvery is how long to wait before sending a device the same revision again; 0 is a minute.
+	// RetryEvery is the longest to wait before sending a device the same revision again; 0 is a minute.
 	RetryEvery time.Duration
 
 	// syncMu keeps two runs of Sync from pushing the same thing twice.

@@ -507,3 +507,31 @@ func TestAgentsAreToldOfAnOldPlainValue(t *testing.T) {
 		t.Errorf("the latest is called old: %+v", refs)
 	}
 }
+
+func TestRetriesSpreadOut(t *testing.T) {
+	for _, tc := range []struct {
+		last  push
+		every time.Duration
+		want  time.Duration
+	}{
+		{push{took: true}, time.Minute, 5 * time.Second},
+		{push{fails: 1}, time.Minute, 5 * time.Second},
+		{push{fails: 2}, time.Minute, 10 * time.Second},
+		{push{fails: 4}, time.Minute, 40 * time.Second},
+		{push{fails: 5}, time.Minute, time.Minute},
+		{push{fails: 500}, time.Minute, time.Minute},
+		{push{fails: 1}, time.Millisecond, time.Millisecond},
+	} {
+		if got := tc.last.wait(tc.every); got != tc.want {
+			t.Errorf("%+v within %v waits %v, want %v", tc.last, tc.every, got, tc.want)
+		}
+	}
+	w := newWorld(t, "a", "b")
+	w.answer["b"] = 500
+	w.createPlain("a")
+	for _, p := range w.dev["a"].lastPush {
+		if p.fails < 2 {
+			t.Errorf("failures are not counted: %+v", p)
+		}
+	}
+}
