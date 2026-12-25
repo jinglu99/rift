@@ -310,3 +310,30 @@ func TestRequestEnvSaysWhatCameOfIt(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentsAreToldPlainValues(t *testing.T) {
+	plain := func(name, value, note string) protocol.EnvVarRef {
+		return protocol.EnvVarRef{Name: name, Kind: protocol.EnvVarPlain, HasValue: true, Value: value, Note: note}
+	}
+	vars := refs(protocol.EnvVarRef{Name: "TOKEN", Note: "查数用", HasValue: true}, plain("DB_HOST", "db.example.com", "测试库"),
+		plain("LONG", strings.Repeat("x", 201), ""), plain("LINES", "one\ntwo", ""),
+		protocol.EnvVarRef{Name: "FAR", Kind: protocol.EnvVarPlain, Devices: []string{"Work"}})
+	r := sessionWith(t, Tools{EnvRefs: vars}, hello, names)
+	told, _ := r[0]["result"].(map[string]any)["instructions"].(string)
+	listed := r[1]["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	for _, want := range []string{"直接写 $变量名", "- DB_HOST=db.example.com：测试库", "- LONG（值较长，用 $LONG 取）", "- LINES（值较长，用 $LINES 取）", "- FAR（这台设备没有值，Work 上有）", "- TOKEN：查数用"} {
+		if !strings.Contains(told, want) {
+			t.Errorf("the instructions lack %q:\n%s", want, told)
+		}
+	}
+	for _, want := range []string{"DB_HOST\t普通，值是 db.example.com\t测试库", "LINES\t普通，值较长，用 $LINES 取\t", "FAR\t这台设备没有值，Work 上有", "TOKEN\t可以使用"} {
+		if !strings.Contains(listed, want) {
+			t.Errorf("list_env lacks %q:\n%s", want, listed)
+		}
+	}
+	// Without a plain one there is nothing to say of them.
+	told, _ = sessionWith(t, Tools{EnvRefs: refs(protocol.EnvVarRef{Name: "TOKEN", HasValue: true})}, hello)[0]["result"].(map[string]any)["instructions"].(string)
+	if strings.Contains(told, "普通变量") {
+		t.Errorf("the instructions go on about plain variables:\n%s", told)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -154,9 +155,12 @@ func Run(args []string, o Options) int {
 			env = append(env, n+"="+v)
 		}
 	}
-	return start(command, env, got.Values, o)
+	hide := maps.Clone(got.Values)
+	maps.DeleteFunc(hide, func(n, _ string) bool { return slices.Contains(got.Plain, n) })
+	return start(command, env, hide, o)
 }
 
+// start runs command with env, hiding values in what it prints.
 func start(command, env []string, values map[string]string, o Options) int {
 	stdout, stderr := NewMasker(o.Stdout, values), NewMasker(o.Stderr, values)
 	cmd := exec.Command(command[0], command[1:]...)

@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"rift/internal/protocol"
 )
@@ -43,6 +45,18 @@ const guide = `Rift 环境变量：用户把凭证存在 Rift 里，你只知道
   不要先查看、打印或检查这个文件或命令的输出，你看到的内容都会留在对话里。只需要文件里的一部分时，用 jq、sed、cut 在管道里取。每次保存都会请用户批准。
 - 需要的凭证还没有时，用 request_env 工具申请，写清名字和用途，用户会在 Rift 里填值。不要让用户把值发到对话里。`
 
+const plainGuide = `
+
+标着“=值”的是普通变量，不保密：Agent 启动时已经在环境里，命令中直接写 $变量名，不用 rift-env，也不用批准。刚添加或刚改过值的，在这次对话里要写成 rift-env 变量名 -- 命令，才是最新的值。`
+
+// maxShown is the longest plain value written out; a longer one would crowd out the rest.
+const maxShown = 200
+
+// shown is the value of a plain variable as agents read it; ok is false for one that is better taken from the environment.
+func shown(v protocol.EnvVarRef) (value string, ok bool) {
+	return v.Value, len([]rune(v.Value)) <= maxShown && !strings.ContainsFunc(v.Value, unicode.IsControl)
+}
+
 // FormatEnv is one line per variable: its name, whether it can be used on this device, and its note.
 func FormatEnv(refs []protocol.EnvVarRef) string {
 	if len(refs) == 0 {
@@ -51,8 +65,13 @@ func FormatEnv(refs []protocol.EnvVarRef) string {
 	var b strings.Builder
 	for _, v := range refs {
 		where := "可以使用"
-		if !v.HasValue {
+		switch value, ok := shown(v); {
+		case !v.HasValue:
 			where = away(v)
+		case v.Kind == protocol.EnvVarPlain && ok:
+			where = "普通，值是 " + value
+		case v.Kind == protocol.EnvVarPlain:
+			where = "普通，值较长，用 $" + v.Name + " 取"
 		}
 		fmt.Fprintf(&b, "%s\t%s\t%s\n", v.Name, where, v.Note)
 	}
@@ -66,15 +85,29 @@ func away(v protocol.EnvVarRef) string {
 	return "这台设备没有值，" + strings.Join(v.Devices, "、") + " 上有"
 }
 
+func howTo(refs []protocol.EnvVarRef) string {
+	if slices.ContainsFunc(refs, func(v protocol.EnvVarRef) bool { return v.Kind == protocol.EnvVarPlain }) {
+		return guide + plainGuide
+	}
+	return guide
+}
+
 // envGuide says how to use the variables and names as many as fit; "" when there are none.
 func envGuide(refs []protocol.EnvVarRef) string {
 	if len(refs) == 0 {
 		return ""
 	}
-	text := guide + "\n\n现有变量："
+	text := howTo(refs) + "\n\n现有变量："
 	n := len([]rune(text))
 	for i, v := range refs {
 		line := "\n- " + v.Name
+		if v.Kind == protocol.EnvVarPlain && v.HasValue {
+			if value, ok := shown(v); ok {
+				line += "=" + value
+			} else {
+				line += "（值较长，用 $" + v.Name + " 取）"
+			}
+		}
 		if v.Note != "" {
 			line += "：" + v.Note
 		}
@@ -109,7 +142,7 @@ func (t Tools) callListEnv(ctx context.Context) map[string]any {
 	if err != nil {
 		return textResult("没能读取环境变量："+err.Error(), true)
 	}
-	return textResult(FormatEnv(refs)+"\n"+guide, false)
+	return textResult(FormatEnv(refs)+"\n"+howTo(refs), false)
 }
 
 const requestEnvDescription = "Ask the user to add a credential to Rift that a command needs and list_env does not show. " +

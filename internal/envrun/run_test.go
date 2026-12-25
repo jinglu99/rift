@@ -239,3 +239,11 @@ func TestSlowReaderGetsEverything(t *testing.T) {
 		t.Errorf("= %d with %d of 300000 bytes, %q", code, out.Len(), errs.String())
 	}
 }
+
+func TestPlainIsNotHidden(t *testing.T) {
+	f := riftd(t, 200, protocol.AgentEnvResponse{Values: map[string]string{"TOKEN": value, "DB_HOST": "db.example.com"}, Plain: []string{"DB_HOST"}})
+	code, out, _ := run(t, f, "", "TOKEN", "DB_HOST", "--", "sh", "-c", `echo "$DB_HOST $TOKEN"`)
+	if code != 0 || out != "db.example.com [TOKEN]\n" {
+		t.Errorf("= %d %q", code, out)
+	}
+}
