@@ -25,6 +25,8 @@ type Principal struct {
 	Device string
 	// KeyHash is token.KeyHash of the key the calling device proved to hold; empty for local requests.
 	KeyHash string
+	// AgentTask is the task whose agent made a local request with a command of its own; empty when it is the user.
+	AgentTask string
 	// Workdirs limits a shared user to the directories shared with them; unused for the owner.
 	Workdirs []string
 	// Delegated means Device acts for UserID under a rift-server delegation; such callers reach only /v1/remote-agent (decision 0072).

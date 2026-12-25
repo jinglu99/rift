@@ -204,7 +204,10 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 			mux.HandleFunc("POST /v1/agent/memories", svc.agentMemory)
 		}
 	}
-	return svc.requireCaller(mux)
+	if svc.Remote {
+		return svc.requireCaller(mux)
+	}
+	return svc.requireCaller(svc.agentCalls(mux))
 }
 
 func (s Services) mountDevices(mux *http.ServeMux, info InfoFunc) {

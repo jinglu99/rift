@@ -1181,6 +1181,24 @@ const mainArgs = [
   'prompt',
 ];
 
+// riftApiTool marks a request riftd makes itself: a command of the agent calls riftd's own interface.
+export const riftApiTool = 'rift_api';
+
+// riftApiDetail says what such a call would do: in words first, then the exact address and what it is about.
+function riftApiDetail(input: Record<string, unknown>): string {
+  const said = (k: string) => (typeof input[k] === 'string' ? input[k] : '');
+  const fields = Array.isArray(input.fields) ? input.fields.map(String) : [];
+  return [
+    said('what') + (said('device') && `（设备：${said('device')}）`),
+    `${said('method')} ${said('path')}`,
+    said('workdir') && `项目：${said('workdir')}`,
+    said('permission_mode') && `权限档位：${said('permission_mode')}`,
+    said('text') || (fields.length > 0 && `涉及：${fields.join('、')}`),
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 // permissionTitle is the heading of the approval card.
 export function permissionTitle(tool: string): string {
   switch (tool) {
@@ -1202,6 +1220,8 @@ export function permissionTitle(tool: string): string {
     case 'WebFetch':
     case 'WebSearch':
       return '想访问网络';
+    case riftApiTool:
+      return '想直接操作 Rift';
     default:
       return `想使用 ${tool}`;
   }
@@ -1241,6 +1261,7 @@ export function requestField(tool: string): string {
   )
     return '文件';
   if (tool === 'WebFetch' || tool === 'WebSearch') return '网址';
+  if (tool === riftApiTool) return '操作';
   return '参数';
 }
 
@@ -1248,6 +1269,7 @@ export function requestField(tool: string): string {
 export function requestDetail(ev: Event, workdir: string): string {
   const input = ev.input ?? {};
   if (ev.tool === 'Bash') return String(input.command ?? '');
+  if (ev.tool === riftApiTool) return riftApiDetail(input);
   const p = input.file_path ?? input.notebook_path ?? input.path;
   if (typeof p === 'string') return relative(p, workdir);
   if (asksForEnvVar(ev))

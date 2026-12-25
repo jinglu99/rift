@@ -1,6 +1,11 @@
 import { asksForEnvVar } from '@shared/envvars';
 import { baseName } from '@shared/format';
-import { editDiff, permissionTitle, requestDetail } from '@shared/state';
+import {
+  editDiff,
+  permissionTitle,
+  requestDetail,
+  riftApiTool,
+} from '@shared/state';
 import type { Event } from '@shared/types';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -143,6 +148,15 @@ export function ApprovalCard(props: Props) {
                 disabled={disabled}
                 onPress={() =>
                   void respond({ decision: 'allow', always_read_dir: readDir })
+                }
+              />
+            ) : tool === riftApiTool ? (
+              <TextButton
+                label="这个任务以后都允许"
+                quiet
+                disabled={disabled}
+                onPress={() =>
+                  void respond({ decision: 'allow', always_rift_api: true })
                 }
               />
             ) : (

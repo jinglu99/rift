@@ -75,8 +75,19 @@ type SessionSpec struct {
 	CustomProvider bool
 	// Extensions are the skills and MCP servers Rift gives the task; nil leaves the agent's own setup untouched.
 	Extensions *Extensions
+	// OnProcess is told of each process started that runs commands for the agent; what it returns is called once that
+	// has ended. Nil is fine, see Began.
+	OnProcess func(pid int) (gone func())
 	// AgentHome is the agent's config folder for this task when it is not the agent's own (agy's --gemini-dir).
 	AgentHome string
+}
+
+// Began tells OnProcess of a process and returns what to call once it has ended.
+func (s SessionSpec) Began(pid int) (gone func()) {
+	if s.OnProcess == nil {
+		return func() {}
+	}
+	return s.OnProcess(pid)
 }
 
 // Extensions is what a task loads besides its project's own skills and MCP servers (plan agent-extensions).

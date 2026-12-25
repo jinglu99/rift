@@ -58,9 +58,12 @@ type Notice struct {
 }
 
 type Options struct {
-	Store    *store.Store
-	Workdirs *workdirs.List
-	Adapters []agent.Adapter
+	// AgentProcess is told of each process that runs commands for a task's agent, and returns what to call once it has
+	// ended; nil keeps no account of them.
+	AgentProcess func(pid int, task string) (gone func())
+	Store        *store.Store
+	Workdirs     *workdirs.List
+	Adapters     []agent.Adapter
 	// IdleTimeout closes an agent process that has had nothing to do for this long.
 	IdleTimeout time.Duration
 	// InterruptGrace is how long an interrupted turn may take to wind down before the process is killed.
@@ -178,6 +181,8 @@ type pendingReq struct {
 	tool    string
 	input   map[string]any
 	readDir string
+	// answer gets the decision on a request riftd made itself (see AgentCalls); nil for one of the agent's.
+	answer chan apiAnswer
 }
 
 type task struct {
@@ -219,6 +224,8 @@ type task struct {
 	toolToken string
 	// envOK holds the variables the user approved in this task; only in memory, so a restart of riftd asks again.
 	envOK map[string]bool
+	// apiOK is set once the user let the agent call riftd's own interface for the rest of the task; only in memory too.
+	apiOK bool
 	// envSaveOK holds the variables the user approved saving and that are not saved yet.
 	envSaveOK map[string]bool
 	// forking is set while the agent runs from a fork's copied conversation that no turn has finished in yet.
@@ -1019,6 +1026,10 @@ func nothing() {}
 func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
 	spec := agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: resume, Workdir: t.t.Workdir, Model: t.t.Model,
 		Effort: t.t.Effort, Plan: t.t.PlanMode}
+	if m.opt.AgentProcess != nil {
+		id := t.t.ID
+		spec.OnProcess = func(pid int) func() { return m.opt.AgentProcess(pid, id) }
+	}
 	if t.t.AgentDeviceID == "" {
 		spec.ToolsConfig = m.toolsConfig(t)
 	}
@@ -1289,7 +1300,7 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 		return
 	}
 	t.sess = nil
-	t.pending = map[string]pendingReq{}
+	t.dropPending()
 	// The process is gone, so what it borrowed for its model requests is given back.
 	release()
 	if err := m.endSteps(ctx, t); err != nil {
@@ -1403,6 +1414,10 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		for _, s := range t.steps {
 			s.ended = true
 		}
+		// A command left in the background may still wait for an answer; without a turn there is nobody it could be asked for.
+		if err := m.expireAPI(ctx, t); err != nil {
+			return err
+		}
 		if err := m.emit(ctx, t, ev); err != nil {
 			return err
 		}
@@ -1463,6 +1478,12 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 	}
 	if tool == policy.RequestEnv {
 		return m.decideRequestEnv(t, input)
+	}
+	if tool == policy.RiftAPI {
+		if t.apiOK {
+			return policy.Allow, ""
+		}
+		return policy.Ask, ""
 	}
 	mode := t.t.PermissionMode
 	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
@@ -1579,6 +1600,9 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 	if req.AlwaysReadDir != "" && (req.Decision != protocol.DecisionAllow || p.readDir == "" || req.AlwaysReadDir != p.readDir) {
 		return protocol.PermissionDecisionResponse{}, &UserError{"“以后都允许读”只能用于这次请求建议的目录"}
 	}
+	if req.AlwaysRiftAPI && (req.Decision != protocol.DecisionAllow || p.tool != policy.RiftAPI) {
+		return protocol.PermissionDecisionResponse{}, &UserError{"“这个任务以后都允许”只能用于直接操作 Rift 的请求"}
+	}
 	var updated map[string]any
 	switch {
 	case req.Decision == protocol.DecisionAllow && p.tool == policy.AskUserQuestion:
@@ -1599,9 +1623,10 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 		t.approveEnv(names)
 		t.approveSaves(m.envSets(t, p.tool, p.input))
 	}
-	if err := t.sess.Respond(ctx, rid, req.Decision, req.Message, updated); err != nil {
+	if err := t.answer(ctx, rid, p, req.Decision, req.Message, updated); err != nil {
 		return protocol.PermissionDecisionResponse{}, err
 	}
+	t.apiOK = t.apiOK || req.AlwaysRiftAPI
 	if req.AlwaysPrefix != "" {
 		t.always = append(t.always, strings.Join(strings.Fields(req.AlwaysPrefix), " "))
 	}
@@ -1616,6 +1641,11 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 	}
 	if err := m.emit(ctx, t, resolved); err != nil {
 		return resp, err
+	}
+	if req.AlwaysRiftAPI {
+		if err := m.settlePending(ctx, t); err != nil {
+			return resp, err
+		}
 	}
 	if len(t.pending) == 0 {
 		return resp, m.setStatus(ctx, t, protocol.TaskRunning, "")
@@ -1650,8 +1680,8 @@ func (m *Manager) Interrupt(ctx context.Context, id string) error {
 	if t.sess == nil || (t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting) {
 		return ErrNotRunning
 	}
-	for rid := range t.pending {
-		if err := t.sess.Respond(ctx, rid, protocol.DecisionDeny, "用户中断了任务", nil); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {
+	for rid, p := range t.pending {
+		if err := t.answer(ctx, rid, p, protocol.DecisionDeny, "用户中断了任务", nil); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {
 			return err
 		}
 		delete(t.pending, rid)
@@ -1821,7 +1851,7 @@ func (m *Manager) settlePending(ctx context.Context, t *task) error {
 		if outcome, _ := m.decide(t, p.tool, p.input); outcome != policy.Allow {
 			continue
 		}
-		if err := t.sess.Respond(ctx, rid, protocol.DecisionAllow, "", nil); err != nil {
+		if err := t.answer(ctx, rid, p, protocol.DecisionAllow, "", nil); err != nil {
 			return err
 		}
 		delete(t.pending, rid)

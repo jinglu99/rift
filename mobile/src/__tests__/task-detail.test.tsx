@@ -454,6 +454,26 @@ describe('approval card', () => {
     });
   });
 
+  it('lets the agent operate Rift once or for the rest of the task', async () => {
+    const f = await waiting(
+      { what: '修改任务', method: 'PUT', path: '/v1/tasks/t2/title' },
+      { tool: 'rift_api' },
+    );
+    expect(screen.getByText('想直接操作 Rift')).toBeOnTheScreen();
+    expect(
+      screen.getByText('修改任务\nPUT /v1/tasks/t2/title'),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('批准'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'allow',
+    });
+    await fireEvent.press(screen.getByText('这个任务以后都允许'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'allow',
+      always_rift_api: true,
+    });
+  });
+
   it('denies with or without a reason', async () => {
     const f = await waiting({ command: 'rm -rf build' });
     expect(screen.queryByText(/总是允许|以后都允许读/)).toBeNull();

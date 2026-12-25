@@ -169,3 +169,18 @@ func keys(m map[string]string) string {
 	}
 	return fmt.Sprint(out)
 }
+
+// riftd counts what these commands ask of it as the agent's only while it knows of their process (decision 0203).
+func TestBashTellsOfItsProcess(t *testing.T) {
+	var began, ended []int
+	e := &Executor{Workdir: t.TempDir(), Approve: func(context.Context, string, map[string]any) (protocol.Decision, string) {
+		return protocol.DecisionAllow, ""
+	}, Began: func(pid int) func() {
+		began = append(began, pid)
+		return func() { ended = append(ended, pid) }
+	}}
+	out := callTool(t, e, "Bash", map[string]any{"command": "echo $$"})
+	if len(began) != 1 || strings.TrimSpace(out.text) != fmt.Sprint(began[0]) || len(ended) != 1 {
+		t.Fatalf("began %v, ended %v, the command said %+v", began, ended, out)
+	}
+}

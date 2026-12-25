@@ -96,7 +96,7 @@ func StartRemote(ctx context.Context, opt RemoteOptions) (agent.Session, error) 
 		seenMCP:     map[string]MCPHTTPResponse{},
 		inFlightMCP: map[string]bool{},
 	}
-	c.exec = &Executor{Workdir: opt.Spec.Workdir, Approve: c.approveLocal}
+	c.exec = &Executor{Workdir: opt.Spec.Workdir, Approve: c.approveLocal, Began: opt.Spec.Began}
 
 	resp, err := c.rpc(ctx, Request{
 		Op:           OpOpen,

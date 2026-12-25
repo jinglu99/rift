@@ -32,6 +32,10 @@ func MemoryTool(tool string) bool {
 // RequestEnv asks the user to type in a variable the agent needs; approving it means the value is there.
 const RequestEnv = "mcp__rift__request_env"
 
+// RiftAPI is the tool name of a request riftd makes up itself: a command of the agent calls riftd's own interface, where
+// it would count as the user. No mode answers it on its own.
+const RiftAPI = "rift_api"
+
 // MaxAnswerLen bounds one answer, in characters.
 const MaxAnswerLen = 2000
 

@@ -1008,6 +1008,7 @@ export type PermissionDecisionRequest = {
   decision: Decision;
   always_prefix?: string;
   always_read_dir?: string;
+  always_rift_api?: boolean;
   message?: string;
   answers?: Answers;
 };

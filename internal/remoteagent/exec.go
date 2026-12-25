@@ -37,6 +37,8 @@ type ApproveFunc func(ctx context.Context, tool string, input map[string]any) (p
 type Executor struct {
 	Workdir string
 	Approve ApproveFunc
+	// Began is told of each command started for the agent; what it returns is called once that has ended.
+	Began func(pid int) (gone func())
 }
 
 type mcpRPCReq struct {
@@ -503,7 +505,13 @@ func (e *Executor) execBash(ctx context.Context, args map[string]any) (string, e
 	buf.max = maxBashOutput
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
-	err := cmd.Run()
+	err := cmd.Start()
+	if err == nil {
+		if e.Began != nil {
+			defer e.Began(cmd.Process.Pid)()
+		}
+		err = cmd.Wait()
+	}
 	out := buf.String()
 	if buf.truncated {
 		out += "\n…（输出超过 128 KiB，已截断）"

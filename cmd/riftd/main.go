@@ -617,7 +617,8 @@ func up(v variant.Variant, args []string) error {
 	memSvc := &memory.Service{Store: memStore, Self: selfID, Known: envSvc.AllValues, Home: home,
 		Devices: provSvc.Devices, Dial: provSvc.Dial, SelfKey: envSvc.SelfKey, DeviceKey: envSvc.DeviceKey, Usual: devSettings.MemoryDevices}
 	memSvc.Nudge = func() { memSvc.Sync(ctx) }
-	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
+	agentProcs := &auth.Processes{}
+	tm, err := tasks.New(ctx, tasks.Options{AgentProcess: agentProcs.Track, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions:   extSvc.Provider,
 		EnvVars:      envSvc,
 		Memory:       memSvc,
@@ -874,7 +875,7 @@ func up(v variant.Variant, args []string) error {
 	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, LocalSettings: localSvc, Providers: provSvc, EnvVars: envSvc, Memories: memSvc, Installer: installer, LoginDone: forgetDetect, LoginProxy: loginProxy, AgentEnv: agentEnv,
 		Extensions: extSvc, DeviceSettings: devSettings, PortMaps: portMaps, PortReach: sess.ports,
 		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
-	local := auth.Local(api.Handler(info, svc))
+	local := auth.LocalFrom(agentProcs, api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {
 		return fmt.Errorf("create socket dir: %w", err)
@@ -1110,7 +1111,7 @@ func load(ctx context.Context, tm *tasks.Manager, s *sysload.Sampler) protocol.L
 }
 
 func serve(ctx context.Context, ln net.Listener, h http.Handler) {
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, ConnContext: auth.ConnContext}
 	go func() { <-ctx.Done(); _ = srv.Close() }()
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Print(err)

@@ -129,6 +129,7 @@ import {
   initPending,
   pendingRequests,
   permissionTitle,
+  riftApiTool,
   queueOf,
   withCarried,
   relative,
@@ -1665,6 +1666,7 @@ export function TaskView(props: {
     extra: {
       always_prefix?: string;
       always_read_dir?: string;
+      always_rift_api?: boolean;
       message?: string;
       answers?: Answers;
     } = {},
@@ -2263,6 +2265,17 @@ export function TaskView(props: {
                                 >
                                   以后都允许读{' '}
                                   {baseName(req.suggested_read_dir)}
+                                </button>
+                              )}
+                              {req.tool === riftApiTool && (
+                                <button
+                                  className="btn secondary"
+                                  onClick={() =>
+                                    respond('allow', { always_rift_api: true })
+                                  }
+                                  disabled={disabled}
+                                >
+                                  这个任务以后都允许
                                 </button>
                               )}
                               <span style={{ flex: 1 }} />

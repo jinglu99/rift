@@ -645,6 +645,33 @@ describe('approval card', () => {
     expect(requestDetail(req('mcp__x', { a: 1 }), '/w')).toBe('{\n  "a": 1\n}');
     expect(
       requestDetail(
+        req('rift_api', {
+          what: '修改模型供应商',
+          method: 'PUT',
+          path: '/v1/providers/p_1',
+          device: 'devbox',
+          fields: ['models', 'name'],
+        }),
+        '/w',
+      ),
+    ).toBe(
+      '修改模型供应商（设备：devbox）\nPUT /v1/providers/p_1\n涉及：models、name',
+    );
+    expect(
+      requestDetail(
+        req('rift_api', {
+          what: '新增或操作任务',
+          method: 'POST',
+          path: '/v1/tasks',
+          permission_mode: 'all',
+          fields: ['prompt'],
+          text: '跑测试',
+        }),
+        '/w',
+      ),
+    ).toBe('新增或操作任务\nPOST /v1/tasks\n权限档位：all\n跑测试');
+    expect(
+      requestDetail(
         req('mcp__rift__request_env', { name: 'TOKEN', note: '部署博客' }),
         '/w',
       ),
@@ -682,6 +709,7 @@ describe('approval card', () => {
       '想访问网络',
     ]);
     expect(permissionTitle('mcp__gh__search')).toBe('想使用 mcp__gh__search');
+    expect(permissionTitle('rift_api')).toBe('想直接操作 Rift');
     expect(permissionTitle('mcp__rift__request_env')).toBe(
       'Agent 需要一个环境变量',
     );

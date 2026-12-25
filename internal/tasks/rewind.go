@@ -317,7 +317,7 @@ func (m *Manager) detach(t *task) agent.Session {
 		return nil
 	}
 	t.sess = nil
-	t.pending = map[string]pendingReq{}
+	t.dropPending()
 	if t.idle != nil {
 		t.idle.Stop()
 	}

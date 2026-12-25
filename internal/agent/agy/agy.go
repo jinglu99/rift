@@ -167,10 +167,12 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start agy acp: %w", err)
 	}
+	gone := spec.Began(cmd.Process.Pid)
 	s := newSession(cmd, stdin)
 	ended = true
 	go func() {
 		<-s.done
+		gone()
 		release()
 	}()
 	if notice != "" {

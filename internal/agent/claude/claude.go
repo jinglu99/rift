@@ -255,6 +255,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 		prep.cleanup()
 		return nil, fmt.Errorf("start claude: %w", err)
 	}
+	gone := spec.Began(cmd.Process.Pid)
 	s := &session{
 		cmd:     cmd,
 		stdin:   stdin,
@@ -275,6 +276,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	// The generated plugin and MCP files are needed for as long as this process runs.
 	go func() {
 		<-s.done
+		gone()
 		prep.cleanup()
 	}()
 	if err := s.control("initialize", map[string]any{"hooks": initHooks}); err != nil {

@@ -415,6 +415,8 @@ type PermissionDecisionRequest struct {
 	AlwaysPrefix string   `json:"always_prefix,omitempty"`
 	// AlwaysReadDir remembers the request's suggested_read_dir as a read-only directory of this device.
 	AlwaysReadDir string `json:"always_read_dir,omitempty"`
+	// AlwaysRiftAPI lets the task's agent call riftd's own interface from now on, on a rift_api request.
+	AlwaysRiftAPI bool   `json:"always_rift_api,omitempty"`
 	Message       string `json:"message,omitempty"`
 	// Answers replies to AskUserQuestion: question text → chosen label or the user's own words, a list for multiSelect.
 	Answers map[string]any `json:"answers,omitempty"`
