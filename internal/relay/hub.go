@@ -455,32 +455,34 @@ func (h *Hub) open(ctx context.Context, caller Caller, targetID string) (*opened
 	h.pendingCount[targetID]++
 	h.mu.Unlock()
 
-	cleanupPending := func() {
+	// The target may accept at this very moment, so done tells it that nobody is there to take the stream.
+	giveUp := func(status int, msg string) (*opened, *StatusError) {
 		h.mu.Lock()
 		if _, ok := h.pending[sid]; ok {
 			delete(h.pending, sid)
 			h.pendingCount[targetID]--
 		}
 		h.mu.Unlock()
+		close(ps.done)
+		return nil, &StatusError{Status: status, Message: msg}
 	}
 
 	if err := ctrl.send(ctx, protocol.RelayControl{Type: "incoming", Stream: sid}); err != nil {
-		cleanupPending()
-		return nil, &StatusError{Status: http.StatusNotFound, Message: "这台设备现在不在线"}
+		return giveUp(http.StatusNotFound, "这台设备现在不在线")
 	}
 
 	timer := time.NewTimer(h.opt.AcceptTimeout)
 	defer timer.Stop()
 	select {
 	case conn := <-ps.accepted:
-		return &opened{ps: ps, target: conn, targetOwner: targetOwner}, nil
+		// With both ready select picks either; a caller that is gone would never close what it gets.
+		if ctx.Err() == nil {
+			return &opened{ps: ps, target: conn, targetOwner: targetOwner}, nil
+		}
 	case <-timer.C:
-		cleanupPending()
-		return nil, &StatusError{Status: http.StatusGatewayTimeout, Message: "这台设备没有响应"}
 	case <-ctx.Done():
-		cleanupPending()
-		return nil, &StatusError{Status: http.StatusGatewayTimeout, Message: "这台设备没有响应"}
 	}
+	return giveUp(http.StatusGatewayTimeout, "这台设备没有响应")
 }
 
 // register records an accepted stream so the kick functions can close it; false when the hub is shutting down.
@@ -554,11 +556,10 @@ func (h *Hub) ServeAccept(w http.ResponseWriter, r *http.Request) {
 	select {
 	case ps.accepted <- conn:
 		<-ps.done
-		tcancel()
 	default:
-		tcancel()
-		_ = conn.Close()
 	}
+	tcancel()
+	_ = conn.Close()
 }
 
 func (h *Hub) splice(ctx context.Context, a, b net.Conn, closeBoth func()) (up, down int64) {

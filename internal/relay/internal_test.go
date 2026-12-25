@@ -1,13 +1,18 @@
 package relay
 
 import (
+	"bufio"
 	"context"
 	"crypto/ed25519"
 	"errors"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"runtime"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -160,6 +165,116 @@ func TestDialInternal(t *testing.T) {
 			t.Fatal("dial succeeded with cancelled context")
 		}
 	})
+}
+
+// gatedWriter holds a target's accept back at the moment riftd is about to take the connection over.
+type gatedWriter struct {
+	http.ResponseWriter
+	reached chan<- struct{}
+	open    <-chan struct{}
+}
+
+func (g gatedWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	g.reached <- struct{}{}
+	<-g.open
+	return http.NewResponseController(g.ResponseWriter).Hijack()
+}
+
+// lateCtx is a context that ends at the very moment someone starts waiting for it, once ripe says so.
+type lateCtx struct {
+	context.Context
+	cancel context.CancelFunc
+	ripe   func() bool
+}
+
+func (c lateCtx) Done() <-chan struct{} {
+	if c.ripe() {
+		c.cancel()
+	}
+	return c.Context.Done()
+}
+
+// A caller may go away just as the target accepts. It must not be handed a connection it no longer waits for, and the
+// target must not be left holding one.
+func TestCallerGoneAsTheTargetAccepts(t *testing.T) {
+	reached, open := make(chan struct{}, 1), make(chan struct{})
+	hub := NewHub(HubOptions{
+		Authenticate: func(context.Context, string) (Caller, error) {
+			return Caller{DeviceID: "dB", UserID: "owner", Kind: protocol.KindServer}, nil
+		},
+		AuthorizeDial: func(context.Context, Caller, string) (string, bool, error) { return "owner", true, nil },
+	})
+	defer hub.Close()
+	var gated atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Query().Get("stream") == "":
+			hub.ServeListen(w, r)
+		case gated.Load():
+			hub.ServeAccept(gatedWriter{w, reached, open}, r)
+		default:
+			hub.ServeAccept(w, r)
+		}
+	}))
+	defer srv.Close()
+	ln := Listen(context.Background(), ListenerOptions{ServerURL: srv.URL, Credential: "credB", BackoffBase: 20 * time.Millisecond})
+	defer ln.Close()
+	go func() {
+		for {
+			if _, err := ln.Accept(); err != nil {
+				return
+			}
+		}
+	}()
+	waitUntil(t, "dB online", func() bool { return hub.IsOnline("dB") })
+	gw := Caller{DeviceID: "gw", UserID: "owner"}
+
+	gated.Store(true)
+	ctx, cancel := context.WithCancel(context.Background())
+	failed := make(chan error, 1)
+	go func() {
+		_, err := hub.DialInternal(ctx, gw, "dB")
+		failed <- err
+	}()
+	<-reached
+	cancel()
+	if err := <-failed; err == nil {
+		t.Fatal("dial succeeded with cancelled context")
+	}
+	close(open)
+	gated.Store(false)
+	waitUntil(t, "the accepted stream is let go", func() bool { return accepting() == 0 })
+
+	for i := range 20 {
+		ctx, cancel := context.WithCancel(context.Background())
+		// The accepted connection is there already when the caller, now gone, starts to wait. Sending the target its
+		// message looks at the context too, before there is anything to accept.
+		late := lateCtx{ctx, cancel, func() bool {
+			for end := time.Now().Add(60 * time.Millisecond); time.Now().Before(end); time.Sleep(time.Millisecond) {
+				if accepting() > 0 {
+					time.Sleep(10 * time.Millisecond)
+					return true
+				}
+			}
+			return false
+		}}
+		conn, err := hub.DialInternal(late, gw, "dB")
+		if err == nil && ctx.Err() != nil {
+			conn.Close()
+			t.Fatalf("dial %d handed a connection to a caller that is gone", i)
+		}
+		if err == nil {
+			conn.Close()
+		}
+		cancel()
+	}
+	waitUntil(t, "all accepted streams are let go", func() bool { return accepting() == 0 })
+}
+
+// accepting counts the streams a target still holds open here.
+func accepting() int {
+	buf := make([]byte, 4<<20)
+	return strings.Count(string(buf[:runtime.Stack(buf, true)]), "ServeAccept(")
 }
 
 // assertClosedSoon fails unless reads on conn stop well before a 3-second deadline would end them.
