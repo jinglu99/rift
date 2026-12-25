@@ -125,17 +125,13 @@ button:disabled {
   font: 400 11px/16px var(--font-mono);
   opacity: 0.6;
 }
-/* One device at a time (decision 0130); a cut-off row fades out to show there is more. */
+/* One device at a time (decision 0130); the ones that do not fit are in the menu at the end. */
 .fchips {
+  position: relative;
   display: flex;
   flex: none;
   gap: 4px;
-  padding: 6px 8px 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.fchips.cut {
-  mask-image: linear-gradient(to right, #000 82%, transparent);
+  margin: 6px 8px 2px;
 }
 .fchip {
   display: inline-flex;
@@ -165,6 +161,31 @@ button:disabled {
 }
 .fchip.off {
   color: var(--color-ink-3);
+}
+/* Out of the row, but still there to be measured. */
+.fchip.fchip-rest {
+  position: absolute;
+  left: 0;
+  visibility: hidden;
+}
+.fchip.fchip-more {
+  position: relative;
+  justify-content: center;
+  width: 28px;
+  margin-left: auto;
+  padding: 0;
+}
+.fchip.fchip-more[aria-expanded='true'] {
+  background: var(--color-fill);
+}
+.fchip.fchip-more .dot {
+  position: absolute;
+  top: -1px;
+  right: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-awaiting);
 }
 .fchip.on {
   border-color: var(--color-ink);

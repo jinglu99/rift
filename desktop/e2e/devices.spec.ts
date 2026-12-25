@@ -58,6 +58,34 @@ test('a logged-in device shows up online, and offline after it stops', async () 
   await expect(counts).toHaveText('1台在线1台离线');
 });
 
+test('devices that do not fit in the sidebar are in a menu at the end of the row', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await rig.network!.addDevice('build-server-1');
+  await rig.network!.addDevice('build-server-2');
+  const row = page.getByRole('group', { name: '只看一台设备' });
+  const more = row.getByRole('button', { name: /^其他 \d 台设备$/ });
+  await expect(more).toBeVisible({ timeout: 20_000 });
+  const last = row.getByRole('button', { name: 'build-server-2' });
+  await expect(last).toBeHidden();
+
+  await more.click();
+  await page
+    .getByRole('menu', { name: '其他设备' })
+    .getByRole('menuitem', { name: 'build-server-2' })
+    .click();
+  // The picked one takes the place of another.
+  await expect(last).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    row.getByRole('button', { name: 'build-server-1' }),
+  ).toBeHidden();
+  await expect(more).toBeVisible();
+
+  await row.getByRole('button', { name: '全部' }).click();
+  await expect(last).toBeHidden();
+});
+
 test("another device's page renames it, runs a provider there directly, and the topology shows how it is reached", async () => {
   const rig = await launch();
   close = rig.close;
