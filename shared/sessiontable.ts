@@ -1,6 +1,7 @@
+import { bossy } from './bosses';
 import { chatFolderUsers } from './chat';
 import { placeKey, type SameProject, taskDir } from './sameproject';
-import { byName, CHATS, isPinned } from './sessionlist';
+import { BOSSES, byName, CHATS, isPinned } from './sessionlist';
 import { activeAt, dirName, type DeviceTask } from './state';
 
 // The settings page that lists every task to clean them up: which rows it shows, and what a button does to the picked
@@ -35,6 +36,7 @@ const day = 86_400_000;
 
 // projectOf is where a task belongs, as in the task list; chats belong together.
 export function projectOf(t: DeviceTask, same: Same): ProjectChoice {
+  if (bossy(t)) return { key: 'bosses', name: BOSSES };
   if (t.chat) return { key: 'chats', name: CHATS };
   const dir = taskDir(t);
   const key = placeKey(t.device, dir);

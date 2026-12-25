@@ -1,3 +1,4 @@
+import { bossy } from './bosses';
 import { placeKey, taskDir } from './sameproject';
 import { isPinned, type Row, type SessionList } from './sessionlist';
 import { activeAt, type DeviceTask } from './state';
@@ -12,7 +13,7 @@ export function recentRows(
 ): Row[] {
   const pinned = new Set(list.pinned.map((r) => r.task.key));
   const shows = (t: DeviceTask) =>
-    t.chat || !hidden.has(placeKey(t.device, taskDir(t)));
+    t.chat || bossy(t) || !hidden.has(placeKey(t.device, taskDir(t)));
   return [
     ...list.pinned,
     ...list.recent.filter((r) => !pinned.has(r.task.key) && shows(r.task)),

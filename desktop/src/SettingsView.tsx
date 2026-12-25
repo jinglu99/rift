@@ -24,6 +24,7 @@ import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { memoryCrumb, MemorySettings } from './Memory';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
 import { EnvVarsSignIn, SignInSection } from './KeptSettings';
+import { BossSettings } from './BossSettings';
 import { PageHead } from './PageHead';
 import { SessionsPage, type SessionsProps } from './Sessions';
 import { clientKind, isWeb } from './platform';
@@ -44,7 +45,9 @@ import type { ServiceState } from './rift';
 import type { Reply } from './riftd';
 import { sortDevices } from '../../shared/devices';
 import { type ListedProject, projectLabels } from '../../shared/projects';
+import { taskKey } from '../../shared/state';
 import type {
+  Category,
   Device,
   Info,
   LocalAccount,
@@ -268,6 +271,7 @@ const icons: Record<SettingsCategory, IconName> = {
   sessions: 'messages',
   devices: 'monitor',
   agents: 'tool',
+  bosses: 'users',
   providers: 'bot',
   envvars: 'key',
   memory: 'bookmark',
@@ -324,6 +328,8 @@ export function SettingsView(props: {
   appearance: Appearance;
   onAppearance: (a: Appearance) => void;
   sessions: SessionsProps;
+  onCategories: (device: string, list: Category[]) => void;
+  onOpenTask: (key: string) => void;
 }) {
   const { at } = props;
   const me = props.account.account;
@@ -623,6 +629,15 @@ export function SettingsView(props: {
         onSetup={(device, agent, need) =>
           props.onGo({ cat: 'providers', setup: { device, agent, need } })
         }
+      />
+    );
+  else if (at.cat === 'bosses')
+    page = (
+      <BossSettings
+        devices={props.devices}
+        projects={props.projects}
+        onChanged={props.onCategories}
+        onOpenTask={(device, id) => props.onOpenTask(taskKey(device, id))}
       />
     );
   else if (at.cat === 'providers')

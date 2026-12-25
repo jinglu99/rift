@@ -12,6 +12,7 @@ export type SettingsCategory =
   | 'sessions'
   | 'devices'
   | 'agents'
+  | 'bosses'
   | 'providers'
   | 'envvars'
   | 'memory'
@@ -51,6 +52,7 @@ export const categories: {
   { id: 'sessions', label: '任务和对话', group: 0 },
   { id: 'devices', label: '设备', group: 0 },
   { id: 'agents', label: 'Agent 配置', group: 0 },
+  { id: 'bosses', label: '总管', group: 0 },
   { id: 'providers', label: '模型供应商', group: 0 },
   { id: 'envvars', label: '环境变量', group: 0 },
   { id: 'memory', label: '记忆', group: 0 },
@@ -86,6 +88,8 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
       return '登录了你账号的电脑、服务器和手机，以及别人分享给你的设备。';
     case 'agents':
       return '每个 Agent 的模型、启动环境、技能和 MCP。对话时在输入框里随时换 Agent 和模型。';
+    case 'bosses':
+      return '你跟总管说要做什么，它派给几个 Agent、安排合并和检查，再告诉你结果。这里定它管什么、怎么做事。换总管时这些设置不变。';
     case 'providers':
       return 'Agent 用哪里的模型：各台设备上登录的 Agent 账号，或者你添加的第三方 API 和电脑上的本地模型。添加的每个供应商可以选谁能用：只给设置它的设备，或者给你的所有电脑和服务器。密钥只在你的设备之间传送，不经过服务端。';
     case 'envvars':
@@ -251,6 +255,16 @@ const entries: {
     cat: 'agents',
     label: 'Agent 技能和 MCP',
     words: 'agent 技能 skill mcp 插件 plugin 导入 扫描',
+  },
+  {
+    cat: 'bosses',
+    label: '总管管哪些项目',
+    words: '总管 分类 工作 个人 小北 阿满 协调 派活 项目',
+  },
+  {
+    cat: 'bosses',
+    label: '总管的做事风格',
+    words: '总管 风格 免打扰 合并 权限 要求 名字 说话',
   },
   {
     cat: 'providers',

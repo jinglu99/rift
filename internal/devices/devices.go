@@ -161,6 +161,15 @@ func forwardable(method, path string) bool {
 	case path == "/v1/providers":
 		// Adding one there too; the peer takes that from its account's own computers and servers only (decision 0199).
 		return method == http.MethodGet || method == http.MethodPost
+	case path == "/v1/categories":
+		// Whose bosses there are there; the peer lets only its owner through (decision 0204).
+		return method == http.MethodGet || method == http.MethodPost
+	case strings.HasPrefix(path, "/v1/categories/"):
+		id, what, _ := strings.Cut(strings.TrimPrefix(path, "/v1/categories/"), "/")
+		if what == "" {
+			return id != "" && method == http.MethodPut
+		}
+		return id != "" && method == http.MethodPost && (what == "undo" || what == "boss" || what == "chats")
 	case path == "/v1/env-vars":
 		// Only the read: values are typed in on the device that keeps them (decision 0180).
 		return method == http.MethodGet

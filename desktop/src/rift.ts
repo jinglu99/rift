@@ -85,6 +85,9 @@ import type {
   WorktreeOptions,
   WorktreeRoot,
   WorktreeStatus,
+  Category,
+  CategoryChange,
+  StartBossRequest,
 } from '../../shared/types';
 
 export type { Connection, DeviceNotice, Reply, ServiceState, TerminalEvent };
@@ -415,6 +418,23 @@ export type Rift = {
   // Plan mode: the agent writes a plan and waits for approval before changing anything.
   setPlanMode(device: string, id: string, plan: boolean): Promise<Reply<Task>>;
   setTitle(device: string, id: string, title: string): Promise<Reply<Task>>;
+  // What the user's business on a device is sorted into, each with its boss (decision 0204).
+  categories(device: string): Promise<Reply<Category[]>>;
+  makeCategory(device: string, req: CategoryChange): Promise<Reply<Category>>;
+  updateCategory(
+    device: string,
+    id: string,
+    req: CategoryChange,
+  ): Promise<Reply<Category>>;
+  // Takes the last change back.
+  undoCategory(device: string, id: string): Promise<Reply<Category>>;
+  startBoss(
+    device: string,
+    id: string,
+    req: StartBossRequest,
+  ): Promise<Reply<Task>>;
+  // A conversation with the boss about one thing, beside its own.
+  startBossChat(device: string, id: string): Promise<Reply<Task>>;
   // Switches the model, also while the agent is running.
   setModel(device: string, id: string, model: string): Promise<Reply<Task>>;
   // '' puts the agent's default reasoning effort back.

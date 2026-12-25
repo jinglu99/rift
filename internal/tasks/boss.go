@@ -255,7 +255,14 @@ func (m *Manager) Categories() []protocol.Category {
 	if m.opt.Bosses == nil {
 		return []protocol.Category{}
 	}
-	return m.opt.Bosses.List()
+	list := m.opt.Bosses.List()
+	for i, c := range list {
+		// The user may have deleted its conversation.
+		if _, ok := m.kinship(c.BossTaskID); !ok {
+			list[i].BossTaskID = ""
+		}
+	}
+	return list
 }
 
 // knownProjects refuses a change that names a folder which is no project here.

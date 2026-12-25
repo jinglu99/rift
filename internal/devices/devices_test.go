@@ -659,6 +659,31 @@ func TestForwardableMemoryRoutes(t *testing.T) {
 	}
 }
 
+func TestForwardableCategoryRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		method, path string
+		want         bool
+	}{
+		{http.MethodGet, "/v1/categories", true},
+		{http.MethodPost, "/v1/categories", true},
+		{http.MethodDelete, "/v1/categories", false},
+		{http.MethodPut, "/v1/categories/work", true},
+		{http.MethodGet, "/v1/categories/work", false},
+		{http.MethodPut, "/v1/categories/", false},
+		{http.MethodPost, "/v1/categories/work/undo", true},
+		{http.MethodPost, "/v1/categories/work/boss", true},
+		{http.MethodPost, "/v1/categories/work/chats", true},
+		{http.MethodPost, "/v1/categories//boss", false},
+		{http.MethodPost, "/v1/categories/work/other", false},
+		{http.MethodPost, "/v1/categories/work/boss/x", false},
+		{http.MethodPost, "/v1/agent/hub", false},
+	} {
+		if got := forwardable(tc.method, tc.path); got != tc.want {
+			t.Errorf("forwardable(%s, %s) = %v, want %v", tc.method, tc.path, got, tc.want)
+		}
+	}
+}
+
 func TestForwardableUpdateRoutes(t *testing.T) {
 	for _, tc := range []struct {
 		method, path string

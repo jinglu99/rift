@@ -29,14 +29,16 @@ export function taskChoices(
         : { act: 'pin', label: '置顶', off },
     );
   out.push({ act: 'rename', label: '重命名', off });
-  if (!t.archived)
+  // A boss keeps its place; another one can take over.
+  if (!t.archived && t.role !== 'boss')
     out.push({
       act: 'archive',
       label: '归档',
       off: archiveBlocker(t, me, online),
     });
   // An archived chat has lost its folder.
-  else if (!t.chat) out.push({ act: 'unarchive', label: '取消归档', off });
+  else if (t.archived && !t.chat)
+    out.push({ act: 'unarchive', label: '取消归档', off });
   out.push({ act: 'delete', label: '删除', off: deleteBlocker(t, me, online) });
   return out;
 }

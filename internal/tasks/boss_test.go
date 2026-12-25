@@ -202,6 +202,24 @@ func TestWorkGoesOutWithTheModeTheUserChose(t *testing.T) {
 	}
 }
 
+func TestDeletedBossIsNoLongerThere(t *testing.T) {
+	b := newBossed(t)
+	ctx := context.Background()
+	if got := b.m.Categories()[0].BossTaskID; got != b.boss.ID {
+		t.Fatalf("the boss is %q", got)
+	}
+	if _, err := b.m.Delete(ctx, b.boss.ID, DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.m.Categories()[0].BossTaskID; got != "" {
+		t.Errorf("still said to be %q", got)
+	}
+	next, err := b.m.StartBoss(ctx, "work", protocol.StartBossRequest{})
+	if err != nil || next.ID == b.boss.ID || b.m.Categories()[0].BossTaskID != next.ID {
+		t.Errorf("a new one: %+v %v", next, err)
+	}
+}
+
 func TestAnotherBossTakesOver(t *testing.T) {
 	b := newBossed(t)
 	b.workdir = b.app

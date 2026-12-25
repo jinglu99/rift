@@ -132,6 +132,13 @@ export function RowNotes({
         {t.branch}
       </span>,
     ]);
+  if (row.boss)
+    parts.push([
+      'boss',
+      <span className="bosstag" title={`${row.boss}派出的`}>
+        {row.boss}
+      </span>,
+    ]);
   if (sub)
     parts.push([
       'sub',

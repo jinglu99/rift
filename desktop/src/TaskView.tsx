@@ -1,3 +1,12 @@
+import { type Boss, bossy } from '../../shared/bosses';
+import {
+  agreeText,
+  declineText,
+  inMarkdown,
+  isHubTool,
+  settleText,
+} from '../../shared/hub';
+import { Answer, BossHead, bossHint, FromOthers, Handed } from './Bosses';
 import {
   createContext,
   type ReactNode,
@@ -963,6 +972,16 @@ function BlockView({
 }: BlocksProps & { b: Block; newest?: Block; now: Date }) {
   switch (b.kind) {
     case 'user': {
+      if (b.from)
+        return (
+          <FromOthers
+            key={b.key}
+            k={b.key}
+            from={b.from}
+            text={b.text}
+            device={device ?? ''}
+          />
+        );
       const ts = times?.get(b.key) ?? '';
       const at = clockTime(ts, now);
       const said = splitMessage(b.text);
@@ -1025,6 +1044,19 @@ function BlockView({
         </div>
       );
     }
+    case 'answer':
+      return (
+        <Answer
+          key={b.key}
+          k={b.key}
+          from={b.from}
+          text={b.text}
+          isError={b.isError}
+          device={device ?? ''}
+        />
+      );
+    case 'handed':
+      return <Handed key={b.key} ids={b.ids} device={device ?? ''} />;
     case 'say':
       return (
         <div key={b.key} className="say md" data-key={b.key}>
@@ -1290,6 +1322,10 @@ export function TaskView(props: {
   prefs: AgentPrefs[];
   onManageAgent: (agent: AgentKind) => void;
   onLegacyMemory: () => void;
+  // For a boss and the talks with it: what it is, and what leads on from there.
+  boss?: Boss;
+  onBossSettings: () => void;
+  onTalkAside: () => void;
   // onNewTask opens a new task with a model this one cannot switch to, carrying what was typed.
   onNewTask: (pick: ModelPick, prompt: string) => void;
 }) {
@@ -1779,6 +1815,17 @@ export function TaskView(props: {
   });
 
   const disabled = busy || !online;
+  // Says it for the user, leaving alone what they are typing.
+  const sendText = async (t: string) => {
+    const ok = await run(() =>
+      window.rift.send(task.device, task.id, {
+        text: t,
+        client_msg_id: newId(),
+        ...(active ? { mode: 'queue' as const } : {}),
+      }),
+    );
+    if (ok) follow.toBottom();
+  };
   const forkBlocked =
     task.agent !== 'claude-code' || task.agent_device_id
       ? '只有在这台设备上运行的 Claude Code 任务能分叉'
@@ -1787,6 +1834,7 @@ export function TaskView(props: {
         : undefined;
   const lastFork = turns.ended.findLast((t) => t.fork)?.fork;
   // A chat's fork shares its folder, as /branch does, so there is nothing to ask.
+  const isBoss = bossy(task);
   const askFork = (seq: number) =>
     task.chat ? void fork(seq) : setForkAt(seq);
   const rewindBlocked =
@@ -1899,16 +1947,29 @@ export function TaskView(props: {
                       {task.title}
                     </span>
                   )}
-                  <span className="chip">{agentShort[task.agent]}</span>
-                  <Workplace
-                    task={task}
-                    deviceName={props.deviceName}
-                    git={git}
-                    here={here}
-                    disabled={!online}
-                    onOpen={() => void openFolder()}
-                  />
-                  {lastFork && (
+                  {isBoss ? (
+                    <BossHead
+                      task={task}
+                      boss={props.boss}
+                      disabled={disabled}
+                      onSettings={props.onBossSettings}
+                      onTalkAside={props.onTalkAside}
+                      onSettle={() => void sendText(settleText)}
+                    />
+                  ) : (
+                    <>
+                      <span className="chip">{agentShort[task.agent]}</span>
+                      <Workplace
+                        task={task}
+                        deviceName={props.deviceName}
+                        git={git}
+                        here={here}
+                        disabled={!online}
+                        onOpen={() => void openFolder()}
+                      />
+                    </>
+                  )}
+                  {lastFork && !isBoss && (
                     <button
                       className="hbtn icon"
                       aria-label="从最新一轮分叉"
@@ -2035,12 +2096,17 @@ export function TaskView(props: {
                         ends={ends}
                         ended={ended}
                         recent={recent}
-                        onFork={askFork}
+                        onFork={isBoss ? undefined : askFork}
                         forkBlocked={forkBlocked}
-                        onRewind={(seq) => {
-                          setRewindErr('');
-                          setRewindAt(seq);
-                        }}
+                        // The work it gave away would not come back.
+                        onRewind={
+                          isBoss
+                            ? undefined
+                            : (seq) => {
+                                setRewindErr('');
+                                setRewindAt(seq);
+                              }
+                        }
                         rewindable={rewindable}
                         rewindBlocked={rewindBlocked}
                         onEdit={(seq) => {
@@ -2227,9 +2293,23 @@ export function TaskView(props: {
                                   : ''}
                               </small>
                             </div>
-                            <div className="code">
-                              {requestDetail(req, task.workdir)}
-                            </div>
+                            {inMarkdown(req.tool) ? (
+                              <div className="perm-md md">
+                                <Markdown
+                                  text={requestDetail(req, task.workdir)}
+                                />
+                              </div>
+                            ) : (
+                              <div
+                                className={
+                                  isHubTool(req.tool ?? '')
+                                    ? 'perm-say'
+                                    : 'code'
+                                }
+                              >
+                                {requestDetail(req, task.workdir)}
+                              </div>
+                            )}
                             <EnvOnCard ev={req} />
                             <div className="acts">
                               <button
@@ -2237,7 +2317,8 @@ export function TaskView(props: {
                                 onClick={() => respond('allow')}
                                 disabled={disabled}
                               >
-                                批准<span className="kbd">⌘↵</span>
+                                {agreeText(req.tool)}
+                                <span className="kbd">⌘↵</span>
                               </button>
                               {req.suggested_prefix && (
                                 <button
@@ -2289,7 +2370,7 @@ export function TaskView(props: {
                                 }
                                 disabled={disabled}
                               >
-                                拒绝并说明…
+                                {declineText(req.tool)}
                               </button>
                             </div>
                           </div>
@@ -2328,7 +2409,9 @@ export function TaskView(props: {
                                   ? '不用计划时可以在这里补充说明'
                                   : req
                                     ? '拒绝时可以在这里说明原因'
-                                    : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
+                                    : isBoss
+                                      ? bossHint(task, props.boss)
+                                      : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
                           }
                           aria-label="消息"
                           onChange={(e) => setText(e.target.value)}
@@ -2379,55 +2462,59 @@ export function TaskView(props: {
                               onManage={props.onManageAgent}
                               onNewTask={(p) => props.onNewTask(p, message)}
                             />
-                            <PickMenu
-                              label="权限模式"
-                              className={task.plan_mode ? 'on' : ''}
-                              title={`权限：${modeName[task.permission_mode]}${task.plan_mode ? '；计划中：先写计划，你确认后再动手' : ''}`}
-                              disabled={disabled}
-                              items={[
-                                { kind: 'heading', label: '权限' },
-                                ...(
-                                  Object.keys(modeName) as PermissionMode[]
-                                ).map(
-                                  (m): PickItem => ({
-                                    kind: 'radio',
-                                    label: modeName[m],
-                                    icon: modeIcon[m],
-                                    checked: task.permission_mode === m,
+                            {!isBoss && (
+                              <PickMenu
+                                label="权限模式"
+                                className={task.plan_mode ? 'on' : ''}
+                                title={`权限：${modeName[task.permission_mode]}${task.plan_mode ? '；计划中：先写计划，你确认后再动手' : ''}`}
+                                disabled={disabled}
+                                items={[
+                                  { kind: 'heading', label: '权限' },
+                                  ...(
+                                    Object.keys(modeName) as PermissionMode[]
+                                  ).map(
+                                    (m): PickItem => ({
+                                      kind: 'radio',
+                                      label: modeName[m],
+                                      icon: modeIcon[m],
+                                      checked: task.permission_mode === m,
+                                      onPick: () =>
+                                        run(() =>
+                                          window.rift.setPermissionMode(
+                                            task.device,
+                                            task.id,
+                                            m,
+                                          ),
+                                        ),
+                                    }),
+                                  ),
+                                  { kind: 'divider' },
+                                  {
+                                    kind: 'check',
+                                    label: '先出计划',
+                                    hint: '先写计划，你确认后再动手',
+                                    icon: 'plan',
+                                    checked: !!task.plan_mode,
                                     onPick: () =>
                                       run(() =>
-                                        window.rift.setPermissionMode(
+                                        window.rift.setPlanMode(
                                           task.device,
                                           task.id,
-                                          m,
+                                          !task.plan_mode,
                                         ),
                                       ),
-                                  }),
-                                ),
-                                { kind: 'divider' },
-                                {
-                                  kind: 'check',
-                                  label: '先出计划',
-                                  hint: '先写计划，你确认后再动手',
-                                  icon: 'plan',
-                                  checked: !!task.plan_mode,
-                                  onPick: () =>
-                                    run(() =>
-                                      window.rift.setPlanMode(
-                                        task.device,
-                                        task.id,
-                                        !task.plan_mode,
-                                      ),
-                                    ),
-                                },
-                              ]}
-                            >
-                              <Icon
-                                name={modeIcon[task.permission_mode]}
-                                size={14}
-                              />
-                              {task.plan_mode && <Icon name="plan" size={14} />}
-                            </PickMenu>
+                                  },
+                                ]}
+                              >
+                                <Icon
+                                  name={modeIcon[task.permission_mode]}
+                                  size={14}
+                                />
+                                {task.plan_mode && (
+                                  <Icon name="plan" size={14} />
+                                )}
+                              </PickMenu>
+                            )}
                             <ContextMeter task={task} />
                           </div>
                           {mode === 'interrupt' ? (

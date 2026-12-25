@@ -1,3 +1,4 @@
+import { bossy } from './bosses';
 import type { DeviceTask } from './state';
 import { dirName } from './state';
 import { sortProjects } from './projects';
@@ -62,6 +63,7 @@ export function taskPlace(
   deviceName: (device: string) => string,
   projectName?: (device: string, workdir: string) => string | undefined,
 ): string {
+  if (bossy(t)) return `总管 · ${deviceName(t.device)}`;
   if (t.chat) return `对话 · ${deviceName(t.device)}`;
   return `${deviceName(t.device)} · ${projectName?.(t.device, t.workdir) ?? dirName(t.workdir)}`;
 }

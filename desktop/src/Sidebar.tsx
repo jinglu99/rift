@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { Boss } from '../../shared/bosses';
 import { archiveAll } from '../../shared/archive';
 import { ago } from '../../shared/devices';
 import type { Place, SameProject } from '../../shared/sameproject';
@@ -13,6 +14,7 @@ import { recentRows } from '../../shared/recent';
 import { isUnseen, type Seen } from '../../shared/seen';
 import type { DeviceTask } from '../../shared/state';
 import type { Device } from '../../shared/types';
+import { Bosses } from './Bosses';
 import { UpdateBanner } from './AppUpdate';
 import { ConfirmDialog } from './ConfirmDialog';
 import { DeviceFilter } from './DeviceFilter';
@@ -46,6 +48,7 @@ export function Sidebar(props: {
   // The user's own id, '' until known.
   me: string;
   devices: Device[];
+  bosses: Boss[];
   // The devices tasks can be on, in the order to show them; '' is this one.
   order: string[];
   deviceName: (device: string) => string;
@@ -382,6 +385,16 @@ export function Sidebar(props: {
           c={c}
           onDecide={props.onDecide}
         />
+        {!archived && (
+          <Bosses
+            bosses={props.bosses.filter(
+              (b) => only === undefined || b.device === only,
+            )}
+            c={c}
+            folded={folded}
+            onFold={toggle}
+          />
+        )}
         {!archived && (
           <Recent
             rows={recentRows(list, hidden)}

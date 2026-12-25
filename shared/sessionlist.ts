@@ -1,3 +1,4 @@
+import { byBoss, bossy } from './bosses';
 import { type Place, placeKey, type SameProject, taskDir } from './sameproject';
 import { agentShort } from './format';
 import { isUnseen, lastOpened, type Seen } from './seen';
@@ -31,6 +32,7 @@ export function asView(stored: unknown): ListView {
 }
 
 export const CHATS = '对话';
+export const BOSSES = '总管';
 
 // How many hours a task can stay among the recent ones after the user last had it open (decision 0190).
 export const recentChoices: readonly (readonly [number, string])[] = [
@@ -56,13 +58,15 @@ export type Row<T extends DeviceTask = DeviceTask> = {
   project?: string;
   device?: string;
   offline: boolean;
+  // The boss that gave it away.
+  boss?: string;
   // When it was last active, or created if the list goes by that.
   time: string;
 };
 
 export type Section<T extends DeviceTask = DeviceTask> = {
   key: string;
-  kind: 'chats' | 'project' | 'device' | 'day';
+  kind: 'chats' | 'bosses' | 'project' | 'device' | 'day';
   // Empty for the one section of a list that has none.
   name: string;
   // The folders of a project that show here.
@@ -187,7 +191,8 @@ export function sessionList<T extends DeviceTask>(
   };
   const same = (t: T) => p.same.get(placeKey(t.device, taskDir(t)));
   const projectOf = (t: T) =>
-    t.chat ? CHATS : (same(t)?.name ?? dirName(taskDir(t)));
+    bossy(t) ? BOSSES : t.chat ? CHATS : (same(t)?.name ?? dirName(taskDir(t)));
+  const boss = byBoss(p.tasks);
   const manyDevices = p.device === undefined && p.order.length > 1;
   const row = (
     t: T,
@@ -197,6 +202,7 @@ export function sessionList<T extends DeviceTask>(
     ...(show.project ? { project: projectOf(t) } : {}),
     ...(show.device && manyDevices ? { device: t.device } : {}),
     offline: !online(t.device),
+    ...(boss.has(t.key) ? { boss: boss.get(t.key) } : {}),
     time: time(t),
   });
   const both = { project: true, device: true };
@@ -209,7 +215,10 @@ export function sessionList<T extends DeviceTask>(
     : sorted.filter((t) => isPinned(t, me) && !waiting.includes(t));
   const top = new Set(p.whole ? [] : waiting);
   const kept = sorted.filter(
-    (t) => t.chat || !p.hidden.has(placeKey(t.device, taskDir(t))),
+    (t) =>
+      // Bosses and the talks with them have a place of their own, until they are archived.
+      (p.archived || !bossy(t)) &&
+      (t.chat || bossy(t) || !p.hidden.has(placeKey(t.device, taskDir(t)))),
   );
   const rest = kept.filter((t) => !top.has(t));
 
@@ -294,13 +303,23 @@ export function sessionList<T extends DeviceTask>(
           ),
         );
     }
-    const groups = by((t) => (t.chat ? '' : (same(t)?.key ?? taskDir(t))));
+    const groups = by((t) =>
+      bossy(t) ? 'bosses' : t.chat ? '' : (same(t)?.key ?? taskDir(t)),
+    );
     const chats = groups.find(([key]) => key === '')?.[1];
+    const bosses = groups.find(([key]) => key === 'bosses')?.[1];
     const projects = groups
-      .filter(([key]) => key !== '')
+      .filter(([key]) => key !== '' && key !== 'bosses')
       .map(([key, g]) => ({ key, ...g, name: projectOf(g.all[0]) }));
     if (view.sort === 'name') projects.sort((a, b) => byName(a.name, b.name));
     return [
+      ...(bosses?.tasks.length
+        ? [
+            section({ key: 'bosses', kind: 'bosses', name: BOSSES }, bosses, {
+              device: onMany(bosses.tasks),
+            }),
+          ]
+        : []),
       ...(chats?.tasks.length
         ? [
             section({ key: 'chats', kind: 'chats', name: CHATS }, chats, {
@@ -336,12 +355,15 @@ export function sessionList<T extends DeviceTask>(
       .map((t) => row(t, both)),
     recent: sorted
       .filter((t) =>
-        t.status === 'running'
-          ? online(t.device)
-          : t.status !== 'waiting' &&
-            (isUnseen(t, me, p.seen) ||
-              p.now.getTime() - lastOpened(t, me, p.seen) <
-                p.recentHours * 60 * 60 * 1000),
+        // These are under their boss already.
+        bossy(t) || boss.has(t.key)
+          ? false
+          : t.status === 'running'
+            ? online(t.device)
+            : t.status !== 'waiting' &&
+              (isUnseen(t, me, p.seen) ||
+                p.now.getTime() - lastOpened(t, me, p.seen) <
+                  p.recentHours * 60 * 60 * 1000),
       )
       .sort((a, b) => newest(activeAt(a), activeAt(b)))
       .map((t) => row(t, both)),

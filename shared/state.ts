@@ -1,5 +1,14 @@
 import { asksForEnvVar, listEnvTool, requestEnvTool } from './envvars';
 import { askTool, enterPlanTool, planTool } from './ask';
+import {
+  handedOut,
+  handOverTool,
+  hubDetail,
+  hubToolAsks,
+  hubToolLabel,
+  isHubTool,
+  startTaskTool,
+} from './hub';
 import { memoryToolLabel } from './memory';
 import type { Connection, DeviceNotice } from './notice';
 import { rewoundText } from './rewind';
@@ -8,6 +17,7 @@ import type {
   AttachmentRef,
   Event,
   MemoryNote,
+  MessageFrom,
   PermissionDecisionResponse,
   QueuedMessage,
   ResolveReason,
@@ -250,7 +260,22 @@ export function dirName(path: string): string {
 }
 
 export type FeedItem =
-  | { kind: 'user'; key: string; text: string; attachments?: AttachmentRef[] }
+  // from is set on what the user did not write: another task's word, or riftd's on work that was given away.
+  | {
+      kind: 'user';
+      key: string;
+      text: string;
+      attachments?: AttachmentRef[];
+      from?: MessageFrom[];
+    }
+  // Another task's own answer to the user.
+  | {
+      kind: 'answer';
+      key: string;
+      from: MessageFrom;
+      text: string;
+      isError: boolean;
+    }
   | { kind: 'say'; key: string; text: string; streaming: boolean }
   | {
       kind: 'tool';
@@ -272,6 +297,17 @@ export type FeedItem =
 // forkedNote marks where a forked task's copied history ends; turns counts the source's turns before it.
 const forkedNote = (e: Event, turns: number) =>
   `从「${e.text ?? ''}」第 ${e.forked_turns || turns} 轮分叉`;
+
+const answerItem = (
+  e: Event,
+  from: MessageFrom,
+): Extract<FeedItem, { kind: 'answer' }> => ({
+  kind: 'answer',
+  key: `${e.seq}`,
+  from,
+  text: e.text ?? '',
+  isError: !!e.is_error,
+});
 
 // noteMemory adds a change the agent made to its memory, or marks the one that was taken back.
 function noteMemory(items: { kind: string }[], e: Event) {
@@ -315,6 +351,7 @@ export function feed(events: Event[]): FeedItem[] {
           key: key(e),
           text: e.text ?? '',
           ...(e.attachments?.length ? { attachments: e.attachments } : {}),
+          ...(e.from?.length ? { from: e.from } : {}),
         });
         break;
       case 'text_delta':
@@ -379,6 +416,9 @@ export function feed(events: Event[]): FeedItem[] {
         break;
       case 'rewound':
         items.push({ kind: 'note', key: key(e), text: rewoundText(e) });
+        break;
+      case 'answer':
+        if (e.from?.length) items.push(answerItem(e, e.from[0]));
         break;
       case 'notice':
         items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
@@ -505,13 +545,17 @@ export type RewoundBlock = {
   conversation: boolean;
 };
 
+// HandedBlock lists the tasks a turn gave work to, by id, below what it says about them.
+export type HandedBlock = { kind: 'handed'; key: string; ids: string[] };
+
 export type Block =
   | Exclude<FeedItem, { kind: 'tool' }>
   | RewoundBlock
   | ThinkBlock
   | StepGroup
   | AgentCard
-  | InitBlock;
+  | InitBlock
+  | HandedBlock;
 
 // initPending: the task's first message is still waiting for its init script.
 export function initPending(events: Event[]): boolean {
@@ -581,11 +625,15 @@ export function conversation(events: Event[]): Block[] {
   const all = () => [main, ...boxes.values()];
   let init: InitBlock | null = null;
   let turns = 0;
+  let handed: string[] = [];
   const endThink = (b: Box) => {
     if (b.think) b.think.streaming = false;
     b.think = null;
   };
-  const endTurn = () => {
+  const endTurn = (e: Event) => {
+    if (handed.length)
+      main.items.push({ kind: 'handed', key: `handed:${e.seq}`, ids: handed });
+    handed = [];
     for (const b of all()) {
       if (b.live) b.live.streaming = false;
       b.live = null;
@@ -632,6 +680,7 @@ export function conversation(events: Event[]): Block[] {
           key: key(e),
           text: e.text ?? '',
           ...(e.attachments?.length ? { attachments: e.attachments } : {}),
+          ...(e.from?.length ? { from: e.from } : {}),
         });
         break;
       case 'thinking_delta': {
@@ -751,6 +800,8 @@ export function conversation(events: Event[]): Block[] {
           break;
         c.result = e.text ?? '';
         c.isError = e.is_error;
+        const made = c.tool === startTaskTool && handedOut(c.result);
+        if (made) handed.push(made);
         if (c.kind === 'tool' && e.attachments?.length)
           c.attachments = e.attachments;
         break;
@@ -791,7 +842,7 @@ export function conversation(events: Event[]): Block[] {
       }
       case 'turn_done':
         if (!e.parent_tool_use_id) turns++;
-        endTurn();
+        endTurn(e);
         break;
       case 'forked':
         main.items.push({
@@ -801,13 +852,16 @@ export function conversation(events: Event[]): Block[] {
         });
         break;
       case 'rewound':
-        endTurn();
+        endTurn(e);
         main.items.push({
           kind: 'rewound',
           key: key(e),
           text: rewoundText(e),
           conversation: !!e.rewind?.conversation,
         });
+        break;
+      case 'answer':
+        if (e.from?.length) main.items.push(answerItem(e, e.from[0]));
         break;
       case 'notice':
         main.items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
@@ -823,13 +877,13 @@ export function conversation(events: Event[]): Block[] {
         break;
       case 'status':
         if (e.status === 'interrupted') {
-          endTurn();
+          endTurn(e);
           main.items.push({
             kind: 'note',
             key: key(e),
             text: e.text ? `已中断：${e.text}` : '已中断',
           });
-        } else if (e.status === 'error') endTurn();
+        } else if (e.status === 'error') endTurn(e);
         break;
     }
   }
@@ -949,6 +1003,8 @@ const stepKinds: [(tool: string) => boolean, (n: number) => string][] = [
   [(t) => t === 'Write', (n) => `写入 ${n} 个文件`],
   [(t) => t === 'WebFetch' || t === 'WebSearch', (n) => `访问 ${n} 次网页`],
   [(t) => t === 'Skill', (n) => `使用 ${n} 个技能`],
+  [(t) => t === startTaskTool, (n) => `派出 ${n} 件事`],
+  [isHubTool, (n) => `和其他任务沟通 ${n} 次`],
 ];
 
 // stepsSummary counts steps by kind, and the thoughts between them.
@@ -1118,8 +1174,8 @@ export function toolLabel(
   workdir: string,
 ): string {
   const s = (k: string) => String(input[k] ?? '');
-  const memory = memoryToolLabel(tool);
-  if (memory) return memory;
+  const own = memoryToolLabel(tool) ?? hubToolLabel(tool);
+  if (own) return own;
   switch (tool) {
     case 'Bash':
       return `运行 ${s('command').split('\n')[0]}`;
@@ -1223,7 +1279,7 @@ export function permissionTitle(tool: string): string {
     case riftApiTool:
       return '想直接操作 Rift';
     default:
-      return `想使用 ${tool}`;
+      return hubToolAsks(tool) ?? `想使用 ${tool}`;
   }
 }
 
@@ -1231,7 +1287,7 @@ export function permissionTitle(tool: string): string {
 // their whole card, and so do variables, for the user to see which are used, saved or replaced. '' when it can.
 export function answerInTask(ask: Event | undefined): string {
   if (ask?.tool === askTool) return '去回答';
-  if (ask?.tool === planTool) return '去确认';
+  if (ask?.tool === planTool || ask?.tool === handOverTool) return '去确认';
   return asksForEnvVar(ask) || ask?.env_vars?.length || ask?.env_saves?.length
     ? '去看看'
     : '';
@@ -1262,6 +1318,7 @@ export function requestField(tool: string): string {
     return '文件';
   if (tool === 'WebFetch' || tool === 'WebSearch') return '网址';
   if (tool === riftApiTool) return '操作';
+  if (isHubTool(tool)) return '内容';
   return '参数';
 }
 
@@ -1270,6 +1327,7 @@ export function requestDetail(ev: Event, workdir: string): string {
   const input = ev.input ?? {};
   if (ev.tool === 'Bash') return String(input.command ?? '');
   if (ev.tool === riftApiTool) return riftApiDetail(input);
+  if (ev.tool && isHubTool(ev.tool)) return hubDetail(ev.tool, input);
   const p = input.file_path ?? input.notebook_path ?? input.path;
   if (typeof p === 'string') return relative(p, workdir);
   if (asksForEnvVar(ev))

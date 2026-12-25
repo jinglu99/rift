@@ -1,3 +1,4 @@
+import { bossy } from './bosses';
 import { type ListedProject, pathTail } from './projects';
 import { dirName, type DeviceTask } from './state';
 
@@ -41,7 +42,8 @@ export function placesOf(
   for (const t of tasks) {
     const path = taskDir(t);
     const key = placeKey(t.device, path);
-    if (!t.chat && !out.has(key)) out.set(key, { device: t.device, path });
+    if (!t.chat && !bossy(t) && !out.has(key))
+      out.set(key, { device: t.device, path });
   }
   return [...out.values()];
 }

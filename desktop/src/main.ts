@@ -71,6 +71,8 @@ import type {
   TestAgentEnvRequest,
   UpdateProjectRequest,
   UpdateStatus,
+  CategoryChange,
+  StartBossRequest,
 } from '../../shared/types';
 
 if (started) {
@@ -803,6 +805,30 @@ app.whenReady().then(() => {
     'riftd:title',
     (_e, device: string, id: string, title: string) =>
       call(routes.setTitle(device, id, title)),
+  );
+  ipcMain.handle('riftd:categories', (_e, device: string) =>
+    call(routes.categories(device)),
+  );
+  ipcMain.handle(
+    'riftd:make-category',
+    (_e, device: string, req: CategoryChange) =>
+      call(routes.makeCategory(device, req)),
+  );
+  ipcMain.handle(
+    'riftd:update-category',
+    (_e, device: string, id: string, req: CategoryChange) =>
+      call(routes.updateCategory(device, id, req)),
+  );
+  ipcMain.handle('riftd:undo-category', (_e, device: string, id: string) =>
+    call(routes.undoCategory(device, id)),
+  );
+  ipcMain.handle(
+    'riftd:start-boss',
+    (_e, device: string, id: string, req: StartBossRequest) =>
+      call(routes.startBoss(device, id, req)),
+  );
+  ipcMain.handle('riftd:start-boss-chat', (_e, device: string, id: string) =>
+    call(routes.startBossChat(device, id)),
   );
   ipcMain.handle(
     'riftd:model',

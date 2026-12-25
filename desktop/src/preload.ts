@@ -217,6 +217,17 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:permission-mode', device, id, mode),
   setPlanMode: (device, id, plan) =>
     ipcRenderer.invoke('riftd:plan', device, id, plan),
+  categories: (device) => ipcRenderer.invoke('riftd:categories', device),
+  makeCategory: (device, req) =>
+    ipcRenderer.invoke('riftd:make-category', device, req),
+  updateCategory: (device, id, req) =>
+    ipcRenderer.invoke('riftd:update-category', device, id, req),
+  undoCategory: (device, id) =>
+    ipcRenderer.invoke('riftd:undo-category', device, id),
+  startBoss: (device, id, req) =>
+    ipcRenderer.invoke('riftd:start-boss', device, id, req),
+  startBossChat: (device, id) =>
+    ipcRenderer.invoke('riftd:start-boss-chat', device, id),
   setTitle: (device, id, title) =>
     ipcRenderer.invoke('riftd:title', device, id, title),
   setModel: (device, id, model) =>

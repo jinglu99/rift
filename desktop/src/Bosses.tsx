@@ -1,0 +1,381 @@
+import './boss.css';
+import { createContext, type ReactNode, useContext, useState } from 'react';
+import { type Boss, bossNote } from '../../shared/bosses';
+import { agentName } from '../../shared/format';
+import { fromBody, fromText, isAssignment } from '../../shared/hub';
+import { rowNote } from '../../shared/sessionlist';
+import { type DeviceTask, taskKey } from '../../shared/state';
+import type { MessageFrom } from '../../shared/types';
+import { Icon } from './Icon';
+import { Markdown } from './Markdown';
+import {
+  DeviceTag,
+  type RowContext,
+  SessionRow,
+  StatusIcon,
+} from './SessionList';
+
+// Bosses is the sidebar's way to each boss, with what goes on under it one level deep (decision 0204); the work is in
+// its project as well.
+export function Bosses(props: {
+  bosses: Boss[];
+  c: RowContext;
+  folded: ReadonlySet<string>;
+  onFold: (key: string) => void;
+}) {
+  const { bosses, c, folded } = props;
+  if (bosses.length === 0) return null;
+  return (
+    <section aria-label="总管">
+      <div className="sec top">
+        <span className="name">总管</span>
+      </div>
+      {bosses.map((b) => {
+        const fold = `boss:${b.key}`;
+        const open = !folded.has(fold);
+        const offline = !c.deviceOnline(b.device);
+        const twin = bosses.some((o) => o !== b && o.name === b.name);
+        return (
+          <div key={b.key} className="boss">
+            <div className="boss-row">
+              <button
+                className={`item${b.key === c.selected ? ' on' : ''}${offline ? ' off' : ''}`}
+                title={offline ? '设备离线' : undefined}
+                onClick={() => c.onSelect(b.key)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  c.onMenu(b.task, e.clientX, e.clientY);
+                }}
+              >
+                <BossDot boss={b} offline={offline} />
+                <div style={{ minWidth: 0 }}>
+                  <div className="t">
+                    {b.name}
+                    {b.title && <small>{b.title}</small>}
+                  </div>
+                  <span className="s">
+                    {twin && (
+                      <>
+                        <DeviceTag
+                          name={c.deviceName(b.device)}
+                          online={!offline}
+                        />
+                        <span className="sep"> · </span>
+                      </>
+                    )}
+                    {offline ? '离线' : bossNote(b)}
+                  </span>
+                </div>
+              </button>
+              {b.under.length > 0 && (
+                <button
+                  className={`boss-fold${open ? ' open' : ''}`}
+                  aria-expanded={open}
+                  aria-label={`${open ? '收起' : '展开'}${b.name}派出去的`}
+                  onClick={() => props.onFold(fold)}
+                >
+                  <Icon name="chevron" size={12} />
+                </button>
+              )}
+            </div>
+            {open && b.under.length > 0 && (
+              <div className="boss-under">
+                {b.under.map((t) => (
+                  <SessionRow
+                    key={t.key}
+                    row={{
+                      task: t,
+                      offline,
+                      time: t.active_at || t.updated_at,
+                    }}
+                    note={
+                      t.role === 'boss_chat' && t.status !== 'waiting'
+                        ? `你和${b.name}聊的`
+                        : undefined
+                    }
+                    c={c}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function BossDot({ boss, offline }: { boss: Boss; offline: boolean }) {
+  if (!offline && boss.waiting)
+    return (
+      <span className="ic">
+        <i className="aw" />
+      </span>
+    );
+  if (!offline && boss.task.status === 'running')
+    return (
+      <span className="ic">
+        <span className="spin" />
+      </span>
+    );
+  return (
+    <span className="ic">
+      <i className="boss-dot" />
+    </span>
+  );
+}
+
+// OtherTasks lets a conversation name the tasks it speaks of and lead to them.
+export const OtherTasks = createContext<{
+  find: (key: string) => DeviceTask | undefined;
+  online: (device: string) => boolean;
+  open: (key: string) => void;
+}>({ find: () => undefined, online: () => false, open: () => {} });
+
+// Handed lists what a turn gave away, as it stands now.
+export function Handed(props: { ids: string[]; device: string }) {
+  const { find, online, open } = useContext(OtherTasks);
+  return (
+    <section className="handed" aria-label="派出去的">
+      <header>
+        派出去的 <small>{props.ids.length} 件</small>
+      </header>
+      {props.ids.map((id) => {
+        const key = taskKey(props.device, id);
+        const t = find(key);
+        if (!t)
+          return (
+            <div key={id} className="handed-row gone">
+              这个任务已经删除
+            </div>
+          );
+        const offline = !online(t.device);
+        return (
+          <button key={id} className="handed-row" onClick={() => open(key)}>
+            <StatusIcon task={t} offline={offline} />
+            <span className="grow">
+              <b>{t.title}</b>
+              <small>
+                {[agentName[t.agent], t.branch, stand(t, offline)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </span>
+            <span className="handed-go">打开会话</span>
+          </button>
+        );
+      })}
+    </section>
+  );
+}
+
+function stand(t: DeviceTask, offline: boolean): string {
+  if (offline) return '设备离线';
+  switch (t.status) {
+    case 'running':
+      return '在做';
+    case 'idle':
+      return rowNote(t, '', false) || '做完了';
+    default:
+      return rowNote(t, '', false);
+  }
+}
+
+function Origin(props: {
+  from: MessageFrom;
+  device: string;
+  children: ReactNode;
+}) {
+  const { find, open } = useContext(OtherTasks);
+  const key = taskKey(props.device, props.from.task_id);
+  return (
+    <div className="origin">
+      {props.children}
+      {find(key) && (
+        <>
+          <span aria-hidden> · </span>
+          <button onClick={() => open(key)}>看原对话</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Answer is another task's own answer to the user.
+export function Answer(props: {
+  k: string;
+  from: MessageFrom;
+  text: string;
+  isError: boolean;
+  device: string;
+}) {
+  return (
+    <div className="answer" data-key={props.k}>
+      <Origin from={props.from} device={props.device}>
+        {props.isError
+          ? `「${props.from.title}」的 Agent 没能回答`
+          : `「${props.from.title}」的 Agent 直接回答`}
+      </Origin>
+      <div className="say md">
+        <Markdown text={props.text} />
+      </div>
+    </div>
+  );
+}
+
+// FromOthers is a message the user did not write: one line, and the whole of it on a click.
+export function FromOthers(props: {
+  k: string;
+  from: MessageFrom[];
+  text: string;
+  device: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const { find, open: go } = useContext(OtherTasks);
+  const bad = props.from.some(
+    (f) => f.kind === 'failed' || f.kind === 'stopped' || f.kind === 'gone',
+  );
+  return (
+    <section className="fromcard" data-key={props.k}>
+      <button
+        className="fromcard-h"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span className={`ic${bad ? ' muted' : ' done'}`}>
+          <Icon
+            name={
+              bad ? 'alert' : isAssignment(props.text) ? 'message' : 'check'
+            }
+          />
+        </span>
+        <span className="grow">{fromText(props.from, props.text)}</span>
+        <span className={`chev${open ? ' open' : ''}`}>
+          <Icon name="chevron" size={12} />
+        </span>
+      </button>
+      {open && (
+        <div className="fromcard-b">
+          <div className="md">
+            <Markdown text={fromBody(props.text)} />
+          </div>
+          <div className="fromcard-go">
+            {props.from.map((f) => {
+              const key = taskKey(props.device, f.task_id);
+              return (
+                find(key) && (
+                  <button key={f.task_id} onClick={() => go(key)}>
+                    打开「{f.title}」
+                  </button>
+                )
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function bossHint(task: DeviceTask, boss?: Boss): string {
+  if (task.role === 'boss_chat') return '接着说，别的事不会插进来';
+  return `告诉${boss?.name ?? task.title}要做什么，或者问任何一件事`;
+}
+
+// BossHead is what the page of a boss, or of a talk with one, has beside its title.
+export function BossHead(props: {
+  task: DeviceTask;
+  boss?: Boss;
+  disabled: boolean;
+  onSettings: () => void;
+  onTalkAside: () => void;
+  onSettle: () => void;
+}) {
+  const { boss, disabled } = props;
+  if (props.task.role === 'boss_chat')
+    return (
+      <>
+        <span className="chip">
+          {props.task.title === `和${boss?.name}聊`
+            ? boss?.title
+            : `和${boss?.name ?? '总管'}聊`}
+        </span>
+        <span className="grow" />
+        <button
+          className="hbtn"
+          disabled={disabled}
+          title="列出聊定的每一件事，你确认后才去安排"
+          onClick={props.onSettle}
+        >
+          整理结论
+        </button>
+      </>
+    );
+  return (
+    <>
+      <span className="chip">{boss?.title || '总管'}</span>
+      <span className="grow" />
+      <button
+        className="hbtn"
+        disabled={disabled}
+        title="另开一段对话，只聊一件事，别的进度不会进来"
+        onClick={props.onTalkAside}
+      >
+        单独聊
+      </button>
+      <button className="hbtn" title="它怎么做事" onClick={props.onSettings}>
+        <Icon name="settings" />
+        做法
+      </button>
+    </>
+  );
+}
+
+// Whom is the choice of whom a new conversation is with; '' is a new agent.
+export function Whom(props: {
+  bosses: Boss[];
+  value: string;
+  deviceName: (device: string) => string;
+  onPick: (key: string) => void;
+}) {
+  const { bosses } = props;
+  return (
+    <div className="whom" role="radiogroup" aria-label="和谁聊">
+      {bosses.map((b) => (
+        <button
+          key={b.key}
+          role="radio"
+          aria-checked={props.value === b.key}
+          onClick={() => props.onPick(b.key)}
+        >
+          <span className="face">{[...b.name].at(-1)}</span>
+          <b>
+            {b.name}
+            <small>
+              {b.title}
+              {bosses.some((o) => o !== b && o.name === b.name) &&
+                ` · ${props.deviceName(b.device)}`}
+            </small>
+          </b>
+          <p>
+            聊想法、定方案、安排
+            {b.category ? `${b.category.name}的事` : '它管的事'}
+          </p>
+        </button>
+      ))}
+      <button
+        role="radio"
+        aria-checked={props.value === ''}
+        onClick={() => props.onPick('')}
+      >
+        <span className="face new">
+          <Icon name="plus" size={16} />
+        </span>
+        <b>
+          新的 Agent<small>直接做一件事</small>
+        </b>
+        <p>自己选项目、设备和用哪个 Agent</p>
+      </button>
+    </div>
+  );
+}

@@ -458,6 +458,13 @@ export function createWebRift(d: WebDeps): Rift {
       call(routes.setPermissionMode(device, id, mode)),
     setPlanMode: (device, id, plan) =>
       call(routes.setPlanMode(device, id, plan)),
+    categories: (device) => call(routes.categories(device)),
+    makeCategory: (device, req) => call(routes.makeCategory(device, req)),
+    updateCategory: (device, id, req) =>
+      call(routes.updateCategory(device, id, req)),
+    undoCategory: (device, id) => call(routes.undoCategory(device, id)),
+    startBoss: (device, id, req) => call(routes.startBoss(device, id, req)),
+    startBossChat: (device, id) => call(routes.startBossChat(device, id)),
     setTitle: (device, id, title) => call(routes.setTitle(device, id, title)),
     setModel: (device, id, model) => call(routes.setModel(device, id, model)),
     setEffort: (device, id, effort) =>

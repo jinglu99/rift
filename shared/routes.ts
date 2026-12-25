@@ -3,6 +3,7 @@ import { loginBody, serverPath } from './server-routes';
 import type {
   AddReposRequest,
   AgentKind,
+  CategoryChange,
   CreateTaskRequest,
   DeviceAgentEnv,
   DeviceSettings,
@@ -24,6 +25,7 @@ import type {
   SendMessageRequest,
   SetMemoryDevicesRequest,
   SetSeenRequest,
+  StartBossRequest,
   TestAgentEnvRequest,
   UpdateProjectRequest,
 } from './types';
@@ -53,6 +55,8 @@ export const taskPath = (device: unknown, id: unknown) =>
   devicePath(s(device), `/v1/tasks/${enc(id)}`);
 
 const memory = (id: unknown, what = '') => `/v1/memories/${enc(id)}${what}`;
+const category = (device: unknown, id: unknown, what = '') =>
+  devicePath(s(device), `/v1/categories/${enc(id)}${what}`);
 const provider = (id: unknown) => `/v1/providers/${enc(id)}`;
 const ext = (device: unknown, rest: string) =>
   devicePath(s(device), `/v1/extensions${rest}`);
@@ -408,6 +412,18 @@ export const routes = {
     }),
   setPlanMode: (device: unknown, id: unknown, plan: unknown) =>
     r('POST', `${taskPath(device, id)}/plan`, { plan: plan === true }),
+  categories: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/categories')),
+  makeCategory: (device: unknown, req: CategoryChange) =>
+    r('POST', devicePath(s(device), '/v1/categories'), req),
+  updateCategory: (device: unknown, id: unknown, req: CategoryChange) =>
+    r('PUT', category(device, id), req),
+  undoCategory: (device: unknown, id: unknown) =>
+    r('POST', category(device, id, '/undo')),
+  startBoss: (device: unknown, id: unknown, req: StartBossRequest) =>
+    r('POST', category(device, id, '/boss'), req),
+  startBossChat: (device: unknown, id: unknown) =>
+    r('POST', category(device, id, '/chats')),
   setTitle: (device: unknown, id: unknown, title: unknown) =>
     r('PUT', `${taskPath(device, id)}/title`, { title }),
   setModel: (device: unknown, id: unknown, model: unknown) =>
