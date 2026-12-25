@@ -51,3 +51,20 @@ func TestValueTrimmed(t *testing.T) {
 		t.Errorf("the longest value was refused: %v", err)
 	}
 }
+
+func TestCheckPlainName(t *testing.T) {
+	for _, name := range []string{"HTTP_PROXY", "https_proxy", "ALL_PROXY", "no_proxy", "NODE_OPTIONS", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "GEMINI_API_KEY", "BASH_ENV", "ENV",
+		"TMPDIR", "USER", "LOGNAME", "PATH", "ANTHROPIC_BASE_URL", "1A", ""} {
+		if CheckPlainName(name) == nil {
+			t.Errorf("%q passed", name)
+		}
+	}
+	for _, name := range []string{"DB_HOST", "ENVIRONMENT", "USER_NAME", "REGION", "PROXY_HOST"} {
+		if err := CheckPlainName(name); err != nil {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	if err := CheckPlainName("HTTP_PROXY"); err == nil || !strings.Contains(err.Error(), "启动环境") {
+		t.Errorf("a proxy's refusal does not say where it goes: %v", err)
+	}
+}

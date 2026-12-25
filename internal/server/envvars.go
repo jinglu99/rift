@@ -26,7 +26,7 @@ func (s *Server) EnvVars(ctx context.Context, cred string) (protocol.EnvVarsResp
 	if err != nil {
 		return out, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, note, device_ids_json, revision, write_id, updated_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, note, kind, device_ids_json, revision, write_id, updated_at
 		FROM account_env_vars WHERE user_id = ? AND deleted_at IS NULL ORDER BY name, id`, c.userID)
 	if err != nil {
 		return out, fmt.Errorf("list env vars: %w", err)
@@ -36,7 +36,7 @@ func (s *Server) EnvVars(ctx context.Context, cred string) (protocol.EnvVarsResp
 	for rows.Next() {
 		var v protocol.EnvVarMeta
 		var ids string
-		if err := rows.Scan(&v.ID, &v.Name, &v.Note, &ids, &v.Revision, &v.WriteID, &v.UpdatedAt); err != nil {
+		if err := rows.Scan(&v.ID, &v.Name, &v.Note, &v.Kind, &ids, &v.Revision, &v.WriteID, &v.UpdatedAt); err != nil {
 			return out, fmt.Errorf("scan env var: %w", err)
 		}
 		if err := json.Unmarshal([]byte(ids), &v.DeviceIDs); err != nil {
@@ -111,11 +111,23 @@ func (s *Server) checkedEnvVar(ctx context.Context, userID string, v protocol.En
 	if !providerID(v.ID) || !providerID(v.WriteID) || v.Revision < 0 {
 		return v, badRequest("请求格式不对")
 	}
-	if err := envvars.CheckName(v.Name); err != nil {
-		return v, badRequest(err.Error())
+	check := envvars.CheckName
+	switch v.Kind {
+	case protocol.EnvVarPlain:
+		check = envvars.CheckPlainName
+		if len(v.DeviceIDs) > 0 {
+			return v, badRequest("普通变量不用选设备")
+		}
+		v.DeviceIDs = []string{}
+	case "":
+		if len(v.DeviceIDs) == 0 {
+			return v, badRequest("至少要选一台设备")
+		}
+	default:
+		return v, badRequest("请求格式不对")
 	}
-	if len(v.DeviceIDs) == 0 {
-		return v, badRequest("至少要选一台设备")
+	if err := check(v.Name); err != nil {
+		return v, badRequest(err.Error())
 	}
 	for i, d := range v.DeviceIDs {
 		if slices.Contains(v.DeviceIDs[:i], d) {
@@ -124,10 +136,14 @@ func (s *Server) checkedEnvVar(ctx context.Context, userID string, v protocol.En
 	}
 	var before []string
 	if v.Revision > 0 {
-		var err error
-		if before, err = s.envVarDevices(ctx, userID, v.ID); err != nil {
+		kind, ids, err := s.envVarNow(ctx, userID, v.ID)
+		if err != nil {
 			return v, err
 		}
+		if kind != v.Kind {
+			return v, badRequest("不能直接改变量的类型")
+		}
+		before = ids
 	}
 	for _, d := range v.DeviceIDs {
 		// A device already picked may since have left the account; it goes when the person edits the list.
@@ -151,7 +167,7 @@ func (s *Server) ReplaceEnvVar(ctx context.Context, cred, old string, revision i
 	if v, err = s.checkedEnvVar(ctx, c.userID, v, old); err != nil {
 		return protocol.EnvVarMeta{}, err
 	}
-	if _, err := s.envVarDevices(ctx, c.userID, old); err != nil {
+	if _, _, err := s.envVarNow(ctx, c.userID, old); err != nil {
 		return protocol.EnvVarMeta{}, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -185,8 +201,8 @@ func (s *Server) insertEnvVar(ctx context.Context, db interface {
 		return protocol.EnvVarMeta{}, fmt.Errorf("encode env var devices: %w", err)
 	}
 	v.Revision, v.UpdatedAt = 1, s.stamp()
-	res, err := db.ExecContext(ctx, `INSERT INTO account_env_vars (user_id, id, name, note, device_ids_json, revision, write_id, updated_at)
-		VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT DO NOTHING`, userID, v.ID, v.Name, v.Note, string(ids), v.WriteID, v.UpdatedAt)
+	res, err := db.ExecContext(ctx, `INSERT INTO account_env_vars (user_id, id, name, note, kind, device_ids_json, revision, write_id, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT DO NOTHING`, userID, v.ID, v.Name, v.Note, v.Kind, string(ids), v.WriteID, v.UpdatedAt)
 	if err != nil {
 		return protocol.EnvVarMeta{}, fmt.Errorf("store env var: %w", err)
 	}
@@ -196,21 +212,20 @@ func (s *Server) insertEnvVar(ctx context.Context, db interface {
 	return v, nil
 }
 
-// envVarDevices is the stored device list of a variable; ErrNoEnvVar when it is gone or never was.
-func (s *Server) envVarDevices(ctx context.Context, userID, id string) ([]string, error) {
+// envVarNow is the stored kind and device list of a variable; ErrNoEnvVar when it is gone or never was.
+func (s *Server) envVarNow(ctx context.Context, userID, id string) (kind protocol.EnvVarKind, devices []string, err error) {
 	var ids string
-	err := s.db.QueryRowContext(ctx, `SELECT device_ids_json FROM account_env_vars WHERE user_id = ? AND id = ? AND deleted_at IS NULL`, userID, id).Scan(&ids)
+	err = s.db.QueryRowContext(ctx, `SELECT kind, device_ids_json FROM account_env_vars WHERE user_id = ? AND id = ? AND deleted_at IS NULL`, userID, id).Scan(&kind, &ids)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNoEnvVar
+		return "", nil, ErrNoEnvVar
 	}
 	if err != nil {
-		return nil, fmt.Errorf("find env var: %w", err)
+		return "", nil, fmt.Errorf("find env var: %w", err)
 	}
-	var out []string
-	if err := json.Unmarshal([]byte(ids), &out); err != nil {
-		return nil, fmt.Errorf("decode env var devices: %w", err)
+	if err := json.Unmarshal([]byte(ids), &devices); err != nil {
+		return "", nil, fmt.Errorf("decode env var devices: %w", err)
 	}
-	return out, nil
+	return kind, devices, nil
 }
 
 // envVarNameFree refuses a name another variable of the account has, saying on which devices.
@@ -261,7 +276,7 @@ func (s *Server) DeleteEnvVar(ctx context.Context, cred, id string, revision int
 	if n, _ := res.RowsAffected(); n > 0 {
 		return nil
 	}
-	if _, err := s.envVarDevices(ctx, c.userID, id); err != nil {
+	if _, _, err := s.envVarNow(ctx, c.userID, id); err != nil {
 		return err
 	}
 	return ErrEnvVarConflict

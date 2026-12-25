@@ -724,6 +724,9 @@ type ErrorCode string
 // ErrorBackgroundRunning refuses to delete a task whose background work still runs; stop_background=1 deletes it anyway.
 const ErrorBackgroundRunning ErrorCode = "background_running"
 
+// ErrorLooksSecret refuses a plain variable whose value looks like a credential; plain_ok saves it anyway.
+const ErrorLooksSecret ErrorCode = "looks_secret"
+
 type ErrorResponse struct {
 	Error string    `json:"error"`
 	Code  ErrorCode `json:"code,omitempty"`

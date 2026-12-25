@@ -279,10 +279,14 @@ export type MemoryVersion = {
 };
 
 // What rift-server keeps about a variable: never its value (decision 0180).
+// A secret has no kind.
+export type EnvVarKind = 'plain';
+
 export type EnvVarMeta = {
   id: string;
   name: string;
   note: string;
+  kind?: EnvVarKind;
   device_ids: string[];
   revision: number;
   write_id: string;
@@ -309,6 +313,7 @@ export type EnvVarPush = {
   id: string;
   name: string;
   note: string;
+  kind?: EnvVarKind;
   value: string;
   devices: EnvVarDevice[];
   revision: number;
@@ -319,9 +324,12 @@ export type EnvVarPush = {
 export type SaveEnvVarRequest = {
   name: string;
   note: string;
+  kind?: EnvVarKind;
   value?: string;
   device_ids: string[];
   revision: number;
+  // The user was told that the value of a plain variable looks like a credential.
+  plain_ok?: boolean;
 };
 
 export type EnvVarState = 'ready' | 'waiting' | 'removing';
@@ -336,6 +344,8 @@ export type EnvVarView = {
   var: EnvVarMeta;
   // Whether the device answering holds the value.
   has_value: boolean;
+  // There for a plain variable only.
+  value?: string;
   devices: EnvVarDeviceState[];
   // Where the device answering itself recorded the value may go; an edit starts from it, never from var.device_ids.
   picked?: string[];
@@ -357,7 +367,10 @@ export type EnvVarsView = {
 export type EnvVarRef = {
   name: string;
   note?: string;
+  kind?: EnvVarKind;
   has_value: boolean;
+  // There for a plain variable only.
+  value?: string;
   devices?: string[];
   // The other devices a new value saved there goes to.
   sends_to?: string[];
@@ -374,6 +387,7 @@ export type AgentEnvRequest = {
 
 export type AgentEnvResponse = {
   values: Record<string, string>;
+  plain?: string[];
 };
 
 export type AgentSaveEnvRequest = {
@@ -1222,7 +1236,7 @@ export type Folder = {
 };
 
 // An error a client acts on instead of only showing it.
-export type ErrorCode = 'background_running';
+export type ErrorCode = 'background_running' | 'looks_secret';
 
 export type ErrorResponse = {
   error: string;

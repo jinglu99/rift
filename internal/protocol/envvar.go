@@ -1,11 +1,19 @@
 package protocol
 
+// EnvVarKind is empty for a secret, as every variable was before there were kinds. A variable never changes its kind:
+// one of the same name takes its place instead.
+type EnvVarKind string
+
+// EnvVarPlain is a variable that is no secret: all the account's computers and servers have it and agents see its value.
+const EnvVarPlain EnvVarKind = "plain"
+
 // EnvVarMeta is all rift-server keeps about a variable: never its value (decision 0180).
 type EnvVarMeta struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Note string `json:"note"`
-	// DeviceIDs is for showing and for a device to see it was taken off; the devices holding the value go by their own list.
+	ID   string     `json:"id"`
+	Name string     `json:"name"`
+	Note string     `json:"note"`
+	Kind EnvVarKind `json:"kind,omitempty"`
+	// DeviceIDs is empty for a plain variable. For a secret it is for showing and for a device to see it was taken off; the devices holding the value go by their own list.
 	DeviceIDs []string `json:"device_ids"`
 	Revision  int64    `json:"revision"`
 	// WriteID is random per write, so a device whose write got no answer can tell whether it went through.
@@ -35,6 +43,7 @@ type EnvVarPush struct {
 	ID       string         `json:"id"`
 	Name     string         `json:"name"`
 	Note     string         `json:"note"`
+	Kind     EnvVarKind     `json:"kind,omitempty"`
 	Value    string         `json:"value"`
 	Devices  []EnvVarDevice `json:"devices"`
 	Revision int64          `json:"revision"`
@@ -43,11 +52,14 @@ type EnvVarPush struct {
 
 // SaveEnvVarRequest creates or edits a variable; an empty Value on an edit keeps the one there is.
 type SaveEnvVarRequest struct {
-	Name      string   `json:"name"`
-	Note      string   `json:"note"`
-	Value     string   `json:"value,omitempty"`
-	DeviceIDs []string `json:"device_ids"`
-	Revision  int64    `json:"revision"`
+	Name      string     `json:"name"`
+	Note      string     `json:"note"`
+	Kind      EnvVarKind `json:"kind,omitempty"`
+	Value     string     `json:"value,omitempty"`
+	DeviceIDs []string   `json:"device_ids"`
+	Revision  int64      `json:"revision"`
+	// PlainOK is set once the user has been told that the value of a plain variable looks like a credential.
+	PlainOK bool `json:"plain_ok,omitempty"`
 }
 
 type EnvVarState string
@@ -70,8 +82,10 @@ type EnvVarDeviceState struct {
 type EnvVarView struct {
 	Var EnvVarMeta `json:"var"`
 	// HasValue is whether the device answering holds the value.
-	HasValue bool                `json:"has_value"`
-	Devices  []EnvVarDeviceState `json:"devices"`
+	HasValue bool `json:"has_value"`
+	// Value is there for a plain variable only.
+	Value   string              `json:"value,omitempty"`
+	Devices []EnvVarDeviceState `json:"devices"`
 	// Picked is where this device itself recorded the value may go; an edit starts from it, never from Var.DeviceIDs,
 	// which is only the server's word.
 	Picked []string `json:"picked,omitempty"`
@@ -93,9 +107,12 @@ type EnvVarsView struct {
 
 // EnvVarRef is what an agent and an approval card see of a variable.
 type EnvVarRef struct {
-	Name     string `json:"name"`
-	Note     string `json:"note,omitempty"`
-	HasValue bool   `json:"has_value"`
+	Name     string     `json:"name"`
+	Note     string     `json:"note,omitempty"`
+	Kind     EnvVarKind `json:"kind,omitempty"`
+	HasValue bool       `json:"has_value"`
+	// Value is there for a plain variable only.
+	Value string `json:"value,omitempty"`
 	// Devices names the devices that have the value.
 	Devices []string `json:"devices,omitempty"`
 	// SendsTo names the other devices a new value saved here goes to.
@@ -111,9 +128,12 @@ type AgentEnvRequest struct {
 	Names []string `json:"names"`
 }
 
-// AgentEnvResponse is the only answer of riftd that carries values: to a running task, for names approved in it.
+// AgentEnvResponse is the only answer of riftd that carries the values of secrets: to a running task, for names approved
+// in it.
 type AgentEnvResponse struct {
 	Values map[string]string `json:"values"`
+	// Plain names those that need no hiding in what the command prints.
+	Plain []string `json:"plain,omitempty"`
 }
 
 // AgentSaveEnvRequest is a running task saving a credential it found on the device; the value never passes the conversation.

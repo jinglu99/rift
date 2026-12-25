@@ -277,3 +277,46 @@ func TestReplaceEnvVar(t *testing.T) {
 		t.Errorf("replaced = %+v, %v, leaving %s", v, err, names())
 	}
 }
+
+func TestPlainEnvVar(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	plain := protocol.EnvVarMeta{Name: "DB_HOST", Note: "测试库", Kind: protocol.EnvVarPlain, WriteID: "w_1"}
+	if v, err := r.s.PutEnvVar(ctx, r.mac.DeviceCredential, "ev_1", plain); err != nil || v.Kind != protocol.EnvVarPlain || v.Revision != 1 {
+		t.Fatalf("created = %+v, %v", v, err)
+	}
+	if _, err := r.s.PutEnvVar(ctx, r.mac.DeviceCredential, "ev_2", r.envVar("TOKEN")); err != nil {
+		t.Fatal(err)
+	}
+	l, err := r.s.EnvVars(ctx, r.box.DeviceCredential)
+	if err != nil || len(l.Vars) != 2 || l.Vars[0].Kind != protocol.EnvVarPlain || l.Vars[0].DeviceIDs == nil || len(l.Vars[0].DeviceIDs) != 0 || l.Vars[1].Kind != "" {
+		t.Fatalf("list = %+v, %v", l, err)
+	}
+	edit := plain
+	edit.Revision, edit.WriteID = 1, "w_2"
+	if v, err := r.s.PutEnvVar(ctx, r.box.DeviceCredential, "ev_1", edit); err != nil || v.Revision != 2 {
+		t.Fatalf("edited = %+v, %v", v, err)
+	}
+
+	for name, tc := range map[string]struct {
+		id  string
+		put protocol.EnvVarMeta
+	}{
+		"plain with devices":   {"ev_9", protocol.EnvVarMeta{Name: "A", Kind: protocol.EnvVarPlain, WriteID: "w", DeviceIDs: []string{r.mac.DeviceID}}},
+		"unknown kind":         {"ev_9", protocol.EnvVarMeta{Name: "A", Kind: "odd", WriteID: "w", DeviceIDs: []string{r.mac.DeviceID}}},
+		"plain made a secret":  {"ev_1", protocol.EnvVarMeta{Name: "DB_HOST", WriteID: "w", Revision: 2, DeviceIDs: []string{r.mac.DeviceID}}},
+		"a secret made plain":  {"ev_2", protocol.EnvVarMeta{Name: "TOKEN", Kind: protocol.EnvVarPlain, WriteID: "w", Revision: 1}},
+		"a name plain may not": {"ev_9", protocol.EnvVarMeta{Name: "https_proxy", Kind: protocol.EnvVarPlain, WriteID: "w"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := r.s.PutEnvVar(ctx, r.mac.DeviceCredential, tc.id, tc.put)
+			wantStatus(t, err, http.StatusBadRequest)
+		})
+	}
+
+	// Another kind under the same name comes as a new variable.
+	secret := r.envVar("DB_HOST")
+	if v, err := r.s.ReplaceEnvVar(ctx, r.mac.DeviceCredential, "ev_1", 2, protocol.EnvVarMeta{ID: "ev_3", Name: secret.Name, WriteID: "w_3", DeviceIDs: secret.DeviceIDs}); err != nil || v.Kind != "" {
+		t.Fatalf("replaced = %+v, %v", v, err)
+	}
+}

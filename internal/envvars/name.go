@@ -24,6 +24,13 @@ var (
 	reservedPrefixes = []string{"LD_", "DYLD_", "ANTHROPIC_", "CLAUDE_", "RIFT_"}
 )
 
+// A plain variable is in the environment of the agents themselves: these decide how they start and reach the network.
+var (
+	proxyNames         = map[string]bool{"HTTP_PROXY": true, "HTTPS_PROXY": true, "ALL_PROXY": true, "NO_PROXY": true}
+	plainReservedNames = map[string]bool{"BASH_ENV": true, "ENV": true, "TMPDIR": true, "USER": true, "LOGNAME": true}
+	plainReserved      = []string{"NODE_", "SSL_CERT_", "GEMINI_"}
+)
+
 // CheckName says why name cannot name a variable, in words for the user.
 func CheckName(name string) error {
 	if name == "" {
@@ -42,6 +49,26 @@ func CheckName(name string) error {
 	for _, p := range reservedPrefixes {
 		if strings.HasPrefix(upper, p) {
 			return fmt.Errorf("%s 开头的名字是系统或 Agent 要用的，请换一个", p)
+		}
+	}
+	return nil
+}
+
+// CheckPlainName is CheckName for a plain variable.
+func CheckPlainName(name string) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	upper := strings.ToUpper(name)
+	if proxyNames[upper] {
+		return fmt.Errorf("%s 不能存成普通变量：每台设备的代理往往不同。请在设备的“启动环境”里设置", name)
+	}
+	if plainReservedNames[upper] {
+		return fmt.Errorf("%s 会影响 Agent 自己的运行，不能存成普通变量，请换一个名字", name)
+	}
+	for _, p := range plainReserved {
+		if strings.HasPrefix(upper, p) {
+			return fmt.Errorf("%s 开头的名字会影响 Agent 自己的运行，不能存成普通变量，请换一个", p)
 		}
 	}
 	return nil

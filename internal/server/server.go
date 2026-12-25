@@ -85,6 +85,7 @@ var migrations = []string{
 	CREATE UNIQUE INDEX account_env_vars_name ON account_env_vars(user_id, name) WHERE deleted_at IS NULL;
 	CREATE TABLE account_env_var_devices (user_id TEXT NOT NULL REFERENCES users(id), var_id TEXT NOT NULL, device_id TEXT NOT NULL,
 		revision INTEGER NOT NULL, PRIMARY KEY (user_id, var_id, device_id));`,
+	`ALTER TABLE account_env_vars ADD COLUMN kind TEXT NOT NULL DEFAULT '';`,
 }
 
 // Tailnet issues auth keys and deletes nodes: the Tailscale API client in production, a fake in tests.
