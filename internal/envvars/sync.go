@@ -92,7 +92,7 @@ func (s *Service) reconcile(before map[string]Record, vars []protocol.EnvVarMeta
 				r = *r.Prev
 			}
 		}
-		if !listed || v.Revision > r.Revision && !slices.Contains(v.DeviceIDs, self) {
+		if !listed || r.Kind != protocol.EnvVarPlain && v.Revision > r.Revision && !slices.Contains(v.DeviceIDs, self) {
 			if err := s.Store.Delete(id); err != nil {
 				return err
 			}
@@ -121,7 +121,7 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 		if !ok || r.Pending || v.Revision != r.Revision || v.WriteID != r.WriteID {
 			continue
 		}
-		for _, d := range r.Devices {
+		for _, d := range goesTo(r, own) {
 			dev, mine := own[d.DeviceID]
 			at := id + " " + d.DeviceID
 			held := v.Held[d.DeviceID] == r.Revision
@@ -146,10 +146,10 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 			down[d.DeviceID] = errors.Is(err, errNoAnswer)
 			s.mu.Lock()
 			if s.lastPush == nil {
-				s.lastPush, s.outdated = map[string]push{}, map[string]bool{}
+				s.lastPush, s.outdated = map[string]push{}, map[tooOld]bool{}
 			}
 			s.lastPush[at] = push{r.Revision, time.Now(), err == nil}
-			s.outdated[d.DeviceID] = errors.Is(err, errTooOld)
+			s.outdated[tooOld{d.DeviceID, r.Kind}] = errors.Is(err, errTooOld)
 			// Only the device's own answer counts here: the server's word must not make the last copy go.
 			if now, aerr := s.Store.All(); err == nil && r.Leaving && aerr == nil && now[id].WriteID == r.WriteID {
 				if derr := s.Store.Delete(id); derr != nil {
@@ -165,13 +165,25 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 	}
 }
 
-// send hands r to d; the body is the only place the value travels, and only to the key d had when the user picked it.
+// goesTo is where r may go: the devices picked for a secret, all the account's computers and servers for a plain variable.
+func goesTo(r Record, own map[string]protocol.Device) []protocol.EnvVarDevice {
+	if r.Kind != protocol.EnvVarPlain {
+		return r.Devices
+	}
+	out := []protocol.EnvVarDevice{}
+	for _, id := range slices.Sorted(maps.Keys(own)) {
+		out = append(out, protocol.EnvVarDevice{DeviceID: id})
+	}
+	return out
+}
+
+// send hands r to d; the body is the only place the value travels, and a secret goes only to the key d had when the user picked it.
 func (s *Service) send(ctx context.Context, d protocol.EnvVarDevice, r Record) error {
 	key, err := s.DeviceKey(d.DeviceID)
 	if err != nil {
 		return err
 	}
-	if d.KeyHash == "" || key != d.KeyHash {
+	if r.Kind != protocol.EnvVarPlain && (d.KeyHash == "" || key != d.KeyHash) {
 		return errors.New("its key is not the one it was picked with")
 	}
 	var rt http.RoundTripper
@@ -181,7 +193,7 @@ func (s *Service) send(ctx context.Context, d protocol.EnvVarDevice, r Record) e
 	if rt == nil {
 		return errors.New("not connected")
 	}
-	body, err := json.Marshal(protocol.EnvVarPush{ID: r.ID, Name: r.Name, Note: r.Note, Value: r.Value, Devices: r.Devices, Revision: r.Revision, WriteID: r.WriteID})
+	body, err := json.Marshal(protocol.EnvVarPush{ID: r.ID, Name: r.Name, Note: r.Note, Kind: r.Kind, Value: r.Value, Devices: r.Devices, Revision: r.Revision, WriteID: r.WriteID})
 	if err != nil {
 		return errors.New("could not be encoded")
 	}
@@ -199,7 +211,8 @@ func (s *Service) send(ctx context.Context, d protocol.EnvVarDevice, r Record) e
 	}
 	defer resp.Body.Close()
 	switch {
-	case resp.StatusCode == http.StatusNotFound:
+	// One that knows variables but no kinds refuses the body for a field it does not know.
+	case resp.StatusCode == http.StatusNotFound, resp.StatusCode == http.StatusBadRequest && r.Kind == protocol.EnvVarPlain:
 		return errTooOld
 	case resp.StatusCode/100 != 2:
 		return fmt.Errorf("answered %d", resp.StatusCode)
@@ -230,19 +243,23 @@ func (s *Service) report(ctx context.Context, b Backend, vars []protocol.EnvVarM
 }
 
 // Receive takes a variable from another device of the account: this device must be among those picked for it, and once it
-// is here only one of the devices already picked, by the key it had then, may change it.
+// is here only one of the devices already picked, by the key it had then, may change it. A plain variable is taken from
+// any of the account's computers and servers.
 func (s *Service) Receive(ctx context.Context, fromDevice, fromKeyHash string, p protocol.EnvVarPush) error {
 	b, self, err := s.account()
 	if err != nil {
 		return err
 	}
-	value, err := CleanValue(p.Value)
-	if err != nil || CheckName(p.Name) != nil || p.ID == "" || p.WriteID == "" || p.Revision < 1 {
+	value, err := cleanValue(p.Kind, p.Value)
+	if err != nil || checkName(p.Kind, p.Name) != nil || p.Kind == protocol.EnvVarPlain && len(p.Devices) > 0 || p.ID == "" || p.WriteID == "" || p.Revision < 1 {
 		return &Error{http.StatusBadRequest, "请求格式不对"}
 	}
 	sender := protocol.EnvVarDevice{DeviceID: fromDevice, KeyHash: fromKeyHash}
 	if fromDevice == "" || fromKeyHash == "" {
 		return errNotPicked
+	}
+	if p.Kind == protocol.EnvVarPlain {
+		return s.receivePlain(p, value)
 	}
 	recs, err := s.Store.All()
 	if err != nil {
@@ -279,6 +296,25 @@ func (s *Service) Receive(ctx context.Context, fromDevice, fromKeyHash string, p
 	}
 	return stored(s.Store.Put(Record{ID: p.ID, Name: p.Name, Note: CleanNote(p.Note), Value: value, Devices: p.Devices, Revision: p.Revision, WriteID: p.WriteID,
 		Unconfirmed: first || old.Unconfirmed}))
+}
+
+func (s *Service) receivePlain(p protocol.EnvVarPush, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	recs, err := s.Store.All()
+	if err != nil {
+		return stored(err)
+	}
+	old, have := recs[p.ID]
+	switch {
+	case have && old.Kind != p.Kind:
+		return errNotPicked
+	case have && (old.Pending || s.writing[p.ID]):
+		return errChanged
+	case have && p.Revision <= old.Revision:
+		return nil
+	}
+	return stored(s.Store.Put(Record{ID: p.ID, Name: p.Name, Note: CleanNote(p.Note), Kind: p.Kind, Value: value, Revision: p.Revision, WriteID: p.WriteID}))
 }
 
 // standIn is whether the list names sender's device with another key.

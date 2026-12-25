@@ -15,10 +15,12 @@ import (
 
 // Record is a variable as a device holding its value keeps it. Devices, not the server's list, says where it may go.
 type Record struct {
-	ID       string                  `json:"id"`
-	Name     string                  `json:"name"`
-	Note     string                  `json:"note"`
-	Value    string                  `json:"value"`
+	ID    string              `json:"id"`
+	Name  string              `json:"name"`
+	Note  string              `json:"note"`
+	Kind  protocol.EnvVarKind `json:"kind,omitempty"`
+	Value string              `json:"value"`
+	// Devices is empty for a plain variable, which goes to every computer and server of the account.
 	Devices  []protocol.EnvVarDevice `json:"devices"`
 	Revision int64                   `json:"revision"`
 	WriteID  string                  `json:"write_id"`

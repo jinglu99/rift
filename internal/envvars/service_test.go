@@ -232,7 +232,7 @@ func (w *world) settle() {
 
 func (w *world) value(id, name string) string {
 	w.t.Helper()
-	v, _, err := w.dev[id].Values([]string{name})
+	v, _, _, err := w.dev[id].Values([]string{name})
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -638,7 +638,7 @@ func TestRefsAndSoleValues(t *testing.T) {
 	if n, _ := w.dev["a"].SoleValues(context.Background()); n != 0 {
 		t.Errorf("once b has it, only here: %d", n)
 	}
-	_, missing, _ := w.dev["a"].Values([]string{"TOKEN", "NOPE"})
+	_, _, missing, _ := w.dev["a"].Values([]string{"TOKEN", "NOPE"})
 	if !slices.Equal(missing, []string{"NOPE"}) {
 		t.Errorf("missing = %v", missing)
 	}

@@ -8,12 +8,16 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"rift/internal/protocol"
 )
 
 const (
 	MaxNameLen    = 64
 	MaxNoteLen    = 200
 	MaxValueBytes = 32 << 10
+	// MaxPlainBytes is less: the system limits what a program may be started with, and agents get them all.
+	MaxPlainBytes = 4 << 10
 )
 
 var nameForm = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\z`)
@@ -104,4 +108,22 @@ func CleanValue(v string) (string, error) {
 		return "", errors.New("值里有不能使用的字符")
 	}
 	return v, nil
+}
+
+func checkName(kind protocol.EnvVarKind, name string) error {
+	switch kind {
+	case "":
+		return CheckName(name)
+	case protocol.EnvVarPlain:
+		return CheckPlainName(name)
+	}
+	return errors.New("请求格式不对")
+}
+
+func cleanValue(kind protocol.EnvVarKind, v string) (string, error) {
+	v, err := CleanValue(v)
+	if err == nil && kind == protocol.EnvVarPlain && len(v) > MaxPlainBytes {
+		return "", errors.New("值太长了，普通变量最长 4 KB")
+	}
+	return v, err
 }

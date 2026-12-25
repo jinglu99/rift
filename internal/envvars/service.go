@@ -41,9 +41,12 @@ var (
 	errNoValue   = &Error{http.StatusConflict, "这个环境变量的值不在这台设备上，请到有它的设备上修改，或者重新填写"}
 	errOffline   = &Error{http.StatusBadGateway, "暂时连不上服务端，请稍后再试"}
 	errNobody    = &Error{http.StatusConflict, "要先有另一台选中的设备在线，收到最新内容后才能从这台设备上移除"}
+	errKind      = &Error{http.StatusBadRequest, "不能直接改变量的类型，要重新填写一个同名的"}
 	errMismatch  = &Error{http.StatusConflict, "服务端的记录和这台电脑上的不一致，没有保存。可以删除这个环境变量后重新添加"}
 	errSeeFirst  = &Error{http.StatusConflict, "这个环境变量是从别的设备送来的，要送到哪些设备还没有在这台电脑上确认过。请用户先在 Rift 设置里编辑它"}
-	errNotPicked = &Error{http.StatusForbidden, "没有选中这两台设备之间传送这个环境变量"}
+	// ErrLooksSecret asks the user about a plain variable that looks like a credential.
+	ErrLooksSecret = &Error{http.StatusConflict, "这个值像是密码或密钥。存成普通变量后，所有设备上都会有它，Agent 能直接看到"}
+	errNotPicked   = &Error{http.StatusForbidden, "没有选中这两台设备之间传送这个环境变量"}
 )
 
 // Service edits the account's variables and carries each value to the devices the user picked, and to no other.
@@ -58,6 +61,9 @@ type Service struct {
 	SelfKey   func() string
 	// Dial reaches the other devices' riftd over mutual TLS 1.3; nil while logged out.
 	Dial func() http.RoundTripper
+	// Secret says why text looks like it holds a credential, or one of known, which maps values to names; empty when it does
+	// not. nil asks nobody.
+	Secret func(text string, known map[string]string) string
 	// RetryEvery is how long to wait before sending a device the same revision again; 0 is a minute.
 	RetryEvery time.Duration
 
@@ -70,7 +76,13 @@ type Service struct {
 	cache    []protocol.EnvVarMeta
 	cached   bool
 	lastPush map[string]push
-	outdated map[string]bool
+	outdated map[tooOld]bool
+}
+
+// tooOld is a device whose Rift does not take variables of a kind.
+type tooOld struct {
+	device string
+	kind   protocol.EnvVarKind
 }
 
 func (s *Service) account() (Backend, string, error) {
@@ -151,7 +163,7 @@ func (s *Service) lastKnown() []protocol.EnvVarMeta {
 	var out []protocol.EnvVarMeta
 	for _, id := range slices.Sorted(maps.Keys(recs)) {
 		r := recs[id]
-		out = append(out, protocol.EnvVarMeta{ID: r.ID, Name: r.Name, Note: r.Note, DeviceIDs: deviceIDs(r.Devices), Revision: r.Revision, WriteID: r.WriteID})
+		out = append(out, protocol.EnvVarMeta{ID: r.ID, Name: r.Name, Note: r.Note, Kind: r.Kind, DeviceIDs: deviceIDs(r.Devices), Revision: r.Revision, WriteID: r.WriteID})
 	}
 	return out
 }
@@ -217,6 +229,12 @@ func (s *Service) view(v protocol.EnvVarMeta, recs map[string]Record, self strin
 	}
 	own := s.own()
 	known := func(id string) bool { return id == self || own[id].Info.DeviceID != "" }
+	if have {
+		out.Var.Kind = r.Kind
+	}
+	if out.HasValue && r.Kind == protocol.EnvVarPlain {
+		out.Value = r.Value
+	}
 	if out.HasValue {
 		out.Unconfirmed, out.Behind = r.Unconfirmed, !r.Pending && r.Revision < v.Revision
 		for _, d := range r.Devices {
@@ -225,25 +243,29 @@ func (s *Service) view(v protocol.EnvVarMeta, recs map[string]Record, self strin
 			}
 		}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, id := range v.DeviceIDs {
-		if !known(id) {
-			continue
-		}
-		st := protocol.EnvVarDeviceState{DeviceID: id, State: protocol.EnvVarWaiting, NeedsUpdate: s.outdated[id]}
-		if held(id) == v.Revision {
-			st.State = protocol.EnvVarReady
-		}
-		out.Devices = append(out.Devices, st)
-	}
 	left := []string{self}
 	for id := range own {
 		left = append(left, id)
 	}
 	slices.Sort(left)
+	goes := v.DeviceIDs
+	if out.Var.Kind == protocol.EnvVarPlain {
+		goes = left
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range goes {
+		if !known(id) {
+			continue
+		}
+		st := protocol.EnvVarDeviceState{DeviceID: id, State: protocol.EnvVarWaiting, NeedsUpdate: s.outdated[tooOld{id, out.Var.Kind}]}
+		if held(id) == v.Revision {
+			st.State = protocol.EnvVarReady
+		}
+		out.Devices = append(out.Devices, st)
+	}
 	for _, id := range left {
-		if held(id) > 0 && !slices.Contains(v.DeviceIDs, id) {
+		if held(id) > 0 && !slices.Contains(goes, id) {
 			out.Devices = append(out.Devices, protocol.EnvVarDeviceState{DeviceID: id, State: protocol.EnvVarRemoving})
 		}
 	}
@@ -309,12 +331,16 @@ func deviceIDs(ds []protocol.EnvVarDevice) []string {
 // checked is req as a new variable's record on this device, or why it cannot be one.
 func (s *Service) checked(req protocol.SaveEnvVarRequest, self string) (Record, error) {
 	name := strings.TrimSpace(req.Name)
-	if err := CheckName(name); err != nil {
+	if err := checkName(req.Kind, name); err != nil {
 		return Record{}, &Error{http.StatusBadRequest, err.Error()}
 	}
-	value, err := CleanValue(req.Value)
+	value, err := cleanValue(req.Kind, req.Value)
 	if err != nil {
 		return Record{}, &Error{http.StatusBadRequest, err.Error()}
+	}
+	r := Record{ID: newID("ev_"), Name: name, Note: CleanNote(req.Note), Kind: req.Kind, Value: value, Revision: 1, WriteID: newID("w_"), Pending: true}
+	if req.Kind == protocol.EnvVarPlain {
+		return r, nil
 	}
 	ids := req.DeviceIDs
 	if len(ids) == 0 {
@@ -323,11 +349,26 @@ func (s *Service) checked(req protocol.SaveEnvVarRequest, self string) (Record, 
 	if !slices.Contains(ids, self) {
 		return Record{}, &Error{http.StatusBadRequest, "新建时要包含当前设备"}
 	}
-	devices, err := s.pick(ids, self, nil)
-	if err != nil {
+	if r.Devices, err = s.pick(ids, self, nil); err != nil {
 		return Record{}, err
 	}
-	return Record{ID: newID("ev_"), Name: name, Note: CleanNote(req.Note), Value: value, Devices: devices, Revision: 1, WriteID: newID("w_"), Pending: true}, nil
+	return r, nil
+}
+
+// askIfSecret is ErrLooksSecret for a plain r that looks like a credential, unless the user has been asked. The value of
+// the variable except, whose place r takes, is no reason to ask: making it plain is what the user is doing.
+func (s *Service) askIfSecret(r Record, asked bool, except string) error {
+	if r.Kind != protocol.EnvVarPlain || asked || s.Secret == nil {
+		return nil
+	}
+	known, err := s.secrets(except)
+	if err != nil {
+		return err
+	}
+	if s.Secret(r.Name+"="+r.Value, known) != "" {
+		return ErrLooksSecret
+	}
+	return nil
 }
 
 // Create stores a new variable here and tells the server its name, note and devices.
@@ -340,6 +381,9 @@ func (s *Service) Create(ctx context.Context, req protocol.SaveEnvVarRequest) (p
 	if err != nil {
 		return protocol.EnvVarView{}, err
 	}
+	if err := s.askIfSecret(r, req.PlainOK, ""); err != nil {
+		return protocol.EnvVarView{}, err
+	}
 	return s.write(ctx, self, r, b.PutEnvVar)
 }
 
@@ -350,7 +394,7 @@ func (s *Service) Update(ctx context.Context, id string, req protocol.SaveEnvVar
 		return protocol.EnvVarView{}, err
 	}
 	name := strings.TrimSpace(req.Name)
-	if err := CheckName(name); err != nil {
+	if err := checkName(req.Kind, name); err != nil {
 		return protocol.EnvVarView{}, &Error{http.StatusBadRequest, err.Error()}
 	}
 	cur, err := s.current(ctx, b, id, req.Revision)
@@ -365,6 +409,8 @@ func (s *Service) Update(ctx context.Context, id string, req protocol.SaveEnvVar
 	switch {
 	case !ok || old.Leaving:
 		return protocol.EnvVarView{}, errNoValue
+	case old.Kind != req.Kind:
+		return protocol.EnvVarView{}, errKind
 	case old.Pending || old.Revision != cur.Revision:
 		return protocol.EnvVarView{}, errBehind
 	case !sameAsHere(cur, old):
@@ -373,9 +419,16 @@ func (s *Service) Update(ctx context.Context, id string, req protocol.SaveEnvVar
 	r := old
 	r.Name, r.Note, r.Unconfirmed = name, CleanNote(req.Note), false
 	if req.Value != "" {
-		if r.Value, err = CleanValue(req.Value); err != nil {
+		if r.Value, err = cleanValue(r.Kind, req.Value); err != nil {
 			return protocol.EnvVarView{}, &Error{http.StatusBadRequest, err.Error()}
 		}
+	}
+	r.Revision, r.WriteID, r.Pending, r.Prev = old.Revision+1, newID("w_"), true, &old
+	if r.Kind == protocol.EnvVarPlain {
+		if err := s.askIfSecret(r, req.PlainOK || r.Name == old.Name && r.Value == old.Value, ""); err != nil {
+			return protocol.EnvVarView{}, err
+		}
+		return s.write(ctx, self, r, b.PutEnvVar)
 	}
 	if r.Devices, err = s.pick(req.DeviceIDs, self, old.Devices); err != nil {
 		return protocol.EnvVarView{}, err
@@ -390,7 +443,6 @@ func (s *Service) Update(ctx context.Context, id string, req protocol.SaveEnvVar
 		}
 		r.Leaving = true
 	}
-	r.Revision, r.WriteID, r.Pending, r.Prev = old.Revision+1, newID("w_"), true, &old
 	return s.write(ctx, self, r, b.PutEnvVar)
 }
 
@@ -400,7 +452,7 @@ func sameAsHere(v protocol.EnvVarMeta, r Record) bool {
 	theirs, ours := slices.Clone(v.DeviceIDs), deviceIDs(r.Devices)
 	slices.Sort(theirs)
 	slices.Sort(ours)
-	return v.Name == r.Name && v.WriteID == r.WriteID && slices.Equal(theirs, ours)
+	return v.Name == r.Name && v.Kind == r.Kind && v.WriteID == r.WriteID && slices.Equal(theirs, ours)
 }
 
 // current is the server's word on id, which must still be at the revision the user was looking at.
@@ -429,7 +481,7 @@ func (s *Service) write(ctx context.Context, self string, r Record,
 	if err := s.begin(r); err != nil {
 		return protocol.EnvVarView{}, err
 	}
-	meta, err := put(ctx, protocol.EnvVarMeta{ID: r.ID, Name: r.Name, Note: r.Note, DeviceIDs: deviceIDs(r.Devices), Revision: r.Revision - 1, WriteID: r.WriteID})
+	meta, err := put(ctx, protocol.EnvVarMeta{ID: r.ID, Name: r.Name, Note: r.Note, Kind: r.Kind, DeviceIDs: deviceIDs(r.Devices), Revision: r.Revision - 1, WriteID: r.WriteID})
 	s.mu.Lock()
 	delete(s.writing, r.ID)
 	var saveErr error
@@ -506,14 +558,28 @@ func (s *Service) Delete(ctx context.Context, id string, revision int64) error {
 	return stored(s.Store.Delete(id))
 }
 
-// Replace is for a device without the latest value: the old variable goes and one of the same name typed in here takes its place.
+// Replace is for a device without the latest value, and for changing the kind: the old variable goes and one of the same
+// name typed in here takes its place. Only the value of a plain one may be left out, to keep it: that of a secret would
+// come to light, and this is open to agents.
 func (s *Service) Replace(ctx context.Context, id string, req protocol.SaveEnvVarRequest) (protocol.EnvVarView, error) {
 	b, self, err := s.account()
 	if err != nil {
 		return protocol.EnvVarView{}, err
 	}
+	if req.Value == "" {
+		recs, err := s.Store.All()
+		if err != nil {
+			return protocol.EnvVarView{}, stored(err)
+		}
+		if old := recs[id]; old.Kind == protocol.EnvVarPlain && !old.Pending && old.Revision == req.Revision {
+			req.Value = old.Value
+		}
+	}
 	r, err := s.checked(req, self)
 	if err != nil {
+		return protocol.EnvVarView{}, err
+	}
+	if err := s.askIfSecret(r, req.PlainOK, id); err != nil {
 		return protocol.EnvVarView{}, err
 	}
 	v, err := s.write(ctx, self, r, func(ctx context.Context, meta protocol.EnvVarMeta) (protocol.EnvVarMeta, error) {
@@ -554,6 +620,9 @@ func (s *Service) Save(ctx context.Context, name, note, value string) error {
 		if r.Name != name {
 			return &Error{http.StatusConflict, "已经有叫 " + r.Name + " 的环境变量，只是大小写不同。要替换它的值，请用这个名字"}
 		}
+		if r.Kind == protocol.EnvVarPlain {
+			return errPlainSave(r.Name)
+		}
 		if r.Unconfirmed && len(r.Devices) > 1 {
 			return errSeeFirst
 		}
@@ -571,6 +640,9 @@ func (s *Service) Save(ctx context.Context, name, note, value string) error {
 		return err
 	}
 	if i := slices.IndexFunc(vars, func(v protocol.EnvVarMeta) bool { return strings.EqualFold(v.Name, name) }); i >= 0 {
+		if vars[i].Kind == protocol.EnvVarPlain {
+			return errPlainSave(vars[i].Name)
+		}
 		own, where := s.own(), []string{}
 		for _, id := range vars[i].DeviceIDs {
 			if d, ok := own[id]; ok {
@@ -583,37 +655,71 @@ func (s *Service) Save(ctx context.Context, name, note, value string) error {
 	return err
 }
 
-// Values is what this device holds for names; missing lists those it has no value for.
-func (s *Service) Values(names []string) (values map[string]string, missing []string, err error) {
-	recs, err := s.Store.All()
-	if err != nil {
-		return nil, nil, stored(err)
-	}
-	byName := map[string]string{}
-	for _, id := range slices.Sorted(maps.Keys(recs)) {
-		// While one takes another's place, the new one is the one being written.
-		if r := recs[id]; !r.Leaving && (byName[r.Name] == "" || r.Pending) {
-			byName[r.Name] = r.Value
-		}
-	}
-	values = map[string]string{}
-	for _, n := range names {
-		if v, ok := byName[n]; ok {
-			values[n] = v
-		} else {
-			missing = append(missing, n)
-		}
-	}
-	return values, missing, nil
+func errPlainSave(name string) error {
+	return &Error{http.StatusConflict, name + " 是普通变量，所有设备上都有，Agent 能直接看到，不能把凭证存进去。请换一个名字"}
 }
 
-// AllValues maps every value held here, one on its way out too, to its name: for keeping them out of other records.
-func (s *Service) AllValues() (map[string]string, error) {
+// byName is what each name stands for on this device now.
+func byName(recs map[string]Record) map[string]Record {
+	out := map[string]Record{}
+	for _, id := range slices.Sorted(maps.Keys(recs)) {
+		// While one takes another's place, the new one is the one being written.
+		if r := recs[id]; !r.Leaving && (out[r.Name].ID == "" || r.Pending) {
+			out[r.Name] = r
+		}
+	}
+	return out
+}
+
+// Values is what this device holds for names; plain lists those that are no secret, missing those it has no value for.
+func (s *Service) Values(names []string) (values map[string]string, plain, missing []string, err error) {
+	recs, err := s.Store.All()
+	if err != nil {
+		return nil, nil, nil, stored(err)
+	}
+	held := byName(recs)
+	values = map[string]string{}
+	for _, n := range names {
+		r, ok := held[n]
+		if !ok {
+			missing = append(missing, n)
+			continue
+		}
+		values[n] = r.Value
+		if r.Kind == protocol.EnvVarPlain {
+			plain = append(plain, n)
+		}
+	}
+	return values, plain, missing, nil
+}
+
+// Plain maps the plain variables here to their values, for the environment agents start with. The names are checked once
+// more: some would change whose login or endpoint an agent uses.
+func (s *Service) Plain() (map[string]string, error) {
 	recs, err := s.Store.All()
 	if err != nil {
 		return nil, stored(err)
 	}
 	out := map[string]string{}
+	for name, r := range byName(recs) {
+		if r.Kind == protocol.EnvVarPlain && CheckPlainName(name) == nil {
+			out[name] = r.Value
+		}
+	}
+	return out, nil
+}
+
+// AllValues maps the value of every secret held here, one on its way out too, to its name: for keeping them out of other
+// records.
+func (s *Service) AllValues() (map[string]string, error) { return s.secrets("") }
+
+func (s *Service) secrets(except string) (map[string]string, error) {
+	recs, err := s.Store.All()
+	if err != nil {
+		return nil, stored(err)
+	}
+	out := map[string]string{}
+	maps.DeleteFunc(recs, func(id string, r Record) bool { return id == except || r.Kind == protocol.EnvVarPlain })
 	for _, r := range recs {
 		if r.Prev != nil {
 			out[r.Prev.Value] = r.Prev.Name
@@ -661,9 +767,9 @@ func (s *Service) refs(views []protocol.EnvVarView) []protocol.EnvVarRef {
 	own := s.own()
 	var out []protocol.EnvVarRef
 	for _, v := range views {
-		ref := protocol.EnvVarRef{Name: v.Var.Name, Note: v.Var.Note, HasValue: v.HasValue}
-		for _, id := range v.Var.DeviceIDs {
-			if d, ok := own[id]; ok && v.Var.Held[id] > 0 {
+		ref := protocol.EnvVarRef{Name: v.Var.Name, Note: v.Var.Note, Kind: v.Var.Kind, HasValue: v.HasValue, Value: v.Value}
+		for _, st := range v.Devices {
+			if d, ok := own[st.DeviceID]; ok && v.Var.Held[st.DeviceID] > 0 && st.State != protocol.EnvVarRemoving {
 				ref.Devices = append(ref.Devices, d.Info.Name)
 			}
 		}
