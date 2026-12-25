@@ -104,7 +104,10 @@ func (m *Manager) probeCommands(ctx context.Context, ad agent.Adapter, key, work
 	)
 	if lister, ok := ad.(agent.EnvCommandLister); ok {
 		var baseEnv []string
-		baseEnv, err = m.prepareAgentEnv(pctx, ad.Kind(), workdir, workdir, nil)
+		if !shared {
+			baseEnv = m.plainEnv()
+		}
+		baseEnv, err = m.prepareAgentEnv(pctx, ad.Kind(), workdir, workdir, baseEnv)
 		if err == nil {
 			list, err = lister.CommandsWithEnv(pctx, workdir, baseEnv)
 		}

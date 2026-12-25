@@ -54,7 +54,11 @@ const maxShown = 200
 
 // shown is the value of a plain variable as agents read it; ok is false for one that is better taken from the environment.
 func shown(v protocol.EnvVarRef) (value string, ok bool) {
-	return v.Value, len([]rune(v.Value)) <= maxShown && !strings.ContainsFunc(v.Value, unicode.IsControl)
+	value = v.Value
+	if v.Behind {
+		value += "（可能是旧的，正在等最新的值）"
+	}
+	return value, len([]rune(v.Value)) <= maxShown && !strings.ContainsFunc(v.Value, unicode.IsControl)
 }
 
 // FormatEnv is one line per variable: its name, whether it can be used on this device, and its note.

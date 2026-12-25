@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"slices"
@@ -38,7 +39,8 @@ func (s envVarsStub) Known() []protocol.EnvVarRef {
 }
 
 func (s envVarsStub) Refs(context.Context) ([]protocol.EnvVarRef, error) {
-	return []protocol.EnvVarRef{{Name: "TOKEN", Note: "查数用", HasValue: true}, {Name: "OTHER", HasValue: true}, {Name: "AWAY", Devices: []string{"Work"}}}, nil
+	return []protocol.EnvVarRef{{Name: "TOKEN", Note: "查数用", HasValue: true}, {Name: "OTHER", HasValue: true}, {Name: "AWAY", Devices: []string{"Work"}},
+		{Name: "REGION", Kind: protocol.EnvVarPlain, HasValue: true, Value: s.plain["REGION"]}}, nil
 }
 
 func (s envVarsStub) Save(_ context.Context, name, _, value string) error {
@@ -199,7 +201,7 @@ func TestEnvValueErrors(t *testing.T) {
 		}
 	}
 	refs, err := e.m.EnvRefs(context.Background(), tokenOf(t, e, task.ID))
-	if err != nil || len(refs) != 3 {
+	if err != nil || len(refs) != 4 {
 		t.Errorf("refs = %v, %v", refs, err)
 	}
 	tok := tokenOf(t, e, task.ID)
@@ -538,6 +540,11 @@ func TestCredentialsAreNotSavedOverAPlainOne(t *testing.T) {
 	if len(res) != 1 || res[0].Decision != protocol.DecisionDeny || !strings.Contains(res[0].Text, "普通变量") {
 		t.Errorf("= %+v", res)
 	}
+	// Agents see the value; what is kept of a request has no need of it.
+	b, err := json.Marshal(find(e.events(t, task.ID), protocol.EventPermissionRequest))
+	if err != nil || !strings.Contains(string(b), "REGION") || strings.Contains(string(b), "ap-southeast-1") {
+		t.Errorf("the request is kept as %s, %v", b, err)
+	}
 }
 
 func TestAgentsStartWithPlainVariables(t *testing.T) {
@@ -570,5 +577,50 @@ func TestAgentsStartWithPlainVariables(t *testing.T) {
 	e.wait(t, shared.ID, protocol.TaskIdle)
 	if got := said(shared.ID); strings.Contains(got, "ap-southeast-1") {
 		t.Errorf("a shared user's agent sees %q", got)
+	}
+}
+
+func TestRemoteAgentsDoNotStartWithPlainVariables(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	tk, err := e.m.lock(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tk.mu.Unlock()
+	if !slices.Contains(e.m.withPlain(tk), "REGION=ap-southeast-1") {
+		t.Fatal("its own agent does not")
+	}
+	tk.t.AgentDeviceID = "d_other"
+	if env := e.m.withPlain(tk); env != nil {
+		t.Errorf("an agent on another device starts with %d variables", len(env))
+	}
+}
+
+// A startup script may build on a plain variable: trying it out and listing commands must not fail where the task works.
+func TestStartupScriptsSeePlainVariablesEverywhere(t *testing.T) {
+	ad := &envCaptureAdapter{kind: protocol.AgentClaudeCode}
+	e := setup(t, ad)
+	e.opt.EnvVars = envVarsStub{nil, map[string]string{"REGION": "ap-southeast-1"}}
+	e.m.Close()
+	e.m = e.newManager(t)
+	ctx, script := context.Background(), "export AT=in-${REGION:?missing}"
+	for _, req := range []protocol.TestAgentEnvRequest{{Agent: protocol.AgentClaudeCode, Scope: protocol.AgentEnvScopeDevice, Script: script},
+		{Agent: protocol.AgentClaudeCode, Scope: protocol.AgentEnvScopeProject, ProjectPath: e.workdir, Script: script}} {
+		if res, err := e.m.TestAgentEnv(ctx, req); err != nil || !res.OK || !slices.Equal(res.Added, []string{"AT"}) {
+			t.Errorf("trying it for the %s = %+v, %v", req.Scope, res, err)
+		}
+	}
+	if _, err := e.m.SetDeviceAgentEnv(ctx, protocol.DeviceAgentEnv{Agents: map[protocol.AgentKind]string{protocol.AgentClaudeCode: script}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.Commands(ctx, protocol.AgentClaudeCode, e.workdir); err != nil {
+		t.Fatal(err)
+	}
+	ad.mu.Lock()
+	defer ad.mu.Unlock()
+	if len(ad.cmdEnvs) != 1 || !hasEnv(ad.cmdEnvs[0], "AT=in-ap-southeast-1") {
+		t.Errorf("commands were listed with %v", ad.cmdEnvs)
 	}
 }

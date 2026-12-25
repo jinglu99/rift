@@ -126,6 +126,9 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 			at := id + " " + d.DeviceID
 			held := v.Held[d.DeviceID] == r.Revision
 			s.mu.Lock()
+			if held {
+				delete(s.outdated, tooOld{d.DeviceID, r.Kind})
+			}
 			if held || mine && !dev.Online {
 				// It arrived. Should the device lose it later, by logging out, there is nothing to wait for; nor when one that
 				// was away comes back.
@@ -260,7 +263,7 @@ func (s *Service) Receive(ctx context.Context, fromDevice, fromKeyHash string, p
 		return errNotPicked
 	}
 	if p.Kind == protocol.EnvVarPlain {
-		return s.receivePlain(p, value)
+		return s.receivePlain(ctx, b, p, value)
 	}
 	recs, err := s.Store.All()
 	if err != nil {
@@ -281,6 +284,9 @@ func (s *Service) Receive(ctx context.Context, fromDevice, fromKeyHash string, p
 		return stored(err)
 	}
 	old, have := recs[p.ID]
+	if have && old.Kind != p.Kind {
+		return errNotPicked
+	}
 	first := !have || outdated
 	if !slices.Contains(p.Devices, protocol.EnvVarDevice{DeviceID: self, KeyHash: s.SelfKey()}) {
 		return errNotPicked
@@ -299,7 +305,16 @@ func (s *Service) Receive(ctx context.Context, fromDevice, fromKeyHash string, p
 		Unconfirmed: first || old.Unconfirmed}))
 }
 
-func (s *Service) receivePlain(p protocol.EnvVarPush, value string) error {
+// receivePlain takes only what the server counts as the latest: any computer of the account may send a plain variable, and
+// one gone wrong must not put a value here that no later edit gets past.
+func (s *Service) receivePlain(ctx context.Context, b Backend, p protocol.EnvVarPush, value string) error {
+	vars, synced, err := s.fetch(ctx, b)
+	if err != nil {
+		return err
+	}
+	if v, ok := find(vars, p.ID); !synced || !ok || v.Revision != p.Revision || v.WriteID != p.WriteID {
+		return errChanged
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	recs, err := s.Store.All()

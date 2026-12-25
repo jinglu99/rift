@@ -166,7 +166,10 @@ func (m *Manager) envShown(names []string) []protocol.EnvVarRef {
 	out := make([]protocol.EnvVarRef, 0, len(names))
 	for _, n := range names {
 		if i := slices.IndexFunc(known, func(r protocol.EnvVarRef) bool { return r.Name == n }); i >= 0 {
-			out = append(out, known[i])
+			ref := known[i]
+			// The event is kept, and the card does not show it.
+			ref.Value = ""
+			out = append(out, ref)
 			continue
 		}
 		_, ok := have[n]
@@ -175,15 +178,23 @@ func (m *Manager) envShown(names []string) []protocol.EnvVarRef {
 	return out
 }
 
-// withPlain is the environment the owner's agent starts from: this process's with the plain variables; nil when there are
-// none. What the startup scripts of the device or project set comes after and wins.
+// withPlain is plainEnv for the owner's agent on this device and nil for any other. What the startup scripts of the device
+// or project set comes after and wins.
 func (m *Manager) withPlain(t *task) []string {
-	if m.opt.EnvVars == nil || !m.ownAgent(t) {
+	if !m.ownAgent(t) {
+		return nil
+	}
+	return m.plainEnv()
+}
+
+// plainEnv is this process's environment with the plain variables; nil when there are none.
+func (m *Manager) plainEnv() []string {
+	if m.opt.EnvVars == nil {
 		return nil
 	}
 	plain, err := m.opt.EnvVars.Plain()
 	if err != nil {
-		log.Printf("tasks: %s starts without the plain variables: %v", t.t.ID, err)
+		log.Printf("tasks: an agent starts without the plain variables: %v", err)
 	}
 	if len(plain) == 0 {
 		return nil

@@ -78,6 +78,18 @@ func CheckPlainName(name string) error {
 	return nil
 }
 
+var (
+	secretInName = regexp.MustCompile(`PASSWORD|PASSWD|PASSPHRASE|SECRET|TOKEN|CREDENTIAL|APIKEY|(?:^|_)(?:PWD|PASS|KEY)(?:_|$)`)
+	// What is about a credential rather than one.
+	aboutSecret = regexp.MustCompile(`_(?:URL|URI|HOST|PATH|FILE|DIR|NAME|ID|LIMIT|COUNT|SIZE|TTL|TYPE)$|(?:^|_)PUBLIC_KEY`)
+)
+
+// namesSecret is whether a variable of this name most likely holds a credential, whatever its value looks like.
+func namesSecret(name string) bool {
+	name = strings.ToUpper(name)
+	return secretInName.MatchString(name) && !aboutSecret.MatchString(name)
+}
+
 // CleanNote makes note one line of plain text no longer than MaxNoteLen characters.
 func CleanNote(note string) string {
 	note = strings.Map(func(r rune) rune {

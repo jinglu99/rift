@@ -359,7 +359,13 @@ func (s *Service) checked(req protocol.SaveEnvVarRequest, self string) (Record, 
 // askIfSecret is ErrLooksSecret for a plain r that looks like a credential, unless the user has been asked. The value of
 // the variable except, whose place r takes, is no reason to ask: making it plain is what the user is doing.
 func (s *Service) askIfSecret(r Record, asked bool, except string) error {
-	if r.Kind != protocol.EnvVarPlain || asked || s.Secret == nil {
+	if r.Kind != protocol.EnvVarPlain || asked {
+		return nil
+	}
+	if namesSecret(r.Name) {
+		return ErrLooksSecret
+	}
+	if s.Secret == nil {
 		return nil
 	}
 	known, err := s.secrets(except)
@@ -773,7 +779,7 @@ func (s *Service) refs(views []protocol.EnvVarView) []protocol.EnvVarRef {
 	own := s.own()
 	var out []protocol.EnvVarRef
 	for _, v := range views {
-		ref := protocol.EnvVarRef{Name: v.Var.Name, Note: v.Var.Note, Kind: v.Var.Kind, HasValue: v.HasValue, Value: v.Value}
+		ref := protocol.EnvVarRef{Name: v.Var.Name, Note: v.Var.Note, Kind: v.Var.Kind, HasValue: v.HasValue, Value: v.Value, Behind: v.Behind}
 		for _, st := range v.Devices {
 			if d, ok := own[st.DeviceID]; ok && v.Var.Held[st.DeviceID] > 0 && st.State != protocol.EnvVarRemoving {
 				ref.Devices = append(ref.Devices, d.Info.Name)

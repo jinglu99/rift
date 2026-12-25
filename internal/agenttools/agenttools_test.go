@@ -317,16 +317,17 @@ func TestAgentsAreToldPlainValues(t *testing.T) {
 	}
 	vars := refs(protocol.EnvVarRef{Name: "TOKEN", Note: "查数用", HasValue: true}, plain("DB_HOST", "db.example.com", "测试库"),
 		plain("LONG", strings.Repeat("x", 201), ""), plain("LINES", "one\ntwo", ""),
+		protocol.EnvVarRef{Name: "OLD", Kind: protocol.EnvVarPlain, HasValue: true, Value: "v1", Behind: true},
 		protocol.EnvVarRef{Name: "FAR", Kind: protocol.EnvVarPlain, Devices: []string{"Work"}})
 	r := sessionWith(t, Tools{EnvRefs: vars}, hello, names)
 	told, _ := r[0]["result"].(map[string]any)["instructions"].(string)
 	listed := r[1]["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
-	for _, want := range []string{"直接写 $变量名", "- DB_HOST=db.example.com：测试库", "- LONG（值较长，用 $LONG 取）", "- LINES（值较长，用 $LINES 取）", "- FAR（这台设备没有值，Work 上有）", "- TOKEN：查数用"} {
+	for _, want := range []string{"直接写 $变量名", "- DB_HOST=db.example.com：测试库", "- LONG（值较长，用 $LONG 取）", "- LINES（值较长，用 $LINES 取）", "- FAR（这台设备没有值，Work 上有）", "- TOKEN：查数用", "- OLD=v1（可能是旧的，正在等最新的值）"} {
 		if !strings.Contains(told, want) {
 			t.Errorf("the instructions lack %q:\n%s", want, told)
 		}
 	}
-	for _, want := range []string{"DB_HOST\t普通，值是 db.example.com\t测试库", "LINES\t普通，值较长，用 $LINES 取\t", "FAR\t这台设备没有值，Work 上有", "TOKEN\t可以使用"} {
+	for _, want := range []string{"DB_HOST\t普通，值是 db.example.com\t测试库", "LINES\t普通，值较长，用 $LINES 取\t", "FAR\t这台设备没有值，Work 上有", "TOKEN\t可以使用", "OLD\t普通，值是 v1（可能是旧的，正在等最新的值）"} {
 		if !strings.Contains(listed, want) {
 			t.Errorf("list_env lacks %q:\n%s", want, listed)
 		}

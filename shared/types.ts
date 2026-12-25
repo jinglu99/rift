@@ -371,6 +371,8 @@ export type EnvVarRef = {
   has_value: boolean;
   // There for a plain variable only.
   value?: string;
+  // The value there is not the latest.
+  behind?: boolean;
   devices?: string[];
   // The other devices a new value saved there goes to.
   sends_to?: string[];

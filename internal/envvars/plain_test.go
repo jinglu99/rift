@@ -169,6 +169,7 @@ func TestReceivePlain(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			w.server.vars[tc.push.ID] = protocol.EnvVarMeta{ID: tc.push.ID, Name: tc.push.Name, Kind: tc.push.Kind, Revision: tc.push.Revision, WriteID: tc.push.WriteID}
 			err := w.dev["b"].Receive(context.Background(), "a", "key-a", tc.push)
 			if tc.status != 0 {
 				wantErr(t, err, tc.status, "")
@@ -204,7 +205,7 @@ func TestSecretBecomesPlainOnlyWithANewValue(t *testing.T) {
 	w := newWorld(t, "a", "b")
 	v := w.create("a").Var
 	ctx := context.Background()
-	req := protocol.SaveEnvVarRequest{Name: "TOKEN", Kind: protocol.EnvVarPlain, Revision: v.Revision, DeviceIDs: []string{"a"}}
+	req := protocol.SaveEnvVarRequest{Name: "TOKEN", Kind: protocol.EnvVarPlain, Revision: v.Revision, DeviceIDs: []string{"a"}, PlainOK: true}
 	_, err := w.dev["a"].Update(ctx, v.ID, req)
 	wantErr(t, err, 400, "类型")
 	_, err = w.dev["a"].Replace(ctx, v.ID, req)
@@ -302,11 +303,11 @@ func TestLooksSecretIsAskedAbout(t *testing.T) {
 		}
 		return ""
 	}
-	req := plainReq("DB_PASSWORD", "hunter2hunter2")
+	req := plainReq("DB_LOGIN", "hunter2hunter2")
 	if _, err := a.Create(ctx, req); !errors.Is(err, ErrLooksSecret) {
 		t.Fatalf("err = %v", err)
 	}
-	if len(w.server.vars) != 0 || asked[0] != "DB_PASSWORD=hunter2hunter2" {
+	if len(w.server.vars) != 0 || asked[0] != "DB_LOGIN=hunter2hunter2" {
 		t.Fatalf("saved %+v, asked about %q", w.server.vars, asked)
 	}
 	req.PlainOK = true
@@ -430,5 +431,79 @@ func TestADeviceThatComesBackIsNotKeptWaiting(t *testing.T) {
 	w.settle()
 	if w.value("b", "DB_HOST") != host {
 		t.Error("b is back and still waits")
+	}
+}
+
+func TestNamesOfCredentialsAreAskedAbout(t *testing.T) {
+	w := newWorld(t, "a")
+	for name, asks := range map[string]bool{
+		"SECRET_KEY": true, "SIGNING_KEY": true, "TOKEN_PROD": true, "PASSWORD_DB": true, "DB_PASSWORD": true, "DBPASSWORD": true, "MYSQL_PWD": true,
+		"DB_PASS": true, "APIKEY": true, "api_key": true, "AWS_CREDENTIALS": true,
+		"DB_HOST": false, "REGION": false, "KEYBOARD": false, "MONKEY": false, "BYPASS_CACHE": false, "TOKEN_URL": false, "TOKEN_LIMIT": false, "SECRET_NAME": false,
+		"SSH_KEY_PATH": false, "PUBLIC_KEY": false,
+	} {
+		_, err := w.dev["a"].Create(context.Background(), plainReq(name, "some words"))
+		if errors.Is(err, ErrLooksSecret) != asks {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestUpdatedDeviceIsNoLongerCalledOld(t *testing.T) {
+	w := newWorld(t, "a", "b", "c")
+	w.answer["c"] = 400
+	w.createPlain("a")
+	delete(w.answer, "c")
+	// c is up to date now, and b is the one that gets through to it.
+	w.dev["b"].Sync(context.Background())
+	w.dev["c"].Sync(context.Background())
+	w.dev["a"].Sync(context.Background())
+	w.online["c"] = false
+	v := w.view("b").Var
+	req := plainReq("DB_HOST", "db2.example.com")
+	req.Revision = v.Revision
+	if _, err := w.dev["b"].Update(context.Background(), v.ID, req); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	for _, d := range w.view("a").Devices {
+		if d.NeedsUpdate {
+			t.Errorf("a still calls it old: %+v", d)
+		}
+	}
+}
+
+func TestPlainThatTheServerDoesNotKnowIsRefused(t *testing.T) {
+	w := newWorld(t, "a", "b")
+	v := w.createPlain("a").Var
+	for name, p := range map[string]protocol.EnvVarPush{
+		"far ahead": {ID: v.ID, Name: "DB_HOST", Kind: protocol.EnvVarPlain, Value: "evil", Revision: 1 << 60, WriteID: "w_x"},
+		"made up":   {ID: "ev_x", Name: "OTHER", Kind: protocol.EnvVarPlain, Value: "evil", Revision: 1, WriteID: "w_x"},
+	} {
+		wantErr(t, w.dev["b"].Receive(context.Background(), "a", "key-a", p), 409, "")
+		if w.value("b", "DB_HOST") != host || w.value("b", "OTHER") != "" {
+			t.Errorf("%s: it was taken", name)
+		}
+	}
+	w.server.down = true
+	p := protocol.EnvVarPush{ID: v.ID, Name: "DB_HOST", Kind: protocol.EnvVarPlain, Value: "evil", Revision: 2, WriteID: "w_x"}
+	wantErr(t, w.dev["b"].Receive(context.Background(), "a", "key-a", p), 409, "")
+}
+
+func TestAgentsAreToldOfAnOldPlainValue(t *testing.T) {
+	w := newWorld(t, "a", "b")
+	v := w.createPlain("a").Var
+	w.online["b"] = false
+	req := plainReq("DB_HOST", "db2.example.com")
+	req.Revision = v.Revision
+	if _, err := w.dev["a"].Update(context.Background(), v.ID, req); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := w.dev["b"].Refs(context.Background())
+	if err != nil || !refs[0].Behind || refs[0].Value != host {
+		t.Errorf("refs = %+v, %v", refs, err)
+	}
+	if refs, _ = w.dev["a"].Refs(context.Background()); refs[0].Behind {
+		t.Errorf("the latest is called old: %+v", refs)
 	}
 }

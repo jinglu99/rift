@@ -113,6 +113,8 @@ type EnvVarRef struct {
 	HasValue bool       `json:"has_value"`
 	// Value is there for a plain variable only.
 	Value string `json:"value,omitempty"`
+	// Behind is set when the value here is not the latest.
+	Behind bool `json:"behind,omitempty"`
 	// Devices names the devices that have the value.
 	Devices []string `json:"devices,omitempty"`
 	// SendsTo names the other devices a new value saved here goes to.

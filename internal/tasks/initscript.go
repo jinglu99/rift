@@ -129,6 +129,7 @@ func (m *Manager) TestAgentEnv(ctx context.Context, req protocol.TestAgentEnvReq
 			Dir:          dir,
 			DeviceScript: req.Script,
 			Timeout:      m.opt.EnvInitTimeout,
+			BaseEnv:      m.plainEnv(),
 		}), nil
 	case protocol.AgentEnvScopeProject:
 		if strings.TrimSpace(req.ProjectPath) == "" {
@@ -149,6 +150,7 @@ func (m *Manager) TestAgentEnv(ctx context.Context, req protocol.TestAgentEnvReq
 			DeviceScript:  devScript,
 			ProjectScript: req.Script,
 			Timeout:       m.opt.EnvInitTimeout,
+			BaseEnv:       m.plainEnv(),
 		}), nil
 	default:
 		return protocol.TestAgentEnvResponse{}, &UserError{"scope 只能是 device 或 project"}
