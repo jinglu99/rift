@@ -1489,45 +1489,79 @@ button.sec:hover {
   color: var(--color-ink-3);
   text-align: center;
 }
-.me-side {
-  position: absolute;
-  right: calc(100% + 8px);
-  bottom: 10px;
+.me-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  align-self: flex-end;
+  gap: 2px;
+  max-width: 80%;
+}
+.me-row .me {
+  max-width: 100%;
+}
+.me-foot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  opacity: 0;
-  transition: opacity 0.15s;
-  pointer-events: none;
-}
-.me:hover .me-side,
-.me-side:focus-within {
-  opacity: 1;
-  pointer-events: auto;
+  gap: 2px;
+  min-height: 24px;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
 }
 .me-time {
-  font: 400 11px/16px var(--font-sans);
-  color: var(--color-ink-3);
+  padding: 0 6px;
 }
-.me-rewind {
+.me-act {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 0 4px;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: none;
-  font: 400 11px/16px var(--font-sans);
-  color: var(--color-ink-3);
+  font: inherit;
+  color: inherit;
   cursor: pointer;
 }
-.me-rewind:hover:not(:disabled) {
+.me-act:hover:not(:disabled) {
   background: var(--color-fill);
-  color: var(--color-ink-2);
+  color: var(--color-ink);
 }
-.me-rewind:disabled {
+.me-act:disabled {
+  opacity: 0.5;
   cursor: default;
+}
+.me-edit {
+  display: flex;
+  flex-direction: column;
+  align-self: flex-end;
+  gap: 10px;
+  width: 80%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-fill);
+}
+.me-edit textarea {
+  field-sizing: content;
+  width: 100%;
+  min-height: 44px;
+  max-height: 320px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--color-ink);
+  font: 400 var(--chat-size, 14px) / 1.57 var(--font-sans);
+}
+.me-edit .rewind-files {
+  margin-top: 0;
+}
+.me-edit-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .rewound {
   display: flex;

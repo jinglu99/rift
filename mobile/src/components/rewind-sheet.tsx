@@ -28,24 +28,11 @@ const kinds: { kind: Kind; label: string; sub: string }[] = [
 
 const FILES = 8;
 
-// RewindSheet asks what going back to before a message takes back (decision 0144).
-export function RewindSheet(props: {
-  device: string;
-  id: string;
-  // The message's event.
-  seq: number;
-  // talk: the conversation went back too, so the message is to be written again.
-  onDone(talk: boolean): void;
-  onClose(): void;
-}) {
-  const c = usePalette();
-  const { device, id, seq } = props;
+// useRewindOptions asks the device what going back to before the message at seq can take back.
+export function useRewindOptions(device: string, id: string, seq: number) {
   const client = useRiftClient();
-  const { act } = useTaskStore();
   const [opts, setOpts] = useState<RewindOptions | null>(null);
   const [error, setError] = useState('');
-  const [wanted, setWanted] = useState<Kind>();
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!client) return;
     let live = true;
@@ -59,6 +46,56 @@ export function RewindSheet(props: {
       live = false;
     };
   }, [client, device, id, seq]);
+  return { opts, error };
+}
+
+// RewindFiles lists the files going back would restore.
+export function RewindFiles({ opts }: { opts: RewindOptions }) {
+  const c = usePalette();
+  const files = opts.files ?? [];
+  const quiet = { color: c.textTertiary };
+  return (
+    <View style={styles.files}>
+      <Text style={[styles.note, { color: c.textSecondary }]}>
+        会恢复 {files.length} 个文件（+{opts.insertions ?? 0} −
+        {opts.deletions ?? 0}）
+      </Text>
+      {files.slice(0, FILES).map((f) => (
+        <Text key={f} style={[styles.file, { color: c.textSecondary }]}>
+          {f}
+        </Text>
+      ))}
+      {files.length > FILES && (
+        <Text style={[styles.note, quiet]}>
+          等 {files.length - FILES} 个文件
+        </Text>
+      )}
+      <Text style={[styles.note, quiet]}>
+        只能恢复 Claude
+        用编辑、写文件工具改过的文件；它在终端里跑命令改出的东西恢复不了。
+      </Text>
+    </View>
+  );
+}
+
+// RewindSheet asks what going back to before a message takes back (decision 0144).
+export function RewindSheet(props: {
+  device: string;
+  id: string;
+  // The message's event.
+  seq: number;
+  // talk: the conversation went back too, so the message is to be written again.
+  onDone(talk: boolean): void;
+  onClose(): void;
+}) {
+  const c = usePalette();
+  const { device, id, seq } = props;
+  const { act } = useTaskStore();
+  const { opts, error: unchecked } = useRewindOptions(device, id, seq);
+  const [failed, setFailed] = useState('');
+  const error = failed || unchecked;
+  const [wanted, setWanted] = useState<Kind>();
+  const [busy, setBusy] = useState(false);
   const files = opts?.files ?? [];
   const code = !opts
     ? ''
@@ -82,7 +119,7 @@ export function RewindSheet(props: {
   const go = async () => {
     if (!kind) return;
     setBusy(true);
-    setError('');
+    setFailed('');
     const err = await act(
       routes.rewind(device, id, {
         at_seq: seq,
@@ -91,7 +128,7 @@ export function RewindSheet(props: {
       }),
     );
     setBusy(false);
-    if (err) setError(err);
+    if (err) setFailed(err);
     else props.onDone(kind !== 'code');
   };
   const quiet = { color: c.textTertiary };
@@ -119,27 +156,8 @@ export function RewindSheet(props: {
             onPress={() => setWanted(k.kind)}
           />
         ))}
-      {files.length > 0 && kind !== 'conversation' && (
-        <View style={styles.files}>
-          <Text style={[styles.note, { color: c.textSecondary }]}>
-            会恢复 {files.length} 个文件（+{opts?.insertions ?? 0} −
-            {opts?.deletions ?? 0}）
-          </Text>
-          {files.slice(0, FILES).map((f) => (
-            <Text key={f} style={[styles.file, { color: c.textSecondary }]}>
-              {f}
-            </Text>
-          ))}
-          {files.length > FILES && (
-            <Text style={[styles.note, quiet]}>
-              等 {files.length - FILES} 个文件
-            </Text>
-          )}
-          <Text style={[styles.note, quiet]}>
-            只能恢复 Claude
-            用编辑、写文件工具改过的文件；它在终端里跑命令改出的东西恢复不了。
-          </Text>
-        </View>
+      {opts && files.length > 0 && kind !== 'conversation' && (
+        <RewindFiles opts={opts} />
       )}
       <SheetError>{error}</SheetError>
       <View style={styles.pair}>

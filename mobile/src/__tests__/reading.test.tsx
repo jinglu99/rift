@@ -497,6 +497,75 @@ describe('going back', () => {
     expect(screen.getByLabelText('消息')).toHaveDisplayValue('');
   });
 
+  const calls = (f: App, path: string) =>
+    f.client.run.mock.calls.map(([r]) => r).filter((r) => r.path === path);
+
+  it('changes a message and sends it again from where it was', async () => {
+    const f = await open(two());
+    f.reply('GET', options, {
+      conversation_ok: true,
+      code_ok: true,
+      files: ['src/a.ts'],
+    });
+    f.reply('POST', `${on}/rewind`, {});
+    await hold('第二件');
+    await button(/^编辑后重试/);
+    expect(screen.getByText('src/a.ts')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('switch', { name: '同时恢复文件' }));
+    await fireEvent.changeText(
+      screen.getByLabelText('修改这条消息'),
+      '第二件，换个做法',
+    );
+    await button('发送');
+    expect(calls(f, `${on}/rewind`)).toEqual([
+      expect.objectContaining({
+        body: { at_seq: 4, conversation: true, code: false },
+      }),
+    ]);
+    expect(f.client.send).toHaveBeenCalledWith(
+      'nA',
+      't1',
+      expect.objectContaining({ text: '第二件，换个做法' }),
+    );
+    expect(screen.queryByLabelText('修改这条消息')).toBeNull();
+    expect(screen.getByLabelText('消息')).toHaveDisplayValue('');
+  });
+
+  it('sends nothing when it cannot go back', async () => {
+    const f = await open(two());
+    f.reply('GET', options, {
+      conversation_ok: true,
+      code_ok: false,
+      code_reason: '没有留下文件快照',
+    });
+    f.reply('POST', `${on}/rewind`, new RiftError(409, '任务正在运行'));
+    await hold('第二件');
+    await button(/^编辑后重试/);
+    expect(screen.getByText(/没有留下文件快照/)).toBeOnTheScreen();
+    await button('发送');
+    expect(screen.getByRole('alert')).toHaveTextContent('任务正在运行');
+    expect(f.client.send).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('修改这条消息')).toHaveDisplayValue('第二件');
+  });
+
+  it('keeps what was written in the box when it went back but could not send', async () => {
+    const f = await open(two());
+    f.reply('GET', options, { conversation_ok: true, code_ok: true });
+    f.reply('POST', `${on}/rewind`, {});
+    f.client.send.mockRejectedValue(new RiftError(502, '连不上设备'));
+    await hold('第二件');
+    await button(/^编辑后重试/);
+    await fireEvent.changeText(
+      screen.getByLabelText('修改这条消息'),
+      '第二件，换个做法',
+    );
+    await button('发送');
+    expect(screen.getByText('连不上设备')).toBeOnTheScreen();
+    expect(screen.getByLabelText('消息')).toHaveDisplayValue(
+      '第二件，换个做法',
+    );
+  });
+
   it('waits for the end of the turn', async () => {
     await open(
       [
@@ -508,6 +577,9 @@ describe('going back', () => {
     await hold('第一件');
     expect(
       screen.getByRole('button', { name: /^回退到这里（任务正在运行/ }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /^编辑后重试（任务正在运行/ }),
     ).toBeDisabled();
   });
 

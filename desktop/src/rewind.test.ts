@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   hiddenSeqs,
+  retryFrom,
   rewindTargets,
   rewoundText,
   visibleEvents,
@@ -136,5 +137,29 @@ describe('rewindTargets', () => {
     ];
     const events = [steer, ...rest];
     expect([...rewindTargets(events, false)]).toEqual([String(rest[2].seq)]);
+  });
+});
+
+describe('retrying a changed message', () => {
+  const run = async (back: string | null, send: string | null) => {
+    const did: string[] = [];
+    const step = (name: string, answer: string | null) => async () => {
+      did.push(name);
+      return answer;
+    };
+    const r = await retryFrom(step('back', back), step('send', send));
+    return { ...r, did };
+  };
+
+  it.each([
+    [null, null, { went: true, error: null, did: ['back', 'send'] }],
+    [
+      '任务正在运行',
+      null,
+      { went: false, error: '任务正在运行', did: ['back'] },
+    ],
+    [null, '连不上', { went: true, error: '连不上', did: ['back', 'send'] }],
+  ])('goes back: %s, sends: %s', async (back, send, want) => {
+    expect(await run(back, send)).toEqual(want);
   });
 });

@@ -10,7 +10,8 @@ import { usePalette } from '@/theme/use-palette';
 export type Held = {
   text: string;
   // Going back to before it was sent; why says what keeps that from being done now.
-  rewind?: { go(): void; why?: string };
+  // edit changes the message and sends it again from there.
+  rewind?: { go(): void; edit(): void; why?: string };
 };
 
 export function MessageMenu({ of, onClose }: { of: Held; onClose(): void }) {
@@ -42,6 +43,19 @@ export function MessageMenu({ of, onClose }: { of: Held; onClose(): void }) {
         disabled={!of.text}
         onPress={() => setChoosing(true)}
       />
+      {of.rewind && (
+        <SheetItem
+          label="编辑后重试"
+          icon="pen"
+          note="修改这条消息，从这里重新开始"
+          why={of.rewind.why}
+          disabled={!!of.rewind.why}
+          onPress={() => {
+            onClose();
+            of.rewind!.edit();
+          }}
+        />
+      )}
       {of.rewind && (
         <SheetItem
           label="回退到这里"

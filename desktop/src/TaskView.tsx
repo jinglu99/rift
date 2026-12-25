@@ -1,5 +1,6 @@
 import {
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -107,8 +108,14 @@ import { TitleEditor } from './TitleEditor';
 import { newId } from './uuid';
 import { useTaskGit, Workplace } from './Workplace';
 import { ForkDialog } from './ForkDialog';
+import { EditMessage } from './EditMessage';
 import { RewindDialog, type RewindKind } from './RewindDialog';
-import { hiddenSeqs, rewindTargets, visibleEvents } from '../../shared/rewind';
+import {
+  hiddenSeqs,
+  retryFrom,
+  rewindTargets,
+  visibleEvents,
+} from '../../shared/rewind';
 import { reviewFiles } from '../../shared/review';
 import { type EarlierFeed, type TaskHistory, useEarlierFeed } from './history';
 import {
@@ -834,6 +841,9 @@ type BlocksProps = {
   onRewind?: (seq: number) => void;
   rewindable?: ReadonlySet<string>;
   rewindBlocked?: string;
+  // onEdit offers changing such a message and sending it again; editor stands in for the one being changed.
+  onEdit?: (seq: number) => void;
+  editor?: { seq: number; el: ReactNode };
   // hidden are the events rewinds went back on, here only because they are shown: no fork or rewind from them.
   hidden?: ReadonlySet<number>;
   // shown are the rewinds whose turns are on view; onToggleRewound shows or folds them again.
@@ -943,6 +953,8 @@ function BlockView({
   onRewind,
   rewindable,
   rewindBlocked,
+  onEdit,
+  editor,
   hidden,
   shown,
   onToggleRewound,
@@ -955,34 +967,14 @@ function BlockView({
       const said = splitMessage(b.text);
       const rewind =
         onRewind && rewindable?.has(b.key) && !hidden?.has(Number(b.key));
-      return (
+      if (rewind && editor?.seq === Number(b.key)) return editor.el;
+      const bubble = (
         <div
           key={b.key}
           className="me"
           data-key={b.key}
           title={fullTime(ts) || undefined}
         >
-          {(at || rewind) && (
-            <span className="me-side">
-              {rewind && (
-                <button
-                  className="me-rewind"
-                  aria-label="回退到这里"
-                  title={rewindBlocked ?? '回退到这条消息发出之前'}
-                  disabled={rewindBlocked !== undefined}
-                  onClick={() => onRewind(Number(b.key))}
-                >
-                  <Icon name="rewind" size={12} />
-                  回退
-                </button>
-              )}
-              {at && (
-                <span className="me-time" aria-hidden>
-                  {at}
-                </span>
-              )}
-            </span>
-          )}
           {b.attachments &&
             b.attachments.length > 0 &&
             taskId &&
@@ -996,6 +988,39 @@ function BlockView({
             )}
           <PastedCards pastes={said.pastes} />
           {said.text && <div className="me-text">{said.text}</div>}
+        </div>
+      );
+      if (!at && !rewind) return bubble;
+      return (
+        <div key={b.key} className="me-row">
+          {bubble}
+          <div className="me-foot">
+            {at && <span className="me-time">{at}</span>}
+            {rewind && onEdit && (
+              <button
+                className="me-act"
+                aria-label="编辑后重试"
+                title={rewindBlocked ?? '修改这条消息，从这里重新开始'}
+                disabled={rewindBlocked !== undefined}
+                onClick={() => onEdit(Number(b.key))}
+              >
+                <Icon name="pen" size={13} />
+                编辑
+              </button>
+            )}
+            {rewind && (
+              <button
+                className="me-act"
+                aria-label="回退到这里"
+                title={rewindBlocked ?? '回退到这条消息发出之前'}
+                disabled={rewindBlocked !== undefined}
+                onClick={() => onRewind(Number(b.key))}
+              >
+                <Icon name="rewind" size={13} />
+                回退
+              </button>
+            )}
+          </div>
         </div>
       );
     }
@@ -1299,6 +1324,8 @@ export function TaskView(props: {
   const [rewindAt, setRewindAt] = useState<number | null>(null);
   const [rewinding, setRewinding] = useState(false);
   const [rewindErr, setRewindErr] = useState('');
+  // editAt is the user_message seq being changed in place, to be sent again.
+  const [editAt, setEditAt] = useState<number | null>(null);
   const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
   const visible = useMemo(
     () => visibleEvents(events, unfolded),
@@ -1459,6 +1486,7 @@ export function TaskView(props: {
     setPastes([]);
     setError('');
     setRewindAt(null);
+    setEditAt(null);
     setUnfolded(new Set());
     setAgentPath([]);
     setBackgroundKey('');
@@ -1774,6 +1802,13 @@ export function TaskView(props: {
       if (!next.delete(seq)) next.add(seq);
       return next;
     });
+  const intoComposer = (message: string, refs?: AttachmentRef[]) => {
+    const said = splitMessage(message);
+    setText(said.text);
+    setPastes(said.pastes);
+    if (refs?.length) att.addRefs(refs);
+    inputRef.current?.focus();
+  };
   const rewind = async (seq: number, kind: RewindKind) => {
     setRewinding(true);
     setRewindErr('');
@@ -1789,11 +1824,38 @@ export function TaskView(props: {
     if (!talk) return;
     // The message goes back into the composer, to be changed and sent again.
     const msg = events.find((e) => e.seq === seq);
-    const said = splitMessage(msg?.text ?? '');
-    setText(said.text);
-    setPastes(said.pastes);
-    if (msg?.attachments?.length) att.addRefs(msg.attachments);
-    inputRef.current?.focus();
+    intoComposer(msg?.text ?? '', msg?.attachments);
+  };
+  const editing = events.find((e) => e.seq === editAt);
+  const resend = async (seq: number, message: string, code: boolean) => {
+    const refs = editing?.attachments ?? [];
+    setRewinding(true);
+    setRewindErr('');
+    const { went, error: why } = await retryFrom(
+      async () => {
+        const r = await window.rift.rewind(task.device, task.id, {
+          at_seq: seq,
+          conversation: true,
+          code,
+        });
+        return r.ok ? null : r.error;
+      },
+      async () => {
+        const r = await window.rift.send(task.device, task.id, {
+          text: message,
+          client_msg_id: newId(),
+          ...(refs.length > 0 ? { attachment_ids: refs.map((r) => r.id) } : {}),
+        });
+        return r.ok ? null : (r.error ?? '操作失败');
+      },
+    );
+    setRewinding(false);
+    if (!went) return setRewindErr(why ?? '');
+    setEditAt(null);
+    setError(why ?? '');
+    if (why === null) follow.toBottom();
+    // The message is gone from the conversation by now, so what was written must not be lost with it.
+    else intoComposer(message, refs);
   };
   const fork = async (seq: number, worktree?: ForkWorktree) => {
     setForking(true);
@@ -1980,6 +2042,33 @@ export function TaskView(props: {
                         }}
                         rewindable={rewindable}
                         rewindBlocked={rewindBlocked}
+                        onEdit={(seq) => {
+                          setRewindErr('');
+                          setEditAt(seq);
+                        }}
+                        editor={
+                          editing && {
+                            seq: editing.seq,
+                            el: (
+                              <EditMessage
+                                key={`edit:${editing.seq}`}
+                                device={task.device}
+                                taskId={task.id}
+                                seq={editing.seq}
+                                message={editing.text ?? ''}
+                                attachments={editing.attachments ?? []}
+                                blocked={rewinding ? undefined : rewindBlocked}
+                                busy={rewinding}
+                                error={rewindErr}
+                                onOpenAttachment={setPreviewAtt}
+                                onSend={(message, code) =>
+                                  void resend(editing.seq, message, code)
+                                }
+                                onCancel={() => setEditAt(null)}
+                              />
+                            ),
+                          }
+                        }
                         hidden={hidden}
                         shown={unfolded}
                         onToggleRewound={toggleRewound}

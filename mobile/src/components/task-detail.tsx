@@ -51,6 +51,7 @@ import { LINE } from '@/components/dock';
 import { Blocks, Elapsed, Thinking } from '@/components/feed-row';
 import { ForkSheet } from '@/components/fork-sheet';
 import { IconButton } from '@/components/icon-button';
+import { EditSheet } from '@/components/edit-sheet';
 import { type Held, MessageMenu } from '@/components/message-menu';
 import { QueueList } from '@/components/queue-list';
 import { RenameTask } from '@/components/rename-task';
@@ -242,6 +243,7 @@ export function TaskDetail(props: {
   const [held, setHeld] = useState<Held | null>(null);
   const [tools, setTools] = useState(false);
   const [rewindAt, setRewindAt] = useState<number | null>(null);
+  const [editAt, setEditAt] = useState<number | null>(null);
   const [forkAt, setForkAt] = useState<number | null>(null);
   // What went back into the message box: written again there, by its count.
   const [, setDraft] = useKept(`draft:${key}`, () => '');
@@ -250,6 +252,14 @@ export function TaskDetail(props: {
     n: 0,
     refs: [],
   });
+
+  const intoBox = (message: string, refs: AttachmentRef[]) => {
+    const { text, pastes } = splitMessage(message);
+    setDraft(text);
+    setPastes(pastes);
+    setRestore((r) => ({ n: r.n + 1, refs }));
+  };
+  const editing = events?.find((e) => e.seq === editAt);
 
   useSeeing(task);
 
@@ -454,6 +464,7 @@ export function TaskDetail(props: {
                     to: targets,
                     why: rewindWhy,
                     go: setRewindAt,
+                    edit: setEditAt,
                     shown,
                     hidden,
                     toggle,
@@ -597,12 +608,26 @@ export function TaskDetail(props: {
             setRewindAt(null);
             if (!talk) return;
             const said = events?.find((e) => e.seq === rewindAt);
-            const { text, pastes } = splitMessage(said?.text ?? '');
-            setDraft(text);
-            setPastes(pastes);
-            setRestore((r) => ({ n: r.n + 1, refs: said?.attachments ?? [] }));
+            intoBox(said?.text ?? '', said?.attachments ?? []);
           }}
           onClose={() => setRewindAt(null)}
+        />
+      )}
+      {editing && (
+        <EditSheet
+          key={editing.seq}
+          device={device}
+          id={id}
+          seq={editing.seq}
+          message={editing.text ?? ''}
+          attachments={editing.attachments ?? []}
+          blocked={rewindWhy}
+          onDone={(unsent) => {
+            setEditAt(null);
+            setNotice(unsent?.why ?? '');
+            if (unsent) intoBox(unsent.message, editing.attachments ?? []);
+          }}
+          onClose={() => setEditAt(null)}
         />
       )}
       {renaming && task && (

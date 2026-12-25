@@ -51,6 +51,17 @@ export function rewindTargets(events: Event[], complete = true): Set<string> {
   return out;
 }
 
+// retryFrom goes back to before a message, then sends it as it was changed; each step answers why it failed, or null.
+// Nothing is sent unless it went back; went with an error means the message is gone and still unsent.
+export async function retryFrom(
+  back: () => Promise<string | null>,
+  send: () => Promise<string | null>,
+): Promise<{ went: boolean; error: string | null }> {
+  const refused = await back();
+  if (refused !== null) return { went: false, error: refused };
+  return { went: true, error: await send() };
+}
+
 // rewoundText says what a rewind went back on, for the line that stands in for it.
 export function rewoundText(e: Event): string {
   const r = e.rewind;

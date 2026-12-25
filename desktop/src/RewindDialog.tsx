@@ -6,6 +6,58 @@ export type RewindKind = 'both' | 'conversation' | 'code';
 
 const shownFiles = 8;
 
+// useRewindOptions asks the device what going back to before the message at seq can take back.
+export function useRewindOptions(device: string, taskId: string, seq: number) {
+  const [opts, setOpts] = useState<RewindOptions | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    void window.rift.rewindOptions(device, taskId, seq).then((r) => {
+      if (!live) return;
+      if (!r.ok) return setError(r.error);
+      setOpts(r.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [device, taskId, seq]);
+  return { opts, error };
+}
+
+// RewindFiles lists the files going back would restore.
+export function RewindFiles({ opts }: { opts: RewindOptions }) {
+  const files = opts.files ?? [];
+  return (
+    <div className="rewind-files">
+      <div className="fork-opt-s">
+        会恢复 {files.length} 个文件
+        {!!(opts.insertions || opts.deletions) && (
+          <>
+            {'（'}
+            <span className="add">+{opts.insertions ?? 0}</span>{' '}
+            <span className="del">−{opts.deletions ?? 0}</span>
+            {'）'}
+          </>
+        )}
+      </div>
+      <ul aria-label="会恢复的文件">
+        {files.slice(0, shownFiles).map((f) => (
+          <li key={f} className="mono">
+            {f}
+          </li>
+        ))}
+        {files.length > shownFiles && (
+          <li>等 {files.length - shownFiles} 个文件</li>
+        )}
+      </ul>
+      <div className="fork-opt-s">
+        只能恢复 Claude
+        用编辑、写文件工具改过的文件；它在终端里跑命令改出的东西恢复不了。
+      </div>
+    </div>
+  );
+}
+
 // Asks what going back to a message takes back: the conversation, the files Claude changed since, or both.
 export function RewindDialog(props: {
   device: string;
@@ -16,22 +68,12 @@ export function RewindDialog(props: {
   onConfirm: (kind: RewindKind) => void;
   onCancel: () => void;
 }) {
-  const [opts, setOpts] = useState<RewindOptions | null>(null);
-  const [optsErr, setOptsErr] = useState('');
+  const { opts, error: optsErr } = useRewindOptions(
+    props.device,
+    props.taskId,
+    props.seq,
+  );
   const [kind, setKind] = useState<RewindKind | null>(null);
-  useEffect(() => {
-    let live = true;
-    void window.rift
-      .rewindOptions(props.device, props.taskId, props.seq)
-      .then((r) => {
-        if (!live) return;
-        if (!r.ok) return setOptsErr(r.error);
-        setOpts(r.data);
-      });
-    return () => {
-      live = false;
-    };
-  }, [props.device, props.taskId, props.seq]);
 
   const files = opts?.files ?? [];
   const codeWhy = !opts
@@ -107,35 +149,7 @@ export function RewindDialog(props: {
           ))}
         </div>
       )}
-      {files.length > 0 && (
-        <div className="rewind-files">
-          <div className="fork-opt-s">
-            会恢复 {files.length} 个文件
-            {!!(opts?.insertions || opts?.deletions) && (
-              <>
-                {'（'}
-                <span className="add">+{opts?.insertions ?? 0}</span>{' '}
-                <span className="del">−{opts?.deletions ?? 0}</span>
-                {'）'}
-              </>
-            )}
-          </div>
-          <ul aria-label="会恢复的文件">
-            {files.slice(0, shownFiles).map((f) => (
-              <li key={f} className="mono">
-                {f}
-              </li>
-            ))}
-            {files.length > shownFiles && (
-              <li>等 {files.length - shownFiles} 个文件</li>
-            )}
-          </ul>
-          <div className="fork-opt-s">
-            只能恢复 Claude
-            用编辑、写文件工具改过的文件；它在终端里跑命令改出的东西恢复不了。
-          </div>
-        </div>
-      )}
+      {opts && files.length > 0 && <RewindFiles opts={opts} />}
       {props.error && (
         <div className="err-line rewind-gap" role="alert">
           {props.error}

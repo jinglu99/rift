@@ -831,9 +831,10 @@ test('during a turn, queued messages wait for it and steered ones go in at once'
   const back = page.getByRole('button', { name: '回退到这里' });
   await expect(back).toHaveCount(2);
   await expect(
-    mine.filter({ hasText: '插一句' }).getByRole('button', {
-      name: '回退到这里',
-    }),
+    page
+      .locator('.feed .me-row')
+      .filter({ hasText: '插一句' })
+      .getByRole('button', { name: '回退到这里' }),
   ).toHaveCount(0);
 });
 
@@ -884,8 +885,9 @@ test('a running turn counts up; a finished one shows when it ended and how long 
   });
   await expect(page.getByText(/已运行/)).toHaveCount(0);
   const mine = page.locator('.feed .me').first();
-  await mine.hover();
-  await expect(mine.locator('.me-time')).toHaveText(/^\d\d:\d\d$/);
+  await expect(page.locator('.feed .me-time').first()).toHaveText(
+    /^\d\d:\d\d$/,
+  );
   await expect(mine).toHaveAttribute('title', /^\d{4}年\d+月\d+日 /);
 });
 
@@ -962,9 +964,13 @@ test('rewinds to a message: the files go back, the message returns to the box an
   await input.press('Enter');
   await expect(said('已写入 b.txt')).toBeVisible({ timeout: 15_000 });
 
-  const second = feed.locator('.me').nth(1);
+  const second = feed.locator('.me-row').nth(1);
   const back = second.getByRole('button', { name: '回退到这里' });
-  await second.hover();
+  // Below the message, and there without pointing at it.
+  const bubble = (await second.locator('.me').boundingBox())!;
+  expect((await back.boundingBox())!.y).toBeGreaterThanOrEqual(
+    bubble.y + bubble.height,
+  );
   await expect(back).toBeEnabled({ timeout: 10_000 });
   await back.click();
   const dialog = page.getByRole('alertdialog', {
@@ -1001,6 +1007,51 @@ test('rewinds to a message: the files go back, the message returns to the box an
   await expect(said('历史：[[edit a.txt one]]')).toBeVisible({
     timeout: 15_000,
   });
+});
+
+test('changes a message in place and sends it again: the files go back and the agent forgets what came after', async () => {
+  rig = await launch();
+  const { page, workdir } = rig;
+  await newTask(rig, '[[edit a.txt one]]');
+  const feed = page.locator('.feed');
+  const input = page.getByLabel('消息', { exact: true });
+  const said = (text: string) => feed.getByText(text, { exact: true });
+  await expect(said('已写入 a.txt')).toHaveCount(1, { timeout: 15_000 });
+  await input.fill('[[edit a.txt two]]');
+  await input.press('Enter');
+  await expect(said('已写入 a.txt')).toHaveCount(2, { timeout: 15_000 });
+  await input.fill('还没发的话');
+
+  const edit = feed
+    .locator('.me-row')
+    .nth(1)
+    .getByRole('button', { name: '编辑后重试' });
+  await expect(edit).toBeEnabled({ timeout: 10_000 });
+  await edit.click();
+  const box = page.getByLabel('修改这条消息');
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('[[edit a.txt two]]');
+  await box.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(feed.locator('.me')).toHaveCount(2);
+
+  await edit.click();
+  await expect(
+    page.getByRole('checkbox', { name: /恢复到这条消息发出之前/ }),
+  ).toBeChecked({ timeout: 15_000 });
+  await expect(feed.getByRole('list', { name: '会恢复的文件' })).toContainText(
+    'a.txt',
+  );
+  await box.fill('[[history]]');
+  await box.press('Enter');
+  await expect(said('历史：[[edit a.txt one]]')).toBeVisible({
+    timeout: 15_000,
+  });
+  expect(fs.readFileSync(path.join(workdir, 'a.txt'), 'utf8')).toBe('one');
+  await expect(feed.getByText('已回退 1 轮，恢复了 1 个文件')).toBeVisible();
+  await expect(box).toHaveCount(0);
+  // A draft in the composer has nothing to do with it.
+  await expect(input).toHaveValue('还没发的话');
 });
 
 test('forks into a new git worktree that carries the uncommitted changes and sits under the project with its branch', async () => {

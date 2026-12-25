@@ -99,6 +99,7 @@ type Ctx = {
     to: ReadonlySet<string>;
     why?: string;
     go(seq: number): void;
+    edit(seq: number): void;
     // Rewinds whose turns are shown again, and the events they went back on.
     shown: ReadonlySet<number>;
     hidden: ReadonlySet<number>;
@@ -257,6 +258,7 @@ function BlockRow({
   const back = ctx.rewind?.to.has(b.key)
     ? {
         go: () => ctx.rewind!.go(Number(b.key)),
+        edit: () => ctx.rewind!.edit(Number(b.key)),
         ...(ctx.rewind.why ? { why: ctx.rewind.why } : {}),
       }
     : undefined;
