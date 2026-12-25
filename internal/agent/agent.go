@@ -149,6 +149,12 @@ type SideAsker interface {
 	SideQuestion(ctx context.Context, question string, history []SideExchange) (string, error)
 }
 
+// Titler is implemented by sessions that can name their conversation beside it, without entering it.
+type Titler interface {
+	// Title names the conversation content is taken from; ErrNoAnswer when the agent finds no name.
+	Title(ctx context.Context, content string) (string, error)
+}
+
 // ContextReader is implemented by sessions that can say how much of the model's context the conversation takes up.
 type ContextReader interface {
 	ContextUsage(ctx context.Context) (protocol.ContextUsage, error)

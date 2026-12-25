@@ -525,6 +525,31 @@ func TestSideQuestionFailures(t *testing.T) {
 	}
 }
 
+func TestTitle(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	titler, ok := s.(agent.Titler)
+	if !ok {
+		t.Fatal("claude session does not title conversations")
+	}
+	send(t, s, "[[slow 1000]]")
+	until(t, s, protocol.EventTextDelta)
+	if got, err := titler.Title(context.Background(), "用户：[[title 修登录]]"); err != nil || got != "修登录" {
+		t.Fatalf("title = %q %v", got, err)
+	}
+	for _, ev := range until(t, s, protocol.EventTurnDone) {
+		if strings.Contains(ev.Text, "修登录") {
+			t.Fatalf("the title leaked into the conversation: %+v", ev)
+		}
+	}
+	if _, err := titler.Title(context.Background(), "没有标题"); !errors.Is(err, agent.ErrNoAnswer) {
+		t.Fatalf("no title = %v", err)
+	}
+	var re *agent.RefusedError
+	if _, err := titler.Title(context.Background(), "[[notitle]]"); !errors.As(err, &re) {
+		t.Fatalf("refused = %v", err)
+	}
+}
+
 func TestContextUsage(t *testing.T) {
 	s := start(t, t.TempDir(), agent.SessionSpec{})
 	r, ok := s.(agent.ContextReader)

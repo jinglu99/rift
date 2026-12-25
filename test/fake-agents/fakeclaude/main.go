@@ -67,6 +67,9 @@
 // touches the conversation. A question containing [[refuse]] gets Claude's "not supported" error,
 // [[noanswer]] gets response null, [[slowanswer]] waits 5s first.
 //
+// generate_session_title answers with X of the last [[title X]] in the description, or null without one, like Claude Code
+// when it finds no title. [[slowtitle]] anywhere waits 500ms first and [[notitle]] answers with an error.
+//
 // Plan mode follows Claude Code 2.1.336: --permission-mode and set_permission_mode set it, init and system/status
 // report it as permissionMode, it is kept with the conversation across --resume, a plain message in plan mode
 // goes through [[plan]], and an approved plan returns to default.
@@ -356,6 +359,8 @@ func main() {
 				f.taskOutput(m["request_id"], req)
 			case "side_question":
 				go f.sideQuestion(m["request_id"], req)
+			case "generate_session_title":
+				go f.sessionTitle(m["request_id"], req)
 			case "get_context_usage":
 				f.contextUsage(m["request_id"])
 			case "rewind_files":
@@ -487,6 +492,22 @@ func (f *fake) sideQuestion(id any, req map[string]any) {
 	}
 	time.Sleep(100 * time.Millisecond)
 	f.answer(id, map[string]any{"response": fmt.Sprintf("侧边回答：%s（带着 %d 条历史）", q, len(history)), "synthetic": false}, "")
+}
+
+func (f *fake) sessionTitle(id any, req map[string]any) {
+	text, _ := req["description"].(string)
+	if strings.Contains(text, "[[slowtitle]]") {
+		time.Sleep(500 * time.Millisecond)
+	}
+	if strings.Contains(text, "[[notitle]]") {
+		f.answer(id, nil, "generate_session_title: request failed")
+		return
+	}
+	var title any
+	if i := strings.LastIndex(text, "[[title "); i >= 0 {
+		title, _, _ = strings.Cut(text[i+len("[[title "):], "]]")
+	}
+	f.answer(id, map[string]any{"title": title}, "")
 }
 
 // contextUsage answers like Claude Code's /context: the system prompt and tools are fixed, the messages grow each turn.

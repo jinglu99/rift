@@ -572,6 +572,25 @@ func (s *session) SideQuestion(ctx context.Context, question string, history []a
 	return *r.Response, nil
 }
 
+// Title has Claude Code's small model name content in a request of its own. It is an internal request of Claude Code's
+// (seen in 2.1.336): when it goes away titles stay as they are.
+func (s *session) Title(ctx context.Context, content string) (string, error) {
+	raw, err := s.request(ctx, "generate_session_title", map[string]any{"description": content, "persist": false})
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Title string `json:"title"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return "", fmt.Errorf("decode generate_session_title: %w", err)
+	}
+	if r.Title == "" {
+		return "", agent.ErrNoAnswer
+	}
+	return r.Title, nil
+}
+
 // ContextUsage asks Claude Code itself, so the count includes the system prompt, tools and its compaction reserve.
 func (s *session) ContextUsage(ctx context.Context) (protocol.ContextUsage, error) {
 	raw, err := s.request(ctx, "get_context_usage", map[string]any{"detail": "summary"})

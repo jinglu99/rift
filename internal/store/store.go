@@ -258,6 +258,18 @@ func (s *Store) UpdateTask(ctx context.Context, t protocol.Task) (protocol.Task,
 	return s.Task(ctx, t.ID)
 }
 
+// SetTitle changes only the title: a title riftd finds itself must not make a task the user has looked at look new.
+func (s *Store) SetTitle(ctx context.Context, id, title string) (protocol.Task, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=? WHERE id=?`, title, id)
+	if err != nil {
+		return protocol.Task{}, fmt.Errorf("set title: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return protocol.Task{}, ErrNotFound
+	}
+	return s.Task(ctx, id)
+}
+
 // SetArchived changes only the archive flag, leaving updated_at alone so an unarchived task returns to its place.
 func (s *Store) SetArchived(ctx context.Context, id string, archived bool) (protocol.Task, error) {
 	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET archived=? WHERE id=?`, archived, id)
@@ -345,6 +357,22 @@ func (s *Store) AppendEvent(ctx context.Context, ev protocol.Event) (protocol.Ev
 // Events returns the task's events with seq > since, oldest first; limit <= 0 means all.
 func (s *Store) Events(ctx context.Context, taskID string, since int64, limit int) ([]protocol.Event, error) {
 	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>? ORDER BY seq LIMIT ?`, taskID, since, limit)
+}
+
+// Talk returns what a task's conversation is told by, oldest first: messages, answers, the ends of turns and rewinds.
+func (s *Store) Talk(ctx context.Context, taskID string) ([]protocol.Event, error) {
+	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>?
+		AND json_extract(data, '$.type') IN ('user_message', 'assistant_text', 'turn_done', 'rewound') ORDER BY seq LIMIT ?`, taskID, 0, 0)
+}
+
+// Renamed says whether the user ever named the task: only that writes a title event (decision 0193).
+func (s *Store) Renamed(ctx context.Context, taskID string) (bool, error) {
+	var yes bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE task_id=? AND json_extract(data, '$.type') = 'title')`, taskID).Scan(&yes)
+	if err != nil {
+		return false, fmt.Errorf("look for a rename: %w", err)
+	}
+	return yes, nil
 }
 
 // ClientEvents is Events without what no client needs: raw agent output (decision 0093) and the pieces of a reply or

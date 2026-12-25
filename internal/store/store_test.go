@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -852,5 +853,66 @@ func TestActiveAtIsFilledInForOldTasks(t *testing.T) {
 		if got, err := s.Task(ctx, id); err != nil || got.ActiveAt != want {
 			t.Errorf("%s: active_at %q %v, want %s", id, got.ActiveAt, err, want)
 		}
+	}
+}
+
+func TestSetTitleLeavesTheTimesAlone(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	if _, err := s.CreateTask(ctx, newTask("a")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendEvent(ctx, protocol.Event{TaskID: "a", Type: protocol.EventUserMessage, Text: "看下这个"}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.Task(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	got, err := s.SetTitle(ctx, "a", "修登录")
+	want := before
+	want.Title = "修登录"
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v %v\nwant %+v", got, err, want)
+	}
+	if _, err := s.SetTitle(ctx, "missing", "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing task = %v", err)
+	}
+}
+
+func TestRenamedAndTalk(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	for _, id := range []string{"a", "b"} {
+		if _, err := s.CreateTask(ctx, newTask(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, typ := range []protocol.EventType{protocol.EventUserMessage, protocol.EventToolCall, protocol.EventTextDelta, protocol.EventAssistantText,
+		protocol.EventTurnDone, protocol.EventRewound, protocol.EventStatus} {
+		if _, err := s.AppendEvent(ctx, protocol.Event{TaskID: "a", Type: typ, Text: string(typ)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if yes, err := s.Renamed(ctx, "a"); err != nil || yes {
+		t.Fatalf("renamed before any rename: %v %v", yes, err)
+	}
+	if _, err := s.AppendEvent(ctx, protocol.Event{TaskID: "a", Type: protocol.EventTitle, Text: "新名字"}); err != nil {
+		t.Fatal(err)
+	}
+	if yes, err := s.Renamed(ctx, "a"); err != nil || !yes {
+		t.Fatalf("renamed: %v %v", yes, err)
+	}
+	if yes, err := s.Renamed(ctx, "b"); err != nil || yes {
+		t.Fatalf("another task renamed: %v %v", yes, err)
+	}
+	talk, err := s.Talk(ctx, "a")
+	var got []string
+	for _, ev := range talk {
+		got = append(got, ev.Text)
+	}
+	if err != nil || strings.Join(got, " ") != "user_message assistant_text turn_done rewound" {
+		t.Fatalf("talk = %v %v", got, err)
 	}
 }
