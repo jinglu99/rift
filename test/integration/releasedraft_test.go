@@ -22,9 +22,28 @@ case "$1 $2" in
 esac
 `
 
+const goodNotes = "## 新增功能\n\n- 任务标题自动更新\n\n## 修复的问题\n\n- 无\n"
+
 func releaseDraft(t *testing.T, state []string, args ...string) (left []string, calls string, err error) {
 	t.Helper()
-	dir, bin := t.TempDir(), t.TempDir()
+	return releaseDraftWithNotes(t, goodNotes, state, args...)
+}
+
+func releaseDraftWithNotes(t *testing.T, notes string, state []string, args ...string) (left []string, calls string, err error) {
+	t.Helper()
+	dir, bin, repo := t.TempDir(), t.TempDir(), t.TempDir()
+	if notes != "" {
+		if err := os.MkdirAll(filepath.Join(repo, "docs/releases"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, "docs/releases/v0.1.5.md"), []byte(notes), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script, err := filepath.Abs("../../scripts/release-draft.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fakeReleases), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +52,8 @@ func releaseDraft(t *testing.T, state []string, args ...string) (left []string, 
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command("../../scripts/release-draft.sh", args...)
+	cmd := exec.Command(script, args...)
+	cmd.Dir = repo
 	cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "STATE=" + dir, "RIFT_RELEASE_WAIT=0"}
 	out, err := cmd.CombinedOutput()
 	t.Logf("%v: %s", args, out)
@@ -51,7 +71,7 @@ func releaseDraft(t *testing.T, state []string, args ...string) (left []string, 
 func TestReleaseDraftStartsOver(t *testing.T) {
 	for name, state := range map[string][]string{"first run": nil, "left half uploaded": {"draft.1"}, "left twice": {"draft.1", "draft.2"}} {
 		left, calls, err := releaseDraft(t, state, "create", "v0.1.5", "a", "b")
-		if err != nil || strings.Join(left, " ") != "draft.new" || !strings.Contains(calls, "release create v0.1.5 a b --draft") {
+		if err != nil || strings.Join(left, " ") != "draft.new" || !strings.Contains(calls, "release create v0.1.5 a b --draft") || !strings.Contains(calls, "--notes-file docs/releases/v0.1.5.md") {
 			t.Errorf("%s: left %v, err %v, calls:\n%s", name, left, err, calls)
 		}
 	}
@@ -67,6 +87,26 @@ func TestReleaseUploadsOnlyToADraft(t *testing.T) {
 	for name, state := range map[string][]string{"public": {"public"}, "nothing": nil} {
 		if _, calls, err := releaseDraft(t, state, "upload", "v0.1.5", "a.zip"); err == nil || strings.Contains(calls, "upload") {
 			t.Errorf("%s: err %v, calls:\n%s", name, err, calls)
+		}
+	}
+}
+
+func TestReleaseNeedsNotes(t *testing.T) {
+	if _, calls, err := releaseDraft(t, nil, "check", "v0.1.5"); err != nil || calls != "" {
+		t.Errorf("good notes: err %v, calls:\n%s", err, calls)
+	}
+	for name, notes := range map[string]string{
+		"no file":        "",
+		"no fixes":       "## 新增功能\n\n- 任务标题自动更新\n",
+		"no features":    "## 修复的问题\n\n- 不再崩溃\n",
+		"empty features": "## 新增功能\n\n## 修复的问题\n\n- 不再崩溃\n",
+		"empty fixes":    "## 新增功能\n\n- 任务标题自动更新\n\n## 修复的问题\n\n",
+	} {
+		if _, _, err := releaseDraftWithNotes(t, notes, nil, "check", "v0.1.5"); err == nil {
+			t.Errorf("%s: check passed", name)
+		}
+		if left, calls, err := releaseDraftWithNotes(t, notes, []string{"draft.1"}, "create", "v0.1.5", "a"); err == nil || strings.Join(left, " ") != "draft.1" || calls != "" {
+			t.Errorf("%s: left %v, err %v, calls:\n%s", name, left, err, calls)
 		}
 	}
 }

@@ -10,13 +10,14 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `docs/product/milestones.md` | 开发里程碑：当前在做哪个、范围和完成标准、迭代流程 |
 | `docs/plans/` | 每个迭代的技术方案（开工前必须写好） |
 | `docs/decisions/` | 开发决策记录，是开发规范的一部分 |
+| `docs/releases/` | 每个正式版的发版说明 |
 | `docs/product/requirements.md` | 需求、迭代计划、决策记录（第 7 节是已定事项，不要推翻） |
 | `docs/design/accounts-and-devices.md` | 账号、登录、我的设备、分享、任意组合 |
 | `docs/design/relay-and-connectivity.md` | 服务端中转、可选 tailnet（已停用，决策 0157）、设备密钥双向 TLS 1.3 |
 | `docs/design/sharing-and-server.md` | 用户、邀请、分享规则、身份令牌、rift-server 职责 |
 | `docs/design/device-discovery.md` | tailnet 加入、访问规则、发现、握手、鉴权 |
 | `docs/design/subnet-devices.md` | 子网服务器（V1.1） |
-| `docs/design/testing.md` | 测试分层、假 Agent、e2e、发版检查清单 |
+| `docs/design/testing.md` | 测试分层、假 Agent、e2e、人工检查清单 |
 | `docs/research/cindy-remote-provider.md` | 借用其他设备的 Agent 额度（方案来源） |
 | `docs/research/agent-integration.md` | Claude Code、agy、tsnet 接入调研 |
 | `design/artboard/design-overview/` | 最新界面设计总览（手机端、桌面端、设置、设计文档摘要），每个迭代收尾时更新（决策 0106、0128） |
@@ -69,6 +70,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `desktop/e2e` | 桌面端 e2e（Playwright） |
 | `deploy/` | 一行安装脚本 `install.sh`（随 Release 发布）、Dockerfile |
 | `design/` | 要留下的 Open Artifacts 作品：画板 `artboard/<id>/`、设计文档 `document/<id>/`，用法见「设计稿和作品」（决策 0128） |
+| `assets/readme/` | README 用的界面截图：真实界面加演示数据，不放真实的任务、设备名和账号 |
 | `assets/icon/` | 应用图标的 SVG 源稿（由 `make icons` 生成，设计写在 `scripts/icons.cjs`） |
 | `scripts/` | Makefile 用到的脚本 |
 
@@ -91,6 +93,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make desktop-riftd` | 按 `VERSION` 编译要放进桌面端安装包的 riftd 到 `bin/app/riftd`（决策 0029） |
 | `make desktop-package` | 编好 riftd 后打出桌面端安装包到 `desktop/out/make/` |
 | `make desktop-mac-zip` | 打出 Apple 芯片 Mac 的桌面端 zip 到 `bin/`，在 Linux 上也能打（需要 rcodesign 补签名，决策 0075） |
+| `make desktop-mac-dmg` | 打出正式版的 zip，再用同一个应用打出 dmg，只能在 Mac 上跑；dmg 给人下载安装，zip 给自动更新用（决策 0197） |
 | `make go-check` / `desktop-check` / `mobile-check` | 只检查一部分 |
 | `make fmt` | 自动格式化 Go 和桌面端 |
 | `make build` | 编译 Go 程序到 `bin/` |
@@ -132,7 +135,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 5. 改了已定的设计或决策，同步更新 `docs/design/` 里对应的文档；新做的技术决策写进 `docs/decisions/`，产品层面的决策写进 `docs/product/requirements.md` 第 7 节；新文档按 `docs/README.md` 的规则放置并登记。
 6. 改了界面的迭代，把定稿并实现的界面更新到总览画板 `design-overview`（对应页签和分组，被取代的移到「没选的方案和旧版」；有设计文档的在「文档」页签加摘要卡），Open Artifacts 的 `check` 通过后连同 `design/` 一起提交。需求沟通阶段另起画板，不在总览里画草稿（决策 0106、0128）。
 
-测试分层和发版检查清单见 `docs/design/testing.md`。
+测试分层和人工检查清单见 `docs/design/testing.md`。
 
 ## Go 规范
 
@@ -190,3 +193,9 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 5. `dev` 通过后跑完整测试 `make ci-watch BRANCH=dev FULL=1`（要求 macOS e2e 通过，GitHub 超过 15 分钟分不到 Mac 时由局域网测试 Mac 代跑），把结果报告负责人，**负责人确认后**才把 `dev` 快进推送到 `main`；不从开发分支直接推 `main`。
 
 任一步 CI 失败：在开发分支上修好，从第 1 步重来；不在 `dev` 或 `main` 上直接改。第 4 步 `dev` 上的 CI 失败由触发这轮的推送者负责修，修好前其他任务先不往 `dev` 推（决策 0091，`make land` 会检查；推修复用 `make land FIX=1`）。
+
+## 发版（决策 0171、0195、0196）
+
+1. 在开发分支上改 `VERSION`，同步桌面端、手机端的版本号（决策 0012），并写好发版说明 `docs/releases/v<版本>.md`：必须有“## 新增功能”和“## 修复的问题”两节，没有就写“无”；有不兼容或要手动操作的，在最前面加“## 升级前必读”。按上一个正式版以来的提交写用户能感觉到的变化，本版新功能在开发中修掉的问题不算修复。
+2. 按「分支与集成」合到 `dev`，跑完整测试，负责人确认后推到 `main`。
+3. 负责人确认后，在 `main` 的这个提交上打 `v<版本>` 标签并推送，`release.yml` 打包、签名并公开 Release；Mac 正式包必须在 Mac 机器上打，不改到 Linux 上（决策 0196）。它不检查提交是否在 `main` 上，打标签前自己确认。已经公开的 Release 不再改动，有问题就升版本号重发。

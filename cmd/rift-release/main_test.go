@@ -17,7 +17,7 @@ import (
 func wholeRelease(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range append(packages("0.1.5"), others...) {
+	for _, name := range append(packages("0.1.5"), others("0.1.5")...) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("content of "+name), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +77,7 @@ func TestKeygenThenManifest(t *testing.T) {
 
 func TestManifestNeedsEveryPackage(t *testing.T) {
 	seed, pub := newKey(t)
-	for _, name := range append(packages("0.1.5"), "install.sh", "SHA256SUMS", "rift-server-linux-amd64", "rift-server-linux-arm64", "rift-server-darwin-arm64") {
+	for _, name := range append(packages("0.1.5"), "install.sh", "SHA256SUMS", "rift-server-linux-amd64", "rift-server-linux-arm64", "rift-server-darwin-arm64", "rift-0.1.5-macos-arm64.dmg") {
 		for what, spoil := range map[string]func(string) error{
 			"missing": os.Remove,
 			"empty":   func(p string) error { return os.Truncate(p, 0) },
@@ -123,7 +123,7 @@ func TestManifestRefusesAKeyTheAppsDoNotTrust(t *testing.T) {
 func TestManifestRefusesAVersionTheAppsWouldNotTake(t *testing.T) {
 	seed, pub := newKey(t)
 	dir := t.TempDir()
-	for _, name := range append(packages("v0.1.5"), others...) {
+	for _, name := range append(packages("v0.1.5"), others("v0.1.5")...) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -173,5 +173,23 @@ func TestReleaseStaysADraftUntilSigned(t *testing.T) {
 	signed, shown := strings.Index(publish, "rift-release manifest"), strings.Index(publish, "--draft=false")
 	if strings.Count(yml, "--draft=false") != 1 || signed < 0 || shown < signed {
 		t.Error("the release is public before its manifest is signed")
+	}
+}
+
+// Test packages may come from Linux, the release's Mac app may not (decision 0196).
+func TestReleaseMacAppIsBuiltOnAMac(t *testing.T) {
+	b, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, job, ok := strings.Cut(string(b), "\n  desktop-mac:\n")
+	if !ok {
+		t.Fatal("no desktop-mac job")
+	}
+	job, _, _ = strings.Cut(job, "\n  android:\n")
+	for _, want := range []string{"runs-on: macos-", "make desktop-mac-dmg", "rift-*-macos-arm64.zip", "rift-*-macos-arm64.dmg"} {
+		if !strings.Contains(job, want) {
+			t.Errorf("desktop-mac lacks %q", want)
+		}
 	}
 }

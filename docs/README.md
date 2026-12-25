@@ -6,6 +6,7 @@
 | `design/` | 各模块的技术设计 | 和代码保持一致；改了设计同步改这里 |
 | `plans/` | 每个迭代的功能点细化和技术方案，按 `TEMPLATE.md` 写 | 迭代开始前写完；迭代结束后状态改为已完成，不再修改 |
 | `decisions/` | 开发中的技术和流程决策，一条一个文件 | 是开发规范；只增不删，推翻时新写一条并标记旧的已被取代 |
+| `releases/` | 每个正式版的发版说明 `v<版本>.md`，发布时用作 Release 正文（决策 0195） | 和升版本号一起提交；发布后不再修改 |
 | `research/` | 调研结论、对外部项目的分析 | 写完即存档，按调研日期理解，不随设计更新 |
 | `feedback/` | 负责人体验时发现的问题，一次体验一个文件 | 记录现象、原因、方案和处理结果；问题处理完后状态写明提交或不改的原因 |
 
@@ -25,7 +26,7 @@
 | [device-discovery.md](design/device-discovery.md) | tailnet 加入、访问规则、发现、握手、鉴权 |
 | [subnet-devices.md](design/subnet-devices.md) | 子网服务器作为设备（V1.1） |
 | [relay-and-connectivity.md](design/relay-and-connectivity.md) | 设备连接：服务端中转、可选 tailnet、设备密钥和端到端加密、选路（2026-12-15 确认，反馈 #28，实现在 M4.6） |
-| [testing.md](design/testing.md) | 测试分层、假 Agent、e2e、发版检查清单 |
+| [testing.md](design/testing.md) | 测试分层、假 Agent、e2e、人工检查清单 |
 
 ## plans
 

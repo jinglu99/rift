@@ -9,7 +9,7 @@ UPDATE_URL ?=
 # RIFT_APP_VARIANT=test builds the test edition, which runs beside the release one (decision 0156); unset is the release.
 LDFLAGS := -X main.version=$(VERSION) -X main.releaseTag=$(RELEASE_TAG) -X main.variantName=$(RIFT_APP_VARIANT) -X main.updateURL=$(UPDATE_URL)
 
-.PHONY: setup setup-desktop setup-mobile build web dist release check go-check desktop-check mobile-check mobile-native mobile-native-ios mobile-apk e2e e2e-ci land e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip icons fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup setup-desktop setup-mobile build web dist release check go-check desktop-check mobile-check mobile-native mobile-native-ios mobile-apk e2e e2e-ci land e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip desktop-mac-dmg icons fmt dev-riftd dev-desktop dev-mobile clean
 
 setup: setup-desktop setup-mobile
 
@@ -131,6 +131,10 @@ mobile-native-ios:
 # Apple-silicon Mac zip of the desktop app, buildable on Linux too (rcodesign signs it there; decision 0075).
 desktop-mac-zip:
 	scripts/desktop-mac-zip.sh
+
+# The release zip and, from the same app, the dmg people download; only on a Mac (decision 0197).
+desktop-mac-dmg: desktop-mac-zip
+	scripts/desktop-mac-dmg.sh
 
 # Android APK in bin/: signed via RIFT_ANDROID_SIGNING (locally or CI, decisions 0026, 0117); local RIFT_APP_VARIANT=test may omit it to use the debug key.
 mobile-apk:
