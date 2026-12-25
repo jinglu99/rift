@@ -107,6 +107,13 @@
       "w": 1280,
       "h": 860,
       "title": "5 做完了：按天翻记录，看结果"
+    },
+    "boss-settings.dc.html": {
+      "x": 1360,
+      "y": 5116,
+      "w": 1280,
+      "h": 1000,
+      "title": "6 设置：总管的风格和做事方式"
     }
   },
   "order": [
@@ -123,7 +130,8 @@
     "cards.dc.html",
     "cards-open.dc.html",
     "cards-phone.dc.html",
-    "done.dc.html"
+    "done.dc.html",
+    "boss-settings.dc.html"
   ],
   "notes": {},
   "designSystems": []
