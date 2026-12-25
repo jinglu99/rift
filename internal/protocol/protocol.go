@@ -22,6 +22,8 @@ type Info struct {
 	Service ServiceInfo `json:"service"`
 	// Addresses are this device's own addresses, tailnet ones first; absent while it has none (decision 0121).
 	Addresses []DeviceAddress `json:"addresses,omitempty"`
+	// ProviderSharing says this riftd follows ProviderConfig.Sharing; one from before hands a provider's key to every device (decision 0200).
+	ProviderSharing bool `json:"provider_sharing,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

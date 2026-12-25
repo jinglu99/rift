@@ -325,8 +325,11 @@ func (e *Entry) forward(w http.ResponseWriter, r *http.Request, l Launch, t *tas
 			return ErrNotLoggedIn.Error()
 		default:
 			log.Printf("providers: relay to %s failed: %v", l.ViaDeviceID, err)
-			anthropicReply(w, statusOverloaded, "overloaded_error",
-				fmt.Sprintf("转发设备 %s 不在线；可以在设置里把这台改成本机直连", e.name(l.ViaDeviceID)))
+			why := "转发设备 " + e.name(l.ViaDeviceID) + " 不在线"
+			if l.Provider.Sharing.PerDevice() {
+				why += "；可以在设置里把这台改成本机直连"
+			}
+			anthropicReply(w, statusOverloaded, "overloaded_error", why)
 		}
 		return ""
 	}

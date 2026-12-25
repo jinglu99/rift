@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -28,8 +29,8 @@ func keyHeldBy(r *riftd, id string) string {
 	return f.Keys[id].Key
 }
 
-// TestProviderKeysTravelOnTheirOwn: desk (A) types a key and box (B) and rack (C), computers of the same account, receive
-// it by themselves. A device that was away gets it when it is back, a new key replaces the old one, clearing it removes
+// TestProviderKeysTravelOnTheirOwn: desk (A) types a key and box (B) and rack (C), computers of the same account that are
+// set to use it themselves, receive it on their own. A device that was away gets it when it is back, a new key replaces the old one, clearing it removes
 // it everywhere, and rift-server's files and logs and the riftds' logs never hold it (decision 0108).
 func TestProviderKeysTravelOnTheirOwn(t *testing.T) {
 	b := buildRiftd(t, "rifttest")
@@ -68,16 +69,21 @@ func TestProviderKeysTravelOnTheirOwn(t *testing.T) {
 	up, seen := startFakeAnthropic(t, second, "claude-sonnet-fake")
 	var view protocol.ProviderView
 	if code := a.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "智谱",
-		BaseURL: up, Models: []protocol.ModelInfo{{ID: "claude-sonnet-fake"}}, APIKey: first}, &view); code != 200 {
+		BaseURL: up, Models: []protocol.ModelInfo{{ID: "claude-sonnet-fake"}}, APIKey: first, Sharing: protocol.SharingCustom}, &view); code != 200 {
 		t.Fatalf("create provider = %d", code)
 	}
 	id := view.Provider.ID
+	for _, info := range []protocol.Info{bInfo, cInfo} {
+		if code := a.do("PUT", "/v1/providers/"+id+"/route", protocol.ProviderDeviceRoute{DeviceID: info.DeviceID, Mode: protocol.RouteDirect}, nil); code != 200 {
+			t.Fatalf("%s goes direct = %d", info.Name, code)
+		}
+	}
 	eventually(t, "B and C hold the key A typed", func() bool { return keyHeldBy(bd, id) == first && keyHeldBy(c, id) == first })
 	for _, r := range []*riftd{bd, c} {
 		var v protocol.ProvidersView
 		r.do("GET", "/v1/providers", nil, &v)
-		if len(v.Providers) != 1 || !v.Providers[0].HasKey || v.Providers[0].Self.Mode != protocol.RouteVia || v.Providers[0].Self.Explicit {
-			t.Fatalf("receiving the key changed how %s reaches the provider: %+v", r.extra[1], v)
+		if len(v.Providers) != 1 || !v.Providers[0].HasKey || v.Providers[0].Self.Mode != protocol.RouteDirect || !v.Providers[0].Self.Ready {
+			t.Fatalf("%s with the key: %+v", r.extra[1], v)
 		}
 	}
 
@@ -98,10 +104,7 @@ func TestProviderKeysTravelOnTheirOwn(t *testing.T) {
 	eventually(t, "A sees C back", func() bool { return online(a, cInfo.DeviceID) })
 	eventually(t, "C holds the new key once it is back", func() bool { return keyHeldBy(c, id) == second })
 
-	// B chooses to reach the provider itself; with A gone its task still runs, on the key B received.
-	if code := bd.do("PUT", "/v1/providers/"+id+"/route", protocol.ProviderDeviceRoute{DeviceID: bInfo.DeviceID, Mode: protocol.RouteDirect}, nil); code != 200 {
-		t.Fatalf("B goes direct = %d", code)
-	}
+	// With A gone B's task still runs, on the key B received.
 	a.kill()
 	proj := filepath.Join(bd.home(), "proj")
 	if err := os.Mkdir(proj, 0o700); err != nil {
@@ -178,4 +181,94 @@ func holdsAny(root string, texts ...string) string {
 		return nil
 	})
 	return strings.Join(found, " ")
+}
+
+// TestProviderKeyFollowsSharing: what desk (A) adds stays with A. Shared from box (B), the key goes to everyone; private
+// again, the others cannot use the provider but keep the key they have, and a key typed on B while A is away waits for A
+// and reaches nobody else (decision 0200).
+func TestProviderKeyFollowsSharing(t *testing.T) {
+	b := buildRiftd(t, "rifttest")
+	base := startRelayOnlyServer(t)
+	var infos []protocol.Info
+	start := func(name string) *riftd {
+		r := prepareRiftd(t, b, []string{"--name", name, "--trust-refresh=200ms"})
+		r.start()
+		login(t, r, base)
+		var info protocol.Info
+		r.do("GET", "/v1/info", nil, &info)
+		infos = append(infos, info)
+		return r
+	}
+	a, bd, c := start("desk"), start("box"), start("rack")
+	sees := func(r *riftd, id string) bool {
+		var list []protocol.Device
+		r.do("GET", "/v1/devices", nil, &list)
+		d, ok := device(list, id)
+		return ok && d.Online
+	}
+	everyone := func() bool {
+		return sees(a, infos[1].DeviceID) && sees(a, infos[2].DeviceID) && sees(bd, infos[0].DeviceID) && sees(bd, infos[2].DeviceID)
+	}
+	eventually(t, "everyone sees everyone", everyone)
+
+	// Nothing is sent to the provider here, so its address need not answer; a loopback one could not be shared.
+	form := protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "网关", BaseURL: "https://api.example.invalid",
+		Models: []protocol.ModelInfo{{ID: "m1"}}, APIKey: "sk-one"}
+	var view protocol.ProviderView
+	if code := a.do("POST", "/v1/providers", form, &view); code != 200 || view.Provider.Sharing != protocol.SharingPrivate {
+		t.Fatalf("create = %d %+v", code, view)
+	}
+	id := view.Provider.ID
+	self := func(r *riftd) protocol.ProviderDeviceState {
+		t.Helper()
+		var v protocol.ProvidersView
+		r.do("GET", "/v1/providers", nil, &v)
+		if len(v.Providers) != 1 {
+			t.Fatalf("providers = %+v", v)
+		}
+		form.Revision = v.Providers[0].Provider.Revision
+		return v.Providers[0].Self
+	}
+	set := func(r *riftd, to protocol.Sharing, key string) {
+		t.Helper()
+		self(r)
+		form.Sharing, form.APIKey = to, key
+		var e protocol.ErrorResponse
+		if code := r.do("PUT", "/v1/providers/"+id, form, &e); code != 200 {
+			t.Fatalf("sharing %q, key %q = %d %+v", to, key, code, e)
+		}
+	}
+	// A few refreshes, each of which carries keys on, go by.
+	time.Sleep(time.Second)
+	if keyHeldBy(bd, id) != "" || keyHeldBy(c, id) != "" {
+		t.Fatal("a private provider's key left its device")
+	}
+	if st := self(bd); st.Mode != protocol.RouteOff || st.Ready {
+		t.Fatalf("B with A's private provider = %+v", st)
+	}
+
+	set(bd, protocol.SharingShared, "")
+	eventually(t, "B and C can use the shared provider", func() bool {
+		return self(bd).Ready && self(c).Ready && keyHeldBy(bd, id) == "sk-one" && keyHeldBy(c, id) == "sk-one"
+	})
+
+	set(bd, protocol.SharingPrivate, "")
+	for _, r := range []*riftd{bd, c} {
+		if st := self(r); st.Mode != protocol.RouteOff || st.Ready || keyHeldBy(r, id) != "sk-one" {
+			t.Fatalf("once private again = %+v, key %q", st, keyHeldBy(r, id))
+		}
+	}
+
+	a.kill()
+	eventually(t, "B sees A gone", func() bool { return !sees(bd, infos[0].DeviceID) })
+	set(bd, "", "sk-two")
+	time.Sleep(time.Second)
+	if keyHeldBy(a, id) != "sk-one" || keyHeldBy(c, id) != "sk-one" {
+		t.Fatalf("keys with A away: A %q, C %q", keyHeldBy(a, id), keyHeldBy(c, id))
+	}
+	a.start()
+	eventually(t, "A has the key typed on B", func() bool { return keyHeldBy(a, id) == "sk-two" })
+	if st := self(a); !st.Ready || keyHeldBy(c, id) != "sk-one" {
+		t.Fatalf("A = %+v, C holds %q", st, keyHeldBy(c, id))
+	}
 }

@@ -133,8 +133,8 @@ type try struct {
 	at  time.Time
 }
 
-// SyncKeys carries this device's keys to the account's own computers and servers that are online and have not confirmed
-// their revision (decision 0108). It runs each time the device saw its devices anew and after a key was saved or arrived.
+// SyncKeys carries this device's keys to the account's own computers and servers that are to have them (decision 0200), are
+// online and have not confirmed their revision (decision 0108). It runs each time the device saw its devices anew and after a key was saved or arrived.
 // Nothing here is trouble for the person on this device: while logged out or cut off from the server there is nothing to
 // go by, a device that could not take a key is left alone for a while, and what did not get through is only logged.
 func (s *Service) SyncKeys(ctx context.Context) {
@@ -170,6 +170,9 @@ func (s *Service) SyncKeys(ctx context.Context) {
 		}
 		for _, d := range s.Devices() {
 			if d.Info.DeviceID == a.self || d.Info.DeviceID == "" || !d.Online || !d.Mine || d.Kind != protocol.KindComputer && d.Kind != protocol.KindServer {
+				continue
+			}
+			if !getsKey(p, resp.Routes, d.Info.DeviceID) {
 				continue
 			}
 			if rev, ok := record.confirmed(p.ID, d.Info.DeviceID); ok && rev == p.KeyRevision {

@@ -46,6 +46,12 @@ func Validate(c protocol.ProviderConfig) error {
 	if err := validateURL(c.Kind, c.BaseURL); err != nil {
 		return err
 	}
+	if !c.Sharing.Valid() {
+		return invalid("不认识的使用范围")
+	}
+	if c.Sharing == protocol.SharingShared && onLoopback(c.BaseURL) {
+		return invalid("服务地址是本机地址，其他设备连不上，不能选「共享」，可以选「转发」")
+	}
 	if len(c.Models) == 0 {
 		return invalid("至少填写一个模型")
 	}
@@ -104,11 +110,12 @@ func onLoopback(base string) bool {
 	return err == nil && IsLoopback(u.Hostname())
 }
 
-// Resolve derives how deviceID reaches p: an explicit route wins, then the home device goes direct. Other devices go direct
-// too for a provider with DirectDefault, except when its address is the home's own loopback; else they go via the home.
+// Resolve derives how deviceID reaches p. The home device goes direct and p.Sharing says what the others do (decision 0200);
+// explicit routes only count where devices are set one by one, and win there. For a provider from before Sharing, other
+// devices go direct with DirectDefault, except when its address is the home's own loopback; else they go via the home.
 func Resolve(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute, deviceID string) protocol.ProviderDeviceState {
 	for _, r := range routes {
-		if r.ProviderID == p.ID && r.DeviceID == deviceID {
+		if p.Sharing.PerDevice() && r.ProviderID == p.ID && r.DeviceID == deviceID {
 			st := protocol.ProviderDeviceState{DeviceID: deviceID, Mode: r.Mode, Explicit: true}
 			if r.Mode == protocol.RouteVia {
 				st.ViaDeviceID = r.ViaDeviceID
@@ -116,10 +123,20 @@ func Resolve(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute, d
 			return st
 		}
 	}
-	if deviceID == p.HomeDeviceID || p.DirectDefault && !onLoopback(p.BaseURL) {
+	switch {
+	case deviceID == p.HomeDeviceID, p.Sharing == protocol.SharingShared,
+		p.Sharing == protocol.SharingUnset && p.DirectDefault && !onLoopback(p.BaseURL):
 		return protocol.ProviderDeviceState{DeviceID: deviceID, Mode: protocol.RouteDirect}
+	case p.Sharing == protocol.SharingPrivate, p.Sharing == protocol.SharingCustom:
+		return protocol.ProviderDeviceState{DeviceID: deviceID, Mode: protocol.RouteOff}
 	}
 	return protocol.ProviderDeviceState{DeviceID: deviceID, Mode: protocol.RouteVia, ViaDeviceID: p.HomeDeviceID}
+}
+
+// getsKey says whether p's key is carried to deviceID: a provider from before Sharing goes everywhere (decision 0108),
+// any other only to the devices that reach it themselves.
+func getsKey(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute, deviceID string) bool {
+	return p.Sharing == protocol.SharingUnset || Resolve(p, routes, deviceID).Mode == protocol.RouteDirect
 }
 
 var ErrNoKey = errors.New("这台设备还没有填写这个供应商的密钥")

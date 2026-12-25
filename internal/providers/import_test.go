@@ -63,7 +63,7 @@ func TestLoggedOutProviders(t *testing.T) {
 	}
 
 	// Another device has no business with it, and there is no account to add it to.
-	if _, _, err := s.relayKey(ctx, v.Provider.ID); !errors.Is(err, ErrNotLoggedIn) {
+	if _, _, err := s.relayKey(ctx, "dev_b", v.Provider.ID); !errors.Is(err, ErrNotLoggedIn) {
 		t.Fatalf("relay while logged out = %v", err)
 	}
 	if err := s.ReceiveKey(ctx, v.Provider.ID, protocol.ProviderKeyPush{APIKey: "sk-x", BaseURL: "https://x"}); !errors.Is(err, ErrNotLoggedIn) {
@@ -134,7 +134,8 @@ func TestImport(t *testing.T) {
 		if err != nil || len(renamed) != 0 {
 			t.Fatalf("import = %v %v", renamed, err)
 		}
-		if got := names(t, s); !slices.Equal(got, []string{id}) || srv.resp.Providers[0].HomeDeviceID != "dev_a" {
+		if got := names(t, s); !slices.Equal(got, []string{id}) || srv.resp.Providers[0].HomeDeviceID != "dev_a" ||
+			srv.resp.Providers[0].Sharing != protocol.SharingCustom {
 			t.Fatalf("account has %+v", srv.resp.Providers)
 		}
 		if keyHere(t, s, id) != "sk-secret" || left(kept) != 0 {
@@ -157,7 +158,7 @@ func TestImport(t *testing.T) {
 			t.Fatalf("err %v, kept %d", err, left(kept))
 		}
 		srv.down = false
-		if _, err := s.Import(ctx); err != nil || left(kept) != 0 || keyHere(t, s, id) != "sk-secret" {
+		if _, err := s.Import(ctx); err != nil || left(kept) != 0 || keyHere(t, s, id) != "sk-secret" || srv.resp.Providers[0].Sharing != protocol.SharingPrivate {
 			t.Fatalf("again: err %v, kept %d", err, left(kept))
 		}
 	})

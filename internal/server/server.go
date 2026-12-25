@@ -88,6 +88,7 @@ var migrations = []string{
 	`ALTER TABLE account_env_vars ADD COLUMN kind TEXT NOT NULL DEFAULT '';`,
 	`ALTER TABLE account_providers ADD COLUMN key_header TEXT NOT NULL DEFAULT '';`,
 	`ALTER TABLE account_providers ADD COLUMN direct_default INTEGER NOT NULL DEFAULT 0;`,
+	`ALTER TABLE account_providers ADD COLUMN sharing TEXT NOT NULL DEFAULT '';`,
 }
 
 // Tailnet issues auth keys and deletes nodes: the Tailscale API client in production, a fake in tests.

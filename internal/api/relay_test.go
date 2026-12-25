@@ -39,7 +39,7 @@ func TestProviderRelayOnlyForOwnComputers(t *testing.T) {
 			t.Fatalf("own computer %s = %d %s", path, rec.Code, rec.Body)
 		}
 	}
-	if want := []string{"p_1 /v1/messages", "p_1 /v1/messages/count_tokens"}; strings.Join(f.relayed, "|") != strings.Join(want, "|") {
+	if want := []string{"nA p_1 /v1/messages", "nA p_1 /v1/messages/count_tokens"}; strings.Join(f.relayed, "|") != strings.Join(want, "|") {
 		t.Fatalf("relayed = %v", f.relayed)
 	}
 	for name, p := range map[string]auth.Principal{

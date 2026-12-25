@@ -98,7 +98,11 @@ func (n *keyNet) set(f func(*keyNet)) {
 // newKeyNet returns the network, A's service (which has just set the provider up with a key), the server and the provider.
 func newKeyNet(t *testing.T) (*keyNet, *Service, *fakeBackend, string) {
 	t.Helper()
-	srv := &fakeBackend{}
+	return newKeyNetOn(t, &fakeBackend{legacy: true})
+}
+
+func newKeyNetOn(t *testing.T, srv *fakeBackend) (*keyNet, *Service, *fakeBackend, string) {
+	t.Helper()
 	n := &keyNet{services: map[string]*Service{}, pushes: map[string]int{}, down: map[string]bool{}, old: map[string]bool{}}
 	mk := func(self string) *Service {
 		ks, err := OpenKeySync(filepath.Join(t.TempDir(), "provider-key-sync.json"))
@@ -203,7 +207,7 @@ func TestSavingAKeyMakesItTheAccountVersion(t *testing.T) {
 	}
 	wantStatus(t, err, 409, waitingForKey)
 	rec := httptest.NewRecorder()
-	a.Relay(rec, relayRequest("/v1/messages", "{}"), id, "/v1/messages")
+	a.Relay(rec, relayRequest("/v1/messages", "{}"), "dev_b", id, "/v1/messages")
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("A relayed with an old key: %d %s", rec.Code, rec.Body)
 	}

@@ -179,7 +179,7 @@ func TestRelayForwardsWithTheHomeKey(t *testing.T) {
 	req := relayRequest("/v1/messages", relayBody)
 	done := make(chan struct{})
 	go func() {
-		a.Relay(rec, req, id, "/v1/messages")
+		a.Relay(rec, req, "dev_b", id, "/v1/messages")
 		close(done)
 	}()
 
@@ -227,7 +227,7 @@ func TestRelayForwardsWithTheHomeKey(t *testing.T) {
 	req = relayRequest("/v1/messages/count_tokens", `{"model":"claude-sonnet","messages":[]}`)
 	req.Header.Set("Accept", "application/json")
 	rec2 := httptest.NewRecorder()
-	a.Relay(rec2, req, id, "/v1/messages/count_tokens")
+	a.Relay(rec2, req, "dev_b", id, "/v1/messages/count_tokens")
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("count_tokens = %d %s", rec2.Code, rec2.Body)
 	}
@@ -242,7 +242,7 @@ func TestRelayRefusals(t *testing.T) {
 	ctx := context.Background()
 	call := func(path, body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		a.Relay(rec, relayRequest(path, body), id, path)
+		a.Relay(rec, relayRequest(path, body), "dev_b", id, path)
 		return rec
 	}
 	// Any other path would turn the relay into an open proxy to the provider.
@@ -250,7 +250,7 @@ func TestRelayRefusals(t *testing.T) {
 		t.Errorf("other path = %d %s", rec.Code, rec.Body)
 	}
 	rec := httptest.NewRecorder()
-	a.Relay(rec, relayRequest("/v1/messages", "{}"), "p_missing", "/v1/messages")
+	a.Relay(rec, relayRequest("/v1/messages", "{}"), "dev_b", "p_missing", "/v1/messages")
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("unknown provider = %d %s", rec.Code, rec.Body)
 	}
@@ -285,7 +285,7 @@ func TestRelayRefusals(t *testing.T) {
 		}
 	}
 	rec = httptest.NewRecorder()
-	a.Relay(rec, relayRequest("/v1/messages", "{}"), local, "/v1/messages")
+	a.Relay(rec, relayRequest("/v1/messages", "{}"), "dev_b", local, "/v1/messages")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("local model without a key = %d %s", rec.Code, rec.Body)
 	}
@@ -303,7 +303,7 @@ func TestRelayPassesProviderTroubleThrough(t *testing.T) {
 	// The provider's own error is already in Anthropic's shape: status and body go on unchanged.
 	up.status = http.StatusUnauthorized
 	rec := httptest.NewRecorder()
-	a.Relay(rec, relayRequest("/v1/messages", relayBody), id, "/v1/messages")
+	a.Relay(rec, relayRequest("/v1/messages", relayBody), "dev_b", id, "/v1/messages")
 	want := `{"type":"error","error":{"type":"authentication_error","message":"bad key"}}`
 	if rec.Code != http.StatusUnauthorized || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("provider 401 = %d %q", rec.Code, rec.Body)
@@ -315,7 +315,7 @@ func TestRelayPassesProviderTroubleThrough(t *testing.T) {
 	other.letGo()
 	up.redirect = other.srv.URL + "/v1/messages"
 	rec = httptest.NewRecorder()
-	a.Relay(rec, relayRequest("/v1/messages", relayBody), id, "/v1/messages")
+	a.Relay(rec, relayRequest("/v1/messages", relayBody), "dev_b", id, "/v1/messages")
 	if rec.Code != http.StatusFound {
 		t.Fatalf("redirect = %d %s", rec.Code, rec.Body)
 	}
@@ -327,7 +327,7 @@ func TestRelayPassesProviderTroubleThrough(t *testing.T) {
 	// When the provider cannot be reached the caller gets a reason, not a hang.
 	up.srv.Close()
 	rec = httptest.NewRecorder()
-	a.Relay(rec, relayRequest("/v1/messages", relayBody), id, "/v1/messages")
+	a.Relay(rec, relayRequest("/v1/messages", relayBody), "dev_b", id, "/v1/messages")
 	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "连不上") {
 		t.Fatalf("unreachable provider = %d %s", rec.Code, rec.Body)
 	}
@@ -339,7 +339,7 @@ func TestRelayBoundsTheBody(t *testing.T) {
 	big := io.LimitReader(zeros{}, maxRelayBody+1)
 	req := httptest.NewRequest(http.MethodPost, "/v1/provider-relay/"+id+"/v1/messages", big)
 	rec := httptest.NewRecorder()
-	a.Relay(rec, req, id, "/v1/messages")
+	a.Relay(rec, req, "dev_b", id, "/v1/messages")
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversized body = %d %s", rec.Code, rec.Body)
 	}
@@ -383,7 +383,7 @@ func TestRelayRefusesOnceTheOwnerTurnedItOff(t *testing.T) {
 	a.Settings, a.SelfName = st, func() string { return "mbp" }
 	call := func() *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		a.Relay(rec, relayRequest("/v1/messages", "{}"), id, "/v1/messages")
+		a.Relay(rec, relayRequest("/v1/messages", "{}"), "dev_b", id, "/v1/messages")
 		return rec
 	}
 	if rec := call(); rec.Code != http.StatusOK {
@@ -412,7 +412,7 @@ func TestRelayingCountsUntilTheAnswerIsOver(t *testing.T) {
 		rec, done := newStreamRecorder(), make(chan struct{})
 		go func() {
 			defer close(done)
-			a.Relay(rec, relayRequest("/v1/messages", relayBody).WithContext(ctx), id, "/v1/messages")
+			a.Relay(rec, relayRequest("/v1/messages", relayBody).WithContext(ctx), "dev_b", id, "/v1/messages")
 		}()
 		waitWritten(t, rec, "the first part")
 		if n := a.Relaying(); n != 1 {
@@ -432,7 +432,7 @@ func TestRelayingCountsUntilTheAnswerIsOver(t *testing.T) {
 			t.Errorf("%s: relaying %d after it", end, n)
 		}
 	}
-	a.Relay(newStreamRecorder(), relayRequest("/v1/files", relayBody), id, "/v1/files")
+	a.Relay(newStreamRecorder(), relayRequest("/v1/files", relayBody), "dev_b", id, "/v1/files")
 	if n := a.Relaying(); n != 0 {
 		t.Errorf("relaying %d after a refusal", n)
 	}

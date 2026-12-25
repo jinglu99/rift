@@ -13,6 +13,7 @@ import (
 	"rift/internal/devices"
 	"rift/internal/protocol"
 	"rift/internal/providers"
+	"rift/internal/serverclient"
 )
 
 type fakeProviders struct {
@@ -20,7 +21,7 @@ type fakeProviders struct {
 	saved  []protocol.SaveProviderRequest
 	probed []protocol.ProbeProviderRequest
 	calls  int
-	// relayed lists each model relay the service was asked for, as "<provider> <path>".
+	// relayed lists each model relay the service was asked for, as "<device> <provider> <path>".
 	relayed []string
 	// received lists each key push the service was asked to take.
 	received []keyPush
@@ -81,8 +82,8 @@ func (f *fakeProviders) SetRoute(context.Context, string, protocol.ProviderDevic
 	return protocol.ProviderView{}, f.err
 }
 
-func (f *fakeProviders) Relay(w http.ResponseWriter, _ *http.Request, id, path string) {
-	f.relayed = append(f.relayed, id+" "+path)
+func (f *fakeProviders) Relay(w http.ResponseWriter, _ *http.Request, from, id, path string) {
+	f.relayed = append(f.relayed, from+" "+id+" "+path)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -412,7 +413,7 @@ func TestProviderKeyOnlyFromOwnComputers(t *testing.T) {
 }
 
 // A key saved or cleared on this device is carried to the other devices once the save went through; the person saving
-// does not wait for that, and a refused save carries nothing.
+// does not wait for that, and so it is when who can use the provider changed; a refused save carries nothing.
 func TestProviderSaveCarriesKeysOn(t *testing.T) {
 	f := &fakeProviders{syncs: make(chan struct{}, 8)}
 	h := auth.Local(Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{Providers: f}))
@@ -436,6 +437,9 @@ func TestProviderSaveCarriesKeysOn(t *testing.T) {
 		{"POST", "/v1/providers", `{"kind":"api_anthropic","api_key":"sk-1"}`},
 		{"PUT", "/v1/providers/p_1", `{"api_key":"sk-1"}`},
 		{"PUT", "/v1/providers/p_1", `{"clear_key":true}`},
+		// More devices may be meant to have the key now.
+		{"PUT", "/v1/providers/p_1", `{"sharing":"shared"}`},
+		{"PUT", "/v1/providers/p_1/route", `{"device_id":"d","mode":"direct"}`},
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, strings.NewReader(c.body)))
@@ -455,4 +459,15 @@ func TestProviderSaveCarriesKeysOn(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("PUT", "/v1/providers/p_1", strings.NewReader(`{"api_key":"sk-1"}`)))
 	quiet("a refused save")
+}
+
+// rift-server from before a field answers as it does to a key in the wrong place; that is no help to the person saving.
+func TestProviderSaveOnAnOldServerSaysSo(t *testing.T) {
+	f := &fakeProviders{err: &serverclient.StatusError{Status: http.StatusBadRequest, Message: protocol.ProviderStrictError}}
+	h := auth.Local(Handler(infoOnly, Services{Providers: f}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/providers", strings.NewReader(`{"sharing":"private"}`)))
+	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "请先升级服务端") {
+		t.Fatalf("answer = %d %s", rec.Code, rec.Body)
+	}
 }

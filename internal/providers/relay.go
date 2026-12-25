@@ -25,8 +25,8 @@ func relayPath(path string) bool {
 	return path == "/v1/messages" || path == "/v1/messages/count_tokens"
 }
 
-// relayKey is the provider and the key this device sends to it for a relayed request.
-func (s *Service) relayKey(ctx context.Context, id string) (protocol.ProviderConfig, string, error) {
+// relayKey is the provider and the key this device sends to it for a request relayed for device from.
+func (s *Service) relayKey(ctx context.Context, from, id string) (protocol.ProviderConfig, string, error) {
 	a, err := s.signedIn()
 	if err != nil {
 		return protocol.ProviderConfig{}, "", err
@@ -40,6 +40,10 @@ func (s *Service) relayKey(ctx context.Context, id string) (protocol.ProviderCon
 	}
 	if Resolve(p, routes, a.self).Mode == protocol.RouteOff {
 		return protocol.ProviderConfig{}, "", ErrOff
+	}
+	// A riftd from before Sharing asks regardless of it.
+	if p.Sharing != protocol.SharingUnset && Resolve(p, routes, from).Mode == protocol.RouteOff {
+		return protocol.ProviderConfig{}, "", &ServiceError{http.StatusForbidden, "「" + p.Name + "」没有开放给你这台设备使用"}
 	}
 	k, _, err := a.keys.Get(p.ID)
 	if err != nil {
@@ -83,16 +87,16 @@ func relayResponseHeader(k string) bool {
 		strings.HasPrefix(k, "anthropic-") || strings.HasPrefix(k, "x-ratelimit-")
 }
 
-// Relay answers a Messages request another of the account's devices sent for provider id: it goes to the provider with
+// Relay answers a Messages request from, another of the account's devices, sent for provider id: it goes to the provider with
 // this device's key and the answer streams back as it comes (decision 0107).
-func (s *Service) Relay(w http.ResponseWriter, r *http.Request, id, path string) {
+func (s *Service) Relay(w http.ResponseWriter, r *http.Request, from, id, path string) {
 	if !relayPath(path) {
 		relayError(w, errRelayPath)
 		return
 	}
 	s.relaying.Add(1)
 	defer s.relaying.Add(-1)
-	p, key, err := s.relayKey(r.Context(), id)
+	p, key, err := s.relayKey(r.Context(), from, id)
 	if err != nil {
 		relayError(w, err)
 		return

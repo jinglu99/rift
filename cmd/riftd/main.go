@@ -709,14 +709,15 @@ func up(v variant.Variant, args []string) error {
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
-			Name:         *name,
-			Owner:        os.Getenv("USER"),
-			Platform:     platform(),
-			RiftdVersion: version,
-			Protocol:     protocol.Version,
-			Workdirs:     wd.All(),
-			Load:         load(r.Context(), tm, sampler),
-			Service:      installed,
+			Name:            *name,
+			Owner:           os.Getenv("USER"),
+			Platform:        platform(),
+			RiftdVersion:    version,
+			ProviderSharing: true,
+			Protocol:        protocol.Version,
+			Workdirs:        wd.All(),
+			Load:            load(r.Context(), tm, sampler),
+			Service:         installed,
 		}
 		in.Name = selfName()
 		var tailnetIPs []netip.Addr

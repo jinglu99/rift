@@ -69,6 +69,10 @@ export type ProviderKind = 'api_anthropic' | 'local_model';
 // KeyHeader is which request header carries a provider's key; '' sends both (decision 0189).
 export type KeyHeader = '' | 'x_api_key' | 'authorization';
 
+// Sharing is which of the account's computers and servers can use a provider; '' is one from before there was a choice
+// (decision 0200).
+export type Sharing = '' | 'private' | 'shared' | 'relay' | 'custom';
+
 export type RouteMode = 'direct' | 'via' | 'off';
 
 export type ProviderConfig = {
@@ -81,6 +85,7 @@ export type ProviderConfig = {
   home_device_id: string;
   // Other devices go direct too unless told otherwise; set by the server on creation (decision 0192).
   direct_default?: boolean;
+  sharing?: Sharing;
   revision: number;
   key_revision: number;
   key_cleared?: boolean;
@@ -449,6 +454,8 @@ export type SaveProviderRequest = {
   base_url: string;
   models: ModelInfo[];
   key_header?: KeyHeader;
+  // Left out, an existing provider keeps the one it has.
+  sharing?: Sharing;
   api_key?: string;
   clear_key?: boolean;
   revision: number;
@@ -606,6 +613,8 @@ export type Info = {
   service: ServiceInfo;
   // This device's own addresses, tailnet ones first; absent while it has none.
   addresses?: DeviceAddress[] | null;
+  // This riftd follows who may use a provider (decision 0200).
+  provider_sharing?: boolean;
 };
 
 // One repository of a project group a task works in, and the branch its worktree started from.

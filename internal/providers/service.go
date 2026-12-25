@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -39,6 +40,7 @@ var (
 	ErrNotLoggedIn = &ServiceError{409, "这台设备还没有登录，不能配置模型供应商"}
 	ErrNotFound    = &ServiceError{404, "找不到这个模型供应商"}
 	ErrOff         = &ServiceError{409, "这台设备已关闭这个模型供应商"}
+	errPrivate     = &ServiceError{409, "这个供应商设成了私有，只有添加它的设备能用"}
 )
 
 // Service keeps the account's providers in sync with rift-server and this device's keys in Secrets.
@@ -339,6 +341,9 @@ func view(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute, self
 func ready(p protocol.ProviderConfig, st protocol.ProviderDeviceState, self string, own []string, hasKey bool) (bool, string) {
 	switch st.Mode {
 	case protocol.RouteOff:
+		if p.Sharing == protocol.SharingPrivate {
+			return false, errPrivate.Msg
+		}
 		return false, "这台设备已关闭这个供应商"
 	case protocol.RouteDirect:
 		if p.Kind == protocol.ProviderAnthropic && !hasKey {
@@ -365,11 +370,11 @@ func (s *Service) find(ctx context.Context, a scope, id string) (protocol.Provid
 	return protocol.ProviderConfig{}, nil, ErrNotFound
 }
 
-// configOf is the provider the form at req describes, starting from cur: its ID and home stay, and so does the count
-// of its key unless the form changes it.
+// configOf is the provider the form at req describes, starting from cur: its ID and home stay, and so do who can use it
+// and the count of its key unless the form changes them.
 func configOf(cur protocol.ProviderConfig, req protocol.SaveProviderRequest) protocol.ProviderConfig {
 	return protocol.ProviderConfig{ID: cur.ID, Kind: req.Kind, Name: strings.TrimSpace(req.Name), BaseURL: strings.TrimSpace(req.BaseURL),
-		Models: req.Models, KeyHeader: req.KeyHeader, HomeDeviceID: cur.HomeDeviceID, Revision: req.Revision, KeyRevision: cur.KeyRevision, KeyCleared: cur.KeyCleared}
+		Models: req.Models, KeyHeader: req.KeyHeader, Sharing: cmp.Or(req.Sharing, cur.Sharing), HomeDeviceID: cur.HomeDeviceID, Revision: req.Revision, KeyRevision: cur.KeyRevision, KeyCleared: cur.KeyCleared}
 }
 
 // setKey stores k for provider id; an empty one removes the entry.
@@ -380,11 +385,17 @@ func setKey(a scope, id string, k Key) error {
 	return a.keys.Set(id, k)
 }
 
-// Create sets up a provider with this device as its home; an API provider needs its key here.
+// Create sets up a provider with this device as its home, for this device only unless the form says otherwise
+// (decision 0200); an API provider needs its key here.
 func (s *Service) Create(ctx context.Context, req protocol.SaveProviderRequest) (protocol.ProviderView, error) {
 	a, err := s.account()
 	if err != nil {
 		return protocol.ProviderView{}, err
+	}
+	req.Sharing = cmp.Or(req.Sharing, protocol.SharingPrivate)
+	if a.local {
+		// One device has nobody to share with; what joining the account makes of it is up to Import.
+		req.Sharing = protocol.SharingUnset
 	}
 	key := strings.TrimSpace(req.APIKey)
 	p := configOf(protocol.ProviderConfig{ID: "p_" + randHex(8), HomeDeviceID: a.self}, req)
@@ -406,7 +417,7 @@ func (s *Service) Create(ctx context.Context, req protocol.SaveProviderRequest) 
 }
 
 // Update edits the shared config at the revision read. A key typed here or a clear is the whole account's (decision 0108):
-// every device gets the key or loses it, and how any device reaches the provider is not touched.
+// every device that is to have the key gets it, a clear reaches them all, and how any device reaches the provider is not touched.
 func (s *Service) Update(ctx context.Context, id string, req protocol.SaveProviderRequest) (protocol.ProviderView, error) {
 	a, err := s.account()
 	if err != nil {
@@ -416,8 +427,16 @@ func (s *Service) Update(ctx context.Context, id string, req protocol.SaveProvid
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
+	if a.local {
+		req.Sharing = protocol.SharingUnset
+	}
 	if err := Validate(configOf(cur, req)); err != nil {
 		return protocol.ProviderView{}, err
+	}
+	if req.Sharing != "" && req.Sharing != cur.Sharing {
+		if err := s.homeFollows(a, cur); err != nil {
+			return protocol.ProviderView{}, err
+		}
 	}
 	key, clearing := strings.TrimSpace(req.APIKey), req.ClearKey
 	if key == "" && !clearing {
@@ -434,6 +453,21 @@ func (s *Service) Update(ctx context.Context, id string, req protocol.SaveProvid
 		s.keySync().drop(id)
 	}
 	return s.viewOf(ctx, a, id)
+}
+
+// homeFollows refuses a choice of who can use p while its home is known to run a riftd from before there was one: that
+// home would go on handing the key to every device.
+func (s *Service) homeFollows(a scope, p protocol.ProviderConfig) error {
+	if s.Devices == nil || p.HomeDeviceID == a.self {
+		return nil
+	}
+	for _, d := range s.Devices() {
+		// A home not heard from since this riftd started has no version to go by.
+		if d.Info.DeviceID == p.HomeDeviceID && d.Info.RiftdVersion != "" && !d.Info.ProviderSharing {
+			return &ServiceError{http.StatusConflict, d.Info.Name + " 上的 Rift 版本太旧，升级后才能选择谁能用这个供应商"}
+		}
+	}
+	return nil
 }
 
 // changeKey writes a key change through: the key lands here first, the server then counts the next revision with the rest
@@ -551,6 +585,9 @@ func route(a scope, p protocol.ProviderConfig, routes []protocol.ProviderDeviceR
 	l := Launch{Provider: p, Mode: st.Mode, ViaDeviceID: st.ViaDeviceID}
 	switch st.Mode {
 	case protocol.RouteOff:
+		if p.Sharing == protocol.SharingPrivate {
+			return l, errPrivate
+		}
 		return l, ErrOff
 	case protocol.RouteVia:
 		if ok, reason := ready(p, st, a.self, a.own, false); !ok {

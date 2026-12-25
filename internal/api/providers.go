@@ -24,8 +24,8 @@ type Providers interface {
 	SetRoute(ctx context.Context, id string, r protocol.ProviderDeviceRoute) (protocol.ProviderView, error)
 	ListModels(ctx context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderModelsResponse, error)
 	TestProvider(ctx context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderTestResult, error)
-	// Relay sends a Messages request to provider id with this device's key and streams the answer back (decision 0107).
-	Relay(w http.ResponseWriter, r *http.Request, id, path string)
+	// Relay sends a Messages request of device from to provider id with this device's key and streams the answer back (decision 0107).
+	Relay(w http.ResponseWriter, r *http.Request, from, id, path string)
 	// ReceiveKey stores a key another of the account's devices pushed for provider id (decision 0108).
 	ReceiveKey(ctx context.Context, id string, push protocol.ProviderKeyPush) error
 	// SyncKeys carries this device's keys to the account's other devices.
@@ -72,7 +72,8 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 	if s.Remote {
 		// Another of the account's devices calls this directly, never through the forward whitelist (decision 0107).
 		mux.Handle("POST /v1/provider-relay/{id}/{rest...}", s.ownComputer(relayOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
-			p.Relay(w, r, r.PathValue("id"), "/"+r.PathValue("rest"))
+			who, _ := s.caller(r)
+			p.Relay(w, r, who.Device, r.PathValue("id"), "/"+r.PathValue("rest"))
 		}))
 		mux.Handle("PUT /v1/provider-key/{id}", s.ownComputer(keyOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 			var push protocol.ProviderKeyPush
@@ -145,6 +146,9 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 			return
 		}
 		v, err := p.SetRoute(r.Context(), r.PathValue("id"), req)
+		if err == nil && req.Mode == protocol.RouteDirect {
+			s.syncKeys(r)
+		}
 		providerReply(w, v, err)
 	})))
 }
@@ -172,12 +176,16 @@ func withoutKey(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// carryKeys has a key that was just saved or cleared here carried to the account's other devices (decision 0108). The
-// person saving does not wait for that.
+// carryKeys has a key that was just saved or cleared here, or that more devices may now use, carried to the account's
+// other devices (decisions 0108, 0200).
 func (s Services) carryKeys(r *http.Request, req protocol.SaveProviderRequest, err error) {
-	if err != nil || req.APIKey == "" && !req.ClearKey {
-		return
+	if err == nil && (req.APIKey != "" || req.ClearKey || req.Sharing != "") {
+		s.syncKeys(r)
 	}
+}
+
+// syncKeys starts carrying keys; the person saving does not wait for that.
+func (s Services) syncKeys(r *http.Request) {
 	ctx := context.WithoutCancel(r.Context())
 	go s.Providers.SyncKeys(ctx)
 }
@@ -204,6 +212,9 @@ func providerReply(w http.ResponseWriter, v any, err error) {
 	// An unknown route answers without our JSON message: the server predates model providers.
 	case errors.As(err, &srv) && srv.HTTPStatus() == http.StatusNotFound && srv.UserMessage() == "":
 		writeError(w, http.StatusBadGateway, "服务端版本太旧，还不支持模型供应商，请先升级服务端")
+	// Of what is sent here only who can use a provider is newer than the servers that check fields.
+	case errors.As(err, &srv) && srv.UserMessage() == protocol.ProviderStrictError:
+		writeError(w, http.StatusBadGateway, "服务端版本太旧，还不能选择谁能用这个供应商，请先升级服务端")
 	case errors.As(err, &srv) && srv.UserMessage() != "":
 		writeError(w, srv.HTTPStatus(), srv.UserMessage())
 	default:

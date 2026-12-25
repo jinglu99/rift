@@ -15,8 +15,8 @@ import (
 )
 
 // TestProviderTaskRelaysThroughTheHomeDevice: box's (B) Claude Code runs on box and sends its model requests through
-// desk (A), which holds the key. B's riftd comes to hold the same key by itself (decision 0108), but the process it
-// starts for the task only ever gets a token for it (decision 0107).
+// desk (A), which holds the key. B never gets it, and the process it starts for the task only ever sees a token for it
+// (decisions 0107, 0200).
 func TestProviderTaskRelaysThroughTheHomeDevice(t *testing.T) {
 	b := buildRiftd(t, "rifttest")
 	base := startRelayOnlyServer(t)
@@ -39,7 +39,7 @@ func TestProviderTaskRelaysThroughTheHomeDevice(t *testing.T) {
 	up, seen := startFakeAnthropic(t, "sk-home-secret", "claude-sonnet-fake")
 	var view protocol.ProviderView
 	if code := a.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "智谱",
-		BaseURL: up, Models: []protocol.ModelInfo{{ID: "claude-sonnet-fake"}}, APIKey: "sk-home-secret"}, &view); code != 200 {
+		BaseURL: up, Models: []protocol.ModelInfo{{ID: "claude-sonnet-fake"}}, APIKey: "sk-home-secret", Sharing: protocol.SharingRelay}, &view); code != 200 {
 		t.Fatalf("create provider = %d", code)
 	}
 	id := view.Provider.ID
@@ -83,8 +83,6 @@ func TestProviderTaskRelaysThroughTheHomeDevice(t *testing.T) {
 	if _, cwd := ask("[[pwd]]", "pv1b"); cwd != "cwd: "+proj && cwd != "cwd: "+realOf(proj) {
 		t.Fatalf("Claude Code's cwd on B = %q, want %q", cwd, proj)
 	}
-	eventually(t, "B holds the key by itself", func() bool { return keyHeldBy(bd, id) == "sk-home-secret" })
-
 	// A model request from B's Claude Code arrives at the provider carrying A's key, never B's token.
 	if _, got := ask("[[apimessage]]", "pv2"); !strings.Contains(got, "模型请求：200") {
 		t.Fatalf("relayed model request on B = %q", got)
@@ -97,10 +95,13 @@ func TestProviderTaskRelaysThroughTheHomeDevice(t *testing.T) {
 	if len(lines) != 1 || lines[0] != "sk-home-secret" {
 		t.Fatalf("keys the provider saw = %q", lines)
 	}
+	if k := keyHeldBy(bd, id); k != "" {
+		t.Fatalf("B was handed the key of a provider it only goes through A for: %q", k)
+	}
 
 	// With the forwarding device gone the task fails, and says what to do about it.
 	a.kill()
-	if _, got := ask("[[apimessage]]", "pv3"); !strings.Contains(got, "转发设备 desk 不在线；可以在设置里把这台改成本机直连") {
+	if _, got := ask("[[apimessage]]", "pv3"); !strings.Contains(got, "转发设备 desk 不在线") {
 		t.Fatalf("model request without the forwarding device = %q", got)
 	}
 
@@ -274,7 +275,8 @@ func TestProvidersEditedFromAnotherDevice(t *testing.T) {
 	up, _ := startFakeAnthropic(t, key, "claude-sonnet-fake")
 	models := []protocol.ModelInfo{{ID: "claude-sonnet-fake"}}
 	var view protocol.ProviderView
-	if code := a.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "智谱", BaseURL: up, Models: models, APIKey: key}, &view); code != 200 {
+	if code := a.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "智谱", BaseURL: up, Models: models, APIKey: key,
+		Sharing: protocol.SharingCustom}, &view); code != 200 {
 		t.Fatalf("A adds a provider: %d", code)
 	}
 	id := view.Provider.ID
@@ -352,8 +354,8 @@ func TestProvidersEditedFromAnotherDevice(t *testing.T) {
 }
 
 // TestProviderSetUpOnAnotherDevice: desk (A) sets up a provider on box (B) with a key typed on A. B lists its models and
-// tests it before anything is saved, becomes its home, and hands the key on; A reaches it through B by default because
-// the address is a loopback one, and can test it there (decision 0199).
+// tests it before anything is saved and becomes its home; the provider is B's alone until A opens it up, which lets A go
+// through B without ever getting the key back (decisions 0199, 0200).
 func TestProviderSetUpOnAnotherDevice(t *testing.T) {
 	const key = "sk-typed-on-desk"
 	b := buildRiftd(t, "rifttest")
@@ -404,8 +406,21 @@ func TestProviderSetUpOnAnotherDevice(t *testing.T) {
 	if keyHeldBy(bd, id) != key {
 		t.Fatal("B does not hold the key it was sent")
 	}
-	eventually(t, "the key reaches A by itself", func() bool { return keyHeldBy(a, id) == key })
 	var mine protocol.ProvidersView
+	a.do("GET", "/v1/providers", nil, &mine)
+	if len(mine.Providers) != 1 || mine.Providers[0].Provider.Sharing != protocol.SharingPrivate || mine.Providers[0].Self.Mode != protocol.RouteOff || mine.Providers[0].Self.Ready {
+		t.Fatalf("B's private provider as A sees it = %+v", mine)
+	}
+	open := protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "box-gateway", BaseURL: up, Models: made.Provider.Models,
+		Sharing: protocol.SharingShared, Revision: made.Provider.Revision}
+	var e protocol.ErrorResponse
+	if code := a.do("PUT", "/v1/providers/"+id, open, &e); code != 400 || !strings.Contains(e.Error, "不能选「共享」") {
+		t.Fatalf("sharing B's own address = %d %+v", code, e)
+	}
+	open.Sharing = protocol.SharingRelay
+	if code := a.do("PUT", "/v1/providers/"+id, open, &e); code != 200 {
+		t.Fatalf("A opens B's provider up = %d %+v", code, e)
+	}
 	a.do("GET", "/v1/providers", nil, &mine)
 	if len(mine.Providers) != 1 || mine.Providers[0].Self.Mode != protocol.RouteVia || mine.Providers[0].Self.ViaDeviceID != bInfo.DeviceID || !mine.Providers[0].Self.Ready {
 		t.Fatalf("the provider as A sees it = %+v", mine)
@@ -415,9 +430,28 @@ func TestProviderSetUpOnAnotherDevice(t *testing.T) {
 		t.Fatalf("A tests it on B = %d %+v", code, res)
 	}
 
+	proj := filepath.Join(a.home(), "proj")
+	if err := os.Mkdir(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := a.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := a.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
+		Prompt: "[[apimessage]]", ClientMsgID: "rs1", ProviderID: id, Model: "claude-sonnet-fake"}, &task); code/100 != 2 {
+		t.Fatalf("create task on A = %d", code)
+	}
+	a.wait(task.ID, protocol.TaskIdle)
+	if got := lastText(a.events(task.ID)); !strings.Contains(got, "模型请求：200") {
+		t.Fatalf("A's model request through B = %q", got)
+	}
+	if k := keyHeldBy(a, id); k != "" {
+		t.Fatalf("the key came back to A: %q", k)
+	}
+
 	bd.kill()
 	eventually(t, "A sees B gone", func() bool { return !sees(a, bInfo.DeviceID)() })
-	var e protocol.ErrorResponse
 	if code := a.do("POST", onB+"/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "x", BaseURL: up,
 		Models: []protocol.ModelInfo{{ID: "m"}}, APIKey: key}, &e); code != 502 || e.Error != "这台设备现在离线" {
 		t.Fatalf("adding on an offline device = %d %+v", code, e)

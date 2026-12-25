@@ -72,7 +72,7 @@ func TestKeyHeaderOnEveryRequest(t *testing.T) {
 			}
 			send := func() http.Header {
 				t.Helper()
-				a.Relay(newStreamRecorder(), relayRequest("/v1/messages", relayBody), v.Provider.ID, "/v1/messages")
+				a.Relay(newStreamRecorder(), relayRequest("/v1/messages", relayBody), "dev_b", v.Provider.ID, "/v1/messages")
 				seen, _ := up.requests()
 				if len(seen) == 0 {
 					t.Fatal("nothing reached the provider")

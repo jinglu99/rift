@@ -35,6 +35,12 @@ func (s *Service) Import(ctx context.Context) (renamed map[string]string, err er
 		if !current(k, p) {
 			k = Key{}
 		}
+		// It joins like any new provider; being off here is a choice for one device, which only custom keeps.
+		off := Resolve(p, kept.Routes, LocalDeviceID).Mode == protocol.RouteOff
+		p.Sharing = protocol.SharingPrivate
+		if off {
+			p.Sharing = protocol.SharingCustom
+		}
 		id, err := s.add(ctx, a, p, k)
 		if err != nil {
 			return renamed, err
@@ -42,7 +48,7 @@ func (s *Service) Import(ctx context.Context) (renamed map[string]string, err er
 		if id != p.ID {
 			renamed[p.ID] = id
 		}
-		if Resolve(p, kept.Routes, LocalDeviceID).Mode == protocol.RouteOff {
+		if off {
 			if err := a.b.PutProviderRoute(ctx, protocol.ProviderDeviceRoute{ProviderID: id, DeviceID: a.self, Mode: protocol.RouteOff}); err != nil {
 				return renamed, err
 			}

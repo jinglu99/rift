@@ -25,6 +25,8 @@ type fakeBackend struct {
 	taken string
 	// read runs after a list was taken and before it is handed over; writing runs before a provider is stored.
 	read, writing func()
+	// legacy makes new providers ones from before there was a choice of who can use them.
+	legacy bool
 }
 
 type statusErr int
@@ -79,6 +81,9 @@ func (f *fakeBackend) PutProvider(_ context.Context, p protocol.ProviderConfig) 
 		return protocol.ProviderConfig{}, statusErr(404)
 	}
 	p.Revision = 1
+	if f.legacy {
+		p.Sharing = protocol.SharingUnset
+	}
 	f.resp.Providers = append(f.resp.Providers, p)
 	return p, nil
 }
@@ -103,10 +108,11 @@ func (f *fakeBackend) PutProviderRoute(_ context.Context, r protocol.ProviderDev
 	return nil
 }
 
-// twoDevices returns services for devices A and B of one account sharing one server.
+// twoDevices returns services for devices A and B of one account sharing one server, where B goes via A as with any
+// provider from before Sharing.
 func twoDevices(t *testing.T) (a, b *Service, srv *fakeBackend) {
 	t.Helper()
-	srv = &fakeBackend{}
+	srv = &fakeBackend{legacy: true}
 	own := []string{"dev_a", "dev_b"}
 	mk := func(self string) *Service {
 		return &Service{Secrets: NewSecrets(filepath.Join(t.TempDir(), "provider-secrets.json")),

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 var (
 	ErrNoProvider       = &Error{http.StatusNotFound, "找不到这个模型供应商"}
 	ErrProviderConflict = &Error{http.StatusConflict, "这个模型供应商刚被别的设备改过，请刷新后再改"}
+	errNotPerDevice     = &Error{http.StatusConflict, "先把「谁能用」改成自定义，再逐台设置"}
 )
 
 // providerID keeps ids to a plain token so they are safe in paths and file keys.
@@ -51,7 +53,7 @@ func (s *Server) Providers(ctx context.Context, cred string) (protocol.Providers
 		return protocol.ProvidersResponse{}, err
 	}
 	out := protocol.ProvidersResponse{Providers: []protocol.ProviderConfig{}, Routes: []protocol.ProviderDeviceRoute{}}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, base_url, models_json, key_header, home_device_id, direct_default, revision, key_revision, key_cleared, updated_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, base_url, models_json, key_header, home_device_id, direct_default, sharing, revision, key_revision, key_cleared, updated_at
 		FROM account_providers WHERE user_id = ? AND deleted_at IS NULL ORDER BY name, id`, c.userID)
 	if err != nil {
 		return out, fmt.Errorf("list providers: %w", err)
@@ -59,7 +61,7 @@ func (s *Server) Providers(ctx context.Context, cred string) (protocol.Providers
 	for rows.Next() {
 		var p protocol.ProviderConfig
 		var models string
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &models, &p.KeyHeader, &p.HomeDeviceID, &p.DirectDefault, &p.Revision, &p.KeyRevision, &p.KeyCleared, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &models, &p.KeyHeader, &p.HomeDeviceID, &p.DirectDefault, &p.Sharing, &p.Revision, &p.KeyRevision, &p.KeyCleared, &p.UpdatedAt); err != nil {
 			rows.Close()
 			return out, fmt.Errorf("scan provider: %w", err)
 		}
@@ -90,7 +92,8 @@ func (s *Server) Providers(ctx context.Context, cred string) (protocol.Providers
 	return out, rrows.Err()
 }
 
-// PutProvider creates (revision 0) or updates (the revision last read) one provider of the caller's account.
+// PutProvider creates (revision 0) or updates (the revision last read) one provider of the caller's account. An update
+// without sharing comes from a device from before it, or one that leaves it be, and keeps what is stored (decision 0200).
 func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.ProviderConfig) (protocol.ProviderConfig, error) {
 	c, err := s.authenticate(ctx, cred)
 	if err != nil {
@@ -103,10 +106,17 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 		return protocol.ProviderConfig{}, badRequest("密钥版本不对")
 	}
 	p.ID, p.Name, p.BaseURL = id, strings.TrimSpace(p.Name), strings.TrimSpace(p.BaseURL)
+	var stored protocol.ProviderConfig
+	if p.Revision != 0 {
+		if stored, err = s.storedProvider(ctx, c.userID, id); err != nil {
+			return protocol.ProviderConfig{}, err
+		}
+		p.Sharing = cmp.Or(p.Sharing, stored.Sharing)
+	}
 	if err := providers.Validate(p); err != nil {
 		return protocol.ProviderConfig{}, badRequest(err.Error())
 	}
-	if err := s.checkStored(ctx, c.userID, id, p); err != nil {
+	if err := s.checkStored(ctx, c.userID, stored, p); err != nil {
 		return protocol.ProviderConfig{}, err
 	}
 	models, err := json.Marshal(p.Models)
@@ -116,8 +126,8 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 	now := s.stamp()
 	if p.Revision == 0 {
 		// A deleted id stays taken: some device may still hold the key filed under it.
-		res, err := s.db.ExecContext(ctx, `INSERT INTO account_providers (user_id, id, kind, name, base_url, models_json, key_header, home_device_id, direct_default, revision, key_revision, key_cleared, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?) ON CONFLICT DO NOTHING`, c.userID, id, p.Kind, p.Name, p.BaseURL, string(models), p.KeyHeader, p.HomeDeviceID, p.KeyRevision, p.KeyCleared, now)
+		res, err := s.db.ExecContext(ctx, `INSERT INTO account_providers (user_id, id, kind, name, base_url, models_json, key_header, home_device_id, direct_default, sharing, revision, key_revision, key_cleared, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 1, ?, ?, ?) ON CONFLICT DO NOTHING`, c.userID, id, p.Kind, p.Name, p.BaseURL, string(models), p.KeyHeader, p.HomeDeviceID, p.Sharing, p.KeyRevision, p.KeyCleared, now)
 		if err != nil {
 			return protocol.ProviderConfig{}, fmt.Errorf("create provider: %w", err)
 		}
@@ -127,39 +137,105 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 		p.Revision, p.UpdatedAt, p.DirectDefault = 1, now, true
 		return p, nil
 	}
-	err = s.db.QueryRowContext(ctx, `UPDATE account_providers SET kind = ?, name = ?, base_url = ?, models_json = ?, key_header = ?, home_device_id = ?,
+	// Going over to choosing per device starts from how each device reached it until now.
+	var inUse []protocol.ProviderDeviceRoute
+	if p.Sharing == protocol.SharingCustom && stored.Sharing != protocol.SharingCustom {
+		if inUse, err = s.routesInUse(ctx, c.userID, stored); err != nil {
+			return protocol.ProviderConfig{}, err
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return protocol.ProviderConfig{}, fmt.Errorf("begin: %w", err)
+	}
+	defer tx.Rollback()
+	err = tx.QueryRowContext(ctx, `UPDATE account_providers SET kind = ?, name = ?, base_url = ?, models_json = ?, key_header = ?, home_device_id = ?, sharing = ?,
 		key_revision = ?, key_cleared = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL
 		RETURNING direct_default`,
-		p.Kind, p.Name, p.BaseURL, string(models), p.KeyHeader, p.HomeDeviceID, p.KeyRevision, p.KeyCleared, now, c.userID, id, p.Revision).Scan(&p.DirectDefault)
+		p.Kind, p.Name, p.BaseURL, string(models), p.KeyHeader, p.HomeDeviceID, p.Sharing, p.KeyRevision, p.KeyCleared, now, c.userID, id, p.Revision).Scan(&p.DirectDefault)
 	if errors.Is(err, sql.ErrNoRows) {
+		// The database has one connection: release it before asking why.
+		_ = tx.Rollback()
 		return protocol.ProviderConfig{}, s.providerMiss(ctx, c.userID, id)
 	}
 	if err != nil {
+		return protocol.ProviderConfig{}, fmt.Errorf("update provider: %w", err)
+	}
+	for _, r := range inUse {
+		if err := putRoute(ctx, tx, c.userID, r, now); err != nil {
+			return protocol.ProviderConfig{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return protocol.ProviderConfig{}, fmt.Errorf("update provider: %w", err)
 	}
 	p.Revision, p.UpdatedAt = p.Revision+1, now
 	return p, nil
 }
 
+// storedProvider is what an update of provider id is compared with, without its name and models; zero when there is none.
+func (s *Server) storedProvider(ctx context.Context, userID, id string) (protocol.ProviderConfig, error) {
+	var p protocol.ProviderConfig
+	err := s.db.QueryRowContext(ctx, `SELECT id, base_url, home_device_id, direct_default, sharing, key_revision, key_cleared
+		FROM account_providers WHERE user_id = ? AND id = ? AND deleted_at IS NULL`, userID, id).
+		Scan(&p.ID, &p.BaseURL, &p.HomeDeviceID, &p.DirectDefault, &p.Sharing, &p.KeyRevision, &p.KeyCleared)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return protocol.ProviderConfig{}, fmt.Errorf("find provider: %w", err)
+	}
+	return p, nil
+}
+
 // checkStored compares an update with the stored provider: the home may only stay or move to one of the account's computers
 // (an unchanged home may since have been removed), and key_revision never goes back, nor does key_cleared change while it stays (decision 0108).
-func (s *Server) checkStored(ctx context.Context, userID, id string, p protocol.ProviderConfig) error {
-	if p.Revision != 0 {
-		var home string
-		var keyRev int64
-		var cleared bool
-		err := s.db.QueryRowContext(ctx, `SELECT home_device_id, key_revision, key_cleared FROM account_providers WHERE user_id = ? AND id = ? AND deleted_at IS NULL`,
-			userID, id).Scan(&home, &keyRev, &cleared)
-		switch {
-		case err == nil && (p.KeyRevision < keyRev || p.KeyRevision == keyRev && p.KeyCleared != cleared):
+func (s *Server) checkStored(ctx context.Context, userID string, stored, p protocol.ProviderConfig) error {
+	if stored.ID != "" {
+		if p.KeyRevision < stored.KeyRevision || p.KeyRevision == stored.KeyRevision && p.KeyCleared != stored.KeyCleared {
 			return ErrProviderConflict
-		case err == nil && home == p.HomeDeviceID:
+		}
+		if stored.HomeDeviceID == p.HomeDeviceID {
 			return nil
-		case err != nil && !errors.Is(err, sql.ErrNoRows):
-			return fmt.Errorf("find provider: %w", err)
 		}
 	}
 	return s.ownComputer(ctx, userID, p.HomeDeviceID)
+}
+
+// routesInUse is how each of the user's computers and servers reaches p now, as routes.
+func (s *Server) routesInUse(ctx context.Context, userID string, p protocol.ProviderConfig) ([]protocol.ProviderDeviceRoute, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT d.id, COALESCE(r.mode, ''), COALESCE(r.via_device_id, '') FROM devices d
+		LEFT JOIN provider_device_routes r ON r.user_id = d.user_id AND r.device_id = d.id AND r.provider_id = ?
+		WHERE d.user_id = ? AND d.removed_at IS NULL AND d.kind != 'phone'`, p.ID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list routes in use: %w", err)
+	}
+	defer rows.Close()
+	var out []protocol.ProviderDeviceRoute
+	for rows.Next() {
+		r := protocol.ProviderDeviceRoute{ProviderID: p.ID}
+		if err := rows.Scan(&r.DeviceID, &r.Mode, &r.ViaDeviceID); err != nil {
+			return nil, fmt.Errorf("scan route in use: %w", err)
+		}
+		var chosen []protocol.ProviderDeviceRoute
+		if r.Mode != "" {
+			chosen = append(chosen, r)
+		}
+		st := providers.Resolve(p, chosen, r.DeviceID)
+		r.Mode, r.ViaDeviceID = st.Mode, st.ViaDeviceID
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// putRoute stores one device's route.
+func putRoute(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, userID string, r protocol.ProviderDeviceRoute, at string) error {
+	if _, err := db.ExecContext(ctx, `INSERT INTO provider_device_routes (user_id, provider_id, device_id, mode, via_device_id, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, provider_id, device_id) DO UPDATE SET mode = excluded.mode,
+		via_device_id = excluded.via_device_id, updated_at = excluded.updated_at`,
+		userID, r.ProviderID, r.DeviceID, r.Mode, r.ViaDeviceID, at); err != nil {
+		return fmt.Errorf("store provider route: %w", err)
+	}
+	return nil
 }
 
 // providerMiss explains a write that matched nothing: gone, or changed since it was read.
@@ -217,13 +293,15 @@ func (s *Server) PutProviderRoute(ctx context.Context, cred string, r protocol.P
 	if r.Mode == protocol.RouteVia && (r.ViaDeviceID == "" || r.ViaDeviceID == r.DeviceID) {
 		return protocol.ProviderDeviceRoute{}, badRequest("要选另一台设备来借用")
 	}
-	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM account_providers WHERE user_id = ? AND id = ? AND deleted_at IS NULL`,
-		c.userID, r.ProviderID).Scan(&n); err != nil {
-		return protocol.ProviderDeviceRoute{}, fmt.Errorf("find provider: %w", err)
+	p, err := s.storedProvider(ctx, c.userID, r.ProviderID)
+	if err != nil {
+		return protocol.ProviderDeviceRoute{}, err
 	}
-	if n == 0 {
+	if p.ID == "" {
 		return protocol.ProviderDeviceRoute{}, ErrNoProvider
+	}
+	if r.Mode != "" && !p.Sharing.PerDevice() {
+		return protocol.ProviderDeviceRoute{}, errNotPerDevice
 	}
 	if err := s.ownComputer(ctx, c.userID, r.DeviceID); err != nil {
 		return protocol.ProviderDeviceRoute{}, err
@@ -241,11 +319,8 @@ func (s *Server) PutProviderRoute(ctx context.Context, cred string, r protocol.P
 		return r, nil
 	}
 	r.UpdatedAt = s.stamp()
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO provider_device_routes (user_id, provider_id, device_id, mode, via_device_id, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, provider_id, device_id) DO UPDATE SET mode = excluded.mode,
-		via_device_id = excluded.via_device_id, updated_at = excluded.updated_at`,
-		c.userID, r.ProviderID, r.DeviceID, r.Mode, r.ViaDeviceID, r.UpdatedAt); err != nil {
-		return protocol.ProviderDeviceRoute{}, fmt.Errorf("store provider route: %w", err)
+	if err := putRoute(ctx, s.db, c.userID, r, r.UpdatedAt); err != nil {
+		return protocol.ProviderDeviceRoute{}, err
 	}
 	return r, nil
 }

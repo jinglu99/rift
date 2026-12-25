@@ -45,7 +45,7 @@ func wantStatus(t *testing.T, err error, status int) {
 	}
 }
 
-// New providers are direct everywhere by default; ones from before stay as they were, whatever a device writes.
+// A device from before Sharing goes by direct_default: it is set for new providers and stays as it was for older ones.
 func TestProviderDirectDefaultIsSetOnCreationOnly(t *testing.T) {
 	r := newProviderRig(t)
 	ctx := context.Background()
@@ -354,4 +354,109 @@ func TestProviderOutlivesItsHomeDevice(t *testing.T) {
 	p.HomeDeviceID = r.mac.DeviceID
 	_, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", p)
 	wantStatus(t, err, http.StatusNotFound)
+}
+
+// Who can use a provider is kept over writes that do not mention it, as those of a device from before the choice, and
+// single devices are only set where they are chosen one by one (decision 0200).
+func TestProviderSharingIsKept(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	c := r.cfg()
+	c.Sharing = protocol.SharingShared
+	p, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", c)
+	if err != nil || p.Sharing != protocol.SharingShared {
+		t.Fatalf("created = %+v %v", p, err)
+	}
+	old := r.cfg()
+	old.Name, old.Revision = "改名", p.Revision
+	if p, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", old); err != nil || p.Sharing != protocol.SharingShared {
+		t.Fatalf("an old device's edit = %+v %v", p, err)
+	}
+	if list, _ := r.s.Providers(ctx, r.phone.DeviceCredential); list.Providers[0].Sharing != protocol.SharingShared || list.Providers[0].Name != "改名" {
+		t.Fatalf("listed = %+v", list.Providers)
+	}
+	// What is kept is checked with what is new.
+	old.Revision, old.BaseURL = p.Revision, "http://127.0.0.1:8080"
+	_, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", old)
+	wantStatus(t, err, http.StatusBadRequest)
+	old.BaseURL, old.Sharing = c.BaseURL, "friends"
+	_, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", old)
+	wantStatus(t, err, http.StatusBadRequest)
+
+	off := protocol.ProviderDeviceRoute{ProviderID: "p_1", DeviceID: r.box.DeviceID, Mode: protocol.RouteOff}
+	_, err = r.s.PutProviderRoute(ctx, r.box.DeviceCredential, off)
+	wantStatus(t, err, http.StatusConflict)
+	off.Mode = ""
+	if _, err := r.s.PutProviderRoute(ctx, r.box.DeviceCredential, off); err != nil {
+		t.Fatalf("clearing a route that counts for nothing: %v", err)
+	}
+}
+
+// Choosing device by device starts from what each device did until then, whichever way that was decided.
+func TestProviderCustomStartsFromHowItWas(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		from protocol.Sharing
+		// box is how the other computer reached it; old gives it a route from before.
+		old, box protocol.RouteMode
+	}{
+		{protocol.SharingPrivate, "", protocol.RouteOff},
+		{protocol.SharingShared, "", protocol.RouteDirect},
+		{protocol.SharingRelay, "", protocol.RouteVia},
+		{protocol.SharingUnset, "", protocol.RouteDirect},
+		{protocol.SharingUnset, protocol.RouteOff, protocol.RouteOff},
+	} {
+		t.Run(string(tc.from)+string(tc.old), func(t *testing.T) {
+			r := newProviderRig(t)
+			c := r.cfg()
+			c.Sharing = tc.from
+			p, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.old != "" {
+				if _, err := r.s.PutProviderRoute(ctx, r.mac.DeviceCredential, protocol.ProviderDeviceRoute{ProviderID: "p_1", DeviceID: r.box.DeviceID, Mode: tc.old}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p.Sharing = protocol.SharingCustom
+			// A write that loses the race leaves the routes alone.
+			lost := p
+			lost.Revision = 7
+			_, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", lost)
+			wantStatus(t, err, http.StatusConflict)
+			before, _ := r.s.Providers(ctx, r.mac.DeviceCredential)
+			if want := len(string(tc.old)) > 0; (len(before.Routes) != 0) != want {
+				t.Fatalf("routes after a lost write = %+v", before.Routes)
+			}
+			if p, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", p); err != nil {
+				t.Fatal(err)
+			}
+			list, _ := r.s.Providers(ctx, r.mac.DeviceCredential)
+			got := map[string]protocol.ProviderDeviceRoute{}
+			for _, x := range list.Routes {
+				got[x.DeviceID] = x
+			}
+			via := ""
+			if tc.box == protocol.RouteVia {
+				via = r.mac.DeviceID
+			}
+			if len(got) != 2 || got[r.mac.DeviceID].Mode != protocol.RouteDirect || got[r.box.DeviceID].Mode != tc.box || got[r.box.DeviceID].ViaDeviceID != via {
+				t.Fatalf("routes = %+v", list.Routes)
+			}
+			// From here on they are the user's to change; saving again does not start over.
+			if _, err := r.s.PutProviderRoute(ctx, r.mac.DeviceCredential, protocol.ProviderDeviceRoute{ProviderID: "p_1", DeviceID: r.mac.DeviceID, Mode: protocol.RouteOff}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", p); err != nil {
+				t.Fatal(err)
+			}
+			list, _ = r.s.Providers(ctx, r.mac.DeviceCredential)
+			for _, x := range list.Routes {
+				if x.DeviceID == r.mac.DeviceID && x.Mode != protocol.RouteOff {
+					t.Fatalf("saving again reset the routes: %+v", list.Routes)
+				}
+			}
+		})
+	}
 }

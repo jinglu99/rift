@@ -26,6 +26,29 @@ func (h KeyHeader) Valid() bool {
 	return h == KeyHeaderBoth || h == KeyHeaderAPIKey || h == KeyHeaderBearer
 }
 
+// Sharing is which of the account's computers and servers can use a provider, and so which of them get its key (decision 0200).
+type Sharing string
+
+const (
+	// SharingUnset is a provider from before there was a choice: each device goes by its route or DirectDefault, and all get the key.
+	SharingUnset Sharing = ""
+	// SharingPrivate leaves the provider to its home device.
+	SharingPrivate Sharing = "private"
+	// SharingShared has every device go direct.
+	SharingShared Sharing = "shared"
+	// SharingRelay has the other devices go through the home device.
+	SharingRelay Sharing = "relay"
+	// SharingCustom goes by each device's route; one without a route does not use the provider.
+	SharingCustom Sharing = "custom"
+)
+
+func (s Sharing) Valid() bool {
+	return s.PerDevice() || s == SharingPrivate || s == SharingShared || s == SharingRelay
+}
+
+// PerDevice says whether the routes chosen for single devices count.
+func (s Sharing) PerDevice() bool { return s == SharingUnset || s == SharingCustom }
+
 // RouteMode is how one device reaches a provider.
 type RouteMode string
 
@@ -51,6 +74,8 @@ type ProviderConfig struct {
 	// DirectDefault has other devices go direct too unless told otherwise; the server sets it on creation and ignores it
 	// in writes, so providers from before keep going via their home (decision 0192).
 	DirectDefault bool `json:"direct_default,omitempty"`
+	// Sharing is left out for a provider from before it; a write without it keeps what is stored.
+	Sharing Sharing `json:"sharing,omitempty"`
 	// Revision is the optimistic lock: a write must name the revision it read, 0 to create.
 	Revision int64 `json:"revision"`
 	// KeyRevision counts key changes; the server stores only this number, never the key (decision 0108).
@@ -59,6 +84,9 @@ type ProviderConfig struct {
 	KeyCleared bool   `json:"key_cleared,omitempty"`
 	UpdatedAt  string `json:"updated_at,omitempty"`
 }
+
+// ProviderStrictError is rift-server's answer to a provider with a field it does not know: a key, or one from a newer riftd.
+const ProviderStrictError = "请求格式不对，供应商配置里不能带密钥字段"
 
 // ProviderKeyPush is the body of PUT /v1/provider-key/{id} between two devices of one account.
 type ProviderKeyPush struct {
@@ -117,9 +145,11 @@ type SaveProviderRequest struct {
 	BaseURL   string       `json:"base_url"`
 	Models    []ModelInfo  `json:"models"`
 	KeyHeader KeyHeader    `json:"key_header,omitempty"`
-	APIKey    string       `json:"api_key,omitempty"`
-	ClearKey  bool         `json:"clear_key,omitempty"`
-	Revision  int64        `json:"revision"`
+	// Sharing left out keeps the one the provider has; a new provider is private.
+	Sharing  Sharing `json:"sharing,omitempty"`
+	APIKey   string  `json:"api_key,omitempty"`
+	ClearKey bool    `json:"clear_key,omitempty"`
+	Revision int64   `json:"revision"`
 }
 
 // ProbeProviderRequest is a provider to list models of or test on the local socket: form values not saved yet, or a saved provider's id for its key.
