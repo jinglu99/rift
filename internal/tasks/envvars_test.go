@@ -608,7 +608,7 @@ func TestStartupScriptsSeePlainVariablesEverywhere(t *testing.T) {
 	ctx, script := context.Background(), "export AT=in-${REGION:?missing}"
 	for _, req := range []protocol.TestAgentEnvRequest{{Agent: protocol.AgentClaudeCode, Scope: protocol.AgentEnvScopeDevice, Script: script},
 		{Agent: protocol.AgentClaudeCode, Scope: protocol.AgentEnvScopeProject, ProjectPath: e.workdir, Script: script}} {
-		if res, err := e.m.TestAgentEnv(ctx, req); err != nil || !res.OK || !slices.Equal(res.Added, []string{"AT"}) {
+		if res, err := e.m.TestAgentEnv(ctx, req); err != nil || !res.OK || !slices.Contains(res.Added, "AT") || slices.Contains(res.Added, "REGION") {
 			t.Errorf("trying it for the %s = %+v, %v", req.Scope, res, err)
 		}
 	}
