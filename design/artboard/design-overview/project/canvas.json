@@ -1453,7 +1453,7 @@
       "y": 22036,
       "w": 760,
       "h": 560,
-      "title": "鼠标移到开启一轮的消息上 · 左边出现“回退”",
+      "title": "气泡下方一直显示“时间 · 编辑 · 回退”",
       "page": "desktop"
     },
     "d-rewind-dialog.dc.html": {
@@ -1476,8 +1476,16 @@
       "x": 2520,
       "y": 22036,
       "w": 760,
-      "h": 560,
+      "h": 600,
       "title": "展开回退掉的轮次 · 只能看，不能再回退或分叉",
+      "page": "desktop"
+    },
+    "d-rewind-edit.dc.html": {
+      "x": 3360,
+      "y": 22036,
+      "w": 760,
+      "h": 560,
+      "title": "编辑后重试 · 气泡原地变成输入框，可以同时恢复文件",
       "page": "desktop"
     },
     "phone-p-home.dc.html": {
@@ -2176,6 +2184,7 @@
     "d-rewind-dialog.dc.html",
     "d-rewind-after.dc.html",
     "d-rewind-open.dc.html",
+    "d-rewind-edit.dc.html",
     "phone-p-home.dc.html",
     "phone-p-task.dc.html",
     "phone-p-approve.dc.html",
@@ -2668,9 +2677,9 @@
       "kind": "section",
       "x": -40,
       "y": 21996,
-      "w": 3360,
+      "w": 4200,
       "h": 680,
-      "name": "回退对话和代码（决策 0144）"
+      "name": "回退对话和代码、编辑后重试（决策 0144、0186）"
     },
     "g-h-phone": {
       "kind": "title1",
