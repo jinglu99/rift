@@ -110,6 +110,8 @@ test('a command uses an approved variable, and its output never shows the value'
   await expect(card).toContainText('会用到这些环境变量');
   await expect(card).toContainText('查数用');
   await card.getByRole('button', { name: /^批准/ }).click();
+  // A step opened before its turn is over folds again.
+  await expect(page.locator('.turn-end')).toHaveCount(1);
   await page.getByText(/^运行 rift-env/).click();
   await expect(page.getByText('got [ACME_APP_KEY]')).toBeVisible();
   expect(await page.content()).not.toContain(value);
