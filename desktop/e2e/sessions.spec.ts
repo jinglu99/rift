@@ -255,6 +255,45 @@ test('the recent tasks show four, the others on demand, and can all be marked as
   }).toPass({ timeout: 15_000 });
 });
 
+test('a task is named after what it is about without looking new, until it is renamed', async () => {
+  const r = await launch();
+  rig = r;
+  const { page, socket } = r;
+  const side = taskGroup(page, 'proj');
+  const title = page.locator('.head .title:visible');
+  await start(page, '看下这个 [[slowtitle]] [[title 登录页白屏]]');
+  await expect(page.getByText('收到：看下这个')).toBeVisible();
+  type Listed = { updated_at: string; seen_at?: string };
+  await expect
+    .poll(async () => {
+      const [t] = (await riftdCall(socket, 'GET', '/v1/tasks'))
+        .data as Listed[];
+      return t.seen_at === t.updated_at;
+    })
+    .toBe(true);
+  await openNewTask(page);
+  await expect(side.locator('.item .t')).toHaveText('登录页白屏');
+  // The title of the turn's end comes after that of its message.
+  await page.waitForTimeout(1500);
+  await expect(groups(page).getByRole('img', { name: '还没看过' })).toHaveCount(
+    0,
+  );
+
+  await side.getByText('登录页白屏').click();
+  await expect(title).toHaveText('登录页白屏');
+  await title.dblclick();
+  await page.getByLabel('任务名称').fill('我起的');
+  await page.getByLabel('任务名称').press('Enter');
+  await expect(title).toHaveText('我起的');
+  for (const text of ['第二轮', '第三轮 [[title 别的]]']) {
+    await page.getByLabel('消息').fill(text);
+    await page.getByLabel('消息').press('Enter');
+    await expect(page.getByText(`收到：${text}`)).toBeVisible();
+  }
+  await page.waitForTimeout(500);
+  await expect(title).toHaveText('我起的');
+});
+
 test('deletes a task after asking, and says so when it is deleted somewhere else', async () => {
   const r = await launch();
   rig = r;

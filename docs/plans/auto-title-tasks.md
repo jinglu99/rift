@@ -37,8 +37,8 @@
 
 **Produces:** `agent.Titler{ Title(ctx, content string) (string, error) }`，没有结果时返回 `agent.ErrNoAnswer`；`Store.Renamed(ctx, id) (bool, error)`；`Store.SetTitle(ctx, id, title) (protocol.Task, error)`；`Store.Talk(ctx, id) ([]protocol.Event, error)`：只含 `user_message`、`assistant_text`、`turn_done`、`rewound`，最早的在前。假 Claude 的 `generate_session_title` 返回内容里最后一个 `[[title X]]` 的 X，没有时返回 null，这样已有测试的标题不变。
 
-- [ ] 测试：Claude 返回标题、null 得到 `ErrNoAnswer`；`SetTitle` 前后三个时间和 `last_seq` 不变；`Renamed` 只认 `title` 事件
-- [ ] 看到失败，实现，通过，提交
+- [x] 测试：Claude 返回标题、null 得到 `ErrNoAnswer`；`SetTitle` 前后三个时间和 `last_seq` 不变；`Renamed` 只认 `title` 事件
+- [x] 看到失败，实现，通过，提交
 
 ### Task 2: 时点、内容和写入
 
@@ -46,8 +46,8 @@
 
 **Consumes:** 任务 1 全部。**Produces:** `titleDue(turns int) bool`、`titleContent(current string, talk []protocol.Event) string`、`cleanTitle(string) string`；`handle` 收到会话发来的 `EventTitle` 时当作推送的标题，不写进日志。
 
-- [ ] 测试：时点；内容；清理；第一条消息和第一轮后更新；出错、中断不更新；改过名不更新；Review Focus 1、2；看过的任务仍是看过
-- [ ] 看到失败，实现，通过，提交
+- [x] 测试：时点；内容；清理；第一条消息和第一轮后更新；出错、中断不更新；改过名不更新；Review Focus 1、2；看过的任务仍是看过
+- [x] 看到失败，实现，通过，提交
 
 ### Task 3: agy
 
@@ -55,8 +55,8 @@
 
 **Produces:** agy 会话推送 `protocol.Event{Type: EventTitle}`，并实现 `Titler`。
 
-- [ ] 测试：推送的标题被采用；中文对话的英文标题不采用；第一轮后补一次；不带用户设置、临时目录删除；Review Focus 3、4
-- [ ] 看到失败，实现，通过，提交
+- [x] 测试：推送的标题被采用；中文对话的英文标题不采用；第一轮后补一次；不带用户设置、临时目录删除；Review Focus 3、4
+- [x] 看到失败，实现，通过，提交
 
 ### Task 4: 借用其他设备的 Agent
 
@@ -64,21 +64,21 @@
 
 **Produces:** `MethodTitle = "title"`，`Response.Text`；`Controller` 实现 `Titler`。跨设备目前只能用 Claude Code，不涉及 agy 的推送。
 
-- [ ] 测试：标题经两台设备返回；对方不支持时返回错误、会话照常；别人的会话被拒
-- [ ] 看到失败，实现，通过，提交
+- [x] 测试：标题经两台设备返回；对方不支持时返回错误、会话照常；别人的会话被拒
+- [x] 看到失败，实现，通过，提交
 
 ### Task 5: 供应商小模型兜底
 
 **Files:** `internal/providers/entry.go` 及测试
 
-- [ ] 测试：小模型 404 时用任务的模型重发；401、429 不重发；Review Focus 5；换过供应商后用当前的模型
-- [ ] 看到失败，实现，通过，提交
+- [x] 测试：小模型 404 时用任务的模型重发；401、429 不重发；Review Focus 5；换过供应商后用当前的模型
+- [x] 看到失败，实现，通过，提交
 
 ### Task 6: 端到端和收尾
 
 **Files:** `test/integration`、`desktop/e2e`、`docs/`
 
-- [ ] 集成测试：标题自动更新、改名后不变
-- [ ] e2e：侧边栏标题自动变化，看过的任务不出现蓝点
-- [ ] 用真实 Claude Code 验证一轮进行中也能生成标题
+- [x] 集成测试：标题自动更新、改名后不变
+- [x] e2e：侧边栏标题自动变化，看过的任务不出现蓝点
+- [x] 用真实 Claude Code 验证一轮进行中也能生成标题
 - [ ] 更新 `docs/product/requirements.md` 第 7 节、`docs/design/testing.md`、方案状态；`make e2e-ci`
