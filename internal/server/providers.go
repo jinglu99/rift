@@ -53,21 +53,21 @@ func (s *Server) Providers(ctx context.Context, cred string) (protocol.Providers
 		return protocol.ProvidersResponse{}, err
 	}
 	out := protocol.ProvidersResponse{Providers: []protocol.ProviderConfig{}, Routes: []protocol.ProviderDeviceRoute{}}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, base_url, models_json, key_header, home_device_id, direct_default, sharing, revision, key_revision, key_cleared, updated_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, base_url, models_json, key_header, home_device_id, direct_default, sharing, protocols_json, revision, key_revision, key_cleared, updated_at
 		FROM account_providers WHERE user_id = ? AND deleted_at IS NULL ORDER BY name, id`, c.userID)
 	if err != nil {
 		return out, fmt.Errorf("list providers: %w", err)
 	}
 	for rows.Next() {
 		var p protocol.ProviderConfig
-		var models string
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &models, &p.KeyHeader, &p.HomeDeviceID, &p.DirectDefault, &p.Sharing, &p.Revision, &p.KeyRevision, &p.KeyCleared, &p.UpdatedAt); err != nil {
+		var models, protocols string
+		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &models, &p.KeyHeader, &p.HomeDeviceID, &p.DirectDefault, &p.Sharing, &protocols, &p.Revision, &p.KeyRevision, &p.KeyCleared, &p.UpdatedAt); err != nil {
 			rows.Close()
 			return out, fmt.Errorf("scan provider: %w", err)
 		}
-		if err := json.Unmarshal([]byte(models), &p.Models); err != nil {
+		if err := errors.Join(json.Unmarshal([]byte(models), &p.Models), json.Unmarshal([]byte(protocols), &p.Protocols)); err != nil {
 			rows.Close()
-			return out, fmt.Errorf("decode provider models: %w", err)
+			return out, fmt.Errorf("decode provider: %w", err)
 		}
 		out.Providers = append(out.Providers, p)
 	}
@@ -93,7 +93,7 @@ func (s *Server) Providers(ctx context.Context, cred string) (protocol.Providers
 }
 
 // PutProvider creates (revision 0) or updates (the revision last read) one provider of the caller's account. An update
-// without sharing comes from a device from before it, or one that leaves it be, and keeps what is stored (decision 0200).
+// without sharing or protocols comes from a device from before them, or one that leaves them be, and keeps what is stored (decision 0200).
 func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.ProviderConfig) (protocol.ProviderConfig, error) {
 	c, err := s.authenticate(ctx, cred)
 	if err != nil {
@@ -112,6 +112,9 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 			return protocol.ProviderConfig{}, err
 		}
 		p.Sharing = cmp.Or(p.Sharing, stored.Sharing)
+		if len(p.Protocols) == 0 {
+			p.Protocols = stored.Protocols
+		}
 	}
 	if err := providers.Validate(p); err != nil {
 		return protocol.ProviderConfig{}, badRequest(err.Error())
@@ -123,11 +126,15 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 	if err != nil {
 		return protocol.ProviderConfig{}, fmt.Errorf("encode models: %w", err)
 	}
+	protocols, err := json.Marshal(p.Protocols)
+	if err != nil {
+		return protocol.ProviderConfig{}, fmt.Errorf("encode protocols: %w", err)
+	}
 	now := s.stamp()
 	if p.Revision == 0 {
 		// A deleted id stays taken: some device may still hold the key filed under it.
-		res, err := s.db.ExecContext(ctx, `INSERT INTO account_providers (user_id, id, kind, name, base_url, models_json, key_header, home_device_id, direct_default, sharing, revision, key_revision, key_cleared, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 1, ?, ?, ?) ON CONFLICT DO NOTHING`, c.userID, id, p.Kind, p.Name, p.BaseURL, string(models), p.KeyHeader, p.HomeDeviceID, p.Sharing, p.KeyRevision, p.KeyCleared, now)
+		res, err := s.db.ExecContext(ctx, `INSERT INTO account_providers (user_id, id, kind, name, base_url, models_json, key_header, home_device_id, direct_default, sharing, protocols_json, revision, key_revision, key_cleared, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, ?, ?, ?) ON CONFLICT DO NOTHING`, c.userID, id, p.Kind, p.Name, p.BaseURL, string(models), p.KeyHeader, p.HomeDeviceID, p.Sharing, string(protocols), p.KeyRevision, p.KeyCleared, now)
 		if err != nil {
 			return protocol.ProviderConfig{}, fmt.Errorf("create provider: %w", err)
 		}
@@ -149,10 +156,10 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 		return protocol.ProviderConfig{}, fmt.Errorf("begin: %w", err)
 	}
 	defer tx.Rollback()
-	err = tx.QueryRowContext(ctx, `UPDATE account_providers SET kind = ?, name = ?, base_url = ?, models_json = ?, key_header = ?, home_device_id = ?, sharing = ?,
+	err = tx.QueryRowContext(ctx, `UPDATE account_providers SET kind = ?, name = ?, base_url = ?, models_json = ?, key_header = ?, home_device_id = ?, sharing = ?, protocols_json = ?,
 		key_revision = ?, key_cleared = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL
 		RETURNING direct_default`,
-		p.Kind, p.Name, p.BaseURL, string(models), p.KeyHeader, p.HomeDeviceID, p.Sharing, p.KeyRevision, p.KeyCleared, now, c.userID, id, p.Revision).Scan(&p.DirectDefault)
+		p.Kind, p.Name, p.BaseURL, string(models), p.KeyHeader, p.HomeDeviceID, p.Sharing, string(protocols), p.KeyRevision, p.KeyCleared, now, c.userID, id, p.Revision).Scan(&p.DirectDefault)
 	if errors.Is(err, sql.ErrNoRows) {
 		// The database has one connection: release it before asking why.
 		_ = tx.Rollback()
@@ -176,11 +183,15 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 // storedProvider is what an update of provider id is compared with, without its name and models; zero when there is none.
 func (s *Server) storedProvider(ctx context.Context, userID, id string) (protocol.ProviderConfig, error) {
 	var p protocol.ProviderConfig
-	err := s.db.QueryRowContext(ctx, `SELECT id, base_url, home_device_id, direct_default, sharing, key_revision, key_cleared
+	protocols := "null"
+	err := s.db.QueryRowContext(ctx, `SELECT id, base_url, home_device_id, direct_default, sharing, protocols_json, key_revision, key_cleared
 		FROM account_providers WHERE user_id = ? AND id = ? AND deleted_at IS NULL`, userID, id).
-		Scan(&p.ID, &p.BaseURL, &p.HomeDeviceID, &p.DirectDefault, &p.Sharing, &p.KeyRevision, &p.KeyCleared)
+		Scan(&p.ID, &p.BaseURL, &p.HomeDeviceID, &p.DirectDefault, &p.Sharing, &protocols, &p.KeyRevision, &p.KeyCleared)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return protocol.ProviderConfig{}, fmt.Errorf("find provider: %w", err)
+	}
+	if err := json.Unmarshal([]byte(protocols), &p.Protocols); err != nil {
+		return protocol.ProviderConfig{}, fmt.Errorf("decode provider: %w", err)
 	}
 	return p, nil
 }

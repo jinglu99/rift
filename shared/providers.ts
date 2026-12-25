@@ -373,6 +373,10 @@ export const sharingNote = (
     ? sharingUse(s, home)
     : `${sharingUse(s, home)}；${sharingKey[s ?? '']}`;
 
+// forClaude: Claude Code can talk to it. A provider that says nothing about protocols speaks Anthropic Messages.
+export const forClaude = (v: ProviderView) =>
+  !v.provider.protocols?.length || v.provider.protocols.includes('anthropic');
+
 // forwards: other devices may go through v's home, which can still refuse to.
 export const forwards = (v: ProviderView) =>
   perDevice(v.provider.sharing) || v.provider.sharing === 'relay';

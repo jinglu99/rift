@@ -134,8 +134,12 @@ func withModel(body []byte, model string) ([]byte, error) {
 // the task's model (decision 0193). Claude Code leaves out what an earlier model thought once the model is another one, and
 // some providers refuse a turn that began with thinking and goes on without: such a request goes again with thinking
 // off. The next turn starts afresh.
-func (t *taskRoute) ask(body []byte, send func([]byte) (*http.Response, error)) (*http.Response, error) {
+// All of that is about Claude Code; a request in another protocol goes once, as it is.
+func (t *taskRoute) ask(path string, body []byte, send func([]byte) (*http.Response, error)) (*http.Response, error) {
 	resp, err := send(body)
+	if how, _ := spokenAt(path); how != protocol.ProtocolAnthropic {
+		return resp, err
+	}
 	if err == nil && resp.StatusCode >= 400 {
 		if model, ok := t.standIn(body); ok && lacksModel(resp.StatusCode, trouble(resp)) {
 			if other, merr := withModel(body, model); merr == nil {
@@ -252,7 +256,8 @@ func bearer(r *http.Request) string {
 }
 
 func (e *Entry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost || !relayPath(r.URL.Path) {
+	how, known := spokenAt(r.URL.Path)
+	if r.Method != http.MethodPost || !known {
 		anthropicReply(w, http.StatusNotFound, "not_found_error", "没有这个接口")
 		return
 	}
@@ -278,6 +283,13 @@ func (e *Entry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	providerID := t.providerOf(asked.Model)
 	l, err := e.svc.reach(r.Context(), providerID)
 	stop := ""
+	if err == nil {
+		// Another model of the task may still be answered, so its process goes on.
+		if no := speaks(l.Provider, how); no != nil {
+			anthropicReply(w, http.StatusBadRequest, "invalid_request_error", no.Error())
+			return
+		}
+	}
 	switch {
 	case err == nil && l.Mode == protocol.RouteVia:
 		if e.svc.MayRelay != nil {
@@ -314,7 +326,7 @@ func (e *Entry) forward(w http.ResponseWriter, r *http.Request, l Launch, t *tas
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
-	resp, err := t.ask(body, func(body []byte) (*http.Response, error) {
+	resp, err := t.ask(r.URL.Path, body, func(body []byte) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, target, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
@@ -353,7 +365,7 @@ func (e *Entry) forward(w http.ResponseWriter, r *http.Request, l Launch, t *tas
 // send answers from a provider this device reaches itself, with its key in place of the task's token.
 func (e *Entry) send(w http.ResponseWriter, r *http.Request, l Launch, t *taskRoute, body []byte) {
 	client := e.svc.clientFor(l.Provider.ID, func() *http.Client { return t.direct })
-	resp, err := t.ask(body, func(body []byte) (*http.Response, error) {
+	resp, err := t.ask(r.URL.Path, body, func(body []byte) (*http.Response, error) {
 		return toProvider(r, client, l.Provider, l.key, r.URL.Path, bytes.NewReader(body), int64(len(body)))
 	})
 	if err != nil {

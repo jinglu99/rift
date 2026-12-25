@@ -1,6 +1,6 @@
 import { type AgentHost, modelLabel, modelsOf } from './agentchoice';
 import { agentName } from './format';
-import { leftOut } from './providers';
+import { forClaude, leftOut } from './providers';
 import type {
   AgentKind,
   AgentPrefs,
@@ -173,7 +173,8 @@ export function menuGroups(
   });
   if (agent === 'claude-code')
     for (const v of place.providers?.providers ?? []) {
-      if (leftOut(v) && !isCurrent('', v.provider.id)) continue;
+      if ((leftOut(v) || !forClaude(v)) && !isCurrent('', v.provider.id))
+        continue;
       const models = visible(
         v.provider.id,
         v.provider.models.map((m) => ({ id: m.id, label: modelLabel(m) })),
@@ -322,7 +323,7 @@ export function prefsGroups(
     { provider_id: '', title: loginQuotaName, models: own },
   ];
   if (agent === 'claude-code')
-    for (const v of providers?.providers ?? [])
+    for (const v of (providers?.providers ?? []).filter(forClaude))
       out.push({
         provider_id: v.provider.id,
         title: v.provider.name,

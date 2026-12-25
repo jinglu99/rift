@@ -70,6 +70,9 @@ export type ProviderKind = 'api_anthropic' | 'local_model';
 // KeyHeader is which request header carries a provider's key; '' sends both (decision 0189).
 export type KeyHeader = '' | 'x_api_key' | 'authorization';
 
+// ModelProtocol is an API a provider's address speaks (decision 0212).
+export type ModelProtocol = 'anthropic' | 'openai_responses';
+
 // Sharing is which of the account's computers and servers can use a provider; '' is one from before there was a choice
 // (decision 0200).
 export type Sharing = '' | 'private' | 'shared' | 'relay' | 'custom';
@@ -87,6 +90,8 @@ export type ProviderConfig = {
   // Other devices go direct too unless told otherwise; set by the server on creation (decision 0192).
   direct_default?: boolean;
   sharing?: Sharing;
+  // Left out: Anthropic Messages only.
+  protocols?: ModelProtocol[];
   revision: number;
   key_revision: number;
   key_cleared?: boolean;
@@ -458,8 +463,9 @@ export type SaveProviderRequest = {
   base_url: string;
   models: ModelInfo[];
   key_header?: KeyHeader;
-  // Left out, an existing provider keeps the one it has.
+  // Left out, an existing provider keeps what it has.
   sharing?: Sharing;
+  protocols?: ModelProtocol[];
   api_key?: string;
   clear_key?: boolean;
   revision: number;
@@ -511,6 +517,8 @@ export type ProbeProviderRequest = {
   base_url: string;
   key_header?: KeyHeader;
   api_key?: string;
+  // The API a test asks; left out, Anthropic Messages.
+  protocol?: ModelProtocol;
   model?: string;
   // The form's own, for a provider not saved yet.
   proxy?: ProxySetting;

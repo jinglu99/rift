@@ -215,9 +215,9 @@ func providerReply(w http.ResponseWriter, v any, err error) {
 	// An unknown route answers without our JSON message: the server predates model providers.
 	case errors.As(err, &srv) && srv.HTTPStatus() == http.StatusNotFound && srv.UserMessage() == "":
 		writeError(w, http.StatusBadGateway, "服务端版本太旧，还不支持模型供应商，请先升级服务端")
-	// Of what is sent here only who can use a provider is newer than the servers that check fields.
+	// It checks fields, and one it does not know is of a newer version: who can use a provider, or its protocols.
 	case errors.As(err, &srv) && srv.UserMessage() == protocol.ProviderStrictError:
-		writeError(w, http.StatusBadGateway, "服务端版本太旧，还不能选择谁能用这个供应商，请先升级服务端")
+		writeError(w, http.StatusBadGateway, "服务端版本太旧，不认识这个供应商的新设置（例如谁能用），请先升级服务端")
 	case errors.As(err, &srv) && srv.UserMessage() != "":
 		writeError(w, srv.HTTPStatus(), srv.UserMessage())
 	default:

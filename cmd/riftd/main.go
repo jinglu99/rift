@@ -677,7 +677,7 @@ func up(v variant.Variant, args []string) error {
 		},
 		Provider: func(ctx context.Context, taskID, id string, env []string) (tasks.ProviderRoute, error) {
 			l, err := provSvc.Launch(ctx, taskID, id, withSettings(protocol.AgentClaudeCode, env))
-			return tasks.ProviderRoute{ViaDeviceID: l.ViaDeviceID, Env: l.Env, Switch: l.Switch, Release: l.Release}, err
+			return tasks.ProviderRoute{Protocols: l.Provider.Protocols, ViaDeviceID: l.ViaDeviceID, Env: l.Env, Switch: l.Switch, Release: l.Release}, err
 		},
 		RemoteAgent: func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error) {
 			rm := sess.cur.Load()

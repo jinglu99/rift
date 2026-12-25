@@ -382,11 +382,15 @@ func (s *Service) find(ctx context.Context, a scope, id string) (protocol.Provid
 	return protocol.ProviderConfig{}, nil, ErrNotFound
 }
 
-// configOf is the provider the form at req describes, starting from cur: its ID and home stay, and so do who can use it
-// and the count of its key unless the form changes them.
+// configOf is the provider the form at req describes, starting from cur: its ID and home stay, and so do who can use it,
+// the protocols it speaks and the count of its key unless the form changes them.
 func configOf(cur protocol.ProviderConfig, req protocol.SaveProviderRequest) protocol.ProviderConfig {
+	protocols := req.Protocols
+	if len(protocols) == 0 {
+		protocols = cur.Protocols
+	}
 	return protocol.ProviderConfig{ID: cur.ID, Kind: req.Kind, Name: strings.TrimSpace(req.Name), BaseURL: strings.TrimSpace(req.BaseURL),
-		Models: req.Models, KeyHeader: req.KeyHeader, Sharing: cmp.Or(req.Sharing, cur.Sharing), HomeDeviceID: cur.HomeDeviceID, Revision: req.Revision, KeyRevision: cur.KeyRevision, KeyCleared: cur.KeyCleared}
+		Models: req.Models, KeyHeader: req.KeyHeader, Sharing: cmp.Or(req.Sharing, cur.Sharing), Protocols: protocols, HomeDeviceID: cur.HomeDeviceID, Revision: req.Revision, KeyRevision: cur.KeyRevision, KeyCleared: cur.KeyCleared}
 }
 
 // setKey stores k for provider id; an empty one removes the entry.
@@ -758,6 +762,10 @@ func (s *Service) TestProvider(ctx context.Context, req protocol.ProbeProviderRe
 	if model == "" {
 		return protocol.ProviderTestResult{}, invalid("请选择要测试的模型")
 	}
+	how := cmp.Or(req.Protocol, protocol.ProtocolAnthropic)
+	if !how.Valid() {
+		return protocol.ProviderTestResult{}, errProtocol
+	}
 	key, err := s.probeKey(ctx, req)
 	if err != nil {
 		return protocol.ProviderTestResult{}, err
@@ -766,5 +774,5 @@ func (s *Service) TestProvider(ctx context.Context, req protocol.ProbeProviderRe
 	if err != nil {
 		return protocol.ProviderTestResult{}, err
 	}
-	return p.Test(ctx, req.BaseURL, key, req.KeyHeader, model), nil
+	return p.Test(ctx, req.BaseURL, key, req.KeyHeader, how, model), nil
 }

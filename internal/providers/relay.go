@@ -21,9 +21,28 @@ var (
 	errTooBig    = &ServiceError{http.StatusRequestEntityTooLarge, "请求太大，最多 32 MB"}
 )
 
-// relayPath keeps the relay from becoming an open proxy to the provider: only the two Messages routes go through.
-func relayPath(path string) bool {
-	return path == "/v1/messages" || path == "/v1/messages/count_tokens"
+// spokenAt keeps the relay from becoming an open proxy to the provider: only the two Messages routes and the Responses one
+// go through, each to providers that speak its protocol. Codex asks for nothing else (decision 0212).
+func spokenAt(path string) (protocol.ModelProtocol, bool) {
+	switch path {
+	case messagesPath, messagesPath + "/count_tokens":
+		return protocol.ProtocolAnthropic, true
+	case responsesPath:
+		return protocol.ProtocolResponses, true
+	}
+	return "", false
+}
+
+// speaks refuses a request in a protocol p is not marked for.
+func speaks(p protocol.ProviderConfig, how protocol.ModelProtocol) error {
+	if protocol.Speaks(p.Protocols, how) {
+		return nil
+	}
+	name := "Anthropic Messages"
+	if how == protocol.ProtocolResponses {
+		name = "OpenAI Responses"
+	}
+	return &ServiceError{http.StatusBadRequest, "模型供应商「" + p.Name + "」没有标明支持 " + name + " 协议"}
 }
 
 // relayKey is the provider and the key this device sends to it for a request relayed for device from.
@@ -81,23 +100,29 @@ func relayRequestHeader(k string) bool {
 	return true
 }
 
-// relayResponseHeader tells which of the provider's headers go back to Claude Code.
+// relayResponseHeader tells which of the provider's headers go back to the agent. Codex sends x-codex-turn-state back with the
+// next request of a turn, and reads the other OpenAI ones.
 func relayResponseHeader(k string) bool {
 	k = strings.ToLower(k)
 	return k == "content-type" || k == "request-id" || k == "retry-after" || k == "x-should-retry" ||
+		k == "x-request-id" || k == "x-reasoning-included" || k == "x-codex-turn-state" || strings.HasPrefix(k, "openai-") ||
 		strings.HasPrefix(k, "anthropic-") || strings.HasPrefix(k, "x-ratelimit-")
 }
 
-// Relay answers a Messages request from, another of the account's devices, sent for provider id: it goes to the provider with
+// Relay answers a model request from, another of the account's devices, sent for provider id: it goes to the provider with
 // this device's key and the answer streams back as it comes (decision 0107).
 func (s *Service) Relay(w http.ResponseWriter, r *http.Request, from, id, path string) {
-	if !relayPath(path) {
+	how, ok := spokenAt(path)
+	if !ok {
 		relayError(w, errRelayPath)
 		return
 	}
 	s.relaying.Add(1)
 	defer s.relaying.Add(-1)
 	p, key, err := s.relayKey(r.Context(), from, id)
+	if err == nil {
+		err = speaks(p, how)
+	}
 	if err != nil {
 		relayError(w, err)
 		return
@@ -145,7 +170,7 @@ func toProvider(r *http.Request, client *http.Client, p protocol.ProviderConfig,
 	return client.Do(req)
 }
 
-// answer passes a model's answer on as it comes, with only the headers Claude Code needs.
+// answer passes a model's answer on as it comes, with only the headers the agent needs.
 func answer(w http.ResponseWriter, resp *http.Response) {
 	for k, v := range resp.Header {
 		if relayResponseHeader(k) {

@@ -1,6 +1,7 @@
 // Command fake-anthropic is a stand-in Anthropic Messages provider on loopback for integration tests, e2e and manual checks; it prints its URL.
 //
 // GET /v1/models lists --models in two pages (has_more / last_id); POST /v1/messages answers when the model is listed.
+// POST /v1/responses does the same in OpenAI's shapes, streamed when asked (decision 0212).
 // A wrong key gets 401 and an unknown model 400, in Anthropic's error shape. With --seen, the key each answered
 // request carried is appended to that file, one per line, so a test can check which key really arrived. With
 // --one-credential, a request carrying both x-api-key and Authorization gets 400, as some local gateways answer.
@@ -160,6 +161,42 @@ func handler(key string, models []string, record func(string)) http.Handler {
 		reply(w, http.StatusOK, map[string]any{"id": "msg_fake", "type": "message", "role": "assistant", "model": req.Model,
 			"content": []map[string]string{{"type": "text", "text": "h"}}, "stop_reason": "max_tokens",
 			"usage": map[string]int{"input_tokens": 1, "output_tokens": 1}})
+	})
+	mux.HandleFunc("POST /v1/responses", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model  string `json:"model"`
+			Stream bool   `json:"stream"`
+		}
+		refuse := func(status int, msg string) {
+			reply(w, status, map[string]any{"error": map[string]string{"type": "invalid_request_error", "message": msg}})
+		}
+		switch {
+		case !authed(r):
+			refuse(http.StatusUnauthorized, "Incorrect API key provided")
+			return
+		case json.NewDecoder(r.Body).Decode(&req) != nil:
+			refuse(http.StatusBadRequest, "body is not JSON")
+			return
+		case !slices.Contains(models, req.Model):
+			refuse(http.StatusBadRequest, "The model "+req.Model+" does not exist")
+			return
+		}
+		record(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		done := map[string]any{"id": "resp_fake", "object": "response", "status": "completed", "model": req.Model}
+		if !req.Stream {
+			reply(w, http.StatusOK, done)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, e := range []map[string]any{
+			{"type": "response.created", "response": map[string]string{"id": "resp_fake"}},
+			{"type": "response.output_text.delta", "delta": "h"},
+			{"type": "response.completed", "response": done},
+		} {
+			b, _ := json.Marshal(e)
+			_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e["type"], b)
+			_ = http.NewResponseController(w).Flush()
+		}
 	})
 	return mux
 }

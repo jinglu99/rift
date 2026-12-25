@@ -287,7 +287,7 @@ func TestProbeTest(t *testing.T) {
 			var logs bytes.Buffer
 			log.SetOutput(&logs)
 			defer log.SetOutput(io.Discard)
-			got := testProber().Test(context.Background(), s.URL+"/", probeKey, protocol.KeyHeaderBoth, "glm-5.4")
+			got := testProber().Test(context.Background(), s.URL+"/", probeKey, protocol.KeyHeaderBoth, protocol.ProtocolAnthropic, "glm-5.4")
 			if got.OK != (tc.reason == "") || got.Reason != tc.reason || !strings.Contains(got.Message, tc.want) {
 				t.Fatalf("result = %+v", got)
 			}
@@ -314,7 +314,7 @@ func TestProbeTestBody(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		jsonReply(w, 200, `{"type":"message"}`)
 	})
-	got := testProber().Test(context.Background(), s.URL, probeKey, protocol.KeyHeaderBoth, "glm-5.4")
+	got := testProber().Test(context.Background(), s.URL, probeKey, protocol.KeyHeaderBoth, protocol.ProtocolAnthropic, "glm-5.4")
 	if !got.OK || got.LatencyMS < 20 || got.Message == "" {
 		t.Fatalf("result = %+v", got)
 	}
@@ -331,7 +331,7 @@ func TestProbeTestUnreachableAndTimeout(t *testing.T) {
 	}
 	addr := l.Addr().String()
 	l.Close()
-	if got := testProber().Test(context.Background(), "http://"+addr, probeKey, protocol.KeyHeaderBoth, "m"); got.OK || got.Reason != protocol.TestUnreachable {
+	if got := testProber().Test(context.Background(), "http://"+addr, probeKey, protocol.KeyHeaderBoth, protocol.ProtocolAnthropic, "m"); got.OK || got.Reason != protocol.TestUnreachable {
 		t.Fatalf("closed port: %+v", got)
 	}
 
@@ -339,7 +339,7 @@ func TestProbeTestUnreachableAndTimeout(t *testing.T) {
 	var u upstream
 	s := u.serve(t, func(w http.ResponseWriter, r *http.Request) { <-release })
 	defer close(release)
-	got := newProber(time.Second, 100*time.Millisecond).Test(context.Background(), s.URL, probeKey, protocol.KeyHeaderBoth, "m")
+	got := newProber(time.Second, 100*time.Millisecond).Test(context.Background(), s.URL, probeKey, protocol.KeyHeaderBoth, protocol.ProtocolAnthropic, "m")
 	if got.OK || got.Reason != protocol.TestTimeout || !strings.Contains(got.Message, "没有响应") {
 		t.Fatalf("slow server: %+v", got)
 	}

@@ -204,7 +204,7 @@ func TestEntryTurnsThinkingOffForATurnAnotherModelBegan(t *testing.T) {
 	} {
 		refuse = c.refusal
 		var got []string
-		resp, err := c.route.ask([]byte(c.body), send(&got))
+		resp, err := c.route.ask(messagesPath, []byte(c.body), send(&got))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +240,7 @@ func TestEntryStandsInForASmallModelTheProviderLacks(t *testing.T) {
 		{"too many requests", small, unknown, 429, []string{small}, 429},
 	} {
 		var got []string
-		resp, err := route().ask([]byte(c.body), func(b []byte) (*http.Response, error) {
+		resp, err := route().ask(messagesPath, []byte(c.body), func(b []byte) (*http.Response, error) {
 			got = append(got, string(b))
 			rec := httptest.NewRecorder()
 			if strings.Contains(string(b), "claude-haiku") {
@@ -263,7 +263,7 @@ func TestPickedModelIsNotReplaced(t *testing.T) {
 	const refusal = `{"error":{"message":"model not found"}}`
 	refuse := func(r *taskRoute, body string) (n int, said string) {
 		t.Helper()
-		resp, err := r.ask([]byte(body), func([]byte) (*http.Response, error) {
+		resp, err := r.ask(messagesPath, []byte(body), func([]byte) (*http.Response, error) {
 			n++
 			rec := httptest.NewRecorder()
 			rec.WriteHeader(404)

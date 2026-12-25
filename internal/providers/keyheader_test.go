@@ -128,7 +128,7 @@ func TestKeyHeaderConflictSaysWhatToChange(t *testing.T) {
 			var u upstream
 			s := u.serve(t, func(w http.ResponseWriter, _ *http.Request) { jsonReply(w, tc.status, tc.body) })
 			_, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey, tc.how)
-			res := testProber().Test(context.Background(), s.URL, probeKey, tc.how, "m1")
+			res := testProber().Test(context.Background(), s.URL, probeKey, tc.how, protocol.ProtocolAnthropic, "m1")
 			if res.OK || res.Reason == "" {
 				t.Fatalf("test = %+v", res)
 			}

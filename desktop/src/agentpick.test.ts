@@ -17,7 +17,13 @@ import {
   taskPick,
   taskSwitch,
 } from '../../shared/agentpick';
-import type { AgentPrefs, Info, ProvidersView, Task } from '../../shared/types';
+import type {
+  AgentPrefs,
+  Info,
+  ModelProtocol,
+  ProvidersView,
+  Task,
+} from '../../shared/types';
 
 const info = (name: string, agents: Info['agents']): Info =>
   ({ device_id: name, name, agents }) as unknown as Info;
@@ -126,6 +132,31 @@ describe('menuGroups', () => {
       'HAIKU',
     ]);
     expect(g[3].usable.note).toBe('这台设备上关掉了');
+  });
+
+  it('leaves out a provider that does not speak what Claude Code does', () => {
+    const [api] = providers.providers;
+    const as = (protocols: ModelProtocol[]): ProvidersView => ({
+      synced: true,
+      providers: [{ ...api, provider: { ...api.provider, protocols } }],
+    });
+    const offered = (list: ProvidersView) => [
+      menuGroups(
+        'claude-code',
+        { ...place, providers: list },
+        undefined,
+        null,
+      ).some((g) => g.provider_id === 'p_api'),
+      prefsGroups('claude-code', null, list).some(
+        (g) => g.provider_id === 'p_api',
+      ),
+    ];
+    expect(offered(as(['openai_responses']))).toEqual([false, false]);
+    expect(offered(as(['openai_responses', 'anthropic']))).toEqual([
+      true,
+      true,
+    ]);
+    expect(offered(as([]))).toEqual([true, true]);
   });
 
   it("leaves out another device's private provider, unless a task is on it", () => {

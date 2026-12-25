@@ -461,3 +461,85 @@ func TestProviderSetUpOnAnotherDevice(t *testing.T) {
 		t.Fatalf("a failed add left something behind: %+v", mine)
 	}
 }
+
+// TestResponsesRequestsGoThrough: a provider marked for OpenAI's Responses API answers a streamed request on its home, desk
+// (A), and through it from box (B), both times with the key A holds. One not marked, as every provider from before, takes
+// none (decision 0212). No agent here speaks it yet, so the fake Claude Code stands in for Codex.
+func TestResponsesRequestsGoThrough(t *testing.T) {
+	const key = "sk-responses"
+	b := buildRiftd(t, "rifttest")
+	base := startRelayOnlyServer(t)
+	start := func(name string) (*riftd, protocol.Info) {
+		r := prepareRiftd(t, b, []string{"--name", name, "--trust-refresh=200ms"})
+		r.start()
+		login(t, r, base)
+		var info protocol.Info
+		r.do("GET", "/v1/info", nil, &info)
+		return r, info
+	}
+	a, aInfo := start("desk")
+	bd, _ := start("box")
+	eventually(t, "B sees A online", func() bool {
+		var list []protocol.Device
+		bd.do("GET", "/v1/devices", nil, &list)
+		d, ok := device(list, aInfo.DeviceID)
+		return ok && d.Online
+	})
+	up, seen := startFakeAnthropic(t, key, "gpt-fake")
+	add := func(name string, protocols ...protocol.ModelProtocol) string {
+		t.Helper()
+		var view protocol.ProviderView
+		if code := a.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: name, BaseURL: up,
+			Models: []protocol.ModelInfo{{ID: "gpt-fake"}}, APIKey: key, Sharing: protocol.SharingRelay, Protocols: protocols}, &view); code != 200 {
+			t.Fatalf("create %s = %d", name, code)
+		}
+		return view.Provider.ID
+	}
+	both, plain := add("都支持", protocol.ProtocolAnthropic, protocol.ProtocolResponses), add("只有 Messages")
+	n := 0
+	create := func(r *riftd, provider string, task any) int {
+		n++
+		return r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: filepath.Join(r.home(), "proj"), Agent: protocol.AgentClaudeCode,
+			PermissionMode: protocol.PermissionAsk, Prompt: "[[apiresponses]]", ClientMsgID: fmt.Sprint("rp", n), ProviderID: provider, Model: "gpt-fake"}, task)
+	}
+	ask := func(r *riftd, provider string) string {
+		t.Helper()
+		var task protocol.Task
+		if code := create(r, provider, &task); code/100 != 2 {
+			t.Fatalf("create task = %d", code)
+		}
+		r.wait(task.ID, protocol.TaskIdle)
+		return lastText(r.events(task.ID))
+	}
+	for name, r := range map[string]*riftd{"desk": a, "box": bd} {
+		proj := filepath.Join(r.home(), "proj")
+		if err := os.Mkdir(proj, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 200 {
+			t.Fatalf("add workdir: %d", code)
+		}
+		if got := ask(r, both); !strings.Contains(got, "模型请求：200") || !strings.Contains(got, "response.output_text.delta") || !strings.Contains(got, "response.completed") {
+			t.Fatalf("a Responses request on %s = %q", name, got)
+		}
+		if got := ask(r, plain); !strings.Contains(got, "模型请求：400") || !strings.Contains(got, "没有标明支持 OpenAI Responses") {
+			t.Fatalf("one to a provider not marked for it, on %s = %q", name, got)
+		}
+	}
+	if got, err := os.ReadFile(seen); err != nil || strings.TrimSpace(string(got)) != key+"\n"+key {
+		t.Fatalf("keys the provider saw = %q %v, want A's twice", got, err)
+	}
+
+	// A test asks the protocol it names.
+	probe := protocol.ProbeProviderRequest{ProviderID: both, Kind: protocol.ProviderAnthropic, BaseURL: up, Model: "gpt-fake", Protocol: protocol.ProtocolResponses}
+	var res protocol.ProviderTestResult
+	if code := a.do("POST", "/v1/providers/test", probe, &res); code != 200 || !res.OK {
+		t.Fatalf("test over Responses = %d %+v", code, res)
+	}
+
+	// Claude Code cannot use a provider without Messages.
+	var e protocol.ErrorResponse
+	if code := create(a, add("只有 Responses", protocol.ProtocolResponses), &e); code/100 == 2 || !strings.Contains(e.Error, "不支持 Claude Code") {
+		t.Fatalf("a Claude Code task on it = %d %+v", code, e)
+	}
+}

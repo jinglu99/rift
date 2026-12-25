@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 
 	"rift/internal/protocol"
@@ -26,7 +27,10 @@ func (e *ValidationError) Error() string { return e.Msg }
 
 func invalid(msg string) error { return &ValidationError{msg} }
 
-var errKeyHeader = invalid("不认识的密钥发送方式")
+var (
+	errKeyHeader = invalid("不认识的密钥发送方式")
+	errProtocol  = invalid("不认识的接口协议")
+)
 
 // Validate checks the non-secret config every device and the server agree on.
 func Validate(c protocol.ProviderConfig) error {
@@ -51,6 +55,11 @@ func Validate(c protocol.ProviderConfig) error {
 	}
 	if c.Sharing == protocol.SharingShared && onLoopback(c.BaseURL) {
 		return invalid("服务地址是本机地址，其他设备连不上，不能选「共享」，可以选「转发」")
+	}
+	for i, p := range c.Protocols {
+		if !p.Valid() || slices.Contains(c.Protocols[:i], p) {
+			return errProtocol
+		}
 	}
 	if len(c.Models) == 0 {
 		return invalid("至少填写一个模型")

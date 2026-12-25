@@ -64,6 +64,8 @@
 //
 //	apiKeyHelper resolves, and replies "模型请求：<status> <body>"
 //
+// [[apiresponses]]   the same with one OpenAI Responses request, as Codex makes it: only the Authorization header, streamed
+//
 // [[context <tokens>]] makes get_context_usage report that many tokens from that turn on (until the next turn), otherwise
 // it reports 20000 plus 1500 per turn; FAKE_CLAUDE_CONTEXT=refuse answers it with an error.
 //
@@ -955,6 +957,11 @@ func (f *fake) turn(text string) {
 		f.apiMessage(m)
 	case strings.HasPrefix(text, "[[connect ") && strings.HasSuffix(text, "]]"):
 		f.reply(connect(strings.TrimSuffix(strings.TrimPrefix(text, "[[connect "), "]]")))
+	case text == "[[apiresponses]]":
+		f.mu.Lock()
+		m := f.model
+		f.mu.Unlock()
+		f.apiResponses(m)
 	case text == "[[model]]":
 		f.mu.Lock()
 		m := f.model
@@ -1272,6 +1279,25 @@ func (f *fake) apiMessage(model string) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-api-key", env["ANTHROPIC_API_KEY"])
 	req.Header.Set("anthropic-version", "2023-06-01")
+	f.sendModel(req)
+}
+
+func (f *fake) apiResponses(model string) {
+	env := effectiveEnv()
+	body := fmt.Sprintf(`{"model":%q,"stream":true,"store":false,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}]}`, model)
+	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(env["ANTHROPIC_BASE_URL"], "/")+"/v1/responses", strings.NewReader(body))
+	if err != nil {
+		f.reply("模型请求失败：" + err.Error())
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream")
+	req.Header.Set("Authorization", "Bearer "+env["ANTHROPIC_API_KEY"])
+	f.sendModel(req)
+}
+
+// sendModel makes a model request and replies with what came back.
+func (f *fake) sendModel(req *http.Request) {
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		f.reply("模型请求失败：" + err.Error())

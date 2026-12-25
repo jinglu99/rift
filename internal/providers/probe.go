@@ -50,6 +50,11 @@ func newProber(list, test time.Duration) *Prober {
 	}
 }
 
+const (
+	messagesPath  = "/v1/messages"
+	responsesPath = "/v1/responses"
+)
+
 func endpoint(base, path string) string {
 	return strings.TrimRight(strings.TrimSpace(base), "/") + path
 }
@@ -316,16 +321,28 @@ func (p *Prober) ollama(ctx context.Context, base, key string, how protocol.KeyH
 }
 
 // Test sends the shortest possible message; every outcome, including a failure, is a result for the user.
-func (p *Prober) Test(ctx context.Context, base, key string, how protocol.KeyHeader, model string) protocol.ProviderTestResult {
+func (p *Prober) Test(ctx context.Context, base, key string, how protocol.KeyHeader, speak protocol.ModelProtocol, model string) protocol.ProviderTestResult {
 	ctx, cancel := context.WithTimeout(ctx, p.testTimeout)
 	defer cancel()
-	body, _ := json.Marshal(map[string]any{
+	path, noPath := messagesPath, "地址不对：这个地址下没有 Messages 接口"
+	ask := map[string]any{
 		"model":      model,
 		"max_tokens": 1,
 		"messages":   []map[string]string{{"role": "user", "content": "hi"}},
-	})
+	}
+	if speak == protocol.ProtocolResponses {
+		path, noPath = responsesPath, "地址不对：这个地址下没有 Responses 接口"
+		// 16 is the fewest tokens OpenAI takes. The message is a list because some gateways take no plain text there.
+		ask = map[string]any{
+			"model":             model,
+			"max_output_tokens": 16,
+			"store":             false,
+			"input":             []map[string]any{{"type": "message", "role": "user", "content": []map[string]string{{"type": "input_text", "text": "hi"}}}},
+		}
+	}
+	body, _ := json.Marshal(ask)
 	start := time.Now()
-	status, resp, err := p.send(ctx, http.MethodPost, endpoint(base, "/v1/messages"), key, how, body, maxTestBody)
+	status, resp, err := p.send(ctx, http.MethodPost, endpoint(base, path), key, how, body, maxTestBody)
 	took := time.Since(start)
 	if err != nil {
 		if timedOut(ctx, err) {
@@ -355,7 +372,7 @@ func (p *Prober) Test(ctx context.Context, base, key string, how protocol.KeyHea
 	case status == http.StatusNotFound && errType == "not_found_error":
 		return quote(protocol.TestModelNotFound, "没有这个模型，请检查模型名")
 	case status == http.StatusNotFound:
-		return failed(protocol.TestNotFound, "地址不对：这个地址下没有 Messages 接口")
+		return failed(protocol.TestNotFound, noPath)
 	case status == http.StatusTooManyRequests:
 		return quote(protocol.TestRateLimited, "请求太频繁或额度用完")
 	case status >= 500:

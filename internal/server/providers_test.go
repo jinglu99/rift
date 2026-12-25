@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -406,7 +407,7 @@ func TestProviderCustomStartsFromHowItWas(t *testing.T) {
 		{protocol.SharingUnset, "", protocol.RouteDirect},
 		{protocol.SharingUnset, protocol.RouteOff, protocol.RouteOff},
 	} {
-		t.Run(string(tc.from)+string(tc.old), func(t *testing.T) {
+		t.Run(cmp.Or(string(tc.from), "before")+string(tc.old), func(t *testing.T) {
 			r := newProviderRig(t)
 			c := r.cfg()
 			c.Sharing = tc.from
@@ -458,5 +459,44 @@ func TestProviderCustomStartsFromHowItWas(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The protocols a provider speaks are kept over writes that do not mention them, as those of an older device (decision 0212).
+func TestProviderProtocolsAreKept(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	c := r.cfg()
+	c.Protocols = []protocol.ModelProtocol{protocol.ProtocolAnthropic, protocol.ProtocolResponses}
+	p, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", c)
+	if err != nil || len(p.Protocols) != 2 {
+		t.Fatalf("created = %+v %v", p, err)
+	}
+	old := r.cfg()
+	old.Name, old.Revision = "改名", p.Revision
+	if p, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", old); err != nil || len(p.Protocols) != 2 {
+		t.Fatalf("an old device's edit = %+v %v", p, err)
+	}
+	if list, _ := r.s.Providers(ctx, r.mac.DeviceCredential); len(list.Providers[0].Protocols) != 2 || list.Providers[0].Name != "改名" {
+		t.Fatalf("listed = %+v", list.Providers)
+	}
+	p.Protocols = []protocol.ModelProtocol{protocol.ProtocolAnthropic}
+	if p, err = r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", p); err != nil || len(p.Protocols) != 1 {
+		t.Fatalf("taken back = %+v %v", p, err)
+	}
+	for _, bad := range [][]protocol.ModelProtocol{{"openai_chat"}, {protocol.ProtocolAnthropic, protocol.ProtocolAnthropic}} {
+		p.Protocols = bad
+		_, err = r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", p)
+		wantStatus(t, err, http.StatusBadRequest)
+	}
+	// One that never said speaks Messages only, and is listed as before.
+	if _, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_2", r.cfg()); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := r.s.Providers(ctx, r.mac.DeviceCredential)
+	for _, q := range list.Providers {
+		if q.ID == "p_2" && q.Protocols != nil {
+			t.Fatalf("p_2 = %+v", q)
+		}
 	}
 }

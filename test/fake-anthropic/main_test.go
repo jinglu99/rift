@@ -56,6 +56,10 @@ func TestHandler(t *testing.T) {
 		{"POST", "/v1/messages", "sk-fake", `{"model":"a","max_tokens":1}`, 200, `"type":"message"`},
 		{"POST", "/v1/messages", "sk-fake", `{"model":"zz"}`, http.StatusBadRequest, "model: zz"},
 		{"POST", "/v1/messages", "", `{"model":"a"}`, http.StatusUnauthorized, "invalid x-api-key"},
+		{"POST", "/v1/responses", "sk-fake", `{"model":"a"}`, 200, `"object":"response"`},
+		{"POST", "/v1/responses", "sk-fake", `{"model":"a","stream":true}`, 200, "event: response.completed"},
+		{"POST", "/v1/responses", "sk-fake", `{"model":"zz"}`, http.StatusBadRequest, "model zz"},
+		{"POST", "/v1/responses", "sk-wrong", `{"model":"a"}`, http.StatusUnauthorized, "Incorrect API key"},
 	}
 	for _, tc := range cases {
 		code, body := do(tc.method, tc.path, tc.key, tc.body)

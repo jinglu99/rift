@@ -1,5 +1,7 @@
 package protocol
 
+import "slices"
+
 // ProviderKind is a model provider configured by the user; Claude Code and agy logins need no entry (decision 0071).
 type ProviderKind string
 
@@ -24,6 +26,22 @@ const (
 
 func (h KeyHeader) Valid() bool {
 	return h == KeyHeaderBoth || h == KeyHeaderAPIKey || h == KeyHeaderBearer
+}
+
+// ModelProtocol is an API a provider's address speaks. Requests are passed on as they are, never translated (decision 0071).
+type ModelProtocol string
+
+const (
+	ProtocolAnthropic ModelProtocol = "anthropic"
+	// ProtocolResponses is OpenAI's Responses API, which Codex uses (decision 0212).
+	ProtocolResponses ModelProtocol = "openai_responses"
+)
+
+func (p ModelProtocol) Valid() bool { return p == ProtocolAnthropic || p == ProtocolResponses }
+
+// Speaks says whether p is among list; an empty list is a provider that speaks Anthropic Messages only.
+func Speaks(list []ModelProtocol, p ModelProtocol) bool {
+	return len(list) == 0 && p == ProtocolAnthropic || slices.Contains(list, p)
 }
 
 // Sharing is which of the account's computers and servers can use a provider, and so which of them get its key (decision 0200).
@@ -76,6 +94,8 @@ type ProviderConfig struct {
 	DirectDefault bool `json:"direct_default,omitempty"`
 	// Sharing is left out for a provider from before it; a write without it keeps what is stored.
 	Sharing Sharing `json:"sharing,omitempty"`
+	// Protocols left out means Anthropic Messages only; a write without it keeps what is stored.
+	Protocols []ModelProtocol `json:"protocols,omitempty"`
 	// Revision is the optimistic lock: a write must name the revision it read, 0 to create.
 	Revision int64 `json:"revision"`
 	// KeyRevision counts key changes; the server stores only this number, never the key (decision 0108).
@@ -146,10 +166,12 @@ type SaveProviderRequest struct {
 	Models    []ModelInfo  `json:"models"`
 	KeyHeader KeyHeader    `json:"key_header,omitempty"`
 	// Sharing left out keeps the one the provider has; a new provider is private.
-	Sharing  Sharing `json:"sharing,omitempty"`
-	APIKey   string  `json:"api_key,omitempty"`
-	ClearKey bool    `json:"clear_key,omitempty"`
-	Revision int64   `json:"revision"`
+	Sharing Sharing `json:"sharing,omitempty"`
+	// Protocols left out keeps what the provider has.
+	Protocols []ModelProtocol `json:"protocols,omitempty"`
+	APIKey    string          `json:"api_key,omitempty"`
+	ClearKey  bool            `json:"clear_key,omitempty"`
+	Revision  int64           `json:"revision"`
 }
 
 // ProbeProviderRequest is a provider to list models of or test on the local socket: form values not saved yet, or a saved provider's id for its key.
@@ -161,6 +183,8 @@ type ProbeProviderRequest struct {
 	KeyHeader  KeyHeader    `json:"key_header,omitempty"`
 	// APIKey typed into the form wins over the saved one; it stays in this request's memory.
 	APIKey string `json:"api_key,omitempty"`
+	// Protocol is the API a test asks; empty means Anthropic Messages.
+	Protocol ModelProtocol `json:"protocol,omitempty"`
 	// Model is only for a test.
 	Model string `json:"model,omitempty"`
 	// Proxy is the form's, for a provider not saved yet; without it the one saved for ProviderID is used.

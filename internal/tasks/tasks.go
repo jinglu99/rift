@@ -132,6 +132,8 @@ type Options struct {
 // ProviderRoute is how a task's process reaches its model provider: straight there, or through another device by
 // sending to a loopback entry here (decision 0107). Either way Claude Code runs on this device with Env.
 type ProviderRoute struct {
+	// Protocols are the ones the provider speaks; empty means Anthropic Messages only.
+	Protocols   []protocol.ModelProtocol
 	ViaDeviceID string
 	Env         []string
 	// Switch makes a model of a provider the running task's from its next model request on; the agent does not notice
@@ -1104,6 +1106,9 @@ func (m *Manager) providerUsable(ctx context.Context, by Creator, kind protocol.
 	route, err := m.opt.Provider(ctx, "", providerID, nil)
 	if err != nil {
 		return &UserError{err.Error()}
+	}
+	if !protocol.Speaks(route.Protocols, protocol.ProtocolAnthropic) {
+		return &UserError{"这个供应商不支持 Claude Code 使用的协议，请换一个"}
 	}
 	return m.outside(category, "", route.ViaDeviceID)
 }
