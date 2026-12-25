@@ -353,3 +353,21 @@ done
 }
 
 var _ agent.DetectForgetter = (*Adapter)(nil)
+
+func TestExitMidTurnAfterText(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for range 20 {
+		s, err := (&Adapter{Bin: fakeAgyBin}).Start(context.Background(), agent.SessionSpec{Workdir: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Send(context.Background(), agent.UserInput{Text: "[[slow]]"}); err != nil {
+			t.Fatal(err)
+		}
+		until(t, s, protocol.EventTextDelta)
+		_ = s.(*session).cmd.Process.Kill()
+		for range s.Events() {
+		}
+		<-s.Done()
+	}
+}

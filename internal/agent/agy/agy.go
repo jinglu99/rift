@@ -296,6 +296,10 @@ type session struct {
 	stdin  io.WriteCloser
 	events chan protocol.Event
 	done   chan struct{}
+	// ending is closed before events is, and emitMu held to close events, so that a turn still winding down when the
+	// process exits does not send on a closed channel.
+	ending chan struct{}
+	emitMu sync.RWMutex
 
 	writeMu sync.Mutex
 	mu      sync.Mutex
@@ -318,6 +322,7 @@ func newSession(cmd *exec.Cmd, stdin io.WriteCloser) *session {
 		stdin:   stdin,
 		events:  make(chan protocol.Event, 256),
 		done:    make(chan struct{}),
+		ending:  make(chan struct{}),
 		calls:   map[string]chan rpcMsg{},
 		pending: map[string]pendingPerm{},
 	}
@@ -382,9 +387,16 @@ func (s *session) call(ctx context.Context, method string, params any) (json.Raw
 }
 
 func (s *session) emit(ev protocol.Event) {
+	s.emitMu.RLock()
+	defer s.emitMu.RUnlock()
+	select {
+	case <-s.ending:
+		return
+	default:
+	}
 	select {
 	case s.events <- ev:
-	case <-s.done:
+	case <-s.ending:
 	}
 }
 
@@ -430,7 +442,10 @@ func (s *session) read(stdout io.Reader) {
 	if !closed {
 		s.events <- protocol.Event{Type: protocol.EventError, Text: exitText(err)}
 	}
+	close(s.ending)
+	s.emitMu.Lock()
 	close(s.events)
+	s.emitMu.Unlock()
 	close(s.done)
 }
 
