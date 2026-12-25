@@ -235,6 +235,9 @@ func TestEnvListNeedsNoApproval(t *testing.T) {
 }
 
 func TestEnvReachesTheOwnersAgentOnly(t *testing.T) {
+	// The tests may themselves run in a task of Rift.
+	t.Setenv("RIFT_TASK_FILE", "")
+	os.Unsetenv("RIFT_TASK_FILE")
 	e := envVarsEnv(t)
 	task := e.create(t, protocol.PermissionAsk, "[[env:PATH,RIFT_TASK_FILE,HOME]]")
 	e.wait(t, task.ID, protocol.TaskIdle)
