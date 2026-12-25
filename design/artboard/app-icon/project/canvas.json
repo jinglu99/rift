@@ -1,0 +1,50 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-25T06:23:55Z"
+  },
+  "title": "Rift 应用图标重设计",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1200,
+      "h": 680,
+      "title": "对比：现在和三个方向"
+    },
+    "fused-r.dc.html": {
+      "x": 0,
+      "y": 800,
+      "w": 1200,
+      "h": 480,
+      "title": "A 拼合 R"
+    },
+    "overlap.dc.html": {
+      "x": 0,
+      "y": 1400,
+      "w": 1200,
+      "h": 480,
+      "title": "B 设备重叠"
+    },
+    "split.dc.html": {
+      "x": 0,
+      "y": 2000,
+      "w": 1200,
+      "h": 480,
+      "title": "C 跨过裂缝（已选：米白底，决策 0194）"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "fused-r.dc.html",
+    "overlap.dc.html",
+    "split.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}
