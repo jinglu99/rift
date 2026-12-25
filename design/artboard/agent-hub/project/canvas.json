@@ -38,19 +38,40 @@
       "h": 1120,
       "title": "4 设置：哪些事在哪做，设备有什么工具"
     },
-    "board.dc.html": {
+    "board-a.dc.html": {
       "x": 0,
       "y": 2204,
       "w": 1280,
       "h": 800,
-      "title": "5 任务板：没人做、在做、等你、做完了"
+      "title": "5A【推荐】先说清，再决定：左边是事情，右边讲明白、接着聊"
     },
-    "board-phone.dc.html": {
+    "board-a2.dc.html": {
       "x": 1360,
+      "y": 2204,
+      "w": 1280,
+      "h": 800,
+      "title": "5A 正在做的事也能问，不打断它"
+    },
+    "board-phone-list.dc.html": {
+      "x": 2720,
       "y": 2204,
       "w": 390,
       "h": 844,
-      "title": "6 手机：任务板"
+      "title": "5A 手机：一眼看完"
+    },
+    "board-phone-talk.dc.html": {
+      "x": 3190,
+      "y": 2204,
+      "w": 390,
+      "h": 844,
+      "title": "5A 手机：聊一件事"
+    },
+    "board-b.dc.html": {
+      "x": 0,
+      "y": 3168,
+      "w": 1280,
+      "h": 800,
+      "title": "5B 按目标读进展：像一份简报"
     }
   },
   "order": [
@@ -58,8 +79,11 @@
     "approve.dc.html",
     "phone.dc.html",
     "scopes.dc.html",
-    "board.dc.html",
-    "board-phone.dc.html"
+    "board-a.dc.html",
+    "board-a2.dc.html",
+    "board-phone-list.dc.html",
+    "board-phone-talk.dc.html",
+    "board-b.dc.html"
   ],
   "notes": {},
   "designSystems": []

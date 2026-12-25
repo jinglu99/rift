@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>任务板 A：先说清，再决定</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/shared/desktop.css">
+<link rel="stylesheet" href="./pages/shared/session.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+button { font: inherit; border: 0; cursor: pointer; }
+.side-btn .cnt { margin-left: auto; font: 400 11px/16px var(--font-body); color: var(--color-text-tertiary); }
+.sc { flex: none; padding: 0 6px; border-radius: 4px; background: var(--color-fill); font: 500 11px/18px var(--font-body); color: var(--color-text-secondary); }
+.kids { margin-left: 25px; padding-left: 4px; border-left: 1px solid var(--color-separator); }
+.subs { border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); overflow: hidden; }
+.subs .sh { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font: 600 13px/18px var(--font-body); }
+.subs .sh span { font-weight: 400; color: var(--color-text-tertiary); }
+.subs .sh button { margin-left: auto; }
+.sub { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; padding: 10px 14px; border-top: 0.5px solid var(--color-separator); }
+.sub .t { font: 500 13px/18px var(--font-body); }
+.sub .m { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.sub .r { margin-top: 4px; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); }
+.link { background: none; padding: 0; color: var(--color-text-secondary); font: 500 12px/18px var(--font-body); white-space: nowrap; }
+.from { border: 0.5px dashed var(--color-border-strong); border-radius: 12px; padding: 10px 14px; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); }
+.from b { display: block; font: 600 12px/18px var(--font-body); color: var(--color-text); }
+.feed { padding-bottom: 150px; }
+
+.side-btn.on { background: var(--color-fill); color: var(--color-text); font-weight: 500; }
+.open { display: block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px dashed var(--color-border-strong); }
+.aw { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--color-awaiting); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-awaiting) 22%, transparent); }
+.split { display: grid; grid-template-columns: 372px 1fr; min-width: 0; min-height: 0; }
+.lst { overflow: hidden; padding: 26px 12px 0; border-right: 0.5px solid var(--color-separator); }
+.big { margin: 0 12px 4px; font: 650 22px/30px var(--font-body); letter-spacing: -0.01em; }
+.sum { margin: 0 12px 18px; font: 400 13px/20px var(--font-body); color: var(--color-text-tertiary); }
+.gh2 { margin: 18px 12px 4px; font: 500 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.rw { display: grid; grid-template-columns: 16px 1fr; gap: 12px; padding: 10px 12px; border-radius: 10px; } .rw.on { background: var(--color-fill); }
+.rw .i { display: grid; place-items: center; width: 16px; height: 22px; color: var(--color-done); }
+.rw .q { font: 500 14px/22px var(--font-body); color: var(--color-text); } .rw .w { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.rw.soft .q { font-weight: 400; }
+.det { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.scroll { flex: 1; min-height: 0; overflow: hidden; padding: 28px 40px 0; }
+.kick { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.det h1 { margin: 4px 0 14px; font: 650 24px/33px var(--font-body); letter-spacing: -0.01em; text-wrap: balance; }
+.plain { max-width: 540px; margin: 0; font: 400 15px/25px var(--font-body); color: var(--color-text); }
+.plain + .plain { margin-top: 8px; } .plain b { font-weight: 600; }
+.go { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; } .go .btn { height: 34px; padding: 0 14px; } .go .link { margin-left: 8px; }
+.talk { margin-top: 24px; padding-top: 20px; border-top: 0.5px solid var(--color-separator); display: flex; flex-direction: column; gap: 14px; max-width: 580px; }
+.talk .me { font: 400 14px/22px var(--font-body); } .ans { font: 400 14px/23px var(--font-body); color: var(--color-text); } .ans p { margin: 0; } .ans p + p { margin-top: 6px; }
+.who { display: block; margin-bottom: 2px; font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.deal { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-radius: 10px; background: var(--color-code); font: 400 13px/20px var(--font-body); } .deal b { font-weight: 600; } .deal svg { flex: none; margin-top: 3px; color: var(--color-done); } .deal .link { margin-left: auto; }
+.say2 { padding: 12px 40px 20px; } .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .quick button { height: 30px; padding: 0 12px; border-radius: 15px; background: transparent; box-shadow: inset 0 0 0 0.5px var(--color-border-strong); font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); }
+.inp2 { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 7px 0 16px; border: 0.5px solid var(--color-separator); border-radius: 23px; background: var(--color-surface); font: 400 14px/20px var(--font-body); color: var(--color-text-tertiary); } .inp2 button { margin-left: auto; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--color-cta); color: var(--color-cta-text); }
+.hint { margin: 8px 16px 0; font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.strike { color: var(--color-text-tertiary); text-decoration: line-through; }
+</style>
+</helmet>
+<div class="win"><aside class="side"><div class="lights"><i></i><i></i><i></i></div>
+<div class="side-top"><div class="side-btn">新建<kbd>⌘N</kbd></div><div class="side-btn">搜索任务<kbd>⌘K</kbd></div><div class="side-btn on">任务板<span class="cnt">3</span></div></div>
+<div class="side-list">
+<div class="sec"><span class="chev"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></span><span class="pi t0">W</span><span class="nm">web-app</span><span class="sc">工作</span></div>
+<div class="item in"><span class="ic "><i class="spin"></i></span><div style="min-width:0"><div class="t">修好登录超时</div><div class="s"><span class="devtag "><i class="nd"></i>工作电脑</span> <span class="sep">·</span> 2 个子任务</div></div><span class="time">刚刚</span></div>
+<div class="kids">
+<div class="item "><span class="ic "><i class="spin"></i></span><div style="min-width:0"><div class="t">跑完整测试</div><div class="s"><span class="devtag "><i class="nd"></i>开发机</span> <span class="sep">·</span> 正在运行</div></div><span class="time">2 分</span></div>
+<div class="item "><span class="ic done"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div style="min-width:0"><div class="t">审查登录改动</div><div class="s"><span class="devtag "><i class="nd"></i>工作电脑</span> <span class="sep">·</span> agy</div></div><span class="time">1 分</span></div>
+</div>
+<div class="item in muted"><span class="ic done"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div style="min-width:0"><div class="t">升级依赖</div><div class="s"><span class="devtag "><i class="nd"></i>开发机</span></div></div><span class="time">3 小时</span></div>
+<div class="sec"><span class="chev"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></span><span class="pi t3">B</span><span class="nm">blog</span></div>
+<div class="item in muted"><span class="ic done"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div style="min-width:0"><div class="t">换新的首页配图</div><div class="s"><span class="devtag "><i class="nd"></i>私人电脑</span></div></div><span class="time">昨天</span></div>
+<div class="item in muted"><span class="ic done"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div style="min-width:0"><div class="t">修复手机端排版</div><div class="s"><span class="devtag "><i class="nd"></i>工作电脑</span></div></div><span class="time">2 天</span></div>
+</div></aside><main class="split"><div class="lst"><h1 class="big">有 3 件事等你</h1><p class="sum">另外 3 件正在做，今天做完了 2 件</p>
+<div class="rw on "><span class="i"><i class="aw"></i></span><div><div class="q">新版本准备好了，要发给用户吗？</div><div class="w">web-app · 3 分钟前</div></div></div>
+<div class="rw "><span class="i"><i class="aw"></i></span><div><div class="q">要装一个新组件才能继续，可以吗？</div><div class="w">web-app · 8 分钟前</div></div></div>
+<div class="rw "><span class="i"><i class="aw"></i></span><div><div class="q">更新说明里，要不要提醒用户先备份？</div><div class="w">web-app · 20 分钟前</div></div></div>
+<div class="gh2">正在做</div>
+<div class="rw soft"><span class="i"><i class="spin"></i></span><div><div class="q">修好“登录一会儿就掉线”</div><div class="w">原因找到了，正在改</div></div></div>
+<div class="rw soft"><span class="i"><i class="spin"></i></span><div><div class="q">把所有功能自动检查一遍</div><div class="w">过了大半，还没发现问题</div></div></div>
+<div class="rw soft"><span class="i"><i class="spin"></i></span><div><div class="q">把博客里重复的标签合并</div><div class="w">40 分钟没有新消息</div></div></div>
+<div class="gh2">接下来</div>
+<div class="rw soft"><span class="i"><i class="open"></i></span><div><div class="q">检查注册页会不会也掉线</div><div class="w">有设备空闲就开始</div></div></div>
+<div class="rw soft"><span class="i"><i class="open"></i></span><div><div class="q">让博客图片加载更快</div><div class="w">先记着</div></div></div>
+</div><div class="det"><div class="scroll"><div class="kick">web-app · 由“升级依赖”提出</div><h1>新版本准备好了，要发给用户吗？</h1>
+<p class="plain">这一版换掉了 12 个旧组件，检查都通过了。掉线的问题还在改，不在这一版里。</p>
+<p class="plain"><b>要你决定，是因为</b>发出去以后收不回来，只能再发一版来改。</p>
+<div class="go"><button class="btn primary">发布</button><button class="btn secondary">先不发</button><button class="link">技术细节</button></div>
+<div class="talk"><div class="me">换掉旧组件，用户会感觉到什么吗？</div>
+<div class="ans"><span class="who">Claude Code</span><p>正常情况下感觉不到。唯一可能的变化是第一次打开会慢一两秒，之后就和以前一样。</p></div>
+<div class="me">那先给我自己用一天，没问题再发</div>
+<div class="deal"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg><div><b>说好了</b><br>先只装到你的设备，明天这个时候再问你要不要发给所有人。</div><button class="link">改一下</button></div></div></div>
+<div class="say2"><div class="quick"><button>没看懂，换个说法</button><button>不发会怎样？</button><button>有别的办法吗？</button></div><div class="inp2">接着聊这件事<button aria-label="发送"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="m5 12 7-7 7 7"></path></svg></button></div><div class="hint">只是聊，不会开始发布</div></div></div></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
