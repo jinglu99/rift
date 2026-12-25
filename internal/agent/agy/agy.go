@@ -105,10 +105,7 @@ func (a *Adapter) probeACP(ctx context.Context) (bool, []protocol.ModelInfo) {
 		<-s.done
 	}()
 
-	if _, err := s.call(ctx, "initialize", map[string]any{
-		"protocolVersion":    1,
-		"clientCapabilities": map[string]any{"fs": map[string]any{"readTextFile": false, "writeTextFile": false}, "terminal": false},
-	}); err != nil {
+	if err := s.initialize(ctx); err != nil {
 		return false, nil
 	}
 	raw, err := s.call(ctx, "session/new", map[string]any{"cwd": os.TempDir(), "mcpServers": []any{}})
@@ -172,10 +169,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 
 	initCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if _, err := s.call(initCtx, "initialize", map[string]any{
-		"protocolVersion":    1,
-		"clientCapabilities": map[string]any{"fs": map[string]any{"readTextFile": false, "writeTextFile": false}, "terminal": false},
-	}); err != nil {
+	if err := s.initialize(initCtx); err != nil {
 		_ = s.Close()
 		return nil, fmt.Errorf("agy initialize: %w", err)
 	}
@@ -348,6 +342,14 @@ func (s *session) write(v any) error {
 		return fmt.Errorf("write to agy: %w", agent.ErrClosed)
 	}
 	return nil
+}
+
+func (s *session) initialize(ctx context.Context) error {
+	_, err := s.call(ctx, "initialize", map[string]any{
+		"protocolVersion":    1,
+		"clientCapabilities": map[string]any{"fs": map[string]any{"readTextFile": false, "writeTextFile": false}, "terminal": false},
+	})
+	return err
 }
 
 func (s *session) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
@@ -525,6 +527,7 @@ func (s *session) handleUpdate(raw json.RawMessage) {
 			RawInput      map[string]any  `json:"rawInput"`
 			Content       json.RawMessage `json:"content"`
 			CurrentModeID string          `json:"currentModeId"`
+			Title         string          `json:"title"`
 		} `json:"update"`
 	}
 	if json.Unmarshal(raw, &p) != nil {
@@ -534,6 +537,10 @@ func (s *session) handleUpdate(raw json.RawMessage) {
 	switch u.SessionUpdate {
 	case "current_mode_update":
 		s.emit(protocol.Event{Type: protocol.EventPlanMode, PlanMode: u.CurrentModeID == "plan"})
+	case "session_info_update":
+		if u.Title != "" {
+			s.emit(protocol.Event{Type: protocol.EventTitle, Text: u.Title})
+		}
 	case "agent_thought_chunk":
 		var c struct {
 			Text string `json:"text"`

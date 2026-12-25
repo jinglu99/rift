@@ -12,6 +12,9 @@
 //	[[warn]]           streams an upstream "⚠ NOT_FOUND (code 404)" message with stopReason: "end_turn"
 //	[[crash]]          exits with code 4 mid-turn
 //	[[think]]          sends two agent_thought_chunk updates, then replies "想好了"
+//	[[push <title>]]   sends session_info_update with that title, then replies "已命名"
+//	<session>…         a request for a title: answers with X of the last [[title X]] in it, or nothing; [[titletool]] in it
+//	                   asks to run a command first, and [[titlehang]] never answers
 //	[[thinkonly]]      sends one agent_thought_chunk and ends the turn without a reply
 //
 // After session/new it sends available_commands_update: compact, plan and every skill in <gemini dir>/config/skills.
@@ -291,6 +294,26 @@ func (f *fakeAgy) handlePrompt(m rpcMsg) {
 	}
 
 	switch {
+	case strings.Contains(text, "<session>"):
+		logLine(filepath.Join(f.store, "titles.log"), f.model+" "+f.mode)
+		if strings.Contains(text, "[[titlehang]]") {
+			return
+		}
+		if strings.Contains(text, "[[titletool]]") {
+			tc := map[string]any{"sessionUpdate": "tool_call", "toolCallId": "call_title", "status": "in_progress",
+				"name": "run_command", "args": map[string]any{"CommandLine": "touch ran"}}
+			f.update(tc)
+			f.askPermission(tc)
+		}
+		if i := strings.LastIndex(text, "[[title "); i >= 0 {
+			title, _, _ := strings.Cut(text[i+len("[[title "):], "]]")
+			chunk(title)
+		}
+		f.reply(m.ID, map[string]any{"stopReason": "end_turn"}, nil)
+		return
+	case strings.HasPrefix(text, "[[push "):
+		f.update(map[string]any{"sessionUpdate": "session_info_update", "title": strings.TrimSuffix(strings.TrimPrefix(text, "[[push "), "]]")})
+		chunk("已命名")
 	case text == "[[think]]":
 		thought("先看")
 		thought("再改")
