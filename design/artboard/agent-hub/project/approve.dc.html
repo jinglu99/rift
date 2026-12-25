@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>需要你批准的两种情况</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/shared/desktop.css">
+<link rel="stylesheet" href="./pages/shared/session.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+button { font: inherit; border: 0; cursor: pointer; }
+.sc { flex: none; padding: 0 6px; border-radius: 4px; background: var(--color-fill); font: 500 11px/18px var(--font-body); color: var(--color-text-secondary); }
+.kids { margin-left: 25px; padding-left: 4px; border-left: 1px solid var(--color-separator); }
+.subs { border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); overflow: hidden; }
+.subs .sh { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font: 600 13px/18px var(--font-body); }
+.subs .sh span { font-weight: 400; color: var(--color-text-tertiary); }
+.subs .sh button { margin-left: auto; }
+.sub { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; padding: 10px 14px; border-top: 0.5px solid var(--color-separator); }
+.sub .t { font: 500 13px/18px var(--font-body); }
+.sub .m { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.sub .r { margin-top: 4px; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); }
+.link { background: none; padding: 0; color: var(--color-text-secondary); font: 500 12px/18px var(--font-body); white-space: nowrap; }
+.from { border: 0.5px dashed var(--color-border-strong); border-radius: 12px; padding: 10px 14px; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); }
+.from b { display: block; font: 600 12px/18px var(--font-body); color: var(--color-text); }
+.feed { padding-bottom: 150px; }
+.wrap { padding: 32px; display: grid; gap: 28px; height: 1040px; align-content: start; background: var(--color-bg); }
+html, body { height: 1040px; }
+.wrap h2 { margin: 0 0 10px; font: 600 14px/20px var(--font-body); }
+.kv { display: grid; grid-template-columns: 72px 1fr; gap: 4px 12px; margin-top: 10px; font: 400 13px/20px var(--font-body); }
+.kv span { color: var(--color-text-tertiary); }
+</style>
+</helmet>
+<div class="wrap">
+<section><h2>“每次询问”档：派出子任务前</h2><div class="perm"><span class="ic"><i class="aw"></i></span><div><div class="h">想派一个子任务到开发机</div>
+<div class="code">在分支 fix/login-timeout 上跑完整测试，列出失败的用例和原因。不要改代码。</div>
+<div class="kv"><span>项目</span><div>web-app（工作）</div><span>为什么去</span><div>需要 Docker，只有开发机有</div><span>权限</span><div>自动，不高于当前任务</div></div>
+<div class="acts"><button class="btn primary">批准</button><button class="btn secondary">这个任务以后都允许</button><button class="btn ghost">拒绝</button></div></div></div></section>
+<section><h2>内容要离开工作设备：任何档位都问</h2><div class="perm"><span class="ic"><i class="aw"></i></span><div><div class="h">想给“换新的首页配图”发消息</div>
+<div class="code">登录页的按钮颜色定了，用主色，圆角 8。</div>
+<div class="kv"><span>会送到</span><div>私人电脑，它不在“工作”允许的设备里</div></div>
+<div class="acts"><button class="btn primary">发送这一条</button><button class="btn ghost">拒绝</button></div></div></div></section>
+<section><h2>缺技能或 MCP：先问你要不要复制</h2><div class="perm"><span class="ic"><i class="aw"></i></span><div><div class="h">想把 MCP“浏览器”复制到开发机</div>
+<div class="kv"><span>为什么</span><div>“检查登录页”同时需要 Docker 和“浏览器”，没有设备两样都有</div><span>从哪来</span><div>工作电脑，会一起复制 1 个密钥</div><span>之后</span><div>开发机上会一直保留，可能还要登录或安装</div></div>
+<div class="acts"><button class="btn primary">复制并派出</button><button class="btn ghost">拒绝</button></div></div></div></section>
+<section><h2>没有设备能做：直接说明原因</h2><div class="warnbox" style="grid-template-columns:1fr"><div>没有派出“真机测试”。需要“安卓真机”：<br>工作电脑、开发机没有；私人电脑有，但不能做“工作”的事。</div></div></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

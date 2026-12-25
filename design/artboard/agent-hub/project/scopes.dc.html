@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>设置：做事范围</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/shared/settings.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+button { font: inherit; border: 0; cursor: pointer; }
+.page { padding-top: 36px; }
+.row { padding: 16px 20px; } .row + .row { border-top: 1px solid var(--color-separator); }
+.row h2 { margin: 0; font: 600 15px/22px var(--font-sans); } .row h3 { margin: 0 0 8px; font: 500 12px/16px var(--font-sans); color: var(--color-ink-3); }
+.top { display: flex; align-items: center; gap: 8px; } .top .sbtn { margin-left: auto; }
+.repo { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; margin-right: 6px; border-radius: 8px; background: var(--color-fill); font: 400 12px/16px var(--font-mono); }
+.dvs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.dv { display: flex; gap: 10px; align-items: flex-start; } .dv b { display: block; font: 500 13px/18px var(--font-sans); } .dv small { font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.note { margin: 10px 0 0; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.has { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center; } .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { padding: 0 8px; border-radius: 6px; background: var(--color-fill); font: 400 12px/22px var(--font-sans); color: var(--color-ink-2); } .tag.mine { background: none; box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+html, body, .swin { height: 1120px; }
+.dvt { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; } .dvt b { line-height: 22px; } .kinds { display: grid; grid-template-columns: 76px 1fr; gap: 8px 12px; } .k { font: 400 12px/22px var(--font-sans); color: var(--color-ink-3); } .offt { background: none; color: var(--color-ink-3); text-decoration: none; box-shadow: inset 0 0 0 1px var(--color-separator); }
+.h2 { margin: 24px 0 10px; font: 600 14px/20px var(--font-sans); }
+</style>
+</helmet>
+<div class="swin"><nav class="nav"><div class="traffic"><i></i><i></i><i></i></div><div class="back">返回</div><div class="find">搜索设置</div><div class="list"><div class="it ">设备</div><div class="it on">做事范围</div><div class="it ">模型供应商</div><div class="it ">Agent</div><div class="it ">记忆</div><div class="it ">环境变量</div><div class="it ">技能和 MCP</div><div class="it ">外观</div><div class="it ">关于</div></div></nav><div class="smain"><div class="page">
+<div class="phead"><div><h1>做事范围</h1><p>哪些事只能在哪些设备上做。Agent 派活、读取其他任务时都按这里来；你自己在手机和电脑上查看不受影响。</p></div></div>
+<div class="card"><div class="row"><div class="top"><h2>工作</h2><button class="sbtn">编辑</button></div></div>
+<div class="row"><h3>这些仓库算“工作”</h3><span class="repo">code.example.com/…</span><button class="sbtn ghost">添加</button><p class="note">现在匹配 web-app、api-server 两个项目。</p></div>
+<div class="row"><h3>只能在这些设备上做</h3><div class="dvs"><label class="dv"><span class="cb on"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><span><b>工作电脑</b><small>本机</small></span></label><label class="dv"><span class="cb on"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><span><b>开发机</b><small>在线</small></span></label><label class="dv"><span class="cb "></span><span><b>私人电脑</b><small>不会收到工作内容，也不转发模型请求</small></span></label></div></div></div>
+<div class="card"><div class="row"><div class="top"><h2>其他项目</h2><span class="muted">所有设备都可以做</span></div></div></div>
+<button class="sbtn" style="margin-top:12px">新建范围</button>
+<div class="h2">设备上有什么工具</div><div class="card"><div class="row dvt"><b>工作电脑</b><div class="kinds"><span class="k">系统和命令</span><div class="tags"><span class="tag ">macOS</span><span class="tag ">Xcode</span></div><span class="k">技能</span><div class="tags"><span class="tag ">发版检查</span><span class="tag ">画图表</span></div><span class="k">MCP</span><div class="tags"><span class="tag mine">公司文档 · 工作</span><span class="tag ">浏览器</span></div><span class="k">你添加的</span><div class="tags"><span class="tag ">公司内网</span></div></div><button class="sbtn ghost">添加</button></div><div class="row dvt"><b>开发机</b><div class="kinds"><span class="k">系统和命令</span><div class="tags"><span class="tag ">Linux</span><span class="tag ">Docker</span></div><span class="k">技能</span><div class="tags"><span class="tag ">发版检查</span></div><span class="k">MCP</span><div class="tags"><span class="tag mine">公司文档 · 工作</span><span class="tag offt">日志查询 · 没启用</span></div><span class="k">你添加的</span><div class="tags"><span class="tag ">公司内网</span></div></div><button class="sbtn ghost">添加</button></div><div class="row dvt"><b>私人电脑</b><div class="kinds"><span class="k">系统和命令</span><div class="tags"><span class="tag ">macOS</span><span class="tag ">adb</span></div><span class="k">技能</span><div class="tags"><span class="tag ">画图表</span></div><span class="k">MCP</span><div class="tags"><span class="tag ">浏览器</span></div><span class="k">你添加的</span><div class="tags"><span class="tag ">安卓真机</span></div></div><button class="sbtn ghost">添加</button></div></div><p class="note">Agent 需要某个工具时，只会去有它、并且已启用的设备。带边框的只给“工作”任务用，不能复制到私人电脑。</p>
+</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1120}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

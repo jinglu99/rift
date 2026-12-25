@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>派出子任务</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/shared/desktop.css">
+<link rel="stylesheet" href="./pages/shared/session.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+button { font: inherit; border: 0; cursor: pointer; }
+.sc { flex: none; padding: 0 6px; border-radius: 4px; background: var(--color-fill); font: 500 11px/18px var(--font-body); color: var(--color-text-secondary); }
+.kids { margin-left: 25px; padding-left: 4px; border-left: 1px solid var(--color-separator); }
+.subs { border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); overflow: hidden; }
+.subs .sh { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font: 600 13px/18px var(--font-body); }
+.subs .sh span { font-weight: 400; color: var(--color-text-tertiary); }
+.subs .sh button { margin-left: auto; }
+.sub { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; padding: 10px 14px; border-top: 0.5px solid var(--color-separator); }
+.sub .t { font: 500 13px/18px var(--font-body); }
+.sub .m { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.sub .r { margin-top: 4px; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); }
+.link { background: none; padding: 0; color: var(--color-text-secondary); font: 500 12px/18px var(--font-body); white-space: nowrap; }
+.from { border: 0.5px dashed var(--color-border-strong); border-radius: 12px; padding: 10px 14px; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); }
+.from b { display: block; font: 600 12px/18px var(--font-body); color: var(--color-text); }
+.feed { padding-bottom: 150px; }
+</style>
+</helmet>
+<div class="win"><aside class="side"><div class="lights"><i></i><i></i><i></i></div>
+<div class="side-top"><div class="side-btn">新建<kbd>⌘N</kbd></div><div class="side-btn">搜索任务<kbd>⌘K</kbd></div></div>
+<div class="side-list">
+<div class="sec"><span class="chev"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></span><span class="pi t0">W</span><span class="nm">web-app</span><span class="sc">工作</span></div>
+<div class="item in on"><span class="ic "><i class="spin"></i></span><div style="min-width:0"><div class="t">修好登录超时</div><div class="s"><span class="devtag "><i class="nd"></i>工作电脑</span> <span class="sep">·</span> 2 个子任务</div></div><span class="time">刚刚</span></div>
+<div class="kids">
+<div class="item "><span class="ic "><i class="spin"></i></span><div style="min-width:0"><div class="t">跑完整测试</div><div class="s"><span class="devtag "><i class="nd"></i>开发机</span> <span class="sep">·</span> 正在运行</div></div><span class="time">2 分</span></div>
+<div class="item "><span class="ic done"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div style="min-width:0"><div class="t">审查登录改动</div><div class="s"><span class="devtag "><i class="nd"></i>工作电脑</span> <span class="sep">·</span> agy</div></div><span class="time">1 分</span></div>
+</div>
+<div class="item in muted"><span class="ic done"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div style="min-width:0"><div class="t">升级依赖</div><div class="s"><span class="devtag "><i class="nd"></i>开发机</span></div></div><span class="time">3 小时</span></div>
+<div class="sec"><span class="chev"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></span><span class="pi t3">B</span><span class="nm">blog</span></div>
+<div class="item in muted"><span class="ic done"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div style="min-width:0"><div class="t">换新的首页配图</div><div class="s"><span class="devtag "><i class="nd"></i>私人电脑</span></div></div><span class="time">昨天</span></div>
+<div class="item in muted"><span class="ic done"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div style="min-width:0"><div class="t">修复手机端排版</div><div class="s"><span class="devtag "><i class="nd"></i>工作电脑</span></div></div><span class="time">2 天</span></div>
+</div></aside>
+<main class="main"><div class="head"><span class="title">修好登录超时</span><span class="sc">工作</span><span class="grow"></span><span class="route">工作电脑</span></div>
+<div class="feed"><div class="col">
+<div class="me">修好登录超时。让开发机跑完整测试，再找另一个 Agent 审一遍，没问题再告诉我。</div>
+<div class="say">已经改好并推送到分支 <code>fix/login-timeout</code>。测试和审查同时进行，完成后我会继续。</div>
+<section class="subs"><div class="sh">子任务 <span>2 个，1 个已完成</span><button class="link">全部停止</button></div>
+<div class="sub"><span class="ic"><i class="spin"></i></span><div><div class="t">跑完整测试</div><div class="m">开发机 · Claude Code · 只有它装了 Docker</div></div><button class="link">打开</button></div>
+<div class="sub"><span class="ic done"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div><div class="t">审查登录改动</div><div class="m">工作电脑 · agy · 用时 3 分钟</div><div class="r">没有大问题。建议给“刷新失败”补一个测试。</div></div><button class="link">打开</button></div></section>
+<div class="from"><b>子任务“审查登录改动”完成了</b>没有大问题。建议给“刷新失败”补一个测试。</div>
+<div class="say">这个建议有道理，我先补上测试，再等开发机的结果。</div>
+<div class="tool"><span class="n">编辑</span><span class="grow mono">src/auth/refresh.test.ts</span><span class="add">+24</span></div>
+</div></div><div class="composer"><div class="box"><div class="ph">继续说，或者等子任务完成</div><div class="bar"><span class="pick">Claude Code</span><span class="pick">自动</span><span class="grow"></span><button class="send" aria-label="停止"><i></i></button></div></div></div></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

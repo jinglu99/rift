@@ -1,0 +1,50 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-25T12:34:09Z"
+  },
+  "title": "神经中枢：子任务和做事范围",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "1 总管任务：子任务收在上级下面"
+    },
+    "approve.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 640,
+      "h": 1040,
+      "title": "2 什么时候问你，派不出去怎么说"
+    },
+    "phone.dc.html": {
+      "x": 2080,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "3 手机：看进度、批准子任务"
+    },
+    "scopes.dc.html": {
+      "x": 0,
+      "y": 964,
+      "w": 1280,
+      "h": 1120,
+      "title": "4 设置：哪些事在哪做，设备有什么工具"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "approve.dc.html",
+    "phone.dc.html",
+    "scopes.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}
