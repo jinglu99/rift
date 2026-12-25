@@ -174,7 +174,7 @@ func titleContent(now string, talk []protocol.Event) string {
 	}
 	var lines []string
 	if now != "" {
-		lines = append(lines, fmt.Sprintf("（这段对话现在的标题是「%s」。如果它仍然说得准，就原样返回；主题已经变了才起新的。）\n", now))
+		lines = append(lines, fmt.Sprintf("（这段对话现在的标题是「%s」。如果它已经具体说出了这段对话在做什么，就原样返回；如果太笼统、单看标题认不出是哪段对话，或者主题已经变了，就起新的。）\n", now))
 	}
 	from := max(0, len(turns)-titleTurns)
 	if from > 0 && len(turns[0].asked) > 0 {
