@@ -94,6 +94,32 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+func TestResolveDirectDefault(t *testing.T) {
+	direct := protocol.ProviderDeviceState{DeviceID: "dev_b", Mode: protocol.RouteDirect}
+	via := protocol.ProviderDeviceState{DeviceID: "dev_b", Mode: protocol.RouteVia, ViaDeviceID: "dev_a"}
+	for _, tc := range []struct {
+		name, url string
+		on        bool
+		want      protocol.ProviderDeviceState
+	}{
+		{"new", "https://api.example.com", true, direct},
+		{"from before", "https://api.example.com", false, via},
+		// Another device's own loopback is not where the provider runs.
+		{"new on loopback", "http://127.0.0.1:18080", true, via},
+		{"new on localhost", " http://localhost:11434", true, via},
+	} {
+		p := valid()
+		p.BaseURL, p.DirectDefault = tc.url, tc.on
+		if got := Resolve(p, nil, "dev_b"); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+		off := []protocol.ProviderDeviceRoute{{ProviderID: p.ID, DeviceID: "dev_b", Mode: protocol.RouteOff}}
+		if got := Resolve(p, off, "dev_b"); got.Mode != protocol.RouteOff || !got.Explicit {
+			t.Errorf("%s: a choice must win, got %+v", tc.name, got)
+		}
+	}
+}
+
 func TestDirectKey(t *testing.T) {
 	svc, _, _ := twoDevices(t)
 	a, err := svc.account()

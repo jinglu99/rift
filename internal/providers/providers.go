@@ -99,7 +99,13 @@ func IsLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// Resolve derives how deviceID reaches p: an explicit route wins, then the home device goes direct and every other device via it.
+func onLoopback(base string) bool {
+	u, err := url.Parse(strings.TrimSpace(base))
+	return err == nil && IsLoopback(u.Hostname())
+}
+
+// Resolve derives how deviceID reaches p: an explicit route wins, then the home device goes direct. Other devices go direct
+// too for a provider with DirectDefault, except when its address is the home's own loopback; else they go via the home.
 func Resolve(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute, deviceID string) protocol.ProviderDeviceState {
 	for _, r := range routes {
 		if r.ProviderID == p.ID && r.DeviceID == deviceID {
@@ -110,7 +116,7 @@ func Resolve(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute, d
 			return st
 		}
 	}
-	if deviceID == p.HomeDeviceID {
+	if deviceID == p.HomeDeviceID || p.DirectDefault && !onLoopback(p.BaseURL) {
 		return protocol.ProviderDeviceState{DeviceID: deviceID, Mode: protocol.RouteDirect}
 	}
 	return protocol.ProviderDeviceState{DeviceID: deviceID, Mode: protocol.RouteVia, ViaDeviceID: p.HomeDeviceID}

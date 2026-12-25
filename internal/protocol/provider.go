@@ -46,8 +46,11 @@ type ProviderConfig struct {
 	Models  []ModelInfo  `json:"models"`
 	// KeyHeader is left out for the default, which servers and devices from before it understand.
 	KeyHeader KeyHeader `json:"key_header,omitempty"`
-	// HomeDeviceID is where the provider was set up (and its key saved); other devices go via it by default.
+	// HomeDeviceID is where the provider was set up (and its key saved).
 	HomeDeviceID string `json:"home_device_id"`
+	// DirectDefault has other devices go direct too unless told otherwise; the server sets it on creation and ignores it
+	// in writes, so providers from before keep going via their home (decision 0192).
+	DirectDefault bool `json:"direct_default,omitempty"`
 	// Revision is the optimistic lock: a write must name the revision it read, 0 to create.
 	Revision int64 `json:"revision"`
 	// KeyRevision counts key changes; the server stores only this number, never the key (decision 0108).
@@ -65,7 +68,7 @@ type ProviderKeyPush struct {
 	BaseURL string `json:"base_url"`
 }
 
-// ProviderDeviceRoute is an explicit choice for one device; without one the mode is derived from HomeDeviceID.
+// ProviderDeviceRoute is an explicit choice for one device; without one the mode is derived from the provider.
 type ProviderDeviceRoute struct {
 	ProviderID  string    `json:"provider_id"`
 	DeviceID    string    `json:"device_id"`

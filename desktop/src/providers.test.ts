@@ -3,7 +3,6 @@ import {
   addModel,
   allChecked,
   checkProviderForm,
-  defaultRouteLabel,
   devicesOfflineNote,
   emptyProviderForm,
   filterRows,
@@ -27,6 +26,7 @@ import {
   providerTaskFields,
   providerReader,
   quotaChoices,
+  routeChoices,
   routeLabel,
   routeOf,
   routeValue,
@@ -158,11 +158,8 @@ describe('routes', () => {
   const name = (id: string) => ({ d_a: 'Mac', d_b: '服务器' })[id] ?? id;
   it.each([
     [{ mode: 'direct', explicit: true }, '本机直连'],
-    [{ mode: 'direct', explicit: false }, '本机直连（默认）'],
-    [
-      { mode: 'via', via_device_id: 'd_a', explicit: false },
-      '经 Mac 转发（默认）',
-    ],
+    [{ mode: 'direct', explicit: false }, '本机直连'],
+    [{ mode: 'via', via_device_id: 'd_a', explicit: false }, '经 Mac 转发'],
     [{ mode: 'via', via_device_id: 'd_a', explicit: true }, '经 Mac 转发'],
     [{ mode: 'off', explicit: true }, '不使用'],
   ] as const)('%o', (st, want) => {
@@ -171,9 +168,26 @@ describe('routes', () => {
     );
   });
 
-  it('names the automatic choice in the menu', () => {
-    expect(defaultRouteLabel('d_a', 'd_a', name)).toBe('本机直连（默认）');
-    expect(defaultRouteLabel('d_b', 'd_a', name)).toBe('经 Mac 转发（默认）');
+  it('offers each way once, and always the one in use', () => {
+    const at = (device_id: string, over: object = {}) => ({
+      device_id,
+      mode: 'direct' as const,
+      explicit: false,
+      ready: true,
+      ...over,
+    });
+    const all = [at('d_a'), at('d_b')];
+    expect(routeChoices(at('d_b'), all, name)).toEqual([
+      { value: 'direct', label: '本机直连' },
+      { value: 'via:d_a', label: '经 Mac 转发' },
+      { value: 'off', label: '不使用' },
+    ]);
+    // Through a device that is no longer among the account's.
+    const gone = at('d_b', { mode: 'via', via_device_id: 'd_gone' });
+    expect(routeChoices(gone, all, name)).toContainEqual({
+      value: routeValue(gone),
+      label: '经 d_gone 转发',
+    });
   });
 
   it('round-trips the menu value', () => {
@@ -188,8 +202,8 @@ describe('routes', () => {
       mode: 'via',
       via_device_id: 'd_a',
     });
-    expect(routeValue({ ...via, explicit: false })).toBe('');
-    expect(routeOf('')).toEqual({ mode: '' });
+    // What nobody chose is shown as what it comes to.
+    expect(routeValue({ ...via, explicit: false })).toBe('via:d_a');
     expect(routeOf('off')).toEqual({ mode: 'off' });
   });
 });

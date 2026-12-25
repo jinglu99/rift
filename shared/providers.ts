@@ -288,30 +288,34 @@ export function testSummary(model: string, r: ProviderTestResult): string {
   return `${model} 测试失败：${splitMessage(r.message ?? '').main}`;
 }
 
-// routeLabel says how a device reaches a provider; name looks up device names. What nobody chose is the default (decision 0107).
+// routeLabel says how a device reaches a provider; name looks up device names.
 export function routeLabel(
   st: ProviderDeviceState,
   name: (id: string) => string,
 ): string {
-  const how =
-    st.mode === 'direct'
-      ? '本机直连'
-      : st.mode === 'via'
-        ? `经 ${name(st.via_device_id ?? '')} 转发`
-        : '不使用';
-  return st.explicit ? how : `${how}（默认）`;
+  return st.mode === 'direct'
+    ? '本机直连'
+    : st.mode === 'via'
+      ? `经 ${name(st.via_device_id ?? '')} 转发`
+      : '不使用';
 }
 
-// defaultRouteLabel names the menu's first choice, which follows the rule: the home device goes direct, any other
-// device's model requests go through it.
-export function defaultRouteLabel(
-  deviceId: string,
-  homeId: string,
+// routeChoices is the menu of how st's device can reach a provider; the way in use is always on it.
+export function routeChoices(
+  st: ProviderDeviceState,
+  devices: ProviderDeviceState[],
   name: (id: string) => string,
-): string {
-  return deviceId === homeId
-    ? '本机直连（默认）'
-    : `经 ${name(homeId)} 转发（默认）`;
+): { value: string; label: string }[] {
+  const ids = devices
+    .map((d) => d.device_id)
+    .filter((id) => id !== st.device_id);
+  if (st.via_device_id && !ids.includes(st.via_device_id))
+    ids.push(st.via_device_id);
+  return [
+    { value: 'direct', label: '本机直连' },
+    ...ids.map((id) => ({ value: `via:${id}`, label: `经 ${name(id)} 转发` })),
+    { value: 'off', label: '不使用' },
+  ];
 }
 
 // devicesOfflineNote is what the web says when no computer or server of the account is online to ask (decision 0110).
@@ -358,19 +362,17 @@ export function serverViews(resp: ProvidersResponse): ProviderView[] {
   }));
 }
 
-// The choice in the route menu: '' follows the automatic rule, 'via:<id>' borrows that device.
-export function routeValue(st: ProviderDeviceState): string {
-  if (!st.explicit) return '';
-  return st.mode === 'via' ? `via:${st.via_device_id ?? ''}` : st.mode;
-}
+// The choice in the route menu: 'via:<id>' goes through that device.
+export const routeValue = (st: ProviderDeviceState): string =>
+  st.mode === 'via' ? `via:${st.via_device_id ?? ''}` : st.mode;
 
 export function routeOf(value: string): {
-  mode: '' | 'direct' | 'off' | 'via';
+  mode: 'direct' | 'off' | 'via';
   via_device_id?: string;
 } {
   if (value.startsWith('via:'))
     return { mode: 'via', via_device_id: value.slice(4) };
-  return { mode: value as '' | 'direct' | 'off' };
+  return { mode: value as 'direct' | 'off' };
 }
 
 export type QuotaChoice = {

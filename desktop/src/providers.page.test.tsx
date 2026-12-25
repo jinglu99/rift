@@ -37,7 +37,7 @@ const name = (id: string) => ({ d_a: 'mbp', d_b: 'gpu-box' })[id] ?? id;
 const noop = () => {};
 
 describe('ProviderCard', () => {
-  it('says how each device reaches the provider, the default included, and which one has the key', () => {
+  it('says how each device reaches the provider and which one has the key', () => {
     // Rendering on the server puts a marker between neighbouring pieces of text.
     const html = renderToStaticMarkup(
       <ProviderCard
@@ -50,18 +50,18 @@ describe('ProviderCard', () => {
         onError={noop}
       />,
     ).replaceAll('<!-- -->', '');
-    expect(html).toContain('本机直连（默认） · 这台已有密钥');
-    expect(html).toContain('经 mbp 转发（默认）');
+    expect(html).toContain('本机直连 · 这台已有密钥');
     expect(html).toContain(
-      '<option value="" selected="">本机直连（默认）</option>',
+      '<option value="direct" selected="">本机直连</option>',
     );
     expect(html).toContain(
-      '<option value="" selected="">经 mbp 转发（默认）</option>',
+      '<option value="via:d_a" selected="">经 mbp 转发</option>',
     );
     expect(html).toContain('<option value="via:d_b">经 gpu-box 转发</option>');
     expect(html).toContain('不使用');
     expect(html).not.toContain('借用');
     expect(html).not.toContain('自动');
+    expect(html).not.toContain('默认');
   });
 
   it('offers no way in while no device of the account is online', () => {

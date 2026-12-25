@@ -12,7 +12,6 @@ import {
   addModel,
   allChecked,
   checkProviderForm,
-  defaultRouteLabel,
   devicesOfflineNote,
   emptyProviderForm,
   filterRows,
@@ -33,6 +32,7 @@ import {
   providerKindLabel,
   providerKindTag,
   providerRequest,
+  routeChoices,
   routeLabel,
   routeOf,
   routeValue,
@@ -105,7 +105,6 @@ export function RouteRow(props: {
   onError: (msg: string) => void;
 }) {
   const { v, st, name } = props;
-  const others = v.devices.filter((d) => d.device_id !== st.device_id);
   const change = async (value: string) => {
     const r = await window.rift.setProviderRoute('', v.provider.id, {
       provider_id: v.provider.id,
@@ -133,16 +132,11 @@ export function RouteRow(props: {
         disabled={props.off}
         onChange={(e) => void change(e.target.value)}
       >
-        <option value="">
-          {defaultRouteLabel(st.device_id, v.provider.home_device_id, name)}
-        </option>
-        <option value="direct">本机直连</option>
-        {others.map((o) => (
-          <option key={o.device_id} value={`via:${o.device_id}`}>
-            经 {name(o.device_id)} 转发
+        {routeChoices(st, v.devices, name).map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
           </option>
         ))}
-        <option value="off">不使用</option>
       </select>
     </div>
   );

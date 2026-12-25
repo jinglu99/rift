@@ -78,10 +78,10 @@ test("another device's page renames it, runs a provider there directly, and the 
   await page.getByRole('button', { name: '打开 box' }).click();
   await expect(pageTitle(page)).toHaveText('box');
 
-  // The provider set up on desk reaches box through desk until box is told to call it itself; its key is already there.
+  // A loopback address is desk's own, so box goes through desk until told to call it itself; its key is already there.
   const detail = page.getByRole('region', { name: '设备详情' });
   const route = detail.getByLabel('公司网关 的连接方式').locator('.pv-dm');
-  await expect(route).toHaveText('经 desk 转发（默认） · 这台已有密钥', {
+  await expect(route).toHaveText('经 desk 转发 · 这台已有密钥', {
     timeout: 20_000,
   });
   await detail.getByLabel('公司网关 怎么使用').selectOption('direct');

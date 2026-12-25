@@ -45,6 +45,37 @@ func wantStatus(t *testing.T, err error, status int) {
 	}
 }
 
+// New providers are direct everywhere by default; ones from before stay as they were, whatever a device writes.
+func TestProviderDirectDefaultIsSetOnCreationOnly(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	stored := func() bool {
+		t.Helper()
+		list, err := r.s.Providers(ctx, r.box.DeviceCredential)
+		if err != nil || len(list.Providers) != 1 {
+			t.Fatalf("list = %+v %v", list, err)
+		}
+		return list.Providers[0].DirectDefault
+	}
+	// An older riftd does not know the field, so it neither asks for it nor sends it back.
+	made, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", r.cfg())
+	if err != nil || !made.DirectDefault || !stored() {
+		t.Fatalf("created = %+v %v", made, err)
+	}
+	edit := r.cfg()
+	edit.Name, edit.Revision = "新名字", 1
+	if got, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", edit); err != nil || !got.DirectDefault || !stored() {
+		t.Fatalf("updated = %+v %v", got, err)
+	}
+	if _, err := r.s.db.Exec(`UPDATE account_providers SET direct_default = 0`); err != nil {
+		t.Fatal(err)
+	}
+	edit.Revision, edit.DirectDefault = 2, true
+	if got, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", edit); err != nil || got.DirectDefault || stored() {
+		t.Fatalf("a write changed a provider from before: %+v %v", got, err)
+	}
+}
+
 func TestProviderKeyHeaderIsKeptFromCreation(t *testing.T) {
 	r := newProviderRig(t)
 	ctx := context.Background()

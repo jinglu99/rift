@@ -79,6 +79,8 @@ export type ProviderConfig = {
   models: ModelInfo[];
   key_header?: KeyHeader;
   home_device_id: string;
+  // Other devices go direct too unless told otherwise; set by the server on creation (decision 0192).
+  direct_default?: boolean;
   revision: number;
   key_revision: number;
   key_cleared?: boolean;
@@ -446,9 +448,9 @@ export type SaveProviderRequest = {
   name: string;
   base_url: string;
   models: ModelInfo[];
+  key_header?: KeyHeader;
   api_key?: string;
   clear_key?: boolean;
-  key_header?: KeyHeader;
   revision: number;
 };
 
@@ -496,9 +498,9 @@ export type ProbeProviderRequest = {
   provider_id?: string;
   kind: ProviderKind;
   base_url: string;
+  key_header?: KeyHeader;
   api_key?: string;
   model?: string;
-  key_header?: KeyHeader;
 };
 
 export type ProviderModelsResponse = {

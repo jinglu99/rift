@@ -97,7 +97,7 @@ test('add a model provider with fetched models and a test, then run a new task o
   );
   await expect(chips).not.toContainText('claude-haiku-fake');
   await expect(saved.getByLabel('desk（本机） 的连接方式')).toContainText(
-    '本机直连（默认） · 这台已有密钥',
+    '本机直连 · 这台已有密钥',
   );
   // The card tests the first model with the saved key; the result is only shown.
   await saved.getByRole('button', { name: '测试' }).click();
@@ -164,9 +164,9 @@ test('add a model provider with fetched models and a test, then run a new task o
   await expect(page.getByText(`默认的「${label}」也用不了`)).toBeVisible();
 
   await openSettings(page, '模型供应商');
-  await saved.getByLabel('desk（本机） 怎么使用').selectOption('');
+  await saved.getByLabel('desk（本机） 怎么使用').selectOption('direct');
   await expect(saved.getByLabel('desk（本机） 的连接方式')).toContainText(
-    '本机直连（默认）',
+    '本机直连',
   );
 
   await openNewTask(page);

@@ -1,5 +1,5 @@
 import {
-  defaultRouteLabel,
+  routeChoices,
   routeLabel,
   routeOf,
   routeValue,
@@ -16,7 +16,7 @@ import { Problem } from '@/components/setting-page';
 import { Pick } from '@/components/settings/pick';
 import { useAsk } from '@/rift/use-ask';
 
-// RoutePick is how one device uses a provider: the default, direct, through another device, or not at all.
+// RoutePick is how one device uses a provider: direct, through another device, or not at all.
 export function RoutePick(props: {
   label: string;
   // The device that is asked to change it.
@@ -59,24 +59,7 @@ export function RoutePick(props: {
         value={routeValue(st)}
         disabled={props.disabled || busy}
         brief
-        options={[
-          {
-            value: '',
-            label: defaultRouteLabel(
-              st.device_id,
-              v.provider.home_device_id,
-              name,
-            ),
-          },
-          { value: 'direct', label: '本机直连' },
-          ...v.devices
-            .filter((d) => d.device_id !== st.device_id)
-            .map((d) => ({
-              value: `via:${d.device_id}`,
-              label: `经 ${name(d.device_id)} 转发`,
-            })),
-          { value: 'off', label: '不使用' },
-        ]}
+        options={routeChoices(st, v.devices, name)}
         onPick={(value) => void change(value)}
       />
       <Problem>{error}</Problem>

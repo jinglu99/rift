@@ -189,13 +189,13 @@ test('the web app starts a task on a model provider the device already has, and 
   ).toBeDisabled();
   // The status line, not the menu's own choices, says how box reaches it.
   const route = card.getByLabel('box 的连接方式').locator('.pv-dm');
-  await expect(route).toHaveText('本机直连（默认） · 这台已有密钥');
+  await expect(route).toHaveText('本机直连 · 这台已有密钥');
   await card.getByLabel('box 怎么使用').selectOption('off');
   await expect(route).toHaveText(
     '不使用 · 这台已有密钥 · 这台设备已关闭这个供应商',
   );
-  await card.getByLabel('box 怎么使用').selectOption('');
-  await expect(route).toHaveText('本机直连（默认） · 这台已有密钥');
+  await card.getByLabel('box 怎么使用').selectOption('direct');
+  await expect(route).toHaveText('本机直连 · 这台已有密钥');
 
   // Agent settings read box's models and providers on the web as on the desktop, and save a default on one.
   await openSettings(page, 'Agent 配置');
