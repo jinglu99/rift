@@ -1,0 +1,310 @@
+package tasks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"rift/internal/boss"
+	"rift/internal/policy"
+	"rift/internal/protocol"
+	"rift/internal/workdirs"
+)
+
+// Bosses is what this device knows about the categories of the user's business (boss.Store in production).
+type Bosses interface {
+	List() []protocol.Category
+	Get(id string) (protocol.Category, bool)
+	// Of is the category a project belongs to; empty when it is in none.
+	Of(project string) string
+	Make(ch protocol.CategoryChange) (protocol.Category, error)
+	Update(id string, ch protocol.CategoryChange) (protocol.Category, error)
+	Undo(id string) (protocol.Category, error)
+	SetBoss(id, task string) error
+}
+
+var errNoBosses = &UserError{"这台设备还不支持总管"}
+
+// bossNever are Claude Code's own tools a boss goes without: it hands work out instead of doing it, and a rule of the
+// user's that lets one through must not change that.
+var bossNever = []string{"Bash", "BashOutput", "KillShell", "Write", "Edit", "MultiEdit", "NotebookEdit", "Agent", "Task"}
+
+// categoryOf is the category a task belongs to; empty when it is in none.
+func (m *Manager) categoryOf(k kin) string {
+	if k.role == protocol.RoleBoss {
+		return k.category
+	}
+	if m.opt.Bosses == nil {
+		return ""
+	}
+	return m.opt.Bosses.Of(m.projectOf(k.place))
+}
+
+// sees is whether the agent of a task may know of another: what is kept apart must not meet through an agent.
+func (m *Manager) sees(viewer, other kin) bool {
+	return other.owner && (m.opt.Bosses == nil || m.categoryOf(viewer) == m.categoryOf(other))
+}
+
+// gave is whether the work of o came from task id, or from a boss whose place id has taken.
+func (m *Manager) gave(id string, k, o kin) bool {
+	if o.parent == id {
+		return true
+	}
+	p, ok := m.kinship(o.parent)
+	return ok && k.role == protocol.RoleBoss && p.role == protocol.RoleBoss && p.category == k.category
+}
+
+// inCharge is who hears of work that parent gave: for a boss, whoever is it now.
+func (m *Manager) inCharge(parent string) string {
+	k, ok := m.kinship(parent)
+	if !ok || k.role != protocol.RoleBoss || m.opt.Bosses == nil {
+		return parent
+	}
+	if c, ok := m.opt.Bosses.Get(k.category); ok && c.BossTaskID != "" {
+		return c.BossTaskID
+	}
+	return parent
+}
+
+func (m *Manager) bossDir(category string) string {
+	return filepath.Join(m.opt.DataDir, "bosses", category)
+}
+
+// StartBoss opens the conversation of the category's boss and returns it. With fresh a new one takes over: it hears of
+// everything the old one gave away, and goes on in the same ways.
+func (m *Manager) StartBoss(ctx context.Context, category string, fresh bool) (protocol.Task, error) {
+	if m.opt.Bosses == nil || m.opt.DataDir == "" {
+		return protocol.Task{}, errNoBosses
+	}
+	m.bossMu.Lock()
+	defer m.bossMu.Unlock()
+	c, ok := m.opt.Bosses.Get(category)
+	if !ok {
+		return protocol.Task{}, boss.ErrNotFound
+	}
+	old, err := m.Task(ctx, c.BossTaskID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		old = protocol.Task{}
+	case err != nil:
+		return protocol.Task{}, err
+	case !fresh:
+		return old, nil
+	case old.Status == protocol.TaskRunning || old.Status == protocol.TaskWaiting:
+		return protocol.Task{}, &UserError{"「" + c.Ways.Name + "」还在处理事情，先停下它再换"}
+	}
+	dir := m.bossDir(category)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return protocol.Task{}, fmt.Errorf("make the boss's folder: %w", err)
+	}
+	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
+		ID: "t_" + randHex(12), Title: c.Ways.Name, Agent: protocol.AgentClaudeCode, Workdir: dir, PermissionMode: protocol.PermissionAuto,
+		Status: protocol.TaskIdle, AgentSessionID: newUUID(), Role: protocol.RoleBoss, CategoryID: category,
+		Model: old.Model, ProviderID: old.ProviderID, Effort: old.Effort,
+	}}
+	if t.t, err = m.opt.Store.CreateTask(ctx, t.t); err != nil {
+		return protocol.Task{}, err
+	}
+	m.know(t)
+	m.mu.Lock()
+	m.tasks[t.t.ID] = t
+	m.mu.Unlock()
+	if err := m.opt.Bosses.SetBoss(category, t.t.ID); err != nil {
+		return protocol.Task{}, err
+	}
+	snap := t.t
+	m.broadcast(Notice{Task: &snap})
+	if old.ID != "" {
+		if err := m.opt.Store.MoveReports(ctx, old.ID, snap.ID); err != nil {
+			return protocol.Task{}, err
+		}
+		if _, err := m.SetArchived(ctx, old.ID, true, false); err != nil {
+			log.Printf("task %s: put away the boss it was: %v", old.ID, err)
+		}
+	}
+	m.rested(snap.ID)
+	return snap, nil
+}
+
+// guide is what t's agent is told about its place among the others; empty for most tasks. Caller holds t.mu or owns t.
+func (m *Manager) guide(t *task) string {
+	if t.kin.role != protocol.RoleBoss || m.opt.Bosses == nil {
+		return ""
+	}
+	c, ok := m.opt.Bosses.Get(t.kin.category)
+	if !ok {
+		return ""
+	}
+	var unsorted []string
+	for _, p := range m.opt.Workdirs.Projects() {
+		if m.opt.Bosses.Of(p.Path) == "" {
+			unsorted = append(unsorted, p.Path)
+		}
+	}
+	return boss.Guide(c, unsorted)
+}
+
+// decideBoss says what a boss may do besides reaching other tasks: look at the projects it looks after, ask the user,
+// remember. Anything that changes something is for the tasks it hands work to. Caller holds t.mu.
+func (m *Manager) decideBoss(t *task, tool string, input map[string]any) (policy.Outcome, string) {
+	if p, ok := policy.ToolPath(tool, input); ok && policy.ReadOnly(tool) {
+		roots := []string{t.t.Workdir}
+		if c, ok := m.opt.Bosses.Get(t.kin.category); ok {
+			roots = append(roots, c.Projects...)
+		}
+		if p == "" || workdirs.Within(p, t.t.Workdir, roots) {
+			return policy.Allow, ""
+		}
+		return policy.Deny, "这里不归你管，看不到：" + p
+	}
+	switch {
+	case tool == policy.AskUserQuestion, tool == policy.ExitPlanMode, tool == "WebFetch", tool == "WebSearch", strings.HasPrefix(tool, "mcp__") && !strings.HasPrefix(tool, "mcp__rift__"):
+		return policy.Ask, ""
+	case tool == policy.SendImage, tool == policy.ListEnv, policy.MemoryTool(tool), tool == "TodoWrite":
+		return policy.Allow, ""
+	}
+	return policy.Deny, "总管不自己动手。把这件事用 start_task 派给一个任务去做"
+}
+
+// loosens is whether ch lets boss t do more than it may now. Caller holds t.mu.
+func (m *Manager) loosens(t *task, ch *protocol.WaysChange) bool {
+	c, ok := m.opt.Bosses.Get(t.kin.category)
+	return ok && ch != nil && boss.Loosens(c, m.cleanWays(*ch))
+}
+
+// cleanWays has the project by the path the device knows it by.
+func (m *Manager) cleanWays(ch protocol.WaysChange) protocol.WaysChange {
+	if ch.AddProject != "" {
+		if p, err := m.findProject(ch.AddProject, m.opt.Workdirs.Projects()); err == nil {
+			ch.AddProject = p
+		}
+	}
+	return ch
+}
+
+func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.WaysChange) (string, error) {
+	c, ok := m.opt.Bosses.Get(from.CategoryID)
+	if !ok {
+		return "", boss.ErrNotFound
+	}
+	if ch == nil || *ch == (protocol.WaysChange{}) {
+		return "你现在的做法：\n" + boss.Describe(c), nil
+	}
+	clean := m.cleanWays(*ch)
+	if clean.AddProject != "" && !slices.ContainsFunc(m.opt.Workdirs.Projects(), func(p protocol.Project) bool { return p.Path == clean.AddProject }) {
+		return "", &UserError{"没有这个项目：" + clean.AddProject}
+	}
+	next, err := m.UpdateCategory(ctx, from.CategoryID, protocol.CategoryChange{Ways: &clean})
+	var bad *boss.ValidationError
+	if errors.As(err, &bad) {
+		return "", &UserError{bad.Msg}
+	}
+	if err != nil {
+		return "", err
+	}
+	if t, err := m.lock(from.ID); err == nil {
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: next.Ways.Name + "的做法已修改：" + changed(clean)})
+		t.mu.Unlock()
+	}
+	return "已改好，从现在起这样做：\n" + boss.Describe(next), nil
+}
+
+// changed names what a change is about.
+func changed(ch protocol.WaysChange) string {
+	var out []string
+	for _, f := range []struct {
+		on   bool
+		name string
+	}{{ch.Name != nil, "名字"}, {ch.Style != nil, "做事风格"}, {ch.Talk != nil, "说话方式"}, {ch.Batch != nil, "攒批合并"}, {ch.Worker != nil, "默认派给谁"},
+		{ch.Hands != nil, "同时做几件"}, {ch.Quiet != nil, "免打扰"}, {ch.AddWish != "", "记下要求「" + ch.AddWish + "」"}, {ch.DropWish != "", "去掉要求「" + ch.DropWish + "」"},
+		{ch.AddProject != "", "加入项目 " + filepath.Base(ch.AddProject)}} {
+		if f.on {
+			out = append(out, f.name)
+		}
+	}
+	return strings.Join(out, "、")
+}
+
+// Categories lists the categories; UpdateCategory and UndoCategory change one, which its boss hears of the next time it
+// is spoken to.
+func (m *Manager) Categories() []protocol.Category {
+	if m.opt.Bosses == nil {
+		return []protocol.Category{}
+	}
+	return m.opt.Bosses.List()
+}
+
+// knownProjects refuses a change that names a folder which is no project here.
+func (m *Manager) knownProjects(ch protocol.CategoryChange) error {
+	if ch.Projects == nil {
+		return nil
+	}
+	for _, p := range *ch.Projects {
+		if !slices.ContainsFunc(m.opt.Workdirs.Projects(), func(x protocol.Project) bool { return x.Path == p }) {
+			return &UserError{"没有这个项目：" + p}
+		}
+	}
+	return nil
+}
+
+// MakeCategory adds a category.
+func (m *Manager) MakeCategory(ch protocol.CategoryChange) (protocol.Category, error) {
+	if m.opt.Bosses == nil {
+		return protocol.Category{}, errNoBosses
+	}
+	if err := m.knownProjects(ch); err != nil {
+		return protocol.Category{}, err
+	}
+	return m.opt.Bosses.Make(ch)
+}
+
+func (m *Manager) UpdateCategory(ctx context.Context, id string, ch protocol.CategoryChange) (protocol.Category, error) {
+	if m.opt.Bosses == nil {
+		return protocol.Category{}, errNoBosses
+	}
+	if err := m.knownProjects(ch); err != nil {
+		return protocol.Category{}, err
+	}
+	c, err := m.opt.Bosses.Update(id, ch)
+	if err != nil {
+		return c, err
+	}
+	return c, m.newWays(ctx, c)
+}
+
+func (m *Manager) UndoCategory(ctx context.Context, id string) (protocol.Category, error) {
+	if m.opt.Bosses == nil {
+		return protocol.Category{}, errNoBosses
+	}
+	c, err := m.opt.Bosses.Undo(id)
+	if err != nil {
+		return c, err
+	}
+	return c, m.newWays(ctx, c)
+}
+
+func (m *Manager) newWays(ctx context.Context, c protocol.Category) error {
+	t, err := m.lock(c.BossTaskID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	t.stale = true
+	t.mu.Unlock()
+	_, err = m.SetTitle(ctx, c.BossTaskID, c.Ways.Name)
+	return err
+}
+
+// waysKey tells one change from another, so that a yes is for just the one the user saw.
+func waysKey(ch *protocol.WaysChange) string {
+	b, _ := json.Marshal(ch)
+	return string(b)
+}

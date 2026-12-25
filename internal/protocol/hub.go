@@ -47,6 +47,8 @@ const (
 	HubMessage HubAction = "message"
 	HubStop    HubAction = "stop"
 	HubStatus  HubAction = "status"
+	// HubWays reads or changes how the calling boss works.
+	HubWays HubAction = "ways"
 )
 
 // AgentHubRequest is a call of such a tool (POST /v1/agent/hub); which fields apply depends on Action.
@@ -69,6 +71,8 @@ type AgentHubRequest struct {
 	Doing   *string `json:"doing,omitempty"`
 	Next    *string `json:"next,omitempty"`
 	Blocked *string `json:"blocked,omitempty"`
+	// Ways is what a boss changes about itself; nil only reads.
+	Ways *WaysChange `json:"ways,omitempty"`
 }
 
 // AgentHubResponse is what the agent reads.

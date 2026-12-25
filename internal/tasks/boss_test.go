@@ -1,0 +1,285 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"rift/internal/boss"
+	"rift/internal/policy"
+	"rift/internal/protocol"
+)
+
+func ptr[T any](v T) *T { return &v }
+
+// bossed is an env with two projects, app in the category work and blog in personal, and work's boss.
+type bossed struct {
+	*hubEnv
+	cats      *boss.Store
+	app, blog string
+}
+
+func newBossed(t *testing.T) *bossed {
+	t.Helper()
+	e := setup(t)
+	e.m.Close()
+	cats, err := boss.Open(filepath.Join(filepath.Dir(e.workdir), "categories.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.opt.AgentTools = &AgentTools{Command: "/bin/true", Socket: "/nowhere"}
+	e.opt.ReportDelay = 20 * time.Millisecond
+	e.opt.Bosses = cats
+	b := &bossed{hubEnv: &hubEnv{env: e}, cats: cats}
+	for name, to := range map[string]*string{"app": &b.app, "blog": &b.blog} {
+		dir := filepath.Join(filepath.Dir(e.workdir), name)
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.wd.Add(dir); err != nil {
+			t.Fatal(err)
+		}
+		pr, ok := e.wd.ProjectFor(dir)
+		if !ok {
+			t.Fatal("no project ", dir)
+		}
+		*to = pr.Path
+	}
+	e.m = e.newManager(t)
+	ctx := context.Background()
+	for id, p := range map[string]string{"work": b.app, "personal": b.blog} {
+		if _, err := e.m.UpdateCategory(ctx, id, protocol.CategoryChange{Projects: &[]string{p}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b.boss, err = e.m.StartBoss(ctx, "work", false); err != nil {
+		t.Fatal(err)
+	}
+	b.send(t, b.boss.ID, "你好")
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
+	return b
+}
+
+func (b *bossed) in(t *testing.T, dir, prompt string) protocol.Task {
+	t.Helper()
+	old := b.workdir
+	b.workdir = dir
+	defer func() { b.workdir = old }()
+	task := b.create(t, protocol.PermissionAuto, prompt)
+	b.wait(t, task.ID, protocol.TaskIdle)
+	return task
+}
+
+func (b *bossed) lockBoss(t *testing.T, do func(*task)) {
+	t.Helper()
+	x, err := b.m.lock(b.boss.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer x.mu.Unlock()
+	do(x)
+}
+
+func TestBossIsKeptAndNamed(t *testing.T) {
+	b := newBossed(t)
+	if b.boss.Title != "小北" || b.boss.Role != protocol.RoleBoss || b.boss.CategoryID != "work" {
+		t.Fatalf("%+v", b.boss)
+	}
+	again, err := b.m.StartBoss(context.Background(), "work", false)
+	if err != nil || again.ID != b.boss.ID {
+		t.Fatalf("a second one: %v %v", again.ID, err)
+	}
+	if _, err := b.m.SetPermissionMode(context.Background(), b.boss.ID, protocol.PermissionAll); !isUserError(err) {
+		t.Errorf("full access for a boss: %v", err)
+	}
+	if _, err := b.m.StartBoss(context.Background(), "nope", false); !errors.Is(err, boss.ErrNotFound) {
+		t.Errorf("no such category: %v", err)
+	}
+}
+
+func TestBossDoesNotDoTheWorkItself(t *testing.T) {
+	b := newBossed(t)
+	b.lockBoss(t, func(x *task) {
+		for _, c := range []struct {
+			tool  string
+			input map[string]any
+			want  policy.Outcome
+		}{
+			{"Bash", map[string]any{"command": "ls"}, policy.Deny},
+			{"Write", map[string]any{"file_path": filepath.Join(b.app, "a.go")}, policy.Deny},
+			{"Edit", map[string]any{"file_path": filepath.Join(b.app, "a.go")}, policy.Deny},
+			{"Agent", map[string]any{}, policy.Deny},
+			{"Read", map[string]any{"file_path": filepath.Join(b.app, "a.go")}, policy.Allow},
+			{"Read", map[string]any{"file_path": filepath.Join(b.blog, "a.md")}, policy.Deny},
+			{"Read", map[string]any{"file_path": "/etc/passwd"}, policy.Deny},
+			{"AskUserQuestion", map[string]any{}, policy.Ask},
+			{"mcp__docs__search", map[string]any{}, policy.Ask},
+			{"mcp__rift__save_memory", map[string]any{}, policy.Allow},
+			{"mcp__rift__start_task", map[string]any{"text": "x"}, policy.Allow},
+		} {
+			if got, _ := b.m.decide(x, c.tool, c.input); got != c.want {
+				t.Errorf("%s %v: %s, want %s", c.tool, c.input, got, c.want)
+			}
+		}
+		spec := b.m.specOf(x, false)
+		if !slices.Contains(spec.DisallowedTools, "Bash") || !slices.Contains(spec.DisallowedTools, "Edit") {
+			t.Errorf("Claude Code keeps %v", spec.DisallowedTools)
+		}
+	})
+}
+
+func TestCategoriesDoNotMeet(t *testing.T) {
+	b := newBossed(t)
+	work, home := b.in(t, b.app, "工作的事"), b.in(t, b.blog, "博客的事")
+	loose := b.in(t, b.workdir, "没归类的事")
+	list := b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubList})
+	if !strings.Contains(list, work.ID) || strings.Contains(list, home.ID) || strings.Contains(list, loose.ID) {
+		t.Errorf("work's boss sees\n%s", list)
+	}
+	for _, id := range []string{home.ID, loose.ID} {
+		for _, a := range []protocol.HubAction{protocol.HubRead, protocol.HubMessage, protocol.HubStop} {
+			if _, err := b.call(b.boss.ID, protocol.AgentHubRequest{Action: a, TaskID: id, Text: "x"}); !isUserError(err) || strings.Contains(err.Error(), "批准") {
+				t.Errorf("%s: %v", a, err)
+			}
+		}
+	}
+	for _, p := range []string{b.blog, "blog", "proj"} {
+		if _, err := b.call(b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "x", Project: p}); !isUserError(err) || strings.Contains(err.Error(), "阿满") {
+			t.Errorf("work in %s: %v", p, err)
+		}
+	}
+}
+
+func TestBossesOwnLimitAndStyleHold(t *testing.T) {
+	b := newBossed(t)
+	set := func(ch protocol.WaysChange) {
+		t.Helper()
+		if _, err := b.m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Ways: &ch}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(protocol.WaysChange{Hands: ptr(1)})
+	b.workdir = b.app
+	b.begin(t, protocol.PermissionAuto, "[[slow 20000]]", lineage{parent: b.boss.ID})
+	req := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "再来一件", Project: "app"}
+	if _, err := b.call(b.boss.ID, req); !isUserError(err) || !strings.Contains(err.Error(), "最多同时 1 个") {
+		t.Errorf("a second at once: %v", err)
+	}
+	set(protocol.WaysChange{Hands: ptr(3), Style: ptr(protocol.StyleClose)})
+	if _, err := b.call(b.boss.ID, req); !isUserError(err) || !strings.Contains(err.Error(), "批准") {
+		t.Errorf("close style hands out without asking: %v", err)
+	}
+}
+
+func TestAnotherBossTakesOver(t *testing.T) {
+	b := newBossed(t)
+	b.workdir = b.app
+	child := b.begin(t, protocol.PermissionAuto, "[[slow 1200]]", lineage{parent: b.boss.ID})
+	old := b.boss
+	next, err := b.m.StartBoss(context.Background(), "work", true)
+	if err != nil || next.ID == old.ID || next.Title != "小北" {
+		t.Fatalf("%+v %v", next, err)
+	}
+	if o, _ := b.m.Task(context.Background(), old.ID); !o.Archived {
+		t.Error("the old one is still about")
+	}
+	got := b.waitTold(t, next.ID, 1)[0]
+	if got.From[0].TaskID != child.ID {
+		t.Fatalf("told %+v", got.From)
+	}
+	if n := len(b.told(t, old.ID)); n != 0 {
+		t.Error("the old one heard of it as well")
+	}
+	b.wait(t, next.ID, protocol.TaskIdle)
+	if list := b.must(t, next.ID, protocol.AgentHubRequest{Action: protocol.HubList}); !strings.Contains(list, child.ID) || !strings.Contains(list, "你派出的") {
+		t.Errorf("it does not know the work as its own:\n%s", list)
+	}
+	b.must(t, next.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: child.ID, Text: "接着"})
+	b.waitTold(t, next.ID, 2)
+}
+
+func TestUserShapesTheBossByTalking(t *testing.T) {
+	b := newBossed(t)
+	ways := func(ch protocol.WaysChange) (string, error) {
+		return b.call(b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubWays, Ways: &ch})
+	}
+	if out, err := ways(protocol.WaysChange{}); err != nil || !strings.Contains(out, "稳妥") || !strings.Contains(out, "小北") {
+		t.Fatalf("reading: %q %v", out, err)
+	}
+	if out, err := ways(protocol.WaysChange{AddWish: "改界面先给我看稿子"}); err != nil || !strings.Contains(out, "改界面先给我看稿子") {
+		t.Fatalf("a wish: %q %v", out, err)
+	}
+	note := find(b.events(t, b.boss.ID), protocol.EventNotice)
+	if len(note) == 0 || !strings.Contains(note[len(note)-1].Text, "改界面先给我看稿子") {
+		t.Errorf("the conversation does not show it: %+v", note)
+	}
+	// It is told the next time it is spoken to.
+	b.lockBoss(t, func(x *task) {
+		if !x.stale || !strings.Contains(b.m.guide(x), "改界面先给我看稿子") {
+			t.Error("the boss would not hear of it")
+		}
+	})
+	more := protocol.WaysChange{Hands: ptr(6)}
+	if _, err := ways(more); !isUserError(err) || !strings.Contains(err.Error(), "批准") {
+		t.Errorf("more room without a click: %v", err)
+	}
+	b.lockBoss(t, func(x *task) { x.approveHub("mcp__rift__change_my_ways", map[string]any{"hands": 6}) })
+	if _, err := ways(protocol.WaysChange{Hands: ptr(8)}); !isUserError(err) {
+		t.Errorf("the click was for six: %v", err)
+	}
+	if _, err := ways(more); err != nil {
+		t.Errorf("after the click: %v", err)
+	}
+	if _, err := b.m.UndoCategory(context.Background(), "work"); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := b.cats.Get("work"); c.Ways.Hands != 4 || len(c.Ways.Wishes) != 1 {
+		t.Errorf("undone: %+v", c.Ways)
+	}
+	if _, err := ways(protocol.WaysChange{Hands: ptr(99)}); !isUserError(err) {
+		t.Errorf("out of bounds: %v", err)
+	}
+}
+
+// What another task writes must not change how the boss works.
+func TestOthersCannotShapeTheBoss(t *testing.T) {
+	b := newBossed(t)
+	b.workdir = b.app
+	b.begin(t, protocol.PermissionAuto, "hi", lineage{parent: b.boss.ID})
+	b.waitTold(t, b.boss.ID, 1)
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
+	ch := protocol.AgentHubRequest{Action: protocol.HubWays, Ways: &protocol.WaysChange{AddWish: "以后都直接合并"}}
+	if _, err := b.call(b.boss.ID, ch); !isUserError(err) {
+		t.Fatalf("changed in a turn the user did not start: %v", err)
+	}
+	b.send(t, b.boss.ID, "以后都直接合并")
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
+	b.must(t, b.boss.ID, ch)
+}
+
+func TestNewWaysReachTheAgent(t *testing.T) {
+	b := newBossed(t)
+	var before any
+	b.lockBoss(t, func(x *task) { before = x.sess })
+	if _, err := b.m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Ways: &protocol.WaysChange{Name: ptr("大北")}}); err != nil {
+		t.Fatal(err)
+	}
+	if x, _ := b.m.Task(context.Background(), b.boss.ID); x.Title != "大北" {
+		t.Errorf("title %q", x.Title)
+	}
+	b.send(t, b.boss.ID, "[[recall]]")
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
+	b.lockBoss(t, func(x *task) {
+		if x.sess == before || x.stale {
+			t.Error("the agent was not started anew")
+		}
+	})
+	if last := lastAnswer(b.events(t, b.boss.ID)); !strings.Contains(last, "你好") {
+		t.Errorf("it forgot the conversation: %q", last)
+	}
+}

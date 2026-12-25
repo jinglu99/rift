@@ -151,6 +151,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	if svc.Memories != nil {
 		svc.mountMemories(mux)
 	}
+	if svc.Tasks != nil {
+		svc.mountCategories(mux)
+	}
 	if svc.Extensions != nil {
 		svc.mountExtensions(mux)
 	}

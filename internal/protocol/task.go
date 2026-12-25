@@ -81,6 +81,8 @@ type Task struct {
 	// ParentTaskID is the task whose agent started this one; Role is what the task is for (plan agent-hub).
 	ParentTaskID string   `json:"parent_task_id,omitempty"`
 	Role         TaskRole `json:"role,omitempty"`
+	// CategoryID is the category a boss looks after; empty for any other task, whose project says it.
+	CategoryID string `json:"category_id,omitempty"`
 }
 
 // TaskRepo is one repository of a project group a task works in: its folder name, and the branch its worktree started from.

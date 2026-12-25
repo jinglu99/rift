@@ -59,6 +59,8 @@ type Notice struct {
 }
 
 type Options struct {
+	// Bosses keeps the categories and how their bosses work; nil leaves both out.
+	Bosses Bosses
 	// AgentProcess is told of each process that runs commands for a task's agent, and returns what to call once it has
 	// ended; nil keeps no account of them.
 	AgentProcess func(pid int, task string) (gone func())
@@ -185,6 +187,8 @@ type Manager struct {
 	kins  map[string]kin
 	// handMu is held while a task gives work away, over the count of how much it has given already.
 	handMu sync.Mutex
+	// bossMu is held while a category gets its boss.
+	bossMu sync.Mutex
 	// ready is set once every stored task is loaded, closing once riftd is on its way out: before and after, nobody is
 	// told of anything.
 	ready, closing atomic.Bool
@@ -244,6 +248,10 @@ type task struct {
 	hubOK map[string]bool
 	// wakes counts how often the task went on by itself since the user last wrote.
 	wakes int
+	// byOthers is set while the turn is about something the user did not write.
+	byOthers bool
+	// stale has the agent start anew at the next message, to be told how it works now.
+	stale bool
 	// apiOK is set once the user let the agent call riftd's own interface for the rest of the task; only in memory too.
 	apiOK bool
 	// envSaveOK holds the variables the user approved saving and that are not saved yet.
@@ -976,6 +984,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 		release()
 		return nil, nil, err
 	}
+	t.stale = false
 	t.forking = from != ""
 	m.noteSkipped(ctx, t, spec.Extensions)
 	m.noteMemory(ctx, t, !resume)
@@ -1023,7 +1032,7 @@ func (m *Manager) spec(ctx context.Context, t *task, resume bool) (agent.Session
 	if err != nil {
 		return spec, nothing, err
 	}
-	release = m.offerMemory(ctx, t, &spec, release)
+	release = m.offerBrief(ctx, t, &spec, release)
 	return spec, release, nil
 }
 
@@ -1083,6 +1092,9 @@ func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
 	if t.t.AgentDeviceID == "" {
 		spec.ToolsConfig = m.toolsConfig(t)
 	}
+	if t.kin.role == protocol.RoleBoss {
+		spec.DisallowedTools = bossNever
+	}
 	return spec
 }
 
@@ -1092,6 +1104,10 @@ func active(t *task) bool {
 
 // deliver starts a turn with text and attachments, restarting the agent when its process is gone. Caller holds t.mu.
 func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef, from ...protocol.MessageFrom) error {
+	if t.stale && t.sess != nil && !active(t) && !t.backgroundRunning() {
+		old := m.detach(t)
+		go old.Close()
+	}
 	if t.sess == nil {
 		if t.t.Chat {
 			// The user may have deleted the folder; the agent cannot start without its working directory.
@@ -1285,7 +1301,7 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	if t.idle != nil {
 		t.idle.Stop()
 	}
-	t.turnErr = ""
+	t.turnErr, t.byOthers = "", len(from) > 0
 	atts, err := m.agentAttachments(ctx, t.t.ID, refs)
 	if err != nil {
 		return err
@@ -1536,9 +1552,11 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 		}
 		return policy.Ask, ""
 	}
-	if action := agenttools.HubActionOf(tool); action != "" {
-		target, _ := input["task_id"].(string)
-		return m.decideHub(t, action, target), ""
+	if req, ok := agenttools.HubRequestOf(tool, input); ok {
+		return m.decideHub(t, req), ""
+	}
+	if t.kin.role == protocol.RoleBoss {
+		return m.decideBoss(t, tool, input)
 	}
 	mode := t.t.PermissionMode
 	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
@@ -1890,6 +1908,9 @@ func (m *Manager) SetPermissionMode(ctx context.Context, id string, mode protoco
 		return protocol.Task{}, err
 	}
 	defer t.mu.Unlock()
+	if t.kin.role == protocol.RoleBoss {
+		return protocol.Task{}, &UserError{"总管没有权限档位，它怎么做事在总管的设置里改"}
+	}
 	t.t.PermissionMode = mode
 	if err := m.saveTask(ctx, t); err != nil {
 		return protocol.Task{}, err

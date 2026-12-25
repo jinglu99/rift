@@ -708,7 +708,7 @@ func TestArgsToolsConfig(t *testing.T) {
 
 func TestArgsRemember(t *testing.T) {
 	for _, file := range []string{"", "/d/agent-tools/t.md"} {
-		args := Args(agent.SessionSpec{SessionID: "a", Resume: true, Remember: file})
+		args := Args(agent.SessionSpec{SessionID: "a", Resume: true, Brief: file, OwnMemoryOff: file != ""})
 		i := slices.Index(args, "--append-system-prompt-file")
 		if (i >= 0) != (file != "") || i >= 0 && args[i+1] != file {
 			t.Errorf("%q: args = %v", file, args)

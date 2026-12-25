@@ -154,7 +154,7 @@ func settingsJSON(spec agent.SessionSpec) string {
 		}
 		s["permissions"] = map[string]any{"ask": ask}
 	}
-	if spec.Remember != "" {
+	if spec.OwnMemoryOff {
 		// Two memories would drift apart, and only Rift's reaches the user's other devices.
 		s["autoMemoryEnabled"] = false
 	}
@@ -189,8 +189,8 @@ func buildArgs(spec agent.SessionSpec, p prepared) []string {
 		args = append(args, "--disallowedTools", strings.Join(spec.DisallowedTools, ","))
 	}
 	// The file has no limit where a server's instructions are cut near 4000 characters.
-	if spec.Remember != "" {
-		args = append(args, "--append-system-prompt-file", spec.Remember)
+	if spec.Brief != "" {
+		args = append(args, "--append-system-prompt-file", spec.Brief)
 	}
 	// --mcp-config takes several configs after one flag: riftd's agent tools file, then the remote tool tunnel.
 	var mcp []string

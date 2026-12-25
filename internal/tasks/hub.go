@@ -10,14 +10,14 @@ import (
 	"unicode/utf8"
 
 	"rift/internal/agenttools"
+	"rift/internal/boss"
 	"rift/internal/memory"
 	"rift/internal/policy"
 	"rift/internal/protocol"
 )
 
 const (
-	// bossHands and taskHands are how many tasks a boss and any other task may have at work at a time.
-	bossHands = 8
+	// taskHands is how many tasks one that is no boss may have at work at a time.
 	taskHands = 4
 	// maxWakes is how often in a row a task goes on by itself without a word from the user.
 	maxWakes = 20
@@ -39,10 +39,12 @@ type kin struct {
 	// place is the folder that says which project the task is in; empty for a chat and for a boss.
 	place string
 	owner bool
+	// category is set for a boss only: everyone else's follows from the project.
+	category string
 }
 
 func kinOf(t protocol.Task) kin {
-	k := kin{parent: t.ParentTaskID, role: t.Role, owner: t.CreatedBy == ""}
+	k := kin{parent: t.ParentTaskID, role: t.Role, owner: t.CreatedBy == "", category: t.CategoryID}
 	switch {
 	case t.Chat || t.Role == protocol.RoleBoss:
 	case t.WorktreeOf != "":
@@ -96,6 +98,9 @@ func (m *Manager) hubToolsOf(t *task) string {
 		return ""
 	}
 	names := []string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.MessageTaskName, agenttools.UpdateStatusName}
+	if t.kin.role == protocol.RoleBoss {
+		names = append(names, agenttools.ChangeWaysName)
+	}
 	if m.mayStart(t.kin) {
 		names = append(names, agenttools.StartTaskName, agenttools.StopTaskName)
 	}
@@ -103,51 +108,74 @@ func (m *Manager) hubToolsOf(t *task) string {
 }
 
 // decideHub is what the task's settings say about reaching other tasks. Caller holds t.mu.
-func (m *Manager) decideHub(t *task, action protocol.HubAction, target string) policy.Outcome {
+func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcome {
 	mode := t.t.PermissionMode
 	if t.t.PlanMode {
 		mode = protocol.PermissionAsk
 	}
-	switch action {
+	isBoss := t.kin.role == protocol.RoleBoss
+	switch req.Action {
 	case protocol.HubList, protocol.HubRead, protocol.HubStatus:
 		return policy.Allow
+	case protocol.HubWays:
+		// Refused below, whatever the user would say: nobody but the user brings this up.
+		if t.byOthers || !m.loosens(t, req.Ways) {
+			return policy.Allow
+		}
 	case protocol.HubStart:
+		if c, ok := m.bossOf(t.kin); isBoss && ok && c.Ways.Style == protocol.StyleClose {
+			break
+		}
 		if mode != protocol.PermissionAsk {
 			return policy.Allow
 		}
 	case protocol.HubMessage, protocol.HubStop:
-		o, ok := m.kinship(target)
-		if !ok {
+		o, ok := m.kinship(req.TaskID)
+		if !ok || !m.sees(t.kin, o) {
 			// There is nothing to approve; the call itself says so.
 			return policy.Allow
 		}
-		near := o.parent == t.t.ID
-		if action == protocol.HubMessage {
-			near = near || t.kin.parent == target || t.kin.place != "" && m.projectOf(o.place) == m.projectOf(t.kin.place)
+		near := m.gave(t.t.ID, t.kin, o)
+		if req.Action == protocol.HubMessage {
+			near = near || t.kin.parent == req.TaskID || t.kin.place != "" && m.projectOf(o.place) == m.projectOf(t.kin.place)
 		}
 		if near || mode == protocol.PermissionAll {
 			return policy.Allow
 		}
 	}
-	if t.hubOK[hubKey(action, target)] {
+	if t.hubOK[hubKey(req)] {
 		return policy.Allow
 	}
 	return policy.Ask
 }
 
-func hubKey(action protocol.HubAction, target string) string { return string(action) + " " + target }
+func (m *Manager) bossOf(k kin) (protocol.Category, bool) {
+	if k.role != protocol.RoleBoss || m.opt.Bosses == nil {
+		return protocol.Category{}, false
+	}
+	return m.opt.Bosses.Get(k.category)
+}
+
+func hubKey(req protocol.AgentHubRequest) string {
+	switch req.Action {
+	case protocol.HubMessage, protocol.HubStop:
+		return string(req.Action) + " " + req.TaskID
+	case protocol.HubWays:
+		return string(req.Action) + " " + waysKey(req.Ways)
+	}
+	return string(req.Action)
+}
 
 // approveHub remembers what the user approved, for the call that follows. Caller holds t.mu.
 func (t *task) approveHub(tool string, input map[string]any) {
-	action := agenttools.HubActionOf(tool)
-	if action == "" {
+	req, ok := agenttools.HubRequestOf(tool, input)
+	if !ok {
 		return
 	}
-	target, _ := input["task_id"].(string)
 	if t.hubOK == nil {
 		t.hubOK = map[string]bool{}
 	}
-	t.hubOK[hubKey(action, target)] = true
+	t.hubOK[hubKey(req)] = true
 }
 
 // AgentHub answers a tool that reaches other tasks, for the token's task: the owner's own, its agent here and running.
@@ -167,29 +195,34 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		return "", ErrAgentToken
 	}
 	// Checked here too: whatever the agent's own settings let through must not get past the user.
-	if m.decideHub(t, req.Action, req.TaskID) != policy.Allow {
+	if m.decideHub(t, req) != policy.Allow {
 		t.mu.Unlock()
 		return "", &UserError{"这一步要先经用户批准"}
 	}
 	if req.Action != protocol.HubMessage {
 		// One yes is for one new task, or for stopping once.
-		delete(t.hubOK, hubKey(req.Action, req.TaskID))
+		delete(t.hubOK, hubKey(req))
 	}
-	from := t.t
+	from, me, byOthers := t.t, t.kin, t.byOthers
 	t.mu.Unlock()
 	switch req.Action {
 	case protocol.HubList:
-		return m.hubList(ctx, from, req)
+		return m.hubList(ctx, from, me, req)
 	case protocol.HubRead:
-		return m.hubRead(ctx, req.TaskID)
+		return m.hubRead(ctx, me, req.TaskID)
 	case protocol.HubStart:
-		return m.hubStart(ctx, from, req)
+		return m.hubStart(ctx, from, me, req)
 	case protocol.HubMessage:
-		return m.hubWrite(ctx, from, req)
+		return m.hubWrite(ctx, from, me, req)
 	case protocol.HubStop:
-		return m.hubStop(ctx, from, req.TaskID)
+		return m.hubStop(ctx, from, me, req.TaskID)
 	case protocol.HubStatus:
 		return m.hubStatus(ctx, from.ID, req)
+	case protocol.HubWays:
+		if byOthers && req.Ways != nil && *req.Ways != (protocol.WaysChange{}) {
+			return "", &UserError{"这一轮不是用户说的话引起的，不能改你的做法。觉得该改就向用户提议"}
+		}
+		return m.hubWays(ctx, from, req.Ways)
 	}
 	return "", &UserError{"没有这个操作"}
 }
@@ -208,21 +241,22 @@ func statusWord(t protocol.Task) string {
 	return "这一轮做完了"
 }
 
-func (m *Manager) hubList(ctx context.Context, from protocol.Task, req protocol.AgentHubRequest) (string, error) {
+func (m *Manager) hubList(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest) (string, error) {
 	all, err := m.Tasks(ctx)
 	if err != nil {
 		return "", err
 	}
 	want := ""
 	if req.Project != "" {
-		if want, err = m.findProject(req.Project); err != nil {
+		if want, err = m.findProject(req.Project, m.reach(me)); err != nil {
 			return "", err
 		}
 	}
 	words := strings.Fields(strings.ToLower(req.Query))
 	all = slices.DeleteFunc(all, func(t protocol.Task) bool {
 		title := strings.ToLower(t.Title)
-		return t.ID == from.ID || t.CreatedBy != "" || t.Archived || want != "" && m.projectOf(kinOf(t).place) != want ||
+		k := kinOf(t)
+		return t.ID == from.ID || !m.sees(me, k) || t.Archived || want != "" && m.projectOf(k.place) != want ||
 			slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(title, w) })
 	})
 	if len(all) == 0 {
@@ -242,12 +276,12 @@ func (m *Manager) hubList(ctx context.Context, from protocol.Task, req protocol.
 		if t.Branch != "" {
 			fmt.Fprintf(&b, "；分支 %s", t.Branch)
 		}
-		switch t.ParentTaskID {
-		case "":
-		case from.ID:
+		switch k := kinOf(t); {
+		case k.parent == "":
+		case m.gave(from.ID, me, k):
 			b.WriteString("；你派出的")
 		default:
-			fmt.Fprintf(&b, "；由 %s 派出", t.ParentTaskID)
+			fmt.Fprintf(&b, "；由 %s 派出", k.parent)
 		}
 		fmt.Fprintf(&b, "；%s\n", m.ago(t.ActiveAt))
 		c, err := m.opt.Store.Card(ctx, t.ID)
@@ -295,16 +329,17 @@ func (m *Manager) cardText(c protocol.TaskCard, indent string) string {
 	return fmt.Sprintf("%s它自己说（%s）：%s\n", indent, m.ago(c.UpdatedAt), strings.Join(parts, "。"))
 }
 
-// ownersTask is a task the agents of the device owner may see: one of a shared user is that user's own business.
-func (m *Manager) ownersTask(ctx context.Context, id string) (protocol.Task, error) {
-	if k, ok := m.kinship(id); !ok || !k.owner {
+// ownersTask is a task the agent asking may see: one of a shared user is that user's own business, and one of another
+// category is kept apart.
+func (m *Manager) ownersTask(ctx context.Context, me kin, id string) (protocol.Task, error) {
+	if k, ok := m.kinship(id); !ok || !m.sees(me, k) {
 		return protocol.Task{}, &UserError{"没有这个任务，用 list_tasks 看看有哪些"}
 	}
 	return m.Task(ctx, id)
 }
 
-func (m *Manager) hubRead(ctx context.Context, id string) (string, error) {
-	t, err := m.ownersTask(ctx, id)
+func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error) {
+	t, err := m.ownersTask(ctx, me, id)
 	if err != nil {
 		return "", err
 	}
@@ -369,15 +404,25 @@ func clipped(s string, n int) string {
 	return string([]rune(s)[:n]) + "……（太长，后面省略）"
 }
 
-// findProject finds a project by its path or its name.
-func (m *Manager) findProject(want string) (string, error) {
+// reach are the projects a task may give work away in and ask about: those of its category.
+func (m *Manager) reach(me kin) []protocol.Project {
+	all := m.opt.Workdirs.Projects()
+	if m.opt.Bosses == nil {
+		return all
+	}
+	c := m.categoryOf(me)
+	return slices.DeleteFunc(slices.Clone(all), func(p protocol.Project) bool { return m.opt.Bosses.Of(p.Path) != c })
+}
+
+// findProject finds one of the projects in list by its path or its name.
+func (m *Manager) findProject(want string, list []protocol.Project) (string, error) {
 	if filepath.IsAbs(want) {
 		if real, err := filepath.EvalSymlinks(want); err == nil {
 			want = real
 		}
 	}
 	var found, names []string
-	for _, p := range m.opt.Workdirs.Projects() {
+	for _, p := range list {
 		if p.Path == want {
 			return p.Path, nil
 		}
@@ -390,39 +435,54 @@ func (m *Manager) findProject(want string) (string, error) {
 	case 1:
 		return found[0], nil
 	case 0:
-		return "", &UserError{"没有这个项目：" + want + "。现有：" + strings.Join(names, "、")}
+		return "", &UserError{"没有这个项目，或者它不归你管：" + want + "。" + known(names)}
 	}
 	return "", &UserError{"有几个项目都叫这个名字，请写路径：" + strings.Join(found, "、")}
 }
 
-func (m *Manager) hubStart(ctx context.Context, from protocol.Task, req protocol.AgentHubRequest) (string, error) {
-	k := kinOf(from)
-	if !m.mayStart(k) {
+func known(names []string) string {
+	if len(names) == 0 {
+		return "现在没有归你管的项目，请用户说明哪些项目归你管"
+	}
+	return "现有：" + strings.Join(names, "、")
+}
+
+func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest) (string, error) {
+	if !m.mayStart(me) {
 		return "", &UserError{"你是被派来做这件事的，不能再派给别人。需要帮手时告诉派你来的任务"}
 	}
 	text := strings.TrimSpace(req.Text)
 	if text == "" {
 		return "", &UserError{"请写清楚要做什么"}
 	}
-	dir := m.projectOf(k.place)
+	dir := m.projectOf(me.place)
 	if req.Project != "" {
 		var err error
-		if dir, err = m.findProject(req.Project); err != nil {
+		if dir, err = m.findProject(req.Project, m.reach(me)); err != nil {
 			return "", err
 		}
 	}
 	if dir == "" {
-		_, err := m.findProject("")
-		return "", &UserError{"请用 project 说明在哪个项目里做。" + strings.TrimPrefix(err.Error(), "没有这个项目：。")}
+		var names []string
+		for _, p := range m.reach(me) {
+			names = append(names, p.Name)
+		}
+		return "", &UserError{"请用 project 说明在哪个项目里做。" + known(names)}
 	}
 	// One at a time, so that two calls at once cannot both take the last place.
 	m.handMu.Lock()
 	defer m.handMu.Unlock()
 	limit := taskHands
-	if from.Role == protocol.RoleBoss {
-		limit = bossHands
+	if me.role == protocol.RoleBoss {
+		limit = boss.MaxHands
+		if c, ok := m.bossOf(me); ok {
+			limit = c.Ways.Hands
+			if req.Agent == "" {
+				req.Agent = c.Ways.Worker
+			}
+		}
 	}
-	busy, err := m.hands(ctx, from.ID)
+	busy, err := m.hands(ctx, from.ID, me)
 	if err != nil {
 		return "", err
 	}
@@ -452,21 +512,21 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, req protocol
 }
 
 // hands counts the tasks id gave work to that are still at it.
-func (m *Manager) hands(ctx context.Context, id string) (int, error) {
+func (m *Manager) hands(ctx context.Context, id string, me kin) (int, error) {
 	all, err := m.opt.Store.Tasks(ctx)
 	if err != nil {
 		return 0, err
 	}
 	n := 0
 	for _, t := range all {
-		if t.ParentTaskID == id && (t.Status == protocol.TaskRunning || t.Status == protocol.TaskWaiting) {
+		if m.gave(id, me, kinOf(t)) && (t.Status == protocol.TaskRunning || t.Status == protocol.TaskWaiting) {
 			n++
 		}
 	}
 	return n, nil
 }
 
-func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, req protocol.AgentHubRequest) (string, error) {
+func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest) (string, error) {
 	text := strings.TrimSpace(req.Text)
 	switch {
 	case text == "":
@@ -476,7 +536,7 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, req protocol
 	case req.TaskID == from.ID:
 		return "", &UserError{"不能给自己发消息"}
 	}
-	if _, err := m.ownersTask(ctx, req.TaskID); err != nil {
+	if _, err := m.ownersTask(ctx, me, req.TaskID); err != nil {
 		return "", err
 	}
 	o, err := m.lock(req.TaskID)
@@ -487,7 +547,7 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, req protocol
 	if o.t.Archived {
 		return "", &UserError{"这个任务已经归档，用户恢复它之后才能发消息"}
 	}
-	if o.t.ParentTaskID == from.ID {
+	if m.gave(from.ID, me, o.kin) {
 		if err := m.opt.Store.SetOwed(ctx, o.t.ID); err != nil {
 			return "", err
 		}
@@ -508,11 +568,11 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, req protocol
 	return "已送到，它开始处理了。", m.advance(ctx, o)
 }
 
-func (m *Manager) hubStop(ctx context.Context, from protocol.Task, id string) (string, error) {
+func (m *Manager) hubStop(ctx context.Context, from protocol.Task, me kin, id string) (string, error) {
 	if id == from.ID {
 		return "", &UserError{"不能停下自己，直接结束这一轮就行"}
 	}
-	if _, err := m.ownersTask(ctx, id); err != nil {
+	if _, err := m.ownersTask(ctx, me, id); err != nil {
 		return "", err
 	}
 	o, err := m.lock(id)

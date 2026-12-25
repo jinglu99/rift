@@ -152,3 +152,11 @@ func (s *Store) strings(ctx context.Context, query string) ([]string, error) {
 	}
 	return out, rows.Err()
 }
+
+// MoveReports has what is waiting to be told to one task told to another instead.
+func (s *Store) MoveReports(ctx context.Context, from, to string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE hub_reports SET parent_id=? WHERE parent_id=?`, to, from); err != nil {
+		return fmt.Errorf("move reports: %w", err)
+	}
+	return nil
+}

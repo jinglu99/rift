@@ -27,6 +27,10 @@ func TestWhatOnlyTheUserMayDo(t *testing.T) {
 		{"POST", "/v1/tasks/t_1/messages", false},
 		{"GET", "/v1/tasks", false},
 		{"PUT", "/v1/providers/p_1", false},
+		{"PUT", "/v1/categories/work", true},
+		{"POST", "/v1/categories/work/boss", true},
+		{"POST", "/v1/categories", true},
+		{"GET", "/v1/categories", false},
 	} {
 		if got := usersAlone(c.method, c.path); got != c.want {
 			t.Errorf("%s %s: %v", c.method, c.path, got)

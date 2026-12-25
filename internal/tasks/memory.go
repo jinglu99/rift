@@ -302,17 +302,43 @@ func (m *Manager) memoryProject(t *task) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) { return m.memoryScope(ctx, dir) }
 }
 
-// briefFiles matches what offerMemory writes in the folder of toolsConfig.
+// briefFiles matches what offerBrief writes in the folder of toolsConfig.
 const briefFiles = "*.memory-*.md"
 
-// offerMemory tells the agent how to remember and what there is; the returned release also removes the file that says
-// it. An agent must start without, too. Caller holds t.mu.
-func (m *Manager) offerMemory(ctx context.Context, t *task, spec *agent.SessionSpec, release func()) func() {
+// offerBrief tells the agent how to remember, what there is, and its place among the others; the returned release also
+// removes the file that says it. An agent must start without, too. Caller holds t.mu.
+func (m *Manager) offerBrief(ctx context.Context, t *task, spec *agent.SessionSpec, release func()) func() {
 	t.memoryMissing = false
-	if !t.remembers || spec.ToolsConfig == "" {
+	if spec.ToolsConfig == "" {
 		return release
 	}
-	spec.RiftTools = true
+	guide, remembered := m.guide(t), ""
+	if t.remembers {
+		spec.RiftTools = true
+		remembered = m.memoryBrief(ctx, t)
+	}
+	if guide == "" && remembered == "" {
+		return release
+	}
+	text := strings.TrimSpace(guide + "\n\n" + remembered)
+	f, err := os.CreateTemp(filepath.Dir(spec.ToolsConfig), strings.Replace(briefFiles, "*", t.t.ID, 1))
+	if err == nil {
+		_, err = f.WriteString(text)
+		if err = errors.Join(err, f.Close()); err != nil {
+			_ = os.Remove(f.Name())
+		}
+	}
+	if err != nil {
+		log.Printf("task %s: starts without what it should be told: %v", t.t.ID, err)
+		t.memoryMissing = t.remembers
+		return release
+	}
+	spec.Brief, spec.OwnMemoryOff = f.Name(), remembered != ""
+	return func() { _ = os.Remove(f.Name()); release() }
+}
+
+// memoryBrief is how to remember and what there is; empty when it cannot be read, which t then notes.
+func (m *Manager) memoryBrief(ctx context.Context, t *task) string {
 	project, err := m.memoryProject(t)(ctx)
 	if err != nil {
 		log.Printf("task %s: starts without its project's memories: %v", t.t.ID, err)
@@ -322,23 +348,9 @@ func (m *Manager) offerMemory(ctx context.Context, t *task, spec *agent.SessionS
 	if err != nil {
 		log.Printf("task %s: starts without memories: %v", t.t.ID, err)
 		t.memoryMissing = true
-		return release
+		return ""
 	}
-	f, err := os.CreateTemp(filepath.Dir(spec.ToolsConfig), strings.Replace(briefFiles, "*", t.t.ID, 1))
-	if err != nil {
-		log.Printf("task %s: starts without memories: %v", t.t.ID, err)
-		t.memoryMissing = true
-		return release
-	}
-	_, err = f.WriteString(text)
-	if err := errors.Join(err, f.Close()); err != nil {
-		log.Printf("task %s: starts without memories: %v", t.t.ID, err)
-		t.memoryMissing = true
-		_ = os.Remove(f.Name())
-		return release
-	}
-	spec.Remember = f.Name()
-	return func() { _ = os.Remove(f.Name()); release() }
+	return text
 }
 
 // dropBriefs removes what agents were told before riftd was killed: it holds titles that may be deleted by now.

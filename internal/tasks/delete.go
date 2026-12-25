@@ -82,6 +82,7 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 	}
 	parent := t.kin.parent
 	if parent != "" {
+		parent = m.inCharge(parent)
 		gone := protocol.MessageFrom{TaskID: id, Title: snap.Title, Kind: protocol.MessageGone}
 		if ok, err := m.opt.Store.Report(ctx, parent, gone, "它没有交出结果。"); err != nil || !ok {
 			parent = ""

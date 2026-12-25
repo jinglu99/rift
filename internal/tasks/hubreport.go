@@ -80,11 +80,12 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, err error
 	default:
 		text = orElse(text, "它没有写结论，用 read_task 看看它做了什么。")
 	}
-	ok, err := m.opt.Store.Report(ctx, t.kin.parent, from, clipped(text, reportLen))
+	to := m.inCharge(t.kin.parent)
+	ok, err := m.opt.Store.Report(ctx, to, from, clipped(text, reportLen))
 	if !ok || err != nil {
 		return "", err
 	}
-	return t.kin.parent, nil
+	return to, nil
 }
 
 func orElse(s, other string) string {

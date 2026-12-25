@@ -679,6 +679,8 @@ export type Task = {
   // The task whose agent started this one, and what the task is for (plan agent-hub).
   parent_task_id?: string;
   role?: TaskRole;
+  // The category a boss looks after.
+  category_id?: string;
 };
 
 export type TaskRole = 'boss';
@@ -707,7 +709,8 @@ export type HubAction =
   | 'start'
   | 'message'
   | 'stop'
-  | 'status';
+  | 'status'
+  | 'ways';
 
 // A call of a tool with which an agent sees and reaches other tasks.
 export type AgentHubRequest = {
@@ -724,10 +727,61 @@ export type AgentHubRequest = {
   doing?: string;
   next?: string;
   blocked?: string;
+  ways?: WaysChange;
 };
 
 export type AgentHubResponse = {
   text: string;
+};
+
+export type BossStyle = 'quiet' | 'steady' | 'close';
+
+// How the boss of a category works; another boss goes on the same way.
+export type BossWays = {
+  name: string;
+  style: BossStyle;
+  talk: string;
+  batch: string;
+  worker: AgentKind;
+  hands: number;
+  // Such as 22:00 and 09:00, when only what is major may disturb the user.
+  quiet_from?: string;
+  quiet_to?: string;
+  wishes: string[];
+};
+
+export type WaysChange = {
+  name?: string;
+  style?: BossStyle;
+  talk?: string;
+  batch?: string;
+  worker?: AgentKind;
+  hands?: number;
+  // 22:00-09:00; empty ends it.
+  quiet?: string;
+  add_wish?: string;
+  drop_wish?: string;
+  add_project?: string;
+};
+
+// One kind of business the user keeps apart: its projects on this device and how its boss works.
+export type Category = {
+  id: string;
+  name: string;
+  projects: string[];
+  ways: BossWays;
+  boss_task_id?: string;
+  can_undo?: boolean;
+};
+
+export type CategoryChange = {
+  name?: string;
+  projects?: string[];
+  ways?: WaysChange;
+};
+
+export type StartBossRequest = {
+  fresh?: boolean;
 };
 
 export type Event = {

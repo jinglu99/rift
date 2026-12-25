@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"rift/internal/boss"
 	"rift/internal/policy"
 	"rift/internal/protocol"
 )
@@ -269,7 +270,7 @@ func TestGoingOnAloneEndsAfterAWhile(t *testing.T) {
 
 func TestOnlySoManyAtATimeAndNoDeeper(t *testing.T) {
 	h := newHub(t)
-	for range bossHands {
+	for range boss.MaxHands {
 		h.begin(t, protocol.PermissionAuto, "[[slow 20000]]", lineage{parent: h.boss.ID})
 	}
 	if _, err := h.call(h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "多一个", Project: "proj"}); !isUserError(err) {
@@ -326,19 +327,18 @@ func TestReachingOtherTasksAsksWhereItShould(t *testing.T) {
 
 func TestAskModeAsksBeforeWorkIsGivenAway(t *testing.T) {
 	h := newHub(t)
-	if _, err := h.m.SetPermissionMode(context.Background(), h.boss.ID, protocol.PermissionAsk); err != nil {
-		t.Fatal(err)
-	}
-	req := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "一", Project: "proj"}
-	if _, err := h.call(h.boss.ID, req); !isUserError(err) {
+	child := h.begin(t, protocol.PermissionAsk, "hi", lineage{parent: h.boss.ID})
+	h.wait(t, child.ID, protocol.TaskIdle)
+	req := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "一"}
+	if _, err := h.call(child.ID, req); !isUserError(err) {
 		t.Fatalf("not asked: %v", err)
 	}
-	bt, _ := h.m.get(h.boss.ID)
-	bt.mu.Lock()
-	bt.approveHub("mcp__rift__start_task", map[string]any{"text": "一"})
-	bt.mu.Unlock()
-	h.must(t, h.boss.ID, req)
-	if _, err := h.call(h.boss.ID, req); !isUserError(err) {
+	ct, _ := h.m.get(child.ID)
+	ct.mu.Lock()
+	ct.approveHub("mcp__rift__start_task", map[string]any{"text": "一"})
+	ct.mu.Unlock()
+	h.must(t, child.ID, req)
+	if _, err := h.call(child.ID, req); !isUserError(err) {
 		t.Fatalf("one yes served twice: %v", err)
 	}
 }

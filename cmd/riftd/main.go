@@ -33,6 +33,7 @@ import (
 	"rift/internal/agenttools"
 	"rift/internal/api"
 	"rift/internal/auth"
+	"rift/internal/boss"
 	"rift/internal/deviceaddr"
 	"rift/internal/devices"
 	"rift/internal/devicesettings"
@@ -621,8 +622,12 @@ func up(v variant.Variant, args []string) error {
 	memSvc := &memory.Service{Store: memStore, Self: selfID, Known: envSvc.AllValues, Home: home,
 		Devices: provSvc.Devices, Dial: provSvc.Dial, SelfKey: envSvc.SelfKey, DeviceKey: envSvc.DeviceKey, Usual: devSettings.MemoryDevices}
 	memSvc.Nudge = func() { memSvc.Sync(ctx) }
+	bosses, err := boss.Open(filepath.Join(*dataDir, "categories.json"))
+	if err != nil {
+		return err
+	}
 	agentProcs := &auth.Processes{}
-	tm, err := tasks.New(ctx, tasks.Options{AgentProcess: agentProcs.Track, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
+	tm, err := tasks.New(ctx, tasks.Options{AgentProcess: agentProcs.Track, Bosses: bosses, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions:   extSvc.Provider,
 		EnvVars:      envSvc,
 		Memory:       memSvc,

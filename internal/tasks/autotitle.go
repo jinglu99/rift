@@ -32,7 +32,8 @@ func titleDue(turns int) bool { return turns == 1 || turns%10 == 3 }
 // message, and with turnDone after the turns titleDue says. Caller holds t.mu.
 func (m *Manager) autoTitle(t *task, sess agent.Session, turnDone bool) {
 	titler, ok := sess.(agent.Titler)
-	if !ok {
+	// A boss goes by the name the user gave it.
+	if !ok || t.kin.role == protocol.RoleBoss {
 		return
 	}
 	id, upTo := t.t.ID, t.t.LastSeq
