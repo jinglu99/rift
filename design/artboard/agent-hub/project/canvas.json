@@ -37,13 +37,29 @@
       "w": 1280,
       "h": 1120,
       "title": "4 设置：哪些事在哪做，设备有什么工具"
+    },
+    "board.dc.html": {
+      "x": 0,
+      "y": 2204,
+      "w": 1280,
+      "h": 800,
+      "title": "5 任务板：没人做、在做、等你、做完了"
+    },
+    "board-phone.dc.html": {
+      "x": 1360,
+      "y": 2204,
+      "w": 390,
+      "h": 844,
+      "title": "6 手机：任务板"
     }
   },
   "order": [
     "Main.dc.html",
     "approve.dc.html",
     "phone.dc.html",
-    "scopes.dc.html"
+    "scopes.dc.html",
+    "board.dc.html",
+    "board-phone.dc.html"
   ],
   "notes": {},
   "designSystems": []
