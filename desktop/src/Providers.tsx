@@ -11,6 +11,7 @@ import {
   keyHeaderHelp,
   keyHeaderLabel,
   addModel,
+  canShare,
   allChecked,
   checkProviderForm,
   devicesOfflineNote,
@@ -26,9 +27,17 @@ import {
   probeReady,
   probeRequest,
   keptHere,
+  noShareNote,
   onLoopback,
+  perDevice,
+  pickSharing,
   probeDevice,
   setupProblem,
+  type SharingChoice,
+  sharingChoices,
+  sharingLabel,
+  sharingNote,
+  sharingShown,
   shownFetch,
   startFetch,
   type ModelFetch,
@@ -55,6 +64,7 @@ import type {
   ProviderTestResult,
   ProviderView,
   ProvidersView,
+  Sharing,
 } from '../../shared/types';
 
 function Err({ text }: { text: string }) {
@@ -87,17 +97,55 @@ function plainName(devices: Device[], id: string) {
   );
 }
 
-// keyHelp is said under the key field; the key reaches the account's other computers and servers on its own (decision 0108).
-const keyHelp = '密钥会自动同步到你的电脑和服务器，不经过服务端。';
+// keyHelp is said under the key field: which devices the key reaches depends on who can use the provider (decision 0200).
+// away names the home a key typed on this device is sent to.
+function keyHelp(s: Sharing, away: string) {
+  if (s === 'custom') return '密钥会同步到选了本机直连的设备，不经过服务端。';
+  if (s === 'private' || s === 'relay')
+    return `${away && `密钥会送到 ${away}，`}${away ? '' : '密钥'}不同步到其他设备，也不经过服务端。`;
+  return '密钥会自动同步到你的电脑和服务器，不经过服务端。';
+}
 const keptKeyHelp = '还没有登录，密钥只保存在这台电脑上。';
 const keptDesc =
   '除了设备上登录的 Agent 账号，还可以接入第三方 API 或电脑上的本地模型。还没有登录，供应商和密钥只保存在这台电脑上，登录后可以加入账号。';
 
 // webKeyNote is said where a key would be typed: keys are typed in on a device, never in the browser (decision 0110).
-const webKeyNote =
-  '网页版不能填写密钥，请在桌面端填写；填好后会自动同步到你的电脑和服务器。';
+const webKeyNote = '网页版不能填写密钥，请在桌面端填写。';
 
-// RouteRow picks how one device uses the provider: the default, direct, through another device, or not at all.
+// SharingPick chooses who can use a provider (decision 0200).
+function SharingPick(props: {
+  value: Sharing | undefined;
+  // sharable: other devices can reach the address themselves.
+  sharable: boolean;
+  disabled?: boolean;
+  onPick: (c: SharingChoice) => void;
+}) {
+  const now = sharingShown(props.value);
+  return (
+    <div className="pv-seg" role="radiogroup" aria-label="谁能用">
+      {sharingChoices.map((c) => {
+        const barred = c === 'shared' && !props.sharable;
+        return (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={now === c}
+            className={now === c ? 'on' : ''}
+            disabled={props.disabled || barred}
+            title={barred ? `${noShareNote}，不能选共享` : undefined}
+            onClick={() => now !== c && props.onPick(c)}
+          >
+            {sharingLabel[c]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// RouteRow is how one device uses the provider: direct, through another device, or not at all. It is only chosen here
+// when devices are set one by one.
 export function RouteRow(props: {
   v: ProviderView;
   st: ProviderDeviceState;
@@ -128,19 +176,21 @@ export function RouteRow(props: {
           {self && !st.ready && st.reason ? ` · ${st.reason}` : ''}
         </span>
       </div>
-      <select
-        className="pv-sel"
-        aria-label={`${name(st.device_id)} 怎么使用`}
-        value={routeValue(st)}
-        disabled={props.off}
-        onChange={(e) => void change(e.target.value)}
-      >
-        {routeChoices(st, v.devices, name).map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      {perDevice(v.provider.sharing) && (
+        <select
+          className="pv-sel"
+          aria-label={`${name(st.device_id)} 怎么使用`}
+          value={routeValue(st)}
+          disabled={props.off}
+          onChange={(e) => void change(e.target.value)}
+        >
+          {routeChoices(st, v.devices, name).map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }
@@ -151,6 +201,8 @@ export function ProviderCard(props: {
   name: (id: string) => string;
   devices: Device[];
   off: boolean;
+  // kept: nobody is logged in, so there is no other device to share it with.
+  kept?: boolean;
   onEdit: () => void;
   onChanged: (v: ProviderView) => void;
   onError: (msg: string) => void;
@@ -185,6 +237,17 @@ export function ProviderCard(props: {
             message: at ? setupProblem(name(at), r).error : r.error,
           },
     });
+  };
+  const [sharing, setSharing] = useState(false);
+  const share = async (c: SharingChoice) => {
+    setSharing(true);
+    const r = await window.rift.updateProvider('', p.id, {
+      ...providerRequest(formOf(v), p.revision),
+      sharing: c,
+    });
+    setSharing(false);
+    if (r.ok) props.onChanged(r.data);
+    else props.onError(r.error);
   };
   const kind =
     p.kind === 'local_model' && at
@@ -235,9 +298,28 @@ export function ProviderCard(props: {
               <span className="pv-when">· 刚刚测试</span>
             </div>
           )}
+          {!props.kept && (
+            <div className="pv-share">
+              <SharingPick
+                value={p.sharing}
+                sharable={canShare(p.kind, p.base_url)}
+                disabled={props.off || sharing}
+                onPick={(c) => void share(c)}
+              />
+              <span className="pv-share-note">
+                {sharingNote(p.sharing, p.kind, name(p.home_device_id))}
+                {!perDevice(p.sharing) && v.has_key && ' · 这台已有密钥'}
+                {!perDevice(p.sharing) &&
+                  v.self.mode !== 'off' &&
+                  !v.self.ready &&
+                  v.self.reason &&
+                  ` · ${v.self.reason}`}
+              </span>
+            </div>
+          )}
         </div>
       </div>
-      {v.devices.length > 0 && (
+      {perDevice(p.sharing) && v.devices.length > 0 && (
         <div className="pv-subs">
           {v.devices.map((st) => (
             <RouteRow
@@ -342,6 +424,7 @@ export function ProvidersSection(props: {
           name={name}
           devices={props.devices}
           off={offline}
+          kept={keptHere(list)}
           onEdit={() => props.onOpen(v.provider.id)}
           onChanged={replace}
           onError={setError}
@@ -414,7 +497,9 @@ function ProviderEditor(props: {
   // The web edits through one of the account's devices and never sends a key (decision 0110).
   const web = isWeb();
   const [f, setF] = useState<ProviderForm>(
-    editing ? formOf(editing) : emptyProviderForm(),
+    editing
+      ? formOf(editing)
+      : { ...emptyProviderForm(), ...(props.kept ? { sharing: '' } : {}) },
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -588,6 +673,14 @@ function ProviderEditor(props: {
   const choices = editing || web || props.kept ? [] : ownDevices(props.devices);
   const setupName =
     atName || (choices.find((c) => !c.id)?.d.info.name ?? '本机');
+  // Whose provider it is: away is set when that is another device than this one.
+  const home = editing?.provider.home_device_id ?? target;
+  const away =
+    home && home !== editing?.self.device_id
+      ? plainName(props.devices, home)
+      : '';
+  const homeName = away || (web ? plainName(props.devices, home) : '这台电脑');
+  const homeOnly = f.sharing === 'private' || f.sharing === 'relay';
 
   const local = f.kind === 'local_model';
   const fetch = shownFetch(fetching);
@@ -616,12 +709,14 @@ function ProviderEditor(props: {
     : !editing
       ? local
         ? '本地模型一般不用填'
-        : '填好后会自动同步到你的电脑和服务器'
+        : '填写这个服务的密钥'
       : editing.has_key
         ? '这台设备已有密钥（留空不改）'
-        : at
-          ? `还没收到密钥（留空，继续经 ${atName} 转发）`
-          : '这台设备还没有密钥';
+        : homeOnly && away
+          ? `密钥在 ${away} 上（留空不改）`
+          : at
+            ? `还没收到密钥（留空，继续经 ${atName} 转发）`
+            : '这台设备还没有密钥';
 
   const row = (r: (typeof rows)[number]) => (
     <label key={r.id} className={`pv-mrow${r.manual ? ' manual' : ''}`}>
@@ -889,7 +984,7 @@ function ProviderEditor(props: {
             {choices.length > 1 && onLoopback(f.baseUrl) && (
               <div className="pv-help">
                 {new URL(f.baseUrl.trim()).hostname} 指 {setupName}{' '}
-                自己；保存后，其他设备经 {setupName} 转发。
+                自己，其他设备要用只能经 {setupName} 转发。
               </div>
             )}
           </div>
@@ -924,7 +1019,11 @@ function ProviderEditor(props: {
             </div>
           ) : (
             <div className="pv-help">
-              {web ? webKeyNote : props.kept ? keptKeyHelp : keyHelp}
+              {web
+                ? webKeyNote
+                : props.kept
+                  ? keptKeyHelp
+                  : keyHelp(f.sharing, away)}
             </div>
           )}
           {editing?.has_key && !web && (
@@ -938,6 +1037,28 @@ function ProviderEditor(props: {
             </label>
           )}
         </div>
+        {!props.kept && (
+          <div className="pv-f">
+            <span className="pv-lb">谁能用</span>
+            <div>
+              <SharingPick
+                value={f.sharing}
+                sharable={canShare(f.kind, f.baseUrl)}
+                disabled={busy}
+                onPick={(c) =>
+                  set({ sharing: pickSharing(editing?.provider.sharing, c) })
+                }
+              />
+            </div>
+            <div className="pv-help">
+              {sharingNote(f.sharing, f.kind, homeName)}。
+              {perDevice(f.sharing) &&
+                (editing && perDevice(editing.provider.sharing)
+                  ? '在供应商列表里逐台设置。'
+                  : '保存后在供应商列表里逐台设置。')}
+            </div>
+          </div>
+        )}
         <div className="pv-f">
           <label htmlFor="pv-keyheader">密钥发送方式</label>
           <div>

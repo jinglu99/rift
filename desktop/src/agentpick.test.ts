@@ -128,6 +128,27 @@ describe('menuGroups', () => {
     expect(g[3].usable.note).toBe('这台设备上关掉了');
   });
 
+  it("leaves out another device's private provider, unless a task is on it", () => {
+    const off = providers.providers[1];
+    const closed: PickPlace = {
+      ...place,
+      providers: {
+        synced: true,
+        providers: [
+          { ...off, provider: { ...off.provider, sharing: 'private' } },
+        ],
+      },
+    };
+    const ids = (current: ModelPick | null) =>
+      menuGroups('claude-code', closed, undefined, current).map(
+        (x) => x.provider_id,
+      );
+    expect(ids(null)).not.toContain('p_off');
+    expect(ids(pick({ provider_id: 'p_off', model: 'llama' }))).toContain(
+      'p_off',
+    );
+  });
+
   it('opens the group the current pick is in', () => {
     const g = menuGroups(
       'claude-code',

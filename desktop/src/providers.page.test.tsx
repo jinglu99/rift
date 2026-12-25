@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { ProviderView } from '../../shared/types';
+import type { ProviderView, Sharing } from '../../shared/types';
 import { ProviderCard } from './Providers';
 
 const view = (over: Partial<ProviderView> = {}): ProviderView => ({
@@ -85,7 +85,8 @@ describe('ProviderCard', () => {
       expect(html.slice(at, html.indexOf('>', at))).toContain('disabled');
     }
     const buttons = html.match(/<button[^>]*>/g) ?? [];
-    expect(buttons).toHaveLength(2);
+    // Test, edit and the four choices of who can use it.
+    expect(buttons).toHaveLength(6);
     for (const b of buttons) expect(b).toContain('disabled');
   });
 
@@ -110,5 +111,66 @@ describe('ProviderCard', () => {
       />,
     );
     expect(html).toContain('title="由 gpu-box 测试">测试</button>');
+  });
+
+  const shown = (sharing: Sharing | undefined, over = {}, kept = false) => {
+    const v = view(over);
+    v.provider.sharing = sharing;
+    return renderToStaticMarkup(
+      <ProviderCard
+        v={v}
+        name={name}
+        devices={[]}
+        off={false}
+        kept={kept}
+        onEdit={noop}
+        onChanged={noop}
+        onError={noop}
+      />,
+    ).replaceAll('<!-- -->', '');
+  };
+  const chosen = (html: string) =>
+    /aria-checked="true"[^>]*>([^<]*)</.exec(html)?.[1];
+
+  it('sets devices one by one only when that was chosen, or for a provider from before', () => {
+    for (const [sharing, label, rows] of [
+      [undefined, '自定义', true],
+      ['custom', '自定义', true],
+      ['private', '私有', false],
+      ['shared', '共享', false],
+      ['relay', '转发', false],
+    ] as const) {
+      const html = shown(sharing);
+      expect(chosen(html)).toBe(label);
+      expect(html.includes('怎么使用')).toBe(rows);
+    }
+    expect(shown('private')).toContain('只有 mbp 能用；密钥不同步到其他设备');
+  });
+
+  it('says what a shared provider still waits for on this device', () => {
+    const self = {
+      device_id: 'd_b',
+      mode: 'direct',
+      explicit: false,
+      ready: false,
+      reason: '还没收到密钥',
+    };
+    expect(shown('shared', { self, has_key: false })).toContain('还没收到密钥');
+    // Being left out is said already.
+    expect(
+      shown('private', {
+        self: { ...self, mode: 'off', reason: '设成了私有' },
+      }),
+    ).not.toContain('设成了私有');
+  });
+
+  it('bars sharing an address of the device itself, and has nobody to share with while logged out', () => {
+    const provider = { ...view().provider, base_url: 'http://127.0.0.1:8080' };
+    const button = /<button[^>]*>共享/.exec(shown('private', { provider }));
+    expect(button?.[0]).toContain('disabled');
+    expect(/<button[^>]*>共享/.exec(shown('private'))?.[0]).not.toContain(
+      'disabled',
+    );
+    expect(shown(undefined, {}, true)).not.toContain('谁能用');
   });
 });

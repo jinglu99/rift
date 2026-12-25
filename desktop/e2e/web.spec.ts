@@ -155,6 +155,7 @@ test('the web app starts a task on a model provider the device already has, and 
     base_url: fake.url,
     models: [{ id: 'claude-sonnet-fake' }],
     api_key: key,
+    sharing: 'custom',
     revision: 0,
   });
   expect(made.status).toBe(200);

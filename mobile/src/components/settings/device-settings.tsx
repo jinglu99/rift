@@ -1,7 +1,7 @@
 import { accountDeviceFor } from '@shared/account';
 import { relayAllowed, pagesAllowed, terminalAllowed } from '@shared/devices';
 import { projectLabels } from '@shared/projects';
-import { routeLabel } from '@shared/providers';
+import { forwards, perDevice, routeLabel } from '@shared/providers';
 import { type Route, routes } from '@shared/routes';
 import type {
   AccountDevice,
@@ -15,7 +15,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ProjectIcon } from '@/components/project-icon';
-import { Entry, Group, Note, Problem } from '@/components/setting-page';
+import { Entry, Fact, Group, Note, Problem } from '@/components/setting-page';
 import { projectHref, settingsHref } from '@/components/settings/at';
 import { Confirm } from '@/components/settings/confirm';
 import { FolderPicker } from '@/components/settings/folder-picker';
@@ -164,7 +164,7 @@ export function DeviceSettingsPart(props: {
       </Group>
       <Group
         title="模型供应商"
-        note="Agent 总在这台设备上运行。默认经设置供应商的设备转发，可以改成本机直连。"
+        note="Agent 总在这台设备上运行。谁能用在「模型供应商」里选；选了自定义的，可以在这里改这台设备怎么用。"
       >
         {providers.data && !providers.data.providers.length && (
           <Note>还没有模型供应商</Note>
@@ -172,7 +172,16 @@ export function DeviceSettingsPart(props: {
         {providers.data?.providers.map((v) => {
           const self = v.self.device_id;
           const st = v.devices.find((x) => x.device_id === self) ?? v.self;
-          return v.provider.home_device_id !== self ? (
+          const home = v.provider.home_device_id === self;
+          if (home ? !forwards(v) : !perDevice(v.provider.sharing))
+            return (
+              <Fact
+                key={v.provider.id}
+                name={v.provider.name}
+                value={routeLabel(st, name)}
+              />
+            );
+          return !home ? (
             <RoutePick
               key={v.provider.id}
               label={v.provider.name}

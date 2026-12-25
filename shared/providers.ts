@@ -11,6 +11,7 @@ import type {
   ProvidersResponse,
   ProvidersView,
   SaveProviderRequest,
+  Sharing,
 } from './types';
 
 export const providerKindLabel: Record<ProviderKind, string> = {
@@ -47,6 +48,8 @@ export type ProviderForm = {
   apiKey: string;
   clearKey: boolean;
   keyHeader: KeyHeader;
+  // '' for a provider from before there was a choice, which saving leaves as it is.
+  sharing: Sharing;
 };
 
 export function emptyProviderForm(): ProviderForm {
@@ -58,6 +61,7 @@ export function emptyProviderForm(): ProviderForm {
     apiKey: '',
     clearKey: false,
     keyHeader: '',
+    sharing: 'private',
   };
 }
 
@@ -70,6 +74,7 @@ export function formOf(v: ProviderView): ProviderForm {
     apiKey: '',
     clearKey: false,
     keyHeader: v.provider.key_header ?? '',
+    sharing: v.provider.sharing ?? '',
   };
 }
 
@@ -112,6 +117,8 @@ export function checkProviderForm(f: ProviderForm, creating: boolean): string {
   if (new Set(models).size !== models.length) return '模型不能重复';
   if (creating && f.kind === 'api_anthropic' && !f.apiKey.trim())
     return '填写这个服务的密钥';
+  if (f.sharing === 'shared' && !canShare(f.kind, f.baseUrl))
+    return `${noShareNote}，「谁能用」不能选共享`;
   return '';
 }
 
@@ -126,6 +133,7 @@ export function providerRequest(
     base_url: f.baseUrl.trim(),
     models: f.models.map((id) => ({ id })),
     ...(f.keyHeader ? { key_header: f.keyHeader } : {}),
+    ...(f.sharing ? { sharing: f.sharing } : {}),
     ...(key && !f.clearKey ? { api_key: key } : {}),
     ...(f.clearKey ? { clear_key: true } : {}),
     revision,
@@ -293,6 +301,67 @@ export function onLoopback(url: string): boolean {
   }
 }
 
+export type SharingChoice = Exclude<Sharing, ''>;
+
+export const sharingLabel: Record<SharingChoice, string> = {
+  private: '私有',
+  shared: '共享',
+  relay: '转发',
+  custom: '自定义',
+};
+
+export const sharingChoices = Object.keys(sharingLabel) as SharingChoice[];
+
+// sharingShown is the choice a provider shows; one from before there was a choice is set device by device already.
+export const sharingShown = (s: Sharing | undefined): SharingChoice =>
+  s || 'custom';
+
+// pickSharing is what choosing c over the saved sharing stores: going back to 自定义 leaves a provider from before alone.
+export const pickSharing = (
+  saved: Sharing | undefined,
+  c: SharingChoice,
+): Sharing => (c === 'custom' && !saved ? '' : c);
+
+// perDevice: how each device uses the provider is chosen for that device.
+export const perDevice = (s: Sharing | undefined) =>
+  sharingShown(s) === 'custom';
+
+// canShare: other devices can reach the address themselves.
+export const canShare = (kind: ProviderKind, url: string) =>
+  kind !== 'local_model' && !onLoopback(url);
+
+export const noShareNote = '服务地址是本机地址，其他设备连不上';
+
+// sharingNote says who can use a provider and where its key goes; home names the device it was set up on.
+export function sharingNote(
+  s: Sharing | undefined,
+  kind: ProviderKind,
+  home: string,
+): string {
+  const [use, key] = {
+    private: [`只有 ${home} 能用`, '密钥不同步到其他设备'],
+    shared: ['你的电脑和服务器都能用，各自直接连接', '密钥会同步过去'],
+    relay: [
+      `你的电脑和服务器都能用，其他设备经 ${home} 转发`,
+      '密钥不同步到其他设备',
+    ],
+    custom: [
+      '逐台选择怎么用，以后新加入的设备不使用',
+      '密钥同步到选了本机直连的设备',
+    ],
+    '': ['逐台选择怎么用', '密钥会同步到你的电脑和服务器'],
+  }[s ?? ''];
+  return kind === 'local_model' ? use : `${use}；${key}`;
+}
+
+// forwards: other devices may go through v's home, which can still refuse to.
+export const forwards = (v: ProviderView) =>
+  perDevice(v.provider.sharing) || v.provider.sharing === 'relay';
+
+// leftOut: another device keeps the provider to itself, so nothing here offers it.
+export const leftOut = (v: ProviderView) =>
+  v.provider.sharing === 'private' && v.self.mode === 'off';
+
 // setupProblem words a failed request to another device; old means its riftd predates being set up from elsewhere
 // (decision 0199): it has no such route, or still refuses a typed key.
 export function setupProblem(
@@ -441,7 +510,7 @@ export function quotaChoices(view: ProvidersView | null): QuotaChoice[] {
       note: '',
     },
   ];
-  for (const v of view?.providers ?? [])
+  for (const v of (view?.providers ?? []).filter((x) => !leftOut(x)))
     out.push({
       id: v.provider.id,
       name: v.provider.name,

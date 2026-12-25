@@ -96,9 +96,14 @@ test('add a model provider with fetched models and a test, then run a new task o
     /claude-sonnet-fake\s*claude-opus-fake\s*my-gateway-model/,
   );
   await expect(chips).not.toContainText('claude-haiku-fake');
-  await expect(saved.getByLabel('desk（本机） 的连接方式')).toContainText(
-    '本机直连 · 这台已有密钥',
+  // A new provider is this device's alone, and cannot be shared at an address of its own.
+  const who = saved.getByRole('radiogroup', { name: '谁能用' });
+  await expect(who.getByRole('radio', { name: '私有' })).toBeChecked();
+  await expect(who.getByRole('radio', { name: '共享' })).toBeDisabled();
+  await expect(saved).toContainText(
+    '只有 desk（本机） 能用；密钥不同步到其他设备 · 这台已有密钥',
   );
+  await expect(saved.getByLabel('desk（本机） 怎么使用')).toHaveCount(0);
   // The card tests the first model with the saved key; the result is only shown.
   await saved.getByRole('button', { name: '测试' }).click();
   await expect(saved.getByRole('status')).toContainText(
@@ -142,8 +147,11 @@ test('add a model provider with fetched models and a test, then run a new task o
   await openNewTask(page);
   await expect(picker).toHaveText(label);
 
-  // Turning it off on this device makes it unavailable for new tasks here.
+  // Turning it off on this device makes it unavailable for new tasks here. Devices are set one by one under 自定义,
+  // which starts from how it was.
   await openSettings(page, '模型供应商');
+  await who.getByRole('radio', { name: '自定义' }).click();
+  await expect(saved.getByLabel('desk（本机） 怎么使用')).toHaveValue('direct');
   await saved.getByLabel('desk（本机） 怎么使用').selectOption('off');
   await expect(saved.getByLabel('desk（本机） 的连接方式')).toContainText(
     '不使用',
@@ -199,6 +207,66 @@ test('add a model provider with fetched models and a test, then run a new task o
     section.getByRole('button', { name: '添加供应商' }),
   ).toBeVisible();
   await expect(saved).toHaveCount(0);
+});
+
+test('a provider is opened to another device, shared, and kept from it again', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  const box = await r.network!.addDevice('box');
+  const made = await riftdCall(r.socket, 'POST', '/v1/providers', {
+    kind: 'api_anthropic',
+    name: '公司网关',
+    // Nothing is sent there; a loopback address could not be shared.
+    base_url: 'https://gw.example.invalid',
+    models: [{ id: 'm1' }],
+    api_key: key,
+  });
+  expect(made.status).toBe(200);
+  type Seen = {
+    has_key: boolean;
+    self: { mode: string; ready: boolean; via_device_id?: string };
+  };
+  const onBox = async () => {
+    const got = await riftdCall(box.socket, 'GET', '/v1/providers');
+    const { providers } = got.data as { providers: Seen[] };
+    const v = providers[0];
+    return `${v?.self.mode} key=${v?.has_key} ready=${v?.self.ready}`;
+  };
+  expect(await onBox()).toBe('off key=false ready=false');
+
+  await openSettings(page, '模型供应商');
+  const card = page.locator('[aria-label="供应商 公司网关"]');
+  const who = card.getByRole('radiogroup', { name: '谁能用' });
+  const choose = async (name: string) => {
+    await who.getByRole('radio', { name }).click();
+    await expect(who.getByRole('radio', { name })).toBeChecked();
+  };
+  await choose('转发');
+  await expect(card).toContainText('其他设备经 desk（本机） 转发');
+  expect(await onBox()).toBe('via key=false ready=true');
+
+  // Switching to 自定义 keeps box going through desk until it is told otherwise.
+  await choose('自定义');
+  const route = card.getByLabel('box 怎么使用');
+  await expect(route.locator('option:checked')).toHaveText(
+    '经 desk（本机） 转发',
+  );
+
+  await choose('共享');
+  await expect(route).toHaveCount(0);
+  await expect
+    .poll(onBox, { timeout: 20_000 })
+    .toBe('direct key=true ready=true');
+
+  // The form has the same choice, and 私有 takes it from box, which keeps the key it got.
+  await card.getByRole('button', { name: '编辑' }).click();
+  const edit = page.getByRole('form', { name: '编辑供应商' });
+  await expect(edit.getByRole('radio', { name: '共享' })).toBeChecked();
+  await edit.getByRole('radio', { name: '私有' }).click();
+  await edit.getByRole('button', { name: '保存' }).click();
+  await expect(who.getByRole('radio', { name: '私有' })).toBeChecked();
+  expect(await onBox()).toBe('off key=true ready=false');
 });
 
 test('a task moves to a model of another provider and keeps its conversation', async () => {

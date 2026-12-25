@@ -6,7 +6,7 @@ import { keptText, nothingKept } from './localuse';
 import { PageHead } from './PageHead';
 
 const whatAdding =
-  '加入后，你账号下的其他设备也能用。密钥会自动同步到你的其他电脑和服务器，不经过服务端。';
+  '加入后，供应商仍然只有这台电脑能用，密钥也留在这里。要给其他设备用，在「模型供应商」里改「谁能用」。';
 
 function Err({ text }: { text: string }) {
   return text ? (

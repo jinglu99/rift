@@ -97,23 +97,37 @@ test("another device's page renames it, runs a provider there directly, and the 
     base_url: 'http://127.0.0.1:9/anthropic',
     models: [{ id: 'claude-sonnet-fake' }],
     api_key: 'sk-e2e-devices',
+    sharing: 'relay',
     revision: 0,
   });
   expect(made.status).toBe(200);
   const provider = (made.data as { provider: { id: string } }).provider.id;
+  // Set device by device from here on, box goes on through desk.
+  const custom = await riftdCall(
+    rig.socket,
+    'PUT',
+    `/v1/providers/${provider}`,
+    {
+      kind: 'api_anthropic',
+      name: '公司网关',
+      base_url: 'http://127.0.0.1:9/anthropic',
+      models: [{ id: 'claude-sonnet-fake' }],
+      sharing: 'custom',
+      revision: 1,
+    },
+  );
+  expect(custom.status).toBe(200);
 
   await openSettings(page, '设备');
   await page.getByRole('button', { name: '打开 box' }).click();
   await expect(pageTitle(page)).toHaveText('box');
 
-  // A loopback address is desk's own, so box goes through desk until told to call it itself; its key is already there.
+  // Box goes through desk until told to call the address itself, which is when the key is sent there.
   const detail = page.getByRole('region', { name: '设备详情' });
   const route = detail.getByLabel('公司网关 的连接方式').locator('.pv-dm');
-  await expect(route).toHaveText('经 desk 转发 · 这台已有密钥', {
-    timeout: 20_000,
-  });
+  await expect(route).toHaveText('经 desk 转发', { timeout: 20_000 });
   await detail.getByLabel('公司网关 怎么使用').selectOption('direct');
-  await expect(route).toHaveText('本机直连 · 这台已有密钥');
+  await expect(route).toHaveText(/^本机直连/);
   const states = await riftdCall(box.socket, 'GET', '/v1/providers');
   const mine = (
     states.data as {

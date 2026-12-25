@@ -1121,6 +1121,30 @@ describe('model providers', () => {
     ]);
   });
 
+  it('are opened to the other devices, or kept from them, in one choice', async () => {
+    const mine = view();
+    mine.provider.sharing = 'private';
+    const opened = view();
+    opened.provider = { ...mine.provider, sharing: 'relay', revision: 4 };
+    const f = await open('/settings/providers', (f) => {
+      f.reply('GET', at('nA', '/providers'), {
+        providers: [mine],
+        synced: true,
+        self_device_id: 'nA',
+      } satisfies ProvidersView);
+      f.reply('PUT', at('nA', '/providers/p1'), opened);
+    });
+    expect(screen.getByText(/密钥不同步到其他设备/)).toBeOnTheScreen();
+    // Devices are not set one by one now.
+    expect(screen.queryByRole('button', { name: /box/ })).toBeNull();
+    await button(/谁能用/);
+    await fireEvent.press(screen.getByRole('radio', { name: '转发' }));
+    expect(f.sent(`PUT ${at('nA', '/providers/p1')}`)).toEqual([
+      expect.objectContaining({ sharing: 'relay', revision: 3 }),
+    ]);
+    expect(screen.getByText(/其他设备经 .* 转发/)).toBeOnTheScreen();
+  });
+
   it('are tested without anything being saved', async () => {
     const f = await open('/settings/providers', (f) => {
       const v = view();

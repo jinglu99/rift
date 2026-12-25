@@ -6,8 +6,10 @@ import {
   devicesOfflineNote,
   emptyProviderForm,
   filterRows,
+  leftOut,
   modelRows,
   onLoopback,
+  pickSharing,
   pickFetched,
   probeDevice,
   probeReady,
@@ -34,6 +36,7 @@ import {
   routeValue,
   serverViews,
   setupProblem,
+  sharingNote,
 } from '../../shared/providers';
 import type {
   Device,
@@ -125,6 +128,7 @@ describe('providerRequest', () => {
       base_url: 'https://gw.example.com',
       models: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
       api_key: 'sk-1',
+      sharing: 'private',
       revision: 0,
     });
     const edit = providerRequest(form({ apiKey: '' }), 3);
@@ -154,6 +158,60 @@ describe('providerRequest', () => {
     const f = formOf(view());
     expect(f.models).toEqual(['claude-sonnet', 'claude-opus']);
     expect(f.apiKey).toBe('');
+  });
+});
+
+describe('who can use a provider', () => {
+  it('is only the device it is set up on for a new one, and stays unsaid for one from before', () => {
+    expect(emptyProviderForm().sharing).toBe('private');
+    const old = formOf(view());
+    expect(old.sharing).toBe('');
+    expect(providerRequest(old, 1)).not.toHaveProperty('sharing');
+    const v = view();
+    v.provider.sharing = 'relay';
+    expect(providerRequest(formOf(v), 1).sharing).toBe('relay');
+  });
+
+  it('leaves a provider from before alone when 自定义 is picked back', () => {
+    expect(pickSharing(undefined, 'custom')).toBe('');
+    expect(pickSharing('', 'shared')).toBe('shared');
+    expect(pickSharing('private', 'custom')).toBe('custom');
+  });
+
+  it('cannot be everyone at an address only its own device reaches', () => {
+    const shared = (over: Partial<ProviderForm>) =>
+      checkProviderForm(form({ sharing: 'shared', ...over }), true);
+    expect(shared({})).toBe('');
+    expect(shared({ baseUrl: 'http://127.0.0.1:8080' })).toContain(
+      '不能选共享',
+    );
+    expect(
+      shared({ kind: 'local_model', baseUrl: 'http://localhost:11434' }),
+    ).toContain('不能选共享');
+    expect(shared({ sharing: 'relay', baseUrl: 'http://127.0.0.1:8080' })).toBe(
+      '',
+    );
+  });
+
+  it('says where the key goes, and nothing about one for a local model', () => {
+    expect(sharingNote('private', 'api_anthropic', 'gpu-box')).toBe(
+      '只有 gpu-box 能用；密钥不同步到其他设备',
+    );
+    expect(sharingNote('relay', 'local_model', 'gpu-box')).toBe(
+      '你的电脑和服务器都能用，其他设备经 gpu-box 转发',
+    );
+  });
+
+  it('offers no other device a private provider', () => {
+    const v = view({
+      self: { device_id: 'd_b', mode: 'off', explicit: false, ready: false },
+    });
+    expect(leftOut(v)).toBe(false);
+    v.provider.sharing = 'private';
+    expect(leftOut(v)).toBe(true);
+    expect(leftOut({ ...v, self: { ...v.self, mode: 'direct' } })).toBe(false);
+    const list = quotaChoices({ providers: [v], synced: true });
+    expect(list.map((q) => q.id)).toEqual(['']);
   });
 });
 
@@ -646,6 +704,7 @@ describe('keyless', () => {
       name: '公司网关',
       base_url: 'https://gw.example.com',
       models: [{ id: 'claude-sonnet' }, { id: 'claude-opus' }],
+      sharing: 'private',
       revision: 3,
     });
     expect(keyless({ provider_id: 'p_1', clear_key: true } as never)).toEqual({

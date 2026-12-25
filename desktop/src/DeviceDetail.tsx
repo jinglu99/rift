@@ -12,7 +12,7 @@ import {
 } from '../../shared/devices';
 import { projectLabels } from '../../shared/projects';
 import { stillUpdating, type Updating } from '../../shared/update';
-import { routeLabel } from '../../shared/providers';
+import { forwards, routeLabel } from '../../shared/providers';
 import type {
   AgentKind,
   Device,
@@ -269,7 +269,7 @@ function ProvidersBlock(props: {
           <Icon name="chevron" size={12} />
         </button>
       }
-      hint="Agent 总在这台设备上运行。密钥会自动同步到你的电脑和服务器；默认经设置供应商的设备转发，可以改成本机直连。"
+      hint="Agent 总在这台设备上运行。谁能用、密钥同步到哪些设备，在「模型供应商」里选；选了自定义的，可以在这里改这台设备怎么用。"
     >
       {list && list.providers.length === 0 && (
         <div className="gr meta">还没有模型供应商</div>
@@ -307,16 +307,21 @@ function ProvidersBlock(props: {
                 {v.has_key ? ' · 这台已有密钥' : ''}
               </span>
             </div>
-            <span className="grow" />
-            <span className="meta">允许替其他设备转发</span>
-            <Switch
-              label={label}
-              checked={
-                !props.settings || relayAllowed(props.settings, v.provider.id)
-              }
-              disabled={!props.settings}
-              onChange={(on) => void relay(v.provider.id, on)}
-            />
+            {forwards(v) && (
+              <>
+                <span className="grow" />
+                <span className="meta">允许替其他设备转发</span>
+                <Switch
+                  label={label}
+                  checked={
+                    !props.settings ||
+                    relayAllowed(props.settings, v.provider.id)
+                  }
+                  disabled={!props.settings}
+                  onChange={(on) => void relay(v.provider.id, on)}
+                />
+              </>
+            )}
           </div>
         );
       })}

@@ -1,7 +1,16 @@
 import {
+  canShare,
   devicesOfflineNote,
+  formOf,
+  perDevice,
   probesHere,
   providerKindTag,
+  providerRequest,
+  type SharingChoice,
+  sharingChoices,
+  sharingLabel,
+  sharingNote,
+  sharingShown,
   testSummary,
 } from '@shared/providers';
 import { routes } from '@shared/routes';
@@ -19,6 +28,7 @@ import {
   SettingPage,
 } from '@/components/setting-page';
 import { settingsHref } from '@/components/settings/at';
+import { Pick } from '@/components/settings/pick';
 import { RoutePick } from '@/components/settings/route-pick';
 import { useProviderView } from '@/components/settings/use-provider-view';
 import { TextButton } from '@/components/text-button';
@@ -90,6 +100,21 @@ function Card(props: {
     setBusy(false);
     setResult(r.ok ? r.data : { ok: false, message: r.error });
   };
+  const [sharing, setSharing] = useState(false);
+  const [error, setError] = useState('');
+  const share = async (c: SharingChoice) => {
+    if (c === sharingShown(p.sharing)) return;
+    setSharing(true);
+    const r = await ask<ProviderView>(
+      routes.updateProvider(through, p.id, {
+        ...providerRequest(formOf(v), p.revision),
+        sharing: c,
+      }),
+    );
+    setSharing(false);
+    setError(r.ok ? '' : r.error);
+    if (r.ok) props.onChanged(r.data);
+  };
   return (
     <Group title={p.name}>
       <Entry
@@ -132,18 +157,30 @@ function Card(props: {
           router.push(settingsHref({ cat: 'providers', provider: p.id }))
         }
       />
-      {v.devices.map((st) => (
-        <RoutePick
-          key={st.device_id}
-          label={name(st.device_id)}
-          through={through}
-          v={v}
-          st={st}
-          name={name}
-          disabled={!through}
-          onChanged={props.onChanged}
-        />
-      ))}
+      <Pick
+        label="谁能用"
+        note={sharingNote(p.sharing, p.kind, name(p.home_device_id))}
+        value={sharingShown(p.sharing)}
+        disabled={!through || sharing}
+        options={sharingChoices
+          .filter((s) => s !== 'shared' || canShare(p.kind, p.base_url))
+          .map((s) => ({ value: s, label: sharingLabel[s] }))}
+        onPick={(s) => void share(s)}
+      />
+      <Problem>{error}</Problem>
+      {perDevice(p.sharing) &&
+        v.devices.map((st) => (
+          <RoutePick
+            key={st.device_id}
+            label={name(st.device_id)}
+            through={through}
+            v={v}
+            st={st}
+            name={name}
+            disabled={!through}
+            onChanged={props.onChanged}
+          />
+        ))}
     </Group>
   );
 }

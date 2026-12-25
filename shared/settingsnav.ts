@@ -84,7 +84,7 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
     case 'agents':
       return '每个 Agent 的模型、启动环境、技能和 MCP。对话时在输入框里随时换 Agent 和模型。';
     case 'providers':
-      return '除了设备上登录的 Agent 账号，还可以接入第三方 API 或电脑上的本地模型。密钥会自动同步到你的电脑和服务器，不经过服务端；默认经设置它的设备转发，可以按设备改成本机直连。';
+      return '除了设备上登录的 Agent 账号，还可以接入第三方 API 或电脑上的本地模型。每个供应商可以选谁能用：只给设置它的设备，或者给你的所有电脑和服务器。密钥只在你的设备之间传送，不经过服务端。';
     case 'envvars':
       return envVarsLead;
     case 'memory':
@@ -262,7 +262,7 @@ const entries: {
   {
     cat: 'providers',
     label: '设备怎么使用供应商',
-    words: '本机直连 转发 不使用 路由 其他设备',
+    words: '谁能用 私有 共享 自定义 本机直连 转发 不使用 路由 其他设备',
   },
   {
     cat: 'envvars',
