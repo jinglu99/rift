@@ -81,4 +81,4 @@
 - [x] 集成测试：标题自动更新、改名后不变
 - [x] e2e：侧边栏标题自动变化，看过的任务不出现蓝点
 - [x] 用真实 Claude Code 验证一轮进行中也能生成标题
-- [ ] 更新 `docs/product/requirements.md` 第 7 节、`docs/design/testing.md`、方案状态；`make e2e-ci`
+- [x] 更新 `docs/product/requirements.md` 第 7 节、`docs/design/testing.md`、方案状态；`make e2e-ci`

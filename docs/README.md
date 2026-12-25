@@ -72,7 +72,7 @@
 | [session-management.md](plans/session-management.md) | 会话管理：删除、置顶、换分组和排序，同一个项目跨设备放在一起，设置里批量管理（已完成，决策 0129、0130） |
 | [desktop-recent-and-waiting.md](plans/desktop-recent-and-waiting.md) | 桌面端左侧栏：最近会话（含置顶）和可以直接批准的操作卡片（进行中，决策 0161） |
 | [seen-sync.md](plans/seen-sync.md) | “看过”在桌面端、网页版、手机端互通，由任务所在的设备记录（开发完成，待合入，决策 0191） |
-| [auto-title.md](plans/auto-title.md) | 会话标题自动更新：Claude Code 和 agy 都支持，手动改过的不动（进行中，决策 0193；步骤见 [auto-title-tasks.md](plans/auto-title-tasks.md)） |
+| [auto-title.md](plans/auto-title.md) | 会话标题自动更新：Claude Code 和 agy 都支持，手动改过的不动（开发完成，待合入，agy 待真机验证，决策 0193；步骤见 [auto-title-tasks.md](plans/auto-title-tasks.md)） |
 | [unified-model-entry.md](plans/unified-model-entry.md) | 模型供应商统一从本机入口走，Agent 只认模型，任务中直接换供应商（已实现，决策 0137） |
 | [project-groups.md](plans/project-groups.md) | 项目组：一个文件夹里的多个仓库当成一个项目，新建任务时给每个仓库建 worktree（进行中，决策 0138） |
 | [appearance-and-layout.md](plans/appearance-and-layout.md) | 界面设置（字体、字号、背景、对话宽度、发送方式、默认权限）和可调布局（左侧栏收起拖宽、右侧栏全屏和独立窗口）（进行中，决策 0142、0143） |

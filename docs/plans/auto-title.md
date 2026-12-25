@@ -1,7 +1,7 @@
 # 自动更新会话标题 技术方案
 
 > 更新：2026-12-25
-> 状态：进行中，步骤见 [auto-title-tasks.md](auto-title-tasks.md)
+> 状态：开发完成，待合入；agy 待账号恢复后真机验证。步骤见 [auto-title-tasks.md](auto-title-tasks.md)
 > 来源：负责人要求“自动更新会话标题”，并确认用 Claude Code 自带的标题接口、agy 也要有、手动改过的不自动更新。见决策 [0193](../decisions/0193-auto-title.md)，补充 [0033](../decisions/0033-rename-task.md)
 
 ## 1. 目标与演示场景
