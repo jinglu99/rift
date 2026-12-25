@@ -73,6 +73,21 @@ func fill(t *testing.T, s *Store, id, word string) {
 	if err := s.FinishSideQuestion(ctx, "sq_"+id, "旁答 "+word, ""); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.SetCard(ctx, id, protocol.TaskCard{Doing: "在做 " + word}); err != nil {
+		t.Fatal(err)
+	}
+	// Two rounds: a report settles what is owed, and both tables must hold something.
+	for range 2 {
+		if err := s.SetOwed(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.Report(ctx, id, protocol.MessageFrom{TaskID: id, Kind: protocol.MessageDone}, "报告 "+word); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	if err := s.SetOwed(ctx, id); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.CreateAttachment(ctx, AttachmentRecord{TaskID: id, DiskName: "d",
 		AttachmentRef: protocol.AttachmentRef{ID: "a_" + id, Name: word + ".txt", MIME: "text/plain", Size: 1, Kind: protocol.AttachmentFile}}); err != nil {
 		t.Fatal(err)

@@ -1,13 +1,8 @@
 package agenttools
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"net/http"
 
 	"rift/internal/protocol"
 )
@@ -71,35 +66,9 @@ func (t Tools) callMemory(ctx context.Context, name string, arguments json.RawMe
 func SocketMemory(socket, token string) Memory {
 	client := socketClient(socket)
 	return func(ctx context.Context, in protocol.AgentMemoryRequest) (string, error) {
-		body, err := json.Marshal(in)
-		if err != nil {
-			return "", fmt.Errorf("encode request: %w", err)
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://riftd/v1/agent/memories", bytes.NewReader(body))
-		if err != nil {
-			return "", fmt.Errorf("build request: %w", err)
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := client.Do(req)
-		if err != nil {
-			return "", errors.New("连不上 riftd")
-		}
-		defer resp.Body.Close()
-		data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		if err != nil {
-			return "", errors.New("连不上 riftd")
-		}
-		if resp.StatusCode != http.StatusOK {
-			var e protocol.ErrorResponse
-			if json.Unmarshal(data, &e) == nil && e.Error != "" {
-				return "", errors.New(e.Error)
-			}
-			return "", fmt.Errorf("riftd 返回 %d", resp.StatusCode)
-		}
 		var out protocol.AgentMemoryResponse
-		if err := json.Unmarshal(data, &out); err != nil {
-			return "", errors.New("riftd 的回答读不懂")
+		if err := callAgentAPI(ctx, client, "/v1/agent/memories", token, in, &out); err != nil {
+			return "", err
 		}
 		return out.Text, nil
 	}

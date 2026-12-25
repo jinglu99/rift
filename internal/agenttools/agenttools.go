@@ -40,12 +40,15 @@ type Tools struct {
 	Publish Publisher
 	EnvRefs EnvRefs
 	Memory  Memory
-	Only    string
+	// Hub reaches the user's other tasks with those of HubTools, separated by commas.
+	Hub      Hub
+	HubTools string
+	Only     string
 }
 
 func (t Tools) has(name string) bool {
 	offered := t.Only == "" || slices.Contains(strings.Split(t.Only, ","), name)
-	return offered && (name == ToolName || (name == EnvToolName || name == RequestEnvName) && t.EnvRefs != nil || memoryActions[name] != "" && t.Memory != nil)
+	return offered && (name == ToolName || (name == EnvToolName || name == RequestEnvName) && t.EnvRefs != nil || memoryActions[name] != "" && t.Memory != nil || t.hasHub(name))
 }
 
 var imageTool = map[string]any{
@@ -91,6 +94,11 @@ func (t Tools) list(ctx context.Context) []map[string]any {
 			m["description"] = fmt.Sprintf("%s Call it once with an empty query before you start working, to see what there is.\n\n%s", m["description"], memory.Guide)
 		}
 		out = append(out, m)
+	}
+	for _, h := range hubTools {
+		if t.has(h["name"].(string)) {
+			out = append(out, h)
+		}
 	}
 	return out
 }
@@ -198,6 +206,10 @@ func handle(ctx context.Context, line []byte, tools Tools) (response, bool) {
 		}
 		if memoryActions[p.Name] != "" {
 			resp.Result = tools.callMemory(ctx, p.Name, p.Arguments)
+			break
+		}
+		if hubActions[p.Name] != "" {
+			resp.Result = tools.callHub(ctx, p.Name, p.Arguments)
 			break
 		}
 		var args struct {

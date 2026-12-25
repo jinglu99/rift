@@ -1,0 +1,170 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+	"time"
+
+	"rift/internal/protocol"
+)
+
+const (
+	// reportLen bounds, in characters, what one report takes over of an answer.
+	reportLen = 4000
+	// reportsLen bounds all that one message carries.
+	reportsLen = 20000
+)
+
+// rested has id looked at once it has come to rest: it may owe word on its work, or have word of others waiting.
+func (m *Manager) rested(id string) {
+	if !m.ready.Load() || m.closing.Load() {
+		return
+	}
+	m.pumps.Go(func() { m.settle(context.Background(), id) })
+}
+
+func (m *Manager) settle(ctx context.Context, id string) {
+	if m.closing.Load() {
+		return
+	}
+	t, err := m.lock(id)
+	if err != nil {
+		return
+	}
+	parent, err := m.report(ctx, t)
+	if err == nil {
+		err = m.tell(ctx, t)
+	}
+	t.mu.Unlock()
+	if err != nil {
+		log.Printf("task %s: pass on what became of its work: %v", id, err)
+	}
+	if parent == "" {
+		return
+	}
+	p, err := m.lock(parent)
+	if err != nil {
+		return
+	}
+	defer p.mu.Unlock()
+	if err := m.tell(ctx, p); err != nil {
+		log.Printf("task %s: tell it what became of its work: %v", parent, err)
+	}
+}
+
+// report writes down what became of the work t was given, once it is really done with it, and returns whom to tell.
+// Caller holds t.mu.
+func (m *Manager) report(ctx context.Context, t *task) (parent string, err error) {
+	if t.kin.parent == "" || active(t) || t.firstPending && t.t.Status == protocol.TaskIdle || t.backgroundRunning() {
+		return "", nil
+	}
+	if t.t.Status == protocol.TaskIdle && !t.paused {
+		if q, err := m.opt.Store.Queue(ctx, t.t.ID); err != nil || len(q) > 0 {
+			return "", err
+		}
+	}
+	from := protocol.MessageFrom{TaskID: t.t.ID, Title: t.t.Title, Kind: protocol.MessageDone}
+	talk, err := m.opt.Store.Talk(ctx, t.t.ID)
+	if err != nil {
+		return "", err
+	}
+	text := lastAnswer(talk)
+	switch t.t.Status {
+	case protocol.TaskError:
+		from.Kind, text = protocol.MessageFailed, "原因："+orElse(t.t.LastError, "不清楚")+"\n\n"+text
+	case protocol.TaskInterrupted:
+		from.Kind, text = protocol.MessageStopped, orElse(t.t.LastError, "用户停下了它")+"\n\n"+text
+	default:
+		text = orElse(text, "它没有写结论，用 read_task 看看它做了什么。")
+	}
+	ok, err := m.opt.Store.Report(ctx, t.kin.parent, from, clipped(text, reportLen))
+	if !ok || err != nil {
+		return "", err
+	}
+	return t.kin.parent, nil
+}
+
+func orElse(s, other string) string {
+	if strings.TrimSpace(s) == "" {
+		return other
+	}
+	return s
+}
+
+var kindWords = map[protocol.MessageKind]string{
+	protocol.MessageDone: "做完了", protocol.MessageFailed: "出错了", protocol.MessageStopped: "被停下了", protocol.MessageGone: "被删除了",
+}
+
+// tell wakes t with the reports waiting for it, all in one message. While it works, waits for the user or was stopped
+// by them, they wait: the next time it comes to rest looks again. Caller holds t.mu.
+func (m *Manager) tell(ctx context.Context, t *task) error {
+	if t.t.Status != protocol.TaskIdle || t.paused || t.firstPending || t.t.Archived {
+		return nil
+	}
+	all, err := m.opt.Store.Reports(ctx, t.t.ID)
+	if err != nil || len(all) == 0 {
+		return err
+	}
+	if !m.wake(ctx, t) {
+		return nil
+	}
+	var b strings.Builder
+	b.WriteString("【来自 Rift，不是用户说的】你派出的任务有结果了。\n")
+	var from []protocol.MessageFrom
+	last, used := int64(0), 0
+	for _, r := range all {
+		if used += len([]rune(r.Text)); used > reportsLen && len(from) > 0 {
+			break
+		}
+		fmt.Fprintf(&b, "\n## 「%s」（%s）%s\n%s\n", r.From.Title, r.From.TaskID, kindWords[r.From.Kind], strings.TrimSpace(r.Text))
+		from, last = append(from, r.From), r.Seq
+	}
+	b.WriteString("\n" + notOrders)
+	if err := m.opt.Store.QueueReports(ctx, t.t.ID, last, "q_"+randHex(8), b.String(), from); err != nil {
+		return err
+	}
+	return errors.Join(m.emitQueue(ctx, t), m.advance(ctx, t))
+}
+
+// wake counts one more time that t goes on without a word from the user; false means it has to wait for one. Caller
+// holds t.mu.
+func (m *Manager) wake(ctx context.Context, t *task) bool {
+	if t.wakes >= maxWakes {
+		if t.wakes == maxWakes {
+			t.wakes++
+			_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: fmt.Sprintf("已经连续自动处理了 %d 次，先停下来。你说句话，它就接着做。", maxWakes)})
+		}
+		return false
+	}
+	t.wakes++
+	return true
+}
+
+// backgroundEnded looks again a moment after the last background step of a resting task ended: its agent often has
+// something to say about that first.
+func (m *Manager) backgroundEnded(t *task) {
+	if t.kin.parent == "" || active(t) || t.backgroundRunning() {
+		return
+	}
+	id := t.t.ID
+	time.AfterFunc(m.opt.ReportDelay, func() { m.rested(id) })
+}
+
+// catchUp passes on what riftd did not get to before it last stopped.
+func (m *Manager) catchUp(ctx context.Context) error {
+	owed, err := m.opt.Store.Owed(ctx)
+	if err != nil {
+		return err
+	}
+	waiting, err := m.opt.Store.ReportedTo(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range append(owed, waiting...) {
+		m.rested(id)
+	}
+	return nil
+}

@@ -1,0 +1,154 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"rift/internal/protocol"
+)
+
+// HubReport is word on work a task gave away, waiting to be told to it.
+type HubReport struct {
+	Seq  int64
+	From protocol.MessageFrom
+	Text string
+}
+
+// SetOwed notes that task id owes the one that gave it its work a report once it is done with it.
+func (s *Store) SetOwed(ctx context.Context, id string) error {
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO hub_owed (task_id) VALUES (?)`, id); err != nil {
+		return fmt.Errorf("note a report is owed: %w", err)
+	}
+	return nil
+}
+
+// Owed lists the tasks that owe a report.
+func (s *Store) Owed(ctx context.Context) ([]string, error) {
+	return s.strings(ctx, `SELECT task_id FROM hub_owed ORDER BY task_id`)
+}
+
+// Report settles what from.TaskID owes with a report for parent. ok is false, and nothing is written, when it owes
+// none; a parent that is gone is told nothing.
+func (s *Store) Report(ctx context.Context, parent string, from protocol.MessageFrom, text string) (ok bool, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("report: %w", err)
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `DELETE FROM hub_owed WHERE task_id=?`, from.TaskID)
+	if err != nil {
+		return false, fmt.Errorf("report: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	sender, err := json.Marshal(from)
+	if err != nil {
+		return false, fmt.Errorf("report: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO hub_reports (parent_id, sender, text, created_at) SELECT id, ?, ?, ? FROM tasks WHERE id=?`,
+		string(sender), text, s.stamp(), parent); err != nil {
+		return false, fmt.Errorf("report: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("report: %w", err)
+	}
+	return true, nil
+}
+
+// Reports lists what is waiting to be told to parent, oldest first.
+func (s *Store) Reports(ctx context.Context, parent string) ([]HubReport, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT seq, sender, text FROM hub_reports WHERE parent_id=? ORDER BY seq`, parent)
+	if err != nil {
+		return nil, fmt.Errorf("list reports: %w", err)
+	}
+	defer rows.Close()
+	var out []HubReport
+	for rows.Next() {
+		var r HubReport
+		var sender string
+		if err := rows.Scan(&r.Seq, &sender, &r.Text); err != nil {
+			return nil, fmt.Errorf("scan report: %w", err)
+		}
+		if err := json.Unmarshal([]byte(sender), &r.From); err != nil {
+			return nil, fmt.Errorf("decode report: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ReportedTo lists the tasks something is waiting to be told to.
+func (s *Store) ReportedTo(ctx context.Context) ([]string, error) {
+	return s.strings(ctx, `SELECT DISTINCT parent_id FROM hub_reports ORDER BY parent_id`)
+}
+
+// QueueReports turns the reports for parent up to seq last into one queued message, in one step: a stop in between
+// neither loses nor repeats one.
+func (s *Store) QueueReports(ctx context.Context, parent string, last int64, id, text string, from []protocol.MessageFrom) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("queue reports: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM hub_reports WHERE parent_id=? AND seq<=?`, parent, last); err != nil {
+		return fmt.Errorf("queue reports: %w", err)
+	}
+	if err := enqueue(ctx, tx, parent, protocol.QueuedMessage{ID: id, Text: text, CreatedAt: s.stamp(), From: from}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("queue reports: %w", err)
+	}
+	return nil
+}
+
+// Card is what the agent of task id last said about its work; the zero card when it has said nothing.
+func (s *Store) Card(ctx context.Context, id string) (protocol.TaskCard, error) {
+	var c protocol.TaskCard
+	var data string
+	err := s.db.QueryRowContext(ctx, `SELECT data FROM task_cards WHERE task_id=?`, id).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, nil
+	}
+	if err != nil {
+		return c, fmt.Errorf("read card: %w", err)
+	}
+	if err := json.Unmarshal([]byte(data), &c); err != nil {
+		return c, fmt.Errorf("decode card: %w", err)
+	}
+	return c, nil
+}
+
+// SetCard stores the card of task id and returns it with the time.
+func (s *Store) SetCard(ctx context.Context, id string, c protocol.TaskCard) (protocol.TaskCard, error) {
+	c.UpdatedAt = s.stamp()
+	data, err := json.Marshal(c)
+	if err != nil {
+		return c, fmt.Errorf("encode card: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO task_cards (task_id, data) VALUES (?,?) ON CONFLICT (task_id) DO UPDATE SET data=excluded.data`, id, string(data)); err != nil {
+		return c, fmt.Errorf("store card: %w", err)
+	}
+	return c, nil
+}
+
+func (s *Store) strings(ctx context.Context, query string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("list ids: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan id: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}

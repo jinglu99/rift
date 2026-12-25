@@ -676,6 +676,58 @@ export type Task = {
   worktree_base?: string;
   // The repositories with a worktree in workdir when worktree_of is a project group (decision 0138).
   worktree_repos?: TaskRepo[];
+  // The task whose agent started this one, and what the task is for (plan agent-hub).
+  parent_task_id?: string;
+  role?: TaskRole;
+};
+
+export type TaskRole = 'boss';
+
+export type MessageKind = 'note' | 'done' | 'failed' | 'stopped' | 'gone';
+
+// The task a message comes from, on messages the user did not write.
+export type MessageFrom = {
+  task_id: string;
+  title: string;
+  kind: MessageKind;
+};
+
+// What a task's agent says about its work; riftd does not check it.
+export type TaskCard = {
+  did?: string[];
+  doing?: string;
+  next?: string;
+  blocked?: string;
+  updated_at?: string;
+};
+
+export type HubAction =
+  | 'list'
+  | 'read'
+  | 'start'
+  | 'message'
+  | 'stop'
+  | 'status';
+
+// A call of a tool with which an agent sees and reaches other tasks.
+export type AgentHubRequest = {
+  action: HubAction;
+  task_id?: string;
+  query?: string;
+  project?: string;
+  text?: string;
+  agent?: AgentKind;
+  model?: string;
+  branch?: string;
+  base?: string;
+  did?: string;
+  doing?: string;
+  next?: string;
+  blocked?: string;
+};
+
+export type AgentHubResponse = {
+  text: string;
 };
 
 export type Event = {
@@ -737,6 +789,8 @@ export type Event = {
   carried?: boolean;
   /** memory_saved 事件：Agent 改了哪条记忆。 */
   memory?: MemoryNote;
+  // user_message the user did not write: the tasks it comes from.
+  from?: MessageFrom[];
 };
 
 export type AttachmentKind = 'image' | 'file';
@@ -767,6 +821,8 @@ export type QueuedMessage = {
   text: string;
   created_at: string;
   attachments?: AttachmentRef[];
+  // The tasks it comes from, when the user did not write it.
+  from?: MessageFrom[];
 };
 
 export type CreateTaskRequest = {

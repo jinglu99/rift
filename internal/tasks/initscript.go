@@ -450,7 +450,7 @@ func (m *Manager) deliverFirst(ctx context.Context, t *task) error {
 		return m.setStatus(ctx, t, protocol.TaskError, msg)
 	}
 	m.attach(t, sess, release)
-	prompt, atts := t.firstPrompt, t.firstAttachments
-	t.firstPending, t.firstPrompt, t.firstAttachments = false, "", nil
-	return m.send(ctx, t, prompt, atts)
+	prompt, atts, from := t.firstPrompt, t.firstAttachments, t.firstFrom
+	t.firstPending, t.firstPrompt, t.firstAttachments, t.firstFrom = false, "", nil, nil
+	return m.send(ctx, t, prompt, atts, from...)
 }

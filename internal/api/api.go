@@ -202,6 +202,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 			mux.HandleFunc("PUT /v1/agent/env", svc.agentEnvSave)
 			mux.HandleFunc("GET /v1/agent/env", svc.agentEnvList)
 			mux.HandleFunc("POST /v1/agent/memories", svc.agentMemory)
+			mux.HandleFunc("POST /v1/agent/hub", svc.agentHub)
 		}
 	}
 	if svc.Remote {

@@ -310,6 +310,7 @@ func mcpCmd(v variant.Variant, args []string) error {
 	socket := fs.String("socket", filepath.Join(home, v.DataDir, "riftd.sock"), "local socket of the running riftd")
 	only := fs.String("only", "", "offer just these tools, separated by commas")
 	remember := fs.Bool("memory", false, "offer the memory tools")
+	hub := fs.String("hub", "", "offer these tools to reach other tasks, separated by commas")
 	_ = fs.Parse(args)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -317,6 +318,9 @@ func mcpCmd(v variant.Variant, args []string) error {
 	tools := agenttools.Tools{Publish: agenttools.SocketPublisher(*socket, tok), EnvRefs: agenttools.SocketEnvRefs(*socket, tok), Only: *only}
 	if *remember {
 		tools.Memory = agenttools.SocketMemory(*socket, tok)
+	}
+	if *hub != "" {
+		tools.Hub, tools.HubTools = agenttools.SocketHub(*socket, tok), *hub
 	}
 	if err := agenttools.Serve(ctx, os.Stdin, os.Stdout, tools); err != nil && !errors.Is(err, context.Canceled) {
 		return err

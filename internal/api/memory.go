@@ -139,3 +139,17 @@ func memoryReply(w http.ResponseWriter, v any, err error) {
 		writeError(w, http.StatusInternalServerError, "记忆读写失败，请稍后再试")
 	}
 }
+
+// agentHub serves the tools that reach other tasks; the local socket only, and only by the task's token.
+func (s Services) agentHub(w http.ResponseWriter, r *http.Request) {
+	var req protocol.AgentHubRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	text, err := s.Tasks.AgentHub(r.Context(), bearerToken(r), req)
+	if errors.Is(err, tasks.ErrAgentToken) {
+		writeError(w, http.StatusNotFound, "这个任务不能查看或操作其他任务")
+		return
+	}
+	reply(w, http.StatusOK, protocol.AgentHubResponse{Text: text}, err)
+}

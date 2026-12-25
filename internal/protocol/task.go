@@ -78,6 +78,9 @@ type Task struct {
 	// BackgroundRunning is how many commands and sub-agents run in the background, also after a turn ended; Status
 	// does not follow it (decision 0162). It is not stored: they end with the agent's process.
 	BackgroundRunning int `json:"background_running,omitempty"`
+	// ParentTaskID is the task whose agent started this one; Role is what the task is for (plan agent-hub).
+	ParentTaskID string   `json:"parent_task_id,omitempty"`
+	Role         TaskRole `json:"role,omitempty"`
 }
 
 // TaskRepo is one repository of a project group a task works in: its folder name, and the branch its worktree started from.
@@ -222,6 +225,8 @@ type Event struct {
 	ForkedTurns int `json:"forked_turns,omitempty"`
 	// Memory is set on memory_saved events.
 	Memory *MemoryNote `json:"memory,omitempty"`
+	// From is set on a user_message the user did not write: the tasks it comes from.
+	From []MessageFrom `json:"from,omitempty"`
 	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what
 	// started each run still in the background (decision 0176). It is never stored.
 	Carried bool `json:"carried,omitempty"`
@@ -287,6 +292,8 @@ type QueuedMessage struct {
 	Text        string          `json:"text"`
 	CreatedAt   string          `json:"created_at"`
 	Attachments []AttachmentRef `json:"attachments,omitempty"`
+	// From is set when the user did not write it: the tasks it comes from.
+	From []MessageFrom `json:"from,omitempty"`
 }
 
 // SendMode says how a message sent during a turn is delivered.

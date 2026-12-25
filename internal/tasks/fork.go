@@ -196,6 +196,7 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 		m.worktreeDirs = append(m.worktreeDirs, f.t.Workdir)
 		m.chatMu.Unlock()
 	}
+	m.know(f)
 	m.mu.Lock()
 	m.tasks[f.t.ID] = f
 	m.mu.Unlock()

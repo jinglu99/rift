@@ -61,6 +61,9 @@ func (m *Manager) toolsConfig(t *task) string {
 	case t.remembers:
 		args = append(args, "--memory")
 	}
+	if hub := m.hubToolsOf(t); hub != "" {
+		args = append(args, "--hub", hub)
+	}
 	cfg := map[string]any{"mcpServers": map[string]any{agenttools.ServerName: map[string]any{
 		"type":    "stdio",
 		"command": m.opt.AgentTools.Command,

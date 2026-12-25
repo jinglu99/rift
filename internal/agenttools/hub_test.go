@@ -1,0 +1,63 @@
+package agenttools
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"rift/internal/protocol"
+)
+
+func TestHubTools(t *testing.T) {
+	var got []protocol.AgentHubRequest
+	tools := Tools{Hub: func(_ context.Context, req protocol.AgentHubRequest) (string, error) {
+		got = append(got, req)
+		if req.Action == protocol.HubRead {
+			return "", errors.New("没有这个任务")
+		}
+		return "好的", nil
+	}, HubTools: ListTasksName + "," + ReadTaskName + "," + UpdateStatusName}
+	in := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"update_status","arguments":{"did":"找到原因","next":""}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_task","arguments":{"task_id":"t_1"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"start_task","arguments":{"text":"x"}}}
+`
+	var out bytes.Buffer
+	if err := Serve(context.Background(), strings.NewReader(in), &out, tools); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("%d answers", len(lines))
+	}
+	for name, want := range map[string]bool{"list_tasks": true, "read_task": true, "update_status": true, "start_task": false, "stop_task": false, "message_task": false} {
+		if strings.Contains(lines[0], `"name":"`+name+`"`) != want {
+			t.Errorf("offers %s: want %v", name, want)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("calls %+v", got)
+	}
+	// Leaving a field out and emptying it are not the same.
+	if r := got[0]; r.Action != protocol.HubStatus || r.Did != "找到原因" || r.Next == nil || *r.Next != "" || r.Doing != nil {
+		b, _ := json.Marshal(r)
+		t.Errorf("status %s", b)
+	}
+	if !strings.Contains(lines[2], "没有这个任务") || !strings.Contains(lines[2], `"isError":true`) {
+		t.Errorf("a refusal: %s", lines[2])
+	}
+	if !strings.Contains(lines[3], "unknown tool") {
+		t.Errorf("a tool it was not given: %s", lines[3])
+	}
+}
+
+func TestHubActionOf(t *testing.T) {
+	for tool, want := range map[string]protocol.HubAction{"mcp__rift__start_task": protocol.HubStart, "start_task": "", "mcp__other__start_task": "", "mcp__rift__save_memory": "", "Bash": ""} {
+		if got := HubActionOf(tool); got != want {
+			t.Errorf("%s: %q", tool, got)
+		}
+	}
+}

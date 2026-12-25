@@ -80,6 +80,13 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 	if ownFolder {
 		keep = store.KeptDir{Path: snap.Workdir, Maker: maker}
 	}
+	parent := t.kin.parent
+	if parent != "" {
+		gone := protocol.MessageFrom{TaskID: id, Title: snap.Title, Kind: protocol.MessageGone}
+		if ok, err := m.opt.Store.Report(ctx, parent, gone, "它没有交出结果。"); err != nil || !ok {
+			parent = ""
+		}
+	}
 	if err := m.opt.Store.DeleteTask(ctx, id, keep); err != nil {
 		m.undelete(t)
 		return none, err
@@ -87,6 +94,9 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 	m.mu.Lock()
 	delete(m.tasks, id)
 	m.mu.Unlock()
+	m.kinMu.Lock()
+	delete(m.kins, id)
+	m.kinMu.Unlock()
 	m.tokMu.Lock()
 	delete(m.tokens, token)
 	m.tokMu.Unlock()
@@ -103,6 +113,9 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 		m.forgetFolder(ctx, snap.Workdir)
 	}
 	m.broadcast(Notice{Removed: &snap})
+	if parent != "" {
+		m.rested(parent)
+	}
 	return resp, nil
 }
 

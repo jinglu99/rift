@@ -94,6 +94,15 @@ var migrations = []string{
 		ORDER BY seq DESC LIMIT 1), updated_at);`,
 	`ALTER TABLE tasks ADD COLUMN seen_at TEXT NOT NULL DEFAULT '';
 	ALTER TABLE tasks ADD COLUMN opened_at TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE tasks ADD COLUMN parent_task_id TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN role TEXT NOT NULL DEFAULT '';
+	ALTER TABLE queued_msgs ADD COLUMN sender TEXT NOT NULL DEFAULT '';
+	CREATE TABLE task_cards (task_id TEXT PRIMARY KEY REFERENCES tasks (id) ON DELETE CASCADE, data TEXT NOT NULL);
+	CREATE TABLE hub_owed (task_id TEXT PRIMARY KEY REFERENCES tasks (id) ON DELETE CASCADE);
+	CREATE TABLE hub_reports (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT, parent_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+		sender TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL);
+	CREATE INDEX hub_reports_parent ON hub_reports (parent_id, seq);`,
 }
 
 const (
@@ -171,7 +180,7 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at, seen_at, opened_at`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at, seen_at, opened_at, parent_task_id, role`
 
 // taskFields are t's fields in taskCols order, for scanning and inserting.
 func taskFields(t *protocol.Task) []any {
@@ -179,7 +188,7 @@ func taskFields(t *protocol.Task) []any {
 		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat,
 		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ForkedFromTaskID, &t.ForkedFromSeq, &t.WorktreeOf, &t.Branch,
 		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome, &t.PinnedAt,
-		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}, &t.ActiveAt, &t.SeenAt, &t.OpenedAt}
+		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}, &t.ActiveAt, &t.SeenAt, &t.OpenedAt, &t.ParentTaskID, &t.Role}
 }
 
 // taskRepos stores a task's repositories as JSON in one column, empty when it has none.
@@ -454,41 +463,73 @@ func (s *Store) ReleaseClientMsg(ctx context.Context, taskID, id string) error {
 
 // Enqueue appends a message to the end of the task's queue.
 func (s *Store) Enqueue(ctx context.Context, taskID, id, text string, attachments ...protocol.AttachmentRef) (protocol.QueuedMessage, error) {
-	q := protocol.QueuedMessage{ID: id, Text: text, CreatedAt: s.stamp()}
-	var raw string
-	if len(attachments) > 0 {
-		q.Attachments = append([]protocol.AttachmentRef(nil), attachments...)
-		b, err := json.Marshal(q.Attachments)
-		if err != nil {
-			return protocol.QueuedMessage{}, fmt.Errorf("marshal queue attachments: %w", err)
-		}
-		raw = string(b)
+	return s.EnqueueFrom(ctx, taskID, id, text, nil, attachments...)
+}
+
+// EnqueueFrom is Enqueue for a message that comes from other tasks.
+func (s *Store) EnqueueFrom(ctx context.Context, taskID, id, text string, from []protocol.MessageFrom, attachments ...protocol.AttachmentRef) (protocol.QueuedMessage, error) {
+	q := protocol.QueuedMessage{ID: id, Text: text, CreatedAt: s.stamp(), Attachments: append([]protocol.AttachmentRef(nil), attachments...), From: from}
+	return q, enqueue(ctx, s.db, taskID, q)
+}
+
+func enqueue(ctx context.Context, db execer, taskID string, q protocol.QueuedMessage) error {
+	atts, err := jsonList(q.Attachments)
+	if err != nil {
+		return fmt.Errorf("marshal queue attachments: %w", err)
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO queued_msgs (id, task_id, text, created_at, attachments) VALUES (?,?,?,?,?)`,
-		q.ID, taskID, q.Text, q.CreatedAt, raw); err != nil {
-		return protocol.QueuedMessage{}, fmt.Errorf("enqueue: %w", err)
+	sender, err := jsonList(q.From)
+	if err != nil {
+		return fmt.Errorf("marshal queue sender: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO queued_msgs (id, task_id, text, created_at, attachments, sender) VALUES (?,?,?,?,?,?)`,
+		q.ID, taskID, q.Text, q.CreatedAt, atts, sender); err != nil {
+		return fmt.Errorf("enqueue: %w", err)
+	}
+	return nil
+}
+
+// jsonList is how a list is kept in one column: empty when there is nothing in it.
+func jsonList[T any](list []T) (string, error) {
+	if len(list) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(list)
+	return string(b), err
+}
+
+const queueCols = `id, text, created_at, attachments, sender`
+
+func scanQueued(row interface{ Scan(...any) error }) (protocol.QueuedMessage, error) {
+	var q protocol.QueuedMessage
+	var atts, sender string
+	if err := row.Scan(&q.ID, &q.Text, &q.CreatedAt, &atts, &sender); err != nil {
+		return protocol.QueuedMessage{}, err
+	}
+	if atts != "" {
+		if err := json.Unmarshal([]byte(atts), &q.Attachments); err != nil {
+			return protocol.QueuedMessage{}, fmt.Errorf("decode queue attachments: %w", err)
+		}
+	}
+	if sender != "" {
+		if err := json.Unmarshal([]byte(sender), &q.From); err != nil {
+			return protocol.QueuedMessage{}, fmt.Errorf("decode queue sender: %w", err)
+		}
 	}
 	return q, nil
 }
 
 // Queue lists the task's queued messages, first to be sent first.
 func (s *Store) Queue(ctx context.Context, taskID string) ([]protocol.QueuedMessage, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, text, created_at, attachments FROM queued_msgs WHERE task_id=? ORDER BY seq`, taskID)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+queueCols+` FROM queued_msgs WHERE task_id=? ORDER BY seq`, taskID)
 	if err != nil {
 		return nil, fmt.Errorf("list queue: %w", err)
 	}
 	defer rows.Close()
 	out := []protocol.QueuedMessage{}
 	for rows.Next() {
-		var q protocol.QueuedMessage
-		var raw string
-		if err := rows.Scan(&q.ID, &q.Text, &q.CreatedAt, &raw); err != nil {
+		q, err := scanQueued(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scan queue: %w", err)
-		}
-		if raw != "" {
-			if err := json.Unmarshal([]byte(raw), &q.Attachments); err != nil {
-				return nil, fmt.Errorf("decode queue attachments: %w", err)
-			}
 		}
 		out = append(out, q)
 	}
@@ -497,19 +538,12 @@ func (s *Store) Queue(ctx context.Context, taskID string) ([]protocol.QueuedMess
 
 // Queued returns one queued message by id; ErrNotFound means it is no longer queued.
 func (s *Store) Queued(ctx context.Context, taskID, id string) (protocol.QueuedMessage, error) {
-	q := protocol.QueuedMessage{ID: id}
-	var raw string
-	err := s.db.QueryRowContext(ctx, `SELECT text, created_at, attachments FROM queued_msgs WHERE task_id=? AND id=?`, taskID, id).Scan(&q.Text, &q.CreatedAt, &raw)
+	q, err := scanQueued(s.db.QueryRowContext(ctx, `SELECT `+queueCols+` FROM queued_msgs WHERE task_id=? AND id=?`, taskID, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return protocol.QueuedMessage{}, ErrNotFound
 	}
 	if err != nil {
 		return protocol.QueuedMessage{}, fmt.Errorf("read queued: %w", err)
-	}
-	if raw != "" {
-		if err := json.Unmarshal([]byte(raw), &q.Attachments); err != nil {
-			return protocol.QueuedMessage{}, fmt.Errorf("decode queued attachments: %w", err)
-		}
 	}
 	return q, nil
 }
@@ -528,19 +562,12 @@ func (s *Store) EditQueued(ctx context.Context, taskID, id, text string) error {
 
 // Dequeue removes a queued message and returns it; ErrNotFound means it is no longer queued.
 func (s *Store) Dequeue(ctx context.Context, taskID, id string) (protocol.QueuedMessage, error) {
-	q := protocol.QueuedMessage{ID: id}
-	var raw string
-	err := s.db.QueryRowContext(ctx, `DELETE FROM queued_msgs WHERE task_id=? AND id=? RETURNING text, created_at, attachments`, taskID, id).Scan(&q.Text, &q.CreatedAt, &raw)
+	q, err := scanQueued(s.db.QueryRowContext(ctx, `DELETE FROM queued_msgs WHERE task_id=? AND id=? RETURNING `+queueCols, taskID, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return protocol.QueuedMessage{}, ErrNotFound
 	}
 	if err != nil {
 		return protocol.QueuedMessage{}, fmt.Errorf("dequeue: %w", err)
-	}
-	if raw != "" {
-		if err := json.Unmarshal([]byte(raw), &q.Attachments); err != nil {
-			return protocol.QueuedMessage{}, fmt.Errorf("decode dequeued attachments: %w", err)
-		}
 	}
 	return q, nil
 }

@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"rift/internal/agent"
+	"rift/internal/agenttools"
 	"rift/internal/envvars"
 	"rift/internal/policy"
 	"rift/internal/protocol"
@@ -74,6 +75,9 @@ type Options struct {
 	InitScriptTimeout time.Duration
 	// EnvInitTimeout stops an agent startup environment script that runs longer than this.
 	EnvInitTimeout time.Duration
+	// ReportDelay is how long a resting task is left alone after its last background step ended, before the one that gave
+	// it its work is told.
+	ReportDelay time.Duration
 	// SideTimeout is how long a side question may wait for its answer.
 	SideTimeout time.Duration
 	// DataDir holds riftd's data including the attachments/ directory; empty disables attachment storage.
@@ -175,6 +179,15 @@ type Manager struct {
 	tokens map[string]*task // agent tool token -> task
 	// agentTemp are the scratch directories an owner's agent may deliver images from.
 	agentTemp []string
+
+	// kins is each task's kin; see kinship.
+	kinMu sync.Mutex
+	kins  map[string]kin
+	// handMu is held while a task gives work away, over the count of how much it has given already.
+	handMu sync.Mutex
+	// ready is set once every stored task is loaded, closing once riftd is on its way out: before and after, nobody is
+	// told of anything.
+	ready, closing atomic.Bool
 }
 
 type pendingReq struct {
@@ -213,6 +226,7 @@ type task struct {
 	firstPending     bool
 	firstPrompt      string
 	firstAttachments []protocol.AttachmentRef
+	firstFrom        []protocol.MessageFrom
 	scriptCancel     context.CancelFunc
 	// checkInit is set on tasks loaded from the store until restoreInit has looked at their events.
 	checkInit bool
@@ -224,6 +238,12 @@ type task struct {
 	toolToken string
 	// envOK holds the variables the user approved in this task; only in memory, so a restart of riftd asks again.
 	envOK map[string]bool
+	// kin is who gave the task its work and where it is; it never changes.
+	kin kin
+	// hubOK is what the user approved about reaching other tasks; only in memory, like envOK.
+	hubOK map[string]bool
+	// wakes counts how often the task went on by itself since the user last wrote.
+	wakes int
 	// apiOK is set once the user let the agent call riftd's own interface for the rest of the task; only in memory too.
 	apiOK bool
 	// envSaveOK holds the variables the user approved saving and that are not saved yet.
@@ -297,12 +317,15 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.EnvInitTimeout == 0 {
 		opt.EnvInitTimeout = agent.DefaultEnvInitTimeout
 	}
+	if opt.ReportDelay == 0 {
+		opt.ReportDelay = 3 * time.Second
+	}
 	if opt.SideTimeout == 0 {
 		opt.SideTimeout = 5 * time.Minute
 	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, agentTemp: claudeTempDirs()}
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, agentTemp: claudeTempDirs()}
 	m.cloneCtx, m.stopClone = context.WithCancel(context.Background())
 	if opt.DataDir != "" {
 		_, _ = m.CleanStaging(ctx)
@@ -343,6 +366,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	for _, pt := range all {
 		t := &task{t: pt, started: true, checkInit: true, pending: map[string]pendingReq{}}
 		m.tasks[pt.ID] = t
+		m.know(t)
 		if pt.Chat {
 			m.chatDirs = append(m.chatDirs, pt.Workdir)
 		}
@@ -378,7 +402,8 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m.dropBriefs()
 	m.resumeClones()
-	return m, nil
+	m.ready.Store(true)
+	return m, m.catchUp(ctx)
 }
 
 // openRequests lists permission requests in the log that never got a permission_resolved event.
@@ -476,6 +501,9 @@ func (m *Manager) setStatus(ctx context.Context, t *task, s protocol.TaskStatus,
 	}
 	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventStatus, Status: s, Text: lastErr}); err != nil {
 		return err
+	}
+	if !active(t) {
+		m.rested(t.t.ID)
 	}
 	return m.saveTask(ctx, t)
 }
@@ -608,6 +636,17 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 
 // CreateAs creates a task on behalf of by; a shared user may only use the directories shared with them.
 func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateTaskRequest) (protocol.Task, error) {
+	return m.create(ctx, by, req, lineage{})
+}
+
+// lineage is how a task came about when the user did not ask for it themselves.
+type lineage struct {
+	parent string
+	role   protocol.TaskRole
+	from   []protocol.MessageFrom
+}
+
+func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTaskRequest, born lineage) (protocol.Task, error) {
 	m.making.Add(1)
 	defer m.making.Add(-1)
 	prompt := strings.TrimSpace(req.Prompt)
@@ -687,8 +726,8 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		ID: "t_" + randHex(12), Title: taskTitle(prompt, staged), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice, ProviderID: providerID,
-		Effort: req.Effort,
-	}}
+		Effort: req.Effort, ParentTaskID: born.parent, Role: born.role,
+	}, firstFrom: born.from}
 	if req.Chat {
 		dir, err := m.makeChatDir(t.t.ID)
 		if err != nil {
@@ -711,6 +750,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 			t.t.WorktreeRepos = append(t.t.WorktreeRepos, protocol.TaskRepo{Name: r.name, Base: r.base})
 		}
 	}
+	m.know(t)
 	if proj, script := m.taskInitScript(t.t); !t.t.Chat && script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, staged, proj, script, abandon)
 	}
@@ -742,7 +782,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		return abandon(&UserError{err.Error()})
 	}
 	adoptSessionID(t, sess)
-	created, err := m.opt.Store.CreateTask(ctx, t.t)
+	created, err := m.store(ctx, t)
 	if err != nil {
 		_ = sess.Close()
 		release()
@@ -765,15 +805,24 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	m.noteSkipped(ctx, t, spec.Extensions)
 	m.noteMemory(ctx, t, true)
 	m.attach(t, sess, release)
-	if err := m.send(ctx, t, prompt, refs); err != nil {
+	if err := m.send(ctx, t, prompt, refs, born.from...); err != nil {
 		return protocol.Task{}, err
 	}
 	return t.t, nil
 }
 
+// store keeps a new task, and that it owes word on its work to the one that gave it.
+func (m *Manager) store(ctx context.Context, t *task) (protocol.Task, error) {
+	created, err := m.opt.Store.CreateTask(ctx, t.t)
+	if err == nil && t.t.ParentTaskID != "" {
+		err = m.opt.Store.SetOwed(ctx, t.t.ID)
+	}
+	return created, err
+}
+
 // createWithInit stores the task and runs the init script; the agent starts once it succeeds.
 func (m *Manager) createWithInit(ctx context.Context, t *task, prompt string, staged []store.AttachmentRecord, proj protocol.Project, script string, abandon func(error) (protocol.Task, error)) (protocol.Task, error) {
-	created, err := m.opt.Store.CreateTask(ctx, t.t)
+	created, err := m.store(ctx, t)
 	if err != nil {
 		return abandon(err)
 	}
@@ -816,6 +865,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	if chatArchived(t) {
 		return none, ErrChatArchived
 	}
+	t.wakes = 0
 	if err := m.restoreInit(ctx, t); err != nil {
 		return none, err
 	}
@@ -1041,7 +1091,7 @@ func active(t *task) bool {
 }
 
 // deliver starts a turn with text and attachments, restarting the agent when its process is gone. Caller holds t.mu.
-func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef) error {
+func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef, from ...protocol.MessageFrom) error {
 	if t.sess == nil {
 		if t.t.Chat {
 			// The user may have deleted the folder; the agent cannot start without its working directory.
@@ -1057,7 +1107,7 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 		}
 		m.attach(t, sess, release)
 	}
-	return m.send(ctx, t, text, refs)
+	return m.send(ctx, t, text, refs, from...)
 }
 
 // RelayFailed ends the process of a running task whose model requests can no longer go the way it started, showing why;
@@ -1122,7 +1172,7 @@ func (m *Manager) advance(ctx context.Context, t *task) error {
 // agent does not take stays where it was, and the queue is paused as after any turn that did not end well.
 // Caller holds t.mu.
 func (m *Manager) deliverQueued(ctx context.Context, t *task, q protocol.QueuedMessage) error {
-	if err := m.deliver(ctx, t, q.Text, q.Attachments); err != nil {
+	if err := m.deliver(ctx, t, q.Text, q.Attachments, q.From...); err != nil {
 		return errors.Join(err, m.pauseQueue(ctx, t))
 	}
 	if _, err := m.opt.Store.Dequeue(ctx, t.t.ID, q.ID); err != nil {
@@ -1231,7 +1281,7 @@ func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
 }
 
 // send is called with t.mu held and t.sess set.
-func (m *Manager) send(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef) error {
+func (m *Manager) send(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef, from ...protocol.MessageFrom) error {
 	if t.idle != nil {
 		t.idle.Stop()
 	}
@@ -1240,7 +1290,7 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	if err != nil {
 		return err
 	}
-	ev := protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs}
+	ev := protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs, From: from}
 	// Claude Code keeps its file checkpoint for the message under this id, which a rewind names (decision 0144).
 	if t.t.Agent == protocol.AgentClaudeCode && t.t.AgentDeviceID == "" {
 		ev.AgentMsgID = newUUID()
@@ -1383,6 +1433,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if s := t.steps[ev.ToolUseID]; s != nil {
 			s.notified = true
 		}
+		m.backgroundEnded(t)
 		return m.emit(ctx, t, ev)
 	case protocol.EventPermissionRequest:
 		return m.permissionRequest(ctx, t, sess, ev)
@@ -1484,6 +1535,10 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 			return policy.Allow, ""
 		}
 		return policy.Ask, ""
+	}
+	if action := agenttools.HubActionOf(tool); action != "" {
+		target, _ := input["task_id"].(string)
+		return m.decideHub(t, action, target), ""
 	}
 	mode := t.t.PermissionMode
 	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
@@ -1621,6 +1676,7 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 	if req.Decision == protocol.DecisionAllow {
 		names, _ := m.envUse(t, p.tool, p.input)
 		t.approveEnv(names)
+		t.approveHub(p.tool, p.input)
 		t.approveSaves(m.envSets(t, p.tool, p.input))
 	}
 	if err := t.answer(ctx, rid, p, req.Decision, req.Message, updated); err != nil {
@@ -2096,6 +2152,7 @@ func (m *Manager) SetTitle(ctx context.Context, id, title string) (protocol.Task
 
 // Close stops every agent process; their tasks end up interrupted.
 func (m *Manager) Close() {
+	m.closing.Store(true)
 	m.cleanOnce.Do(func() { close(m.stopClean) })
 	m.stopClone()
 	m.closeSessions()

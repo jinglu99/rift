@@ -303,7 +303,11 @@ func riftServer(config string) json.RawMessage {
 	if !ok {
 		return nil
 	}
-	s["args"] = append(args, "--only", agenttools.EnvTools+","+agenttools.MemoryTools)
+	only := agenttools.EnvTools + "," + agenttools.MemoryTools
+	if i := slices.Index(args, any("--hub")); i >= 0 && i+1 < len(args) {
+		only += fmt.Sprint(",", args[i+1])
+	}
+	s["args"] = append(args, "--only", only)
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return nil
