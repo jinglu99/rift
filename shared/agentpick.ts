@@ -348,6 +348,24 @@ export function withHidden(
   return hide ? [...rest, ref] : rest;
 }
 
+// groupShown is how much of one group of models the menu shows; a group without models shows none.
+export function groupShown(
+  hidden: ModelRef[],
+  refs: ModelRef[],
+): 'all' | 'some' | 'none' {
+  const shown = refs.filter((r) => !isHidden(hidden, r)).length;
+  if (!shown) return 'none';
+  return shown === refs.length ? 'all' : 'some';
+}
+
+export function withGroupHidden(
+  hidden: ModelRef[],
+  refs: ModelRef[],
+  hide: boolean,
+): ModelRef[] {
+  return refs.reduce((h, r) => withHidden(h, r, hide), hidden);
+}
+
 export function prefsForm(
   p: AgentPrefs | undefined,
   agent: AgentKind,

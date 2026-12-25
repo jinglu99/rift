@@ -4,9 +4,11 @@ import {
   type ModelPick,
   type PickPlace,
   initialPick,
+  groupShown,
   isHidden,
   prefsForm,
   prefsGroups,
+  withGroupHidden,
   withHidden,
   menuGroups,
   pickAvailability,
@@ -355,6 +357,23 @@ describe('model settings', () => {
       withHidden(hid, { provider_id: 'p_api', model: 'm1' }, false),
     ).toEqual([{ provider_id: '', model: 'opus' }]);
     expect(isHidden(hid, { provider_id: '', model: 'opus' })).toBe(true);
+  });
+
+  it('hides and shows a whole group, keeping other groups', () => {
+    const other = { provider_id: '', model: 'm1' };
+    const refs = [
+      { provider_id: 'p_api', model: 'm1' },
+      { provider_id: 'p_api', model: 'm2' },
+    ];
+    expect(groupShown([other], refs)).toBe('all');
+    // One was hidden already; it is not listed twice.
+    const some = [refs[0], other];
+    expect(groupShown(some, refs)).toBe('some');
+    const none = withGroupHidden(some, refs, true);
+    expect(none).toEqual([other, ...refs]);
+    expect(groupShown(none, refs)).toBe('none');
+    expect(withGroupHidden(some, refs, false)).toEqual([other]);
+    expect(groupShown([], [])).toBe('none');
   });
 
   it('turns prefs into a save request', () => {

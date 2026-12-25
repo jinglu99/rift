@@ -80,6 +80,20 @@ describe('ModelPrefsBlock', () => {
     expect(html).toContain('公司 API');
   });
 
+  it('ticks a group only while all of its models are shown', () => {
+    const html = render({
+      ok: true,
+      stale: false,
+      prefs: [prefs({ hidden_models: [{ provider_id: '', model: 'opus' }] })],
+    });
+    expect(html).toMatch(
+      /<label class="as-vis-h"><input type="checkbox"\/>设备上登录的账号/,
+    );
+    expect(html).toMatch(
+      /<label class="as-vis-h"><input type="checkbox" checked=""\/>公司 API/,
+    );
+  });
+
   it('keeps a default whose provider was deleted, and says so', () => {
     const html = render({
       ok: true,

@@ -3,10 +3,12 @@ import { projectsOverriding } from '../../shared/agentenv';
 import {
   effortLabel,
   efforts,
+  groupShown,
   isHidden,
   prefsForm,
   prefsGroups,
   takesEffort,
+  withGroupHidden,
   withHidden,
 } from '../../shared/agentpick';
 import { agentStatus, ownMachines } from '../../shared/devices';
@@ -186,42 +188,69 @@ export function ModelPrefsBlock(props: {
           <div className="pv-help">
             取消勾选的模型不出现在输入框的模型菜单里。
           </div>
-          {groups.map((g) => (
-            <div
-              key={g.provider_id}
-              className="as-vis"
-              role="group"
-              aria-label={g.title}
-            >
-              <div className="as-vis-h">{g.title}</div>
-              {g.models.length === 0 && (
-                <div className="meta">这台设备没有列出模型</div>
-              )}
-              {g.models.map((m) => {
-                const ref = { provider_id: g.provider_id, model: m.id };
-                return (
-                  <label key={m.id} className="as-vis-m">
-                    <input
-                      type="checkbox"
-                      disabled={locked}
-                      checked={!isHidden(f.hidden_models, ref)}
-                      onChange={(e) =>
-                        setF({
-                          ...f,
-                          hidden_models: withHidden(
-                            f.hidden_models,
-                            ref,
-                            !e.target.checked,
-                          ),
-                        })
-                      }
-                    />
-                    {m.label}
-                  </label>
-                );
-              })}
-            </div>
-          ))}
+          {groups.map((g) => {
+            const refs = g.models.map((m) => ({
+              provider_id: g.provider_id,
+              model: m.id,
+            }));
+            const shown = groupShown(f.hidden_models, refs);
+            return (
+              <div
+                key={g.provider_id}
+                className="as-vis"
+                role="group"
+                aria-label={g.title}
+              >
+                <label className="as-vis-h">
+                  <input
+                    type="checkbox"
+                    ref={(el) => {
+                      if (el) el.indeterminate = shown === 'some';
+                    }}
+                    disabled={locked || refs.length === 0}
+                    checked={shown === 'all'}
+                    onChange={(e) =>
+                      setF({
+                        ...f,
+                        hidden_models: withGroupHidden(
+                          f.hidden_models,
+                          refs,
+                          !e.target.checked,
+                        ),
+                      })
+                    }
+                  />
+                  {g.title}
+                </label>
+                {g.models.length === 0 && (
+                  <div className="meta">这台设备没有列出模型</div>
+                )}
+                {g.models.map((m) => {
+                  const ref = { provider_id: g.provider_id, model: m.id };
+                  return (
+                    <label key={m.id} className="as-vis-m">
+                      <input
+                        type="checkbox"
+                        disabled={locked}
+                        checked={!isHidden(f.hidden_models, ref)}
+                        onChange={(e) =>
+                          setF({
+                            ...f,
+                            hidden_models: withHidden(
+                              f.hidden_models,
+                              ref,
+                              !e.target.checked,
+                            ),
+                          })
+                        }
+                      />
+                      {m.label}
+                    </label>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
         <Err text={err} />
         <div className="as-foot">
