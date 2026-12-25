@@ -15,6 +15,7 @@ import (
 
 	"rift/internal/agent"
 	"rift/internal/agent/claude"
+	"rift/internal/envrun"
 	"rift/internal/protocol"
 	"rift/internal/store"
 	"rift/internal/workdirs"
@@ -31,6 +32,8 @@ func TestMain(m *testing.M) {
 	if out, err := exec.Command("go", "build", "-o", fakeBin, "rift/test/fake-agents/fakeclaude").CombinedOutput(); err != nil {
 		panic(fmt.Sprintf("build fakeclaude: %v\n%s", err, out))
 	}
+	// Set when the tests themselves run in a task of Rift; the agents they start would inherit it.
+	os.Unsetenv(envrun.TaskFileEnv)
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
