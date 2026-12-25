@@ -613,13 +613,14 @@ func (m *Manager) RefreshNow(sess *Session) {
 			}
 		}
 	}
+	// The ticket is taken before asking: an answer can be long on its way, and one asked for earlier may be from before
+	// a change the later one has.
+	read := m.trustReads.Add(1)
 	trust, err := sess.Client.Trust(ctx)
 	if serverclient.IsUnauthorized(err) {
 		go m.removed(sess)
 		return
 	}
-	// The ticket is taken when the read comes back, failed or not, so the read that came back latest wins.
-	read := m.trustReads.Add(1)
 	if err != nil {
 		if sess.Ctx.Err() != nil {
 			return

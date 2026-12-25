@@ -341,9 +341,12 @@ func TestRemovedWhileOfflineLogsOutAtStart(t *testing.T) {
 	}
 }
 
-// heldTransport holds the first /v1/account request after it is armed, until release is closed.
+// heldTransport holds the first request for path after it is armed until release is closed: before it goes out, or with
+// answer set once the server has answered.
 type heldTransport struct {
 	rt      http.RoundTripper
+	path    string
+	answer  bool
 	armed   atomic.Bool
 	held    chan struct{}
 	release chan struct{}
@@ -351,13 +354,22 @@ type heldTransport struct {
 }
 
 func (h *heldTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	if h.armed.Load() && r.URL.Path == "/v1/account" && h.holding.CompareAndSwap(false, true) {
-		close(h.held)
-		select {
-		case <-h.release:
-		case <-r.Context().Done():
-			return nil, r.Context().Err()
-		}
+	if !h.armed.Load() || r.URL.Path != h.path || !h.holding.CompareAndSwap(false, true) {
+		return h.rt.RoundTrip(r)
+	}
+	var resp *http.Response
+	var err error
+	if h.answer {
+		resp, err = h.rt.RoundTrip(r)
+	}
+	close(h.held)
+	select {
+	case <-h.release:
+	case <-r.Context().Done():
+		return nil, r.Context().Err()
+	}
+	if h.answer {
+		return resp, err
 	}
 	return h.rt.RoundTrip(r)
 }
@@ -365,8 +377,13 @@ func (h *heldTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 // Refreshes overlap when the server pushes a change while one is running, and the one that started earlier can
 // finish last. It must not put back, in memory or in the cached file, a share that a later refresh saw revoked.
 func TestOlderRefreshDoesNotUndoANewerTrust(t *testing.T) {
+	t.Run("stalls after reading", func(t *testing.T) { olderRefresh(t, "/v1/account", false) })
+	t.Run("answer arrives late", func(t *testing.T) { olderRefresh(t, "/v1/trust", true) })
+}
+
+func olderRefresh(t *testing.T, path string, answer bool) {
 	r := newRig(t)
-	hold := &heldTransport{rt: http.DefaultTransport, held: make(chan struct{}), release: make(chan struct{})}
+	hold := &heldTransport{rt: http.DefaultTransport, path: path, answer: answer, held: make(chan struct{}), release: make(chan struct{})}
 	r.opt.HTTP = &http.Client{Transport: hold, Timeout: 15 * time.Second}
 	bob := r.srv.User(t, "bob", "bob password")
 	m := r.open(t)
