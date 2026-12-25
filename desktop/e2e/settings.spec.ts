@@ -69,7 +69,7 @@ test('the login page reports mistakes, asks before switching accounts, and logs 
   await form.getByRole('button', { name: '登录' }).click();
   const ask = form.getByRole('alertdialog', { name: '清空并登录' });
   await expect(ask).toContainText(
-    '这台设备上次登录的是 jinglu，换账号会清空本机的任务记录',
+    '这台设备上次登录的是 jinglu，换账号会清空本机的任务记录和记忆，包括没登录时建的',
   );
   await ask.getByRole('button', { name: '清空并登录' }).click();
   await expect(page.getByText('要做什么？')).toBeVisible();

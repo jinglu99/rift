@@ -23,6 +23,8 @@ const rift: Rift = {
   account: () => ipcRenderer.invoke('riftd:account'),
   login: (req) => ipcRenderer.invoke('riftd:login', req),
   logout: () => ipcRenderer.invoke('riftd:logout'),
+  localSettings: () => ipcRenderer.invoke('riftd:local-settings'),
+  importLocalSettings: () => ipcRenderer.invoke('riftd:import-local-settings'),
   setTryDirect: (tryDirect) =>
     ipcRenderer.invoke('riftd:set-direct', tryDirect),
   server: (method, rest, body) =>

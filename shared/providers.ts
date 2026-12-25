@@ -247,6 +247,10 @@ export function probeRequest(
   };
 }
 
+// keptHere: nobody is logged in, so the list is this device's own (providers.LocalDeviceID, decision 0187).
+export const keptHere = (l: ProvidersView | null | undefined) =>
+  l?.self_device_id === 'local';
+
 // probesHere: this device reaches the provider itself, so it holds the key (or runs the local model) to try it with.
 export const probesHere = (v: ProviderView) =>
   v.provider.home_device_id === v.self.device_id || v.self.mode === 'direct';

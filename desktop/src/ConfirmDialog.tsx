@@ -5,6 +5,7 @@ export function ConfirmDialog(props: {
   title: string;
   body: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   disabled?: boolean;
   // Something is lost for good: Enter alone must not do it, so 取消 has the focus.
   danger?: boolean;
@@ -56,7 +57,7 @@ export function ConfirmDialog(props: {
             className="btn ghost"
             onClick={props.onCancel}
           >
-            取消
+            {props.cancelLabel ?? '取消'}
           </button>
           <button
             ref={props.danger ? undefined : first}

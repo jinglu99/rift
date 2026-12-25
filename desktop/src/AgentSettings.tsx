@@ -11,6 +11,7 @@ import {
 } from '../../shared/agentpick';
 import { agentStatus, ownMachines } from '../../shared/devices';
 import { agentName } from '../../shared/format';
+import { keptHere } from '../../shared/providers';
 import type {
   AgentKind,
   AgentPrefs,
@@ -95,7 +96,12 @@ export function ModelPrefsBlock(props: {
   return (
     <section className="dblk" aria-label="模型">
       <h2>
-        模型<span className="dblk-aside">跟着账号走，你所有的设备都一样</span>
+        模型
+        <span className="dblk-aside">
+          {keptHere(props.providers)
+            ? '还没有登录，只保存在这台电脑上'
+            : '跟着账号走，你所有的设备都一样'}
+        </span>
       </h2>
       {!state?.ok && state && <div className="gh-note">{state.error}</div>}
       {state?.ok && state.stale && (

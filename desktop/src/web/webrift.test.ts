@@ -48,6 +48,8 @@ describe('createWebRift', () => {
       await rift.setProviderRoute('', 'p_1', {} as never),
       await rift.listProviderModels('', {} as never),
       await rift.testProvider('', {} as never),
+      await rift.localSettings(),
+      await rift.importLocalSettings(),
       await rift.setTryDirect(true),
       await rift.createTask('', {} as never),
     ])

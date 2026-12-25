@@ -100,6 +100,8 @@ export const routes = {
   // The request carries a password: it goes straight to riftd and is never logged or kept on the way.
   login: (req: LocalLoginRequest) => r('POST', '/v1/login', loginBody(req)),
   logout: () => r('POST', '/v1/logout'),
+  localSettings: () => r('GET', '/v1/local-settings'),
+  importLocalSettings: () => r('POST', '/v1/local-settings/import'),
   setTryDirect: (tryDirect: unknown) =>
     r('PUT', '/v1/account/direct', { try_direct: Boolean(tryDirect) }),
   // null when the route is off the account allowlist.

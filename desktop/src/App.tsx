@@ -8,6 +8,13 @@ import {
 } from 'react';
 import { banner } from './account';
 import { LoginPage, MustChangePassword, ServerBanner } from './AccountViews';
+import { KeptDialog } from './KeptSettings';
+import {
+  type LocalUse,
+  nothingKept,
+  readLocalUse,
+  saveLocalUse,
+} from './localuse';
 import { BootPage, useTick } from './Boot';
 import { boot } from './startup';
 import { prefsList, useAgentPrefs } from './agentprefs';
@@ -71,6 +78,7 @@ import type {
   Device,
   Info,
   LocalAccount,
+  LocalSettings,
   PermissionDecisionResponse,
   Project,
 } from '../../shared/types';
@@ -155,6 +163,15 @@ export function App(props: { onAppearance: () => void }) {
   const [account, setAccount] = useState<LocalAccount | null>(null);
   // Bumped after logging in, so the device list asked for before (and refused) is read again at once.
   const [loggedInAt, setLoggedInAt] = useState(0);
+  const [localUse, setLocalUse] = useState(() =>
+    readLocalUse(window.localStorage),
+  );
+  const useLocally = (v: LocalUse) =>
+    setLocalUse(saveLocalUse(window.localStorage, v));
+  // What this computer keeps from before the login, while the user is asked about it; adding it starts the new-task
+  // page over, which had read the account's providers without it.
+  const [kept, setKept] = useState<LocalSettings | null>(null);
+  const [added, setAdded] = useState(0);
   const now = useNow(30_000);
   const online = state.connection === 'up';
   const ready = service.state === 'ready';
@@ -231,6 +248,17 @@ export function App(props: { onAppearance: () => void }) {
       setLoggedInAt(Date.now());
     }
   };
+
+  // After a login that ends the use without an account, however it was made. Asked of the account as each poll reads it,
+  // so a riftd that did not answer is asked again.
+  useEffect(() => {
+    if (!account?.logged_in || !localUse || panelsFor !== null) return;
+    void window.rift.localSettings().then((r) => {
+      if (!r.ok) return;
+      if (!nothingKept(r.data)) setKept(r.data);
+      useLocally('');
+    });
+  }, [account, localUse, panelsFor]);
 
   const retry = async () => {
     setService({ state: 'starting' });
@@ -322,7 +350,15 @@ export function App(props: { onAppearance: () => void }) {
   }, [devices]);
 
   const me = account?.account?.user_id ?? '';
-  const user = account ? (account.logged_in ? me : '') : undefined;
+  const locally = !!account && !account.logged_in && localUse === 'on';
+  // Nobody's tasks but the ones on this computer, which still end without the user looking.
+  const user = account
+    ? account.logged_in
+      ? me
+      : locally
+        ? 'local'
+        : ''
+    : undefined;
   const looked = useSeen(user);
   // A window of panels does not show the conversation.
   useSeeing(
@@ -688,8 +724,13 @@ export function App(props: { onAppearance: () => void }) {
   if (starting) return <BootPage boot={starting} onRetry={retry} />;
 
   // Also while the connection is down: the app behind these pages is of no use, and what was typed would be lost.
-  if (account && !account.logged_in)
-    return <LoginPage onDone={(switched) => accountChanged(switched)} />;
+  if (account && !account.logged_in && !locally)
+    return (
+      <LoginPage
+        onDone={(switched) => accountChanged(switched)}
+        onLocal={isWeb() ? undefined : () => useLocally('on')}
+      />
+    );
   if (account?.account?.must_change_password)
     return <MustChangePassword onDone={() => accountChanged(false)} />;
 
@@ -759,6 +800,7 @@ export function App(props: { onAppearance: () => void }) {
             now={now}
             account={account}
             onAccountChanged={() => window.location.reload()}
+            onLogin={() => useLocally('login')}
             projects={projects}
             listed={listed}
             order={order}
@@ -804,6 +846,7 @@ export function App(props: { onAppearance: () => void }) {
         {!task && !deleted && (
           <div style={{ display: inSettings ? 'none' : 'contents' }}>
             <NewTask
+              key={added}
               initial={draft}
               info={info}
               devices={devices}
@@ -840,6 +883,17 @@ export function App(props: { onAppearance: () => void }) {
           />
         )}
         {actions.dialog}
+        {kept && (
+          <KeptDialog
+            kept={kept}
+            onDone={(done) => {
+              setKept(null);
+              if (!done) return;
+              setAdded((n) => n + 1);
+              void reloadPrefs();
+            }}
+          />
+        )}
         {notice && (
           <div className="toast" role="alert">
             {notice}

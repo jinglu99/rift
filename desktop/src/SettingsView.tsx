@@ -23,6 +23,7 @@ import { AppVersion } from './AppUpdate';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { memoryCrumb, MemorySettings } from './Memory';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
+import { EnvVarsSignIn, SignInSection } from './KeptSettings';
 import { PageHead } from './PageHead';
 import { SessionsPage, type SessionsProps } from './Sessions';
 import { clientKind, isWeb } from './platform';
@@ -294,6 +295,8 @@ export function SettingsView(props: {
   account: LocalAccount;
   // Called after logging out: riftd has cleared this account's state.
   onAccountChanged: () => void;
+  // Opens the login page, from being used without an account.
+  onLogin: () => void;
   projects: Record<string, Project[] | undefined>;
   // Also those of devices that are offline since before the start, as last seen: to group with, not to open.
   listed: Record<string, ListedProject[] | undefined>;
@@ -318,7 +321,8 @@ export function SettingsView(props: {
   const { at } = props;
   const me = props.account.account;
   const admin = Boolean(me?.is_admin);
-  const acct = useAccountDevices();
+  const loggedIn = props.account.logged_in;
+  const acct = useAccountDevices(loggedIn);
   const [query, setQuery] = useState('');
   // In the narrow icon rail the magnifier expands the navigation over the page to search.
   const [expanded, setExpanded] = useState(false);
@@ -574,11 +578,13 @@ export function SettingsView(props: {
         now={props.now}
         onOpen={(id) => props.onGo({ cat: 'devices', device: id })}
       >
-        <MoreDevicesSection
-          acct={acct}
-          devices={props.devices}
-          now={props.now}
-        />
+        {loggedIn && (
+          <MoreDevicesSection
+            acct={acct}
+            devices={props.devices}
+            now={props.now}
+          />
+        )}
       </DevicesSection>
     );
   else if (at.cat === 'agents')
@@ -607,6 +613,8 @@ export function SettingsView(props: {
         onOpen={(id) => props.onGo({ cat: 'providers', provider: id })}
       />
     );
+  else if (at.cat === 'envvars' && !loggedIn)
+    page = <EnvVarsSignIn onLogin={props.onLogin} />;
   else if (at.cat === 'envvars')
     page = (
       <EnvVarsSection
@@ -614,6 +622,8 @@ export function SettingsView(props: {
         onOpen={(id) => props.onGo({ cat: 'envvars', envvar: id })}
       />
     );
+  else if (at.cat === 'account' && !loggedIn)
+    page = <SignInSection onLogin={props.onLogin} />;
   else if (at.cat === 'account')
     page = (
       <AccountSection acct={props.account} onChanged={props.onAccountChanged} />

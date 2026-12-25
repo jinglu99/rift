@@ -305,6 +305,10 @@ app.whenReady().then(() => {
     call(routes.login(req)),
   );
   ipcMain.handle('riftd:logout', () => call(routes.logout()));
+  ipcMain.handle('riftd:local-settings', () => call(routes.localSettings()));
+  ipcMain.handle('riftd:import-local-settings', () =>
+    call(routes.importLocalSettings()),
+  );
   ipcMain.handle('riftd:set-direct', (_e, tryDirect: unknown) =>
     call(routes.setTryDirect(tryDirect)),
   );

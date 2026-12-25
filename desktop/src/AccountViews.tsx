@@ -98,7 +98,14 @@ export function ServerBanner({ banner }: { banner: Banner | null }) {
 }
 
 // LoginPage fills the window until this device is logged in. Passwords live only in this form's state.
-export function LoginPage({ onDone }: { onDone: (switched: boolean) => void }) {
+export function LoginPage({
+  onDone,
+  onLocal,
+}: {
+  onDone: (switched: boolean) => void;
+  // Goes on without an account; the web has no computer to go on with.
+  onLocal?: () => void;
+}) {
   const [form, setForm] = useState<LoginForm>(emptyLoginForm);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -200,7 +207,7 @@ export function LoginPage({ onDone }: { onDone: (switched: boolean) => void }) {
         <Err text={error} />
         {switching ? (
           <Confirm
-            text={`这台设备上次登录的是 ${switching}，换账号会清空本机的任务记录和记忆。`}
+            text={`这台设备上次登录的是 ${switching}，换账号会清空本机的任务记录和记忆，包括没登录时建的。`}
             action="清空并登录"
             busy={busy}
             onYes={() => void send(true)}
@@ -226,6 +233,21 @@ export function LoginPage({ onDone }: { onDone: (switched: boolean) => void }) {
                 {invite ? '用账号密码登录' : '我有邀请链接'}
               </button>
             )}
+          </div>
+        )}
+        {onLocal && !switching && (
+          <div className="login-local">
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={busy}
+              onClick={onLocal}
+            >
+              先在这台电脑上使用
+            </button>
+            <p className="meta">
+              不需要账号和服务端。之后随时可以登录，这台电脑上的任务会保留。
+            </p>
           </div>
         )}
       </form>
@@ -593,7 +615,7 @@ export type AccountDevices = {
 };
 
 // useAccountDevices reads the devices logged in to this account from the server, refreshed every 15 seconds.
-export function useAccountDevices(): AccountDevices {
+export function useAccountDevices(loggedIn: boolean): AccountDevices {
   const [list, setList] = useState<AccountDevice[] | null>(null);
   const [error, setError] = useState('');
   const reload = useCallback(async () => {
@@ -604,10 +626,11 @@ export function useAccountDevices(): AccountDevices {
     } else setError(r.error);
   }, []);
   useEffect(() => {
+    if (!loggedIn) return;
     void reload();
     const t = setInterval(() => void reload(), 15_000);
     return () => clearInterval(t);
-  }, [reload]);
+  }, [loggedIn, reload]);
   return { list, error, reload };
 }
 

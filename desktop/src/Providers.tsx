@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { KeptNote } from './KeptSettings';
 import { PageHead } from './PageHead';
 import { categoryDesc } from '../../shared/settingsnav';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -21,6 +22,7 @@ import {
   type ProviderForm,
   probeReady,
   probeRequest,
+  keptHere,
   probesHere,
   shownFetch,
   startFetch,
@@ -80,6 +82,9 @@ function plainName(devices: Device[], id: string) {
 
 // keyHelp is said under the key field; the key reaches the account's other computers and servers on its own (decision 0108).
 const keyHelp = '密钥会自动同步到你的电脑和服务器，不经过服务端。';
+const keptKeyHelp = '还没有登录，密钥只保存在这台电脑上。';
+const keptDesc =
+  '除了设备上登录的 Agent 账号，还可以接入第三方 API 或电脑上的本地模型。还没有登录，供应商和密钥只保存在这台电脑上，登录后可以加入账号。';
 
 // webKeyNote is said where a key would be typed: keys are typed in on a device, never in the browser (decision 0110).
 const webKeyNote =
@@ -289,7 +294,9 @@ export function ProvidersSection(props: {
     <section aria-label="模型供应商">
       <PageHead
         title="模型供应商"
-        desc={categoryDesc('providers', clientKind())}
+        desc={
+          keptHere(list) ? keptDesc : categoryDesc('providers', clientKind())
+        }
       >
         <button
           className="btn primary"
@@ -317,6 +324,9 @@ export function ProvidersSection(props: {
         </div>
       )}
       <Err text={error} />
+      {!web && list && !keptHere(list) && (
+        <KeptNote onAdded={() => void load()} />
+      )}
       {list?.providers.map((v) => (
         <ProviderCard
           key={v.provider.id}
@@ -378,6 +388,7 @@ export function ProviderEditorPage(props: {
     <ProviderEditor
       key={props.id}
       editing={editing}
+      kept={keptHere(list)}
       devices={props.devices}
       onDone={props.onDone}
     />
@@ -386,6 +397,8 @@ export function ProviderEditorPage(props: {
 
 function ProviderEditor(props: {
   editing: ProviderView | null;
+  // kept: nobody is logged in, so it stays on this computer.
+  kept: boolean;
   devices: Device[];
   onDone: () => void;
 }) {
@@ -823,7 +836,9 @@ function ProviderEditor(props: {
               改了服务地址，请重新填写密钥再获取模型或测试——已保存的密钥不会发到新地址。
             </div>
           ) : (
-            <div className="pv-help">{web ? webKeyNote : keyHelp}</div>
+            <div className="pv-help">
+              {web ? webKeyNote : props.kept ? keptKeyHelp : keyHelp}
+            </div>
           )}
           {editing?.has_key && !web && (
             <label className="init-opt">

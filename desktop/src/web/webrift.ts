@@ -200,6 +200,8 @@ export function createWebRift(d: WebDeps): Rift {
     account: () => call(routes.account()),
     login: (req) => call(routes.login(req)),
     logout: () => call(routes.logout()),
+    localSettings: async () => noLocal,
+    importLocalSettings: async () => noLocal,
     setTryDirect: async () => noLocal,
     server: (method, rest, body) => {
       const r = routes.server(method, rest, body);
