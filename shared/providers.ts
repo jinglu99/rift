@@ -101,7 +101,7 @@ export function checkProviderURL(kind: ProviderKind, baseUrl: string): string {
     return '服务地址里不要带账号、密码或问号后面的参数，密钥请填在下面';
   const loop = isLoopbackHost(u.hostname);
   if (kind === 'local_model' && !loop)
-    return '本地模型只能填这台电脑上的地址，例如 http://127.0.0.1:11434';
+    return '本地模型只能填这台电脑上的地址，例如 http://127.0.0.1:8080';
   if (kind === 'api_anthropic' && !loop && u.protocol !== 'https:')
     return '第三方 API 的地址要用 https://';
   return '';

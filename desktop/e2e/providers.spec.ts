@@ -326,37 +326,46 @@ test('a task moves to a model of another provider and keeps its conversation', a
   await expect(page.getByText('收到：换供应商')).toBeVisible();
 });
 
-test('a local model without a key lists its models with the placeholder key', async () => {
+test('local models are not offered, and one from before can still be edited and tested', async () => {
   const fake = await startFakeAnthropic('rift-local');
   stops.push(fake.stop);
   const r = await launch();
   rig = r;
   const { page } = r;
+  const made = await riftdCall(r.socket, 'POST', '/v1/providers', {
+    kind: 'local_model',
+    name: '旧的本地模型',
+    base_url: fake.url,
+    models: [{ id: 'claude-sonnet-fake' }],
+  });
+  expect(made.status).toBe(200);
   await openSettings(page, '模型供应商');
-  await page
-    .getByRole('region', { name: '模型供应商' })
-    .getByRole('button', { name: '添加供应商' })
+  const section = page.getByRole('region', { name: '模型供应商' });
+  await section.getByRole('button', { name: '添加供应商' }).click();
+  const add = page.getByRole('form', { name: '添加供应商' });
+  await expect(add.getByLabel('服务地址')).toBeVisible();
+  await expect(add).not.toContainText('本地模型');
+  await add.getByRole('button', { name: '取消' }).click();
+
+  // Its models are read, and it is tested, with the placeholder key.
+  await section
+    .locator('[aria-label="供应商 旧的本地模型"]')
+    .getByRole('button', { name: '编辑' })
     .click();
-  const form = page.getByRole('form', { name: '添加供应商' });
-  await form.getByRole('radio', { name: '本地模型' }).click();
+  const form = page.getByRole('form', { name: '编辑供应商' });
   await expect(form.getByLabel('密钥（可不填）')).toHaveValue('');
-  await form.getByLabel('服务地址').fill(fake.url);
-  await form.getByLabel('服务地址').blur();
-  await expect(
-    form
-      .getByRole('group', { name: '模型列表' })
-      .getByRole('checkbox', { name: 'claude-opus-fake', exact: true }),
-  ).toBeChecked();
+  await form
+    .getByRole('group', { name: '模型列表' })
+    .getByRole('checkbox', { name: 'claude-opus-fake', exact: true })
+    .check();
   await form.getByRole('button', { name: '测试', exact: true }).click();
   await expect(
     form.getByText(/可用 · claude-sonnet-fake 回复用时/),
   ).toBeVisible();
-  await form.getByRole('button', { name: '取消' }).click();
+  await form.getByRole('button', { name: '保存' }).click();
   await expect(
-    page
-      .getByRole('region', { name: '模型供应商' })
-      .locator('[aria-label^="供应商 "]'),
-  ).toHaveCount(0);
+    section.locator('[aria-label="供应商 旧的本地模型"]').getByLabel('模型'),
+  ).toContainText('claude-opus-fake');
 });
 
 test('a gateway that takes the key in one header only says so, and works once that is chosen', async () => {

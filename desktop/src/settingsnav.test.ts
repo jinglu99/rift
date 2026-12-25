@@ -84,7 +84,7 @@ describe('searchSettings', () => {
     { query: 'chats', labels: ['对话文件夹'] },
     { query: '工作区', labels: ['工作区位置'] },
     { query: 'worktree', labels: ['工作区位置'] },
-    { query: 'ollama', labels: ['模型供应商'] },
+    { query: 'ollama', labels: [] },
     { query: '通知', labels: ['系统通知'] },
     { query: '提醒', labels: ['系统通知'] },
     {

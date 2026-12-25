@@ -92,7 +92,7 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
     case 'bosses':
       return '你跟总管说要做什么，它派给几个 Agent、安排合并和检查，再告诉你结果。这里定它管什么、怎么做事。换总管时这些设置不变。';
     case 'providers':
-      return 'Agent 用哪里的模型：各台设备上登录的 Agent 账号，或者你添加的第三方 API 和电脑上的本地模型。添加的每个供应商可以选谁能用：只给设置它的设备，或者给你的所有电脑和服务器。密钥只在你的设备之间传送，不经过服务端。';
+      return 'Agent 用哪里的模型：各台设备上登录的 Agent 账号，或者你添加的第三方 API。添加的每个供应商可以选谁能用：只给设置它的设备，或者给你的所有电脑和服务器。密钥只在你的设备之间传送，不经过服务端。';
     case 'envvars':
       return envVarsLead;
     case 'memory':
@@ -294,7 +294,7 @@ const entries: {
   {
     cat: 'providers',
     label: '模型供应商',
-    words: '模型 供应商 api key 密钥 第三方 网关 中转 ollama 本地模型 额度',
+    words: '模型 供应商 api key 密钥 第三方 网关 中转 额度',
   },
   {
     cat: 'providers',

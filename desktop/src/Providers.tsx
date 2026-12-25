@@ -70,7 +70,6 @@ import type {
   ProviderDeviceRoute,
   ProviderDeviceState,
   KeyHeader,
-  ProviderKind,
   ProviderTestResult,
   ProviderView,
   ProvidersView,
@@ -118,7 +117,7 @@ function keyHelp(s: Sharing, away: string) {
 }
 const keptKeyHelp = '还没有登录，密钥只保存在这台电脑上。';
 const keptDesc =
-  'Agent 用哪里的模型：这台电脑上登录的 Agent 账号，或者你添加的第三方 API 和电脑上的本地模型。还没有登录 Rift 账号，供应商和密钥只保存在这台电脑上，登录后可以加入账号。';
+  'Agent 用哪里的模型：这台电脑上登录的 Agent 账号，或者你添加的第三方 API。还没有登录 Rift 账号，供应商和密钥只保存在这台电脑上，登录后可以加入账号。';
 
 // webKeyNote is said where a key would be typed: keys are typed in on a device, never in the browser (decision 0110).
 const webKeyNote = '网页版不能填写密钥，请在桌面端填写。';
@@ -790,9 +789,7 @@ function ProviderEditor(props: {
   const keyPlaceholder = web
     ? '请在桌面端填写'
     : !editing
-      ? local
-        ? '本地模型一般不用填'
-        : '填写这个服务的密钥'
+      ? '填写这个服务的密钥'
       : editing.has_key
         ? '这台设备已有密钥（留空不改）'
         : homeOnly && away
@@ -975,33 +972,13 @@ function ProviderEditor(props: {
             </div>
           </div>
         )}
-        <div className="pv-f">
-          <span className="pv-lb" id="pv-kind">
-            类型
-          </span>
-          <div>
-            <div className="pv-seg" role="radiogroup" aria-labelledby="pv-kind">
-              {(Object.keys(providerKindLabel) as ProviderKind[]).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={f.kind === k}
-                  className={f.kind === k ? 'on' : ''}
-                  disabled={!!editing}
-                  onClick={() => {
-                    if (f.kind === k) return;
-                    const next = { ...f, kind: k };
-                    set({ kind: k });
-                    void fetchModels(next, false);
-                  }}
-                >
-                  {providerKindLabel[k]}
-                </button>
-              ))}
-            </div>
+        {/* Local models are not offered for now; one added before can still be edited (PR-9 of provider-remote-setup). */}
+        {local && (
+          <div className="pv-f">
+            <span className="pv-lb">类型</span>
+            <div>{providerKindLabel[f.kind]}</div>
           </div>
-        </div>
+        )}
         {choices.length > 1 && (
           <div className="pv-f">
             <label htmlFor="pv-device">在哪台设备上设置</label>
@@ -1052,7 +1029,7 @@ function ProviderEditor(props: {
               value={f.baseUrl}
               spellCheck={false}
               placeholder={
-                local ? 'http://127.0.0.1:11434' : 'https://api.example.com'
+                local ? 'http://127.0.0.1' : 'https://api.example.com'
               }
               onChange={(e) => set({ baseUrl: e.target.value })}
               onBlur={() => void fetchModels(f, false)}
