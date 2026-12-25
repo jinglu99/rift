@@ -89,6 +89,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make e2e` | 编译 riftd 和带网页的 rift-server、打包桌面端，用 Playwright 跑 e2e（含网页版）；只由 CI 的 Linux 和 macOS e2e 任务调用，不在本机跑（决策 0068、0074） |
 | `make e2e-ci` | 把当前工作区（含未提交改动）推到临时分支，等 GitHub Actions 跑完 check 和 e2e 后打印结果并删分支；不跑 macOS e2e（决策 0164）。推送前先取最新 `origin/dev`，当前提交没包含它就列出 dev 上的新提交并停下，不推不跑；确需在旧基线上跑时加 `STALE=1`（决策 0091） |
 | `make land` | 把通过了 `make e2e-ci` 的当前分支推到 `dev`：自动变基到最新的 `origin/dev` 再快进推送，被抢先就重来；改动没通过 CI、有冲突、`dev` 上 CI 失败时停下，推的就是修复时加 `FIX=1`（决策 0164） |
+| `make batch BRANCHES="甲 乙"` | 把几个已提交的分支依次接到最新的 `origin/dev` 上，只跑一次完整检查，通过后一起推到 `dev`；有冲突、有没提交的改动、检查没过、检查期间分支又变了都会停下，`dev` 和各分支不变（决策 0205） |
 | `make ci-watch BRANCH=<分支>` | 等某个分支（默认 `dev`）最新提交的 CI；加 `FULL=1` 还要求 macOS e2e 通过，GitHub 分不到 Mac 时改由局域网测试 Mac 跑（进 main 前用） |
 | `make e2e-lan COMMIT=<提交>` | 在局域网测试 Mac 上的 e2e 队列里排队跑某个提交的 e2e（默认 `HEAD`），只作进 main 前 GitHub 分不到 Mac 时的后备 |
 | `make lan-ci-install` | 在测试 Mac 上安装或更新 e2e 队列（多个任务同时要跑时按先后排队，决策 0074） |
@@ -193,6 +194,8 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 3. 用 `make land` 推到远端 `dev`（决策 0164）。CI 期间 dev 进了新提交时它会变基到新的 `origin/dev`，没有冲突就直接推，**不重跑开发分支 CI**，由第 4 步兜底；有冲突会停下，解完再 `make land`：没改代码（只动了文档、设计稿或整行注释）就直接推，代码变了它会让你回第 2 步重跑完整 CI（决策 0091、0174，负责人确认）。第 2 步是推送开发分支跑的 CI 时 `make land` 不认，按同样的规则手动变基后 `git push origin HEAD:dev`，不强推。`dev` 是专用的集成分支。推送后 GitHub Actions 同时把测试包（全部是测试版，决策 0156）发到 Releases 的 `dev-build` 预发布页（决策 0075）。
 4. `dev` 上的这次推送再跑一遍完整 CI（`make ci-watch BRANCH=dev`），验证合到一起之后的结果。
 5. `dev` 通过后跑完整测试 `make ci-watch BRANCH=dev FULL=1`（要求 macOS e2e 通过，GitHub 超过 15 分钟分不到 Mac 时由局域网测试 Mac 代跑），把结果报告负责人，**负责人确认后**才把 `dev` 快进推送到 `main`；不从开发分支直接推 `main`。
+
+几个分支都差不多做完时凑成一批（决策 0205）：各自提交好、跑过直接相关的测试后，由一个人用 `make batch BRANCHES="甲 乙"` 代替第 2、3 步，整批只跑一次完整检查，不要求每个分支单独通过；没过就修好或拿出有问题的分支，再重新合。接着照常做第 4、5 步。在 Rift 里合并前先用 `claim_shared` 占住。
 
 任一步 CI 失败：在开发分支上修好，从第 1 步重来；不在 `dev` 或 `main` 上直接改。第 4 步 `dev` 上的 CI 失败由触发这轮的推送者负责修，修好前其他任务先不往 `dev` 推（决策 0091，`make land` 会检查；推修复用 `make land FIX=1`）。
 

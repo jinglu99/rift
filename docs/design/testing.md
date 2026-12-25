@@ -102,4 +102,6 @@
 2. 改了行为有测试，并看到它失败过；
 3. 改了界面或桌面端与 riftd 的链路，CI 上的 e2e 通过（提交前用 `make e2e-ci`）；e2e 覆盖不到的界面，实际启动看过。
 
+几个分支一起进 `dev` 时用 `make batch`，整批只跑一次 CI（决策 0205）。
+
 集成流程（决策 0069）：开发分支 CI 全绿 → `make land` 快进推送到 `dev` → `dev` 上 CI 再跑一遍 → `make ci-watch BRANCH=dev FULL=1` 补齐 macOS e2e → 负责人确认后快进推送到 `main`。详见 `AGENTS.md`「分支与集成」。

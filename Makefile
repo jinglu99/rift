@@ -9,7 +9,7 @@ UPDATE_URL ?=
 # RIFT_APP_VARIANT=test builds the test edition, which runs beside the release one (decision 0156); unset is the release.
 LDFLAGS := -X main.version=$(VERSION) -X main.releaseTag=$(RELEASE_TAG) -X main.variantName=$(RIFT_APP_VARIANT) -X main.updateURL=$(UPDATE_URL)
 
-.PHONY: setup setup-desktop setup-mobile build web dist release check go-check desktop-check mobile-check mobile-native mobile-native-ios mobile-apk e2e e2e-ci land e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip desktop-mac-dmg icons fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup setup-desktop setup-mobile build web dist release check go-check desktop-check mobile-check mobile-native mobile-native-ios mobile-apk e2e e2e-ci land batch e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip desktop-mac-dmg icons fmt dev-riftd dev-desktop dev-mobile clean
 
 setup: setup-desktop setup-mobile
 
@@ -88,6 +88,10 @@ e2e-ci:
 # FIX=1 pushes the fix for a dev whose CI failed.
 land:
 	RIFT_LAND_FIX=$(if $(FIX),1,0) scripts/land.sh
+
+# Puts BRANCHES on top of dev together, runs CI once for all of them and pushes the result (decision 0205).
+batch:
+	RIFT_LAND_FIX=$(if $(FIX),1,0) scripts/batch.sh $(BRANCHES)
 
 # Queues e2e for COMMIT (default HEAD) on the LAN test Mac and waits; the fallback when GitHub has no macOS runner (decision 0074).
 e2e-lan:

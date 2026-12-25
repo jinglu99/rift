@@ -9,7 +9,7 @@ import (
 )
 
 // e2eCIRepo is a throwaway clone whose origin is a local bare repo with a dev branch, set up to run
-// scripts/e2e-ci.sh and scripts/land.sh against a stub gh and a stub ci-watch.sh.
+// scripts/e2e-ci.sh, scripts/land.sh and scripts/batch.sh against a stub gh and a stub ci-watch.sh.
 type e2eCIRepo struct {
 	t       *testing.T
 	root    string
@@ -42,7 +42,7 @@ func newE2ECIRepo(t *testing.T) *e2eCIRepo {
 		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com",
 	)
 
-	for _, name := range []string{"e2e-ci.sh", "land.sh", "ci-change.sh"} {
+	for _, name := range []string{"e2e-ci.sh", "land.sh", "batch.sh", "ci-change.sh"} {
 		src, err := os.ReadFile(filepath.Join("../../scripts", name))
 		if err != nil {
 			t.Fatal(err)
@@ -133,7 +133,12 @@ func (r *e2eCIRepo) run(extraEnv ...string) (string, error) {
 
 func (r *e2eCIRepo) script(name string, extraEnv ...string) (string, error) {
 	r.t.Helper()
-	cmd := exec.Command(filepath.Join(r.scripts, name))
+	return r.scriptWith(name, nil, extraEnv...)
+}
+
+func (r *e2eCIRepo) scriptWith(name string, args []string, extraEnv ...string) (string, error) {
+	r.t.Helper()
+	cmd := exec.Command(filepath.Join(r.scripts, name), args...)
 	cmd.Dir = r.work
 	cmd.Env = append(append([]string{}, r.env...), extraEnv...)
 	out, err := cmd.CombinedOutput()
