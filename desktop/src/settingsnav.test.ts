@@ -76,6 +76,7 @@ describe('searchSettings', () => {
     { query: '开机', labels: ['开机自动启动'] },
     { query: '换行', labels: ['发送消息'] },
     { query: '审批', labels: ['默认权限模式'] },
+    { query: '最近', labels: ['“最近”保留多久'] },
     { query: '字体', labels: ['界面字体', '代码字体', '对话字号'] },
     { query: '背景', labels: ['背景颜色'] },
     { query: 'chats', labels: ['对话文件夹'] },

@@ -35,6 +35,11 @@ import {
   categoryLabel,
   searchSettings,
 } from '../../shared/settingsnav';
+import {
+  recentChoices,
+  recentDesc,
+  recentLabel,
+} from '../../shared/sessionlist';
 import type { ServiceState } from './rift';
 import type { Reply } from './riftd';
 import { sortDevices } from '../../shared/devices';
@@ -314,6 +319,8 @@ export function SettingsView(props: {
   onSendKey: (k: SendKey) => void;
   defaultMode: PermissionMode;
   onDefaultMode: (m: PermissionMode) => void;
+  recentHours: number;
+  onRecentHours: (hours: number) => void;
   appearance: Appearance;
   onAppearance: (a: Appearance) => void;
   sessions: SessionsProps;
@@ -540,6 +547,20 @@ export function SettingsView(props: {
             新建时还可以改，已有的任务不受影响。Agent
             向你提问，或者先出计划等你确认时，哪种模式都会等你。
           </div>
+        </section>
+        <section aria-label="任务列表">
+          <div className="gh">任务列表</div>
+          <div className="grp">
+            <SettingRow label={recentLabel}>
+              <Segmented
+                label={recentLabel}
+                value={String(props.recentHours)}
+                options={recentChoices.map(([h, name]) => [String(h), name])}
+                onPick={(h) => props.onRecentHours(Number(h))}
+              />
+            </SettingRow>
+          </div>
+          <div className="gh-note">{recentDesc}</div>
         </section>
         {!isWeb() && <RootSections online={props.online} />}
         {!isWeb() && (

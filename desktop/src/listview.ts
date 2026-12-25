@@ -1,4 +1,5 @@
 import {
+  asRecentHours,
   asView,
   type Grouping,
   groupings,
@@ -11,6 +12,7 @@ import type { MenuEntry } from './Menu';
 // How this client groups and sorts the sidebar, and which groups are folded; other clients keep their own.
 export const VIEW_KEY = 'rift.sidebar.view';
 export const FOLDED_KEY = 'rift.sidebar.folded';
+export const RECENT_KEY = 'rift.sidebar.recent_hours';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -35,6 +37,14 @@ export const loadView = (s: Store) => asView(readJSON(s, VIEW_KEY));
 export function saveView(s: Store, v: ListView): ListView {
   writeJSON(s, VIEW_KEY, v);
   return v;
+}
+
+export const loadRecentHours = (s: Store) =>
+  asRecentHours(readJSON(s, RECENT_KEY));
+
+export function saveRecentHours(s: Store, hours: number): number {
+  writeJSON(s, RECENT_KEY, hours);
+  return hours;
 }
 
 export function loadFolded(s: Store): Set<string> {

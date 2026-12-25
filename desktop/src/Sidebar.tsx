@@ -66,6 +66,7 @@ export function Sidebar(props: {
   onDecide: Decide;
   // What the user has looked at, undefined until known.
   seen: Seen | undefined;
+  recentHours: number;
   onDismiss: (tasks: DeviceTask[]) => void;
   onArchiveAll: (tasks: DeviceTask[]) => void;
   onNew: () => void;
@@ -97,7 +98,7 @@ export function Sidebar(props: {
   } | null>(null);
   const [confirm, setConfirm] = useState<Section | null>(null);
 
-  const { same, hidden, order, selected, seen, now } = props;
+  const { same, hidden, order, selected, recentHours, seen, now } = props;
   // The app draws itself anew for every piece of an answer; the list only changes with what it is made of.
   const lay = (inArchive: boolean): SessionList =>
     sessionList({
@@ -114,6 +115,7 @@ export function Sidebar(props: {
       expanded,
       open: selected,
       limit: LIMIT,
+      recentHours,
       seen,
       now,
     });
@@ -129,6 +131,7 @@ export function Sidebar(props: {
     deviceName,
     expanded,
     selected,
+    recentHours,
     seen,
     now,
   ];

@@ -56,6 +56,7 @@ function list(
     deviceName: (d) => names[d],
     expanded: new Set(),
     limit: 5,
+    recentHours: 2,
     now,
     ...over,
   });

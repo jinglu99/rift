@@ -35,6 +35,7 @@ describe('shared desktop code', () => {
       deviceName: () => 'box',
       expanded: new Set(),
       limit: 3,
+      recentHours: 2,
       now: new Date(),
     });
     expect(sections.map((s) => [s.name, s.rows.length])).toEqual([['w', 1]]);

@@ -37,6 +37,7 @@ import { panelTask } from './panels/command';
 import { isWeb } from './platform';
 import { APPEARANCE_KEY, loadAppearance, saveAppearance } from './appearance';
 import { loadDefaultMode, saveDefaultMode } from '../../shared/defaultmode';
+import { loadRecentHours, saveRecentHours } from './listview';
 import { loadSendKey, saveSendKey, SendKeys } from './sendkey';
 import { SidebarHandle, useWindowWidth } from './SideHandle';
 import {
@@ -135,6 +136,9 @@ export function App(props: { onAppearance: () => void }) {
   );
   const [defaultMode, setDefaultMode] = useState(() =>
     loadDefaultMode(window.localStorage),
+  );
+  const [recentHours, setRecentHours] = useState(() =>
+    loadRecentHours(window.localStorage),
   );
   const [appearance, setAppearance] = useState(() =>
     loadAppearance(window.localStorage),
@@ -487,6 +491,7 @@ export function App(props: { onAppearance: () => void }) {
     const changed = (e: StorageEvent) => {
       setSendKey(loadSendKey(window.localStorage));
       setDefaultMode(loadDefaultMode(window.localStorage));
+      setRecentHours(loadRecentHours(window.localStorage));
       if (e.key !== null && e.key !== APPEARANCE_KEY) return;
       setAppearance(loadAppearance(window.localStorage));
       onAppearance();
@@ -636,6 +641,7 @@ export function App(props: { onAppearance: () => void }) {
       asked={asked}
       onDecide={decide}
       seen={looked.seen}
+      recentHours={recentHours}
       onDismiss={looked.dismiss}
       onArchiveAll={(list) => void archiveMany(list)}
       onNew={newTaskHere}
@@ -787,6 +793,10 @@ export function App(props: { onAppearance: () => void }) {
               setDefaultMode(m);
               saveDefaultMode(window.localStorage, m);
             }}
+            recentHours={recentHours}
+            onRecentHours={(h) =>
+              setRecentHours(saveRecentHours(window.localStorage, h))
+            }
             appearance={appearance}
             onAppearance={(a) => {
               setAppearance(a);

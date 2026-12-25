@@ -490,6 +490,29 @@ describe('what the list shows', () => {
       expect(top()).toEqual([]);
     });
 
+    it('leaves after the time chosen in the settings, at once when that has passed', async () => {
+      const f = await running();
+      await wait(60_000);
+      await f.end();
+      await fireEvent.press(screen.getAllByText('任务 t1')[0]);
+      await fireEvent.press(screen.getByLabelText('返回'));
+      const choose = async (time: string) => {
+        await fireEvent.press(screen.getByLabelText('设置'));
+        await fireEvent.press(screen.getByRole('link', { name: '通用' }));
+        await fireEvent.press(
+          screen.getByRole('button', { name: /^“最近”保留多久/ }),
+        );
+        await fireEvent.press(screen.getByRole('radio', { name: time }));
+        await fireEvent.press(screen.getByLabelText('返回'));
+        await fireEvent.press(screen.getByLabelText('返回'));
+      };
+      await choose('1 天');
+      await hours(20);
+      expect(top()).toContain('任务 t1');
+      await choose('8 小时');
+      expect(top()).toEqual([]);
+    });
+
     it('is not what ended before the eyes of the user, but what did with the app put away', async () => {
       const app = fakeAppState();
       const f = await running();

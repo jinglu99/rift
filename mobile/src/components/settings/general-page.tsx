@@ -4,18 +4,21 @@ import {
   saveDefaultMode,
 } from '@shared/defaultmode';
 import { modeName } from '@shared/format';
+import { recentChoices, recentDesc, recentLabel } from '@shared/sessionlist';
 import { categoryDesc } from '@shared/settingsnav';
 import type { PermissionMode } from '@shared/types';
 import { useEffect, useState } from 'react';
 
 import { Icon } from '@/components/icon';
 import { modeIcon } from '@/components/mode-sheet';
+import { Pick } from '@/components/settings/pick';
 import { Entry, Group, Note, SettingPage } from '@/components/setting-page';
 import { Choice, SheetSwitch } from '@/components/sheet';
 import { local } from '@/rift/local';
 import { mayConnect, setViaServer, viaServer } from '@/rift/pages';
 import { setNotifyPrefs, useActive, useNotifyPrefs } from '@/rift/notify';
 import { useSession } from '@/rift/session';
+import { useTaskStore } from '@/rift/tasks';
 import { usePalette } from '@/theme/use-palette';
 
 const modes = Object.keys(modeName) as PermissionMode[];
@@ -46,7 +49,25 @@ export function GeneralPage() {
           />
         ))}
       </Group>
+      <Recent />
     </SettingPage>
+  );
+}
+
+function Recent() {
+  const { recentHours, setRecentHours } = useTaskStore();
+  return (
+    <Group title="任务列表" note={recentDesc}>
+      <Pick
+        label={recentLabel}
+        value={String(recentHours)}
+        options={recentChoices.map(([h, label]) => ({
+          value: String(h),
+          label,
+        }))}
+        onPick={(h) => setRecentHours(Number(h))}
+      />
+    </Group>
   );
 }
 

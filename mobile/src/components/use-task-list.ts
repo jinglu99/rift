@@ -31,7 +31,7 @@ export function useTaskList(p: {
   const { expanded = nothing } = p;
   const store = useTaskStore();
   const { state, decide, me, order, deviceName, deviceOnline, same } = store;
-  const { view, history, earlierHistory, seen } = store;
+  const { view, history, earlierHistory, recentHours, seen } = store;
   const hidden = hiddenProjects.useAll();
   const now = useNow();
   const openMenu = useTaskMenu();
@@ -64,6 +64,7 @@ export function useTaskList(p: {
         expanded,
         limit,
         whole,
+        recentHours,
         seen,
         now,
       }),
@@ -81,6 +82,7 @@ export function useTaskList(p: {
       expanded,
       limit,
       whole,
+      recentHours,
       seen,
       now,
     ],

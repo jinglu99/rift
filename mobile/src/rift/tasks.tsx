@@ -10,7 +10,12 @@ import { unlisted } from '@shared/lastseen';
 import type { ListedProject } from '@shared/projects';
 import type { DeleteOptions, Route } from '@shared/routes';
 import { placesOf, type SameProject, sameProjects } from '@shared/sameproject';
-import { asView, type ListView, needsYou } from '@shared/sessionlist';
+import {
+  asRecentHours,
+  asView,
+  type ListView,
+  needsYou,
+} from '@shared/sessionlist';
 import {
   type DeviceTask,
   pendingRequests,
@@ -70,6 +75,9 @@ export type TaskStore = {
   setView(view: ListView): void;
   folded: string[];
   toggleFolded(key: string): void;
+  // How many hours a task stays among the recent ones.
+  recentHours: number;
+  setRecentHours(hours: number): void;
   // Loading of an opened task's history (decision 0095): openHistory starts it once if needed.
   history(device: string, taskId: string): HistoryStatus;
   openHistory(device: string, taskId: string): void;
@@ -200,6 +208,10 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   );
   const [view, changeView] = useStored('rift.tasklist.view', asView);
   const [folded, changeFolded] = useStored('rift.tasklist.folded', asKeys);
+  const [recentHours, changeRecentHours] = useStored(
+    'rift.tasklist.recent_hours',
+    asRecentHours,
+  );
 
   // A request waiting for you shows in the list, so such tasks need their history at once.
   useEffect(() => {
@@ -258,6 +270,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         changeFolded((keys) =>
           keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key],
         ),
+      recentHours,
+      setRecentHours: (hours) => changeRecentHours(() => hours),
       history: (device, taskId) => histories[taskKey(device, taskId)] ?? idle,
       openHistory: (device, taskId) => {
         const key = taskKey(device, taskId);
@@ -357,6 +371,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       changeView,
       folded,
       changeFolded,
+      recentHours,
+      changeRecentHours,
       client,
       with_,
       loader,

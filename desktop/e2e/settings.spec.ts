@@ -347,6 +347,22 @@ test('search finds settings, projects and devices', async () => {
   await expect(title).toHaveText('proj');
 });
 
+test('how long a task stays under 最近 is chosen in 通用 and kept', async () => {
+  rig = await launch();
+  const { page } = rig;
+  const choice = (name: string) =>
+    page
+      .getByRole('radiogroup', { name: '“最近”保留多久' })
+      .getByRole('radio', { name });
+  await openSettings(page, '通用');
+  await expect(choice('2 小时')).toBeChecked();
+  await choice('1 天').click();
+  await expect(choice('1 天')).toBeChecked();
+  await page.reload();
+  await openSettings(page, '通用');
+  await expect(choice('1 天')).toBeChecked();
+});
+
 test('管理项目… in new task opens 项目 and keeps the draft', async () => {
   rig = await launch();
   const { page } = rig;

@@ -32,8 +32,23 @@ export function asView(stored: unknown): ListView {
 
 export const CHATS = '对话';
 
-// How long a task stays among the recent ones after the user last had it open (decision 0149).
-export const recentFor = 2 * 60 * 60 * 1000;
+// How many hours a task can stay among the recent ones after the user last had it open (decision 0190).
+export const recentChoices: readonly (readonly [number, string])[] = [
+  [0.5, '30 分钟'],
+  [2, '2 小时'],
+  [8, '8 小时'],
+  [24, '1 天'],
+  [72, '3 天'],
+  [168, '7 天'],
+];
+
+// asRecentHours takes the stored choice, or the default for anything else.
+export const asRecentHours = (stored: unknown): number =>
+  recentChoices.find(([hours]) => hours === stored)?.[0] ?? 2;
+
+export const recentLabel = '“最近”保留多久';
+export const recentDesc =
+  '看过的任务超过这个时间没再打开，就从“最近”里移走，在它的项目里还能找到。置顶的和没看过的一直留着。';
 
 // A task in the list. project and device ('' is this one) are given only where the list around it does not say so.
 export type Row<T extends DeviceTask = DeviceTask> = {
@@ -93,6 +108,8 @@ export type ListInput<T extends DeviceTask> = {
   open?: string | null;
   // How many rows a section shows at first.
   limit: number;
+  // From recentChoices.
+  recentHours: number;
   // What the user has looked at; without it nothing is unseen.
   seen?: Seen;
   // Groups also hold what waits for the user, for a client that shows a group by itself (decision 0148).
@@ -323,7 +340,8 @@ export function sessionList<T extends DeviceTask>(
           ? online(t.device)
           : t.status !== 'waiting' &&
             (isUnseen(t, me, p.seen) ||
-              p.now.getTime() - lastOpened(t, p.seen) < recentFor),
+              p.now.getTime() - lastOpened(t, p.seen) <
+                p.recentHours * 60 * 60 * 1000),
       )
       .sort((a, b) => newest(activeAt(a), activeAt(b)))
       .map((t) => row(t, both)),

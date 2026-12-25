@@ -65,10 +65,10 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
   switch (c) {
     case 'general':
       if (client === 'phone')
-        return '通知提醒和新任务的默认权限。只影响这台设备。';
+        return '通知提醒、新任务的默认权限和任务列表。只影响这台设备。';
       return client === 'web'
-        ? '通知提醒、怎么发送消息，以及新任务的默认权限。只影响这个浏览器。'
-        : '通知提醒、怎么发送消息、新任务的默认权限、对话和工作区的位置，以及这台电脑上的后台服务。';
+        ? '通知提醒、怎么发送消息、新任务的默认权限和任务列表。只影响这个浏览器。'
+        : '通知提醒、怎么发送消息、新任务的默认权限、任务列表、对话和工作区的位置，以及这台电脑上的后台服务。';
     case 'appearance':
       if (client === 'phone')
         return '对话字号和背景。改了马上生效，只影响这台设备。';
@@ -140,6 +140,11 @@ const entries: {
     cat: 'general',
     label: '默认权限模式',
     words: '权限 审批 批准 完全放行 自动 每次询问 默认 新建任务',
+  },
+  {
+    cat: 'general',
+    label: '“最近”保留多久',
+    words: '最近 任务列表 自动移除 移走 时间 多久 保留',
   },
   {
     cat: 'appearance',

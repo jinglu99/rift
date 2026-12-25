@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   FOLDED_KEY,
   loadFolded,
+  loadRecentHours,
   loadView,
+  RECENT_KEY,
+  saveRecentHours,
   saveView,
   toggleFolded,
   VIEW_KEY,
@@ -78,6 +81,21 @@ describe('how the list is grouped and sorted', () => {
   it('still applies when storage refuses to save', () => {
     const v = { group: 'none', sort: 'name' } as const;
     expect(saveView(full, v)).toEqual(v);
+  });
+});
+
+describe('how long a task stays under 最近', () => {
+  it('is kept, and is two hours before and for anything it does not know', () => {
+    const s = memory();
+    expect(loadRecentHours(s)).toBe(2);
+    expect(saveRecentHours(s, 24)).toBe(24);
+    expect(loadRecentHours(s)).toBe(24);
+    for (const bad of ['not json', '5', '"24"'])
+      expect(loadRecentHours(memory({ [RECENT_KEY]: bad }))).toBe(2);
+  });
+
+  it('still applies when storage refuses to save', () => {
+    expect(saveRecentHours(full, 8)).toBe(8);
   });
 });
 

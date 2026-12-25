@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { firstRows, recentRows } from '../../shared/recent';
-import { sessionList } from '../../shared/sessionlist';
-import { freshSeen } from '../../shared/seen';
+import {
+  asRecentHours,
+  recentChoices,
+  sessionList,
+} from '../../shared/sessionlist';
+import { freshSeen, see } from '../../shared/seen';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
 import type { DeviceTask } from '../../shared/state';
 import type { Task } from '../../shared/types';
@@ -44,6 +48,7 @@ const lay = (
     deviceName: (d) => d,
     expanded: new Set(),
     limit: 5,
+    recentHours: 2,
     // Everything up to a week ago was looked at.
     seen: freshSeen('u_me', now.getTime() - 7 * day * 60_000),
     now,
@@ -97,6 +102,47 @@ describe('recentRows', () => {
     );
     expect(ids(rows)).toEqual(['a', 'b']);
     expect(rows[0].time).toBe(ago(10));
+  });
+});
+
+describe('how long a task stays after it was open', () => {
+  const recent = (recentHours: number, opened: number) => {
+    const a = t('a', 9 * day);
+    const seen = freshSeen('u_me', now.getTime() - 7 * day * 60_000);
+    return sessionList({
+      tasks: [a],
+      archived: false,
+      view: { group: 'project', sort: 'activity' },
+      me: 'u_me',
+      online: () => true,
+      same: new Map(),
+      hidden: new Set(),
+      order: [''],
+      deviceName: (d) => d,
+      expanded: new Set(),
+      limit: 5,
+      recentHours,
+      seen: see(seen, [a], now.getTime() - opened * 60_000),
+      now,
+    }).recent.length;
+  };
+
+  it.each([
+    [0.5, 29, 1],
+    [0.5, 31, 0],
+    [2, 119, 1],
+    [2, 121, 0],
+    [72, 3 * day - 1, 1],
+    [72, 3 * day + 1, 0],
+  ])('with %s hours, opened %s minutes ago: %s', (hours, opened, n) => {
+    expect(recent(hours, opened)).toBe(n);
+  });
+
+  it('is two hours until one of the choices was made', () => {
+    for (const bad of [null, undefined, '8', 5, -1, {}, NaN])
+      expect(asRecentHours(bad)).toBe(2);
+    for (const [hours] of recentChoices)
+      expect(asRecentHours(hours)).toBe(hours);
   });
 });
 
