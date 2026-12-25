@@ -131,9 +131,7 @@ func toProvider(r *http.Request, client *http.Client, p protocol.ProviderConfig,
 			req.Header[k] = v
 		}
 	}
-	// The key travels the way Claude Code sends it (decision 0083): in both headers.
-	req.Header.Set("x-api-key", key)
-	req.Header.Set("Authorization", "Bearer "+key)
+	carryKey(req.Header, p.KeyHeader, key)
 	return client.Do(req)
 }
 

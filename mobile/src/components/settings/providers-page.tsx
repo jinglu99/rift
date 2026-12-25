@@ -83,6 +83,7 @@ function Card(props: {
         provider_id: p.id,
         kind: p.kind,
         base_url: p.base_url,
+        ...(p.key_header ? { key_header: p.key_header } : {}),
         model,
       }),
     );

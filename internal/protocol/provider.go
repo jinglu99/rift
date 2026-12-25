@@ -12,6 +12,20 @@ const (
 
 func (k ProviderKind) Valid() bool { return k == ProviderAnthropic || k == ProviderLocal }
 
+// KeyHeader is which request header carries a provider's key; gateways differ in what they take (decision 0189).
+type KeyHeader string
+
+const (
+	// KeyHeaderBoth sends both, as Claude Code does with apiKeyHelper (decision 0083).
+	KeyHeaderBoth   KeyHeader = ""
+	KeyHeaderAPIKey KeyHeader = "x_api_key"
+	KeyHeaderBearer KeyHeader = "authorization"
+)
+
+func (h KeyHeader) Valid() bool {
+	return h == KeyHeaderBoth || h == KeyHeaderAPIKey || h == KeyHeaderBearer
+}
+
 // RouteMode is how one device reaches a provider.
 type RouteMode string
 
@@ -30,6 +44,8 @@ type ProviderConfig struct {
 	Name    string       `json:"name"`
 	BaseURL string       `json:"base_url"`
 	Models  []ModelInfo  `json:"models"`
+	// KeyHeader is left out for the default, which servers and devices from before it understand.
+	KeyHeader KeyHeader `json:"key_header,omitempty"`
 	// HomeDeviceID is where the provider was set up (and its key saved); other devices go via it by default.
 	HomeDeviceID string `json:"home_device_id"`
 	// Revision is the optimistic lock: a write must name the revision it read, 0 to create.
@@ -93,13 +109,14 @@ type ProvidersView struct {
 
 // SaveProviderRequest creates or edits a provider on the local socket; APIKey stays on this device.
 type SaveProviderRequest struct {
-	Kind     ProviderKind `json:"kind"`
-	Name     string       `json:"name"`
-	BaseURL  string       `json:"base_url"`
-	Models   []ModelInfo  `json:"models"`
-	APIKey   string       `json:"api_key,omitempty"`
-	ClearKey bool         `json:"clear_key,omitempty"`
-	Revision int64        `json:"revision"`
+	Kind      ProviderKind `json:"kind"`
+	Name      string       `json:"name"`
+	BaseURL   string       `json:"base_url"`
+	Models    []ModelInfo  `json:"models"`
+	KeyHeader KeyHeader    `json:"key_header,omitempty"`
+	APIKey    string       `json:"api_key,omitempty"`
+	ClearKey  bool         `json:"clear_key,omitempty"`
+	Revision  int64        `json:"revision"`
 }
 
 // ProbeProviderRequest is a provider to list models of or test on the local socket: form values not saved yet, or a saved provider's id for its key.
@@ -108,6 +125,7 @@ type ProbeProviderRequest struct {
 	ProviderID string       `json:"provider_id,omitempty"`
 	Kind       ProviderKind `json:"kind"`
 	BaseURL    string       `json:"base_url"`
+	KeyHeader  KeyHeader    `json:"key_header,omitempty"`
 	// APIKey typed into the form wins over the saved one; it stays in this request's memory.
 	APIKey string `json:"api_key,omitempty"`
 	// Model is only for a test.

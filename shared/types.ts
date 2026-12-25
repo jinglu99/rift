@@ -66,6 +66,9 @@ export type AgentInfo = {
 
 export type ProviderKind = 'api_anthropic' | 'local_model';
 
+// KeyHeader is which request header carries a provider's key; '' sends both (decision 0189).
+export type KeyHeader = '' | 'x_api_key' | 'authorization';
+
 export type RouteMode = 'direct' | 'via' | 'off';
 
 export type ProviderConfig = {
@@ -74,6 +77,7 @@ export type ProviderConfig = {
   name: string;
   base_url: string;
   models: ModelInfo[];
+  key_header?: KeyHeader;
   home_device_id: string;
   revision: number;
   key_revision: number;
@@ -444,6 +448,7 @@ export type SaveProviderRequest = {
   models: ModelInfo[];
   api_key?: string;
   clear_key?: boolean;
+  key_header?: KeyHeader;
   revision: number;
 };
 
@@ -493,6 +498,7 @@ export type ProbeProviderRequest = {
   base_url: string;
   api_key?: string;
   model?: string;
+  key_header?: KeyHeader;
 };
 
 export type ProviderModelsResponse = {

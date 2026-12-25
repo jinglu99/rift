@@ -369,7 +369,7 @@ func (s *Service) find(ctx context.Context, a scope, id string) (protocol.Provid
 // of its key unless the form changes it.
 func configOf(cur protocol.ProviderConfig, req protocol.SaveProviderRequest) protocol.ProviderConfig {
 	return protocol.ProviderConfig{ID: cur.ID, Kind: req.Kind, Name: strings.TrimSpace(req.Name), BaseURL: strings.TrimSpace(req.BaseURL),
-		Models: req.Models, HomeDeviceID: cur.HomeDeviceID, Revision: req.Revision, KeyRevision: cur.KeyRevision, KeyCleared: cur.KeyCleared}
+		Models: req.Models, KeyHeader: req.KeyHeader, HomeDeviceID: cur.HomeDeviceID, Revision: req.Revision, KeyRevision: cur.KeyRevision, KeyCleared: cur.KeyCleared}
 }
 
 // setKey stores k for provider id; an empty one removes the entry.
@@ -638,6 +638,9 @@ func (s *Service) probeKey(ctx context.Context, req protocol.ProbeProviderReques
 	if !req.Kind.Valid() {
 		return "", invalid("不认识的供应商类型")
 	}
+	if !req.KeyHeader.Valid() {
+		return "", errKeyHeader
+	}
 	if err := validateURL(req.Kind, req.BaseURL); err != nil {
 		return "", err
 	}
@@ -686,7 +689,7 @@ func (s *Service) ListModels(ctx context.Context, req protocol.ProbeProviderRequ
 	if err != nil {
 		return protocol.ProviderModelsResponse{}, err
 	}
-	return s.prober().ListModels(ctx, req.Kind, req.BaseURL, key)
+	return s.prober().ListModels(ctx, req.Kind, req.BaseURL, key, req.KeyHeader)
 }
 
 // TestProvider sends one tiny message to req's model; a failed test is a result, an error means it was not sent.
@@ -699,5 +702,5 @@ func (s *Service) TestProvider(ctx context.Context, req protocol.ProbeProviderRe
 	if err != nil {
 		return protocol.ProviderTestResult{}, err
 	}
-	return s.prober().Test(ctx, req.BaseURL, key, model), nil
+	return s.prober().Test(ctx, req.BaseURL, key, req.KeyHeader, model), nil
 }

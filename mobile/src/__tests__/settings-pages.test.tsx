@@ -1122,14 +1122,24 @@ describe('model providers', () => {
   });
 
   it('are tested without anything being saved', async () => {
-    const f = await open('/settings/providers', (f) =>
+    const f = await open('/settings/providers', (f) => {
+      const v = view();
+      v.provider.key_header = 'authorization';
+      f.reply('GET', at('nA', '/providers'), {
+        providers: [v],
+        synced: true,
+        self_device_id: 'nA',
+      } satisfies ProvidersView);
       f.reply('POST', at('nA', '/providers/test'), {
         ok: false,
         message: '密钥不对',
-      }),
-    );
+      });
+    });
     await text('测试');
     expect(alert()).toHaveTextContent(/密钥不对/);
+    expect(f.sent(`POST ${at('nA', '/providers/test')}`)).toEqual([
+      expect.objectContaining({ key_header: 'authorization' }),
+    ]);
     expect(
       f.client.run.mock.calls.filter(([r]) => r.method === 'PUT'),
     ).toHaveLength(0);
@@ -1154,6 +1164,37 @@ describe('model providers', () => {
       'glm-5-air',
     ]);
     expect(sent).not.toHaveProperty('api_key');
+  });
+
+  it('have the way their key is sent changed, and the models read again that way', async () => {
+    const f = await open('/settings/provider?id=p1', (f) =>
+      f.reply('PUT', at('nA', '/providers/p1'), {}),
+    );
+    await button(/^密钥发送方式/);
+    await fireEvent.press(screen.getByRole('radio', { name: /^仅 x-api-key/ }));
+    const asked = f.sent(`POST ${at('nA', '/providers/models')}`) as Record<
+      string,
+      unknown
+    >[];
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).not.toHaveProperty('key_header');
+    expect(asked[1]).toMatchObject({ key_header: 'x_api_key' });
+    await button('保存');
+    expect(f.sent(`PUT ${at('nA', '/providers/p1')}`)).toEqual([
+      expect.objectContaining({ key_header: 'x_api_key' }),
+    ]);
+  });
+
+  it('show what the provider said when a test fails', async () => {
+    const f = await open('/settings/provider?id=p1', (f) =>
+      f.reply('POST', at('nA', '/providers/test'), {
+        ok: false,
+        message: '供应商拒绝了这个请求（状态码 400）\n供应商原话：no tenant。',
+      }),
+    );
+    await button('测试');
+    expect(f.sent(`POST ${at('nA', '/providers/test')}`)).toHaveLength(1);
+    expect(screen.getByText('供应商原话：no tenant。')).toBeOnTheScreen();
   });
 
   it('are not tried at another address with the saved key', async () => {

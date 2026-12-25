@@ -66,7 +66,7 @@ func TestListModelsAnthropicPages(t *testing.T) {
 		}
 		jsonReply(w, 200, `{"data":[{"id":"claude-c","display_name":"Claude C"},{"id":"claude-a"}],"has_more":false}`)
 	})
-	got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL+"/", probeKey)
+	got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL+"/", probeKey, protocol.KeyHeaderBoth)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestListModelsZhipuCamelCasePages(t *testing.T) {
 		}
 		jsonReply(w, 200, `{"data":[{"id":"glm-4.6","display_name":"GLM-4.6"}],"hasMore":false,"lastId":"glm-4.6"}`)
 	})
-	got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey)
+	got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey, protocol.KeyHeaderBoth)
 	if err != nil || ids(got.Models) != "glm-5.4|GLM-5.4,glm-4.6|GLM-4.6" {
 		t.Fatalf("models = %+v err = %v", got, err)
 	}
@@ -103,7 +103,7 @@ func TestListModelsOpenAIFormat(t *testing.T) {
 	s := u.serve(t, func(w http.ResponseWriter, r *http.Request) {
 		jsonReply(w, 200, `{"object":"list","data":[{"id":"kimi-k2.5","object":"model","owned_by":"moonshot"},{"id":"kimi-k2.5"},{"id":""}]}`)
 	})
-	got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey)
+	got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey, protocol.KeyHeaderBoth)
 	if err != nil || ids(got.Models) != "kimi-k2.5|" {
 		t.Fatalf("models = %+v err = %v", got, err)
 	}
@@ -120,7 +120,7 @@ func TestListModelsPageLimit(t *testing.T) {
 		}
 		jsonReply(w, 200, fmt.Sprintf(`{"data":[%s],"has_more":true,"last_id":"m-%d"}`, strings.Join(items, ","), n))
 	})
-	got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey)
+	got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey, protocol.KeyHeaderBoth)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestListModelsStopsWhenPagingDoesNotMove(t *testing.T) {
 	s := u.serve(t, func(w http.ResponseWriter, r *http.Request) {
 		jsonReply(w, 200, `{"data":[{"id":"a"}],"has_more":true,"last_id":"a"}`)
 	})
-	got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey)
+	got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey, protocol.KeyHeaderBoth)
 	if err != nil || ids(got.Models) != "a|" || len(u.query) != 2 {
 		t.Fatalf("models = %+v pages = %d err = %v", got, len(u.query), err)
 	}
@@ -175,7 +175,7 @@ func TestListModelsFailures(t *testing.T) {
 				}
 				jsonReply(w, tc.status, tc.body)
 			})
-			_, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey)
+			_, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey, protocol.KeyHeaderBoth)
 			msg := listErr(t, err)
 			for _, w := range tc.want {
 				if !strings.Contains(msg, w) {
@@ -196,7 +196,7 @@ func TestListModelsWithoutListEndpoint(t *testing.T) {
 	for _, status := range []int{404, 405} {
 		var u upstream
 		s := u.serve(t, func(w http.ResponseWriter, r *http.Request) { jsonReply(w, status, `{}`) })
-		got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey)
+		got, err := testProber().ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey, protocol.KeyHeaderBoth)
 		if err != nil || !got.Unsupported || len(got.Models) != 0 || got.Models == nil {
 			t.Fatalf("%d: %+v %v", status, got, err)
 		}
@@ -215,7 +215,7 @@ func TestListModelsLocalFallsBackToOllamaTags(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})
-	got, err := testProber().ListModels(context.Background(), protocol.ProviderLocal, s.URL, localPlaceholderKey)
+	got, err := testProber().ListModels(context.Background(), protocol.ProviderLocal, s.URL, localPlaceholderKey, protocol.KeyHeaderBoth)
 	if err != nil || ids(got.Models) != "qwen3-coder:30b|,gpt-oss:20b|" || got.Unsupported {
 		t.Fatalf("models = %+v err = %v", got, err)
 	}
@@ -225,7 +225,7 @@ func TestListModelsLocalFallsBackToOllamaTags(t *testing.T) {
 
 	var bare upstream
 	s = bare.serve(t, func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
-	got, err = testProber().ListModels(context.Background(), protocol.ProviderLocal, s.URL, localPlaceholderKey)
+	got, err = testProber().ListModels(context.Background(), protocol.ProviderLocal, s.URL, localPlaceholderKey, protocol.KeyHeaderBoth)
 	if err != nil || !got.Unsupported {
 		t.Fatalf("no tags either: %+v %v", got, err)
 	}
@@ -238,7 +238,7 @@ func TestListModelsUnreachableAndTimeout(t *testing.T) {
 	}
 	addr := l.Addr().String()
 	l.Close()
-	_, err = testProber().ListModels(context.Background(), protocol.ProviderAnthropic, "http://"+addr, probeKey)
+	_, err = testProber().ListModels(context.Background(), protocol.ProviderAnthropic, "http://"+addr, probeKey, protocol.KeyHeaderBoth)
 	if msg := listErr(t, err); !strings.Contains(msg, "连不上这个地址") {
 		t.Fatalf("closed port: %q", msg)
 	}
@@ -248,7 +248,7 @@ func TestListModelsUnreachableAndTimeout(t *testing.T) {
 	s := u.serve(t, func(w http.ResponseWriter, r *http.Request) { <-release })
 	defer close(release)
 	p := newProber(100*time.Millisecond, time.Second)
-	_, err = p.ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey)
+	_, err = p.ListModels(context.Background(), protocol.ProviderAnthropic, s.URL, probeKey, protocol.KeyHeaderBoth)
 	if msg := listErr(t, err); !strings.Contains(msg, "没有响应") {
 		t.Fatalf("slow server: %q", msg)
 	}
@@ -287,7 +287,7 @@ func TestProbeTest(t *testing.T) {
 			var logs bytes.Buffer
 			log.SetOutput(&logs)
 			defer log.SetOutput(io.Discard)
-			got := testProber().Test(context.Background(), s.URL+"/", probeKey, "glm-5.4")
+			got := testProber().Test(context.Background(), s.URL+"/", probeKey, protocol.KeyHeaderBoth, "glm-5.4")
 			if got.OK != (tc.reason == "") || got.Reason != tc.reason || !strings.Contains(got.Message, tc.want) {
 				t.Fatalf("result = %+v", got)
 			}
@@ -314,7 +314,7 @@ func TestProbeTestBody(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		jsonReply(w, 200, `{"type":"message"}`)
 	})
-	got := testProber().Test(context.Background(), s.URL, probeKey, "glm-5.4")
+	got := testProber().Test(context.Background(), s.URL, probeKey, protocol.KeyHeaderBoth, "glm-5.4")
 	if !got.OK || got.LatencyMS < 20 || got.Message == "" {
 		t.Fatalf("result = %+v", got)
 	}
@@ -331,7 +331,7 @@ func TestProbeTestUnreachableAndTimeout(t *testing.T) {
 	}
 	addr := l.Addr().String()
 	l.Close()
-	if got := testProber().Test(context.Background(), "http://"+addr, probeKey, "m"); got.OK || got.Reason != protocol.TestUnreachable {
+	if got := testProber().Test(context.Background(), "http://"+addr, probeKey, protocol.KeyHeaderBoth, "m"); got.OK || got.Reason != protocol.TestUnreachable {
 		t.Fatalf("closed port: %+v", got)
 	}
 
@@ -339,7 +339,7 @@ func TestProbeTestUnreachableAndTimeout(t *testing.T) {
 	var u upstream
 	s := u.serve(t, func(w http.ResponseWriter, r *http.Request) { <-release })
 	defer close(release)
-	got := newProber(time.Second, 100*time.Millisecond).Test(context.Background(), s.URL, probeKey, "m")
+	got := newProber(time.Second, 100*time.Millisecond).Test(context.Background(), s.URL, probeKey, protocol.KeyHeaderBoth, "m")
 	if got.OK || got.Reason != protocol.TestTimeout || !strings.Contains(got.Message, "没有响应") {
 		t.Fatalf("slow server: %+v", got)
 	}

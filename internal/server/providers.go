@@ -51,7 +51,7 @@ func (s *Server) Providers(ctx context.Context, cred string) (protocol.Providers
 		return protocol.ProvidersResponse{}, err
 	}
 	out := protocol.ProvidersResponse{Providers: []protocol.ProviderConfig{}, Routes: []protocol.ProviderDeviceRoute{}}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, base_url, models_json, home_device_id, revision, key_revision, key_cleared, updated_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, base_url, models_json, key_header, home_device_id, revision, key_revision, key_cleared, updated_at
 		FROM account_providers WHERE user_id = ? AND deleted_at IS NULL ORDER BY name, id`, c.userID)
 	if err != nil {
 		return out, fmt.Errorf("list providers: %w", err)
@@ -59,7 +59,7 @@ func (s *Server) Providers(ctx context.Context, cred string) (protocol.Providers
 	for rows.Next() {
 		var p protocol.ProviderConfig
 		var models string
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &models, &p.HomeDeviceID, &p.Revision, &p.KeyRevision, &p.KeyCleared, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &models, &p.KeyHeader, &p.HomeDeviceID, &p.Revision, &p.KeyRevision, &p.KeyCleared, &p.UpdatedAt); err != nil {
 			rows.Close()
 			return out, fmt.Errorf("scan provider: %w", err)
 		}
@@ -116,8 +116,8 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 	now := s.stamp()
 	if p.Revision == 0 {
 		// A deleted id stays taken: some device may still hold the key filed under it.
-		res, err := s.db.ExecContext(ctx, `INSERT INTO account_providers (user_id, id, kind, name, base_url, models_json, home_device_id, revision, key_revision, key_cleared, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?) ON CONFLICT DO NOTHING`, c.userID, id, p.Kind, p.Name, p.BaseURL, string(models), p.HomeDeviceID, p.KeyRevision, p.KeyCleared, now)
+		res, err := s.db.ExecContext(ctx, `INSERT INTO account_providers (user_id, id, kind, name, base_url, models_json, key_header, home_device_id, revision, key_revision, key_cleared, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?) ON CONFLICT DO NOTHING`, c.userID, id, p.Kind, p.Name, p.BaseURL, string(models), p.KeyHeader, p.HomeDeviceID, p.KeyRevision, p.KeyCleared, now)
 		if err != nil {
 			return protocol.ProviderConfig{}, fmt.Errorf("create provider: %w", err)
 		}
@@ -127,9 +127,9 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 		p.Revision, p.UpdatedAt = 1, now
 		return p, nil
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE account_providers SET kind = ?, name = ?, base_url = ?, models_json = ?, home_device_id = ?,
+	res, err := s.db.ExecContext(ctx, `UPDATE account_providers SET kind = ?, name = ?, base_url = ?, models_json = ?, key_header = ?, home_device_id = ?,
 		key_revision = ?, key_cleared = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL`,
-		p.Kind, p.Name, p.BaseURL, string(models), p.HomeDeviceID, p.KeyRevision, p.KeyCleared, now, c.userID, id, p.Revision)
+		p.Kind, p.Name, p.BaseURL, string(models), p.KeyHeader, p.HomeDeviceID, p.KeyRevision, p.KeyCleared, now, c.userID, id, p.Revision)
 	if err != nil {
 		return protocol.ProviderConfig{}, fmt.Errorf("update provider: %w", err)
 	}

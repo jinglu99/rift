@@ -51,8 +51,8 @@ test('use this computer without logging in, then log in and add its provider to 
   const add = page.getByRole('form', { name: '添加供应商' });
   await add.getByLabel('名称').fill('公司网关');
   await add.getByLabel('服务地址').fill(fake.url);
-  await add.getByLabel(/^密钥/).fill(key);
-  await add.getByLabel(/^密钥/).blur();
+  await add.getByLabel('密钥', { exact: true }).fill(key);
+  await add.getByLabel('密钥', { exact: true }).blur();
   await expect(add.getByText('已选 3 / 3')).toBeVisible();
   await add.getByRole('button', { name: '保存' }).click();
   const card = section.locator('[aria-label="供应商 公司网关"]');

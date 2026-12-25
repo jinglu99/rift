@@ -32,7 +32,7 @@ func (l *lockedBuffer) String() string {
 }
 
 // startFakeAnthropic builds and starts test/fake-anthropic; seen is the file listing the key of each answered request.
-func startFakeAnthropic(t *testing.T, key string, models string) (url, seen string) {
+func startFakeAnthropic(t *testing.T, key string, models string, flags ...string) (url, seen string) {
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "fake-anthropic")
@@ -40,7 +40,7 @@ func startFakeAnthropic(t *testing.T, key string, models string) (url, seen stri
 		t.Fatalf("build fake-anthropic: %v\n%s", err, out)
 	}
 	seen = filepath.Join(dir, "seen.txt")
-	cmd := exec.Command(bin, "--key", key, "--models", models, "--seen", seen)
+	cmd := exec.Command(bin, append([]string{"--key", key, "--models", models, "--seen", seen}, flags...)...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -134,4 +134,49 @@ func TestProviderProbeThroughRiftd(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// TestProviderThatTakesOneCredential: a gateway refusing the key in both headers says what to change; with one header
+// chosen it lists, tests and serves a task (decision 0189).
+func TestProviderThatTakesOneCredential(t *testing.T) {
+	const key, model = "sk-one-secret", "claude-sonnet-fake"
+	up, seen := startFakeAnthropic(t, key, model, "--one-credential")
+	r := prepareRiftd(t, buildRiftd(t, "rifttest"), []string{"--name", "desk"})
+	r.start()
+
+	form := protocol.ProbeProviderRequest{Kind: protocol.ProviderAnthropic, BaseURL: up, APIKey: key, Model: model}
+	var e protocol.ErrorResponse
+	if code := r.do("POST", "/v1/providers/models", form, &e); code != 502 || !strings.Contains(e.Error, "密钥发送方式") || !strings.Contains(e.Error, "conflicting credentials") {
+		t.Fatalf("both headers = %d %+v", code, e)
+	}
+	form.KeyHeader = protocol.KeyHeaderAPIKey
+	var models protocol.ProviderModelsResponse
+	if code := r.do("POST", "/v1/providers/models", form, &models); code != 200 || len(models.Models) != 1 {
+		t.Fatalf("one header = %d %+v", code, models)
+	}
+	var view protocol.ProviderView
+	if code := r.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: form.Kind, Name: "本地网关", BaseURL: up,
+		Models: models.Models, KeyHeader: form.KeyHeader, APIKey: key}, &view); code != 200 || view.Provider.KeyHeader != form.KeyHeader {
+		t.Fatalf("create = %d %+v", code, view.Provider)
+	}
+
+	proj := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
+		Prompt: "[[apimessage]]", ClientMsgID: "one1", ProviderID: view.Provider.ID, Model: model}, &task); code/100 != 2 {
+		t.Fatalf("create task = %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	if got := lastText(r.events(task.ID)); !strings.Contains(got, "模型请求：200") {
+		t.Fatalf("model request = %q", got)
+	}
+	if b, err := os.ReadFile(seen); err != nil || strings.TrimSpace(string(b)) != key {
+		t.Fatalf("keys that arrived = %q %v", b, err)
+	}
 }

@@ -2,7 +2,8 @@
 //
 // GET /v1/models lists --models in two pages (has_more / last_id); POST /v1/messages answers when the model is listed.
 // A wrong key gets 401 and an unknown model 400, in Anthropic's error shape. With --seen, the key each answered
-// request carried is appended to that file, one per line, so a test can check which key really arrived.
+// request carried is appended to that file, one per line, so a test can check which key really arrived. With
+// --one-credential, a request carrying both x-api-key and Authorization gets 400, as some local gateways answer.
 package main
 
 import (
@@ -24,12 +25,13 @@ func main() {
 	key := flag.String("key", "", "the only key accepted (x-api-key or Authorization: Bearer)")
 	models := flag.String("models", "claude-sonnet-fake,claude-opus-fake,claude-haiku-fake", "comma-separated model ids")
 	seen := flag.String("seen", "", "file to append the key of each answered Messages request to")
+	one := flag.Bool("one-credential", false, "refuse requests that carry both x-api-key and Authorization")
 	flag.Parse()
 	record := func(string) {}
 	if *seen != "" {
 		record = recordSeen(*seen)
 	}
-	if err := run(*addr, *key, splitModels(*models), record); err != nil {
+	if err := run(*addr, *key, splitModels(*models), record, *one); err != nil {
 		fmt.Fprintln(os.Stderr, "fake-anthropic:", err)
 		os.Exit(1)
 	}
@@ -45,13 +47,17 @@ func splitModels(s string) []string {
 	return out
 }
 
-func run(addr, key string, models []string, record func(string)) error {
+func run(addr, key string, models []string, record func(string), one bool) error {
 	l, err := listen(addr, key, models)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("http://%s\n", l.Addr())
-	go func() { _ = http.Serve(l, handler(key, models, record)) }()
+	h := handler(key, models, record)
+	if one {
+		h = oneCredential(h)
+	}
+	go func() { _ = http.Serve(l, h) }()
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
 	<-ch
@@ -96,6 +102,17 @@ func reply(w http.ResponseWriter, status int, v any) {
 
 func apiError(w http.ResponseWriter, status int, typ, msg string) {
 	reply(w, status, map[string]any{"type": "error", "error": map[string]string{"type": typ, "message": msg}})
+}
+
+// oneCredential turns down a request that carries its key twice, before looking at the key.
+func oneCredential(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("x-api-key") != "" && r.Header.Get("Authorization") != "" {
+			reply(w, http.StatusBadRequest, map[string]any{"error": map[string]string{"code": "credential_conflict", "message": "conflicting credentials"}})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func handler(key string, models []string, record func(string)) http.Handler {

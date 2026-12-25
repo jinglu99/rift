@@ -45,6 +45,23 @@ func wantStatus(t *testing.T, err error, status int) {
 	}
 }
 
+func TestProviderKeyHeaderIsKeptFromCreation(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	c := r.cfg()
+	c.KeyHeader = protocol.KeyHeaderBearer
+	if _, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", c); err != nil {
+		t.Fatal(err)
+	}
+	list, err := r.s.Providers(ctx, r.box.DeviceCredential)
+	if err != nil || len(list.Providers) != 1 || list.Providers[0].KeyHeader != protocol.KeyHeaderBearer {
+		t.Fatalf("list = %+v %v", list, err)
+	}
+	c.KeyHeader = "cookie"
+	_, err = r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_2", c)
+	wantStatus(t, err, http.StatusBadRequest)
+}
+
 func TestProvidersCreateUpdateDelete(t *testing.T) {
 	r := newProviderRig(t)
 	ctx := context.Background()
@@ -62,7 +79,7 @@ func TestProvidersCreateUpdateDelete(t *testing.T) {
 	}
 
 	edit := r.cfg()
-	edit.Name, edit.Revision = "新名字", 1
+	edit.Name, edit.Revision, edit.KeyHeader = "新名字", 1, protocol.KeyHeaderAPIKey
 	got, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", edit)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +98,7 @@ func TestProvidersCreateUpdateDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Providers) != 1 || len(list.Routes) != 1 || list.Routes[0].Mode != protocol.RouteOff {
+	if len(list.Providers) != 1 || list.Providers[0].KeyHeader != protocol.KeyHeaderAPIKey || len(list.Routes) != 1 || list.Routes[0].Mode != protocol.RouteOff {
 		t.Fatalf("list = %+v", list)
 	}
 

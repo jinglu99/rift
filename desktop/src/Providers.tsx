@@ -6,6 +6,9 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { clientKind, isWeb } from './platform';
 import {
+  keyHeaderChoices,
+  keyHeaderHelp,
+  keyHeaderLabel,
   addModel,
   allChecked,
   checkProviderForm,
@@ -44,6 +47,7 @@ import type {
   Info,
   ProviderDeviceRoute,
   ProviderDeviceState,
+  KeyHeader,
   ProviderKind,
   ProviderTestResult,
   ProviderView,
@@ -170,6 +174,7 @@ export function ProviderCard(props: {
       provider_id: p.id,
       kind: p.kind,
       base_url: p.base_url,
+      ...(p.key_header ? { key_header: p.key_header } : {}),
       model,
     });
     setTesting(false);
@@ -479,7 +484,8 @@ function ProviderEditor(props: {
 
   const set = (p: Partial<ProviderForm>) => {
     setF((x) => ({ ...x, ...p }));
-    if ('baseUrl' in p || 'apiKey' in p || 'kind' in p) setTest(null);
+    if ('baseUrl' in p || 'apiKey' in p || 'kind' in p || 'keyHeader' in p)
+      setTest(null);
   };
 
   const save = async () => {
@@ -850,6 +856,28 @@ function ProviderEditor(props: {
               清除密钥（你的所有设备一起清除）
             </label>
           )}
+        </div>
+        <div className="pv-f">
+          <label htmlFor="pv-keyheader">密钥发送方式</label>
+          <div>
+            <select
+              id="pv-keyheader"
+              className="pv-sel"
+              value={f.keyHeader}
+              onChange={(e) => {
+                const keyHeader = e.target.value as KeyHeader;
+                set({ keyHeader });
+                void fetchModels({ ...f, keyHeader }, false);
+              }}
+            >
+              {keyHeaderChoices.map((k) => (
+                <option key={k} value={k}>
+                  {keyHeaderLabel[k]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="pv-help">{keyHeaderHelp}</div>
         </div>
         <div className="pv-f">
           <div className="pv-lb pv-mhead">

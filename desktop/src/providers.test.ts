@@ -129,6 +129,18 @@ describe('providerRequest', () => {
     expect(edit.revision).toBe(3);
   });
 
+  it('names how the key is sent only when it is not the default', () => {
+    expect(providerRequest(form({}), 0)).not.toHaveProperty('key_header');
+    expect(probeRequest(form({}), null)).not.toHaveProperty('key_header');
+    const f = form({ keyHeader: 'x_api_key' });
+    expect(providerRequest(f, 0).key_header).toBe('x_api_key');
+    expect(probeRequest(f, null, 'm').key_header).toBe('x_api_key');
+    const v = view();
+    expect(formOf(v).keyHeader).toBe('');
+    v.provider.key_header = 'authorization';
+    expect(formOf(v).keyHeader).toBe('authorization');
+  });
+
   it('clearing the key never sends one', () => {
     const r = providerRequest(form({ clearKey: true }), 3);
     expect(r.clear_key).toBe(true);

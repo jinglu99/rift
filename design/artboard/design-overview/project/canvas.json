@@ -748,7 +748,7 @@
       "x": 1360,
       "y": 9496,
       "w": 1280,
-      "h": 900,
+      "h": 980,
       "title": "A 勾选列表为主，手填作为补充",
       "page": "settings"
     },
@@ -780,7 +780,7 @@
       "x": 1360,
       "y": 10556,
       "w": 1280,
-      "h": 900,
+      "h": 980,
       "title": "测试失败：没有这个模型",
       "page": "settings"
     },
@@ -2047,6 +2047,14 @@
       "h": 300,
       "title": "存成普通但内容像密码时，先提醒",
       "page": "settings"
+    },
+    "pv-st-keyheader.dc.html": {
+      "x": 4080,
+      "y": 10556,
+      "w": 1280,
+      "h": 900,
+      "title": "网关不接受同时用两种方式发送密钥",
+      "page": "settings"
     }
   },
   "order": [
@@ -2145,6 +2153,7 @@
     "pv-st-unsupported.dc.html",
     "pv-st-testfail.dc.html",
     "pv-st-urlchanged.dc.html",
+    "pv-st-keyheader.dc.html",
     "pv-st-remote.dc.html",
     "home-node.dc.html",
     "pv-edit-textarea.dc.html",
@@ -2471,7 +2480,7 @@
       "x": -40,
       "y": 9456,
       "w": 5440,
-      "h": 2040,
+      "h": 2120,
       "name": "模型供应商",
       "page": "settings"
     },

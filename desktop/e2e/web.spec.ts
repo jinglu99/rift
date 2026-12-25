@@ -214,7 +214,7 @@ test('the web app starts a task on a model provider the device already has, and 
   // Editing goes; the key field does not take one.
   await card.getByRole('button', { name: '编辑' }).click();
   const edit = page.getByRole('form', { name: '编辑供应商' });
-  await expect(edit.getByLabel(/^密钥/)).toBeDisabled();
+  await expect(edit.getByLabel('密钥', { exact: true })).toBeDisabled();
   await expect(edit).toContainText('网页版不能填写密钥');
   await edit.getByRole('button', { name: '取消' }).click();
 });

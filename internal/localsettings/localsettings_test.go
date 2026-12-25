@@ -43,7 +43,7 @@ func TestProviders(t *testing.T) {
 	if fi, err := os.Stat(s.path); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("file = %v %v", fi, err)
 	}
-	p.Name = "新网关"
+	p.Name, p.KeyHeader = "新网关", protocol.KeyHeaderAPIKey
 	if p, _ = s.PutProvider(ctx, p); p.Revision != 2 {
 		t.Fatalf("updated to revision %d", p.Revision)
 	}
@@ -52,7 +52,7 @@ func TestProviders(t *testing.T) {
 	}
 	// Another riftd run reads the same.
 	got, err := NewStore(s.path).Providers(ctx)
-	if err != nil || len(got.Providers) != 1 || got.Providers[0].Name != "新网关" || len(got.Routes) != 1 {
+	if err != nil || len(got.Providers) != 1 || got.Providers[0].Name != "新网关" || got.Providers[0].KeyHeader != protocol.KeyHeaderAPIKey || len(got.Routes) != 1 {
 		t.Fatalf("read back %+v %v", got, err)
 	}
 	if err := s.DeleteProvider(ctx, p.ID, p.Revision); err != nil {

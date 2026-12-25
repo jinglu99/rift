@@ -85,3 +85,28 @@ func TestHandlerRecordsAnsweredKeys(t *testing.T) {
 		t.Fatalf("seen = %q %v, want the one answered request's key", b, err)
 	}
 }
+
+func TestOneCredentialRefusesBoth(t *testing.T) {
+	h := oneCredential(handler("sk-fake", []string{"a"}, func(string) {}))
+	for _, tc := range []struct {
+		apiKey, bearer string
+		status         int
+	}{
+		{"sk-fake", "Bearer sk-fake", http.StatusBadRequest},
+		{"sk-fake", "", http.StatusOK},
+		{"", "Bearer sk-fake", http.StatusOK},
+		{"sk-wrong", "", http.StatusUnauthorized},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		for k, v := range map[string]string{"X-Api-Key": tc.apiKey, "Authorization": tc.bearer} {
+			if v != "" {
+				r.Header.Set(k, v)
+			}
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != tc.status {
+			t.Errorf("%+v = %d %s", tc, rec.Code, rec.Body)
+		}
+	}
+}

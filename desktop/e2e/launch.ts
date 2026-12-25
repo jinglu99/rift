@@ -118,8 +118,9 @@ const bin = (name: string) => path.join(repo, 'bin', 'e2e', name);
 // startFakeAnthropic runs test/fake-anthropic on loopback with one accepted key and returns its URL.
 export async function startFakeAnthropic(
   key: string,
+  ...flags: string[]
 ): Promise<{ url: string; stop: () => Promise<void> }> {
-  const p = spawn(bin('fake-anthropic'), ['--key', key], {
+  const p = spawn(bin('fake-anthropic'), ['--key', key, ...flags], {
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const url = await new Promise<string>((resolve, reject) => {

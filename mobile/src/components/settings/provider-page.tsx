@@ -4,6 +4,9 @@ import {
   checkProviderForm,
   filterRows,
   formOf,
+  keyHeaderChoices,
+  keyHeaderHelp,
+  keyHeaderLabel,
   keyless,
   latencyText,
   maxProviderModels,
@@ -104,22 +107,25 @@ function Editor(props: { v: ProviderView; through: string }) {
 
   const latest = useRef({ f, saved });
   latest.current = { f, saved };
-  const load = useCallback(async () => {
-    setGot({ state: 'busy' });
-    const now = latest.current;
-    const r = await ask<ProviderModelsResponse>(
-      routes.listProviderModels(
-        through,
-        keyless(probeRequest(now.f, now.saved)),
-      ),
-    );
-    if (!r.ok) return setGot({ state: 'error', message: r.error });
-    if (r.data.unsupported) return setGot({ state: 'unsupported' });
-    setGot({ state: 'done', list: r.data });
-    const picked = pickFetched(latest.current.f.models, r.data.models);
-    setCapped(picked.capped);
-    setF((x) => ({ ...x, models: picked.models }));
-  }, [ask, through]);
+  const load = useCallback(
+    async (part: Partial<ProviderForm> = {}) => {
+      setGot({ state: 'busy' });
+      const now = latest.current;
+      const r = await ask<ProviderModelsResponse>(
+        routes.listProviderModels(
+          through,
+          keyless(probeRequest({ ...now.f, ...part }, now.saved)),
+        ),
+      );
+      if (!r.ok) return setGot({ state: 'error', message: r.error });
+      if (r.data.unsupported) return setGot({ state: 'unsupported' });
+      setGot({ state: 'done', list: r.data });
+      const picked = pickFetched(latest.current.f.models, r.data.models);
+      setCapped(picked.capped);
+      setF((x) => ({ ...x, models: picked.models }));
+    },
+    [ask, through],
+  );
   // Once, on opening.
   const opened = useRef(false);
   useEffect(() => {
@@ -223,6 +229,20 @@ function Editor(props: { v: ProviderView; through: string }) {
         name="密钥"
         value={v.has_key ? '已有，在电脑上才能改' : '没有，请在电脑上填写'}
       />
+      <Pick
+        label="密钥发送方式"
+        note={keyHeaderHelp}
+        value={f.keyHeader}
+        options={keyHeaderChoices.map((k) => ({
+          value: k,
+          label: keyHeaderLabel[k],
+        }))}
+        onPick={(keyHeader) => {
+          set({ keyHeader });
+          setTest(undefined);
+          if (canProbe) void load({ keyHeader });
+        }}
+      />
       <Group
         title={`模型（已选 ${f.models.length} 个）`}
         note="选中的模型会出现在新建任务的模型选择里。"
@@ -325,7 +345,12 @@ function Editor(props: { v: ProviderView; through: string }) {
                 {`可用，${test.model} 回复用时 ${latencyText(test.r.latency_ms ?? 0)}`}
               </Note>
             ) : (
-              <Problem>{splitMessage(test.r.message ?? '').main}</Problem>
+              <>
+                <Problem>{splitMessage(test.r.message ?? '').main}</Problem>
+                {!!splitMessage(test.r.message ?? '').detail && (
+                  <Note>{splitMessage(test.r.message ?? '').detail}</Note>
+                )}
+              </>
             ))}
         </Group>
       )}

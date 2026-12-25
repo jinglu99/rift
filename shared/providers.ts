@@ -1,6 +1,7 @@
 import type {
   CreateTaskRequest,
   Device,
+  KeyHeader,
   ModelInfo,
   ProbeProviderRequest,
   ProviderDeviceState,
@@ -23,6 +24,17 @@ export const providerKindTag: Record<ProviderKind, string> = {
   local_model: '本地模型',
 };
 
+export const keyHeaderLabel: Record<KeyHeader, string> = {
+  '': '自动',
+  x_api_key: '仅 x-api-key',
+  authorization: '仅 Authorization',
+};
+
+export const keyHeaderChoices = Object.keys(keyHeaderLabel) as KeyHeader[];
+
+export const keyHeaderHelp =
+  '一般不用改。如果提示不能同时用两种方式发送密钥，就换成其中一种。';
+
 // riftd keeps at most this many models per provider.
 export const maxProviderModels = 50;
 
@@ -34,6 +46,7 @@ export type ProviderForm = {
   models: string[];
   apiKey: string;
   clearKey: boolean;
+  keyHeader: KeyHeader;
 };
 
 export function emptyProviderForm(): ProviderForm {
@@ -44,6 +57,7 @@ export function emptyProviderForm(): ProviderForm {
     models: [],
     apiKey: '',
     clearKey: false,
+    keyHeader: '',
   };
 }
 
@@ -55,6 +69,7 @@ export function formOf(v: ProviderView): ProviderForm {
     models: v.provider.models.map((m) => m.id),
     apiKey: '',
     clearKey: false,
+    keyHeader: v.provider.key_header ?? '',
   };
 }
 
@@ -110,6 +125,7 @@ export function providerRequest(
     name: f.name.trim(),
     base_url: f.baseUrl.trim(),
     models: f.models.map((id) => ({ id })),
+    ...(f.keyHeader ? { key_header: f.keyHeader } : {}),
     ...(key && !f.clearKey ? { api_key: key } : {}),
     ...(f.clearKey ? { clear_key: true } : {}),
     revision,
@@ -242,6 +258,7 @@ export function probeRequest(
     ...(useSaved ? { provider_id: saved.id } : {}),
     kind: f.kind,
     base_url: f.baseUrl.trim(),
+    ...(f.keyHeader ? { key_header: f.keyHeader } : {}),
     ...(key ? { api_key: key } : {}),
     ...(model ? { model } : {}),
   };

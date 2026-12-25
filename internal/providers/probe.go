@@ -53,8 +53,19 @@ func endpoint(base, path string) string {
 	return strings.TrimRight(strings.TrimSpace(base), "/") + path
 }
 
-// send carries the key the way Claude Code does with apiKeyHelper (decision 0083): both headers.
-func (p *Prober) send(ctx context.Context, method, target, key string, body []byte, limit int64) (int, []byte, error) {
+// carryKey puts key in the headers how names; a request must not also carry a credential from elsewhere.
+func carryKey(h http.Header, how protocol.KeyHeader, key string) {
+	h.Del("x-api-key")
+	h.Del("Authorization")
+	if how != protocol.KeyHeaderBearer {
+		h.Set("x-api-key", key)
+	}
+	if how != protocol.KeyHeaderAPIKey {
+		h.Set("Authorization", "Bearer "+key)
+	}
+}
+
+func (p *Prober) send(ctx context.Context, method, target, key string, how protocol.KeyHeader, body []byte, limit int64) (int, []byte, error) {
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
@@ -63,8 +74,7 @@ func (p *Prober) send(ctx context.Context, method, target, key string, body []by
 	if err != nil {
 		return 0, nil, err
 	}
-	req.Header.Set("x-api-key", key)
-	req.Header.Set("Authorization", "Bearer "+key)
+	carryKey(req.Header, how, key)
 	req.Header.Set("anthropic-version", anthropicVers)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -118,6 +128,18 @@ func said(body []byte) (text, errType string) {
 	return "", e.Type
 }
 
+const oneHeaderHint = "这个服务不接受同时用两种方式发送密钥，请把「密钥发送方式」改成「仅 x-api-key」再试"
+
+// refusesBoth recognises a gateway that turned the request down for carrying the key twice.
+func refusesBoth(how protocol.KeyHeader, status int, body []byte) bool {
+	if how != protocol.KeyHeaderBoth || status/100 != 4 {
+		return false
+	}
+	s := bytes.ToLower(body)
+	return bytes.Contains(s, []byte("conflict")) && (bytes.Contains(s, []byte("credential")) ||
+		bytes.Contains(s, []byte("api-key")) || bytes.Contains(s, []byte("authorization")))
+}
+
 // redact masks the key, folds whitespace so the text stays on one line, and cuts it to 200 characters.
 func redact(s, key string) string {
 	if key != "" {
@@ -169,7 +191,7 @@ type ollamaTags struct {
 }
 
 // ListModels reads the provider's model list, following pages; a provider without one answers Unsupported.
-func (p *Prober) ListModels(ctx context.Context, kind protocol.ProviderKind, base, key string) (protocol.ProviderModelsResponse, error) {
+func (p *Prober) ListModels(ctx context.Context, kind protocol.ProviderKind, base, key string, how protocol.KeyHeader) (protocol.ProviderModelsResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, p.listTimeout)
 	defer cancel()
 	out := protocol.ProviderModelsResponse{Models: []protocol.ModelInfo{}}
@@ -184,18 +206,18 @@ func (p *Prober) ListModels(ctx context.Context, kind protocol.ProviderKind, bas
 		if after != "" {
 			q.Set("after_id", after)
 		}
-		status, body, err := p.send(ctx, http.MethodGet, endpoint(base, "/v1/models")+"?"+q.Encode(), key, nil, maxListBody)
+		status, body, err := p.send(ctx, http.MethodGet, endpoint(base, "/v1/models")+"?"+q.Encode(), key, how, nil, maxListBody)
 		if err != nil {
 			return out, p.unreachable(ctx, err)
 		}
 		if page == 0 && (status == http.StatusNotFound || status == http.StatusMethodNotAllowed) {
 			if kind == protocol.ProviderLocal {
-				return p.ollama(ctx, base, key)
+				return p.ollama(ctx, base, key, how)
 			}
 			out.Unsupported = true
 			return out, nil
 		}
-		if err := listStatus(status, body, key); err != nil {
+		if err := listStatus(status, body, key, how); err != nil {
 			return out, err
 		}
 		var pg modelPage
@@ -236,27 +258,31 @@ func (p *Prober) unreachable(ctx context.Context, err error) error {
 }
 
 // listStatus explains a non-2xx answer to the list request.
-func listStatus(status int, body []byte, key string) error {
+func listStatus(status int, body []byte, key string, how protocol.KeyHeader) error {
 	if status/100 == 2 {
 		return nil
 	}
 	raw, _ := said(body)
 	raw = redact(raw, key)
 	switch {
+	case refusesBoth(how, status, body):
+		return listFailed(withQuote(oneHeaderHint, "服务返回：", raw, ""))
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return listFailed(withQuote("密钥被拒绝，没能获取模型列表", "服务返回：", raw, "改好密钥后会自动重新获取。"))
 	case status == http.StatusTooManyRequests:
 		return listFailed(withQuote("请求太频繁或额度用完，没能获取模型列表", "服务返回：", raw, ""))
 	case status >= 500:
 		return listFailed(withQuote("供应商服务出错，没能获取模型列表", "服务返回：", raw, ""))
+	case status/100 == 4 && json.Valid(body):
+		return listFailed(withQuote(fmt.Sprintf("供应商拒绝了这个请求（状态码 %d）", status), "服务返回：", raw, ""))
 	}
 	return listFailed(fmt.Sprintf("供应商返回了看不懂的内容（状态码 %d）", status))
 }
 
 // ollama is the fallback for local models whose server has no /v1/models.
-func (p *Prober) ollama(ctx context.Context, base, key string) (protocol.ProviderModelsResponse, error) {
+func (p *Prober) ollama(ctx context.Context, base, key string, how protocol.KeyHeader) (protocol.ProviderModelsResponse, error) {
 	out := protocol.ProviderModelsResponse{Models: []protocol.ModelInfo{}}
-	status, body, err := p.send(ctx, http.MethodGet, endpoint(base, "/api/tags"), key, nil, maxListBody)
+	status, body, err := p.send(ctx, http.MethodGet, endpoint(base, "/api/tags"), key, how, nil, maxListBody)
 	if err != nil {
 		return out, p.unreachable(ctx, err)
 	}
@@ -281,7 +307,7 @@ func (p *Prober) ollama(ctx context.Context, base, key string) (protocol.Provide
 }
 
 // Test sends the shortest possible message; every outcome, including a failure, is a result for the user.
-func (p *Prober) Test(ctx context.Context, base, key, model string) protocol.ProviderTestResult {
+func (p *Prober) Test(ctx context.Context, base, key string, how protocol.KeyHeader, model string) protocol.ProviderTestResult {
 	ctx, cancel := context.WithTimeout(ctx, p.testTimeout)
 	defer cancel()
 	body, _ := json.Marshal(map[string]any{
@@ -290,7 +316,7 @@ func (p *Prober) Test(ctx context.Context, base, key, model string) protocol.Pro
 		"messages":   []map[string]string{{"role": "user", "content": "hi"}},
 	})
 	start := time.Now()
-	status, resp, err := p.send(ctx, http.MethodPost, endpoint(base, "/v1/messages"), key, body, maxTestBody)
+	status, resp, err := p.send(ctx, http.MethodPost, endpoint(base, "/v1/messages"), key, how, body, maxTestBody)
 	took := time.Since(start)
 	if err != nil {
 		if timedOut(ctx, err) {
@@ -311,6 +337,8 @@ func (p *Prober) Test(ctx context.Context, base, key, model string) protocol.Pro
 	case status/100 == 2:
 		ms := max(took.Milliseconds(), 1)
 		return protocol.ProviderTestResult{OK: true, LatencyMS: ms, Message: fmt.Sprintf("可用 · %.1f 秒", float64(ms)/1000)}
+	case refusesBoth(how, status, resp):
+		return quote(protocol.TestBadResponse, oneHeaderHint)
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return quote(protocol.TestKeyRejected, "密钥被拒绝，请检查密钥")
 	case status == http.StatusBadRequest && mentionsModel(text):

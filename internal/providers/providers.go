@@ -26,6 +26,8 @@ func (e *ValidationError) Error() string { return e.Msg }
 
 func invalid(msg string) error { return &ValidationError{msg} }
 
+var errKeyHeader = invalid("不认识的密钥发送方式")
+
 // Validate checks the non-secret config every device and the server agree on.
 func Validate(c protocol.ProviderConfig) error {
 	name := strings.TrimSpace(c.Name)
@@ -38,6 +40,8 @@ func Validate(c protocol.ProviderConfig) error {
 		return invalid("不认识的供应商类型")
 	case strings.TrimSpace(c.HomeDeviceID) == "":
 		return invalid("缺少配置这个供应商的设备")
+	case !c.KeyHeader.Valid():
+		return errKeyHeader
 	}
 	if err := validateURL(c.Kind, c.BaseURL); err != nil {
 		return err

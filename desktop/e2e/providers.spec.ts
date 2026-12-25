@@ -47,14 +47,14 @@ test('add a model provider with fetched models and a test, then run a new task o
   const form = page.getByRole('form', { name: '添加供应商' });
   await form.getByLabel('名称').fill('公司网关');
   await form.getByLabel('服务地址').fill('http://gw.example.com');
-  await form.getByLabel(/^密钥/).fill(key);
+  await form.getByLabel('密钥', { exact: true }).fill(key);
   await form.getByRole('button', { name: '保存' }).click();
   await expect(form.getByText('第三方 API 的地址要用 https://')).toBeVisible();
 
   // A loopback address may use http; leaving the field fetches the list, and a new provider takes every model.
   await form.getByLabel('服务地址').fill(fake.url);
-  await form.getByLabel(/^密钥/).focus();
-  await form.getByLabel(/^密钥/).blur();
+  await form.getByLabel('密钥', { exact: true }).focus();
+  await form.getByLabel('密钥', { exact: true }).blur();
   const models = form.getByRole('group', { name: '模型列表' });
   for (const id of [
     'claude-sonnet-fake',
@@ -83,11 +83,11 @@ test('add a model provider with fetched models and a test, then run a new task o
   await expect(
     form.getByText(/可用 · claude-sonnet-fake 回复用时/),
   ).toBeVisible();
-  await form.getByLabel(/^密钥/).fill('sk-e2e-wrong');
+  await form.getByLabel('密钥', { exact: true }).fill('sk-e2e-wrong');
   await form.getByRole('button', { name: '测试', exact: true }).click();
   await expect(form.getByText('密钥被拒绝，请检查密钥')).toBeVisible();
   await expect(form.getByText('密钥被拒绝，没能获取模型列表')).toBeVisible();
-  await form.getByLabel(/^密钥/).fill(key);
+  await form.getByLabel('密钥', { exact: true }).fill(key);
   await form.getByRole('button', { name: '保存' }).click();
 
   const saved = section.locator('[aria-label="供应商 公司网关"]');
@@ -109,7 +109,7 @@ test('add a model provider with fetched models and a test, then run a new task o
   await saved.getByRole('button', { name: '编辑' }).click();
   const edit = page.getByRole('form', { name: '编辑供应商' });
   await expect(page.getByText('编辑 公司网关')).toBeVisible();
-  await expect(edit.getByLabel(/^密钥/)).toHaveValue('');
+  await expect(edit.getByLabel('密钥', { exact: true })).toHaveValue('');
   await expect(
     edit.getByRole('checkbox', { name: 'claude-haiku-fake', exact: true }),
   ).not.toBeChecked();
@@ -271,7 +271,7 @@ test('a local model without a key lists its models with the placeholder key', as
     .click();
   const form = page.getByRole('form', { name: '添加供应商' });
   await form.getByRole('radio', { name: '本地模型' }).click();
-  await expect(form.getByLabel(/^密钥/)).toHaveValue('');
+  await expect(form.getByLabel('密钥（可不填）')).toHaveValue('');
   await form.getByLabel('服务地址').fill(fake.url);
   await form.getByLabel('服务地址').blur();
   await expect(
@@ -289,4 +289,49 @@ test('a local model without a key lists its models with the placeholder key', as
       .getByRole('region', { name: '模型供应商' })
       .locator('[aria-label^="供应商 "]'),
   ).toHaveCount(0);
+});
+
+test('a gateway that takes the key in one header only says so, and works once that is chosen', async () => {
+  const fake = await startFakeAnthropic(key, '--one-credential');
+  stops.push(fake.stop);
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await expect(page.getByText('要做什么？')).toBeVisible();
+  await openSettings(page, '模型供应商');
+  const section = page.getByRole('region', { name: '模型供应商' });
+  await section.getByRole('button', { name: '添加供应商' }).click();
+  const form = page.getByRole('form', { name: '添加供应商' });
+  await form.getByLabel('名称').fill('本地网关');
+  await form.getByLabel('服务地址').fill(fake.url);
+  await form.getByLabel('密钥', { exact: true }).fill(key);
+  await form.getByLabel('密钥', { exact: true }).blur();
+  await expect(form.getByRole('alert')).toContainText(
+    '请把「密钥发送方式」改成「仅 x-api-key」再试',
+  );
+  await expect(form.getByRole('alert')).toContainText(
+    'conflicting credentials',
+  );
+
+  // Choosing reads the models again at once.
+  const how = form.getByLabel('密钥发送方式');
+  await expect(how).toHaveValue('');
+  await how.selectOption('仅 x-api-key');
+  await expect(form.getByText('已选 3 / 3')).toBeVisible();
+  await form.getByRole('button', { name: '测试', exact: true }).click();
+  await expect(
+    form.getByText(/可用 · claude-sonnet-fake 回复用时/),
+  ).toBeVisible();
+  await form.getByRole('button', { name: '保存' }).click();
+
+  // The saved choice is what the card tests with and what editing shows.
+  const saved = section.locator('[aria-label="供应商 本地网关"]');
+  await saved.getByRole('button', { name: '测试' }).click();
+  await expect(saved.getByRole('status')).toContainText(
+    'claude-sonnet-fake 可用',
+  );
+  await saved.getByRole('button', { name: '编辑' }).click();
+  await expect(
+    page.getByRole('form', { name: '编辑供应商' }).getByLabel('密钥发送方式'),
+  ).toHaveValue('x_api_key');
 });
