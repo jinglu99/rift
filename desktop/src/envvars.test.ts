@@ -9,6 +9,8 @@ import {
   formSave,
   isShortValue,
   keepsValue,
+  kindOf,
+  mayBeSaved,
   looksSecret,
   nobodyHolds,
   pickedByDefault,
@@ -183,6 +185,19 @@ describe('what saving the form does', () => {
     ] as const)
       expect(formSave(v, { ...form, value: ' ', kind })).toBe('请填写值');
   });
+  it('has the user say what one is that only the server calls plain', () => {
+    const away = plain({ has_value: false });
+    expect(kindOf(undefined, null)).toBe('secret');
+    expect(kindOf(view(), null)).toBe('secret');
+    expect(kindOf(view({ has_value: false }), null)).toBe('secret');
+    expect(kindOf(plain(), null)).toBe('plain');
+    expect(kindOf(plain({ behind: true }), null)).toBe('plain');
+    expect(kindOf(away, null)).toBeNull();
+    expect(kindOf(away, 'plain')).toBe('plain');
+    // Chosen, or typed for, it stays, whatever the variable has become.
+    expect(kindOf(plain(), 'secret')).toBe('secret');
+    expect(formSave(away, { ...form, undecided: true })).toContain('类型');
+  });
   it('minds the devices of a secret only', () => {
     expect(formSave(undefined, { ...form, picked: [] })).toContain('一台');
     expect(formSave(undefined, { ...form, picked: ['b'] })).toContain('本机');
@@ -208,6 +223,13 @@ it('sums up a plain variable that is everywhere', () => {
   expect(everywhere(v)).toBe(true);
   v.devices[1].state = 'waiting';
   expect(everywhere(v)).toBe(false);
+});
+
+it('tells a save that may have gone through from one that was refused', () => {
+  expect(mayBeSaved({ status: 502 })).toBe(true);
+  expect(mayBeSaved({ status: 0 })).toBe(true);
+  expect(mayBeSaved({ status: 409 })).toBe(false);
+  expect(mayBeSaved({ status: 400 })).toBe(false);
 });
 
 it('knows riftd asking about a value that looks like a credential', () => {
@@ -335,16 +357,18 @@ describe('requestSave', () => {
       requestSave(view(), { ...ask, value: '', picked: ['a'] }),
     ).toBeNull();
   });
-  it('leaves a plain variable plain', () => {
+  it('never puts what is typed on the card into a plain variable', () => {
+    // An agent asks for credentials, and that this one is plain may be the server's word alone.
     const v = view({ has_value: false });
     v.var.kind = 'plain';
     const typed = requestSave(v, ask);
     expect(typed).toMatchObject({
       do: 'replace',
-      req: { kind: 'plain', device_ids: [] },
+      id: 'ev_1',
+      req: { value: 'v', device_ids: ['me'] },
     });
-    // What an agent asks for is a credential more often than not.
-    expect(typed).not.toHaveProperty('req.plain_ok');
+    expect(typed).not.toHaveProperty('req.kind');
+    // One that is here is on its way to the other device by itself.
     v.has_value = true;
     expect(
       requestSave(v, { ...ask, value: '', picked: ['a', 'box'] }),

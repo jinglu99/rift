@@ -11,8 +11,10 @@ import {
   isPlain,
   isShortValue,
   keepsValue,
+  kindOf,
   looksSecret,
   maxNoteLength,
+  mayBeSaved,
   nobodyHolds,
   pickedByDefault,
   requestSave,
@@ -344,8 +346,9 @@ function DevicePicks(props: {
   );
 }
 
-const kinds: { kind?: EnvVarKind; label: string; desc: string }[] = [
+const kinds: { kind: 'secret' | 'plain'; label: string; desc: string }[] = [
   {
+    kind: 'secret',
     label: '秘密',
     desc: '密码、token、密钥。只在你勾选的设备上，Agent 使用前先问你。',
   },
@@ -357,8 +360,8 @@ const kinds: { kind?: EnvVarKind; label: string; desc: string }[] = [
 ];
 
 function Kinds(props: {
-  kind?: EnvVarKind;
-  onChange: (kind: EnvVarKind | undefined) => void;
+  kind: 'secret' | 'plain' | null;
+  onChange: (kind: 'secret' | 'plain') => void;
 }) {
   return (
     <div className="pv-f">
@@ -420,16 +423,17 @@ export function EnvVarPage(props: {
   if (!list) return null;
   if (id !== 'new' && !v) return <Err text="找不到这个环境变量" />;
   // A save that failed may have gone through all the same, or met somebody else's: look again before the next try.
-  const failed = async (why: string, name: string) => {
+  const failed = async (r: { status: number; error: string }, name: string) => {
     const now = await load();
-    const saved = now?.vars.find(
+    const saved = now?.vars.some(
       (x) =>
+        mayBeSaved(r) &&
         x.var.name === name &&
         x.has_value &&
         !list.vars.some((o) => o.var.id === x.var.id),
     );
     if (saved) return props.onDone();
-    setProblem(why);
+    setProblem(r.error);
   };
   return (
     <EnvVarForm
@@ -439,9 +443,13 @@ export function EnvVarPage(props: {
       codes={list.codes}
       devices={props.devices}
       value={value}
-      onValue={setValue}
-      kind={(kind ?? v?.var.kind) === 'plain' ? 'plain' : undefined}
-      onKind={(k) => setKind(k ?? 'secret')}
+      onValue={(text) => {
+        setValue(text);
+        // What is typed for one kind is not saved as the other because the variable has changed meanwhile.
+        setKind(kindOf(v, kind));
+      }}
+      kind={kindOf(v, kind)}
+      onKind={setKind}
       problem={problem}
       onProblem={setProblem}
       onFailed={failed}
@@ -457,15 +465,20 @@ function EnvVarForm(props: {
   devices: Device[];
   value: string | null;
   onValue: (value: string | null) => void;
-  kind?: EnvVarKind;
-  onKind: (kind: EnvVarKind | undefined) => void;
+  // null until the user has said.
+  kind: 'secret' | 'plain' | null;
+  onKind: (kind: 'secret' | 'plain') => void;
   problem: string;
   onProblem: (why: string) => void;
-  onFailed: (why: string, name: string) => Promise<void>;
+  onFailed: (
+    r: { status: number; error: string },
+    name: string,
+  ) => Promise<void>;
   onDone: () => void;
 }) {
-  const { v, self, kind } = props;
-  const plain = kind === 'plain';
+  const { v, self } = props;
+  const plain = props.kind === 'plain';
+  const kind: EnvVarKind | undefined = plain ? 'plain' : undefined;
   // The kind stays and the latest value is here.
   const editing = !!v && canEdit(v) && v.var.kind === kind;
   const turning = !!v && v.var.kind !== kind;
@@ -490,7 +503,16 @@ function EnvVarForm(props: {
 
   const save = async (plainOK = false) => {
     setDoubt(false);
-    const todo = formSave(v, { name, note, value, kind, picked, self });
+    const undecided = props.kind === null;
+    const todo = formSave(v, {
+      name,
+      note,
+      value,
+      kind,
+      undecided,
+      picked,
+      self,
+    });
     props.onProblem(typeof todo === 'string' ? todo : '');
     if (typeof todo === 'string') return;
     if (plainOK) todo.req.plain_ok = true;
@@ -502,7 +524,7 @@ function EnvVarForm(props: {
           ? await window.rift.updateEnvVar(todo.id, todo.req)
           : await window.rift.replaceEnvVar(todo.id, todo.req);
     if (looksSecret(r)) setDoubt(true);
-    else if (!r.ok) await props.onFailed(r.error, todo.req.name);
+    else if (!r.ok) await props.onFailed(r, todo.req.name);
     setBusy(false);
     if (!r.ok) return;
     props.onValue(null);
@@ -553,12 +575,12 @@ function EnvVarForm(props: {
             </div>
           </div>
         )}
-        <Kinds kind={kind} onChange={props.onKind} />
+        <Kinds kind={props.kind} onChange={props.onKind} />
         {turning && canEdit(v) && (
           <div className="ev-turn" role="note">
             {plain
               ? '秘密保存后不能再显示，要改成普通，请重新填一次值。'
-              : '改成秘密后，没勾选的设备上会删除这个值。之前的值可能已经留在对话里，要保密请换一个新的。'}
+              : '改成秘密后，没勾选的设备上会删除这个值。之前的值可能已经留在对话和正在运行的任务里，要保密请换一个新的。'}
           </div>
         )}
         <div className="pv-f">
@@ -675,7 +697,7 @@ function EnvVarForm(props: {
             setDoubt(false);
             // What was typed stays; the devices are picked next.
             props.onValue(value);
-            props.onKind(undefined);
+            props.onKind('secret');
           }}
           onCancel={() => setDoubt(false)}
         />
@@ -774,6 +796,7 @@ export function EnvRequestCard(props: {
   const have = list?.vars.find((v) => v.var.name === name);
   const here = !!have && canEdit(have);
   const already = here ? (have.picked ?? []) : [];
+  const onItsWay = here && isPlain(have);
   const self = list?.self_device_id ?? '';
   const host = rows.find((r) => r.id === device)?.name ?? '那台设备';
 
@@ -848,6 +871,11 @@ export function EnvRequestCard(props: {
               值只能在电脑上填写。请打开电脑上的
               Rift，在这个任务里填好后会自动继续。
             </div>
+          ) : onItsWay ? (
+            <div className="pv-help">
+              这台电脑上有这个普通变量，它会自动送到 {host}
+              ，不用填写。点“保存并继续”，送到后任务就会接着做。
+            </div>
           ) : (
             <>
               <div className="pv-f">
@@ -873,26 +901,19 @@ export function EnvRequestCard(props: {
                   </div>
                 )}
               </div>
-              {isPlain(have) ? (
-                <div className="pv-help">
-                  这是一个普通变量，会自动存到你所有的电脑和服务器，Agent
-                  能直接看到。
-                </div>
-              ) : (
-                <div className="pv-f">
-                  <div className="pv-lb">保存到哪些设备</div>
-                  <DevicePicks
-                    rows={rows}
-                    picked={[...new Set([...picked, ...already])]}
-                    fixed={[self, device, ...already]}
-                    codes={list?.codes}
-                    self={self}
-                    known={already}
-                    note={(r) => (r.id === device ? '任务在这台设备上' : '')}
-                    onChange={setPicked}
-                  />
-                </div>
-              )}
+              <div className="pv-f">
+                <div className="pv-lb">保存到哪些设备</div>
+                <DevicePicks
+                  rows={rows}
+                  picked={[...new Set([...picked, ...already])]}
+                  fixed={[self, device, ...already]}
+                  codes={list?.codes}
+                  self={self}
+                  known={already}
+                  note={(r) => (r.id === device ? '任务在这台设备上' : '')}
+                  onChange={setPicked}
+                />
+              </div>
             </>
           )}
           <Err text={error} />

@@ -249,6 +249,15 @@ test('a plain variable is seen, edited and on every device, and the agent just h
   await expect(edit.getByLabel('值', { exact: true })).toHaveValue('');
   await edit.getByRole('button', { name: '保存' }).click();
   await expect(edit.getByRole('alert')).toHaveText('请填写值');
+  // Told that it looks like a credential, the user may still have it plain.
+  await edit.getByLabel('名字').fill('DEMO_TOKEN');
+  await edit.getByLabel('值', { exact: true }).fill('public-demo-token-1');
+  await edit.getByRole('button', { name: '保存' }).click();
+  await doubt.getByRole('button', { name: '仍然存为普通' }).click();
+  await expect(plain.getByRole('group', { name: 'DEMO_TOKEN' })).toContainText(
+    'public-demo-token-1',
+  );
+  await expect(row).toHaveCount(0);
 });
 
 test('the web app shows the variables and changes nothing', async () => {

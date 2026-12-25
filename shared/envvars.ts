@@ -130,6 +130,18 @@ export type EnvSave =
   | { do: 'create'; req: SaveEnvVarRequest }
   | { do: 'update' | 'replace'; id: string; req: SaveEnvVarRequest };
 
+// kindOf is what the form takes v for: what the user chose, else what it is. null is for the user to say: only the server
+// calls it plain, and what is typed for a secret must not go to every device on its word.
+export const kindOf = (
+  v: EnvVarView | undefined,
+  chosen: 'secret' | 'plain' | null,
+): 'secret' | 'plain' | null =>
+  chosen ?? (!isPlain(v) ? 'secret' : v?.has_value ? 'plain' : null);
+
+// mayBeSaved is whether a save that failed may have gone through: nobody said no.
+export const mayBeSaved = (r: { status: number }) =>
+  r.status < 400 || r.status >= 500;
+
 // keepsValue is whether saving v as kind may leave the value out to keep the one there is. That of a secret never becomes
 // visible, so making one plain takes a new value.
 export const keepsValue = (
@@ -146,10 +158,12 @@ export function formSave(
     note: string;
     value: string;
     kind?: EnvVarKind;
+    undecided?: boolean;
     picked: string[];
     self: string;
   },
 ): EnvSave | string {
+  if (f.undecided) return '请先选择类型';
   const name = f.name.trim();
   const editing = !!v && canEdit(v) && v.var.kind === f.kind;
   const problem =
@@ -181,19 +195,18 @@ export function requestSave(
 ): EnvSave | null {
   const typed = ask.value.trim() !== '';
   const latest = !!have && canEdit(have);
+  // A plain one goes to the other devices by itself.
+  if (latest && isPlain(have)) return null;
   if (!latest && !typed) throw new Error('请填写值');
   const req: SaveEnvVarRequest = {
     name: have?.var.name ?? ask.name,
     note: have?.var.note || ask.note,
-    ...(isPlain(have) && { kind: 'plain' }),
     value: typed ? ask.value : '',
-    device_ids: isPlain(have) ? [] : ask.picked,
+    device_ids: ask.picked,
     revision: have?.var.revision ?? 0,
   };
   if (!have) return { do: 'create', req };
   if (!latest) return { do: 'replace', id: have.var.id, req };
-  if (isPlain(have))
-    return typed ? { do: 'update', id: have.var.id, req } : null;
   // Devices ticked here are added: the card is no place to take the value off one. Where it goes already is what this
   // computer recorded; the server's list is not asked.
   const now = have.picked ?? [];
