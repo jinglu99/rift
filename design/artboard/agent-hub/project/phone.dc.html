@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<title>手机：任务页</title>
+<title>手机：总管</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="./pages/tokens.css">
 <link rel="stylesheet" href="./pages/shared/desktop.css">
@@ -13,6 +13,7 @@
 <helmet>
 <style>
 button { font: inherit; border: 0; cursor: pointer; }
+.side-btn .cnt { margin-left: auto; font: 400 11px/16px var(--font-body); color: var(--color-text-tertiary); }
 .sc { flex: none; padding: 0 6px; border-radius: 4px; background: var(--color-fill); font: 500 11px/18px var(--font-body); color: var(--color-text-secondary); }
 .kids { margin-left: 25px; padding-left: 4px; border-left: 1px solid var(--color-separator); }
 .subs { border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); overflow: hidden; }
@@ -27,19 +28,72 @@ button { font: inherit; border: 0; cursor: pointer; }
 .from { border: 0.5px dashed var(--color-border-strong); border-radius: 12px; padding: 10px 14px; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); }
 .from b { display: block; font: 600 12px/18px var(--font-body); color: var(--color-text); }
 .feed { padding-bottom: 150px; }
+
+.side-btn.on { background: var(--color-fill); color: var(--color-text); font-weight: 500; }
+.open { display: block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px dashed var(--color-border-strong); }
+.aw { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--color-awaiting); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-awaiting) 22%, transparent); }
+.split { display: grid; grid-template-columns: 372px 1fr; min-width: 0; min-height: 0; }
+.lst { overflow: hidden; padding: 20px 12px 0; border-right: 0.5px solid var(--color-separator); }
+.big { margin: 0 12px 4px; font: 650 22px/30px var(--font-body); letter-spacing: -0.01em; }
+.sum { margin: 0 12px 18px; font: 400 13px/20px var(--font-body); color: var(--color-text-tertiary); }
+
+.tabs2 { display: flex; gap: 2px; margin: 0 8px 20px; padding: 3px; border-radius: 10px; background: var(--color-fill); } .tabs2 button { flex: 1; height: 30px; border-radius: 8px; background: none; font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); } .tabs2 .on { background: var(--color-surface); color: var(--color-text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); } .tabs2 i { font-style: normal; font-weight: 400; color: var(--color-text-tertiary); }
+.pz { display: block; width: 10px; height: 10px; border-radius: 3px; background: var(--color-separator); } .zz .rw .q { color: var(--color-text-secondary); }
+.shelf { margin-top: 24px; } .shelf ul { list-style: none; margin: 0; padding: 4px 0; border-radius: 14px; box-shadow: inset 0 0 0 0.5px var(--color-separator); } .shelf li { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 10px 16px; } .shelf li + li { border-top: 0.5px solid var(--color-separator); } .shelf li b { display: block; font: 500 13px/19px var(--font-body); color: var(--color-text-secondary); } .shelf li small { font: 400 12px/17px var(--font-body); color: var(--color-text-tertiary); }
+.lst { display: flex; flex-direction: column; } .dn { display: flex; align-items: center; gap: 10px; margin: auto 0 0; padding: 14px 12px; background: var(--color-bg); border-top: 0.5px solid var(--color-separator); font: 500 13px/20px var(--font-body); color: var(--color-text); text-align: left; } .dn small { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); } .dn svg:first-child { color: var(--color-done); } .dn svg:last-child { margin-left: auto; color: var(--color-text-tertiary); }
+.back { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 4px; border-radius: 8px; background: none; font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); } .srch { width: 220px; height: 32px; margin-left: auto; padding: 0 12px; border-radius: 8px; box-shadow: inset 0 0 0 0.5px var(--color-separator); font: 400 13px/32px var(--font-body); color: var(--color-text-tertiary); }
+.dlist { padding: 0 28px; max-width: 860px; } .dlist h2 { margin: 22px 0 8px; font: 500 12px/18px var(--font-body); color: var(--color-text-tertiary); } .dlist ul { list-style: none; margin: 0; padding: 0; border-radius: 14px; background: var(--color-surface); box-shadow: 0 0 0 0.5px rgb(15 15 15 / 0.10), 0 1px 2px rgb(15 15 15 / 0.05); }
+.dlist li { display: grid; grid-template-columns: 16px 1fr auto; gap: 12px; padding: 13px 16px; } .dlist li + li { border-top: 0.5px solid var(--color-separator); } .dlist .i { display: grid; place-items: center; height: 21px; color: var(--color-done); } .dlist b { display: block; font: 600 14px/21px var(--font-body); } .dlist p { margin: 1px 0 0; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); } .dlist small { display: block; margin-top: 3px; font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); } .dlist .rb { display: flex; gap: 14px; align-items: start; padding-top: 1px; }
+.item .t em { margin-left: 4px; font-style: normal; font-weight: 400; color: var(--color-text-tertiary); }
+.by { margin-left: 4px; padding: 0 5px; border-radius: 4px; background: var(--color-fill); font: 500 10px/15px var(--font-body); color: var(--color-text-secondary); } .sec.pj { padding-top: 6px; }
+.hd { position: relative; } .hd .vw { position: absolute; right: 8px; top: 0; }
+.vw { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--color-fill); } .vw button { display: grid; place-items: center; width: 30px; height: 26px; border-radius: 6px; background: none; color: var(--color-text-tertiary); } .vw .on { background: var(--color-surface); color: var(--color-text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+.cv { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.ctop { display: flex; align-items: center; gap: 12px; padding: 20px 28px 0; } .ctop .tabs2 { width: 260px; margin: 0; } .ctop .vw { margin-left: auto; } .ctop .add { height: 32px; padding: 0 14px; border-radius: 8px; background: var(--color-cta); color: var(--color-cta-text); font: 600 13px/18px var(--font-body); }
+.chead { padding: 20px 28px 16px; } .chead .big, .chead .sum { margin: 0; }
+.lanes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; padding: 0 28px; align-items: start; }
+.lane h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px 2px; font: 600 13px/20px var(--font-body); } .lane h2 span { font-weight: 400; color: var(--color-text-tertiary); }
+.lane .pile { display: grid; gap: 12px; }
+.kc { padding: 16px 16px 14px; border-radius: 14px; background: var(--color-surface); box-shadow: 0 0 0 0.5px rgb(15 15 15 / 0.10), 0 1px 2px rgb(15 15 15 / 0.05), 0 6px 18px rgb(15 15 15 / 0.045); }
+.kc.sel { box-shadow: 0 0 0 1.5px var(--color-text), 0 6px 18px rgb(15 15 15 / 0.07); }
+.kc h3 { margin: 0; font: 600 15px/22px var(--font-body); letter-spacing: -0.003em; text-wrap: pretty; } .kc p { margin: 5px 0 0; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); text-wrap: pretty; }
+.kc .ac { display: flex; gap: 8px; margin-top: 13px; } .kc .ac .btn { height: 32px; padding: 0 14px; } .kc .ac .btn.ghost { padding: 0 8px; }
+.kf { display: flex; align-items: center; gap: 6px; margin-top: 13px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); } .kf b { font-weight: 500; color: var(--color-text-secondary); } .kf .t { margin-left: auto; }
+.prog { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; margin-top: 14px; } .prog div { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); } .prog i { display: block; height: 4px; margin-bottom: 6px; border-radius: 2px; background: var(--color-fill); } .prog .d i { background: var(--color-done); } .prog .n i { background: linear-gradient(to right, var(--color-text) 50%, var(--color-fill) 50%); } .prog .n { color: var(--color-text); font-weight: 500; }
+.kc.next { background: color-mix(in srgb, var(--color-fill) 42%, transparent); box-shadow: none; } .kc.next h3 { font-weight: 500; }
+.fin { display: flex; align-items: center; gap: 22px; margin: 16px 28px 20px; padding: 14px 2px 0; border-top: 0.5px solid var(--color-separator); font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); } .fin b { font-weight: 600; color: var(--color-text); } .fin span { display: inline-flex; align-items: center; gap: 6px; } .fin svg { color: var(--color-done); } .fin .link { margin-left: auto; }
+.drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 456px; display: flex; background: var(--color-bg); box-shadow: -0.5px 0 0 var(--color-separator), -18px 0 50px rgb(15 15 15 / 0.10); } .drawer .det { flex: 1; } .drawer .scroll { padding: 24px 28px 0; } .drawer .det h1 { font-size: 21px; line-height: 30px; padding-right: 32px; } .drawer .say2 { padding: 12px 28px 18px; } .drawer .cls { position: absolute; z-index: 1; right: 18px; top: 18px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: none; color: var(--color-text-tertiary); } .drawer .plain { font-size: 14px; line-height: 23px; }
+.gh2 { margin: 18px 12px 4px; font: 500 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.rw { display: grid; grid-template-columns: 16px 1fr; gap: 12px; padding: 10px 12px; border-radius: 10px; } .rw.on { background: var(--color-fill); }
+.rw .i { display: grid; place-items: center; width: 16px; height: 22px; color: var(--color-done); }
+.rw .q { font: 500 14px/22px var(--font-body); color: var(--color-text); } .rw .w { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.rw.soft .q { font-weight: 400; }
+.det { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.scroll { flex: 1; min-height: 0; overflow: hidden; padding: 28px 40px 0; }
+.kick { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.det h1 { margin: 4px 0 14px; font: 650 24px/33px var(--font-body); letter-spacing: -0.01em; text-wrap: balance; }
+.plain { max-width: 540px; margin: 0; font: 400 15px/25px var(--font-body); color: var(--color-text); }
+.plain + .plain { margin-top: 8px; } .plain b { font-weight: 600; }
+.go { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; } .go .btn { height: 34px; padding: 0 14px; } .go .link { margin-left: 8px; }
+.talk { margin-top: 24px; padding-top: 20px; border-top: 0.5px solid var(--color-separator); display: flex; flex-direction: column; gap: 14px; max-width: 580px; }
+.talk .me { font: 400 14px/22px var(--font-body); } .ans { font: 400 14px/23px var(--font-body); color: var(--color-text); } .ans p { margin: 0; } .ans p + p { margin-top: 6px; }
+.who { display: block; margin-bottom: 2px; font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.deal { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-radius: 10px; background: var(--color-code); font: 400 13px/20px var(--font-body); } .deal b { font-weight: 600; } .deal svg { flex: none; margin-top: 3px; color: var(--color-done); } .deal .link { margin-left: auto; }
+.say2 { padding: 12px 40px 20px; } .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .quick button { height: 30px; padding: 0 12px; border-radius: 15px; background: transparent; box-shadow: inset 0 0 0 0.5px var(--color-border-strong); font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); }
+.inp2 { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 7px 0 16px; border: 0.5px solid var(--color-separator); border-radius: 23px; background: var(--color-surface); font: 400 14px/20px var(--font-body); color: var(--color-text-tertiary); } .inp2 button { margin-left: auto; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--color-cta); color: var(--color-cta-text); }
+.hint { margin: 8px 16px 0; font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.strike { color: var(--color-text-tertiary); text-decoration: line-through; }
+
 html, body { height: 844px; } .ph1 { width: 390px; height: 844px; display: flex; flex-direction: column; background: var(--color-bg); overflow: hidden; }
-.ph1 .head { height: 56px; padding: 0 16px; } .ph1 .col { padding: 0 16px; margin: 0; } .ph1 .feed { padding: 16px 0; }
-.ph1 .link, .ph1 .btn { min-height: 44px; } .ph1 .sub { align-items: start; } .ph1 .perm { margin: 0; }
-.in1 { margin: 0 16px 24px; padding: 12px 16px; border: 0.5px solid var(--color-separator); border-radius: 22px; background: var(--color-surface); color: var(--color-text-tertiary); }
-</style>
+.ph1 .lst { border: 0; padding: 24px 8px 0; } .ph1 .tabs2 button { height: 44px; font-size: 15px; } .ph1 .big { font-size: 26px; line-height: 34px; } .ph1 .sum { font-size: 14px; } .ph1 .rw { padding: 11px 12px; } .ph1 .rw .q { font-size: 16px; line-height: 23px; } .ph1 .rw .i { height: 23px; } .ph1 .rw .w { font-size: 13px; line-height: 19px; } .ph1 .rw.on { background: none; } .ph1 .gh2 { font-size: 13px; }
+.bar1 { display: flex; align-items: center; height: 52px; padding: 0 8px; } .bar1 button { display: grid; place-items: center; width: 44px; height: 44px; background: none; color: var(--color-text); }
+.ph1 .scroll { padding: 4px 20px 0; } .ph1 .det { flex: 1; } .ph1 .det h1 { font-size: 23px; line-height: 32px; } .ph1 .go .btn { height: 44px; padding: 0 20px; font-size: 15px; } .ph1 .go .link { min-height: 44px; font-size: 14px; }
+.ph1 .say2 { padding: 10px 16px 22px; } .ph1 .quick { flex-wrap: nowrap; overflow: hidden; } .ph1 .quick button { flex: none; height: 44px; border-radius: 22px; padding: 0 14px; } .ph1 .inp2 { height: 52px; border-radius: 26px; } .ph1 .inp2 button { width: 44px; height: 44px; margin-right: -3px; } .ph1 .talk { margin-top: 18px; padding-top: 16px; }
+.ph1 .head { height: 56px; padding: 0 8px 0 4px; gap: 4px; } .ph1 .head button { min-width: 44px; height: 44px; background: none; display: grid; place-items: center; color: var(--color-text); font: 500 15px/20px var(--font-body); } .ph1 .head .title { font-size: 17px; } .pf { flex: 1; min-height: 0; overflow: hidden; padding: 12px 16px; display: flex; flex-direction: column; gap: 14px; } .pf .me { font-size: 16px; line-height: 24px; } .pf .ans { font-size: 16px; line-height: 25px; } .pf .subs .link { min-height: 44px; font-size: 14px; } .pf .sub .t { font-size: 15px; line-height: 21px; } .pf .sub .m { font-size: 13px; } .ph1 .pin { padding: 8px 16px 24px; } .ph1 .cl li { flex-direction: column; gap: 1px; } .ph1 .cl li span { margin: 0; } .ph1 .cl .btn { height: 46px; font-size: 15px; padding: 0 16px; } .ph1 .th { padding: 0 12px 0 4px; height: 60px; gap: 2px; } .ph1 .th > button:first-child { width: 44px; height: 44px; background: none; display: grid; place-items: center; color: var(--color-text); } .ph1 .th .btn { margin-left: auto; height: 40px; }</style>
 </helmet>
-<div class="ph1"><div class="head"><span class="title">修好登录超时</span><span class="sc">工作</span></div>
-<div class="feed"><div class="col"><div class="me">修好登录超时。让开发机跑完整测试，再找另一个 Agent 审一遍。</div>
-<section class="subs"><div class="sh">子任务 <span>2 个，1 个已完成</span><button class="link">全部停止</button></div>
-<div class="sub"><span class="ic"><i class="aw"></i></span><div><div class="t">跑完整测试</div><div class="m">开发机 · Claude Code · 等你批准</div></div><button class="link">打开</button></div>
-<div class="sub"><span class="ic done"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div><div class="t">审查登录改动</div><div class="m">工作电脑 · agy · 用时 3 分钟</div><div class="r">没有大问题。建议给“刷新失败”补一个测试。</div></div><button class="link">打开</button></div></section>
-<div class="perm"><span class="ic"><i class="aw"></i></span><div><div class="h">子任务“跑完整测试”等你批准</div><div class="code">docker compose up -d db</div><div class="m" style="margin-top:6px;font:400 12px/18px var(--font-body);color:var(--color-text-tertiary)">在开发机上运行</div><div class="acts"><button class="btn primary">批准</button><button class="btn secondary">拒绝</button></div></div></div>
-</div></div><div class="in1">继续说，或者等子任务完成</div></div>
+<div class="ph1"><div class="head"><button aria-label="返回"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg></button><span class="title">小北</span><span class="sc">工作总管</span><span class="grow"></span><button style="padding:0 10px">单独聊</button></div><div class="pf"><div class="me">修一下登录掉线，注册页也加个填写提示。</div><div class="ans"><p>分成两件事，已经派出去了。都做好后一起检查，再请你测一次。</p></div>
+<section class="subs"><div class="sub" style="border:0"><span class="ic"><i class="spin"></i></span><div><div class="t">修好“登录一会儿就掉线”</div><div class="m">原因找到了，正在改</div></div><button class="link">打开</button></div><div class="sub"><span class="ic"><i class="spin"></i></span><div><div class="t">注册页加上填写提示</div><div class="m">正在放进页面</div></div><button class="link">打开</button></div></section>
+<div class="me">为什么会掉线？</div><div class="ans"><span class="who">修掉线的 Agent 直接回答</span><p>登录凭证用一小时就到期，没有自动换新的，所以把人踢了出去。</p></div></div><div class="pin"><div class="inp2">告诉小北要做什么<button aria-label="发送"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="m5 12 7-7 7 7"></path></svg></button></div></div></div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {

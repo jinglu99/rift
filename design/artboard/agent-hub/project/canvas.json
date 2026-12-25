@@ -15,123 +15,147 @@
       "y": 0,
       "w": 1280,
       "h": 800,
-      "title": "1 总管：单独入口，派出的会话在它下面列一层，同时仍在项目里"
+      "title": "1 小北（工作总管）：说要做什么，它派出去"
     },
-    "approve.dc.html": {
+    "talk.dc.html": {
       "x": 1360,
       "y": 0,
-      "w": 640,
-      "h": 1040,
-      "title": "2 什么时候问你，派不出去怎么说"
+      "w": 1280,
+      "h": 800,
+      "title": "1 单独聊：别的事不进来"
+    },
+    "talk-done.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "1 单独聊：聊完把结论交回"
     },
     "phone.dc.html": {
-      "x": 2080,
+      "x": 4080,
       "y": 0,
       "w": 390,
       "h": 844,
-      "title": "3 手机：看进度、批准子任务"
+      "title": "1 手机：小北"
     },
-    "scopes.dc.html": {
-      "x": 0,
-      "y": 964,
-      "w": 1280,
-      "h": 1120,
-      "title": "4 设置：哪些事在哪做，设备有什么工具"
-    },
-    "board-a.dc.html": {
-      "x": 0,
-      "y": 2204,
-      "w": 1280,
-      "h": 800,
-      "title": "5A【推荐】先说清，再决定：左边是事情，右边讲明白、接着聊"
-    },
-    "board-a2.dc.html": {
-      "x": 1360,
-      "y": 2204,
-      "w": 1280,
-      "h": 800,
-      "title": "5A 正在做的事也能问，不打断它"
-    },
-    "board-phone-list.dc.html": {
-      "x": 2720,
-      "y": 2204,
+    "phone-talk.dc.html": {
+      "x": 4550,
+      "y": 0,
       "w": 390,
       "h": 844,
-      "title": "5A 手机：一眼看完"
-    },
-    "board-phone-talk.dc.html": {
-      "x": 3190,
-      "y": 2204,
-      "w": 390,
-      "h": 844,
-      "title": "5A 手机：聊一件事"
-    },
-    "board-b.dc.html": {
-      "x": 0,
-      "y": 3168,
-      "w": 1280,
-      "h": 800,
-      "title": "5B 按目标读进展：像一份简报"
-    },
-    "board-split.dc.html": {
-      "x": 1360,
-      "y": 3168,
-      "w": 1200,
-      "h": 680,
-      "title": "5A 按事情拆开：工作、个人、全部"
+      "title": "1 手机：单独聊完"
     },
     "cards.dc.html": {
       "x": 0,
-      "y": 4132,
+      "y": 1040,
       "w": 1280,
       "h": 860,
-      "title": "5 卡片样子：等你、正在做、接下来"
+      "title": "2 任务板：卡片"
     },
     "cards-open.dc.html": {
       "x": 1360,
-      "y": 4132,
+      "y": 1040,
       "w": 1280,
       "h": 860,
-      "title": "5 卡片样子：点开就能聊"
-    },
-    "cards-phone.dc.html": {
-      "x": 2720,
-      "y": 4132,
-      "w": 390,
-      "h": 844,
-      "title": "5 手机：卡片样子"
+      "title": "2 任务板：点开就能聊"
     },
     "done.dc.html": {
-      "x": 0,
-      "y": 5116,
+      "x": 2720,
+      "y": 1040,
       "w": 1280,
       "h": 860,
-      "title": "5 做完了：按天翻记录，看结果"
+      "title": "2 任务板：做完了"
+    },
+    "cards-phone.dc.html": {
+      "x": 4080,
+      "y": 1040,
+      "w": 390,
+      "h": 844,
+      "title": "2 手机：卡片"
+    },
+    "board-a.dc.html": {
+      "x": 0,
+      "y": 2080,
+      "w": 1280,
+      "h": 800,
+      "title": "3 任务板：列表"
+    },
+    "board-a2.dc.html": {
+      "x": 1360,
+      "y": 2080,
+      "w": 1280,
+      "h": 800,
+      "title": "3 列表：正在做的事也能问"
+    },
+    "board-split.dc.html": {
+      "x": 2720,
+      "y": 2080,
+      "w": 1200,
+      "h": 680,
+      "title": "3 按工作、个人拆开"
+    },
+    "board-phone-list.dc.html": {
+      "x": 4080,
+      "y": 2080,
+      "w": 390,
+      "h": 844,
+      "title": "3 手机：列表"
+    },
+    "board-phone-talk.dc.html": {
+      "x": 4550,
+      "y": 2080,
+      "w": 390,
+      "h": 844,
+      "title": "3 手机：聊一件事"
     },
     "boss-settings.dc.html": {
-      "x": 1360,
-      "y": 5116,
+      "x": 0,
+      "y": 3120,
       "w": 1280,
       "h": 1100,
-      "title": "6 设置：总管的风格和做事方式"
+      "title": "4 设置：总管"
+    },
+    "scopes.dc.html": {
+      "x": 1360,
+      "y": 3120,
+      "w": 1280,
+      "h": 1120,
+      "title": "4 设置：做事范围和设备上的工具"
+    },
+    "approve.dc.html": {
+      "x": 2720,
+      "y": 3120,
+      "w": 640,
+      "h": 1040,
+      "title": "4 什么时候问你"
+    },
+    "board-b.dc.html": {
+      "x": 0,
+      "y": 4460,
+      "w": 1280,
+      "h": 800,
+      "title": "没选的方案：按目标读进展"
     }
   },
   "order": [
     "Main.dc.html",
-    "approve.dc.html",
+    "talk.dc.html",
+    "talk-done.dc.html",
     "phone.dc.html",
-    "scopes.dc.html",
-    "board-a.dc.html",
-    "board-a2.dc.html",
-    "board-phone-list.dc.html",
-    "board-phone-talk.dc.html",
-    "board-b.dc.html",
-    "board-split.dc.html",
+    "phone-talk.dc.html",
     "cards.dc.html",
     "cards-open.dc.html",
-    "cards-phone.dc.html",
     "done.dc.html",
-    "boss-settings.dc.html"
+    "cards-phone.dc.html",
+    "board-a.dc.html",
+    "board-a2.dc.html",
+    "board-split.dc.html",
+    "board-phone-list.dc.html",
+    "board-phone-talk.dc.html",
+    "boss-settings.dc.html",
+    "scopes.dc.html",
+    "approve.dc.html",
+    "board-b.dc.html"
   ],
   "notes": {},
   "designSystems": []
