@@ -72,6 +72,13 @@
       "w": 1280,
       "h": 800,
       "title": "5B 按目标读进展：像一份简报"
+    },
+    "board-split.dc.html": {
+      "x": 1360,
+      "y": 3168,
+      "w": 1200,
+      "h": 680,
+      "title": "5A 按事情拆开：工作、个人、全部"
     }
   },
   "order": [
@@ -83,7 +90,8 @@
     "board-a2.dc.html",
     "board-phone-list.dc.html",
     "board-phone-talk.dc.html",
-    "board-b.dc.html"
+    "board-b.dc.html",
+    "board-split.dc.html"
   ],
   "notes": {},
   "designSystems": []

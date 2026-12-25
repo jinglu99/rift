@@ -33,9 +33,11 @@ button { font: inherit; border: 0; cursor: pointer; }
 .open { display: block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px dashed var(--color-border-strong); }
 .aw { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--color-awaiting); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-awaiting) 22%, transparent); }
 .split { display: grid; grid-template-columns: 372px 1fr; min-width: 0; min-height: 0; }
-.lst { overflow: hidden; padding: 26px 12px 0; border-right: 0.5px solid var(--color-separator); }
+.lst { overflow: hidden; padding: 20px 12px 0; border-right: 0.5px solid var(--color-separator); }
 .big { margin: 0 12px 4px; font: 650 22px/30px var(--font-body); letter-spacing: -0.01em; }
 .sum { margin: 0 12px 18px; font: 400 13px/20px var(--font-body); color: var(--color-text-tertiary); }
+
+.tabs2 { display: flex; gap: 2px; margin: 0 8px 20px; padding: 3px; border-radius: 10px; background: var(--color-fill); } .tabs2 button { flex: 1; height: 30px; border-radius: 8px; background: none; font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); } .tabs2 .on { background: var(--color-surface); color: var(--color-text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); } .tabs2 i { font-style: normal; font-weight: 400; color: var(--color-text-tertiary); }
 .gh2 { margin: 18px 12px 4px; font: 500 12px/18px var(--font-body); color: var(--color-text-tertiary); }
 .rw { display: grid; grid-template-columns: 16px 1fr; gap: 12px; padding: 10px 12px; border-radius: 10px; } .rw.on { background: var(--color-fill); }
 .rw .i { display: grid; place-items: center; width: 16px; height: 22px; color: var(--color-done); }
@@ -58,24 +60,13 @@ button { font: inherit; border: 0; cursor: pointer; }
 .strike { color: var(--color-text-tertiary); text-decoration: line-through; }
 
 html, body { height: 844px; } .ph1 { width: 390px; height: 844px; display: flex; flex-direction: column; background: var(--color-bg); overflow: hidden; }
-.ph1 .lst { border: 0; padding: 24px 8px 0; } .ph1 .big { font-size: 26px; line-height: 34px; } .ph1 .sum { font-size: 14px; } .ph1 .rw { padding: 11px 12px; } .ph1 .rw .q { font-size: 16px; line-height: 23px; } .ph1 .rw .i { height: 23px; } .ph1 .rw .w { font-size: 13px; line-height: 19px; } .ph1 .rw.on { background: none; } .ph1 .gh2 { font-size: 13px; }
+.ph1 .lst { border: 0; padding: 24px 8px 0; } .ph1 .tabs2 button { height: 44px; font-size: 15px; } .ph1 .big { font-size: 26px; line-height: 34px; } .ph1 .sum { font-size: 14px; } .ph1 .rw { padding: 11px 12px; } .ph1 .rw .q { font-size: 16px; line-height: 23px; } .ph1 .rw .i { height: 23px; } .ph1 .rw .w { font-size: 13px; line-height: 19px; } .ph1 .rw.on { background: none; } .ph1 .gh2 { font-size: 13px; }
 .bar1 { display: flex; align-items: center; height: 52px; padding: 0 8px; } .bar1 button { display: grid; place-items: center; width: 44px; height: 44px; background: none; color: var(--color-text); }
 .ph1 .scroll { padding: 4px 20px 0; } .ph1 .det { flex: 1; } .ph1 .det h1 { font-size: 23px; line-height: 32px; } .ph1 .go .btn { height: 44px; padding: 0 20px; font-size: 15px; } .ph1 .go .link { min-height: 44px; font-size: 14px; }
 .ph1 .say2 { padding: 10px 16px 22px; } .ph1 .quick { flex-wrap: nowrap; overflow: hidden; } .ph1 .quick button { flex: none; height: 44px; border-radius: 22px; padding: 0 14px; } .ph1 .inp2 { height: 52px; border-radius: 26px; } .ph1 .inp2 button { width: 44px; height: 44px; margin-right: -3px; } .ph1 .talk { margin-top: 18px; padding-top: 16px; }
 </style>
 </helmet>
-<div class="ph1"><div class="lst"><h1 class="big">有 3 件事等你</h1><p class="sum">另外 3 件正在做，今天做完了 2 件</p>
-<div class="rw "><span class="i"><i class="aw"></i></span><div><div class="q">新版本准备好了，要发给用户吗？</div><div class="w">web-app · 3 分钟前</div></div></div>
-<div class="rw "><span class="i"><i class="aw"></i></span><div><div class="q">要装一个新组件才能继续，可以吗？</div><div class="w">web-app · 8 分钟前</div></div></div>
-<div class="rw "><span class="i"><i class="aw"></i></span><div><div class="q">更新说明里，要不要提醒用户先备份？</div><div class="w">web-app · 20 分钟前</div></div></div>
-<div class="gh2">正在做</div>
-<div class="rw soft"><span class="i"><i class="spin"></i></span><div><div class="q">修好“登录一会儿就掉线”</div><div class="w">原因找到了，正在改</div></div></div>
-<div class="rw soft"><span class="i"><i class="spin"></i></span><div><div class="q">把所有功能自动检查一遍</div><div class="w">过了大半，还没发现问题</div></div></div>
-<div class="rw soft"><span class="i"><i class="spin"></i></span><div><div class="q">把博客里重复的标签合并</div><div class="w">40 分钟没有新消息</div></div></div>
-<div class="gh2">接下来</div>
-<div class="rw soft"><span class="i"><i class="open"></i></span><div><div class="q">检查注册页会不会也掉线</div><div class="w">有设备空闲就开始</div></div></div>
-<div class="rw soft"><span class="i"><i class="open"></i></span><div><div class="q">让博客图片加载更快</div><div class="w">先记着</div></div></div>
-</div></div>
+<div class="ph1"><div class="lst"><div class="tabs2"><button class="on">工作 <i>2</i></button><button class="">个人 <i>1</i></button><button class="">全部</button></div><h1 class="big">工作有 2 件事等你</h1><p class="sum">另外 2 件正在做，今天做完了 2 件</p><div class="rw "><span class="i"><i class="aw"></i></span><div><div class="q">新版本准备好了，要发给用户吗？</div><div class="w">3 分钟前</div></div></div><div class="rw "><span class="i"><i class="aw"></i></span><div><div class="q">更新说明里，要不要提醒用户先备份？</div><div class="w">20 分钟前</div></div></div><div class="gh2">正在做</div><div class="rw soft"><span class="i"><i class="spin"></i></span><div><div class="q">修好“登录一会儿就掉线”</div><div class="w">原因找到了，正在改</div></div></div><div class="rw soft"><span class="i"><i class="spin"></i></span><div><div class="q">把所有功能自动检查一遍</div><div class="w">过了大半，还没发现问题</div></div></div><div class="gh2">接下来</div><div class="rw soft"><span class="i"><i class="open"></i></span><div><div class="q">检查注册页会不会也掉线</div><div class="w">有设备空闲就开始</div></div></div></div></div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
