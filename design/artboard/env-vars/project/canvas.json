@@ -128,6 +128,48 @@
       "w": 390,
       "h": 760,
       "title": "手机端：Agent 保存已有的凭证"
+    },
+    "plain-list.dc.html": {
+      "x": 0,
+      "y": 4720,
+      "w": 1280,
+      "h": 800,
+      "title": "列表：普通和秘密分开，普通直接显示值"
+    },
+    "plain-add.dc.html": {
+      "x": 1360,
+      "y": 4720,
+      "w": 1280,
+      "h": 800,
+      "title": "添加：选“普通”，不用勾选设备"
+    },
+    "plain-edit.dc.html": {
+      "x": 2720,
+      "y": 4720,
+      "w": 1280,
+      "h": 800,
+      "title": "修改普通变量：直接改值"
+    },
+    "plain-to-secret.dc.html": {
+      "x": 0,
+      "y": 5620,
+      "w": 1280,
+      "h": 960,
+      "title": "普通改成秘密：可以沿用原来的值"
+    },
+    "secret-to-plain.dc.html": {
+      "x": 1360,
+      "y": 5620,
+      "w": 1280,
+      "h": 800,
+      "title": "秘密改成普通：要重新填一次"
+    },
+    "plain-warn.dc.html": {
+      "x": 2720,
+      "y": 5620,
+      "w": 560,
+      "h": 300,
+      "title": "存成普通但内容像密码时，先提醒"
     }
   },
   "order": [
@@ -147,7 +189,13 @@
     "save.dc.html",
     "save-replace.dc.html",
     "phone-req.dc.html",
-    "phone-save.dc.html"
+    "phone-save.dc.html",
+    "plain-list.dc.html",
+    "plain-add.dc.html",
+    "plain-edit.dc.html",
+    "plain-to-secret.dc.html",
+    "secret-to-plain.dc.html",
+    "plain-warn.dc.html"
   ],
   "notes": {
     "s-list": {
@@ -194,6 +242,14 @@
       "w": 2620,
       "h": 1080,
       "name": "Agent 申请变量、保存已有的凭证"
+    },
+    "s-plain": {
+      "kind": "section",
+      "x": -40,
+      "y": 4680,
+      "w": 4080,
+      "h": 1940,
+      "name": "第 2 轮：增加“普通”类型"
     }
   },
   "designSystems": []
