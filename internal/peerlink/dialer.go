@@ -452,7 +452,8 @@ func (d *Dialer) recordRelaySuccess(deviceID string) {
 func (d *Dialer) ProbeDirect(ctx context.Context, deviceID string) bool {
 	d.mu.Lock()
 	ps := d.peers[deviceID]
-	if ps == nil || !ps.preferRelay || !d.canTryTailnetLocked(ps) {
+	// Relay may have been the only way when it was dialed, without a failure to prefer it for.
+	if ps == nil || !ps.preferRelay && ps.path != protocol.PathServerRelay || !d.canTryTailnetLocked(ps) {
 		d.mu.Unlock()
 		return false
 	}

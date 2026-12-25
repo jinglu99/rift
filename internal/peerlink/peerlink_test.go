@@ -336,14 +336,16 @@ func TestPathSelectionRaceCooldownAndProbe(t *testing.T) {
 	pub := EncodePubkey(pubOf(srvKey))
 
 	var (
-		now      = time.Unix(1_800_000_000, 0)
+		clock    atomic.Int64
 		tsBlock  atomic.Bool
 		tsDelay  atomic.Int64
 		tsDials  atomic.Int32
 		rlyDials atomic.Int32
 		switched atomic.Int32
 	)
-	nowFn := func() time.Time { return now }
+	// The server's goroutines read it too.
+	clock.Store(1_800_000_000)
+	nowFn := func() time.Time { return time.Unix(clock.Load(), 0) }
 
 	// Spin up a real mutual TLS 1.3 HTTP echo server.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -420,7 +422,7 @@ func TestPathSelectionRaceCooldownAndProbe(t *testing.T) {
 	}
 
 	// 4. After cooldown -> requires 2 consecutive ProbeDirect successes to switch back.
-	now = now.Add(31 * time.Second)
+	clock.Add(31)
 	if d.ProbeDirect(context.Background(), "d1") {
 		t.Fatal("first probe must not switch yet")
 	}
@@ -444,6 +446,20 @@ func TestPathSelectionRaceCooldownAndProbe(t *testing.T) {
 	c.Close()
 	if tsDials.Load() != beforeTS || d.Path("d1") != protocol.PathServerRelay {
 		t.Fatalf("no-tailnet mode dialed tsnet: path=%s", d.Path("d1"))
+	}
+
+	// 6. The tailnet comes up only now. Relay was the only way then, not a choice after a failure, and its connection is
+	// used again for as long as it is busy, so nothing but a probe would ever find the direct way.
+	d.SetTargets([]Target{{DeviceID: "d1", Pubkey: pub, NodeID: "n1", TailnetOnline: true, TailnetDirect: true, RelayOnline: true}}, true, true, true)
+	d.ResetCooldowns()
+	d.ProbeDirect(context.Background(), "d1")
+	if !d.ProbeDirect(context.Background(), "d1") || d.Path("d1") != protocol.PathDirect || switched.Load() != 2 {
+		t.Fatalf("stuck on relay once the tailnet was up: path=%s switched=%d", d.Path("d1"), switched.Load())
+	}
+	// On the direct way there is nothing to look for.
+	beforeTS = tsDials.Load()
+	if d.ProbeDirect(context.Background(), "d1") || tsDials.Load() != beforeTS {
+		t.Fatal("probed for the direct way while on it")
 	}
 }
 
