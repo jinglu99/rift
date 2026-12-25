@@ -294,11 +294,16 @@ func TestPickedModelIsNotReplaced(t *testing.T) {
 }
 
 type fakeProxies struct {
-	m     map[string]protocol.ProxySetting
-	moved []string
+	m             map[string]protocol.ProxySetting
+	moved, drafts []string
 }
 
 func (f *fakeProxies) Proxy(id string) protocol.ProxySetting { return f.m[id] }
+
+func (f *fakeProxies) DraftProxy(id string, p protocol.ProxySetting) (protocol.ProxySetting, error) {
+	f.drafts = append(f.drafts, id)
+	return p, nil
+}
 
 func (f *fakeProxies) MoveProxy(from, to string) error {
 	f.moved = append(f.moved, from+">"+to)
@@ -427,6 +432,9 @@ func TestEachProviderGoesThroughItsOwnProxy(t *testing.T) {
 	draft := custom(one.URL)
 	test(y, &draft)
 	expect("the form's own proxy", 1, 0, 0)
+	if !slices.Equal(proxies.drafts, []string{y.ID}) {
+		t.Fatalf("the form's proxy was not filled in with what is kept: %v", proxies.drafts)
+	}
 	if r := test(x, nil); r.OK || !strings.Contains(r.Message, "连不上设置的代理") {
 		t.Fatalf("a test through a dead proxy = %+v", r)
 	}

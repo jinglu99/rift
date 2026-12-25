@@ -83,6 +83,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:worktree-branches', device, workdir, q, sort),
   deviceSettings: (device) =>
     ipcRenderer.invoke('riftd:device-settings', device),
+  testProxy: (device, req) =>
+    ipcRenderer.invoke('riftd:test-proxy', device, req),
   setDeviceSettings: (device, settings) =>
     ipcRenderer.invoke('riftd:set-device-settings', device, settings),
   appUpdate: () => ipcRenderer.invoke('rift:app-update'),

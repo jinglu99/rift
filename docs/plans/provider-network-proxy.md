@@ -1,7 +1,7 @@
 # 给每个模型供应商和 Agent 账号单独设置网络代理
 
 > 更新：2026-12-25
-> 状态：进行中；负责人 2026-12-25 确认第 5 节两项都按建议
+> 状态：已开发，未合入 `dev`；负责人 2026-12-25 确认第 5 节两项都按建议
 > 相关决策：0071、0107、0116、0118、0137、0200、0201
 
 ## 1. 目标
@@ -62,7 +62,14 @@ Claude Code ──CONNECT api.anthropic.com:443──▶ riftd 本机代理入�
 | 用 `--settings` 传入 | 盖过用户的 `settings.json`，所以用这个方式传 |
 | 对话连哪些域名 | 只看到 `api.anthropic.com`（连接被拒绝，后面的请求没看到） |
 
-**还没验证**：登录过程和正常对话中完整的域名；Antigravity 认不认 `HTTPS_PROXY`、连哪些域名（这台电脑没装）。动手前先测。
+开工后补测（临时目录、假授权码）：
+
+| 问题 | 结果 |
+|---|---|
+| Claude Code 登录连哪里 | `platform.claude.com` |
+| 登录时 `settings.json` 的代理 | 也会盖过环境变量；`claude --settings <文件> auth login` 能压过它 |
+| Antigravity 1.6.4 认不认带口令的 `HTTPS_PROXY` | 认；登录连 `oauth2.googleapis.com` |
+| Antigravity 对话连哪里 | 没有账号，没实测；程序里有 `cloudcode-pa.googleapis.com` 等几个 |
 
 ### 3.3 接口和存储
 
@@ -70,7 +77,8 @@ Claude Code ──CONNECT api.anthropic.com:443──▶ riftd 本机代理入�
 - `DeviceSettings` 新增 `proxies`：键是供应商 ID 或 `agent:claude-code`、`agent:agy`，值是 `{mode, url, has_password}`。修改时只改列出的键（决策 0116）。密码只写不读，读取只返回 `has_password`。
 - 改了代理地址又没重新填密码时，清掉原来的密码，免得发给新地址。
 - 新增 `POST /v1/proxy-test`，只给设备主人。只加字段和接口，`protocol.Version` 不变；旧版设备上不显示这一项，提示更新。
-- 供应商删除后，对应的设置在下次读取供应商列表时清掉。
+- 供应商删除后，对应的设置一起清掉；在别的设备上删的，下次读取供应商列表时清。
+- 添加供应商时就能填代理（`ProbeProviderRequest.proxy`），否则需要代理的服务在保存前获取不到模型。
 
 ### 3.4 安全
 
@@ -82,7 +90,7 @@ Claude Code ──CONNECT api.anthropic.com:443──▶ riftd 本机代理入�
 
 | 情况 | 表现 |
 |---|---|
-| 代理连不上 | 任务里写「连不上你给「X」设的代理」，**不改为直连**，避免暴露真实网络 |
+| 代理连不上 | 供应商任务里写「没连上模型供应商「X」：连不上设置的代理」；登录的账号由 Agent 自己报错。**都不改为直连**，避免暴露真实网络 |
 | 代理要密码或密码不对 | 写明是代理拒绝，不和供应商的密钥错误混在一起 |
 | 启动环境也设了代理 | 以这里选的为准；选「跟随启动环境」时才用它 |
 
@@ -95,7 +103,7 @@ Claude Code ──CONNECT api.anthropic.com:443──▶ riftd 本机代理入�
 | NP-4 | 命令行有本机入口、没有密码；没有 `ANTHROPIC_BASE_URL`；口令不对被拒绝 | 假 Agent 经入口连假上游；进程结束后口令失效 |
 | NP-5 | http、https、socks5 各一次；超时、被拒绝 | — |
 
-## 5. 等负责人确认
+## 5. 负责人已确认（2026-12-25，都按建议）
 
 | # | 问题 | 级别 | 建议 |
 |---|---|---|---|

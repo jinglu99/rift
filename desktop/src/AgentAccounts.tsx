@@ -1,8 +1,10 @@
 import { agentAccounts, agentsAwayNote } from '../../shared/devices';
 import { agentName } from '../../shared/format';
+import { agentProxyNote, agentSource } from '../../shared/netproxy';
 import type { AgentSetupAt } from '../../shared/settingsnav';
 import type { Device } from '../../shared/types';
 import { AgentSetup } from './AgentSetup';
+import { type ProxyBook, ProxyRow } from './ProxyRow';
 
 // AgentAccounts is where each agent is signed in with its own account, the other source of models next to the providers
 // the user adds (decision 0201).
@@ -10,8 +12,9 @@ export function AgentAccounts(props: {
   devices: Device[];
   // An agent the user came to install or sign in.
   setup?: AgentSetupAt;
+  proxies?: ProxyBook;
 }) {
-  const { devices, setup } = props;
+  const { devices, setup, proxies } = props;
   const { accounts, away } = agentAccounts(devices);
   return (
     <section aria-label="Agent 登录状态">
@@ -42,6 +45,21 @@ export function AgentAccounts(props: {
               />
             );
           })}
+          {proxies && (
+            <ProxyRow
+              source={agentSource(kind)}
+              devices={on.map((x) => x.d)}
+              book={proxies}
+              note={agentProxyNote}
+              test={async (device, proxy) => {
+                const r = await window.rift.testProxy(device, {
+                  source: agentSource(kind),
+                  proxy,
+                });
+                return r.ok ? r.data : { ok: false, message: r.error };
+              }}
+            />
+          )}
         </section>
       ))}
       {accounts.length === 0 && away.length === 0 && (

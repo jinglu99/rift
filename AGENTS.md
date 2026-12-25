@@ -37,7 +37,8 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/service` | 把 riftd 注册为后台服务（macOS launchd、Linux systemd 用户服务） |
 | `internal/extensions` | 技能和 MCP 库：扫描本机各 Agent 装的、链接导入、从其他设备复制导入、按设备开关算出任务要加载的（决策 0114） |
 | `internal/portmap` | 在其他设备上打开本机网页：执行侧只连回环地址，发起侧在本机监听并按连接转发；riftd 和手机节点共用（决策 0167） |
-| `internal/devicesettings` | 本机的设备设置（是否加载宿主机的技能和 MCP、按供应商是否替其他设备转发、是否允许从其他设备打开终端和本机网页），存 `device-settings.json`，修改只改发来的字段（决策 0116） |
+| `internal/netproxy` | 按模型供应商和 Agent 账号选的代理：解析地址、经代理发请求，以及给登录的 Agent 用的本机代理入口（决策 0202） |
+| `internal/devicesettings` | 本机的设备设置（是否加载宿主机的技能和 MCP、按供应商是否替其他设备转发、是否允许从其他设备打开终端和本机网页、按供应商和 Agent 账号的代理），存 `device-settings.json`，修改只改发来的字段（决策 0116） |
 | `internal/localsettings` | 没登录时代替服务端账号：本机的模型供应商和模型偏好，登录后加入账号（决策 0187） |
 | `internal/envvars` | 环境变量：名字规则、本机保存的值、按勾选的设备在设备之间送达；不保密的“普通”变量送到自己的所有电脑和服务器（决策 0180、0188） |
 | `internal/envrun` | `rift-env`：按需取值运行一条命令并给输出打码，也用来保存已有的凭证（决策 0180） |

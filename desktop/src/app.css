@@ -4187,6 +4187,39 @@ button.dch > svg:last-child {
 .pv-note {
   margin: -8px 0 14px;
 }
+.pv-subs:not(:last-child) {
+  border-radius: 0;
+}
+.pv-subs + .gr {
+  border-top: 0.5px solid var(--color-separator);
+}
+.px-form {
+  background: var(--color-bg);
+}
+.px-form:last-child {
+  border-radius: 0 0 12px 12px;
+}
+.px-form .pv-lb {
+  font-weight: 600;
+}
+.px-also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.px-also label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 13px/18px var(--font-sans);
+}
+.px-also input {
+  accent-color: var(--color-ink);
+}
+.px-acts {
+  display: flex;
+  gap: 8px;
+}
 .pv-card + .pv-card {
   margin-top: 14px;
 }

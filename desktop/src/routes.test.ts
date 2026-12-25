@@ -260,6 +260,40 @@ describe('routes', () => {
       },
     ],
     [
+      'the proxy of one source on another device',
+      routes.setDeviceSettings('n1', {
+        proxies: {
+          p_1: { mode: 'custom', url: 'http://h:1', has_password: true },
+          'agent:agy': { mode: 'none' },
+        },
+      }),
+      {
+        method: 'PUT',
+        path: '/v1/devices/n1/v1/device-settings',
+        body: {
+          proxies: {
+            p_1: { mode: 'custom', url: 'http://h:1' },
+            'agent:agy': { mode: 'none' },
+          },
+        },
+      },
+    ],
+    [
+      'a test of the proxy of an agent account',
+      routes.testProxy('', {
+        source: 'agent:claude-code',
+        proxy: { mode: 'custom', url: 'http://h:1' },
+      }),
+      {
+        method: 'POST',
+        path: '/v1/proxy-test',
+        body: {
+          source: 'agent:claude-code',
+          proxy: { mode: 'custom', url: 'http://h:1' },
+        },
+      },
+    ],
+    [
       'pages closed to other devices',
       routes.setDeviceSettings('n1', { remote_ports: false }),
       {

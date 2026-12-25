@@ -19,6 +19,7 @@ import ProjectsScreen from '@/app/(main)/settings/projects';
 import MemoryScreen from '@/app/(main)/settings/memory';
 import MemoryInsideScreen from '@/app/(main)/settings/memory-in';
 import ProviderScreen from '@/app/(main)/settings/provider';
+import ProxyScreen from '@/app/(main)/settings/proxy';
 import ProvidersScreen from '@/app/(main)/settings/providers';
 import SessionsScreen from '@/app/(main)/settings/sessions';
 import UsersScreen from '@/app/(main)/settings/users';
@@ -50,6 +51,7 @@ const pages = {
   '(main)/settings/memory-in': MemoryInsideScreen,
   '(main)/settings/provider': ProviderScreen,
   '(main)/settings/providers': ProvidersScreen,
+  '(main)/settings/proxy': ProxyScreen,
   '(main)/settings/sessions': SessionsScreen,
   '(main)/settings/users': UsersScreen,
   '(main)/settings/about': AboutScreen,

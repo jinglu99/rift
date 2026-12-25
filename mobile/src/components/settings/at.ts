@@ -7,6 +7,7 @@ import { deviceHref } from '@/rift/routes';
 export const under: Record<string, string> = {
   project: 'projects',
   provider: 'providers',
+  proxy: 'providers',
   'memory-in': 'memory',
 };
 

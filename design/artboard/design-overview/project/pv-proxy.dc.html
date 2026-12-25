@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>代理设置</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="./pages/settings-a/tokens.css">
+<style>
+body{margin:0}
+.pg{width:860px;height:600px;box-sizing:border-box;padding:20px;background:var(--color-bg);color:var(--color-ink);font:400 14px/20px var(--font-sans)}
+.cd{border:1px solid var(--color-separator);border-radius:12px;background:var(--color-surface);overflow:hidden}
+.r{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px;border-top:1px solid var(--color-separator)}
+.r:first-child{border-top:0;font-weight:600}
+.r .m{color:var(--color-ink-3);font-size:13px}.r .v{margin-left:auto;color:var(--color-ink-3);font-size:13px}
+.sb{border:1px solid var(--color-separator);border-radius:6px;padding:2px 8px;font-size:12px;font-weight:500}
+.fm{border-top:1px solid var(--color-separator);background:var(--color-bg);padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.lb{font:600 12px/16px var(--font-sans);color:var(--color-ink-3)}
+.fi{border:1px solid var(--color-separator);border-radius:8px;padding:6px 10px;font-size:13px}
+.sg{display:inline-flex;align-self:flex-start;padding:2px;border-radius:8px;background:var(--color-fill);font:500 12px/16px var(--font-sans)}
+.sg span{padding:5px 12px}.sg .on{background:var(--color-surface);border-radius:6px}
+.hp{font:400 12px/16px var(--font-sans);color:var(--color-ink-3)}
+.bt{padding:6px 12px;border-radius:8px;background:var(--color-fill);font:600 13px/18px var(--font-sans)}
+.bt.p{background:var(--color-ink);color:var(--color-bg)}
+</style>
+</helmet>
+<div class="pg"><div class="cd">
+<div class="r">Claude Code 账号</div>
+<div class="r">mbp（本机）<span class="m">2.1.3</span><span class="v">已登录</span></div>
+<div class="r">gpu-box<span class="m">2.1.3</span><span class="v">已登录</span></div>
+<div class="r">代理<span class="v">gpu-box 经 127.0.0.1:7890；其他跟随启动环境</span><span class="sb">收起</span></div>
+<div class="fm">
+<div class="lb">设备</div><div class="fi">gpu-box</div>
+<div class="lb">怎么连接</div><div class="sg"><span>跟随启动环境</span><span>不用代理</span><span class="on">用这个代理</span></div>
+<div class="fi" style="font-family:var(--font-mono)">http://127.0.0.1:7890</div>
+<div class="hp">代理连不上时会报错，不会改成直接连接。支持 http、https、socks5；要密码就写成 http://用户名:密码@地址:端口，密码只存在用它的设备上。</div>
+<div class="hp">只用于连接模型和登录，Agent 运行的命令仍按启动环境联网。已经在运行的任务，下次启动 Agent 时生效。</div>
+<div class="lb">同时用到</div><div style="font-size:13px">☐ mbp（本机）</div>
+<div class="hp">● 能连上 · 0.6 秒</div>
+<div style="display:flex;gap:8px"><span class="bt p">保存</span><span class="bt">测试</span></div>
+</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":860,"height":600}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

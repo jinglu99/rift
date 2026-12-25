@@ -8,22 +8,24 @@ import type {
   DeviceSettings,
   ForkTaskRequest,
   ImportMemoriesRequest,
-  RewindRequest,
   LocalLoginRequest,
   PermissionDecisionRequest,
   PermissionMode,
   ProbeProviderRequest,
   ProviderDeviceRoute,
+  ProxySetting,
+  ProxyTestRequest,
   PutPortGrantRequest,
   RemoveRepoRequest,
+  RewindRequest,
   SaveEnvVarRequest,
   SaveMemoryRequest,
   SaveProviderRequest,
   SendMessageRequest,
   SetMemoryDevicesRequest,
+  SetSeenRequest,
   TestAgentEnvRequest,
   UpdateProjectRequest,
-  SetSeenRequest,
 } from './types';
 
 // How each Rift call reaches riftd; the desktop main process and the web app both build requests here,
@@ -58,6 +60,14 @@ const ids = (v: unknown) => (Array.isArray(v) ? v.map(s) : []);
 
 // Only what the renderer actually changes is sent: riftd leaves the other fields as they are (decision 0116), and the
 // host switch names only the agents it changes (decision 0123).
+function proxyOf(v: unknown): ProxySetting {
+  const p = (v ?? {}) as Record<string, unknown>;
+  return {
+    mode: s(p.mode) as ProxySetting['mode'],
+    ...(p.url ? { url: s(p.url) } : {}),
+  };
+}
+
 function settingsChange(v: unknown): DeviceSettings {
   const c = (v ?? {}) as Record<string, unknown>;
   const out: DeviceSettings = {};
@@ -87,6 +97,10 @@ function settingsChange(v: unknown): DeviceSettings {
     }
     out.relay_providers = relay;
   }
+  if (c.proxies && typeof c.proxies === 'object')
+    out.proxies = Object.fromEntries(
+      Object.entries(c.proxies).map(([source, p]) => [source, proxyOf(p)]),
+    );
   return out;
 }
 const queued = (device: unknown, id: unknown, qid: unknown) =>
@@ -186,6 +200,12 @@ export const routes = {
       devicePath(s(device), '/v1/device-settings'),
       settingsChange(change),
     ),
+  // Tries the proxy of an agent's own account; a provider is tested with testProvider.
+  testProxy: (device: unknown, req: ProxyTestRequest) =>
+    r('POST', devicePath(s(device), '/v1/proxy-test'), {
+      source: s(req?.source),
+      proxy: proxyOf(req?.proxy),
+    }),
   update: (device: unknown) => r('GET', devicePath(s(device), '/v1/update')),
   // download is the user's word that it may cost data, which only the phone's own app asks for.
   checkUpdate: (device: unknown, download = false) =>

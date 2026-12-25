@@ -17,6 +17,8 @@ const loopbackHost = "127.0.0.1"
 type Proxies interface {
 	// Proxy is how to reach provider id, password included.
 	Proxy(id string) protocol.ProxySetting
+	// DraftProxy is p as it would be saved for provider id, with the password kept for that address.
+	DraftProxy(id string, p protocol.ProxySetting) (protocol.ProxySetting, error)
 	// MoveProxy names a provider's setting anew, or drops it when to is "".
 	MoveProxy(from, to string) error
 }
@@ -112,12 +114,19 @@ func (s *Service) probing(ctx context.Context, req protocol.ProbeProviderRequest
 	case protocol.ProxyFollow:
 		p.client = s.outside(ctx)
 	case protocol.ProxyNone, protocol.ProxyCustom:
-		if req.Proxy.Mode == protocol.ProxyCustom {
-			if _, err := netproxy.Parse(req.Proxy.URL); err != nil {
+		set := *req.Proxy
+		if set.Mode == protocol.ProxyCustom {
+			if _, err := netproxy.Parse(set.URL); err != nil {
 				return nil, invalid(err.Error())
 			}
 		}
-		p.client = chosen(p.client, *req.Proxy)
+		if s.Proxies != nil && req.ProviderID != "" {
+			var err error
+			if set, err = s.Proxies.DraftProxy(req.ProviderID, set); err != nil {
+				return nil, invalid(err.Error())
+			}
+		}
+		p.client = chosen(p.client, set)
 	default:
 		return nil, invalid("不认识的代理设置")
 	}

@@ -1196,6 +1196,114 @@ describe('model providers', () => {
     });
   });
 
+  describe('and the proxies they are reached through', () => {
+    const withClaude = (d: Device) => ({
+      ...d,
+      info: {
+        ...d.info,
+        agents: [
+          { kind: 'claude-code' as const, installed: true, logged_in: true },
+        ],
+      },
+    });
+    const prepared: Prep = (f) => {
+      for (const d of ['nA', 'nB'])
+        f.reply('GET', at(d, '/agents/claude-code/install'), {
+          agent: 'claude-code',
+          status: 'idle',
+        });
+      f.reply('GET', at('nA', '/device-settings'), {
+        proxies: {
+          'agent:claude-code': {
+            mode: 'custom',
+            url: 'http://me@h:1',
+            has_password: true,
+          },
+        },
+      });
+      f.reply('GET', at('nB', '/device-settings'), { proxies: {} });
+    };
+
+    it('are changed for the account of an agent, on several devices at once', async () => {
+      const f = await open(
+        '/settings/providers',
+        (f) => {
+          prepared(f);
+          for (const d of ['nA', 'nB'])
+            f.reply('PUT', at(d, '/device-settings'), { proxies: {} });
+        },
+        [withClaude(mbp), withClaude(box)],
+      );
+      await fireEvent.press(screen.getByText('mbp 经 h:1；其他跟随启动环境'));
+      expect(screen).toHavePathname('/settings/proxy');
+      expect(screen.getByLabelText('代理地址')).toHaveDisplayValue(
+        'http://me@h:1',
+      );
+      expect(screen.getByText(/密码已保存/)).toBeOnTheScreen();
+      await type('代理地址', 'http://h');
+      await button('保存');
+      expect(alert()).toHaveTextContent(/端口/);
+      await type('代理地址', 'http://h:2');
+      await fireEvent.press(screen.getByRole('switch', { name: 'box' }));
+      await button('保存');
+      const change = {
+        proxies: { 'agent:claude-code': { mode: 'custom', url: 'http://h:2' } },
+      };
+      expect(f.sent(`PUT ${at('nA', '/device-settings')}`)).toEqual([change]);
+      expect(f.sent(`PUT ${at('nB', '/device-settings')}`)).toEqual([change]);
+      expect(screen).toHavePathname('/settings/providers');
+    });
+
+    it('are tried before they are saved, and a failure stays on the page', async () => {
+      const f = await open(
+        '/settings/proxy?source=p1',
+        (f) => {
+          prepared(f);
+          f.reply('POST', at('nA', '/providers/test'), {
+            ok: false,
+            message: '连不上设置的代理',
+          });
+          f.reply(
+            'PUT',
+            at('nA', '/device-settings'),
+            new RiftError(502, '这台设备现在离线', {}),
+          );
+        },
+        [mbp, box],
+      );
+      // Only the device that reaches the provider itself has a say.
+      expect(screen.queryByText('同时用到')).toBeNull();
+      await fireEvent.press(screen.getByRole('radio', { name: /^用这个代理/ }));
+      await type('代理地址', 'socks5://h:3');
+      await button('测试');
+      expect(alert()).toHaveTextContent('连不上设置的代理');
+      expect(f.sent(`POST ${at('nA', '/providers/test')}`)).toEqual([
+        expect.objectContaining({
+          provider_id: 'p1',
+          proxy: { mode: 'custom', url: 'socks5://h:3' },
+        }),
+      ]);
+      await button('保存');
+      expect(alert()).toHaveTextContent('这台设备现在离线');
+      expect(screen).toHavePathname('/settings/proxy');
+    });
+
+    it('cannot be set where Rift is from before them', async () => {
+      await open(
+        '/settings/providers',
+        (f) => {
+          prepared(f);
+          for (const d of ['nA', 'nB'])
+            f.reply('GET', at(d, '/device-settings'), {});
+        },
+        [withClaude(mbp), withClaude(box)],
+      );
+      expect(screen.getAllByText(/版本太旧/).length).toBeGreaterThan(0);
+      for (const b of screen.getAllByRole('button', { name: '代理' }))
+        expect(b).toBeDisabled();
+    });
+  });
+
   it('have the way each device uses them changed', async () => {
     const f = await open('/settings/providers', (f) =>
       f.reply('PUT', at('nA', '/providers/p1/route'), view()),

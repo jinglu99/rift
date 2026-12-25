@@ -403,3 +403,60 @@ test('a gateway that takes the key in one header only says so, and works once th
     page.getByRole('form', { name: '编辑供应商' }).getByLabel('密钥发送方式'),
   ).toHaveValue('x_api_key');
 });
+
+test('a proxy is set for the account of an agent and for a provider, each on its own', async () => {
+  const fake = await startFakeAnthropic(key);
+  stops.push(fake.stop);
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await openSettings(page, '模型供应商');
+  const claude = page.getByRole('region', { name: 'Claude Code 账号' });
+  const line = claude.getByLabel('代理', { exact: true }).first();
+  await expect(line).toContainText('跟随启动环境', { timeout: 20_000 });
+  await line.getByRole('button', { name: '设置' }).click();
+  const form = claude.getByRole('group', { name: '代理设置' });
+  await form.getByRole('radio', { name: '用这个代理' }).click();
+  await form.getByRole('button', { name: '保存' }).click();
+  await expect(form.getByRole('alert')).toHaveText('请填写代理地址');
+  // Nobody listens on port 1: the test says it is the proxy, and saving is still possible.
+  await form.getByLabel('代理地址').fill('http://me:s3cret@127.0.0.1:1');
+  await form.getByRole('button', { name: '测试' }).click();
+  await expect(form.getByRole('status')).toHaveText('连不上设置的代理');
+  await form.getByRole('button', { name: '保存' }).click();
+  await expect(line).toContainText('经 127.0.0.1:1');
+  const kept = await riftdCall(r.socket, 'GET', '/v1/device-settings');
+  expect((kept.data as { proxies: unknown }).proxies).toEqual({
+    'agent:claude-code': {
+      mode: 'custom',
+      url: 'http://me@127.0.0.1:1',
+      has_password: true,
+    },
+  });
+  // Opened again it shows the address without the password, and says there is one.
+  await line.getByRole('button', { name: '设置' }).click();
+  await expect(form.getByLabel('代理地址')).toHaveValue(
+    'http://me@127.0.0.1:1',
+  );
+  await expect(form).toContainText('密码已保存');
+  await form.getByRole('radio', { name: '跟随启动环境' }).click();
+  await form.getByRole('button', { name: '保存' }).click();
+  await expect(line).toContainText('跟随启动环境');
+
+  // A new provider can have one from the start; this address is the device itself, which no proxy stands before.
+  const section = page.getByRole('region', { name: '模型供应商' });
+  await section.getByRole('button', { name: '添加供应商' }).click();
+  const add = page.getByRole('form', { name: '添加供应商' });
+  await add.getByLabel('名称').fill('公司网关');
+  await add.getByRole('radio', { name: '用这个代理' }).click();
+  await add.getByLabel('代理地址').fill('socks5://127.0.0.1:1');
+  await add.getByLabel('服务地址').fill(fake.url);
+  await add.getByLabel('密钥', { exact: true }).fill(key);
+  await add.getByLabel('密钥', { exact: true }).blur();
+  await expect(add.getByText('已选 3 / 3')).toBeVisible();
+  await add.getByRole('button', { name: '保存' }).click();
+  const card = section.locator('[aria-label="供应商 公司网关"]');
+  await expect(card.getByLabel('代理', { exact: true }).first()).toContainText(
+    '经 127.0.0.1:1',
+  );
+});

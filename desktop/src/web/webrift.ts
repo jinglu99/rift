@@ -259,6 +259,8 @@ export function createWebRift(d: WebDeps): Rift {
       call(device ? routes.deviceSettings(device) : null),
     setDeviceSettings: (device, settings) =>
       call(device ? routes.setDeviceSettings(device, settings) : null),
+    testProxy: (device, req) =>
+      call(device ? routes.testProxy(device, req) : null),
     // The page is as new as the server that serves it.
     appUpdate: async () => ({ state: 'off' }),
     checkAppUpdate: async () => ({ state: 'off' }),

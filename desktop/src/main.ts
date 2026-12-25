@@ -43,33 +43,34 @@ import { variant } from './variant';
 import { ensureService, type ServiceState, systemDeps } from './service';
 import { Updater } from './updater';
 import type {
+  AddReposRequest,
   AttachmentRef,
   CreateTaskRequest,
   DeviceAgentEnv,
   DeviceSettings,
   ForkTaskRequest,
+  ImportMemoriesRequest,
   Info,
-  RewindRequest,
   LocalLoginRequest,
   PermissionDecisionRequest,
   PermissionMode,
-  Project,
   ProbeProviderRequest,
+  Project,
   ProviderDeviceRoute,
+  ProxyTestRequest,
   PutPortGrantRequest,
-  ImportMemoriesRequest,
+  RemoveRepoRequest,
+  RewindRequest,
   SaveEnvVarRequest,
   SaveMemoryRequest,
-  SetMemoryDevicesRequest,
   SaveProviderRequest,
   SendMessageRequest,
+  SetMemoryDevicesRequest,
+  SetSeenRequest,
   Task,
   TestAgentEnvRequest,
-  UpdateStatus,
-  AddReposRequest,
-  RemoveRepoRequest,
   UpdateProjectRequest,
-  SetSeenRequest,
+  UpdateStatus,
 } from '../../shared/types';
 
 if (started) {
@@ -429,6 +430,11 @@ app.whenReady().then(() => {
     'riftd:set-device-settings',
     (_e, device: string, settings: DeviceSettings) =>
       call(routes.setDeviceSettings(device, settings)),
+  );
+  ipcMain.handle(
+    'riftd:test-proxy',
+    (_e, device: string, req: ProxyTestRequest) =>
+      call(routes.testProxy(device, req)),
   );
   ipcMain.handle('riftd:update', (_e, device: string) =>
     call(routes.update(device)),

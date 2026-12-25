@@ -1,3 +1,4 @@
+import { type ProxyDraft, proxyProblem, proxySetting } from './netproxy';
 import type {
   CreateTaskRequest,
   Device,
@@ -50,6 +51,8 @@ export type ProviderForm = {
   keyHeader: KeyHeader;
   // '' for a provider from before there was a choice, which saving leaves as it is.
   sharing: Sharing;
+  // How the device a new provider is set up on reaches it, once that device has said it knows proxies.
+  proxy?: ProxyDraft;
 };
 
 export function emptyProviderForm(): ProviderForm {
@@ -119,7 +122,7 @@ export function checkProviderForm(f: ProviderForm, creating: boolean): string {
     return '填写这个服务的密钥';
   if (f.sharing === 'shared' && !canShare(f.kind, f.baseUrl))
     return `${noShareNote}，「谁能用」不能选共享`;
-  return '';
+  return f.proxy ? proxyProblem(f.proxy) : '';
 }
 
 export function providerRequest(
@@ -238,6 +241,8 @@ export function probeReady(
   saved: SavedProvider | null,
 ): 'ok' | 'url' | 'key' | 'moved' {
   if (checkProviderURL(f.kind, f.baseUrl)) return 'url';
+  // Half a proxy address would have it asked without one.
+  if (f.proxy && proxyProblem(f.proxy)) return 'url';
   if (f.kind === 'local_model' || f.apiKey.trim()) return 'ok';
   if (!saved?.hasKey) return 'key';
   return saved.baseUrl.trim() === f.baseUrl.trim() ? 'ok' : 'moved';
@@ -269,6 +274,9 @@ export function probeRequest(
     ...(f.keyHeader ? { key_header: f.keyHeader } : {}),
     ...(key ? { api_key: key } : {}),
     ...(model ? { model } : {}),
+    ...(f.proxy && f.proxy.mode !== 'follow' && !proxyProblem(f.proxy)
+      ? { proxy: proxySetting(f.proxy) }
+      : {}),
   };
 }
 

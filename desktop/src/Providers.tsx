@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeptNote } from './KeptSettings';
 import { PageHead } from './PageHead';
+import {
+  knowsProxies,
+  proxyProblem,
+  proxySetting,
+  sendingDevices,
+} from '../../shared/netproxy';
 import { type AgentSetupAt, categoryDesc } from '../../shared/settingsnav';
 import { AgentAccounts } from './AgentAccounts';
 import { ownDevices } from './AgentSettings';
+import { type ProxyBook, ProxyFields, ProxyRow, useProxies } from './ProxyRow';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { clientKind, isWeb } from './platform';
@@ -66,6 +73,7 @@ import type {
   ProviderTestResult,
   ProviderView,
   ProvidersView,
+  ProxySetting,
   Sharing,
 } from '../../shared/types';
 
@@ -205,6 +213,7 @@ export function ProviderCard(props: {
   off: boolean;
   // kept: nobody is logged in, so there is no other device to share it with.
   kept?: boolean;
+  proxies?: ProxyBook;
   onEdit: () => void;
   onChanged: (v: ProviderView) => void;
   onError: (msg: string) => void;
@@ -219,15 +228,18 @@ export function ProviderCard(props: {
   } | null>(null);
   const at = probeDevice(v);
   const model = p.models[0]?.id ?? '';
-  const test = async () => {
-    setTesting(true);
-    const r = await window.rift.testProvider(at, {
+  const ask = (device: string, proxy?: ProxySetting) =>
+    window.rift.testProvider(device, {
       provider_id: p.id,
       kind: p.kind,
       base_url: p.base_url,
       ...(p.key_header ? { key_header: p.key_header } : {}),
       model,
+      ...(proxy ? { proxy } : {}),
     });
+  const test = async () => {
+    setTesting(true);
+    const r = await ask(at);
     setTesting(false);
     setResult({
       model,
@@ -336,6 +348,17 @@ export function ProviderCard(props: {
           ))}
         </div>
       )}
+      {props.proxies && !props.off && (
+        <ProxyRow
+          source={p.id}
+          devices={sendingDevices(v, props.devices)}
+          book={props.proxies}
+          test={async (device, proxy) => {
+            const r = await ask(device, proxy);
+            return r.ok ? r.data : { ok: false, message: r.error };
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -373,6 +396,7 @@ export function ProvidersSection(props: {
   }, [load]);
 
   const name = deviceNamer(props.info, props.devices, list?.self_device_id);
+  const proxies = useProxies(props.devices);
   const replace = (v: ProviderView) =>
     setList(
       (l) =>
@@ -421,7 +445,11 @@ export function ProvidersSection(props: {
       {!web && list && !keptHere(list) && (
         <KeptNote onAdded={() => void load()} />
       )}
-      <AgentAccounts devices={props.devices} setup={props.setup} />
+      <AgentAccounts
+        devices={props.devices}
+        setup={props.setup}
+        proxies={proxies}
+      />
       {!!list?.providers.length && <div className="gh">添加的供应商</div>}
       {list?.providers.map((v) => (
         <ProviderCard
@@ -431,6 +459,7 @@ export function ProvidersSection(props: {
           devices={props.devices}
           off={offline}
           kept={keptHere(list)}
+          proxies={proxies}
           onEdit={() => props.onOpen(v.provider.id)}
           onChanged={replace}
           onError={setError}
@@ -525,6 +554,8 @@ function ProviderEditor(props: {
   // Where a new provider is set up, '' for this device; a saved one is probed on the device that reaches it.
   const [target, setTarget] = useState('');
   const [tooOld, setTooOld] = useState('');
+  // Saved, all but its proxy: saving again only tries that.
+  const [added, setAdded] = useState('');
   // Only the latest request's answer counts; lastProbe skips refetching what was just fetched.
   const seq = useRef(0);
   const lastProbe = useRef('');
@@ -592,16 +623,45 @@ function ProviderEditor(props: {
 
   const set = (p: Partial<ProviderForm>) => {
     setF((x) => ({ ...x, ...p }));
-    if ('baseUrl' in p || 'apiKey' in p || 'kind' in p || 'keyHeader' in p)
+    if (
+      'baseUrl' in p ||
+      'apiKey' in p ||
+      'kind' in p ||
+      'keyHeader' in p ||
+      'proxy' in p
+    )
       setTest(null);
   };
+
+  // A new provider may need a proxy to be reached at all; a saved one has its own in the list.
+  const creating = !editing && !web;
+  useEffect(() => {
+    if (!creating) return;
+    let live = true;
+    void window.rift.deviceSettings(target).then((r) => {
+      if (!live) return;
+      const knows = r.ok && knowsProxies(r.data);
+      setF((x) => ({
+        ...x,
+        proxy: knows ? (x.proxy ?? { mode: 'follow', url: '' }) : undefined,
+      }));
+    });
+    return () => {
+      live = false;
+    };
+  }, [creating, target]);
 
   // What the last device listed means nothing on the next one; names typed in by hand stay.
   const move = (device: string) => {
     const listed = new Set(
       fetching.state === 'done' ? fetching.models.map((m) => m.id) : [],
     );
-    const next = { ...f, models: f.models.filter((m) => !listed.has(m)) };
+    // Another device has its own way out.
+    const next = {
+      ...f,
+      models: f.models.filter((m) => !listed.has(m)),
+      proxy: undefined,
+    };
     seq.current++;
     lastProbe.current = '';
     chosen.current = next.models;
@@ -623,16 +683,32 @@ function ProviderEditor(props: {
     }
     setBusy(true);
     setError('');
-    const full = providerRequest(f, editing?.provider.revision ?? 0);
-    const req = web ? keyless(full) : full;
-    const r = editing
-      ? await window.rift.updateProvider('', editing.provider.id, req)
-      : await window.rift.createProvider(target, req);
-    setBusy(false);
-    if (!r.ok) {
-      setError(problem(r, editing ? '' : target));
-      return;
+    let id = added;
+    if (!id) {
+      const full = providerRequest(f, editing?.provider.revision ?? 0);
+      const req = web ? keyless(full) : full;
+      const r = editing
+        ? await window.rift.updateProvider('', editing.provider.id, req)
+        : await window.rift.createProvider(target, req);
+      if (!r.ok) {
+        setBusy(false);
+        setError(problem(r, editing ? '' : target));
+        return;
+      }
+      id = r.data.provider.id;
     }
+    if (f.proxy && f.proxy.mode !== 'follow') {
+      const r = await window.rift.setDeviceSettings(target, {
+        proxies: { [id]: proxySetting(f.proxy) },
+      });
+      if (!r.ok) {
+        setBusy(false);
+        setAdded(id);
+        setError(`供应商已经添加，但代理没存上：${r.error}`);
+        return;
+      }
+    }
+    setBusy(false);
     props.onDone();
   };
 
@@ -1063,6 +1139,25 @@ function ProviderEditor(props: {
                   ? '在供应商列表里逐台设置。'
                   : '保存后在供应商列表里逐台设置。')}
             </div>
+          </div>
+        )}
+        {f.proxy && (
+          <div className="pv-f">
+            <span className="pv-lb">代理</span>
+            <ProxyFields
+              value={f.proxy}
+              disabled={busy}
+              onChange={(proxy) => {
+                const moded = proxy.mode !== f.proxy?.mode;
+                set({ proxy });
+                if (moded && !proxyProblem(proxy))
+                  void fetchModels({ ...f, proxy }, false);
+              }}
+              onBlur={() => {
+                if (f.proxy && !proxyProblem(f.proxy))
+                  void fetchModels(f, false);
+              }}
+            />
           </div>
         )}
         <div className="pv-f">

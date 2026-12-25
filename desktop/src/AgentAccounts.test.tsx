@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AgentInfo, Device } from '../../shared/types';
 import { AgentAccounts } from './AgentAccounts';
+import type { ProxyBook } from './ProxyRow';
 
 const dev = (name: string, agents: AgentInfo[], over: Partial<Device> = {}) =>
   ({
@@ -54,5 +55,34 @@ describe('AgentAccounts', () => {
 
   it('says so when there is nothing to see', () => {
     expect(shown([])).toContain('没有检查到 Agent');
+  });
+
+  it('says how each account is reached once the devices have answered', () => {
+    const devices = [
+      dev('desk', [claude(true)], { local: true }),
+      dev('box', [claude(true)]),
+      dev('old', [claude(true)]),
+    ];
+    const at = (settings: ProxyBook['settings']) =>
+      renderToStaticMarkup(
+        <AgentAccounts
+          devices={devices}
+          proxies={{ settings, save: async () => '' }}
+        />,
+      ).replaceAll('<!-- -->', '');
+    expect(at({})).not.toContain('aria-label="代理"');
+    const html = at({
+      '': {
+        proxies: { 'agent:claude-code': { mode: 'custom', url: 'http://h:1' } },
+      },
+      d_box: { proxies: {} },
+      // From before there were proxies.
+      d_old: {},
+    });
+    expect(html).toContain('desk（本机） 经 h:1；其他跟随启动环境');
+    expect(html).toContain('>设置</button>');
+    const old = at({ d_old: {} });
+    expect(old).toContain('版本太旧');
+    expect(old).not.toContain('>设置</button>');
   });
 });

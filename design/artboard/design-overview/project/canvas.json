@@ -2063,6 +2063,22 @@
       "h": 889,
       "title": "模型供应商：最前面是各台设备上登录的 Agent 账号，在这里安装和登录",
       "page": "mobile"
+    },
+    "phone-p-proxy.dc.html": {
+      "x": 5280,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "代理：一个供应商或 Agent 账号在一台设备上怎么连接，可以同时用到其他设备（决策 0202）",
+      "page": "mobile"
+    },
+    "pv-proxy.dc.html": {
+      "x": 5440,
+      "y": 10556,
+      "w": 860,
+      "h": 600,
+      "title": "代理：在供应商或 Agent 账号的卡片里展开，按设备设置，可以先测试（决策 0202）",
+      "page": "settings"
     }
   },
   "order": [
@@ -2162,6 +2178,7 @@
     "pv-st-testfail.dc.html",
     "pv-st-urlchanged.dc.html",
     "pv-st-keyheader.dc.html",
+    "pv-proxy.dc.html",
     "pv-st-remote.dc.html",
     "home-node.dc.html",
     "pv-edit-textarea.dc.html",
@@ -2296,6 +2313,7 @@
     "ev-phone-save.dc.html",
     "phone-p-update.dc.html",
     "phone-p-providers.dc.html",
+    "phone-p-proxy.dc.html",
     "mm-list.dc.html",
     "mm-empty.dc.html",
     "mm-project.dc.html",
@@ -2488,7 +2506,7 @@
       "kind": "section",
       "x": -40,
       "y": 9456,
-      "w": 5440,
+      "w": 6380,
       "h": 2120,
       "name": "模型供应商",
       "page": "settings"
@@ -2783,7 +2801,7 @@
       "kind": "section",
       "x": -40,
       "y": 2898,
-      "w": 5280,
+      "w": 5760,
       "h": 969,
       "name": "设置和管理",
       "page": "mobile"

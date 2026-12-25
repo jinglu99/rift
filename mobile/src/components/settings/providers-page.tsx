@@ -13,9 +13,15 @@ import {
   sharingShown,
   testSummary,
 } from '@shared/providers';
+import { ownMachines } from '@shared/devices';
+import { sendingDevices } from '@shared/netproxy';
 import { routes } from '@shared/routes';
 import { type AgentSetupAt, categoryDesc } from '@shared/settingsnav';
-import type { ProviderTestResult, ProviderView } from '@shared/types';
+import type {
+  DeviceSettings,
+  ProviderTestResult,
+  ProviderView,
+} from '@shared/types';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -28,6 +34,7 @@ import {
   SettingPage,
 } from '@/components/setting-page';
 import { AgentAccounts } from '@/components/settings/agent-accounts';
+import { ProxyEntry } from '@/components/settings/proxy-entry';
 import { settingsHref } from '@/components/settings/at';
 import { Pick } from '@/components/settings/pick';
 import { RoutePick } from '@/components/settings/route-pick';
@@ -35,6 +42,7 @@ import { useProviderView } from '@/components/settings/use-provider-view';
 import { TextButton } from '@/components/text-button';
 import { useTaskStore } from '@/rift/tasks';
 import { useAsk } from '@/rift/use-ask';
+import { useProxies } from '@/rift/use-proxies';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -52,10 +60,16 @@ export function ProvidersPage(props: {
   setup?: AgentSetupAt;
 }) {
   const all = useProviderView();
+  const { devices } = useTaskStore();
+  const { settings } = useProxies(
+    ownMachines(devices ?? [])
+      .filter((d) => d.online)
+      .map((d) => d.info.device_id),
+  );
   return (
     <SettingPage title="模型供应商">
       <Note>{categoryDesc('providers', 'phone')}</Note>
-      <AgentAccounts setup={props.setup} />
+      <AgentAccounts setup={props.setup} settings={settings} />
       <Note>
         手机上可以查看、修改和测试，添加供应商和填写密钥请在电脑上操作。
       </Note>
@@ -69,6 +83,7 @@ export function ProvidersPage(props: {
           key={v.provider.id}
           v={v}
           through={all.through}
+          settings={settings}
           onChanged={all.replace}
         />
       ))}
@@ -81,8 +96,10 @@ function Card(props: {
   v: ProviderView;
   // The device that is asked; '' when none is online.
   through: string;
+  settings: Record<string, DeviceSettings | undefined>;
   onChanged(v: ProviderView): void;
 }) {
+  const { devices } = useTaskStore();
   const c = usePalette();
   const { v, through } = props;
   const { provider: p } = v;
@@ -187,6 +204,11 @@ function Card(props: {
             onChanged={props.onChanged}
           />
         ))}
+      <ProxyEntry
+        source={p.id}
+        devices={sendingDevices(v, devices ?? [])}
+        settings={props.settings}
+      />
     </Group>
   );
 }

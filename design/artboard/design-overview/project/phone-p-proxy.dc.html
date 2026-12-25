@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>代理</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="./pages/settings-a/tokens.css">
+<style>
+body{margin:0}
+.ph{width:400px;height:889px;overflow:hidden;background:var(--color-bg);color:var(--color-ink);font:400 16px/22px var(--font-sans);box-sizing:border-box;padding:44px 20px 0}
+.top{display:flex;align-items:center;gap:16px;height:56px;font-size:20px;font-weight:600}
+.note{font-size:13px;line-height:19px;color:var(--color-ink-3);padding:6px 0}
+.h{font-size:14px;line-height:20px;font-weight:600;color:var(--color-ink-2);padding:18px 0 2px}
+.row{display:flex;align-items:center;min-height:60px;border-bottom:1px solid var(--color-separator)}
+.row .w{flex:1;min-width:0}
+.s{font-size:13px;line-height:18px;color:var(--color-ink-3)}
+.s.warn{color:var(--color-attention)}
+.in{font:400 14px/20px var(--font-mono);background:var(--color-fill);border-radius:12px;padding:14px;margin:6px 0}
+.btn{text-align:center;font-weight:600;padding:13px;border-radius:16px;background:var(--color-fill);margin-top:8px}
+.btn.p{background:var(--color-ink);color:var(--color-bg);margin-top:20px}
+.c{padding:8px 0;display:flex;align-items:center}.c .w{flex:1}.c .n{font-weight:600}
+.sw{width:46px;height:28px;border-radius:14px;background:var(--color-ink-3);position:relative}.sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:var(--color-surface)}
+.b{font-size:15px;font-weight:600;padding:0 12px}
+</style>
+</helmet>
+<div class="ph">
+<div class="top" style="align-items:center"><span aria-hidden="true">‹</span><div>代理<div class="s" style="font-weight:400">Claude Code 账号</div></div></div>
+<div class="row"><div class="w"><div class="n">设备</div><div class="s"></div></div><div class="b">gpu-box ›</div></div>
+<div class="h">怎么连接</div>
+<div class="c"><div class="w"><div class="n">跟随启动环境</div><div class="s">用「Agent 配置」启动环境里的代理，没有就直接连接。</div></div></div><div class="c"><div class="w"><div class="n">不用代理</div><div class="s">直接连接，不管启动环境里写了什么。</div></div></div><div class="c"><div class="w"><div class="n">用这个代理</div><div class="s">代理连不上时会报错，不会改成直接连接。</div></div>✓</div>
+<div class="h">代理地址</div><div class="in">http://127.0.0.1:7890</div>
+<div class="note">支持 http、https、socks5。要密码就写成 http://用户名:密码@地址:端口，密码只存在用它的设备上。</div>
+<div class="note">只用于连接模型和登录，Agent 运行的命令仍按启动环境联网。已经在运行的任务，下次启动 Agent 时生效。</div>
+<div class="h">同时用到</div><div class="c"><div class="w n">mbp</div><div class="sw"></div></div>
+<div class="btn p">保存</div><div class="btn">测试</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":400,"height":889}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
