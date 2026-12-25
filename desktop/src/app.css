@@ -3783,6 +3783,8 @@ button.dch > svg:last-child {
 }
 .dblk-aside {
   margin-left: auto;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
 }
 .dtool {
   align-items: flex-start;
@@ -4593,6 +4595,15 @@ input.pv-fi:focus,
 .pv-cb.on {
   border-color: var(--color-ink);
   background: var(--color-ink);
+}
+.pv-cb-some {
+  width: 7px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.pv-cbin:disabled + .pv-cb {
+  opacity: 0.45;
 }
 .pv-cbin:focus-visible + .pv-cb {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-auto) 24%, transparent);
@@ -5484,24 +5495,24 @@ input.pv-fi:focus,
   color: var(--color-ink-3);
 }
 
-/* 设置 → Agent 配置: agents on the left, one agent's settings on the right (decision 0123). */
-.as-split {
-  display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
+/* 设置 → Agent 配置 (decision 0123): the agents are tabs under the title, and a list in the left margin once it is wide
+   enough for one. The sidebar can be resized, so it is the page that is measured, not the window. */
+.page:has(.as-page) {
+  container: agent-page / inline-size;
+}
+.as-page {
+  position: relative;
 }
 .as-list {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  margin-bottom: 20px;
 }
 .as-list > button {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px 10px;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 12px;
   border-radius: 8px;
   text-align: left;
   color: var(--color-ink);
@@ -5544,37 +5555,87 @@ input.pv-fi:focus,
   font: 400 12px/16px var(--font-sans);
   color: var(--color-ink-3);
 }
+.as-model {
+  max-width: 50%;
+}
 .as-vis {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 6px;
+  gap: 8px;
+  padding: 4px 16px 14px;
 }
 .as-vis-h {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font: 600 12px/16px var(--font-sans);
-  color: var(--color-ink-2);
+  justify-content: space-between;
+  gap: 12px;
+}
+.as-vis-h > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.as-vis-n {
+  flex: none;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.as-vis-g {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 16px;
 }
 .as-vis-m {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font: 400 13px/18px var(--font-sans);
+  gap: 8px;
+  min-width: 0;
+  font: 400 13px/20px var(--font-sans);
   color: var(--color-ink);
+}
+.as-vis-m > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .as-foot {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 12px 16px;
+  border-top: 0.5px solid var(--color-separator);
 }
-@media (max-width: 720px) {
-  .as-split {
-    grid-template-columns: minmax(0, 1fr);
+.as-foot .form-err {
+  margin: 0;
+}
+@container agent-page (min-width: 1220px) {
+  .as-side {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 20px);
+    bottom: 0;
+    width: 180px;
   }
   .as-list {
-    flex-direction: row;
+    position: sticky;
+    top: 0;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+  }
+  .as-list > button {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px 10px;
+  }
+}
+@container agent-page (max-width: 640px) {
+  .as-vis-g {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

@@ -22,6 +22,7 @@ export function Segmented<T extends string>(props: {
   label: string;
   value: T;
   options: readonly (readonly [T, string])[];
+  disabled?: boolean;
   onPick: (v: T) => void;
 }) {
   return (
@@ -33,6 +34,7 @@ export function Segmented<T extends string>(props: {
           role="radio"
           aria-checked={v === props.value}
           className={v === props.value ? 'on' : ''}
+          disabled={props.disabled}
           onClick={() => props.onPick(v)}
         >
           {text}

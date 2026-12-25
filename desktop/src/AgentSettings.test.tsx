@@ -58,6 +58,19 @@ const render = (
     />,
   );
 
+// ticks reads each checkbox by its label: on, off, or some of what it covers.
+const ticks = (html: string) =>
+  Object.fromEntries(
+    [...html.matchAll(/<label[^>]*>(.*?)<\/label>/g)].map(([, inner]) => [
+      inner.replace(/<svg.*?<\/svg>|<[^>]*>/g, ''),
+      inner.includes('checked=""')
+        ? 'on'
+        : inner.includes('pv-cb-some')
+          ? 'some'
+          : 'off',
+    ]),
+  );
+
 describe('ModelPrefsBlock', () => {
   it('shows the saved default and leaves hidden models unticked', () => {
     const html = render({
@@ -74,8 +87,15 @@ describe('ModelPrefsBlock', () => {
     });
     expect(html).toMatch(/<option value="p_api\nm1" selected="">m1<\/option>/);
     expect(html).toContain('aria-checked="true" class="on">高</button>');
-    expect(html).toMatch(/<input type="checkbox"\/>opus/);
-    expect(html).toMatch(/<input type="checkbox" checked=""\/>sonnet/);
+    expect(ticks(html)).toEqual({
+      设备上登录的账号: 'some',
+      opus: 'off',
+      sonnet: 'on',
+      '公司 API': 'on',
+      m1: 'on',
+    });
+    expect(html).toContain('已选 1 / 2');
+    expect(html).toContain('已选 1 / 1');
     expect(html).toContain('设备上登录的账号');
     expect(html).toContain('公司 API');
   });
@@ -86,12 +106,24 @@ describe('ModelPrefsBlock', () => {
       stale: false,
       prefs: [prefs({ hidden_models: [{ provider_id: '', model: 'opus' }] })],
     });
-    expect(html).toMatch(
-      /<label class="as-vis-h"><input type="checkbox"\/>设备上登录的账号/,
-    );
-    expect(html).toMatch(
-      /<label class="as-vis-h"><input type="checkbox" checked=""\/>公司 API/,
-    );
+    expect(ticks(html)).toMatchObject({
+      设备上登录的账号: 'some',
+      '公司 API': 'on',
+    });
+    const none = render({
+      ok: true,
+      stale: false,
+      prefs: [
+        prefs({
+          hidden_models: [
+            { provider_id: '', model: 'opus' },
+            { provider_id: '', model: 'sonnet' },
+          ],
+        }),
+      ],
+    });
+    expect(ticks(none)).toMatchObject({ 设备上登录的账号: 'off' });
+    expect(none).toContain('已选 0 / 2');
   });
 
   it('keeps a default whose provider was deleted, and says so', () => {

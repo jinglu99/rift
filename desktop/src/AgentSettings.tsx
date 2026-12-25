@@ -33,6 +33,8 @@ import { type PrefsState, saveAgentPrefs, useAgentPrefs } from './agentprefs';
 import { ExtensionsSection } from './Extensions';
 import { PageHead } from './PageHead';
 import { clientKind } from './platform';
+import { Segmented, SettingRow } from './SettingRow';
+import { Tick } from './Tick';
 import type { Reply } from './riftd';
 import { categoryDesc } from '../../shared/settingsnav';
 
@@ -111,14 +113,11 @@ export function ModelPrefsBlock(props: {
           暂时连不上服务端，显示的是上次读到的设置，现在不能修改。
         </div>
       )}
-      <div className="grp pv-form">
-        <div className="pv-f">
-          <label className="pv-lb" htmlFor={`as-model-${agent}`}>
-            默认模型
-          </label>
+      <div className="grp">
+        <SettingRow label="默认模型" desc="新建任务没选过模型时用它。">
           <select
-            id={`as-model-${agent}`}
-            className="pv-sel"
+            aria-label="默认模型"
+            className="pv-sel as-model"
             disabled={locked}
             value={value}
             onChange={(e) => {
@@ -155,104 +154,98 @@ export function ModelPrefsBlock(props: {
                 </option>
               )}
           </select>
-          <div className="pv-help">新建任务没选过模型时用它。</div>
-        </div>
+        </SettingRow>
         {takesEffort(agent) && (
-          <div className="pv-f">
-            <span className="pv-lb" id={`as-effort-${agent}`}>
-              默认推理强度
-            </span>
-            <div
-              className="pv-seg"
-              role="radiogroup"
-              aria-labelledby={`as-effort-${agent}`}
-            >
-              {efforts.map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  role="radio"
-                  aria-checked={f.default_effort === e}
-                  className={f.default_effort === e ? 'on' : ''}
-                  disabled={locked}
-                  onClick={() => setF({ ...f, default_effort: e })}
-                >
-                  {effortLabel[e]}
-                </button>
-              ))}
+          <SettingRow
+            label="默认推理强度"
+            desc="想得越多回答越慢，用的额度也越多。"
+          >
+            <Segmented
+              label="默认推理强度"
+              value={f.default_effort}
+              options={efforts.map((e) => [e, effortLabel[e]] as const)}
+              disabled={locked}
+              onPick={(e) => setF({ ...f, default_effort: e })}
+            />
+          </SettingRow>
+        )}
+        <div className="gr">
+          <div className="gr-l">
+            菜单里显示
+            <div className="gr-d">
+              取消勾选的模型不出现在输入框的模型菜单里。
             </div>
           </div>
-        )}
-        <div className="pv-f">
-          <span className="pv-lb">菜单里显示</span>
-          <div className="pv-help">
-            取消勾选的模型不出现在输入框的模型菜单里。
-          </div>
-          {groups.map((g) => {
-            const refs = g.models.map((m) => ({
-              provider_id: g.provider_id,
-              model: m.id,
-            }));
-            const shown = groupShown(f.hidden_models, refs);
-            return (
-              <div
-                key={g.provider_id}
-                className="as-vis"
-                role="group"
-                aria-label={g.title}
-              >
-                <label className="as-vis-h">
-                  <input
-                    type="checkbox"
-                    ref={(el) => {
-                      if (el) el.indeterminate = shown === 'some';
-                    }}
-                    disabled={locked || refs.length === 0}
+        </div>
+        {groups.map((g) => {
+          const refs = g.models.map((m) => ({
+            provider_id: g.provider_id,
+            model: m.id,
+          }));
+          const shown = groupShown(f.hidden_models, refs);
+          const on = refs.filter((x) => !isHidden(f.hidden_models, x)).length;
+          return (
+            <div
+              key={g.provider_id}
+              className="as-vis"
+              role="group"
+              aria-label={g.title}
+            >
+              <div className="as-vis-h">
+                <label>
+                  <Tick
                     checked={shown === 'all'}
-                    onChange={(e) =>
+                    some={shown === 'some'}
+                    disabled={locked || refs.length === 0}
+                    onChange={(all) =>
                       setF({
                         ...f,
                         hidden_models: withGroupHidden(
                           f.hidden_models,
                           refs,
-                          !e.target.checked,
+                          !all,
                         ),
                       })
                     }
                   />
                   {g.title}
                 </label>
-                {g.models.length === 0 && (
-                  <div className="meta">这台设备没有列出模型</div>
+                {refs.length > 0 && (
+                  <span className="as-vis-n">
+                    {`已选 ${on} / ${refs.length}`}
+                  </span>
                 )}
+              </div>
+              {refs.length === 0 && (
+                <div className="meta">这台设备没有列出模型</div>
+              )}
+              <div className="as-vis-g">
                 {g.models.map((m) => {
                   const ref = { provider_id: g.provider_id, model: m.id };
                   return (
-                    <label key={m.id} className="as-vis-m">
-                      <input
-                        type="checkbox"
-                        disabled={locked}
+                    <label key={m.id} className="as-vis-m" title={m.label}>
+                      <Tick
                         checked={!isHidden(f.hidden_models, ref)}
-                        onChange={(e) =>
+                        disabled={locked}
+                        onChange={(show) =>
                           setF({
                             ...f,
                             hidden_models: withHidden(
                               f.hidden_models,
                               ref,
-                              !e.target.checked,
+                              !show,
                             ),
                           })
                         }
                       />
-                      {m.label}
+                      <span>{m.label}</span>
                     </label>
                   );
                 })}
               </div>
-            );
-          })}
-        </div>
-        <Err text={err} />
+            </div>
+          );
+        })}
         <div className="as-foot">
           <button
             type="button"
@@ -263,6 +256,7 @@ export function ModelPrefsBlock(props: {
             {busy ? '正在保存…' : '保存'}
           </button>
           {done && <span className="meta">已保存</span>}
+          <Err text={err} />
         </div>
       </div>
     </section>
@@ -374,7 +368,8 @@ function useProviders(device: string): ProvidersView | null {
   return providers;
 }
 
-// AgentSettingsPage is 设置 → Agent 配置: the agents on the left, one agent's settings on the chosen device on the right.
+// AgentSettingsPage is 设置 → Agent 配置: one agent's settings on the chosen device. The agents to choose from sit in the
+// margin left of the page, or under its title as tabs where there is no room for that.
 export function AgentSettingsPage(props: {
   agent: AgentKind;
   // host is the device shown ('' this one); undefined picks this device, or on the web the first of the account's.
@@ -406,12 +401,12 @@ export function AgentSettingsPage(props: {
   const a = info?.agents?.find((x) => x.kind === agent);
   const status = a ? agentStatus(a) : { text: '没有检查到', warn: true };
   return (
-    <section aria-label="Agent 配置">
+    <section className="as-page" aria-label="Agent 配置">
       <PageHead
         title="Agent 配置"
         desc={categoryDesc('agents', clientKind())}
       />
-      <div className="as-split">
+      <div className="as-side">
         <nav className="as-list" aria-label="Agent">
           {agents.map((k) => {
             const x = info?.agents?.find((y) => y.kind === k);
@@ -431,90 +426,87 @@ export function AgentSettingsPage(props: {
             );
           })}
         </nav>
-        <div className="as-detail">
-          <header className="as-head">
-            <div>
-              <h2>{agentName[agent]}</h2>
-              <div className={`meta${status.warn ? ' warn' : ''}`}>
-                {[a?.version, status.text].filter(Boolean).join(' · ')}
-                {online && a && !a.installed && (
-                  <button
-                    type="button"
-                    className="sbtn"
-                    onClick={() => props.onSetup(device, agent, 'install')}
-                  >
-                    去安装
-                  </button>
-                )}
-                {online && a?.installed && !a.logged_in && (
-                  <button
-                    type="button"
-                    className="sbtn"
-                    onClick={() => props.onSetup(device, agent, 'login')}
-                  >
-                    去登录
-                  </button>
-                )}
-              </div>
-            </div>
-            {choices.length > 0 && (
-              <label className="as-dev">
-                设备
-                <select
-                  aria-label="设备"
-                  className="pv-sel"
-                  value={device}
-                  onChange={(e) => props.onGo(agent, e.target.value)}
-                >
-                  {choices.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.d.online ? '' : '（不在线）'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </header>
-          <ModelPrefsBlock
-            agent={agent}
-            state={prefs.state}
-            info={info}
-            providers={providers}
-            onSave={async (req) => {
-              const r = await saveAgentPrefs(window.rift.server, agent, req);
-              void prefs.reload();
-              return r;
-            }}
-          />
-          {!chosen ? (
-            <p className="dblk-hint">你还没有可以设置的设备。</p>
-          ) : !online ? (
-            <p className="dblk-hint dblk-off">
-              {chosen.d.info.name} 不在线，上线后才能修改它的启动环境、技能和
-              MCP。
-            </p>
-          ) : (
-            <>
-              <StartupEnvBlock
-                key={`${device}:${agent}`}
-                device={device}
-                agent={agent}
-                projects={props.projects[device] ?? []}
-                onProject={(path) => props.onProject(device, path)}
-              />
-              <div className="dblk-gh">
-                <ExtensionsSection
-                  key={`${device}:${agent}`}
-                  device={device}
-                  deviceName={chosen.d.info.name}
-                  agent={agent}
-                />
-              </div>
-            </>
-          )}
-        </div>
       </div>
+      <header className="as-head">
+        <div>
+          <h2>{agentName[agent]}</h2>
+          <div className={`meta${status.warn ? ' warn' : ''}`}>
+            {[a?.version, status.text].filter(Boolean).join(' · ')}
+            {online && a && !a.installed && (
+              <button
+                type="button"
+                className="sbtn"
+                onClick={() => props.onSetup(device, agent, 'install')}
+              >
+                去安装
+              </button>
+            )}
+            {online && a?.installed && !a.logged_in && (
+              <button
+                type="button"
+                className="sbtn"
+                onClick={() => props.onSetup(device, agent, 'login')}
+              >
+                去登录
+              </button>
+            )}
+          </div>
+        </div>
+        {choices.length > 0 && (
+          <label className="as-dev">
+            设备
+            <select
+              aria-label="设备"
+              className="pv-sel"
+              value={device}
+              onChange={(e) => props.onGo(agent, e.target.value)}
+            >
+              {choices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                  {c.d.online ? '' : '（不在线）'}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </header>
+      <ModelPrefsBlock
+        agent={agent}
+        state={prefs.state}
+        info={info}
+        providers={providers}
+        onSave={async (req) => {
+          const r = await saveAgentPrefs(window.rift.server, agent, req);
+          void prefs.reload();
+          return r;
+        }}
+      />
+      {!chosen ? (
+        <p className="dblk-hint">你还没有可以设置的设备。</p>
+      ) : !online ? (
+        <p className="dblk-hint dblk-off">
+          {chosen.d.info.name} 不在线，上线后才能修改它的启动环境、技能和 MCP。
+        </p>
+      ) : (
+        <>
+          <StartupEnvBlock
+            key={`${device}:${agent}`}
+            device={device}
+            agent={agent}
+            projects={props.projects[device] ?? []}
+            onProject={(path) => props.onProject(device, path)}
+          />
+          <div className="dblk-gh">
+            <ExtensionsSection
+              key={`${device}:${agent}`}
+              device={device}
+              deviceName={chosen.d.info.name}
+              agent={agent}
+            />
+          </div>
+        </>
+      )}
     </section>
   );
 }

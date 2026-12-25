@@ -14,6 +14,7 @@ import { type ProxyBook, ProxyFields, ProxyRow, useProxies } from './ProxyRow';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { clientKind, isWeb } from './platform';
+import { Tick } from './Tick';
 import {
   keyHeaderChoices,
   keyHeaderHelp,
@@ -802,18 +803,11 @@ function ProviderEditor(props: {
 
   const row = (r: (typeof rows)[number]) => (
     <label key={r.id} className={`pv-mrow${r.manual ? ' manual' : ''}`}>
-      <input
-        type="checkbox"
-        className="pv-cbin"
-        aria-label={r.id}
+      <Tick
+        label={r.id}
         checked={r.checked}
-        onChange={(e) =>
-          set({ models: toggleModel(f.models, r.id, e.target.checked) })
-        }
+        onChange={(on) => set({ models: toggleModel(f.models, r.id, on) })}
       />
-      <span className={`pv-cb${r.checked ? ' on' : ''}`}>
-        {r.checked && <Icon name="check" size={11} />}
-      </span>
       <span className="pv-id">{r.id}</span>
       {r.name && r.name !== r.id && <span className="pv-mdn">{r.name}</span>}
       {r.manual && <span className="pv-tag">手动添加</span>}
