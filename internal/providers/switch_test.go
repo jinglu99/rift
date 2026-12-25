@@ -211,3 +211,81 @@ func TestEntryTurnsThinkingOffForATurnAnotherModelBegan(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code asks for a small model of its own choosing; a provider without it gets the request with the task's model.
+func TestEntryStandsInForASmallModelTheProviderLacks(t *testing.T) {
+	const unknown = `{"type":"error","error":{"type":"not_found_error","message":"model: claude-haiku"}}`
+	const small, stood = `{"model":"claude-haiku","max_tokens":9007199254740993}`, `{"max_tokens":9007199254740993,"model":"deepseek-4"}`
+	route := func() *taskRoute {
+		r := &taskRoute{current: "p_glm", picked: map[string]string{}}
+		r.Switch("p_glm", "glm-5")
+		r.Switch("p_ds", "deepseek-4")
+		return r
+	}
+	for _, c := range []struct {
+		name, body string
+		refusal    string
+		status     int
+		sent       []string
+		want       int
+	}{
+		{"named in the refusal", small, unknown, 404, []string{small, stood}, 200},
+		{"no channel for it", small, `{"error":{"message":"no available channel for model claude-haiku"}}`, 503, []string{small, stood}, 200},
+		{"in Chinese", small, `{"error":{"message":"模型不存在"}}`, 400, []string{small, stood}, 200},
+		{"about something else", small, `{"error":{"message":"bad tool"}}`, 400, []string{small}, 400},
+		{"key refused", small, unknown, 401, []string{small}, 401},
+		{"too many requests", small, unknown, 429, []string{small}, 429},
+	} {
+		var got []string
+		resp, err := route().ask([]byte(c.body), func(b []byte) (*http.Response, error) {
+			got = append(got, string(b))
+			rec := httptest.NewRecorder()
+			if strings.Contains(string(b), "claude-haiku") {
+				rec.WriteHeader(c.status)
+				_, _ = rec.WriteString(c.refusal)
+			}
+			return rec.Result(), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != c.want || !slices.Equal(got, c.sent) || (c.want != 200 && string(b) != c.refusal) {
+			t.Errorf("%s: %d %q, sent %q", c.name, resp.StatusCode, b, got)
+		}
+	}
+}
+
+func TestPickedModelIsNotReplaced(t *testing.T) {
+	const refusal = `{"error":{"message":"model not found"}}`
+	refuse := func(r *taskRoute, body string) (n int, said string) {
+		t.Helper()
+		resp, err := r.ask([]byte(body), func([]byte) (*http.Response, error) {
+			n++
+			rec := httptest.NewRecorder()
+			rec.WriteHeader(404)
+			_, _ = rec.WriteString(refusal)
+			return rec.Result(), nil
+		})
+		if err != nil || resp.StatusCode != 404 {
+			t.Fatalf("%v %v", resp, err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		return n, string(b)
+	}
+	r := &taskRoute{current: "p_glm", picked: map[string]string{}}
+	r.Switch("p_glm", "glm-5")
+	r.Switch("p_ds", "deepseek-4[1m]")
+	// Claude Code leaves [1m] out of the request; an earlier model may still have one under way.
+	for _, m := range []string{"deepseek-4[1m]", "deepseek-4", "glm-5"} {
+		if n, said := refuse(r, `{"model":"`+m+`"}`); n != 1 || said != refusal {
+			t.Errorf("%s was sent %d times: %s", m, n, said)
+		}
+	}
+	// A task without a model of its own has none to stand in.
+	none := &taskRoute{current: "p_glm", picked: map[string]string{}}
+	none.Switch("p_glm", "")
+	if n, _ := refuse(none, `{"model":"claude-haiku"}`); n != 1 {
+		t.Errorf("without a model sent %d times", n)
+	}
+}

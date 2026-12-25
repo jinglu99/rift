@@ -48,13 +48,15 @@ type taskRoute struct {
 	current string
 	// picked is the provider each model of this task was picked from.
 	picked map[string]string
+	// model is the one picked last, as requests name it.
+	model string
 }
 
 // Switch makes model of provider providerID the task's; requests still under way with an earlier model keep its provider.
 func (t *taskRoute) Switch(providerID, model string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.current = providerID
+	t.current, t.model = providerID, requested(model)
 	if model != "" {
 		t.picked[model] = providerID
 	}
@@ -75,18 +77,76 @@ func (t *taskRoute) mixed() bool {
 // maxTrouble bounds how much of an error answer is read.
 const maxTrouble = 64 << 10
 
-// ask sends body with send. Claude Code leaves out what an earlier model thought once the model is another one, and
+// requested is model as Claude Code's requests name it: [1m] only tells Claude Code how much context there is.
+func requested(model string) string { return strings.TrimSuffix(model, "[1m]") }
+
+// standIn is the task's model when body asks for one nobody picked.
+func (t *taskRoute) standIn(body []byte) (string, bool) {
+	var q struct {
+		Model string `json:"model"`
+	}
+	if json.Unmarshal(body, &q) != nil || q.Model == "" {
+		return "", false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for m := range t.picked {
+		if requested(m) == requested(q.Model) {
+			return "", false
+		}
+	}
+	return t.model, t.model != ""
+}
+
+// lacksModel says whether a refusal with this status is about the model asked for; providers word and number it as they like.
+func lacksModel(status int, said []byte) bool {
+	switch status {
+	case http.StatusBadRequest, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusServiceUnavailable:
+		low := bytes.ToLower(said)
+		return bytes.Contains(low, []byte("model")) || bytes.Contains(low, []byte("模型"))
+	}
+	return false
+}
+
+// trouble reads the start of an error answer and leaves it to be read again.
+func trouble(resp *http.Response) []byte {
+	said, _ := io.ReadAll(io.LimitReader(resp.Body, maxTrouble))
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(said))
+	return said
+}
+
+func withModel(body []byte, model string) ([]byte, error) {
+	var q map[string]json.RawMessage
+	if err := json.Unmarshal(body, &q); err != nil {
+		return nil, err
+	}
+	name, err := json.Marshal(model)
+	if err != nil {
+		return nil, err
+	}
+	q["model"] = name
+	return json.Marshal(q)
+}
+
+// ask sends body with send. A provider that lacks the small model Claude Code chose by itself gets the request again with
+// the task's model (decision 0193). Claude Code leaves out what an earlier model thought once the model is another one, and
 // some providers refuse a turn that began with thinking and goes on without: such a request goes again with thinking
 // off. The next turn starts afresh.
 func (t *taskRoute) ask(body []byte, send func([]byte) (*http.Response, error)) (*http.Response, error) {
 	resp, err := send(body)
+	if err == nil && resp.StatusCode >= 400 {
+		if model, ok := t.standIn(body); ok && lacksModel(resp.StatusCode, trouble(resp)) {
+			if other, merr := withModel(body, model); merr == nil {
+				body = other
+				resp, err = send(body)
+			}
+		}
+	}
 	if err != nil || resp.StatusCode != http.StatusBadRequest || !t.mixed() {
 		return resp, err
 	}
-	said, _ := io.ReadAll(io.LimitReader(resp.Body, maxTrouble))
-	_ = resp.Body.Close()
-	resp.Body = io.NopCloser(bytes.NewReader(said))
-	if !bytes.Contains(bytes.ToLower(said), []byte("thinking")) {
+	if !bytes.Contains(bytes.ToLower(trouble(resp)), []byte("thinking")) {
 		return resp, nil
 	}
 	plain, ok := withoutThinking(body)
