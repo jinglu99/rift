@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -86,10 +87,29 @@ func (s Services) agentLogin(w http.ResponseWriter, r *http.Request) {
 			baseEnv = agent.StripEnvKeys(baseEnv, "ANTHROPIC_BASE_URL")
 		}
 	}
+	extra, release := agentinstall.LoginEnv[kind], func() {}
+	if s.LoginProxy != nil {
+		env := baseEnv
+		if env == nil {
+			env = os.Environ()
+		}
+		var vars, first []string
+		vars, first, release, err = s.LoginProxy(kind, env)
+		if err != nil {
+			release()
+			writeError(w, http.StatusInternalServerError, "没能准备登录用的代理")
+			return
+		}
+		extra = append(slices.Clone(extra), vars...)
+		args = append(first, args...)
+	}
 	key := "agent-login:" + string(kind)
 	q := r.URL.Query()
 	since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
-	a, hello, replay, err := s.Terminals.AttachCommandWithBaseEnv(key, append([]string{path}, args...), baseEnv, agentinstall.LoginEnv[kind], home, dim(q.Get("cols")), dim(q.Get("rows")), q.Get("session"), max(since, 0))
+	a, hello, replay, err := s.Terminals.AttachCommandWithBaseEnv(key, append([]string{path}, args...), baseEnv, extra, home, dim(q.Get("cols")), dim(q.Get("rows")), q.Get("session"), max(since, 0))
+	if err != nil {
+		release()
+	}
 	switch {
 	case errors.Is(err, terminal.ErrTooMany):
 		writeError(w, http.StatusTooManyRequests, err.Error())
@@ -101,8 +121,10 @@ func (s Services) agentLogin(w http.ResponseWriter, r *http.Request) {
 	s.pumpTerminal(w, r, a, hello, replay)
 	a.Detach()
 	if replaced, _, _ := a.Ended(); replaced {
+		// The login goes on in another window, with the way out it was started with.
 		return
 	}
+	release()
 	// A login left half-way would wait for a code nobody can paste any more.
 	s.Terminals.CloseTask(key)
 	if s.LoginDone != nil {

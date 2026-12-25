@@ -28,6 +28,9 @@ type Adapter struct {
 	// Unsupported says why this device cannot run agy, "" when it can; nil means it can.
 	Unsupported func(protocol.AgentKind) string
 
+	// Proxy sends agy out as the user set it for its login; nil leaves that to its environment.
+	Proxy agent.ProxyEnv
+
 	detect agent.DetectCache
 
 	// records is held while DeleteRecord rewrites what agy stores for several conversations at once.
@@ -69,6 +72,7 @@ func (a *Adapter) probeACP(ctx context.Context) (bool, []protocol.ModelInfo) {
 	}
 	cmd := exec.CommandContext(ctx, path, "acp")
 	cmd.Dir = os.TempDir()
+	defer a.environ(cmd, nil)()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return false, nil
@@ -102,6 +106,21 @@ func (a *Adapter) probeACP(ctx context.Context) (bool, []protocol.ModelInfo) {
 	return true, parseModels(ns.Models)
 }
 
+// environ gives cmd its environment, base or this process's own, with the way out the user set; release ends that.
+func (a *Adapter) environ(cmd *exec.Cmd, base []string) (release func()) {
+	if base != nil {
+		cmd.Env = agent.WithPWD(base, cmd.Dir)
+	}
+	if a.Proxy == nil {
+		return func() {}
+	}
+	vars, release := a.Proxy(cmd.Environ())
+	if len(vars) > 0 {
+		cmd.Env = agent.WithVars(cmd.Environ(), vars)
+	}
+	return release
+}
+
 // Start launches `agy acp`, performs initialize and either session/new or session/load.
 func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Session, error) {
 	path, err := agent.LookPath(a.Bin)
@@ -130,9 +149,13 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	servers := servers(spec)
 	cmd := exec.Command(path, args...)
 	cmd.Dir = spec.Workdir
-	if spec.BaseEnv != nil {
-		cmd.Env = agent.WithPWD(spec.BaseEnv, spec.Workdir)
-	}
+	release := a.environ(cmd, spec.BaseEnv)
+	ended := false
+	defer func() {
+		if !ended {
+			release()
+		}
+	}()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("agy stdin: %w", err)
@@ -145,6 +168,11 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 		return nil, fmt.Errorf("start agy acp: %w", err)
 	}
 	s := newSession(cmd, stdin)
+	ended = true
+	go func() {
+		<-s.done
+		release()
+	}()
 	if notice != "" {
 		s.events <- protocol.Event{Type: protocol.EventNotice, Text: notice}
 	}

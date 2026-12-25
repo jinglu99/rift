@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"rift/internal/netproxy"
 	"rift/internal/protocol"
 )
 
@@ -101,7 +102,8 @@ func (s *Service) Relay(w http.ResponseWriter, r *http.Request, from, id, path s
 		relayError(w, err)
 		return
 	}
-	resp, err := toProvider(r, s.prober().client, p, key, path, http.MaxBytesReader(w, r.Body, maxRelayBody), r.ContentLength)
+	client := s.clientFor(p.ID, func() *http.Client { return s.outside(r.Context()) })
+	resp, err := toProvider(r, client, p, key, path, http.MaxBytesReader(w, r.Body, maxRelayBody), r.ContentLength)
 	if err != nil {
 		// Go hands back the body's own read error, and only the request's size limit can make it fail here.
 		var tooBig *http.MaxBytesError
@@ -109,7 +111,11 @@ func (s *Service) Relay(w http.ResponseWriter, r *http.Request, from, id, path s
 			relayError(w, errTooBig)
 			return
 		}
-		relayError(w, &ServiceError{http.StatusBadGateway, "这台设备连不上模型供应商"})
+		why := "这台设备连不上模型供应商"
+		if p := netproxy.Explain(err); p != "" {
+			why = s.selfName() + " " + p
+		}
+		relayError(w, &ServiceError{http.StatusBadGateway, why})
 		return
 	}
 	defer resp.Body.Close()

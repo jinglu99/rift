@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 
 	"rift/internal/agent"
@@ -59,14 +60,19 @@ func (a *Adapter) probeInit(ctx context.Context, workdir string, baseEnv []strin
 	if a.Extensions != nil {
 		spec.Extensions = a.Extensions(ctx)
 	}
-	prep, err := prepare(spec)
+	base := os.Environ()
+	if baseEnv != nil {
+		base = baseEnv
+	}
+	base = agent.WithPWD(base, workdir)
+	prep, err := a.prepare(&spec, base)
 	if err != nil {
 		return initProbeResult{}, err
 	}
 	defer prep.cleanup()
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}
-	if spec.Extensions != nil {
-		args = append(args, "--settings", settingsJSON(spec))
+	if spec.Extensions != nil || len(spec.Proxy) > 0 {
+		args = append(args, "--settings", prep.settings(spec))
 		if mcp := extensionMCP(spec, prep); len(mcp) > 0 {
 			args = append(append(args, "--mcp-config"), mcp...)
 		}
@@ -79,11 +85,7 @@ func (a *Adapter) probeInit(ctx context.Context, workdir string, baseEnv []strin
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = workdir
-	base := cmd.Environ()
-	if baseEnv != nil {
-		base = agent.WithPWD(baseEnv, workdir)
-	}
-	env, err := BuildEnv(base, agent.SessionSpec{})
+	env, err := BuildEnv(base, agent.SessionSpec{Proxy: spec.Proxy})
 	if err != nil {
 		return initProbeResult{}, err
 	}

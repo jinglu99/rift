@@ -163,6 +163,8 @@ type ProbeProviderRequest struct {
 	APIKey string `json:"api_key,omitempty"`
 	// Model is only for a test.
 	Model string `json:"model,omitempty"`
+	// Proxy is the form's, for a provider not saved yet; without it the one saved for ProviderID is used.
+	Proxy *ProxySetting `json:"proxy,omitempty"`
 }
 
 // ProviderModelsResponse is what a provider says it serves, in its own order; Name is its display name or empty.

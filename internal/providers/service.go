@@ -66,6 +66,10 @@ type Service struct {
 	KeyRetryEvery time.Duration
 	// Settings says per provider whether this device forwards for the other devices; nil forwards always.
 	Settings interface{ RelayAllowed(providerID string) bool }
+	// Proxies are the proxies set per provider on this device; nil has none.
+	Proxies Proxies
+	// StartEnv is the environment Claude Code starts with here outside any project; nil has no proxies in it.
+	StartEnv func(ctx context.Context) []string
 	// SelfName is this device's name for what it says when it does not forward; nil or empty says "这台设备".
 	SelfName func() string
 
@@ -91,6 +95,12 @@ type Service struct {
 	importMu sync.Mutex
 	// relaying counts the model requests being forwarded for other devices.
 	relaying atomic.Int32
+	// clients are those of the providers with a proxy of their own.
+	clients map[string]kept
+	// envClient goes through the proxies of StartEnv, as they were at envAt.
+	envMu     sync.Mutex
+	envClient *http.Client
+	envAt     time.Time
 }
 
 // Launch is how a task on this device reaches a provider.
@@ -248,7 +258,7 @@ func (s *Service) reconcileKeys(a scope, resp protocol.ProvidersResponse, known 
 		at := slices.IndexFunc(resp.Providers, func(p protocol.ProviderConfig) bool { return p.ID == id })
 		if at < 0 {
 			if known[id] {
-				if err := a.keys.Delete(id); err != nil {
+				if err := errors.Join(a.keys.Delete(id), s.moveProxy(id, "")); err != nil {
 					return err
 				}
 				s.keySync().drop(id)
@@ -532,7 +542,14 @@ func (s *Service) Delete(ctx context.Context, id string, revision int64) error {
 		return err
 	}
 	s.keySync().drop(id)
-	return a.keys.Delete(id)
+	return errors.Join(s.moveProxy(id, ""), a.keys.Delete(id))
+}
+
+func (s *Service) moveProxy(from, to string) error {
+	if s.Proxies == nil {
+		return nil
+	}
+	return s.Proxies.MoveProxy(from, to)
 }
 
 // SetRoute chooses how one of the account's devices reaches a provider; an empty mode returns to the default.
@@ -726,7 +743,11 @@ func (s *Service) ListModels(ctx context.Context, req protocol.ProbeProviderRequ
 	if err != nil {
 		return protocol.ProviderModelsResponse{}, err
 	}
-	return s.prober().ListModels(ctx, req.Kind, req.BaseURL, key, req.KeyHeader)
+	p, err := s.probing(ctx, req)
+	if err != nil {
+		return protocol.ProviderModelsResponse{}, err
+	}
+	return p.ListModels(ctx, req.Kind, req.BaseURL, key, req.KeyHeader)
 }
 
 // TestProvider sends one tiny message to req's model; a failed test is a result, an error means it was not sent.
@@ -739,5 +760,9 @@ func (s *Service) TestProvider(ctx context.Context, req protocol.ProbeProviderRe
 	if err != nil {
 		return protocol.ProviderTestResult{}, err
 	}
-	return s.prober().Test(ctx, req.BaseURL, key, req.KeyHeader, model), nil
+	p, err := s.probing(ctx, req)
+	if err != nil {
+		return protocol.ProviderTestResult{}, err
+	}
+	return p.Test(ctx, req.BaseURL, key, req.KeyHeader, model), nil
 }

@@ -104,6 +104,21 @@ func StripEnvKeys(env []string, keys ...string) []string {
 	return out
 }
 
+// WithVars is env with vars in place of what it has under the same names.
+func WithVars(env, vars []string) []string {
+	if len(vars) == 0 {
+		return env
+	}
+	out := make([]string, 0, len(env)+len(vars))
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		if !slices.ContainsFunc(vars, func(v string) bool { return strings.HasPrefix(v, k+"=") }) {
+			out = append(out, kv)
+		}
+	}
+	return append(out, vars...)
+}
+
 // PrepareEnv runs the configured startup scripts and returns the resulting process environment, or (nil, nil) when both scripts are empty.
 func PrepareEnv(ctx context.Context, req EnvInitRequest) ([]string, error) {
 	if strings.TrimSpace(req.DeviceScript) == "" && strings.TrimSpace(req.ProjectScript) == "" {

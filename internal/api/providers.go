@@ -106,6 +106,9 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 				writeError(w, http.StatusBadRequest, savedProviderOnly)
 				return
 			}
+			if req.Proxy != nil && s.typedOnWeb(w, r, *req.Proxy) {
+				return
+			}
 			v, err := h(r.Context(), req)
 			providerReply(w, v, err)
 		}

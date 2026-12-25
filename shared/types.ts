@@ -508,6 +508,8 @@ export type ProbeProviderRequest = {
   key_header?: KeyHeader;
   api_key?: string;
   model?: string;
+  // The form's own, for a provider not saved yet.
+  proxy?: ProxySetting;
 };
 
 export type ProviderModelsResponse = {
@@ -1339,6 +1341,29 @@ export type DeviceSettings = {
   memory?: boolean;
   // The other devices a new project shares its memories with; absent means none.
   memory_devices?: string[];
+  // By provider ID, or 'agent:' and its kind for the account an agent is signed in with. Always there when read from a
+  // riftd that knows proxies (decision 0202); a change names only those it changes.
+  proxies?: Record<string, ProxySetting> | null;
+};
+
+export type ProxyMode = 'follow' | 'none' | 'custom';
+
+export type ProxySetting = {
+  mode: ProxyMode;
+  // Never read back with its password, which has_password stands for.
+  url?: string;
+  has_password?: boolean;
+};
+
+export type ProxyTestRequest = {
+  source: string;
+  proxy: ProxySetting;
+};
+
+export type ProxyTestResult = {
+  ok: boolean;
+  latency_ms?: number;
+  message?: string;
 };
 
 // A port of another device made reachable on this one (decision 0167).

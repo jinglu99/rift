@@ -27,6 +27,8 @@ type Adapter struct {
 	Extensions func(ctx context.Context) *agent.Extensions
 	// AbortGrace is how long a turn ended for a rejected key may take to stop before the process is closed; 0 means 5s.
 	AbortGrace time.Duration
+	// Proxy sends a Claude Code that uses its own login out as the user set it; nil leaves that to its environment.
+	Proxy agent.ProxyEnv
 
 	detect agent.DetectCache
 }
@@ -74,7 +76,7 @@ func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 			}
 			out = append(out, kv)
 		}
-		return append(append(out, spec.Env...), checkpointEnv+"=1"), nil
+		return append(agent.WithVars(append(out, spec.Env...), spec.Proxy), checkpointEnv+"=1"), nil
 	}
 	overrides := map[string]string{}
 	for _, kv := range spec.Env {
@@ -135,6 +137,15 @@ func settingsJSON(spec agent.SessionSpec) string {
 		s["env"] = env
 		s["apiKeyHelper"] = "printenv " + providerKeyEnv
 	}
+	if len(spec.Proxy) > 0 {
+		// Claude Code puts the env of the user's settings.json over its own, so a proxy there would win.
+		env := map[string]string{}
+		for _, kv := range spec.Proxy {
+			k, v, _ := strings.Cut(kv, "=")
+			env[k] = v
+		}
+		s["env"] = env
+	}
 	if len(spec.AskCommands) > 0 {
 		// Claude Code runs what the user's settings allow without a word to riftd; an ask rule goes before those.
 		ask := make([]string, len(spec.AskCommands))
@@ -159,7 +170,7 @@ func Args(spec agent.SessionSpec) []string { return buildArgs(spec, prepared{}) 
 func buildArgs(spec agent.SessionSpec, p prepared) []string {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--permission-prompt-tool", "stdio", "--include-partial-messages",
-		"--settings", settingsJSON(spec)}
+		"--settings", p.settings(spec)}
 	switch {
 	case spec.ForkFrom != "":
 		args = append(args, "--resume", spec.ForkFrom, "--fork-session", "--resume-session-at", spec.ForkAt, "--session-id", spec.SessionID)
@@ -212,17 +223,18 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	if err != nil {
 		return nil, fmt.Errorf("本机没有安装 Claude Code: %w", err)
 	}
-	prep, err := prepare(spec)
-	if err != nil {
-		return nil, err
-	}
-	cmd := exec.Command(path, buildArgs(spec, prep)...)
+	cmd := exec.Command(path)
 	cmd.Dir = spec.Workdir
 	// cmd.Environ, unlike os.Environ, points PWD at Dir, which an explicit cmd.Env would otherwise leave stale.
 	base := cmd.Environ()
 	if spec.BaseEnv != nil {
 		base = agent.WithPWD(spec.BaseEnv, spec.Workdir)
 	}
+	prep, err := a.prepare(&spec, base)
+	if err != nil {
+		return nil, err
+	}
+	cmd.Args = append(cmd.Args, buildArgs(spec, prep)...)
 	env, err := BuildEnv(base, spec)
 	if err != nil {
 		prep.cleanup()

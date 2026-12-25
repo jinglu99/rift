@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"rift/internal/netproxy"
 	"rift/internal/protocol"
 )
 
@@ -250,11 +251,19 @@ func (p *Prober) ListModels(ctx context.Context, kind protocol.ProviderKind, bas
 	}
 }
 
+// noWay says whether it was the proxy or the address that could not be reached.
+func noWay(err error) string {
+	if why := netproxy.Explain(err); why != "" {
+		return why
+	}
+	return "连不上这个地址"
+}
+
 func (p *Prober) unreachable(ctx context.Context, err error) error {
 	if timedOut(ctx, err) {
 		return listFailed(fmt.Sprintf("等了 %d 秒没有响应", seconds(p.listTimeout)))
 	}
-	return listFailed("连不上这个地址")
+	return listFailed(noWay(err))
 }
 
 // listStatus explains a non-2xx answer to the list request.
@@ -322,7 +331,7 @@ func (p *Prober) Test(ctx context.Context, base, key string, how protocol.KeyHea
 		if timedOut(ctx, err) {
 			return failed(protocol.TestTimeout, fmt.Sprintf("等了 %d 秒没有响应", seconds(p.testTimeout)))
 		}
-		return failed(protocol.TestUnreachable, "连不上这个地址")
+		return failed(protocol.TestUnreachable, noWay(err))
 	}
 	text, errType := said(resp)
 	raw := redact(text, key)

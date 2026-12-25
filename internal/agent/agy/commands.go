@@ -42,9 +42,7 @@ func (a *Adapter) CommandsWithEnv(ctx context.Context, workdir string, baseEnv [
 	}
 	cmd := exec.CommandContext(ctx, path, "acp", "--gemini-dir", dir)
 	cmd.Dir = workdir
-	if baseEnv != nil {
-		cmd.Env = agent.WithPWD(baseEnv, workdir)
-	}
+	defer a.environ(cmd, baseEnv)()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("agy stdin: %w", err)

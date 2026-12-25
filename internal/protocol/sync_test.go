@@ -30,7 +30,7 @@ var protocolTypes = []any{
 	AccountDevice{}, AccessibleDevice{}, ChangePasswordRequest{}, LoginCodeResponse{}, UserSummary{}, AdminUser{},
 	CreateInviteRequest{}, InviteResponse{}, ResetPasswordResponse{}, LocalLoginRequest{}, LocalAccount{}, SwitchAccountResponse{},
 	TerminalMessage{}, ServerInfo{}, RelayControl{}, TailnetKeyResponse{}, SetDirectRequest{},
-	UpdateStatus{}, UpdateBusy{}, DeviceSettings{}, RenameDeviceRequest{}, ProviderKeyPush{}, ServiceInfo{}, DeviceAddress{},
+	UpdateStatus{}, UpdateBusy{}, DeviceSettings{}, ProxySetting{}, ProxyTestRequest{}, ProxyTestResult{}, RenameDeviceRequest{}, ProviderKeyPush{}, ServiceInfo{}, DeviceAddress{},
 	OpenPortRequest{}, RenameDeviceRequest{}, ProviderKeyPush{}, ServiceInfo{}, DeviceAddress{},
 	PortMap{}, PortGrant{}, PortGrants{}, PortPerson{}, PutPortGrantRequest{}, CreatePreviewRequest{}, Preview{}, RenameDeviceRequest{}, ProviderKeyPush{}, ServiceInfo{}, DeviceAddress{},
 	ProviderConfig{}, ProviderDeviceRoute{}, ProvidersResponse{}, ProviderDeviceState{}, ProviderView{}, ProvidersView{}, SaveProviderRequest{},

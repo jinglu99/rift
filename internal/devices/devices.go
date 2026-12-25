@@ -181,6 +181,9 @@ func forwardable(method, path string) bool {
 		default:
 			return method == http.MethodPost && (what == "restore" || what == "keep" || what == "undo")
 		}
+	case path == "/v1/proxy-test":
+		// Trying the proxy of an agent's account there; the peer lets only its owner through (decision 0202).
+		return method == http.MethodPost
 	case path == "/v1/providers/test", path == "/v1/providers/models":
 		// A probe with the key kept there, or one typed in here (decisions 0110, 0199).
 		return method == http.MethodPost

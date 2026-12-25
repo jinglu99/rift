@@ -90,6 +90,45 @@ type DeviceSettings struct {
 	Memory *bool `json:"memory,omitempty"`
 	// MemoryDevices are the other devices a project here shares its memories with from its first one on; nil means none.
 	MemoryDevices *[]string `json:"memory_devices,omitempty"`
+	// Proxies are how this device reaches what models come from, by provider ID or ProxyAgentPrefix and an agent for its
+	// own account; a missing one follows the environment. A change names only those it changes. Always written out, so a
+	// riftd from before it can be told (decision 0202).
+	Proxies map[string]ProxySetting `json:"proxies"`
+}
+
+// ProxyMode is how requests to one source of models leave a device.
+type ProxyMode string
+
+const (
+	// ProxyFollow leaves it to the agent's startup environment, as before there was a choice.
+	ProxyFollow ProxyMode = "follow"
+	ProxyNone   ProxyMode = "none"
+	ProxyCustom ProxyMode = "custom"
+)
+
+// ProxyAgentPrefix goes before an agent's kind to name the account it is signed in with.
+const ProxyAgentPrefix = "agent:"
+
+// ProxySetting is one source's proxy on one device.
+type ProxySetting struct {
+	Mode ProxyMode `json:"mode"`
+	// URL is the proxy's address with ProxyCustom. A password in it is only ever written: what is read back has
+	// HasPassword instead, and writing the same address without one keeps it.
+	URL         string `json:"url,omitempty"`
+	HasPassword bool   `json:"has_password,omitempty"`
+}
+
+// ProxyTestRequest tries a proxy for an agent's own account without its sign-in; a provider has its own test.
+type ProxyTestRequest struct {
+	Source string       `json:"source"`
+	Proxy  ProxySetting `json:"proxy"`
+}
+
+// ProxyTestResult says whether the way there works; a failure is a normal result.
+type ProxyTestResult struct {
+	OK        bool   `json:"ok"`
+	LatencyMS int64  `json:"latency_ms,omitempty"`
+	Message   string `json:"message,omitempty"`
 }
 
 // OpenPortRequest asks this device to make a port of another device reachable here (decision 0167).

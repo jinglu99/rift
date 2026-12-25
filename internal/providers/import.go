@@ -47,6 +47,9 @@ func (s *Service) Import(ctx context.Context) (renamed map[string]string, err er
 		}
 		if id != p.ID {
 			renamed[p.ID] = id
+			if err := s.moveProxy(p.ID, id); err != nil {
+				return renamed, err
+			}
 		}
 		if off {
 			if err := a.b.PutProviderRoute(ctx, protocol.ProviderDeviceRoute{ProviderID: id, DeviceID: a.self, Mode: protocol.RouteOff}); err != nil {

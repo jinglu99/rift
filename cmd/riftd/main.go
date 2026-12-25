@@ -42,6 +42,7 @@ import (
 	"rift/internal/extensions"
 	"rift/internal/localsettings"
 	"rift/internal/memory"
+	"rift/internal/netproxy"
 	"rift/internal/peerlink"
 	"rift/internal/portmap"
 	"rift/internal/prompt"
@@ -497,7 +498,45 @@ func up(v variant.Variant, args []string) error {
 	if err != nil {
 		return err
 	}
-	provSvc.Settings = devSettings
+	provSvc.Settings, provSvc.Proxies = devSettings, devSettings
+	wayOut, err := netproxy.Open(devSettings.Proxy)
+	if err != nil {
+		return err
+	}
+	defer wayOut.Close()
+	// Claude Code prefers the proxies in the user's settings.json to those in its environment.
+	withSettings := func(kind protocol.AgentKind, env []string) []string {
+		if kind == protocol.AgentClaudeCode {
+			return append(slices.Clone(env), claude.SettingsProxies(home)...)
+		}
+		return env
+	}
+	agentProxy := func(kind protocol.AgentKind, env []string) ([]string, func()) {
+		return wayOut.For(kind, withSettings(kind, env))
+	}
+	loginProxy := func(kind protocol.AgentKind, env []string) (vars, args []string, release func(), err error) {
+		vars, end := agentProxy(kind, env)
+		if kind != protocol.AgentClaudeCode {
+			return vars, nil, end, nil
+		}
+		args, cleanup, err := claude.LoginSettings(vars)
+		return vars, args, func() { end(); cleanup() }, err
+	}
+	agentEnv := func(ctx context.Context, kind protocol.AgentKind) ([]string, error) {
+		env, err := agent.PrepareEnv(ctx, agent.EnvInitRequest{Agent: kind, Dir: home, DeviceScript: wd.DeviceAgentEnv().Agents[kind]})
+		if env == nil {
+			env = os.Environ()
+		}
+		return withSettings(kind, env), err
+	}
+	provSvc.StartEnv = func(ctx context.Context) []string {
+		// Kept for the requests after this one, so not cut short with it.
+		env, err := agentEnv(context.WithoutCancel(ctx), protocol.AgentClaudeCode)
+		if err != nil {
+			log.Printf("providers: startup environment for a request outside a task: %v", err)
+		}
+		return env
+	}
 	provSvc.DeviceName = func(deviceID string) string {
 		if rm := sess.cur.Load(); rm != nil {
 			if d, ok := rm.dir.Get(deviceID); ok {
@@ -523,6 +562,7 @@ func up(v variant.Variant, args []string) error {
 			return extensions.Remote{Device: rm.dir.Get, Client: rm.agents}.Fetch(ctx, deviceID, id)
 		}}
 	cc := claude.New()
+	cc.Proxy = func(env []string) ([]string, func()) { return agentProxy(protocol.AgentClaudeCode, env) }
 	// The slash-command probe loads what the owner's own tasks load.
 	probeExtensions := func(kind protocol.AgentKind) func(context.Context) *agent.Extensions {
 		return func(ctx context.Context) *agent.Extensions {
@@ -535,6 +575,7 @@ func up(v variant.Variant, args []string) error {
 	}
 	cc.Extensions = probeExtensions(protocol.AgentClaudeCode)
 	ag := agy.New()
+	ag.Proxy = func(env []string) ([]string, func()) { return agentProxy(protocol.AgentAntigravity, env) }
 	ag.Extensions = probeExtensions(protocol.AgentAntigravity)
 	iopt := installOpts()
 	ag.Unsupported = iopt.Unsupported
@@ -590,7 +631,7 @@ func up(v variant.Variant, args []string) error {
 		},
 		SelfDeviceID: selfID,
 		Provider: func(ctx context.Context, taskID, id string, env []string) (tasks.ProviderRoute, error) {
-			l, err := provSvc.Launch(ctx, taskID, id, append(slices.Clone(env), claude.SettingsProxies(home)...))
+			l, err := provSvc.Launch(ctx, taskID, id, withSettings(protocol.AgentClaudeCode, env))
 			return tasks.ProviderRoute{ViaDeviceID: l.ViaDeviceID, Env: l.Env, Switch: l.Switch, Release: l.Release}, err
 		},
 		RemoteAgent: func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error) {
@@ -704,7 +745,7 @@ func up(v variant.Variant, args []string) error {
 	}
 	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
 	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, EnvVars: envSvc, Memories: memSvc,
-		Installer: installer, LoginDone: forgetDetect, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings, Ports: ports,
+		Installer: installer, LoginDone: forgetDetect, LoginProxy: loginProxy, AgentEnv: agentEnv, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings, Ports: ports,
 		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
@@ -830,7 +871,7 @@ func up(v variant.Variant, args []string) error {
 		}
 		return nil, false
 	}}
-	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, LocalSettings: localSvc, Providers: provSvc, EnvVars: envSvc, Memories: memSvc, Installer: installer, LoginDone: forgetDetect,
+	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, LocalSettings: localSvc, Providers: provSvc, EnvVars: envSvc, Memories: memSvc, Installer: installer, LoginDone: forgetDetect, LoginProxy: loginProxy, AgentEnv: agentEnv,
 		Extensions: extSvc, DeviceSettings: devSettings, PortMaps: portMaps, PortReach: sess.ports,
 		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	local := auth.Local(api.Handler(info, svc))

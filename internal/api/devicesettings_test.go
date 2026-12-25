@@ -51,6 +51,13 @@ func (f *fakeSettings) Update(d protocol.DeviceSettings) (protocol.DeviceSetting
 	return f.cur, nil
 }
 
+func (f *fakeSettings) DraftProxy(_ string, p protocol.ProxySetting) (protocol.ProxySetting, error) {
+	if p.Mode == "bad" {
+		return p, &devicesettings.ValidationError{Msg: "不认识的代理设置"}
+	}
+	return p, nil
+}
+
 func (f *fakeSettings) RemotePorts() bool {
 	return f.cur.RemotePorts == nil || *f.cur.RemotePorts
 }

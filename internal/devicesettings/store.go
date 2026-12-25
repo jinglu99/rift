@@ -9,9 +9,12 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 
+	"rift/internal/netproxy"
 	"rift/internal/protocol"
 )
 
@@ -19,6 +22,7 @@ const (
 	maxRelaySwitches = 200
 	maxSwitchIDLen   = 64
 	maxMemoryDevices = 100
+	maxProxies       = 200
 )
 
 // ValidationError is a user-facing reason a change was refused.
@@ -86,6 +90,10 @@ func (s *Store) view() protocol.DeviceSettings {
 	}
 	d.HostExtensions = &host
 	d.RelayProviders = maps.Clone(d.RelayProviders)
+	d.Proxies = map[string]protocol.ProxySetting{}
+	for source, p := range s.cur.Proxies {
+		d.Proxies[source] = shown(p)
+	}
 	return d
 }
 
@@ -115,7 +123,11 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := protocol.DeviceSettings{RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate, Memory: s.cur.Memory, MemoryDevices: s.cur.MemoryDevices}
+	proxies, err := s.mergeProxies(change.Proxies)
+	if err != nil {
+		return protocol.DeviceSettings{}, err
+	}
+	next := protocol.DeviceSettings{Proxies: proxies, RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate, Memory: s.cur.Memory, MemoryDevices: s.cur.MemoryDevices}
 	host := map[protocol.AgentKind]bool{}
 	if change.HostExtensions != nil {
 		host = allOn(*change.HostExtensions)
@@ -190,7 +202,11 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 }
 
 func (s *Store) write(d protocol.DeviceSettings) error {
-	b, err := json.Marshal(d)
+	// The file only says what differs from the defaults.
+	b, err := json.Marshal(struct {
+		protocol.DeviceSettings
+		Proxies map[string]protocol.ProxySetting `json:"proxies,omitempty"`
+	}{d, d.Proxies})
 	if err != nil {
 		return fmt.Errorf("encode device settings: %w", err)
 	}
@@ -262,4 +278,107 @@ func (s *Store) AutoUpdate() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.cur.AutoUpdate == nil || *s.cur.AutoUpdate
+}
+
+// shown is p as it may be read: without its password.
+func shown(p protocol.ProxySetting) protocol.ProxySetting {
+	if u, err := netproxy.Parse(p.URL); p.Mode == protocol.ProxyCustom && err == nil {
+		p.URL, p.HasPassword = netproxy.Bare(u)
+	}
+	return p
+}
+
+var providerID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}\z`)
+
+func validSource(source string) bool {
+	if kind, ok := strings.CutPrefix(source, protocol.ProxyAgentPrefix); ok {
+		return slices.Contains(hostAgents, protocol.AgentKind(kind))
+	}
+	return providerID.MatchString(source)
+}
+
+// filled is p as written for source, with the password kept here when it names the same address without one.
+// Caller holds s.mu.
+func (s *Store) filled(source string, p protocol.ProxySetting) (protocol.ProxySetting, error) {
+	switch p.Mode {
+	case protocol.ProxyFollow, protocol.ProxyNone:
+		return protocol.ProxySetting{Mode: p.Mode}, nil
+	case protocol.ProxyCustom:
+	default:
+		return protocol.ProxySetting{}, &ValidationError{Msg: "不认识的代理设置"}
+	}
+	u, err := netproxy.Parse(p.URL)
+	if err != nil {
+		return protocol.ProxySetting{}, &ValidationError{Msg: err.Error()}
+	}
+	next := protocol.ProxySetting{Mode: p.Mode, URL: u.String()}
+	if _, typed := u.User.Password(); !typed {
+		if old := s.cur.Proxies[source]; shown(old).URL == next.URL {
+			next.URL = old.URL
+		}
+	}
+	return next, nil
+}
+
+func (s *Store) mergeProxies(change map[string]protocol.ProxySetting) (map[string]protocol.ProxySetting, error) {
+	next := maps.Clone(s.cur.Proxies)
+	for source, p := range change {
+		if !validSource(source) {
+			return nil, &ValidationError{Msg: "不认识的供应商或 Agent"}
+		}
+		p, err := s.filled(source, p)
+		if err != nil {
+			return nil, err
+		}
+		if p.Mode == protocol.ProxyFollow {
+			delete(next, source)
+			continue
+		}
+		if next == nil {
+			next = map[string]protocol.ProxySetting{}
+		}
+		next[source] = p
+	}
+	if len(next) > maxProxies {
+		return nil, &ValidationError{Msg: fmt.Sprintf("单独设了代理的太多，最多 %d 个", maxProxies)}
+	}
+	return next, nil
+}
+
+// Proxy is how this device reaches source, with the password: for sending requests, not for showing.
+func (s *Store) Proxy(source string) protocol.ProxySetting {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cur.Proxies[source]
+}
+
+// DraftProxy is p as it would be saved for source, for trying it first.
+func (s *Store) DraftProxy(source string, p protocol.ProxySetting) (protocol.ProxySetting, error) {
+	if !validSource(source) {
+		return protocol.ProxySetting{}, &ValidationError{Msg: "不认识的供应商或 Agent"}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.filled(source, p)
+}
+
+// MoveProxy keeps the proxy of a provider that is gone from being left behind: to names what it is now, "" drops it.
+func (s *Store) MoveProxy(from, to string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.cur.Proxies[from]
+	if !ok || from == to {
+		return nil
+	}
+	next := s.cur
+	next.Proxies = maps.Clone(s.cur.Proxies)
+	delete(next.Proxies, from)
+	if to != "" {
+		next.Proxies[to] = p
+	}
+	if err := s.write(next); err != nil {
+		return err
+	}
+	s.cur = next
+	return nil
 }

@@ -1,40 +1,125 @@
 package providers
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
-	"golang.org/x/net/http/httpproxy"
+	"rift/internal/netproxy"
+	"rift/internal/protocol"
 )
 
 const loopbackHost = "127.0.0.1"
 
+// Proxies is what the user set per provider on this device (decision 0202).
+type Proxies interface {
+	// Proxy is how to reach provider id, password included.
+	Proxy(id string) protocol.ProxySetting
+	// MoveProxy names a provider's setting anew, or drops it when to is "".
+	MoveProxy(from, to string) error
+}
+
 // proxied makes base send through the proxies env names, as Claude Code itself would. bypass is what the agent's
 // environment needs besides, so that its requests to the entry do not go to the proxy; nil when env names none.
 func proxied(base *http.Client, env []string) (client *http.Client, bypass []string) {
-	vars := map[string]string{}
+	named, no := false, ""
 	for _, kv := range env {
-		if k, v, _ := strings.Cut(kv, "="); v != "" {
-			vars[strings.ToUpper(k)] = v
+		switch k, v, _ := strings.Cut(kv, "="); strings.ToUpper(k) {
+		case "HTTP_PROXY", "HTTPS_PROXY":
+			named = named || v != ""
+		case "NO_PROXY":
+			if v != "" {
+				no = v
+			}
 		}
 	}
-	cfg := httpproxy.Config{HTTPProxy: vars["HTTP_PROXY"], HTTPSProxy: vars["HTTPS_PROXY"], NoProxy: vars["NO_PROXY"]}
-	if cfg.HTTPProxy == "" && cfg.HTTPSProxy == "" {
+	if !named {
 		return base, nil
 	}
-	tr, ok := base.Transport.(*http.Transport)
-	if !ok {
-		tr = http.DefaultTransport.(*http.Transport)
+	if no != "" {
+		no += ","
 	}
-	tr = tr.Clone()
-	pick := cfg.ProxyFunc()
-	tr.Proxy = func(r *http.Request) (*url.URL, error) { return pick(r.URL) }
-	c := *base
-	c.Transport = tr
-	no := loopbackHost
-	if cfg.NoProxy != "" {
-		no = cfg.NoProxy + "," + no
+	no += loopbackHost
+	return netproxy.Client(base, netproxy.FromEnv(env)), []string{"NO_PROXY=" + no, "no_proxy=" + no}
+}
+
+// kept is the client for one provider's setting, made once so its connections are used again.
+type kept struct {
+	set    protocol.ProxySetting
+	client *http.Client
+}
+
+// clientFor is what requests to provider id go out with: the proxy set for it here, else follow.
+func (s *Service) clientFor(id string, follow func() *http.Client) *http.Client {
+	if s.Proxies == nil || id == "" {
+		return follow()
 	}
-	return &c, []string{"NO_PROXY=" + no, "no_proxy=" + no}
+	set := s.Proxies.Proxy(id)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	was, ok := s.clients[id]
+	if ok && was.set == set {
+		return was.client
+	}
+	if ok {
+		was.client.CloseIdleConnections()
+		delete(s.clients, id)
+	}
+	if set.Mode == "" || set.Mode == protocol.ProxyFollow {
+		return follow()
+	}
+	c := chosen(s.prober().client, set)
+	if s.clients == nil {
+		s.clients = map[string]kept{}
+	}
+	s.clients[id] = kept{set, c}
+	return c
+}
+
+func chosen(base *http.Client, set protocol.ProxySetting) *http.Client {
+	return netproxy.Client(base, netproxy.Chosen(set, func(*url.URL) (*url.URL, error) { return nil, nil }))
+}
+
+// envFresh is how long the startup environment is used before its script runs again.
+const envFresh = time.Minute
+
+// outside is the client for requests made for no task here, a probe or another device's: through the proxies tasks
+// here start with, so that a test says how a task would fare.
+func (s *Service) outside(ctx context.Context) *http.Client {
+	base := s.prober().client
+	if s.StartEnv == nil {
+		return base
+	}
+	s.envMu.Lock()
+	defer s.envMu.Unlock()
+	if s.envClient == nil || time.Since(s.envAt) > envFresh {
+		c, _ := proxied(base, s.StartEnv(ctx))
+		s.envClient, s.envAt = c, time.Now()
+	}
+	return s.envClient
+}
+
+// probing is the prober for req: with the form's own proxy, or the one saved for its provider.
+func (s *Service) probing(ctx context.Context, req protocol.ProbeProviderRequest) (*Prober, error) {
+	p := *s.prober()
+	if req.Proxy == nil {
+		p.client = s.clientFor(req.ProviderID, func() *http.Client { return s.outside(ctx) })
+		return &p, nil
+	}
+	switch req.Proxy.Mode {
+	case protocol.ProxyFollow:
+		p.client = s.outside(ctx)
+	case protocol.ProxyNone, protocol.ProxyCustom:
+		if req.Proxy.Mode == protocol.ProxyCustom {
+			if _, err := netproxy.Parse(req.Proxy.URL); err != nil {
+				return nil, invalid(err.Error())
+			}
+		}
+		p.client = chosen(p.client, *req.Proxy)
+	default:
+		return nil, invalid("不认识的代理设置")
+	}
+	return &p, nil
 }

@@ -15,7 +15,43 @@ import (
 type prepared struct {
 	pluginDir string
 	mcpFile   string
-	cleanup   func()
+	// settingsFile holds the settings when they name the proxy entry, whose token must stay off the command line.
+	settingsFile string
+	cleanup      func()
+}
+
+func (p prepared) settings(spec agent.SessionSpec) string {
+	if p.settingsFile != "" {
+		return p.settingsFile
+	}
+	return settingsJSON(spec)
+}
+
+// LoginSettings are the arguments that have Claude Code sign in with vars, whatever proxies the user's settings.json
+// names; cleanup removes the file they point at.
+func LoginSettings(vars []string) (args []string, cleanup func(), err error) {
+	p, err := prepare(agent.SessionSpec{Proxy: vars})
+	if err != nil || p.settingsFile == "" {
+		return nil, p.cleanup, err
+	}
+	return []string{"--settings", p.settingsFile}, p.cleanup, nil
+}
+
+// prepare is the files for one process with spec, which it gives a way out through the user's proxy when Claude Code
+// uses its own login; base is the environment the process starts with.
+func (a *Adapter) prepare(spec *agent.SessionSpec, base []string) (prepared, error) {
+	release := func() {}
+	if a.Proxy != nil && !spec.CustomProvider {
+		spec.Proxy, release = a.Proxy(base)
+	}
+	p, err := prepare(*spec)
+	if err != nil {
+		release()
+		return p, err
+	}
+	files := p.cleanup
+	p.cleanup = func() { files(); release() }
+	return p, nil
 }
 
 // hidesHost is true when Claude must not load what it installed on this device itself.
@@ -28,7 +64,10 @@ func hidesHost(spec agent.SessionSpec) bool {
 func prepare(spec agent.SessionSpec) (prepared, error) {
 	p := prepared{cleanup: func() {}}
 	x := spec.Extensions
-	if x == nil || len(x.Skills) == 0 && len(x.MCP) == 0 {
+	if x == nil {
+		x = &agent.Extensions{}
+	}
+	if len(x.Skills) == 0 && len(x.MCP) == 0 && len(spec.Proxy) == 0 {
 		return p, nil
 	}
 	dir, err := os.MkdirTemp("", "rift-claude-")
@@ -39,6 +78,12 @@ func prepare(spec agent.SessionSpec) (prepared, error) {
 	fail := func(err error) (prepared, error) {
 		p.cleanup()
 		return prepared{cleanup: func() {}}, err
+	}
+	if len(spec.Proxy) > 0 {
+		p.settingsFile = filepath.Join(dir, "settings.json")
+		if err := os.WriteFile(p.settingsFile, []byte(settingsJSON(spec)), 0o600); err != nil {
+			return fail(fmt.Errorf("write claude settings: %w", err))
+		}
 	}
 	if len(x.Skills) > 0 {
 		plugin := filepath.Join(dir, "plugin")

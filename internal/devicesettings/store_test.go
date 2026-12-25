@@ -314,3 +314,77 @@ func TestMemorySwitch(t *testing.T) {
 		t.Fatalf("on again: %v", err)
 	}
 }
+
+func TestProxiesPerSource(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "device-settings.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	custom := func(u string) protocol.ProxySetting {
+		return protocol.ProxySetting{Mode: protocol.ProxyCustom, URL: u}
+	}
+	put := func(source string, p protocol.ProxySetting) protocol.DeviceSettings {
+		t.Helper()
+		got, err := s.Update(protocol.DeviceSettings{Proxies: map[string]protocol.ProxySetting{source: p}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := s.Get(); got.Proxies == nil || len(got.Proxies) != 0 {
+		t.Fatalf("a riftd that has proxies says so before there are any: %+v", got.Proxies)
+	}
+	put("p_1", custom("socks5://me:s3cret@10.0.0.2:1080"))
+	put("agent:agy", protocol.ProxySetting{Mode: protocol.ProxyNone})
+	got := put("agent:claude-code", custom("127.0.0.1:7890"))
+	want := map[string]protocol.ProxySetting{
+		"p_1":               {Mode: protocol.ProxyCustom, URL: "socks5://me@10.0.0.2:1080", HasPassword: true},
+		"agent:agy":         {Mode: protocol.ProxyNone},
+		"agent:claude-code": {Mode: protocol.ProxyCustom, URL: "http://127.0.0.1:7890"},
+	}
+	if fmt.Sprint(got.Proxies) != fmt.Sprint(want) {
+		t.Fatalf("read back %+v, want %+v", got.Proxies, want)
+	}
+	// Another setting leaves them be, and so does starting again.
+	if _, err := s.Update(protocol.DeviceSettings{RemoteTerminal: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	if u := s.Proxy("p_1").URL; u != "socks5://me:s3cret@10.0.0.2:1080" {
+		t.Fatalf("kept %q", u)
+	}
+	// The form knows no password: the same address keeps it, another one must not get it.
+	put("p_1", custom("socks5://me@10.0.0.2:1080"))
+	if u := s.Proxy("p_1").URL; u != "socks5://me:s3cret@10.0.0.2:1080" {
+		t.Fatalf("saving the same address lost the password: %q", u)
+	}
+	if d, err := s.DraftProxy("p_1", custom("socks5://me@10.0.0.2:1080")); err != nil || d.URL != "socks5://me:s3cret@10.0.0.2:1080" {
+		t.Fatalf("draft = %+v %v", d, err)
+	}
+	put("p_1", custom("socks5://me@10.0.0.3:1080"))
+	if u := s.Proxy("p_1").URL; u != "socks5://me@10.0.0.3:1080" {
+		t.Fatalf("another address: %q", u)
+	}
+	if err := s.MoveProxy("p_1", "p_2"); err != nil || s.Proxy("p_1").Mode != "" || s.Proxy("p_2").URL == "" {
+		t.Fatalf("moved: %v %+v", err, s.Get().Proxies)
+	}
+	if err := s.MoveProxy("p_2", ""); err != nil {
+		t.Fatal(err)
+	}
+	put("agent:agy", protocol.ProxySetting{Mode: protocol.ProxyFollow})
+	if got := s.Get().Proxies; len(got) != 1 {
+		t.Fatalf("following the environment is the default, not kept: %+v", got)
+	}
+	for source, p := range map[string]protocol.ProxySetting{
+		"agent:nobody": {Mode: protocol.ProxyNone}, "../x": {Mode: protocol.ProxyNone}, "p_1": {Mode: "maybe"}, "p_3": custom("ftp://u:s3cret@h:1"),
+	} {
+		_, err := s.Update(protocol.DeviceSettings{Proxies: map[string]protocol.ProxySetting{source: p}})
+		var ve *ValidationError
+		if !errors.As(err, &ve) || strings.Contains(ve.Msg, "s3cret") {
+			t.Errorf("%s %+v: %v", source, p, err)
+		}
+	}
+}

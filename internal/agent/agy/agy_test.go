@@ -398,3 +398,28 @@ func TestExitMidTurnAfterText(t *testing.T) {
 		<-s.Done()
 	}
 }
+
+func TestProxyForItsOwnLogin(t *testing.T) {
+	dir := t.TempDir()
+	seen := filepath.Join(dir, "seen")
+	bin := filepath.Join(dir, "agy")
+	// It ends at once: what counts is the environment, and that the way out is given back however a start goes.
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s' \"$HTTPS_PROXY\" > "+seen+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan bool, 1)
+	a := &Adapter{Bin: bin, Proxy: func([]string) ([]string, func()) {
+		return []string{"HTTPS_PROXY=http://rift:tok@127.0.0.1:9"}, func() { released <- true }
+	}}
+	if _, err := a.Start(context.Background(), agent.SessionSpec{Workdir: dir, BaseEnv: append(os.Environ(), "HTTPS_PROXY=http://theirs:1")}); err == nil {
+		t.Fatal("a process that ends at once started")
+	}
+	if b, _ := os.ReadFile(seen); string(b) != "http://rift:tok@127.0.0.1:9" {
+		t.Fatalf("agy saw %q", b)
+	}
+	select {
+	case <-released:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the way out was not given back")
+	}
+}

@@ -3,6 +3,7 @@ package api
 
 import (
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +20,6 @@ import (
 	"rift/internal/auth"
 	"rift/internal/deviceaddr"
 	"rift/internal/devices"
-	"rift/internal/devicesettings"
 	"rift/internal/portmap"
 	"rift/internal/protocol"
 	"rift/internal/tasks"
@@ -73,6 +73,11 @@ type Services struct {
 	// PortMaps holds the ports of other devices opened here, reached through PortReach; never mounted when Remote.
 	PortMaps  *portmap.Mapper
 	PortReach func() PortReach
+	// LoginProxy gives an agent's login command the way out set for its account: vars for its environment, args to go
+	// before its own. nil leaves it to the environment.
+	LoginProxy func(kind protocol.AgentKind, env []string) (vars, args []string, release func(), err error)
+	// AgentEnv is the environment an agent starts with here outside any project; nil is riftd's own.
+	AgentEnv func(ctx context.Context, kind protocol.AgentKind) ([]string, error)
 	// Updates tells the owner of newer releases; nil leaves /v1/update unmounted.
 	Updates Updates
 }
@@ -87,6 +92,8 @@ type DeviceSettings interface {
 	RemoteTerminal() bool
 	// RemotePorts says whether other devices and the web may open pages served on this device.
 	RemotePorts() bool
+	// DraftProxy is p as Update would save it for source, the password kept here included.
+	DraftProxy(source string, p protocol.ProxySetting) (protocol.ProxySetting, error)
 }
 
 // Joined is what exists only after this device has logged in; the zero value means logged out.
@@ -173,14 +180,15 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 				writeError(w, http.StatusForbidden, "新项目的记忆默认共享到哪些设备，请到那台设备上设置")
 				return
 			}
-			cur, err := d.Update(req)
-			var ve *devicesettings.ValidationError
-			if errors.As(err, &ve) {
-				writeError(w, http.StatusBadRequest, ve.Msg)
-				return
+			for _, p := range req.Proxies {
+				if svc.typedOnWeb(w, r, p) {
+					return
+				}
 			}
-			reply(w, http.StatusOK, cur, err)
+			cur, err := d.Update(req)
+			settingsReply(w, cur, err)
 		}))
+		mux.Handle("POST /v1/proxy-test", settingsOwner(svc.testProxy))
 	}
 	if svc.Tasks != nil {
 		if svc.Heartbeat == 0 {

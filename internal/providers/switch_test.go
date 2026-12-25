@@ -2,12 +2,15 @@ package providers
 
 import (
 	"context"
+	"crypto/tls"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -287,5 +290,157 @@ func TestPickedModelIsNotReplaced(t *testing.T) {
 	none.Switch("p_glm", "")
 	if n, _ := refuse(none, `{"model":"claude-haiku"}`); n != 1 {
 		t.Errorf("without a model sent %d times", n)
+	}
+}
+
+type fakeProxies struct {
+	m     map[string]protocol.ProxySetting
+	moved []string
+}
+
+func (f *fakeProxies) Proxy(id string) protocol.ProxySetting { return f.m[id] }
+
+func (f *fakeProxies) MoveProxy(from, to string) error {
+	f.moved = append(f.moved, from+">"+to)
+	return nil
+}
+
+// tunnel is an HTTP proxy that takes every connection to one place and notes where each was meant to go.
+func tunnel(t *testing.T, to string) (*httptest.Server, func() []string) {
+	var mu sync.Mutex
+	var seen []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		mu.Lock()
+		seen = append(seen, q.Host)
+		mu.Unlock()
+		out, err := net.Dial("tcp", to)
+		if err != nil {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		in, _, _ := http.NewResponseController(w).Hijack()
+		_, _ = io.WriteString(in, "HTTP/1.1 200 OK\r\n\r\n")
+		go func() { _, _ = io.Copy(out, in); _ = out.Close() }()
+		go func() { _, _ = io.Copy(in, out); _ = in.Close() }()
+	}))
+	t.Cleanup(s.Close)
+	return s, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		got := seen
+		seen = nil
+		return got
+	}
+}
+
+// Each provider has its own way out, whichever task asks and also when it is tested (decision 0202).
+func TestEachProviderGoesThroughItsOwnProxy(t *testing.T) {
+	service := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"ok"}],"data":[{"id":"m"}]}`)
+	}))
+	defer service.Close()
+	to := service.Listener.Addr().String()
+	one, seenOne := tunnel(t, to)
+	two, seenTwo := tunnel(t, to)
+	envs, seenEnv := tunnel(t, to)
+	ctx := context.Background()
+	a, _, _ := twoDevices(t)
+	a.Prober = NewProber()
+	// One connection per request, for every request to be seen; the certificate is for example.com.
+	a.Prober.client.Transport = &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{RootCAs: service.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs, ServerName: "example.com"}}
+	custom := func(u string) protocol.ProxySetting {
+		return protocol.ProxySetting{Mode: protocol.ProxyCustom, URL: u}
+	}
+	proxies := &fakeProxies{m: map[string]protocol.ProxySetting{}}
+	a.Proxies = proxies
+	a.StartEnv = func(context.Context) []string { return []string{"HTTPS_PROXY=" + envs.URL} }
+	add := func(host, model string) protocol.ProviderConfig {
+		req := gateway
+		req.BaseURL, req.Models, req.Name = "https://"+host, []protocol.ModelInfo{{ID: model}}, host
+		v, err := a.Create(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Provider
+	}
+	x, y, z := add("x.example", "mx"), add("y.example", "my"), add("z.example", "mz")
+	proxies.m[x.ID], proxies.m[y.ID] = custom(one.URL), custom(two.URL)
+	e, err := a.OpenEntry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	l, err := a.Launch(ctx, "t1", x.ID, []string{"HTTPS_PROXY=" + envs.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release()
+	l.Switch(x.ID, "mx")
+	base, key := envKey(l.Env)
+	ask := func(model string) (int, string) {
+		status, _, body := post(t, base+"/v1/messages", key, `{"model":"`+model+`"}`, true)
+		return status, body
+	}
+	expect := func(what string, o, w, v int) {
+		t.Helper()
+		if a, b, c := seenOne(), seenTwo(), seenEnv(); len(a) != o || len(b) != w || len(c) != v {
+			t.Fatalf("%s: first proxy %q, second %q, the environment's %q", what, a, b, c)
+		}
+	}
+	ask("mx")
+	expect("x", 1, 0, 0)
+	l.Switch(y.ID, "my")
+	ask("my")
+	expect("y in the same task", 0, 1, 0)
+	ask("mx")
+	expect("x again", 1, 0, 0)
+	l.Switch(z.ID, "mz")
+	ask("mz")
+	expect("one without a setting", 0, 0, 1)
+
+	// A change counts from the next request on.
+	proxies.m[x.ID] = custom(two.URL)
+	ask("mx")
+	expect("x moved to the second", 0, 1, 0)
+
+	dead, _ := net.Listen("tcp", "127.0.0.1:0")
+	dead.Close()
+	proxies.m[x.ID] = custom("http://me:s3cret@" + dead.Addr().String())
+	if status, body := ask("mx"); status != http.StatusBadGateway || !strings.Contains(body, "没连上模型供应商「x.example」：连不上设置的代理") || strings.Contains(body, "s3cret") {
+		t.Fatalf("dead proxy = %d %s", status, body)
+	}
+	expect("a dead proxy is not gone around", 0, 0, 0)
+
+	test := func(p protocol.ProviderConfig, draft *protocol.ProxySetting) protocol.ProviderTestResult {
+		r, err := a.TestProvider(ctx, protocol.ProbeProviderRequest{ProviderID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, Model: p.Models[0].ID, Proxy: draft})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := test(y, nil); !r.OK {
+		t.Fatalf("test of y = %+v", r)
+	}
+	expect("a test", 0, 1, 0)
+	test(z, nil)
+	expect("a test without a setting goes as tasks do", 0, 0, 1)
+	draft := custom(one.URL)
+	test(y, &draft)
+	expect("the form's own proxy", 1, 0, 0)
+	if r := test(x, nil); r.OK || !strings.Contains(r.Message, "连不上设置的代理") {
+		t.Fatalf("a test through a dead proxy = %+v", r)
+	}
+	if _, err := a.ListModels(ctx, protocol.ProbeProviderRequest{ProviderID: y.ID, Kind: y.Kind, BaseURL: y.BaseURL}); err != nil {
+		t.Fatal(err)
+	}
+	expect("listing models", 0, 1, 0)
+
+	// For another device the request leaves here, so by this device's setting.
+	rec := httptest.NewRecorder()
+	a.Relay(rec, httptest.NewRequest("POST", "/", strings.NewReader(`{"model":"my"}`)), "dev_b", y.ID, "/v1/messages")
+	expect("relayed for another device", 0, 1, 0)
+
+	if err := a.Delete(ctx, y.ID, y.Revision); err != nil || !slices.Equal(proxies.moved, []string{y.ID + ">"}) {
+		t.Fatalf("deleting left the proxy: %v %v", err, proxies.moved)
 	}
 }

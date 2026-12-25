@@ -56,6 +56,10 @@
 //	                    tasks in the background changes it sends system/background_tasks_changed, as Claude Code
 //	                    2.1.336 does
 //
+// [[connect host:port]]
+//
+//	asks the HTTPS proxy Claude Code would use for a tunnel there and says how it answered
+//
 // [[apimessage]]     sends one Messages request the way Claude Code does, to ANTHROPIC_BASE_URL with the key
 //
 //	apiKeyHelper resolves, and replies "模型请求：<status> <body>"
@@ -97,7 +101,9 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -183,7 +189,10 @@ func main() {
 		fmt.Println("9.9.9-fake (Claude Code)")
 		return
 	}
-	if len(os.Args) == 3 && os.Args[1] == "auth" && os.Args[2] == "login" {
+	if n := len(os.Args); n >= 3 && os.Args[n-2] == "auth" && os.Args[n-1] == "login" {
+		if effectiveEnv()["HTTPS_PROXY"] != "" {
+			fmt.Println(connect("platform.claude.com:443"))
+		}
 		os.Exit(fakeLogin(filepath.Join(os.Getenv("HOME"), ".fakeclaude", "logged-out"),
 			"If the browser didn't open, visit: https://fake.invalid/oauth/authorize", "Paste code here if prompted > "))
 	}
@@ -944,6 +953,8 @@ func (f *fake) turn(text string) {
 		m := f.model
 		f.mu.Unlock()
 		f.apiMessage(m)
+	case strings.HasPrefix(text, "[[connect ") && strings.HasSuffix(text, "]]"):
+		f.reply(connect(strings.TrimSuffix(strings.TrimPrefix(text, "[[connect "), "]]")))
 	case text == "[[model]]":
 		f.mu.Lock()
 		m := f.model
@@ -1269,6 +1280,34 @@ func (f *fake) apiMessage(model string) {
 	defer resp.Body.Close()
 	got, _ := io.ReadAll(resp.Body)
 	f.reply(fmt.Sprintf("模型请求：%d %s", resp.StatusCode, strings.TrimSpace(string(got))))
+}
+
+// connect asks the proxy in effectiveEnv for a tunnel to addr, as a request to an https address there would.
+func connect(addr string) string {
+	at, err := url.Parse(effectiveEnv()["HTTPS_PROXY"])
+	if err != nil || at.Host == "" {
+		return "没有代理"
+	}
+	c, err := net.DialTimeout("tcp", at.Host, 10*time.Second)
+	if err != nil {
+		return "连不上代理：" + err.Error()
+	}
+	defer c.Close()
+	req := &http.Request{Method: http.MethodConnect, URL: &url.URL{Opaque: addr}, Host: addr, Header: http.Header{}}
+	if at.User != nil {
+		pw, _ := at.User.Password()
+		req.Header.Set("Proxy-Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(at.User.Username()+":"+pw)))
+	}
+	_ = req.Write(c)
+	resp, err := http.ReadResponse(bufio.NewReader(c), req)
+	if err != nil {
+		return "代理没有回应：" + err.Error()
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
+	if resp.StatusCode == http.StatusOK {
+		return "隧道：200"
+	}
+	return fmt.Sprintf("隧道：%d %s", resp.StatusCode, strings.TrimSpace(string(b)))
 }
 
 // effectiveEnv layers settings env over the process env and resolves the API key the way Claude Code 2.1.336 does.

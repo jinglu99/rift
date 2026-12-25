@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"rift/internal/netproxy"
 	"rift/internal/protocol"
 )
 
@@ -344,18 +345,27 @@ func (e *Entry) forward(w http.ResponseWriter, r *http.Request, l Launch, t *tas
 
 // send answers from a provider this device reaches itself, with its key in place of the task's token.
 func (e *Entry) send(w http.ResponseWriter, r *http.Request, l Launch, t *taskRoute, body []byte) {
+	client := e.svc.clientFor(l.Provider.ID, func() *http.Client { return t.direct })
 	resp, err := t.ask(body, func(body []byte) (*http.Response, error) {
-		return toProvider(r, t.direct, l.Provider, l.key, r.URL.Path, bytes.NewReader(body), int64(len(body)))
+		return toProvider(r, client, l.Provider, l.key, r.URL.Path, bytes.NewReader(body), int64(len(body)))
 	})
 	if err != nil {
 		if r.Context().Err() == nil {
 			log.Printf("providers: request to %s failed: %v", l.Provider.ID, err)
 		}
-		anthropicReply(w, http.StatusBadGateway, "api_error", "这台设备连不上模型供应商「"+l.Provider.Name+"」")
+		anthropicReply(w, http.StatusBadGateway, "api_error", unreached(l.Provider.Name, err))
 		return
 	}
 	defer resp.Body.Close()
 	answer(w, resp)
+}
+
+// unreached says why the provider called name was not reached: the proxy on the way there, or the provider itself.
+func unreached(name string, err error) string {
+	if why := netproxy.Explain(err); why != "" {
+		return "没连上模型供应商「" + name + "」：" + why
+	}
+	return "这台设备连不上模型供应商「" + name + "」"
 }
 
 // statusOverloaded is Anthropic's own status for a server that cannot take the request right now.
