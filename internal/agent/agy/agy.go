@@ -25,11 +25,10 @@ type Adapter struct {
 	Bin string
 	// Extensions gives what a task started with ctx would load; nil means agy's own installs only.
 	Extensions func(ctx context.Context) *agent.Extensions
+	// Unsupported says why this device cannot run agy, "" when it can; nil means it can.
+	Unsupported func(protocol.AgentKind) string
 
-	detectMu    sync.Mutex
-	detectCache protocol.AgentInfo
-	detectAt    time.Time
-	detectKey   string
+	detect agent.DetectCache
 
 	// records is held while DeleteRecord rewrites what agy stores for several conversations at once.
 	records sync.Mutex
@@ -39,30 +38,20 @@ func New() *Adapter { return &Adapter{Bin: "agy"} }
 
 func (a *Adapter) Kind() protocol.AgentKind { return protocol.AgentAntigravity }
 
-const detectTTL = 30 * time.Second
-
 // ForgetDetect drops the cached Detect answer, after an install or a sign-in changed what it would say.
-func (a *Adapter) ForgetDetect() {
-	a.detectMu.Lock()
-	a.detectKey = ""
-	a.detectMu.Unlock()
-}
+func (a *Adapter) ForgetDetect() { a.detect.Forget() }
 
-func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
+func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo { return a.detect.Get(ctx, a.probe) }
+
+func (a *Adapter) probe(ctx context.Context) protocol.AgentInfo {
+	if a.Unsupported != nil && a.Unsupported(a.Kind()) != "" {
+		_, err := agent.LookPath(a.Bin)
+		return protocol.AgentInfo{Kind: a.Kind(), Installed: err == nil}
+	}
 	v, ok := agent.CLIVersion(ctx, a.Bin)
 	if !ok {
 		return protocol.AgentInfo{Kind: a.Kind(), Installed: false}
 	}
-	path, _ := agent.LookPath(a.Bin)
-	cacheKey := path + "|" + v + "|" + os.Getenv("FAKE_AGY_LOGGED_OUT")
-	a.detectMu.Lock()
-	if a.detectKey == cacheKey && time.Since(a.detectAt) < detectTTL {
-		cached := a.detectCache
-		a.detectMu.Unlock()
-		return cached
-	}
-	a.detectMu.Unlock()
-
 	info := protocol.AgentInfo{Kind: a.Kind(), Installed: true, Version: v}
 	pctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
@@ -70,12 +59,6 @@ func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
 		info.LoggedIn = true
 		info.Models = models
 	}
-
-	a.detectMu.Lock()
-	a.detectKey = cacheKey
-	a.detectCache = info
-	a.detectAt = time.Now()
-	a.detectMu.Unlock()
 	return info
 }
 

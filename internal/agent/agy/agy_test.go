@@ -58,9 +58,36 @@ func TestDetect(t *testing.T) {
 		t.Fatalf("acp detect = %+v", acpInfo)
 	}
 	t.Setenv("FAKE_AGY_LOGGED_OUT", "1")
+	a.ForgetDetect()
 	outInfo := a.Detect(context.Background())
 	if !outInfo.Installed || outInfo.LoggedIn {
 		t.Fatalf("acp detect logged out = %+v", outInfo)
+	}
+}
+
+// On a processor agy cannot run on, every start is a crash the system spends a second recording.
+func TestDetectDoesNotRunUnsupported(t *testing.T) {
+	dir := t.TempDir()
+	bin, ran := filepath.Join(dir, "agy"), filepath.Join(dir, "ran")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\ntouch '"+ran+"'\necho 1.5.30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unsupported := func(k protocol.AgentKind) string {
+		if k != protocol.AgentAntigravity {
+			t.Errorf("asked about %s", k)
+		}
+		return "这台设备的处理器不支持 agy"
+	}
+	got := (&Adapter{Bin: bin, Unsupported: unsupported}).Detect(context.Background())
+	if want := (protocol.AgentInfo{Kind: protocol.AgentAntigravity, Installed: true}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if _, err := os.Stat(ran); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("agy was run (stat: %v)", err)
+	}
+	got = (&Adapter{Bin: filepath.Join(dir, "missing"), Unsupported: unsupported}).Detect(context.Background())
+	if got.Installed {
+		t.Fatalf("missing: %+v", got)
 	}
 }
 

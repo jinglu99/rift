@@ -536,8 +536,9 @@ func up(v variant.Variant, args []string) error {
 	cc.Extensions = probeExtensions(protocol.AgentClaudeCode)
 	ag := agy.New()
 	ag.Extensions = probeExtensions(protocol.AgentAntigravity)
-	adapters := []agent.Adapter{cc, ag}
 	iopt := installOpts()
+	ag.Unsupported = iopt.Unsupported
+	adapters := []agent.Adapter{cc, ag}
 	forgetDetect := func(protocol.AgentKind) {
 		for _, a := range adapters {
 			if f, ok := a.(agent.DetectForgetter); ok {

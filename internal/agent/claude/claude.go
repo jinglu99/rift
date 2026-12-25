@@ -28,40 +28,23 @@ type Adapter struct {
 	// AbortGrace is how long a turn ended for a rejected key may take to stop before the process is closed; 0 means 5s.
 	AbortGrace time.Duration
 
-	detectMu    sync.Mutex
-	detectCache protocol.AgentInfo
-	detectAt    time.Time
-	detectKey   string
+	detect agent.DetectCache
 }
 
 func New() *Adapter { return &Adapter{Bin: "claude"} }
 
 func (a *Adapter) Kind() protocol.AgentKind { return protocol.AgentClaudeCode }
 
-const detectTTL = 30 * time.Second
-
 // ForgetDetect drops the cached Detect answer, after an install or a sign-in changed what it would say.
-func (a *Adapter) ForgetDetect() {
-	a.detectMu.Lock()
-	a.detectKey = ""
-	a.detectMu.Unlock()
-}
+func (a *Adapter) ForgetDetect() { a.detect.Forget() }
 
-func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
+func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo { return a.detect.Get(ctx, a.probe) }
+
+func (a *Adapter) probe(ctx context.Context) protocol.AgentInfo {
 	v, ok := agent.CLIVersion(ctx, a.Bin)
 	if !ok {
 		return protocol.AgentInfo{Kind: a.Kind(), Installed: false}
 	}
-	path, _ := agent.LookPath(a.Bin)
-	cacheKey := path + "|" + v + "|" + os.Getenv("FAKE_CLAUDE_LOGGED_OUT") + "|" + os.Getenv("FAKE_CLAUDE_INIT")
-	a.detectMu.Lock()
-	if a.detectKey == cacheKey && time.Since(a.detectAt) < detectTTL {
-		cached := a.detectCache
-		a.detectMu.Unlock()
-		return cached
-	}
-	a.detectMu.Unlock()
-
 	info := protocol.AgentInfo{Kind: a.Kind(), Installed: true, Version: v}
 	pctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
@@ -69,12 +52,6 @@ func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
 		info.LoggedIn = res.LoggedIn
 		info.Models = res.Models
 	}
-
-	a.detectMu.Lock()
-	a.detectKey = cacheKey
-	a.detectCache = info
-	a.detectAt = time.Now()
-	a.detectMu.Unlock()
 	return info
 }
 

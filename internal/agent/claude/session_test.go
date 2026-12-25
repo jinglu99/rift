@@ -880,6 +880,7 @@ func TestDetectLoginAndModels(t *testing.T) {
 		t.Fatalf("detect logged in = %+v", info)
 	}
 	t.Setenv("FAKE_CLAUDE_LOGGED_OUT", "1")
+	a.ForgetDetect()
 	infoOut := a.Detect(context.Background())
 	if !infoOut.Installed || infoOut.LoggedIn {
 		t.Fatalf("detect logged out = %+v", infoOut)
