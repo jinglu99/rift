@@ -1714,15 +1714,15 @@
     },
     "ev-list.dc.html": {
       "x": 0,
-      "y": 21104,
+      "y": 21064,
       "w": 1280,
       "h": 800,
-      "title": "列表：各种设备状态",
+      "title": "列表：普通和秘密分开，普通直接显示值",
       "page": "settings"
     },
     "ev-empty.dc.html": {
       "x": 1360,
-      "y": 21104,
+      "y": 21064,
       "w": 1280,
       "h": 800,
       "title": "还没有变量",
@@ -1730,31 +1730,31 @@
     },
     "ev-add.dc.html": {
       "x": 2720,
-      "y": 21104,
+      "y": 21064,
       "w": 1280,
-      "h": 800,
-      "title": "添加：默认只勾当前设备",
+      "h": 920,
+      "title": "添加：默认是秘密，只勾当前设备",
       "page": "settings"
     },
     "ev-edit.dc.html": {
       "x": 4080,
-      "y": 21104,
+      "y": 21064,
       "w": 1280,
-      "h": 800,
-      "title": "修改：不显示原来的值",
+      "h": 920,
+      "title": "修改秘密：不显示原来的值",
       "page": "settings"
     },
     "ev-replace.dc.html": {
       "x": 5440,
-      "y": 21104,
+      "y": 21064,
       "w": 1280,
-      "h": 800,
+      "h": 920,
       "title": "值不在这台电脑上：重新填写",
       "page": "settings"
     },
     "ev-del.dc.html": {
       "x": 6800,
-      "y": 21104,
+      "y": 21064,
       "w": 560,
       "h": 300,
       "title": "删除确认",
@@ -1762,7 +1762,7 @@
     },
     "ev-logout.dc.html": {
       "x": 7440,
-      "y": 21104,
+      "y": 21064,
       "w": 560,
       "h": 300,
       "title": "退出登录提示",
@@ -1999,6 +1999,54 @@
       "h": 844,
       "title": "手机端：对话里的一行",
       "page": "mobile"
+    },
+    "ev-list-old.dc.html": {
+      "x": 0,
+      "y": 22024,
+      "w": 1280,
+      "h": 800,
+      "title": "旧版 · 环境变量列表：还没有普通类型（决策 0180）",
+      "page": "history"
+    },
+    "ev-plain-add.dc.html": {
+      "x": 0,
+      "y": 24104,
+      "w": 1280,
+      "h": 800,
+      "title": "添加：选“普通”，不用勾选设备",
+      "page": "settings"
+    },
+    "ev-plain-edit.dc.html": {
+      "x": 1360,
+      "y": 24104,
+      "w": 1280,
+      "h": 800,
+      "title": "修改普通变量：直接改值",
+      "page": "settings"
+    },
+    "ev-plain-to-secret.dc.html": {
+      "x": 2720,
+      "y": 24104,
+      "w": 1280,
+      "h": 960,
+      "title": "普通改成秘密：可以沿用原来的值",
+      "page": "settings"
+    },
+    "ev-secret-to-plain.dc.html": {
+      "x": 4080,
+      "y": 24104,
+      "w": 1280,
+      "h": 800,
+      "title": "秘密改成普通：要重新填一次",
+      "page": "settings"
+    },
+    "ev-plain-warn.dc.html": {
+      "x": 5440,
+      "y": 24104,
+      "w": 560,
+      "h": 300,
+      "title": "存成普通但内容像密码时，先提醒",
+      "page": "settings"
     }
   },
   "order": [
@@ -2247,7 +2295,13 @@
     "mm-phone-list.dc.html",
     "mm-phone-project.dc.html",
     "mm-phone-memory.dc.html",
-    "mm-phone-talk.dc.html"
+    "mm-phone-talk.dc.html",
+    "ev-plain-add.dc.html",
+    "ev-plain-edit.dc.html",
+    "ev-plain-to-secret.dc.html",
+    "ev-secret-to-plain.dc.html",
+    "ev-plain-warn.dc.html",
+    "ev-list-old.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -2746,10 +2800,10 @@
     "ev-settings": {
       "kind": "section",
       "x": -40,
-      "y": 21064,
+      "y": 21024,
       "w": 8080,
-      "h": 880,
-      "name": "环境变量（决策 0180）",
+      "h": 1000,
+      "name": "环境变量（决策 0180、0186）",
       "page": "settings"
     },
     "ev-desktop": {
@@ -2796,6 +2850,15 @@
       "h": 924,
       "name": "记忆（决策 0185）",
       "page": "mobile"
+    },
+    "ev-plain": {
+      "kind": "section",
+      "x": -40,
+      "y": 24064,
+      "w": 6080,
+      "h": 1040,
+      "name": "环境变量的“普通”类型（决策 0186）",
+      "page": "settings"
     }
   },
   "designSystems": []
