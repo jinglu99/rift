@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -20,8 +21,14 @@ func TestPinTask(t *testing.T) {
 	if err != nil || got.PinnedAt == "" || got.UpdatedAt != before.UpdatedAt {
 		t.Fatalf("pin: %+v %v, want a pin time and updated_at still %s", got, err, before.UpdatedAt)
 	}
-	if n := <-ch; n.Task == nil || n.Task.ID != id || n.Task.PinnedAt != got.PinnedAt {
-		t.Fatalf("other clients heard %+v", n)
+	// What the turn still had to say once it was over may come first.
+	for heard, late := false, time.After(5*time.Second); !heard; {
+		select {
+		case n := <-ch:
+			heard = n.Task != nil && n.Task.ID == id && n.Task.PinnedAt == got.PinnedAt
+		case <-late:
+			t.Fatal("other clients did not hear of the pin")
+		}
 	}
 	// Pinning it once more must not move it above tasks pinned since.
 	if again, err := e.m.SetPinned(ctx, id, true); err != nil || again.PinnedAt != got.PinnedAt {
