@@ -1,6 +1,7 @@
 {
   "name": "rift-mobile",
   "version": "0.1.4",
+  "license": "Apache-2.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.1.2",
