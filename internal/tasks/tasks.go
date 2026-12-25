@@ -978,7 +978,7 @@ func (m *Manager) routedSpec(ctx context.Context, t *task, resume bool) (agent.S
 		case t.t.WorktreeOf != "":
 			lookup = t.t.WorktreeOf
 		}
-		baseEnv, err := m.prepareAgentEnv(ctx, t.t.Agent, t.t.Workdir, lookup)
+		baseEnv, err := m.prepareAgentEnv(ctx, t.t.Agent, t.t.Workdir, lookup, m.withPlain(t))
 		if err != nil {
 			return spec, nothing, err
 		}
@@ -1461,13 +1461,17 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 		mode = protocol.PermissionAsk
 	}
 	names, inner := m.envUse(t, tool, input)
-	if len(m.envUnapproved(t, names)) > 0 || !t.fullAccess() && len(m.envSets(t, tool, input)) > 0 {
+	sets := m.envSets(t, tool, input)
+	if len(sets) > 0 && len(m.secretsOf(sets)) < len(sets) {
+		return policy.Deny, "这个名字是普通变量，所有设备上都有，Agent 能直接看到，不能把凭证存进去。请换一个名字"
+	}
+	if len(m.envUnapproved(t, names)) > 0 || !t.fullAccess() && len(sets) > 0 {
 		return policy.Ask, ""
 	}
 	if tool == "Bash" && m.opt.EnvVars != nil && m.ownAgent(t) && strings.TrimSpace(inner) == policy.ListEnvCommand {
 		return policy.Allow, ""
 	}
-	if len(names) > 0 {
+	if cmd, _ := input["command"].(string); tool == "Bash" && inner != cmd {
 		// With its variables approved, the command inside goes by the rules it would without them.
 		input = maps.Clone(input)
 		input["command"] = inner
@@ -1484,7 +1488,7 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 		home, _ := os.UserHomeDir()
 		ev.SuggestedReadDir = policy.SuggestReadDir(p, home)
 	}
-	if names, inner := m.envUse(t, ev.Tool, ev.Input); len(names) > 0 {
+	if names, inner := m.envUse(t, ev.Tool, ev.Input); ev.Tool == "Bash" && inner != ev.Input["command"] {
 		ev.EnvVars, ev.SuggestedPrefix = m.envShown(names), policy.SuggestPrefix(inner)
 		if policy.StartsRiftEnv(inner) {
 			ev.SuggestedPrefix = ""

@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"fmt"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,8 +19,10 @@ import (
 
 // EnvVars is the account's variables as this device has them (decision 0180).
 type EnvVars interface {
-	// Values is what this device holds for names; missing lists those it has no value for.
-	Values(names []string) (values map[string]string, missing []string, err error)
+	// Values is what this device holds for names; plain lists those that are no secret, missing those it has no value for.
+	Values(names []string) (values map[string]string, plain, missing []string, err error)
+	// Plain maps the plain variables here to their values: agents start with them.
+	Plain() (map[string]string, error)
 	Refs(ctx context.Context) ([]protocol.EnvVarRef, error)
 	// Known is Refs as last heard, without asking anyone.
 	Known() []protocol.EnvVarRef
@@ -48,15 +51,31 @@ type EnvMissingError struct{ Msg string }
 
 func (e *EnvMissingError) Error() string { return e.Msg }
 
-// envUse is which variables a command of the task uses and the command inside; none where the task gets no variables.
-// Caller holds t.mu.
+// envUse is which secrets a command of the task uses, plain variables needing no approval, and the command inside; none
+// where the task gets no variables. Caller holds t.mu.
 func (m *Manager) envUse(t *task, tool string, input map[string]any) (names []string, inner string) {
 	cmd, _ := input["command"].(string)
 	if tool != "Bash" || m.opt.EnvVars == nil || !m.ownAgent(t) {
 		return nil, cmd
 	}
 	names, inner, _ = policy.EnvUse(cmd)
-	return names, inner
+	return m.secretsOf(names), inner
+}
+
+// secretsOf is names without those of plain variables.
+func (m *Manager) secretsOf(names []string) []string {
+	if len(names) == 0 {
+		return nil
+	}
+	_, plain, _, err := m.opt.EnvVars.Values(names)
+	if err != nil {
+		return names
+	}
+	return without(names, plain)
+}
+
+func without(names, plain []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return slices.Contains(plain, n) })
 }
 
 // envSets is which variables a command of the task saves. Caller holds t.mu.
@@ -98,7 +117,7 @@ func (m *Manager) decideRequestEnv(t *task, input map[string]any) (policy.Outcom
 }
 
 func (m *Manager) envHere(name string) bool {
-	_, missing, err := m.opt.EnvVars.Values([]string{name})
+	_, _, missing, err := m.opt.EnvVars.Values([]string{name})
 	return err == nil && len(missing) == 0
 }
 
@@ -143,7 +162,7 @@ func (m *Manager) envShown(names []string) []protocol.EnvVarRef {
 		return nil
 	}
 	known := m.opt.EnvVars.Known()
-	have, _, _ := m.opt.EnvVars.Values(names)
+	have, _, _, _ := m.opt.EnvVars.Values(names)
 	out := make([]protocol.EnvVarRef, 0, len(names))
 	for _, n := range names {
 		if i := slices.IndexFunc(known, func(r protocol.EnvVarRef) bool { return r.Name == n }); i >= 0 {
@@ -154,6 +173,30 @@ func (m *Manager) envShown(names []string) []protocol.EnvVarRef {
 		out = append(out, protocol.EnvVarRef{Name: n, HasValue: ok})
 	}
 	return out
+}
+
+// withPlain is the environment the owner's agent starts from: this process's with the plain variables; nil when there are
+// none. What the startup scripts of the device or project set comes after and wins.
+func (m *Manager) withPlain(t *task) []string {
+	if m.opt.EnvVars == nil || !m.ownAgent(t) {
+		return nil
+	}
+	plain, err := m.opt.EnvVars.Plain()
+	if err != nil {
+		log.Printf("tasks: %s starts without the plain variables: %v", t.t.ID, err)
+	}
+	if len(plain) == 0 {
+		return nil
+	}
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		_, ok := plain[k]
+		return ok
+	})
+	for _, k := range slices.Sorted(maps.Keys(plain)) {
+		env = append(env, k+"="+plain[k])
+	}
+	return env
 }
 
 // offerEnv lets the owner's agent find rift-env and rift-env find the task. The token stays in its file: agents print
@@ -204,22 +247,24 @@ func (m *Manager) envTask(token string) (*task, error) {
 }
 
 // EnvValues hands the values of names to a command of the token's task: all of them, or none and why.
-func (m *Manager) EnvValues(ctx context.Context, token string, names []string) (map[string]string, error) {
+func (m *Manager) EnvValues(ctx context.Context, token string, names []string) (protocol.AgentEnvResponse, error) {
+	none := protocol.AgentEnvResponse{}
 	t, err := m.envTask(token)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	denied := m.envUnapproved(t, names)
+	// Read once, so that what counts as plain and what is handed out are the same.
+	vals, plain, missing, err := m.opt.EnvVars.Values(names)
+	denied := m.envUnapproved(t, without(names, plain))
 	t.mu.Unlock()
 	if len(denied) > 0 {
-		return nil, &EnvDeniedError{Names: denied}
+		return none, &EnvDeniedError{Names: denied}
 	}
-	vals, missing, err := m.opt.EnvVars.Values(names)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	if len(missing) == 0 {
-		return maps.Clone(vals), nil
+		return protocol.AgentEnvResponse{Values: maps.Clone(vals), Plain: plain}, nil
 	}
 	known, _ := m.EnvRefs(ctx, token)
 	var why []string
@@ -237,7 +282,7 @@ func (m *Manager) EnvValues(ctx context.Context, token string, names []string) (
 			why = append(why, fmt.Sprintf("这台设备没有 %s 的值", n))
 		}
 	}
-	return nil, &EnvMissingError{strings.Join(why, "；")}
+	return none, &EnvMissingError{strings.Join(why, "；")}
 }
 
 // EnvRefs is what the agent of the token's task is told about the account's variables, never a value.

@@ -22,12 +22,14 @@ import (
 
 type taskEnvVars struct{}
 
-func (taskEnvVars) Values(names []string) (map[string]string, []string, error) {
+func (taskEnvVars) Values(names []string) (map[string]string, []string, []string, error) {
 	if len(names) == 1 && names[0] == "TOKEN" {
-		return map[string]string{"TOKEN": "the-value"}, nil, nil
+		return map[string]string{"TOKEN": "the-value"}, nil, nil, nil
 	}
-	return map[string]string{}, names, nil
+	return map[string]string{}, nil, names, nil
 }
+
+func (taskEnvVars) Plain() (map[string]string, error) { return nil, nil }
 
 func (taskEnvVars) Known() []protocol.EnvVarRef { return nil }
 

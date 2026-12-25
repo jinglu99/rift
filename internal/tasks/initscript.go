@@ -166,16 +166,23 @@ func (m *Manager) PrepareDeviceAgentEnv(ctx context.Context, kind protocol.Agent
 	})
 }
 
-func (m *Manager) prepareAgentEnv(ctx context.Context, kind protocol.AgentKind, workdir, projectLookupDir string) ([]string, error) {
+// prepareAgentEnv runs the startup scripts on base, or on this process's environment when that is nil, and is base itself
+// when there are none.
+func (m *Manager) prepareAgentEnv(ctx context.Context, kind protocol.AgentKind, workdir, projectLookupDir string, base []string) ([]string, error) {
 	devScript, projScript, projPath, _ := m.opt.Workdirs.EffectiveAgentEnv(projectLookupDir, kind)
-	return agent.PrepareEnv(ctx, agent.EnvInitRequest{
+	env, err := agent.PrepareEnv(ctx, agent.EnvInitRequest{
 		Agent:         kind,
 		Dir:           workdir,
 		ProjectPath:   projPath,
 		DeviceScript:  devScript,
 		ProjectScript: projScript,
 		Timeout:       m.opt.EnvInitTimeout,
+		BaseEnv:       base,
 	})
+	if env == nil && err == nil {
+		return base, nil
+	}
+	return env, err
 }
 
 func (m *Manager) clearCommandCache(projectPath string) {

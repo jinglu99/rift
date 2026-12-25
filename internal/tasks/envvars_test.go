@@ -13,19 +13,24 @@ import (
 )
 
 // envVarsStub is the device's variables: TOKEN and OTHER have values here, AWAY is on another device only.
-type envVarsStub struct{ vals map[string]string }
+// REGION is a plain one that is here.
+type envVarsStub struct{ vals, plain map[string]string }
 
-func (s envVarsStub) Values(names []string) (map[string]string, []string, error) {
-	out, missing := map[string]string{}, []string(nil)
+func (s envVarsStub) Values(names []string) (map[string]string, []string, []string, error) {
+	out, plain, missing := map[string]string{}, []string(nil), []string(nil)
 	for _, n := range names {
-		if v, ok := s.vals[n]; ok {
+		if v, ok := s.plain[n]; ok {
+			out[n], plain = v, append(plain, n)
+		} else if v, ok := s.vals[n]; ok {
 			out[n] = v
 		} else {
 			missing = append(missing, n)
 		}
 	}
-	return out, missing, nil
+	return out, plain, missing, nil
 }
+
+func (s envVarsStub) Plain() (map[string]string, error) { return s.plain, nil }
 
 func (s envVarsStub) Known() []protocol.EnvVarRef {
 	refs, _ := s.Refs(context.Background())
@@ -45,7 +50,7 @@ func envVarsEnv(t *testing.T) *env {
 	t.Helper()
 	e := setup(t)
 	e.opt.AgentTools = &AgentTools{Command: "/opt/rift/riftd", Socket: "/s/riftd.sock"}
-	e.opt.EnvVars = envVarsStub{map[string]string{"TOKEN": "token-value", "OTHER": "other-value"}}
+	e.opt.EnvVars = envVarsStub{map[string]string{"TOKEN": "token-value", "OTHER": "other-value"}, map[string]string{"REGION": "ap-southeast-1"}}
 	e.opt.Shared = func(uid string) ([]string, bool) { return []string{e.workdir}, uid == "u_alice" }
 	e.m.Close()
 	e.m = e.newManager(t)
@@ -54,7 +59,8 @@ func envVarsEnv(t *testing.T) *env {
 
 func (e *env) values(t *testing.T, id string, names ...string) (map[string]string, error) {
 	t.Helper()
-	return e.m.EnvValues(context.Background(), tokenOf(t, e, id), names)
+	got, err := e.m.EnvValues(context.Background(), tokenOf(t, e, id), names)
+	return got.Values, err
 }
 
 func (e *env) allow(t *testing.T, id string, prefix string) {
@@ -477,5 +483,92 @@ func TestWrongCaseIsPointedOut(t *testing.T) {
 	e.wait(t, task.ID, protocol.TaskIdle)
 	if _, err := e.values(t, task.ID, "token"); err == nil || !strings.Contains(err.Error(), "TOKEN") {
 		t.Errorf("= %v", err)
+	}
+}
+
+func TestPlainNeedsNoApproval(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	got, err := e.m.EnvValues(context.Background(), tokenOf(t, e, task.ID), []string{"REGION"})
+	if err != nil || got.Values["REGION"] != "ap-southeast-1" || !slices.Equal(got.Plain, []string{"REGION"}) {
+		t.Fatalf("unasked = %+v, %v", got, err)
+	}
+	vals, err := e.values(t, task.ID, "REGION", "TOKEN")
+	wantDenied(t, vals, err)
+	if err != nil && strings.Contains(err.Error(), "REGION") {
+		t.Errorf("the refusal names the plain one: %v", err)
+	}
+
+	// The command inside still goes by the usual rules.
+	e.send(t, task.ID, "[[bash rift-env REGION -- python q.py]]")
+	waitingRequest(t, e, task.ID)
+	if r := lastRequest(t, e, task.ID); len(r.EnvVars) != 0 || r.SuggestedPrefix != "python" {
+		t.Errorf("request = %+v", r)
+	}
+	e.allow(t, task.ID, "python")
+	e.send(t, task.ID, "[[bash rift-env REGION -- python r.py]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if r := lastRequest(t, e, task.ID); !r.Auto {
+		t.Errorf("asked for a plain variable: %+v", r)
+	}
+	// Beside a secret only the secret is asked for.
+	e.send(t, task.ID, "[[bash rift-env REGION TOKEN -- python r.py]]")
+	waitingRequest(t, e, task.ID)
+	if r := lastRequest(t, e, task.ID); len(r.EnvVars) != 1 || r.EnvVars[0].Name != "TOKEN" {
+		t.Errorf("request = %+v", r)
+	}
+	e.allow(t, task.ID, "")
+	if vals, err := e.values(t, task.ID, "REGION", "TOKEN"); err != nil || len(vals) != 2 {
+		t.Errorf("approved, yet %v, %v", vals, err)
+	}
+	// Were it made a secret, it would be asked for.
+	stub := e.opt.EnvVars.(envVarsStub)
+	delete(stub.plain, "REGION")
+	stub.vals["REGION"] = "now-a-secret"
+	vals, err = e.values(t, task.ID, "REGION")
+	wantDenied(t, vals, err)
+}
+
+func TestCredentialsAreNotSavedOverAPlainOne(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "[[bash cat f | rift-env --set REGION]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	res := find(e.events(t, task.ID), protocol.EventPermissionResolved)
+	if len(res) != 1 || res[0].Decision != protocol.DecisionDeny || !strings.Contains(res[0].Text, "普通变量") {
+		t.Errorf("= %+v", res)
+	}
+}
+
+func TestAgentsStartWithPlainVariables(t *testing.T) {
+	e := envVarsEnv(t)
+	t.Setenv("REGION", "from-the-system")
+	said := func(id string) string {
+		evs := find(e.events(t, id), protocol.EventAssistantText)
+		return evs[len(evs)-1].Text
+	}
+	task := e.create(t, protocol.PermissionAsk, "[[env:REGION,TOKEN,RIFT_TASK_FILE]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if got := said(task.ID); !strings.Contains(got, "REGION=ap-southeast-1") || !strings.Contains(got, "TOKEN=-") || strings.Contains(got, "RIFT_TASK_FILE=-") {
+		t.Errorf("the owner's agent sees %q", got)
+	}
+	// What the device's startup script sets is meant for this device, and it sees the plain ones.
+	if _, err := e.m.SetDeviceAgentEnv(context.Background(), protocol.DeviceAgentEnv{Agents: map[protocol.AgentKind]string{
+		protocol.AgentClaudeCode: "export SEEN=$REGION REGION=from-the-script"}}); err != nil {
+		t.Fatal(err)
+	}
+	own := e.create(t, protocol.PermissionAsk, "[[env:REGION,SEEN]]")
+	e.wait(t, own.ID, protocol.TaskIdle)
+	if got := said(own.ID); !strings.Contains(got, "REGION=from-the-script") || !strings.Contains(got, "SEEN=ap-southeast-1") {
+		t.Errorf("after the startup script the agent sees %q", got)
+	}
+	shared, err := e.m.CreateAs(context.Background(), Creator{UserID: "u_alice", Name: "Alice"}, protocol.CreateTaskRequest{Workdir: e.workdir,
+		Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk, Prompt: "[[env:REGION,SEEN]]", ClientMsgID: "envshared9"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, shared.ID, protocol.TaskIdle)
+	if got := said(shared.ID); strings.Contains(got, "ap-southeast-1") {
+		t.Errorf("a shared user's agent sees %q", got)
 	}
 }
