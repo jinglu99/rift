@@ -343,6 +343,9 @@ button.handed-row:hover {
 .boss-clash .btn {
   flex: none;
 }
+.handed-at {
+  color: var(--color-ink-2);
+}
 .boss-undo {
   margin-top: 16px;
 }

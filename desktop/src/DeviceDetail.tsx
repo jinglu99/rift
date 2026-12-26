@@ -25,6 +25,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { deviceIcon, Meters } from './Devices';
 import { FolderPicker } from './FolderPicker';
 import { OpenedPages, PagesForMe } from './PortGrants';
+import { DeviceTools } from './DeviceTools';
 import { Icon } from './Icon';
 import { isWeb } from './platform';
 import { ProjectIcon } from './ProjectIcon';
@@ -647,6 +648,11 @@ export function DeviceDetail(props: {
               onSettings={saveSettings}
             />
           </Block>
+          <DeviceTools
+            device={device}
+            settings={settings}
+            onSettings={saveSettings}
+          />
           <Block title="终端和网页">
             <div className="gr">
               <Icon name="terminal" size={16} />

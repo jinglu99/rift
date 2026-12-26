@@ -12,6 +12,10 @@ export type Boards = Record<string, TodoList | undefined>;
 export const thingKey = (device: string, id: string) =>
   device ? `${device}/${id}` : id;
 
+// doingNow is what the agent of a task says it is at, when the task does something on the board.
+export const doingNow = (boards: Boards, task: string): string =>
+  things(boards).find((t) => t.task_id === task)?.card?.doing ?? '';
+
 export const things = (boards: Boards): Thing[] =>
   Object.entries(boards).flatMap(([device, list]) =>
     (list?.todos ?? []).map((t) => ({

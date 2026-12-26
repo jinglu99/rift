@@ -29,6 +29,7 @@ import {
   reduce,
   resolvedText,
   taskKey,
+  taskOf,
 } from '../../shared/state';
 import { checkTitle } from './rename';
 import { projectsToLoad } from './remoteprojects';
@@ -66,7 +67,7 @@ import { Icon } from './Icon';
 import { departed, unlisted } from '../../shared/lastseen';
 import { useLastSeen } from './lastseen';
 import { useBulk } from './bulkrun';
-import { startPrompt, type Thing, things } from '../../shared/board';
+import { doingNow, startPrompt, type Thing, things } from '../../shared/board';
 import { BoardPage } from './Board';
 import { useBoards } from './useboard';
 import { useBosses } from './categories';
@@ -463,7 +464,9 @@ export function App(props: { onAppearance: () => void }) {
   });
   const otherTasks = useMemo(
     () => ({
-      find: (key: string) => state.tasks[key],
+      find: (device: string, id: string) => taskOf(state.tasks, device, id),
+      deviceName,
+      doing: (id: string) => doingNow(boards, id),
       online: deviceOnline,
       open: (key: string) => {
         setSelected(key);
@@ -471,7 +474,7 @@ export function App(props: { onAppearance: () => void }) {
         setSettings(null);
       },
     }),
-    [state.tasks, deviceOnline],
+    [state.tasks, deviceOnline, deviceName, boards],
   );
   // A device that is gone from the list takes the filter with it.
   const only =

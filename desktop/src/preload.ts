@@ -235,6 +235,7 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:make-category', device, req),
   updateCategory: (device, id, req) =>
     ipcRenderer.invoke('riftd:update-category', device, id, req),
+  capabilities: (device) => ipcRenderer.invoke('riftd:capabilities', device),
   undoCategory: (device, id) =>
     ipcRenderer.invoke('riftd:undo-category', device, id),
   startBoss: (device, id, req) =>

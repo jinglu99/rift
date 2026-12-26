@@ -11,6 +11,7 @@ const hubTool = (name: string) => `mcp__rift__${name}`;
 export const startTaskTool = hubTool('start_task');
 export const handOverTool = hubTool('hand_over');
 export const changeWaysTool = hubTool('change_my_ways');
+const copyTool = hubTool('copy_extension');
 
 const hubTools: Record<string, { label: string; asks?: string }> = {
   [hubTool('list_tasks')]: { label: '查看有哪些任务' },
@@ -23,6 +24,11 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
   [hubTool('stop_task')]: {
     label: '让一个任务停下',
     asks: '想让一个任务停下',
+  },
+  [hubTool('list_devices')]: { label: '查看各台设备有什么' },
+  [copyTool]: {
+    label: '复制技能或 MCP 到另一台设备',
+    asks: '想给一台设备加一个技能或 MCP',
   },
   [hubTool('update_status')]: { label: '更新自己的进展' },
   [hubTool('ask_task')]: { label: '请做这件事的 Agent 回答' },
@@ -88,7 +94,24 @@ export function hubDetail(
   input: Record<string, unknown>,
 ): string {
   if (tool === changeWaysTool) return waysText(input as WaysChange);
-  return typeof input.text === 'string' ? input.text : '';
+  const say = (k: string) => (typeof input[k] === 'string' ? input[k] : '');
+  if (tool === copyTool) {
+    const [kind, name = ''] = say('extension').split(/:(.*)/s);
+    return [
+      `把${kind === 'mcp' ? ' MCP' : '技能'}「${name}」复制到「${say('device')}」。`,
+      kind === 'mcp' && '它用的密钥会一起复制过去。',
+      '之后一直留在那台设备上，要去掉得到设置里删。',
+      say('text') && `\n\n原因：${say('text')}`,
+    ]
+      .filter(Boolean)
+      .join('');
+  }
+  const needs = Array.isArray(input.needs) ? input.needs.join('、') : '';
+  const where = [
+    say('device') && `在「${say('device')}」上做`,
+    needs && `需要 ${needs}`,
+  ].filter(Boolean);
+  return say('text') + (where.length ? `\n\n（${where.join('；')}）` : '');
 }
 
 // agreeText and declineText are the buttons of an approval; what is about the work itself is agreed to, not approved.

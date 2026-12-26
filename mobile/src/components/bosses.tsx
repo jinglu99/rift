@@ -1,8 +1,9 @@
 import { type Boss, bossesOf, bossNote } from '@shared/bosses';
+import { doingNow } from '@shared/board';
 import { agentName } from '@shared/format';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
 import { rowNote } from '@shared/sessionlist';
-import { type DeviceTask, onlyBackground, taskKey } from '@shared/state';
+import { type DeviceTask, onlyBackground, taskOf } from '@shared/state';
 import type { MessageFrom } from '@shared/types';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -159,7 +160,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                     key={t.key}
                     {...listing.rowProps({
                       task: t,
-                      offline,
+                      offline: !deviceOnline(t.device),
                       time: t.active_at || t.updated_at,
                     })}
                   />
@@ -176,8 +177,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
 // Handed lists what a turn gave away, as it stands now.
 export function Handed(props: { ids: string[]; device: string }) {
   const c = usePalette();
-  const { state, deviceOnline } = useTaskStore();
-  const offline = !deviceOnline(props.device);
+  const { state, boards, deviceName, deviceOnline } = useTaskStore();
   return (
     <View
       accessibilityLabel="派出去的"
@@ -187,7 +187,10 @@ export function Handed(props: { ids: string[]; device: string }) {
       ]}
     >
       {props.ids.map((id, i) => {
-        const t = state.tasks[taskKey(props.device, id)];
+        const t = taskOf(state.tasks, props.device, id);
+        const offline = !!t && !deviceOnline(t.device);
+        const at =
+          !!t && !offline && t.status === 'running' && doingNow(boards, t.id);
         return (
           <View
             key={id}
@@ -219,10 +222,23 @@ export function Handed(props: { ids: string[]; device: string }) {
                     numberOfLines={1}
                     style={[styles.small, { color: c.textTertiary }]}
                   >
-                    {[agentName[t.agent], t.branch, stand(t, offline)]
+                    {[
+                      t.device !== props.device && deviceName(t.device),
+                      agentName[t.agent],
+                      t.branch,
+                      stand(t, offline),
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>
+                  {!!at && (
+                    <Text
+                      numberOfLines={2}
+                      style={[styles.small, { color: c.textSecondary }]}
+                    >
+                      {at}
+                    </Text>
+                  )}
                 </View>
                 {!offline && t.status === 'waiting' ? (
                   <AwaitingDot />
@@ -261,7 +277,7 @@ export function Answer(props: {
   const c = usePalette();
   const { state } = useTaskStore();
   const { from } = props;
-  const there = state.tasks[taskKey(props.device, from.task_id)];
+  const there = taskOf(state.tasks, props.device, from.task_id);
   return (
     <View style={styles.answer}>
       <View style={styles.origin}>
@@ -274,7 +290,7 @@ export function Answer(props: {
           <Pressable
             accessibilityRole="button"
             hitSlop={12}
-            onPress={() => router.push(taskHref(props.device, from.task_id))}
+            onPress={() => router.push(taskHref(there.device, there.id))}
           >
             <Text style={[styles.small, { color: c.textSecondary }]}>
               看原对话
@@ -323,21 +339,23 @@ export function FromOthers(props: {
       {open && (
         <View style={styles.fromBody}>
           <Markdown text={fromBody(text)} />
-          {from.map(
-            (f) =>
-              state.tasks[taskKey(props.device, f.task_id)] && (
+          {from.map((f) => {
+            const there = taskOf(state.tasks, props.device, f.task_id);
+            return (
+              there && (
                 <Pressable
                   key={f.task_id}
                   accessibilityRole="button"
-                  onPress={() => router.push(taskHref(props.device, f.task_id))}
+                  onPress={() => router.push(taskHref(there.device, there.id))}
                   style={styles.go}
                 >
                   <Text style={[styles.goText, { color: c.text }]}>
                     打开「{f.title}」
                   </Text>
                 </Pressable>
-              ),
-          )}
+              )
+            );
+          })}
         </View>
       )}
     </View>

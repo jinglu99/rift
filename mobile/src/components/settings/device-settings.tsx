@@ -1,5 +1,11 @@
 import { accountDeviceFor } from '@shared/account';
 import { relayAllowed, pagesAllowed, terminalAllowed } from '@shared/devices';
+import {
+  toolLines,
+  toolsText,
+  withoutTool,
+  withTool,
+} from '@shared/devicetools';
 import { projectLabels } from '@shared/projects';
 import { forwards, perDevice, routeLabel } from '@shared/providers';
 import { type Route, routes } from '@shared/routes';
@@ -7,6 +13,7 @@ import type {
   AccountDevice,
   Device,
   DeviceSettings,
+  DeviceTools,
   ProvidersView,
   ReadDirs,
 } from '@shared/types';
@@ -27,6 +34,7 @@ import { ShareDevice } from '@/components/settings/share-device';
 import { UpdateGroup } from '@/components/settings/update-group';
 import { SheetSwitch } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
+import { TextPrompt } from '@/components/text-prompt';
 import { goBack } from '@/layout/go';
 import { useTaskStore } from '@/rift/tasks';
 import { useAsk, useRead } from '@/rift/use-ask';
@@ -142,6 +150,7 @@ export function DeviceSettingsPart(props: {
     const r = await ask<DeviceSettings>(routes.setDeviceSettings(id, s));
     setError(r.ok ? '' : r.error);
     if (r.ok) settings.set(r.data);
+    return r.ok ? null : r.error;
   };
   const name = (x: string) =>
     devices?.some((y) => y.info.device_id === x) ? deviceName(x) : '另一台设备';
@@ -245,14 +254,70 @@ export function DeviceSettingsPart(props: {
         <Problem>{error || settings.error}</Problem>
       </Group>
       <OpenedPages device={id} />
+      <Tools device={id} settings={settings.data} onSettings={save} />
       <UpdateGroup
         d={d}
         settings={settings.data}
         updating={props.updating}
         onUpdating={props.onUpdating}
-        onSettings={save}
+        onSettings={async (s) => void (await save(s))}
       />
     </>
+  );
+}
+
+// Tools is what the device has that work may need: what Rift found, and what the user says of it.
+function Tools(props: {
+  device: string;
+  settings: DeviceSettings | undefined;
+  onSettings(s: DeviceSettings): Promise<string | null>;
+}) {
+  const tools = useRead<DeviceTools>(routes.capabilities(props.device));
+  const [adding, setAdding] = useState(false);
+  // An older Rift tells nothing of the kind.
+  if (!tools.data) return null;
+  const own = props.settings?.tools ?? [];
+  return (
+    <Group title={toolsText.title} note={toolsText.hint}>
+      {toolLines(tools.data.tools).map((l) => (
+        <Entry key={l.label} label={l.label} note={l.text} end={null} />
+      ))}
+      {own.map((t) => (
+        <Entry
+          key={t.name}
+          label={t.name}
+          note={t.note}
+          end={
+            <TextButton
+              label="去掉"
+              quiet
+              onPress={() =>
+                void props.onSettings({ tools: withoutTool(own, t.name) })
+              }
+            />
+          }
+        />
+      ))}
+      <Entry
+        label="加一个"
+        icon="plus"
+        end={null}
+        onPress={() => setAdding(true)}
+      />
+      {adding && (
+        <TextPrompt
+          title="加一个工具"
+          label={toolsText.name}
+          initial=""
+          onSave={(name) =>
+            name.trim()
+              ? props.onSettings({ tools: withTool(own, { name }) })
+              : Promise.resolve('不能空着')
+          }
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </Group>
   );
 }
 

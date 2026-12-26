@@ -852,6 +852,9 @@ app.whenReady().then(() => {
     (_e, device: string, id: string, req: CategoryChange) =>
       call(routes.updateCategory(device, id, req)),
   );
+  ipcMain.handle('riftd:capabilities', (_e, device: string) =>
+    call(routes.capabilities(device)),
+  );
   ipcMain.handle('riftd:undo-category', (_e, device: string, id: string) =>
     call(routes.undoCategory(device, id)),
   );

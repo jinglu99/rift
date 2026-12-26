@@ -3784,6 +3784,23 @@ button.dch > svg:last-child {
 .dblk-aside {
   margin-left: auto;
 }
+.dtool {
+  align-items: flex-start;
+}
+.dtool-k {
+  flex: none;
+  width: 56px;
+  color: var(--color-ink-3);
+}
+.dtool-v {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dtool-v small {
+  display: block;
+  color: var(--color-ink-3);
+}
 .dblk-hint {
   margin: 8px 4px 0;
   font: 400 12px/18px var(--font-sans);

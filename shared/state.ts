@@ -56,6 +56,14 @@ function activityOf(e: Event): string {
   }
 }
 
+// taskOf finds a task by its ID: on device, or on another one it was given to.
+export const taskOf = (
+  tasks: Record<string, DeviceTask>,
+  device: string,
+  id: string,
+): DeviceTask | undefined =>
+  tasks[taskKey(device, id)] ?? Object.values(tasks).find((t) => t.id === id);
+
 export function taskKey(device: string, id: string): string {
   return device ? `${device}/${id}` : id;
 }

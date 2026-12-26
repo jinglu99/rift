@@ -4,7 +4,7 @@ import { type Boss, bossNote } from '../../shared/bosses';
 import { agentName } from '../../shared/format';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
-import { type DeviceTask, taskKey } from '../../shared/state';
+import type { DeviceTask } from '../../shared/state';
 import type { MessageFrom } from '../../shared/types';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
@@ -85,13 +85,13 @@ export function Bosses(props: {
                     key={t.key}
                     row={{
                       task: t,
-                      offline,
+                      offline: !c.deviceOnline(t.device),
                       time: t.active_at || t.updated_at,
                     }}
                     note={
                       t.role === 'boss_chat' && t.status !== 'waiting'
                         ? `你和${b.name}聊的`
-                        : undefined
+                        : elsewhere(t, b, c)
                     }
                     c={c}
                   />
@@ -103,6 +103,13 @@ export function Bosses(props: {
       })}
     </section>
   );
+}
+
+// elsewhere says of work on another device than its boss where it is.
+function elsewhere(t: DeviceTask, b: Boss, c: RowContext): string | undefined {
+  if (t.device === b.device) return undefined;
+  const note = rowNote(t, '', !c.deviceOnline(t.device));
+  return [c.deviceName(t.device), note].filter(Boolean).join(' · ');
 }
 
 function BossDot({ boss, offline }: { boss: Boss; offline: boolean }) {
@@ -127,22 +134,29 @@ function BossDot({ boss, offline }: { boss: Boss; offline: boolean }) {
 
 // OtherTasks lets a conversation name the tasks it speaks of and lead to them.
 export const OtherTasks = createContext<{
-  find: (key: string) => DeviceTask | undefined;
+  find: (device: string, id: string) => DeviceTask | undefined;
+  deviceName: (device: string) => string;
+  // What the agent of a task says it is at.
+  doing?: (id: string) => string;
   online: (device: string) => boolean;
   open: (key: string) => void;
-}>({ find: () => undefined, online: () => false, open: () => {} });
+}>({
+  find: () => undefined,
+  deviceName: () => '',
+  online: () => false,
+  open: () => {},
+});
 
 // Handed lists what a turn gave away, as it stands now.
 export function Handed(props: { ids: string[]; device: string }) {
-  const { find, online, open } = useContext(OtherTasks);
+  const { find, deviceName, doing, online, open } = useContext(OtherTasks);
   return (
     <section className="handed" aria-label="派出去的">
       <header>
         派出去的 <small>{props.ids.length} 件</small>
       </header>
       {props.ids.map((id) => {
-        const key = taskKey(props.device, id);
-        const t = find(key);
+        const t = find(props.device, id);
         if (!t)
           return (
             <div key={id} className="handed-row gone">
@@ -150,16 +164,23 @@ export function Handed(props: { ids: string[]; device: string }) {
             </div>
           );
         const offline = !online(t.device);
+        const at = !offline && t.status === 'running' && doing?.(t.id);
         return (
-          <button key={id} className="handed-row" onClick={() => open(key)}>
+          <button key={id} className="handed-row" onClick={() => open(t.key)}>
             <StatusIcon task={t} offline={offline} />
             <span className="grow">
               <b>{t.title}</b>
               <small>
-                {[agentName[t.agent], t.branch, stand(t, offline)]
+                {[
+                  t.device !== props.device && deviceName(t.device),
+                  agentName[t.agent],
+                  t.branch,
+                  stand(t, offline),
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </small>
+              {at && <small className="handed-at">{at}</small>}
             </span>
             <span className="handed-go">打开会话</span>
           </button>
@@ -187,14 +208,14 @@ function Origin(props: {
   children: ReactNode;
 }) {
   const { find, open } = useContext(OtherTasks);
-  const key = taskKey(props.device, props.from.task_id);
+  const there = find(props.device, props.from.task_id);
   return (
     <div className="origin">
       {props.children}
-      {find(key) && (
+      {there && (
         <>
           <span aria-hidden> · </span>
-          <button onClick={() => open(key)}>看原对话</button>
+          <button onClick={() => open(there.key)}>看原对话</button>
         </>
       )}
     </div>
@@ -261,10 +282,10 @@ export function FromOthers(props: {
           </div>
           <div className="fromcard-go">
             {props.from.map((f) => {
-              const key = taskKey(props.device, f.task_id);
+              const there = find(props.device, f.task_id);
               return (
-                find(key) && (
-                  <button key={f.task_id} onClick={() => go(key)}>
+                there && (
+                  <button key={f.task_id} onClick={() => go(there.key)}>
                     打开「{f.title}」
                   </button>
                 )

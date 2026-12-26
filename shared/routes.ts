@@ -20,6 +20,7 @@ import type {
   RemoveRepoRequest,
   RewindRequest,
   SaveEnvVarRequest,
+  OwnTool,
   SaveMemoryRequest,
   SaveProviderRequest,
   SendMessageRequest,
@@ -97,6 +98,11 @@ function settingsChange(v: unknown): DeviceSettings {
   if (typeof c.memory === 'boolean') out.memory = c.memory;
   if (Array.isArray(c.memory_devices))
     out.memory_devices = c.memory_devices.map(String);
+  if (Array.isArray(c.tools))
+    out.tools = c.tools.map((t: OwnTool) => ({
+      name: String(t.name),
+      ...(t.note ? { note: String(t.note) } : {}),
+    }));
   if (c.relay_providers && typeof c.relay_providers === 'object') {
     const relay: Record<string, boolean> = {};
     for (const [id, on] of Object.entries(c.relay_providers)) {
@@ -436,6 +442,8 @@ export const routes = {
     r('GET', todo(device, id, '/talk')),
   askTodo: (device: unknown, id: unknown, text: unknown) =>
     r('POST', todo(device, id, '/talk'), { text: s(text) }),
+  capabilities: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/capabilities')),
   categories: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/categories')),
   makeCategory: (device: unknown, req: CategoryChange) =>

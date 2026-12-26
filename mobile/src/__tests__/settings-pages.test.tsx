@@ -811,6 +811,35 @@ describe('a device', () => {
     ]);
   });
 
+  it('says what it has, and takes what the user adds', async () => {
+    const f = await open((f) => {
+      f.reply('GET', at('nA', '/capabilities'), {
+        tools: [
+          { kind: 'system', name: 'macos' },
+          { kind: 'mcp', name: 'docs' },
+        ],
+      });
+      f.reply('GET', at('nA', '/device-settings'), {
+        tools: [{ name: '公司内网' }],
+      });
+      f.reply('PUT', at('nA', '/device-settings'), {
+        tools: [{ name: '公司内网' }, { name: '安卓真机' }],
+      });
+    });
+    expect(screen.getByText('macOS')).toBeOnTheScreen();
+    expect(screen.getByText('公司内网')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: '加一个' }));
+    await fireEvent.changeText(
+      screen.getByLabelText('名字，例如：公司内网'),
+      '安卓真机',
+    );
+    await fireEvent.press(screen.getByText('保存'));
+    expect(screen.getByText('安卓真机')).toBeOnTheScreen();
+    expect(f.sent(`PUT ${at('nA', '/device-settings')}`)).toEqual([
+      { tools: [{ name: '公司内网' }, { name: '安卓真机' }] },
+    ]);
+  });
+
   it('opens a page to someone it is shared with, and takes it back', async () => {
     const people = [
       { user_id: 'u_a', name: '小林' },

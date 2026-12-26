@@ -94,12 +94,26 @@ describe('bossesOf', () => {
       t('helper', { parent_task_id: 'busy', status: 'running' }),
       t('stale', { parent_task_id: 'new', active_at: ago(30) }),
       t('put away', { parent_task_id: 'new', archived: true }),
-      t('elsewhere', { parent_task_id: 'new', on: 'd1' }),
+      t('elsewhere', {
+        parent_task_id: 'new',
+        parent_device_id: 'here',
+        on: 'd1',
+        status: 'waiting',
+        active_at: ago(3),
+      }),
+      t('off', { parent_task_id: 'new', on: 'd2', status: 'running' }),
       t('of another', { role: 'boss_chat', category_id: 'home' }),
     ]);
-    expect(b.under.map((x) => x.id)).toEqual(['asks', 'busy', 'done', 'talk']);
-    expect([b.waiting, b.running]).toEqual([1, 1]);
-    expect(bossNote(b)).toBe('1 件等你，1 件在做');
+    expect(b.under.map((x) => x.id)).toEqual([
+      'asks',
+      'elsewhere',
+      'busy',
+      'done',
+      'off',
+      'talk',
+    ]);
+    expect([b.waiting, b.running]).toEqual([2, 1]);
+    expect(bossNote(b)).toBe('2 件等你，1 件在做');
   });
 
   it('counts nothing on a device that is offline', () => {
@@ -277,17 +291,52 @@ describe('what other tasks bring into a conversation', () => {
     expect(text).toContain('同时最多做 6 件');
     expect(text).toContain('完全放行，都不用你批准');
     expect(waysText({ quiet: '' })).toBe('不再有免打扰时间');
+    const say = (tool: string, input: Record<string, unknown>) =>
+      requestDetail(ev({ type: 'permission_request', tool, input }), '');
+    const copy = say('mcp__rift__copy_extension', {
+      extension: 'mcp:docs',
+      device: '开发机',
+      text: '要查文档',
+    });
+    expect(copy).toContain('把 MCP「docs」复制到「开发机」');
+    expect(copy).toContain('密钥会一起复制');
+    expect(copy).toContain('要查文档');
+    expect(
+      say('mcp__rift__copy_extension', {
+        extension: 'skill:a:b',
+        device: 'x',
+        text: '',
+      }),
+    ).toBe(
+      '把技能「a:b」复制到「x」。之后一直留在那台设备上，要去掉得到设置里删。',
+    );
+    expect(
+      say('mcp__rift__start_task', {
+        text: '测一下',
+        device: '开发机',
+        needs: ['command:adb'],
+      }),
+    ).toBe('测一下\n\n（在「开发机」上做；需要 command:adb）');
   });
 });
 
 describe('the pieces of a conversation', () => {
-  const find = (key: string) =>
+  const find = (_: string, id: string) =>
     ({
       t_1: t('t_1', { title: '修登录', status: 'running', branch: 'fix' }),
-    })[key];
+      t_3: t('t_3', { title: '真机测试', status: 'running', on: 'd1' }),
+    })[id];
   const draw = (el: React.ReactNode) =>
     renderToStaticMarkup(
-      <OtherTasks.Provider value={{ find, online: () => true, open: () => {} }}>
+      <OtherTasks.Provider
+        value={{
+          find,
+          deviceName: () => '开发机',
+          doing: (id) => (id === 't_3' ? '正在跑第二遍' : ''),
+          online: () => true,
+          open: () => {},
+        }}
+      >
         {el}
       </OtherTasks.Provider>,
     );
@@ -297,6 +346,10 @@ describe('the pieces of a conversation', () => {
     expect(out).toContain('2 件');
     expect(out).toContain('Claude Code · fix · 在做');
     expect(out).toContain('这个任务已经删除');
+    expect(out).not.toContain('开发机');
+    const far = draw(<Handed ids={['t_3']} device="" />);
+    expect(far).toContain('开发机 · Claude Code · 在做');
+    expect(far).toContain('正在跑第二遍');
   });
 
   it('show an answer with the way to where it is from, if that is still there', () => {

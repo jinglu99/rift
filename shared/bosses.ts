@@ -39,18 +39,15 @@ export function bossesOf(p: {
   online: (device: string) => boolean;
   now: Date;
 }): Boss[] {
-  // Another one may have taken over since work was given away, so work goes by the category, not by the conversation.
-  const categoryOf = new Map(
-    p.tasks
-      .filter((t) => t.role === 'boss')
-      .map((t) => [t.key, t.category_id ?? '']),
+  // Another one may have taken over since work was given away, so work goes by the category, not by the conversation. It
+  // may be on another device than its boss.
+  const bosses = new Map(
+    p.tasks.filter((t) => t.role === 'boss').map((t) => [t.id, t]),
   );
-  const parent = (t: DeviceTask) =>
-    t.parent_task_id
-      ? categoryOf.get(
-          t.device ? `${t.device}/${t.parent_task_id}` : t.parent_task_id,
-        )
-      : undefined;
+  const given = (t: DeviceTask, to: DeviceTask) => {
+    const b = bosses.get(t.parent_task_id ?? '');
+    return b?.device === to.device && b.category_id === to.category_id;
+  };
   const rank = (d: string) => {
     const i = p.order.indexOf(d);
     return i < 0 ? p.order.length : i;
@@ -72,14 +69,13 @@ export function bossesOf(p: {
       const work = p.tasks.filter(
         (t) =>
           !t.archived &&
-          t.device === task.device &&
           (t.role === 'boss_chat'
-            ? t.category_id === task.category_id
-            : parent(t) === task.category_id),
+            ? t.device === task.device && t.category_id === task.category_id
+            : given(t, task)),
       );
-      const live = p.online(task.device);
-      const waits = (t: DeviceTask) => live && t.status === 'waiting';
-      const goes = (t: DeviceTask) => live && atWork(t);
+      const waits = (t: DeviceTask) =>
+        p.online(t.device) && t.status === 'waiting';
+      const goes = (t: DeviceTask) => p.online(t.device) && atWork(t);
       const at = (t: DeviceTask) => Date.parse(t.active_at || t.updated_at);
       return {
         key: task.key,
@@ -128,7 +124,7 @@ export function bossNote(b: Boss): string {
 // byBoss names the boss that gave each task away, by the task's key, for as long as there is one.
 export function byBoss(tasks: DeviceTask[]): Map<string, string> {
   const names = new Map(
-    tasks.filter((t) => t.role === 'boss').map((t) => [t.key, t]),
+    tasks.filter((t) => t.role === 'boss').map((t) => [t.id, t]),
   );
   // One that was taken over from goes by the name of the one there is now.
   const now = new Map(
@@ -139,9 +135,7 @@ export function byBoss(tasks: DeviceTask[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const t of tasks) {
     if (!t.parent_task_id) continue;
-    const b = names.get(
-      t.device ? `${t.device}/${t.parent_task_id}` : t.parent_task_id,
-    );
+    const b = names.get(t.parent_task_id);
     const name = b && now.get(`${b.device} ${b.category_id}`);
     if (name) out.set(t.key, name);
   }

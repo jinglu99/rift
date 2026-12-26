@@ -23,6 +23,7 @@ import type {
   Device,
   DeviceAgentEnv,
   DeviceSettings,
+  DeviceTools,
   DirListing,
   EnvVarView,
   EnvVarsSole,
@@ -447,6 +448,8 @@ export type Rift = {
   ): Promise<Reply<Category>>;
   // Takes the last change back.
   undoCategory(device: string, id: string): Promise<Reply<Category>>;
+  // What a device has that a task may need.
+  capabilities(device: string): Promise<Reply<DeviceTools>>;
   startBoss(
     device: string,
     id: string,

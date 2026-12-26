@@ -511,3 +511,22 @@ test('a device says what is new, how it updates, and asks before an update cuts 
   expect(fake.updates).toEqual(['POST /v1/update/install']);
   await expect(block.getByRole('button')).toHaveCount(0);
 });
+
+test('says what the device has, and keeps what the user adds', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await openSettings(page, '设备');
+  await page.getByRole('button', { name: '打开 desk' }).click();
+  const tools = page.getByRole('region', { name: '有什么工具' });
+  await expect(tools).toContainText(/macOS|Linux/);
+  await tools.getByLabel('工具的名字').fill('公司内网');
+  await tools.getByLabel('工具的说明').fill('只有这台在公司');
+  await tools.getByRole('button', { name: '加上' }).click();
+  await expect(tools).toContainText('只有这台在公司');
+  await tools.getByLabel('工具的名字').fill('公司内网');
+  await tools.getByRole('button', { name: '加上' }).click();
+  await expect(tools.getByRole('alert')).toContainText('已经有“公司内网”');
+  await tools.getByRole('button', { name: '去掉“公司内网”' }).click();
+  await expect(tools).not.toContainText('只有这台在公司');
+});

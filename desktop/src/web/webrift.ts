@@ -470,6 +470,7 @@ export function createWebRift(d: WebDeps): Rift {
     makeCategory: (device, req) => call(routes.makeCategory(device, req)),
     updateCategory: (device, id, req) =>
       call(routes.updateCategory(device, id, req)),
+    capabilities: (device) => call(routes.capabilities(device)),
     undoCategory: (device, id) => call(routes.undoCategory(device, id)),
     startBoss: (device, id, req) => call(routes.startBoss(device, id, req)),
     startBossChat: (device, id) => call(routes.startBossChat(device, id)),
