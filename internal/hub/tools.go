@@ -21,6 +21,7 @@ var commands = []string{
 	"git", "gh", "glab", "docker", "podman", "kubectl", "helm", "terraform", "go", "node", "npm", "pnpm", "yarn", "bun", "deno",
 	"python3", "uv", "java", "mvn", "gradle", "cargo", "ruby", "php", "dotnet", "swift", "xcodebuild", "fastlane", "adb", "flutter",
 	"make", "cmake", "clang", "gcc", "ffmpeg", "psql", "mysql", "redis-cli", "sqlite3", "aws", "gcloud", "az", "claude", "agy", "codex",
+	"rg", "jq", "tmux",
 }
 
 // stubs are commands every Mac has a stand-in for that only offers to install the developer tools.

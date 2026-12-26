@@ -81,7 +81,9 @@ func TestToolsOfADevice(t *testing.T) {
 	home := t.TempDir()
 	bin := filepath.Join(home, "bin")
 	t.Setenv("PATH", bin)
-	for _, f := range []string{filepath.Join(bin, "docker"), filepath.Join(home, ".local", "bin", "uv"), filepath.Join(bin, "my-secret-tool")} {
+	// rg and jq are in PATH here, tmux only where installers put it: each is looked for like the rest.
+	for _, f := range []string{filepath.Join(bin, "docker"), filepath.Join(home, ".local", "bin", "uv"), filepath.Join(bin, "my-secret-tool"),
+		filepath.Join(bin, "rg"), filepath.Join(bin, "jq"), filepath.Join(home, ".local", "bin", "tmux")} {
 		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -133,7 +135,7 @@ func TestToolsOfADevice(t *testing.T) {
 			}
 		}
 	}
-	has("mcp:docs", "skill:off(off)", "command:docker", "command:uv", "other:公司内网")
+	has("mcp:docs", "skill:off(off)", "command:docker", "command:uv", "command:rg", "command:jq", "command:tmux", "other:公司内网")
 	if slices.Contains(names(), "skill:mine") {
 		t.Error("what the agent installed itself counts though tasks do not load it")
 	}
