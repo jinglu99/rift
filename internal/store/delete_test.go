@@ -88,6 +88,11 @@ func fill(t *testing.T, s *Store, id, word string) {
 	if err := s.SetOwed(ctx, id); err != nil {
 		t.Fatal(err)
 	}
+	for _, st := range []protocol.TodoState{protocol.TodoDoing, protocol.TodoDone} {
+		if _, err := s.AddTodo(ctx, protocol.Todo{ID: "todo_" + string(st) + id, Title: "一件事", State: st, TaskID: id, Result: "改好了"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := s.CreateAttachment(ctx, AttachmentRecord{TaskID: id, DiskName: "d",
 		AttachmentRef: protocol.AttachmentRef{ID: "a_" + id, Name: word + ".txt", MIME: "text/plain", Size: 1, Kind: protocol.AttachmentFile}}); err != nil {
 		t.Fatal(err)
@@ -128,6 +133,12 @@ func TestDeleteTaskLeavesNothingOfItBehind(t *testing.T) {
 	}
 	if hits, err := s.SearchTasks(ctx, "", "留下来", nil, 10); err != nil || !slices.Equal(ids(hits), []string{"stay"}) {
 		t.Errorf("search for the other task: %v %v", ids(hits), err)
+	}
+	// What it was doing is to be done again; what it had done stays done.
+	for id, want := range map[string][2]string{"todo_doinggone": {"next", ""}, "todo_donegone": {"done", "改好了"}} {
+		if x, err := s.Todo(ctx, id); err != nil || string(x.State) != want[0] || x.Result != want[1] || x.TaskID != "" {
+			t.Errorf("%+v %v", x, err)
+		}
 	}
 	// Deleted means gone from the disk too, not only from what queries return.
 	if in := onDisk(t, path, "龘"); len(in) != 0 {

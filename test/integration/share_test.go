@@ -124,6 +124,9 @@ func TestSharedDevice(t *testing.T) {
 	if code := laptop.do("GET", via+"/v1/tasks/"+ownerTask.ID+"/events", nil, nil); code != 404 {
 		t.Fatalf("amy reads the owner's task = %d, want 404", code)
 	}
+	if code := laptop.do("GET", via+"/v1/todos", nil, nil); code != 403 {
+		t.Fatalf("amy reads the owner's board = %d, want 403", code)
+	}
 	if box.do("GET", "/v1/tasks", nil, &list); len(list) != 2 {
 		t.Fatalf("owner's task list = %+v", list)
 	}

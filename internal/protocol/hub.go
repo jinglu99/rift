@@ -62,6 +62,11 @@ const (
 	// HubAsk has another task answer the user; HubHandOver gives a boss what was settled beside its conversation.
 	HubAsk      HubAction = "ask"
 	HubHandOver HubAction = "hand_over"
+	// HubTodos, HubTodoAdd, HubTodoChange and HubTodoTake are for the board: list it, add to it, change one, do one.
+	HubTodos      HubAction = "todos"
+	HubTodoAdd    HubAction = "todo_add"
+	HubTodoChange HubAction = "todo_change"
+	HubTodoTake   HubAction = "todo_take"
 )
 
 // AgentHubRequest is a call of such a tool (POST /v1/agent/hub); which fields apply depends on Action.
@@ -84,6 +89,12 @@ type AgentHubRequest struct {
 	Doing   *string `json:"doing,omitempty"`
 	Next    *string `json:"next,omitempty"`
 	Blocked *string `json:"blocked,omitempty"`
+	// TodoID is the thing on the board to change, take or have the new task do; Todo is what to add or change.
+	TodoID string      `json:"todo_id,omitempty"`
+	Todo   *TodoChange `json:"todo,omitempty"`
+	// Title says on the board, for the user, what a new task is to do; OffBoard keeps it off, as for a check or a merge.
+	Title    string `json:"title,omitempty"`
+	OffBoard bool   `json:"off_board,omitempty"`
 	// Ways is what a boss changes about itself; nil only reads.
 	Ways *WaysChange `json:"ways,omitempty"`
 }

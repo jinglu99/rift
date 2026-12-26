@@ -37,6 +37,9 @@ func (s *Store) DeleteTask(ctx context.Context, id string, keep KeptDir) error {
 			return fmt.Errorf("delete task: %w", err)
 		}
 	}
+	if err := freeTodos(ctx, tx, id); err != nil {
+		return err
+	}
 	var workdir string
 	err = tx.QueryRowContext(ctx, `DELETE FROM tasks WHERE id=? RETURNING workdir`, id).Scan(&workdir)
 	if errors.Is(err, sql.ErrNoRows) {

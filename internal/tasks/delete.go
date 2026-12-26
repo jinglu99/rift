@@ -103,6 +103,8 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 	m.tokMu.Unlock()
 
 	m.letGo(ctx, id)
+	m.todoLoses(id)
+	m.forgetEdits(id)
 	m.deleteFiles(ctx, snap)
 	var resp protocol.DeleteTaskResponse
 	if snap.Chat {

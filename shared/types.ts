@@ -726,7 +726,11 @@ export type HubAction =
   | 'ask'
   | 'hand_over'
   | 'claim'
-  | 'release';
+  | 'release'
+  | 'todos'
+  | 'todo_add'
+  | 'todo_change'
+  | 'todo_take';
 
 // A call of a tool with which an agent sees and reaches other tasks.
 export type AgentHubRequest = {
@@ -743,6 +747,10 @@ export type AgentHubRequest = {
   doing?: string;
   next?: string;
   blocked?: string;
+  todo_id?: string;
+  todo?: TodoChange;
+  title?: string;
+  off_board?: boolean;
   ways?: WaysChange;
 };
 
@@ -807,6 +815,83 @@ export type StartBossRequest = {
   provider_id?: string;
   model?: string;
   effort?: Effort;
+};
+
+export type TodoState = 'next' | 'doing' | 'later' | 'done' | 'dropped';
+export type TodoColumn = 'you' | 'now' | 'next' | 'later' | 'done';
+export type TodoWait = 'major' | 'ask' | 'test' | 'stopped' | 'remind';
+
+// One thing to be done, on the board of the device it was added on (decision 0206).
+export type Todo = {
+  id: string;
+  title: string;
+  text?: string;
+  why?: string;
+  project?: string;
+  state: TodoState;
+  // Why the user has to agree before anyone starts.
+  major?: string;
+  approved?: boolean;
+  // Missing when the user added it.
+  added_by?: MessageFrom;
+  // The task that does it.
+  task_id?: string;
+  // How to try what was done; it then waits for the user.
+  ready?: string;
+  result?: string;
+  // Why it was put aside or dropped, and the day to ask about it again.
+  note?: string;
+  remind_at?: string;
+  created_at: string;
+  updated_at: string;
+  done_at?: string;
+  version: number;
+  // Worked out by riftd when it is read.
+  category_id?: string;
+  column: TodoColumn;
+  wait?: TodoWait;
+  card?: TaskCard;
+  clash?: TodoClash[];
+};
+
+export type TodoClash = {
+  file: string;
+  task_id: string;
+  title: string;
+};
+
+export type TodoList = {
+  todos: Todo[];
+  more_done?: boolean;
+};
+
+export type TodoChange = {
+  version?: number;
+  title?: string;
+  text?: string;
+  why?: string;
+  project?: string;
+  state?: TodoState;
+  major?: string;
+  approved?: boolean;
+  ready?: string;
+  result?: string;
+  note?: string;
+  remind_at?: string;
+};
+
+export type TodoText = {
+  text: string;
+};
+
+export type TodoTalk = {
+  seq: number;
+  question: string;
+  // Empty until there is one.
+  answer?: string;
+  failed?: boolean;
+  from?: MessageFrom;
+  at: string;
 };
 
 export type Event = {
@@ -925,6 +1010,8 @@ export type CreateTaskRequest = {
   profile_id?: string;
   // Runs the task in a new git worktree of workdir on a new branch.
   worktree?: NewWorktree;
+  // The thing on the board the task is to do.
+  todo_id?: string;
 };
 
 // An empty base is the repository's default branch.

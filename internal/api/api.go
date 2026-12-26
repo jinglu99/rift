@@ -22,6 +22,7 @@ import (
 	"rift/internal/devices"
 	"rift/internal/portmap"
 	"rift/internal/protocol"
+	"rift/internal/store"
 	"rift/internal/tasks"
 	"rift/internal/terminal"
 	"rift/internal/workdirs"
@@ -153,6 +154,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.Tasks != nil {
 		svc.mountCategories(mux)
+		svc.mountTodos(mux)
 	}
 	if svc.Extensions != nil {
 		svc.mountExtensions(mux)
@@ -846,6 +848,10 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 				return // fell behind; the client reconnects with its last seqs
 			}
 			switch {
+			case n.Todos:
+				if p.Owner && !onlyTasks && !sse(w, "todos", struct{}{}) {
+					return
+				}
 			case n.Removed != nil:
 				if canSee(p, *n.Removed) && !sse(w, "removed", protocol.TaskRemoved{ID: n.Removed.ID}) {
 					return
@@ -1073,7 +1079,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 	case errors.As(err, &folder):
 		log.Printf("api: %v", err)
 		writeError(w, http.StatusInternalServerError, folder.Error())
-	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject),
+	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, store.ErrNoTodo), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject),
 		errors.Is(err, tasks.ErrFileNotFound), errors.Is(err, tasks.ErrAttachmentNotFound), errors.Is(err, tasks.ErrChatFolderGone):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),

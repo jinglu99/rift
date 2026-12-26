@@ -439,12 +439,19 @@ func TestWhatTheAgentIsAskedAbout(t *testing.T) {
 	}
 }
 
-// Until there is a way to set up a boss, nobody's agent changes.
-func TestOrdinaryTasksGetNoneOfIt(t *testing.T) {
+// An ordinary task of the user's sees the others and the board as well, but is no boss.
+func TestOrdinaryTasksSeeTheOthers(t *testing.T) {
 	h := newHub(t)
 	mine := h.create(t, protocol.PermissionAll, "hi")
 	h.wait(t, mine.ID, protocol.TaskIdle)
-	if _, err := h.call(mine.ID, protocol.AgentHubRequest{Action: protocol.HubList}); !errors.Is(err, ErrAgentToken) {
-		t.Fatal(err)
+	other := h.create(t, protocol.PermissionAll, "另一个")
+	h.wait(t, other.ID, protocol.TaskIdle)
+	if out := h.must(t, mine.ID, protocol.AgentHubRequest{Action: protocol.HubList}); !strings.Contains(out, other.ID) {
+		t.Errorf("it sees:\n%s", out)
+	}
+	for _, a := range []protocol.HubAction{protocol.HubWays, protocol.HubAsk, protocol.HubHandOver} {
+		if _, err := h.call(mine.ID, protocol.AgentHubRequest{Action: a}); !errors.Is(err, ErrAgentToken) {
+			t.Errorf("%s: %v", a, err)
+		}
 	}
 }

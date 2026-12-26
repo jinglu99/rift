@@ -27,6 +27,10 @@ const (
 	HandOverName      = "hand_over"
 	ClaimSharedName   = "claim_shared"
 	ReleaseSharedName = "release_shared"
+	ListTodosName     = "list_todos"
+	AddTodoName       = "add_todo"
+	ChangeTodoName    = "change_todo"
+	TakeTodoName      = "take_todo"
 )
 
 // Hub sends one call of such a tool to riftd and returns the text for the agent.
@@ -37,6 +41,7 @@ var hubActions = map[string]protocol.HubAction{
 	MessageTaskName: protocol.HubMessage, StopTaskName: protocol.HubStop, UpdateStatusName: protocol.HubStatus,
 	ChangeWaysName: protocol.HubWays, AskTaskName: protocol.HubAsk, HandOverName: protocol.HubHandOver,
 	ClaimSharedName: protocol.HubClaim, ReleaseSharedName: protocol.HubRelease,
+	ListTodosName: protocol.HubTodos, AddTodoName: protocol.HubTodoAdd, ChangeTodoName: protocol.HubTodoChange, TakeTodoName: protocol.HubTodoTake,
 }
 
 // HubActionOf is the action of a tool named as agents know it, mcp__rift__start_task; empty for any other tool.
@@ -62,12 +67,15 @@ var hubTools = []map[string]any{
 	tool(StartTaskName, "Give work to a new agent. It knows nothing of this conversation, so write down everything it needs: the goal, the files or branch, what to leave alone, how to check the result and what to report. "+
 		"End your turn after handing out the work: Rift wakes you with the result, do not wait or ask again.",
 		map[string]any{
-			"text":    text("What the new agent is to do"),
-			"project": text("The project to work in, by name or path; without it, the project of this task"),
-			"branch":  text("Name of a new branch: the agent then works in a worktree of its own, so tasks that change files do not get in each other's way"),
-			"base":    text("The branch the new one starts from, such as origin/dev; without it, what the project has checked out"),
-			"agent":   map[string]any{"type": "string", "enum": agentNames, "description": "claude-code is Claude Code, agy is Antigravity; without it, the usual one"},
-			"model":   text("Only when the user asked for a certain model"),
+			"text":      text("What the new agent is to do"),
+			"project":   text("The project to work in, by name or path; without it, the project of this task"),
+			"branch":    text("Name of a new branch: the agent then works in a worktree of its own, so tasks that change files do not get in each other's way"),
+			"base":      text("The branch the new one starts from, such as origin/dev; without it, what the project has checked out"),
+			"agent":     map[string]any{"type": "string", "enum": agentNames, "description": "claude-code is Claude Code, agy is Antigravity; without it, the usual one"},
+			"model":     text("Only when the user asked for a certain model"),
+			"todo_id":   text("The thing on the board it is to do, as list_todos shows it"),
+			"title":     text("What is to be done, as the board shows it to the user: one plain sentence about the result, without names of files or commands"),
+			"off_board": map[string]any{"type": "boolean", "description": "True for work that is no thing of its own for the user, such as merging, checking or looking something up"},
 		}, "text"),
 	tool(MessageTaskName, "Write to another task: something to add to its work, or something it should know. It sees the message once its current turn ends, marked as coming from this task. "+
 		"Pass on what the user said in their own words.",
@@ -82,6 +90,23 @@ var hubTools = []map[string]any{
 		"If another task has the turn you are told so, and Rift wakes you when it is free: do not wait or look again. It is not needed for work on your own branch or for the few tests of your own change.",
 		map[string]any{"text": text("What you are about to do, in one line the user understands, such as merging the login fix and the new greeting and checking both")}, "text"),
 	tool(ReleaseSharedName, "End your turn at it as soon as you are done, so that others can go on. It also ends by itself when you stop working.", map[string]any{}),
+	tool(ListTodosName, "See the board the user looks at: what waits for them, what is being done and by which task, what comes next, what they put aside, and what was done lately. Look here before starting something, and before adding to it.",
+		map[string]any{"query": text("Only what contains these words"), "project": text("Only this project, by name or path")}),
+	tool(AddTodoName, "Put something on the board that should be done but is not part of what you do now. It is not an order: somebody does it later. Do not add steps of your own work. "+todoWords,
+		todoProps(map[string]any{
+			"project": text("The project it is about, by name or path; without it, the project of this task"),
+			"state":   map[string]any{"type": "string", "enum": []string{string(protocol.TodoNext), string(protocol.TodoLater)}, "description": "next, or later when it is worth keeping but not to be done now; say why in note"},
+			"major":   text("Only when the user has to agree before anyone starts, and why: it reaches others or cannot be undone (release, deploy, main branch, deleting data), changes direction, or touches security and credentials. When unsure, it is major"),
+		}), "title", "text"),
+	tool(ChangeTodoName, "Change something on the board: say more about it, say how the user can try what was done (ready), or that it is over. Only the user approves what is major, takes up what they put aside, or decides that something is not to be done. "+todoWords,
+		todoProps(map[string]any{
+			"todo_id": text("Its id, such as todo_1a2b"),
+			"state":   map[string]any{"type": "string", "enum": []string{string(protocol.TodoNext), string(protocol.TodoLater), string(protocol.TodoDone)}, "description": "next puts back what you were doing, later puts aside what an agent added, done says it is over; what changed code still waits for the user to try it"},
+			"ready":   text("How the user can try it, step by step, for someone who does not read code; it then waits for them"),
+			"result":  text("What came of it, as the user notices it"),
+			"major":   text("Why the user has to agree first, when you find that it is major after all"),
+		}), "todo_id"),
+	tool(TakeTodoName, "Do something from the board yourself: it is then yours, and no other task takes it. Fails when somebody was faster.", map[string]any{"todo_id": text("Its id, such as todo_1a2b")}, "todo_id"),
 	tool(StopTaskName, "Stop the current turn of another task. Its conversation and files stay.", map[string]any{"task_id": taskID}, "task_id"),
 	tool(UpdateStatusName, "Say how your own work stands, for the user and for other agents. Call it when you start, change course and finish, not at every step. "+
 		"Write one or two plain sentences someone who does not read code understands; what you leave out stays as it is.",
@@ -109,6 +134,21 @@ var hubTools = []map[string]any{
 		}),
 }
 
+const todoWords = "Write title, text and why for the user, who does not read code: the result, not the way there; no names of files, commands or abbreviations."
+
+func todoProps(more map[string]any) map[string]any {
+	out := map[string]any{
+		"title": text("One sentence that says what it is"),
+		"text":  text("What it is and what changes for the user"),
+		"why":   text("What it is good for"),
+		"note":  text("Why it is put aside"),
+	}
+	for k, v := range more {
+		out[k] = v
+	}
+	return out
+}
+
 func (t Tools) hasHub(name string) bool {
 	return t.Hub != nil && hubActions[name] != "" && slices.Contains(strings.Split(t.HubTools, ","), name)
 }
@@ -126,9 +166,18 @@ func (t Tools) callHub(ctx context.Context, name string, arguments json.RawMessa
 }
 
 func hubRequest(action protocol.HubAction, arguments []byte) (req protocol.AgentHubRequest, ok bool) {
+	if action == protocol.HubTodoAdd || action == protocol.HubTodoChange {
+		var which struct {
+			TodoID string `json:"todo_id"`
+		}
+		req.Action, req.Todo = action, &protocol.TodoChange{}
+		ok = json.Unmarshal(arguments, req.Todo) == nil && json.Unmarshal(arguments, &which) == nil
+		req.TodoID = which.TodoID
+		return req, ok
+	}
 	if action != protocol.HubWays {
 		ok = json.Unmarshal(arguments, &req) == nil
-		req.Action, req.Ways = action, nil
+		req.Action, req.Ways, req.Todo = action, nil, nil
 		return req, ok
 	}
 	req.Action, req.Ways = action, &protocol.WaysChange{}

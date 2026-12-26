@@ -94,20 +94,21 @@ func (m *Manager) mayStart(k kin) bool {
 	return ok && p.role == protocol.RoleBoss
 }
 
-// hubToolsOf are the tools to reach other tasks that t's agent is given. For now only a boss and those it works with
-// get them. Caller holds t.mu or owns t.
+// hubToolsOf are the tools to reach other tasks and the board that t's agent is given. Caller holds t.mu or owns t.
 func (m *Manager) hubToolsOf(t *task) string {
-	if !m.ownAgent(t) || !t.kin.bossy() && t.kin.parent == "" {
+	if !m.ownAgent(t) {
 		return ""
 	}
 	if t.kin.role == protocol.RoleBossChat {
-		return strings.Join([]string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.AskTaskName, agenttools.HandOverName, agenttools.ChangeWaysName}, ",")
+		return strings.Join([]string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.AskTaskName, agenttools.HandOverName, agenttools.ChangeWaysName,
+			agenttools.ListTodosName}, ",")
 	}
-	names := []string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.MessageTaskName, agenttools.UpdateStatusName}
+	names := []string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.MessageTaskName, agenttools.UpdateStatusName,
+		agenttools.ListTodosName, agenttools.AddTodoName, agenttools.ChangeTodoName}
 	if t.kin.role == protocol.RoleBoss {
 		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName)
 	} else {
-		names = append(names, agenttools.ClaimSharedName, agenttools.ReleaseSharedName)
+		names = append(names, agenttools.ClaimSharedName, agenttools.ReleaseSharedName, agenttools.TakeTodoName)
 	}
 	if m.mayStart(t.kin) {
 		names = append(names, agenttools.StartTaskName, agenttools.StopTaskName)
@@ -123,7 +124,8 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 	}
 	isBoss := t.kin.role == protocol.RoleBoss
 	switch req.Action {
-	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubAsk, protocol.HubClaim, protocol.HubRelease:
+	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubAsk, protocol.HubClaim, protocol.HubRelease,
+		protocol.HubTodos, protocol.HubTodoAdd, protocol.HubTodoChange, protocol.HubTodoTake:
 		return policy.Allow
 	case protocol.HubWays:
 		// Refused below, whatever the user would say: nobody but the user brings this up.
@@ -236,6 +238,14 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		return m.hubStop(ctx, from, me, req.TaskID)
 	case protocol.HubStatus:
 		return m.hubStatus(ctx, from.ID, req)
+	case protocol.HubTodos:
+		return m.hubTodos(ctx, me, req)
+	case protocol.HubTodoAdd:
+		return m.hubTodoAdd(ctx, from, me, req.Todo)
+	case protocol.HubTodoChange:
+		return m.hubTodoChange(ctx, from, me, req.TodoID, req.Todo)
+	case protocol.HubTodoTake:
+		return m.hubTodoTake(ctx, from, me, req.TodoID)
 	case protocol.HubClaim:
 		return m.hubClaim(from, me, req.Text)
 	case protocol.HubRelease:
@@ -522,6 +532,20 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 	if busy >= limit {
 		return "", &UserError{fmt.Sprintf("你派出的任务已经有 %d 个在做，最多同时 %d 个。等有的做完再派", busy, limit)}
 	}
+	placed := func(string) {}
+	if req.TodoID != "" {
+		todo, err := m.visibleTodo(ctx, me, req.TodoID)
+		if err != nil {
+			return "", err
+		}
+		if todo.Project != "" && todo.Project != dir {
+			return "", &UserError{"这件事属于另一个项目：" + todo.Project}
+		}
+		if todo, placed, err = m.holdTodo(ctx, req.TodoID, false); err != nil {
+			return "", err
+		}
+		text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)
+	}
 	cr := protocol.CreateTaskRequest{Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
 		Prompt: text + theirWords(said) + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
 	if cr.Agent == "" || cr.Agent == from.Agent {
@@ -534,8 +558,14 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 		cr.Worktree = &protocol.NewWorktree{Branch: req.Branch, Base: req.Base}
 	}
 	child, err := m.create(ctx, Creator{}, cr, lineage{parent: from.ID, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote}}})
+	placed(child.ID)
 	if err != nil {
 		return "", err
+	}
+	if req.TodoID == "" && !req.OffBoard && me.role == protocol.RoleBoss {
+		if err := m.boardWork(ctx, from, child, dir, req.Title); err != nil {
+			return "", err
+		}
 	}
 	out := fmt.Sprintf("已派出：%s「%s」", child.ID, child.Title)
 	if child.Branch != "" {
@@ -640,6 +670,7 @@ func (m *Manager) hubStatus(ctx context.Context, id string, req protocol.AgentHu
 			fields = append(fields, *to)
 		}
 	}
+	defer m.cardMoved(id)
 	set(&c.Doing, req.Doing)
 	set(&c.Next, req.Next)
 	set(&c.Blocked, req.Blocked)

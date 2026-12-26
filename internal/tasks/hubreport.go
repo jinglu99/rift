@@ -39,6 +39,9 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	if err == nil && done {
 		parent, err = m.report(ctx, t)
 	}
+	if err == nil && done {
+		err = m.todoRests(ctx, t)
+	}
 	if err == nil {
 		err = m.tell(ctx, t)
 	}

@@ -33,10 +33,11 @@ type UserError struct{ Msg string }
 func (e *UserError) Error() string { return e.Msg }
 
 var (
-	ErrNotFound   = errors.New("任务不存在")
-	ErrWaiting    = errors.New("任务正在等待审批，请先处理审批")
-	ErrNotRunning = errors.New("任务没有在运行")
-	ErrDuplicate  = errors.New("这个任务已经创建过了")
+	ErrNotFound       = errors.New("任务不存在")
+	ErrWaiting        = errors.New("任务正在等待审批，请先处理审批")
+	ErrBoardOwnerOnly = &UserError{"任务板只有设备主人能用"}
+	ErrNotRunning     = errors.New("任务没有在运行")
+	ErrDuplicate      = errors.New("这个任务已经创建过了")
 	// ErrQueuedGone covers both sent and withdrawn: riftd keeps no record of either.
 	ErrQueuedGone = errors.New("这条消息已经发出或撤回了")
 
@@ -56,6 +57,8 @@ type Notice struct {
 	Task    *protocol.Task
 	Event   *protocol.Event
 	Removed *protocol.Task
+	// Todos means that the board changed.
+	Todos bool
 }
 
 type Options struct {
@@ -185,6 +188,10 @@ type Manager struct {
 	// kins is each task's kin; see kinship.
 	kinMu sync.Mutex
 	kins  map[string]kin
+	// board is what tasks do of what is on it; boardMu is a leaf, addMu is held while something is added by an agent.
+	boardMu sync.Mutex
+	board   board
+	addMu   sync.Mutex
 	// claims has, by project, the task whose turn it is at what the project has only one of.
 	claimMu sync.Mutex
 	claims  map[string]*claim
@@ -339,7 +346,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, agentTemp: claudeTempDirs()}
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
 	m.cloneCtx, m.stopClone = context.WithCancel(context.Background())
 	if opt.DataDir != "" {
 		_, _ = m.CleanStaging(ctx)
@@ -416,6 +423,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m.dropBriefs()
 	m.resumeClones()
+	if err := m.loadBoard(ctx); err != nil {
+		return nil, err
+	}
 	m.ready.Store(true)
 	return m, m.catchUp(ctx)
 }
@@ -493,6 +503,9 @@ func (m *Manager) emit(ctx context.Context, t *task, ev protocol.Event) error {
 	if ev.Type == protocol.EventTaskStarted || ev.Type == protocol.EventTaskFinished {
 		m.countBackground(t)
 	}
+	if ev.Type == protocol.EventToolCall {
+		m.edited(t, stored)
+	}
 	return nil
 }
 
@@ -524,7 +537,11 @@ func (m *Manager) setStatus(ctx context.Context, t *task, s protocol.TaskStatus,
 	if !active(t) {
 		m.rested(t.t.ID)
 	}
-	return m.saveTask(ctx, t)
+	if err := m.saveTask(ctx, t); err != nil {
+		return err
+	}
+	m.todoMoves(ctx, t)
+	return nil
 }
 
 func (m *Manager) saveTask(ctx context.Context, t *task) error {
@@ -656,7 +673,19 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 
 // CreateAs creates a task on behalf of by; a shared user may only use the directories shared with them.
 func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateTaskRequest) (protocol.Task, error) {
-	return m.create(ctx, by, req, lineage{})
+	if req.TodoID == "" {
+		return m.create(ctx, by, req, lineage{})
+	}
+	if by.UserID != "" {
+		return protocol.Task{}, ErrBoardOwnerOnly
+	}
+	_, placed, err := m.holdTodo(ctx, req.TodoID, true)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t, err := m.create(ctx, by, req, lineage{})
+	placed(t.ID)
+	return t, err
 }
 
 // lineage is how a task came about when the user did not ask for it themselves.
@@ -2221,6 +2250,9 @@ func (m *Manager) Purge(ctx context.Context) error {
 		t.mu.Unlock()
 	}
 	m.tasks = map[string]*task{}
+	m.boardMu.Lock()
+	m.board = board{doing: map[string]string{}}
+	m.boardMu.Unlock()
 	m.tokMu.Lock()
 	m.tokens = map[string]*task{}
 	m.tokMu.Unlock()

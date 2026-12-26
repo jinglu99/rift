@@ -104,6 +104,13 @@ var migrations = []string{
 		sender TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL);
 	CREATE INDEX hub_reports_parent ON hub_reports (parent_id, seq);`,
 	`ALTER TABLE tasks ADD COLUMN category_id TEXT NOT NULL DEFAULT '';`,
+	`CREATE TABLE todos (
+		id TEXT PRIMARY KEY, state TEXT NOT NULL, task_id TEXT NOT NULL DEFAULT '', data TEXT NOT NULL,
+		done_at TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL);
+	CREATE INDEX todos_task ON todos (task_id) WHERE task_id != '';
+	CREATE TABLE todo_talk (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT, todo_id TEXT NOT NULL REFERENCES todos (id) ON DELETE CASCADE, data TEXT NOT NULL);
+	CREATE INDEX todo_talk_todo ON todo_talk (todo_id, seq);`,
 }
 
 const (
@@ -315,7 +322,7 @@ func (s *Store) DeleteAll(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 	// Emptying the search index row by row takes seconds per megabyte, longer than a login may take.
-	for _, q := range []string{`DELETE FROM events`, `DROP TABLE event_text`, newEventText, secureEventText, `DELETE FROM client_msgs`, `DELETE FROM queued_msgs`, `DELETE FROM attachments`, `DELETE FROM tasks`} {
+	for _, q := range []string{`DELETE FROM events`, `DROP TABLE event_text`, newEventText, secureEventText, `DELETE FROM client_msgs`, `DELETE FROM queued_msgs`, `DELETE FROM attachments`, `DELETE FROM todos`, `DELETE FROM tasks`} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("delete tasks: %w", err)
 		}

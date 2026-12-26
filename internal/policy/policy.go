@@ -36,6 +36,9 @@ func ReadOnly(tool string) bool { return readOnly[tool] }
 
 var writes = map[string]bool{"Write": true, "Edit": true, "MultiEdit": true, "NotebookEdit": true}
 
+// Writes is true for the tools that change a file.
+func Writes(tool string) bool { return writes[tool] }
+
 // Confined is true for tools whose every effect is bounded by a checked path, or that only ask the user; a shared user may use only these.
 func Confined(tool string) bool {
 	_, ok := pathKeys[tool]

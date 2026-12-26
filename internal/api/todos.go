@@ -1,0 +1,60 @@
+package api
+
+import (
+	"net/http"
+	"strconv"
+
+	"rift/internal/protocol"
+)
+
+const todosOwnerOnly = "只有设备主人能看任务板"
+
+// mountTodos serves the board: what is to be done, being done and done (decision 0206).
+func (s Services) mountTodos(mux *http.ServeMux) {
+	mux.Handle("GET /v1/todos", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("dropped") != "" {
+			list, err := s.Tasks.Dropped(r.Context())
+			reply(w, http.StatusOK, protocol.TodoList{Todos: list}, err)
+			return
+		}
+		limit, _ := strconv.Atoi(q.Get("done"))
+		list, err := s.Tasks.Todos(r.Context(), q.Get("q"), limit)
+		reply(w, http.StatusOK, list, err)
+	}))
+	mux.Handle("POST /v1/todos", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.TodoChange
+		if decode(w, r, &req) {
+			t, err := s.Tasks.AddTodo(r.Context(), req)
+			reply(w, http.StatusCreated, t, err)
+		}
+	}))
+	mux.Handle("PATCH /v1/todos/{id}", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.TodoChange
+		if decode(w, r, &req) {
+			t, err := s.Tasks.ChangeTodo(r.Context(), r.PathValue("id"), req)
+			reply(w, http.StatusOK, t, err)
+		}
+	}))
+	mux.Handle("DELETE /v1/todos/{id}", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusOK, struct{}{}, s.Tasks.DeleteTodo(r.Context(), r.PathValue("id")))
+	}))
+	mux.Handle("POST /v1/todos/{id}/back", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.TodoText
+		if decode(w, r, &req) {
+			t, err := s.Tasks.TodoBack(r.Context(), r.PathValue("id"), req.Text)
+			reply(w, http.StatusOK, t, err)
+		}
+	}))
+	mux.Handle("GET /v1/todos/{id}/talk", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Tasks.TodoTalk(r.Context(), r.PathValue("id"))
+		reply(w, http.StatusOK, list, err)
+	}))
+	mux.Handle("POST /v1/todos/{id}/talk", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.TodoText
+		if decode(w, r, &req) {
+			t, err := s.Tasks.AskTodo(r.Context(), r.PathValue("id"), req.Text)
+			reply(w, http.StatusOK, t, err)
+		}
+	}))
+}

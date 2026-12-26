@@ -32,39 +32,21 @@ func (m *Manager) hubAsk(ctx context.Context, from protocol.Task, me kin, req pr
 	if _, err := m.ownersTask(ctx, me, req.TaskID); err != nil {
 		return "", err
 	}
-	o, err := m.lock(req.TaskID)
+	answer, free, who, err := m.answerer(ctx, req.TaskID, q)
 	if err != nil {
 		return "", err
 	}
-	defer o.mu.Unlock()
-	if o.sideBusy.Load() {
-		return "", &UserError{"它正在回答别的问题，稍后再问"}
-	}
-	var answer func(context.Context) (string, error)
-	if o.sess != nil {
-		asker, ok := o.sess.(agent.SideAsker)
-		if !ok {
-			return "", &UserError{"这个任务的 Agent 不能直接回答，用 read_task 看它做了什么"}
-		}
-		answer = func(ctx context.Context) (string, error) { return asker.SideQuestion(ctx, q, nil) }
-	} else {
-		if answer, err = m.askCopy(ctx, o, q); err != nil {
-			return "", err
-		}
-	}
-	o.sideBusy.Store(true)
-	who := protocol.MessageFrom{TaskID: o.t.ID, Title: o.t.Title, Kind: protocol.MessageAnswer}
 	m.pumps.Go(func() {
 		ctx, cancel := context.WithTimeout(m.cloneCtx, m.opt.SideTimeout)
 		defer cancel()
 		text, err := answer(ctx)
-		o.sideBusy.Store(false)
+		free()
 		if m.closing.Load() {
 			return
 		}
 		m.answered(from.ID, who, q, text, err)
 	})
-	return "已转给「" + o.t.Title + "」，它的回答会直接显示给用户，不用你转述。现在可以结束这一轮。", nil
+	return "已转给「" + who.Title + "」，它的回答会直接显示给用户，不用你转述。现在可以结束这一轮。", nil
 }
 
 // askCopy starts a copy of t's conversation that may only look, to answer q and be dropped. Caller holds t.mu, and t has
@@ -91,6 +73,11 @@ func (m *Manager) askCopy(ctx context.Context, t *task, q string) (func(context.
 	}
 	spec.SessionID, spec.Resume, spec.ForkFrom, spec.ForkAt, spec.Plan = newUUID(), false, session, at, false
 	spec.DisallowedTools = bossNever
+	return m.askOnce(ad, spec, release, t, "（用户在别处问你下面这个问题。只回答，不要改任何东西，也不要继续之前的工作。）\n\n"+q), nil
+}
+
+// askOnce runs an agent for one answer; it may look at what t may.
+func (m *Manager) askOnce(ad agent.Adapter, spec agent.SessionSpec, release func(), t *task, text string) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		defer release()
 		sess, err := ad.Start(ctx, spec)
@@ -98,11 +85,11 @@ func (m *Manager) askCopy(ctx context.Context, t *task, q string) (func(context.
 			return "", err
 		}
 		defer sess.Close()
-		if err := sess.Send(ctx, agent.UserInput{Text: "（用户在别处问你下面这个问题。只回答，不要改任何东西，也不要继续之前的工作。）\n\n" + q}); err != nil {
+		if err := sess.Send(ctx, agent.UserInput{Text: text}); err != nil {
 			return "", err
 		}
 		return m.listen(ctx, t, sess)
-	}, nil
+	}
 }
 
 // listen reads sess until its turn ends and returns the last thing it said. It may look at what t may; nothing else.
