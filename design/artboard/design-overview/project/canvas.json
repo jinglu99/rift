@@ -2135,6 +2135,70 @@
       "h": 844,
       "title": "新建：和谁聊",
       "page": "mobile"
+    },
+    "todo-list.dc.html": {
+      "x": 0,
+      "y": 25458,
+      "w": 1280,
+      "h": 800,
+      "title": "任务板：列表。先说清要你决定什么，再给按钮；能就一件事接着聊",
+      "page": "desktop"
+    },
+    "todo-cards.dc.html": {
+      "x": 1360,
+      "y": 25458,
+      "w": 1280,
+      "h": 860,
+      "title": "任务板：卡片。等你、正在做、接下来，下面是暂时不做",
+      "page": "desktop"
+    },
+    "todo-done.dc.html": {
+      "x": 2720,
+      "y": 25458,
+      "w": 1280,
+      "h": 860,
+      "title": "做完了：按天排，能搜，有问题可以退回",
+      "page": "desktop"
+    },
+    "boss-scope.dc.html": {
+      "x": 0,
+      "y": 26764,
+      "w": 1280,
+      "h": 1080,
+      "title": "总管：每类事能在哪些设备上做、按仓库归类、专用的技能和 MCP、自动开始",
+      "page": "settings"
+    },
+    "device-tools.dc.html": {
+      "x": 1360,
+      "y": 26764,
+      "w": 1280,
+      "h": 700,
+      "title": "设备：有什么工具，能加自己写的",
+      "page": "settings"
+    },
+    "todo-phone.dc.html": {
+      "x": 0,
+      "y": 10745,
+      "w": 390,
+      "h": 844,
+      "title": "任务板：列表",
+      "page": "mobile"
+    },
+    "todo-phone-thing.dc.html": {
+      "x": 470,
+      "y": 10745,
+      "w": 390,
+      "h": 844,
+      "title": "一件事：能接着聊",
+      "page": "mobile"
+    },
+    "todo-phone-cards.dc.html": {
+      "x": 940,
+      "y": 10745,
+      "w": 390,
+      "h": 844,
+      "title": "任务板：卡片",
+      "page": "mobile"
     }
   },
   "order": [
@@ -2400,7 +2464,15 @@
     "boss-settings.dc.html",
     "boss-phone.dc.html",
     "boss-phone-talk.dc.html",
-    "boss-phone-new.dc.html"
+    "boss-phone-new.dc.html",
+    "todo-list.dc.html",
+    "todo-cards.dc.html",
+    "todo-done.dc.html",
+    "boss-scope.dc.html",
+    "device-tools.dc.html",
+    "todo-phone.dc.html",
+    "todo-phone-thing.dc.html",
+    "todo-phone-cards.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -2984,6 +3056,33 @@
       "w": 1410,
       "h": 924,
       "name": "总管（决策 0204）",
+      "page": "mobile"
+    },
+    "todo-desktop": {
+      "kind": "section",
+      "x": -40,
+      "y": 25418,
+      "w": 4080,
+      "h": 940,
+      "name": "任务板（决策 0206、0209）",
+      "page": "desktop"
+    },
+    "scope-settings": {
+      "kind": "section",
+      "x": -40,
+      "y": 26724,
+      "w": 2720,
+      "h": 1160,
+      "name": "设备边界、自动开始和设备的工具（决策 0207 至 0209）",
+      "page": "settings"
+    },
+    "todo-mobile": {
+      "kind": "section",
+      "x": -40,
+      "y": 10705,
+      "w": 1410,
+      "h": 924,
+      "name": "任务板（决策 0206）",
       "page": "mobile"
     }
   },
