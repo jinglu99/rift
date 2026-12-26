@@ -37,7 +37,7 @@ export function noteFor(
 ): Note | null {
   if (!ctx.enabled || prev === undefined || prev === next.status) return null;
   const body = bodies[next.status];
-  if (!body) return null;
+  if (!body || next.hushed) return null;
   if (ctx.focused && ctx.viewing === next.key) return null;
   const project = next.worktree_of || next.workdir;
   if (ctx.muted.has(hiddenKey(next.device, project))) return null;
@@ -60,8 +60,9 @@ export class StatusWatcher {
     if (old && old.seq > n.task.last_seq) return null;
     this.last.set(key, { status: n.task.status, seq: n.task.last_seq });
     const fresh = Date.parse(n.task.created_at) >= this.startedAt;
-    // A fork starts out idle without having done anything.
-    const first = n.task.forked_from_task_id ? 'idle' : 'running';
+    // A fork, a boss and a talk with one start out idle without having done anything.
+    const first =
+      n.task.forked_from_task_id || n.task.role ? 'idle' : 'running';
     const prev = old?.status ?? (fresh ? first : undefined);
     return noteFor(prev, { ...n.task, device: n.device, key }, ctx);
   }

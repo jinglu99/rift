@@ -139,9 +139,11 @@ func TestWatchKeepsQuiet(t *testing.T) {
 	s := watch(t, filepath.Join(t.TempDir(), "w.json"), WatchSettings{Enabled: true, Muted: []string{"dir:d1:/muted"}, Viewing: "d1/seen"})
 	muted := func(x *protocol.Task) { x.Workdir = "/muted" }
 	tree := func(x *protocol.Task) { x.Workdir, x.WorktreeOf = "/trees/1", "/muted" }
-	for _, id := range []string{"m", "t", "seen"} {
+	for _, id := range []string{"m", "t", "seen", "hushed"} {
 		s.task(id, protocol.TaskRunning, 1, before)
 	}
+	s.task("hushed", protocol.TaskIdle, 2, before, func(x *protocol.Task) { x.Hushed = true })
+	s.task("boss", protocol.TaskIdle, 1, time.Now().Add(time.Hour).Format(time.RFC3339), func(x *protocol.Task) { x.Role = protocol.RoleBoss })
 	s.task("m", protocol.TaskIdle, 2, before, muted)
 	s.task("t", protocol.TaskIdle, 2, before, tree)
 	s.task("seen", protocol.TaskIdle, 2, before)

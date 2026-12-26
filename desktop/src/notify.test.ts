@@ -46,6 +46,12 @@ const ctx = (over: Partial<Context> = {}): Context => ({
 });
 
 describe('noteFor', () => {
+  it('leaves the user alone where riftd says so', () => {
+    expect(
+      noteFor('running', task('idle', { hushed: true }), ctx()),
+    ).toBeNull();
+  });
+
   it.each([
     ['waiting', '等你处理'],
     ['idle', '已完成'],
@@ -163,6 +169,16 @@ describe('notification settings', () => {
 });
 
 describe('StatusWatcher', () => {
+  it('does not take a boss that was just made for one that is done', () => {
+    const w = new StatusWatcher(0);
+    const made = task('idle', {
+      role: 'boss',
+      created_at: '2026-12-26T00:00:00Z',
+      last_seq: 1,
+    });
+    expect(w.see({ kind: 'task', device: 'nB', task: made }, ctx())).toBeNull();
+  });
+
   const started = Date.parse('2026-12-15T10:00:00Z');
   const notice = (
     status: TaskStatus,

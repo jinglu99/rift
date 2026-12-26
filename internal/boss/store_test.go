@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -157,6 +158,29 @@ func TestGuideSaysWhatHolds(t *testing.T) {
 	for _, want := range []string{"小北", "工作总管", "少打扰", "周五不要合并", "/w/app", "/w/new", "3 件", "完全放行：", "不替用户批准"} {
 		if !strings.Contains(g, want) {
 			t.Errorf("lacks %q", want)
+		}
+	}
+}
+
+func TestQuietHours(t *testing.T) {
+	for _, c := range []struct {
+		from, to, at string
+		want         bool
+	}{
+		{"", "", "03:00", false},
+		{"22:00", "09:00", "21:59", false},
+		{"22:00", "09:00", "22:00", true},
+		{"22:00", "09:00", "03:00", true},
+		{"22:00", "09:00", "09:00", false},
+		{"12:00", "14:00", "13:59", true},
+		{"12:00", "14:00", "14:00", false},
+	} {
+		at, err := time.Parse("15:04", c.at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := Quiet(protocol.BossWays{QuietFrom: c.from, QuietTo: c.to}, at); got != c.want {
+			t.Errorf("%s in %s-%s: %v", c.at, c.from, c.to, got)
 		}
 	}
 }

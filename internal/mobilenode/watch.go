@@ -233,8 +233,8 @@ func (w *Watcher) change(ctx context.Context, device string, t protocol.Task) (C
 		if err != nil || made.Before(w.since) {
 			return Change{}, false
 		}
-		// A fork starts out idle without having done anything.
-		if t.ForkedFromTaskID != "" && t.Status == protocol.TaskIdle {
+		// A fork, a boss and a talk with one start out idle without having done anything.
+		if (t.ForkedFromTaskID != "" || t.Role != "") && t.Status == protocol.TaskIdle {
 			return Change{}, false
 		}
 	}
@@ -244,7 +244,7 @@ func (w *Watcher) change(ctx context.Context, device string, t protocol.Task) (C
 	}
 	body := changeBodies[t.Status]
 	s := w.settings
-	if body == "" || !s.Enabled || s.Viewing == key || slices.Contains(s.Muted, "dir:"+device+":"+project) {
+	if body == "" || t.Hushed || !s.Enabled || s.Viewing == key || slices.Contains(s.Muted, "dir:"+device+":"+project) {
 		return Change{}, false
 	}
 	return Change{Device: device, Task: t.ID, Title: t.Title, Body: body}, true

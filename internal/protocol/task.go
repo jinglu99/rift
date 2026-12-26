@@ -83,6 +83,8 @@ type Task struct {
 	Role         TaskRole `json:"role,omitempty"`
 	// CategoryID is the category a boss looks after; empty for any other task, whose project says it.
 	CategoryID string `json:"category_id,omitempty"`
+	// Hushed means that what the task has just come to is no reason to notify the user (decision 0204).
+	Hushed bool `json:"hushed,omitempty"`
 }
 
 // TaskRepo is one repository of a project group a task works in: its folder name, and the branch its worktree started from.

@@ -684,6 +684,8 @@ export type Task = {
   role?: TaskRole;
   // The category a boss looks after.
   category_id?: string;
+  // What the task has just come to is no reason to notify the user.
+  hushed?: boolean;
 };
 
 export type TaskRole = 'boss' | 'boss_chat';

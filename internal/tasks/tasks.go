@@ -463,6 +463,11 @@ func (m *Manager) Subscribe(buffer int) (<-chan Notice, func()) {
 
 // broadcast never blocks: a subscriber that falls behind is dropped and has to reconnect with its last seq.
 func (m *Manager) broadcast(n Notice) {
+	if n.Task != nil {
+		t := *n.Task
+		t.Hushed = m.hushed(t)
+		n.Task = &t
+	}
 	m.subMu.Lock()
 	defer m.subMu.Unlock()
 	for ch := range m.subs {
@@ -583,6 +588,7 @@ func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
 		if t := m.tasks[list[i].ID]; t != nil {
 			list[i].BackgroundRunning = int(t.inBackground.Load())
 		}
+		list[i].Hushed = m.hushed(list[i])
 	}
 	return list, nil
 }

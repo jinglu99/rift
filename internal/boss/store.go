@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"rift/internal/protocol"
@@ -368,4 +369,16 @@ func Loosens(c protocol.Category, ch protocol.WaysChange) bool {
 		return err == nil && (n.QuietFrom != w.QuietFrom || n.QuietTo != w.QuietTo)
 	}
 	return false
+}
+
+// Quiet is whether now, by the clock here, is in the time only what is major may disturb the user.
+func Quiet(w protocol.BossWays, now time.Time) bool {
+	if w.QuietFrom == "" {
+		return false
+	}
+	at := now.Format("15:04")
+	if w.QuietFrom < w.QuietTo {
+		return w.QuietFrom <= at && at < w.QuietTo
+	}
+	return at >= w.QuietFrom || at < w.QuietTo
 }
