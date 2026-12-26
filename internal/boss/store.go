@@ -44,25 +44,36 @@ func (e *ValidationError) Error() string { return e.Msg }
 type kept struct {
 	protocol.Category
 	Before []protocol.Category `json:"before,omitempty"`
+	// N counts the changes of what other devices are told of, on whichever device they were made.
+	N int64 `json:"n,omitempty"`
 }
 
 // Store holds the categories in categories.json.
 type Store struct {
+	// Nudge is called after a change other devices are to hear of; nil leaves it at that.
+	Nudge func()
+
 	path string
 	mu   sync.Mutex
 	list []kept
+	// told is what each device and this one agreed on last, and when.
+	told map[string]agreed
 }
 
 func steady(name string) protocol.BossWays {
 	return protocol.BossWays{Name: name, Style: protocol.StyleSteady, Talk: "简短，说人话", Batch: "由你判断", Worker: protocol.AgentClaudeCode, WorkerMode: protocol.PermissionAuto, Hands: 4, Wishes: []string{}}
 }
 
-// Open reads the categories at path; without the file there are two, work and personal, that hold no project yet.
-func Open(path string) (*Store, error) {
-	s := &Store{path: path, list: []kept{
+func usual() []kept {
+	return []kept{
 		{Category: protocol.Category{ID: "work", Name: "工作", Projects: []string{}, Ways: steady("小北")}},
 		{Category: protocol.Category{ID: "personal", Name: "个人", Projects: []string{}, Ways: steady("阿满")}},
-	}}
+	}
+}
+
+// Open reads the categories at path; without the file there are two, work and personal, that hold no project yet.
+func Open(path string) (*Store, error) {
+	s := &Store{path: path, list: usual()}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
@@ -74,12 +85,20 @@ func Open(path string) (*Store, error) {
 	if err := json.Unmarshal(b, &s.list); err != nil {
 		return nil, errors.New("categories.json 读不出来，请删除这个文件后重新启动 Rift")
 	}
+	for i := range s.list {
+		// One the user made before devices told each other.
+		if strings.HasPrefix(s.list[i].ID, "c_") && s.list[i].N == 0 {
+			s.list[i].N = 1
+		}
+	}
 	return s, nil
 }
 
 func view(k kept) protocol.Category {
 	c := k.Category
 	c.Projects, c.Ways.Wishes = append([]string{}, c.Projects...), append([]string{}, c.Ways.Wishes...)
+	c.Repos, c.Devices, c.Extensions = append([]string{}, c.Repos...), append([]string{}, c.Devices...), append([]string{}, c.Extensions...)
+	c.Matched = []string{}
 	c.CanUndo = len(k.Before) > 0
 	// One kept before there was such a setting.
 	if c.Ways.WorkerMode == "" {
@@ -173,7 +192,13 @@ func (s *Store) Undo(id string) (protocol.Category, error) {
 		return protocol.Category{}, &ValidationError{"没有可以撤销的修改"}
 	}
 	old := next[i].Before[n-1]
+	was := rule(next[i])
 	next[i].Name, next[i].Ways, next[i].Projects = old.Name, old.Ways, old.Projects
+	next[i].Repos, next[i].Devices, next[i].Extensions = old.Repos, old.Devices, old.Extensions
+	if !same(was, rule(next[i])) {
+		next[i].N, next[i].Clash = next[i].N+1, false
+		defer s.nudge()
+	}
 	next[i].Before = slices.Clone(next[i].Before[:n-1])
 	// A project may have gone to another category since.
 	next[i].Projects = slices.DeleteFunc(slices.Clone(next[i].Projects), func(p string) bool {
@@ -218,20 +243,29 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 			return protocol.Category{}, err
 		}
 	}
+	if err := applyRule(&c, ch); err != nil {
+		return protocol.Category{}, err
+	}
 	for j := range next {
 		if j == i {
 			continue
 		}
-		if next[j].Name == c.Name {
+		// Two devices may each have made one of the same name; that must not keep the user from changing anything else.
+		if ch.Name != nil && next[j].Name == c.Name {
 			return protocol.Category{}, &ValidationError{"已经有叫“" + c.Name + "”的分类了"}
 		}
-		if next[j].Ways.Name == c.Ways.Name {
+		if next[j].Ways.Name == c.Ways.Name && (ch.Name != nil || ch.Ways != nil && ch.Ways.Name != nil) {
 			return protocol.Category{}, &ValidationError{"已经有叫“" + c.Ways.Name + "”的总管了"}
 		}
 		// A project belongs to one category only: it leaves the one it was in.
 		next[j].Projects = slices.DeleteFunc(slices.Clone(next[j].Projects), func(p string) bool { return slices.Contains(c.Projects, p) })
 	}
+	was := rule(next[i])
 	next[i].Category = c
+	if ch.Settled || !same(was, rule(next[i])) {
+		next[i].N, next[i].Clash = next[i].N+1, false
+		defer s.nudge()
+	}
 	if err := s.save(next); err != nil {
 		return protocol.Category{}, err
 	}

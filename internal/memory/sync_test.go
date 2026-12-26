@@ -1094,3 +1094,43 @@ func TestTwoDevicesToMixAreAskedOnceEach(t *testing.T) {
 	l.want("a", "丙")
 	l.want("b", "乙")
 }
+
+// A device the project's category is no longer for gets nothing more, also when it asks; taken off, it hands over what
+// only it had.
+func TestADeviceOutsideTheCategory(t *testing.T) {
+	l := newLan(t, "a", "b", "c")
+	for _, s := range l.devs {
+		s.May = func(string, string) bool { return true }
+	}
+	l.at("a").save("project", "甲", "正文")
+	l.share("a", "a", "b")
+	l.settle()
+	for _, s := range l.devs {
+		s.May = func(scope, device string) bool { return scope != projA || device == "a" }
+	}
+	l.at("a").save("project", "乙", "after-the-rule")
+	l.at("b").save("project", "丙", "only-on-b")
+	l.settle()
+	if l.heard("b", "after-the-rule") || l.heard("a", "only-on-b") {
+		t.Error("something went over the border")
+	}
+	// Whatever the other device thinks of the rule.
+	l.devs["b"].May = nil
+	l.settle()
+	if l.heard("b", "after-the-rule") {
+		t.Error("it was given out for the asking")
+	}
+	if s := l.state("a", "b").State; s != protocol.MemoryDeviceOutside {
+		t.Errorf("shown as %s", s)
+	}
+	if _, err := l.devs["a"].SetDevices(context.Background(), protocol.SetMemoryDevicesRequest{Scope: projA, DeviceIDs: []string{"a", "b", "c"}}); err == nil {
+		t.Error("another one outside could be picked")
+	}
+	l.share("a", "a")
+	l.settle()
+	l.want("a", "丙 乙 甲")
+	l.want("b", "")
+	if l.heard("b", "after-the-rule") {
+		t.Error("it got something on its way out")
+	}
+}

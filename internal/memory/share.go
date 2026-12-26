@@ -15,6 +15,7 @@ var (
 	errLoggedOut = &Error{http.StatusConflict, "这台设备还没有登录，不能和其他设备共享记忆"}
 	errFolder    = &Error{http.StatusBadRequest, "这个项目没有 git 仓库地址，认不出别的设备上哪个文件夹是同一个项目，记忆只能留在这台设备上"}
 	errNobody    = &Error{http.StatusConflict, "要先有另一台选中的设备在线，把记忆收齐后，才能从这台设备上移除"}
+	errOutside   = &Error{http.StatusConflict, "这个项目属于限定了设备的分类，选中的设备不在里面，不能把记忆送过去"}
 	errLeaving   = &Error{http.StatusConflict, "这份记忆正在从这台设备上移除，完成后才能重新设置"}
 )
 
@@ -52,6 +53,8 @@ func (s *Service) Scope(ctx context.Context, scope string) (protocol.MemoryScope
 		d := protocol.MemoryDevice{DeviceID: id, State: protocol.MemoryDeviceWaiting}
 		_, mine := own[id]
 		switch {
+		case m.In && id != self && !s.may(scope, id):
+			d.State = protocol.MemoryDeviceOutside
 		case id == self || !m.In && (m.Gone || !mine):
 			continue
 		case !mine:
@@ -81,6 +84,11 @@ func unmerged(id string, r protocol.MemorySyncReply, sh share) protocol.MemoryDe
 	return d
 }
 
+// may is whether this device and another may tell each other of scope.
+func (s *Service) may(scope, device string) bool {
+	return s.May == nil || s.May(scope, device) && s.May(scope, s.Self())
+}
+
 // covers is whether the user has agreed knowing of d and of every device it brings.
 func covers(agreed []string, d protocol.MemoryDevice) bool {
 	return !slices.ContainsFunc(append([]string{d.DeviceID}, d.Others...), func(id string) bool { return !slices.Contains(agreed, id) })
@@ -106,6 +114,11 @@ func (s *Service) setDevices(ctx context.Context, req protocol.SetMemoryDevicesR
 	before, err := s.Store.Share(ctx, req.Scope)
 	if err != nil {
 		return resp, err
+	}
+	for _, id := range req.DeviceIDs {
+		if id != self && !before.members[id].In && !s.may(req.Scope, id) {
+			return resp, errOutside
+		}
 	}
 	from := before
 	if before.active(self) && !before.members[self].In {

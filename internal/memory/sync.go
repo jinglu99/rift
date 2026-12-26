@@ -319,6 +319,10 @@ func (s *Service) Receive(ctx context.Context, from, fromKey string, req protoco
 		return none, err
 	}
 	known, listed := sh.members[from]
+	// One that was taken out still has to hear of it, and to hand over what it has.
+	if (!listed || known.In) && !s.may(req.Scope, from) {
+		return none, errNotShared
+	}
 	sender, named, senderIn := sh.says(req.Members, from)
 	if !named || sender.KeyHash != fromKey || listed && known.KeyHash != fromKey {
 		return none, errNotShared
@@ -595,7 +599,7 @@ func (s *Service) Sync(ctx context.Context) {
 		for _, id := range slices.Sorted(maps.Keys(members)) {
 			m := members[id]
 			// Whoever is leaving hands over to one that stays; whoever stays reminds the ones leaving.
-			if id == self || !m.In && (m.Gone || !staying) || !s.due(scope, id, online[id] && !down[id]) {
+			if id == self || m.In && !s.may(scope, id) || !m.In && (m.Gone || !staying) || !s.due(scope, id, online[id] && !down[id]) {
 				continue
 			}
 			down[id] = errors.Is(s.meet(ctx, scope, id), errNoAnswer)

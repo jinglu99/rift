@@ -56,6 +56,8 @@ type Service struct {
 	Dial func() http.RoundTripper
 	// EndTask stops the agent process of a task, showing why, when its model requests can no longer go the way they started.
 	EndTask func(taskID, why string)
+	// MayRelay says why the model requests of a task may not go through a device; nil lets them all.
+	MayRelay func(taskID, deviceID string) error
 	// DeviceName names a device in what the entry tells the user; nil or unknown shows the device ID.
 	DeviceName func(deviceID string) string
 	// KeySync records which device confirmed which key revision; nil keeps the record in memory only.

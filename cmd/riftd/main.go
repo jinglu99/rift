@@ -626,6 +626,8 @@ func up(v variant.Variant, args []string) error {
 	if err != nil {
 		return err
 	}
+	catSync := &boss.Syncer{Store: bosses, Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial}
+	bosses.Nudge = func() { catSync.Sync(ctx) }
 	agentProcs := &auth.Processes{}
 	tm, err := tasks.New(ctx, tasks.Options{AgentProcess: agentProcs.Track, Bosses: bosses, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions:   extSvc.Provider,
@@ -640,6 +642,14 @@ func up(v variant.Variant, args []string) error {
 			return sh.Workdirs, ok && shared && !t.Disabled[uid]
 		},
 		SelfDeviceID: selfID,
+		DeviceName: func(id string) string {
+			for _, d := range provSvc.Devices() {
+				if d.Info.DeviceID == id {
+					return d.Info.Name
+				}
+			}
+			return ""
+		},
 		Provider: func(ctx context.Context, taskID, id string, env []string) (tasks.ProviderRoute, error) {
 			l, err := provSvc.Launch(ctx, taskID, id, withSettings(protocol.AgentClaudeCode, env))
 			return tasks.ProviderRoute{ViaDeviceID: l.ViaDeviceID, Env: l.Env, Switch: l.Switch, Release: l.Release}, err
@@ -667,6 +677,7 @@ func up(v variant.Variant, args []string) error {
 		return err
 	}
 	defer tm.Close()
+	provSvc.MayRelay, memSvc.May = tm.MayRelay, tm.MayRemember
 	// The loopback entry ends a task's process when its model requests can no longer go the way they started.
 	provSvc.EndTask = func(taskID, why string) {
 		if err := tm.RelayFailed(context.Background(), taskID, why); err != nil && !errors.Is(err, tasks.ErrNotRunning) {
@@ -754,7 +765,7 @@ func up(v variant.Variant, args []string) error {
 		return err
 	}
 	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, EnvVars: envSvc, Memories: memSvc,
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, Categories: catSync, RemoteAgent: agentHost.Handler(), Providers: provSvc, EnvVars: envSvc, Memories: memSvc,
 		Installer: installer, LoginDone: forgetDetect, LoginProxy: loginProxy, AgentEnv: agentEnv, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings, Ports: ports,
 		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	sampler := sysload.New(*dataDir)
@@ -798,7 +809,7 @@ func up(v variant.Variant, args []string) error {
 		DataDir: *dataDir, Name: *name, Platform: platform(), Kind: protocol.KindComputer, Home: home,
 		NewNetwork: newNetwork, NoTailnet: *noTailnet, Refresh: *refresh,
 		Switch: func(ctx context.Context) error {
-			return errors.Join(tm.Purge(ctx), provSvc.Forget(), envSvc.Forget(), memSvc.Forget(ctx))
+			return errors.Join(tm.Purge(ctx), provSvc.Forget(), envSvc.Forget(), memSvc.Forget(ctx), bosses.Forget())
 		},
 		OnTailnetUp: func(nw tailnet.Network) {
 			rm := sess.cur.Load()
@@ -1009,6 +1020,7 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 			go svc.Providers.SyncKeys(ctx)
 			go svc.EnvVars.Sync(ctx)
 			go svc.Memories.Sync(ctx)
+			go svc.Categories.Sync(ctx)
 		},
 	}
 	go d.Run(s.Ctx)

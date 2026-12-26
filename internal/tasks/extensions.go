@@ -31,6 +31,7 @@ func (m *Manager) withExtensions(ctx context.Context, t *task, spec *agent.Sessi
 	if err != nil {
 		return fmt.Errorf("read skills and MCP: %w", err)
 	}
+	m.only(t, x)
 	spec.Extensions = x
 	t.extRoots = m.opt.Extensions.ReadRoots(x)
 	// agy keeps conversations under its home, so a task stays in the home it started in. Each shared user gets a

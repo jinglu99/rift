@@ -197,6 +197,8 @@ const (
 	MemoryDeviceOutdated MemoryDeviceState = "outdated"
 	// MemoryDeviceAbsent is not among the account's devices now: logged out, or removed for good.
 	MemoryDeviceAbsent MemoryDeviceState = "absent"
+	// MemoryDeviceOutside: the project's category is not for it any more, so nothing goes there.
+	MemoryDeviceOutside MemoryDeviceState = "outside"
 )
 
 type MemoryDevice struct {

@@ -75,6 +75,9 @@ func (m *Manager) AskSide(ctx context.Context, id, question string) (protocol.Si
 	if t.sess == nil {
 		return none, ErrSideIdle
 	}
+	if err := m.stays(t); err != nil {
+		return none, err
+	}
 	asker, ok := t.sess.(agent.SideAsker)
 	switch {
 	case !ok:

@@ -59,8 +59,33 @@ type Category struct {
 	Ways     BossWays `json:"ways"`
 	// BossTaskID is the boss's own conversation; empty until there is one.
 	BossTaskID string `json:"boss_task_id,omitempty"`
-	// CanUndo means the last change of Ways or Projects can be taken back.
+	// CanUndo means the last change can be taken back.
 	CanUndo bool `json:"can_undo,omitempty"`
+	// Matched are the projects here that belong to it by the address of their repository.
+	Matched []string `json:"matched"`
+	// Repos are how the addresses of its repositories begin, such as code.example.com/team; the longest match counts.
+	// Devices are the only ones its work may be done on, empty for any. Extensions are the skills and MCP servers only
+	// its tasks load, as skill:name and mcp:name. Those three and Name are the same on all of the user's devices.
+	Repos      []string `json:"repos"`
+	Devices    []string `json:"devices"`
+	Extensions []string `json:"extensions"`
+	// Clash means two devices changed those at the same time and the stricter is in force until the user has looked.
+	Clash bool `json:"clash,omitempty"`
+}
+
+// CategoryRule is what the user's devices tell each other of a category; of two, the one with the higher N counts.
+type CategoryRule struct {
+	ID         string   `json:"id"`
+	N          int64    `json:"n"`
+	Name       string   `json:"name"`
+	Repos      []string `json:"repos"`
+	Devices    []string `json:"devices"`
+	Extensions []string `json:"extensions"`
+}
+
+// CategorySync is what one device knows of the categories (POST /v1/category-sync); the answer is what the other knew.
+type CategorySync struct {
+	Rules []CategoryRule `json:"rules"`
 }
 
 // CategoryChange changes a category (PUT /v1/categories/{id}) or makes one (POST /v1/categories); Projects, when set,
@@ -69,6 +94,12 @@ type CategoryChange struct {
 	Name     *string     `json:"name,omitempty"`
 	Projects *[]string   `json:"projects,omitempty"`
 	Ways     *WaysChange `json:"ways,omitempty"`
+	// Repos, Devices and Extensions replace what there is.
+	Repos      *[]string `json:"repos,omitempty"`
+	Devices    *[]string `json:"devices,omitempty"`
+	Extensions *[]string `json:"extensions,omitempty"`
+	// Settled ends a clash: what is in force is right.
+	Settled bool `json:"settled,omitempty"`
 }
 
 // StartBossRequest opens the conversation of a category's boss (POST /v1/categories/{id}/boss). Fresh has a new one

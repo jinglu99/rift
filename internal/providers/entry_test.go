@@ -406,3 +406,33 @@ func TestEntryListensOnLoopbackOnly(t *testing.T) {
 		t.Fatalf("entry address = %q %v", r.entry.URL(), err)
 	}
 }
+
+func TestRelayTheTaskMayNotUse(t *testing.T) {
+	r := newEntryRig(t)
+	env, _ := r.token(t, "t_1")
+	base, key := envKey(env)
+	r.svc.MayRelay = func(taskID, deviceID string) error {
+		if taskID == "t_1" && deviceID == "dev_b" {
+			return errors.New("「工作」的事不能经 mbp 转发")
+		}
+		return nil
+	}
+	status, _, body := post(t, base+"/v1/messages", key, `{"model":"glm-4"}`, false)
+	if status != http.StatusForbidden || !strings.Contains(message(t, status, body), "不能经 mbp") {
+		t.Errorf("answered %d %s", status, body)
+	}
+	r.peer.mu.Lock()
+	n := len(r.peer.seen)
+	r.peer.mu.Unlock()
+	if n != 0 {
+		t.Errorf("%d requests reached the other device", n)
+	}
+	if len(r.ended) != 1 {
+		t.Errorf("ended %v", r.ended)
+	}
+	env, _ = r.token(t, "t_2")
+	_, key = envKey(env)
+	if status, _, body := post(t, base+"/v1/messages", key, `{"model":"glm-4"}`, false); status != 200 {
+		t.Errorf("another task: %d %s", status, body)
+	}
+}

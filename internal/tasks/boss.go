@@ -26,6 +26,9 @@ type Bosses interface {
 	Make(ch protocol.CategoryChange) (protocol.Category, error)
 	Update(id string, ch protocol.CategoryChange) (protocol.Category, error)
 	Undo(id string) (protocol.Category, error)
+	// OfRepo is the category a repository's address belongs to; Sorts is whether any goes by those.
+	OfRepo(repo string) string
+	Sorts() bool
 	SetBoss(id, task string) error
 }
 
@@ -43,7 +46,7 @@ func (m *Manager) categoryOf(k kin) string {
 	if m.opt.Bosses == nil {
 		return ""
 	}
-	return m.opt.Bosses.Of(m.projectOf(k.place))
+	return m.categoryOfProject(m.projectOf(k.place))
 }
 
 // sees is whether the agent of a task may know of another: what is kept apart must not meet through an agent.
@@ -99,6 +102,9 @@ func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.S
 	case old.Status == protocol.TaskRunning || old.Status == protocol.TaskWaiting:
 		return protocol.Task{}, &UserError{"「" + c.Ways.Name + "」还在处理事情，先停下它再换"}
 	}
+	if err := m.outside(category, "", ""); err != nil {
+		return protocol.Task{}, err
+	}
 	providerID, model, effort := old.ProviderID, old.Model, old.Effort
 	if req.ProviderID != "" || req.Model != "" || req.Effort != "" {
 		providerID, model, effort = strings.TrimSpace(req.ProviderID), strings.TrimSpace(req.Model), req.Effort
@@ -110,7 +116,7 @@ func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.S
 		if model == "" {
 			return protocol.Task{}, &UserError{"请选择一个供应商的模型"}
 		}
-		if err := m.providerUsable(ctx, Creator{}, protocol.AgentClaudeCode, providerID); err != nil {
+		if err := m.providerUsable(ctx, Creator{}, protocol.AgentClaudeCode, providerID, category); err != nil {
 			return protocol.Task{}, err
 		}
 	}
@@ -157,15 +163,15 @@ func (m *Manager) guide(t *task) string {
 		return ""
 	}
 	if t.kin.role == protocol.RoleBossChat {
-		return boss.ChatGuide(c)
+		return boss.ChatGuide(m.whole(c))
 	}
 	var unsorted []string
 	for _, p := range m.opt.Workdirs.Projects() {
-		if m.opt.Bosses.Of(p.Path) == "" {
+		if m.categoryOfProject(p.Path) == "" {
 			unsorted = append(unsorted, p.Path)
 		}
 	}
-	return boss.Guide(c, unsorted)
+	return boss.Guide(m.whole(c), unsorted)
 }
 
 // decideBoss says what a boss may do besides reaching other tasks: look at the projects it looks after, ask the user,
@@ -173,9 +179,7 @@ func (m *Manager) guide(t *task) string {
 func (m *Manager) decideBoss(t *task, tool string, input map[string]any) (policy.Outcome, string) {
 	if p, ok := policy.ToolPath(tool, input); ok && policy.ReadOnly(tool) {
 		roots := []string{t.t.Workdir}
-		if c, ok := m.opt.Bosses.Get(t.kin.category); ok {
-			roots = append(roots, c.Projects...)
-		}
+		roots = append(roots, m.projectsOf(t.kin.category)...)
 		if p == "" || workdirs.Within(p, t.t.Workdir, roots) {
 			return policy.Allow, ""
 		}
@@ -212,7 +216,7 @@ func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.
 		return "", boss.ErrNotFound
 	}
 	if ch == nil || *ch == (protocol.WaysChange{}) {
-		return "你现在的做法：\n" + boss.Describe(c), nil
+		return "你现在的做法：\n" + boss.Describe(m.whole(c)), nil
 	}
 	clean := m.cleanWays(*ch)
 	if clean.AddProject != "" && !slices.ContainsFunc(m.opt.Workdirs.Projects(), func(p protocol.Project) bool { return p.Path == clean.AddProject }) {
@@ -230,7 +234,7 @@ func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.
 		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: next.Ways.Name + "的做法已修改：" + changed(clean)})
 		t.mu.Unlock()
 	}
-	return "已改好，从现在起这样做：\n" + boss.Describe(next), nil
+	return "已改好，从现在起这样做：\n" + boss.Describe(m.whole(next)), nil
 }
 
 // changed names what a change is about.
@@ -257,6 +261,7 @@ func (m *Manager) Categories() []protocol.Category {
 	}
 	list := m.opt.Bosses.List()
 	for i, c := range list {
+		list[i] = m.whole(c)
 		// The user may have deleted its conversation.
 		if _, ok := m.kinship(c.BossTaskID); !ok {
 			list[i].BossTaskID = ""
@@ -286,7 +291,8 @@ func (m *Manager) MakeCategory(ch protocol.CategoryChange) (protocol.Category, e
 	if err := m.knownProjects(ch); err != nil {
 		return protocol.Category{}, err
 	}
-	return m.opt.Bosses.Make(ch)
+	c, err := m.opt.Bosses.Make(ch)
+	return m.whole(c), err
 }
 
 func (m *Manager) UpdateCategory(ctx context.Context, id string, ch protocol.CategoryChange) (protocol.Category, error) {
@@ -300,7 +306,7 @@ func (m *Manager) UpdateCategory(ctx context.Context, id string, ch protocol.Cat
 	if err != nil {
 		return c, err
 	}
-	return c, m.newWays(ctx, c)
+	return m.whole(c), m.newWays(ctx, c)
 }
 
 func (m *Manager) UndoCategory(ctx context.Context, id string) (protocol.Category, error) {
@@ -311,7 +317,7 @@ func (m *Manager) UndoCategory(ctx context.Context, id string) (protocol.Categor
 	if err != nil {
 		return c, err
 	}
-	return c, m.newWays(ctx, c)
+	return m.whole(c), m.newWays(ctx, c)
 }
 
 func (m *Manager) newWays(ctx context.Context, c protocol.Category) error {

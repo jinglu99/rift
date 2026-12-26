@@ -446,7 +446,7 @@ func (m *Manager) reach(me kin) []protocol.Project {
 		return all
 	}
 	c := m.categoryOf(me)
-	return slices.DeleteFunc(slices.Clone(all), func(p protocol.Project) bool { return m.opt.Bosses.Of(p.Path) != c })
+	return slices.DeleteFunc(slices.Clone(all), func(p protocol.Project) bool { return m.categoryOfProject(p.Path) != c })
 }
 
 // findProject finds one of the projects in list by its path or its name.

@@ -33,6 +33,13 @@ const (
 // RepoScope is the project in dir of the repository at remote, the same on every device that has it.
 func RepoScope(remote, dir string) string { return repoPrefix + remote + "#" + dir }
 
+// RepoOf is the repository a scope is about.
+func RepoOf(scope string) (remote string, ok bool) {
+	rest, ok := strings.CutPrefix(scope, repoPrefix)
+	remote, _, _ = strings.Cut(rest, "#")
+	return remote, ok
+}
+
 // FolderScope is a project that is in no repository with an address. Nothing says which folder of another device would
 // be the same project, so it stays here.
 func FolderScope(path string) string { return folderPrefix + path }
@@ -148,6 +155,8 @@ type Service struct {
 	Nudge func()
 	// Usual are the devices a project starts to share with when it gets its first memory; nil means none.
 	Usual func() []string
+	// May is whether a device may have what is in scope; nil means every device of the account may.
+	May func(scope, device string) bool
 	// RetryEvery is how long to wait before trying a device again that could not be reached; 0 is a minute.
 	RetryEvery time.Duration
 

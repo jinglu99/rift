@@ -85,13 +85,6 @@ func putBack(t *protocol.Todo) error {
 	return nil
 }
 
-func (m *Manager) categoryOfProject(project string) string {
-	if m.opt.Bosses == nil || project == "" {
-		return ""
-	}
-	return m.opt.Bosses.Of(project)
-}
-
 // shown works out where t stands from what its task is at.
 func (m *Manager) shown(ctx context.Context, t protocol.Todo, tasks map[string]protocol.Task) (protocol.Todo, error) {
 	t.CategoryID = m.categoryOfProject(t.Project)

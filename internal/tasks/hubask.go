@@ -59,6 +59,9 @@ func (m *Manager) askCopy(ctx context.Context, t *task, q string) (func(context.
 	if at == "" {
 		return nil, &UserError{"它还没有做完过一轮，或者它的 Agent 不能回头回答。用 read_task 看它做了什么"}
 	}
+	if err := m.stays(t); err != nil {
+		return nil, err
+	}
 	ad, err := m.adapterOf(ctx, t.t.Agent, t.t.AgentDeviceID, t.t.CreatedBy)
 	if err != nil {
 		return nil, err

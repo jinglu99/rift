@@ -5,12 +5,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"rift/internal/auth"
+	"rift/internal/boss"
 	"rift/internal/extensions"
 	"rift/internal/protocol"
+	"rift/internal/store"
+	"rift/internal/tasks"
+	"rift/internal/workdirs"
 )
 
 type fakeExt struct {
@@ -175,5 +180,37 @@ func TestExtensionsErrorsAndNoSecrets(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/extensions", nil))
 	if !strings.Contains(rec.Body.String(), "API_KEY") || strings.Contains(rec.Body.String(), "secret") {
 		t.Fatalf("list %s", rec.Body)
+	}
+}
+
+func TestExportKeepsToItsCategory(t *testing.T) {
+	dir := t.TempDir()
+	cats, err := boss.Open(filepath.Join(dir, "categories.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cats.Update("work", protocol.CategoryChange{Devices: &[]string{"nWork"}, Extensions: &[]string{"mcp:context7"}}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), filepath.Join(dir, "riftd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wd, err := workdirs.Open(filepath.Join(dir, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := tasks.New(context.Background(), tasks.Options{Store: st, Workdirs: wd, DataDir: dir, Bosses: cats})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Close(); st.Close() })
+	h := Handler(noInfo, Services{Remote: true, Extensions: &fakeExt{}, Tasks: m})
+	for device, want := range map[string]int{"nWork": http.StatusOK, "nHome": http.StatusForbidden} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, as(httptest.NewRequest("GET", "/v1/extensions/x_1/export", nil), auth.Principal{UserID: "u_me", Owner: true, Device: device}))
+		if rec.Code != want || want != http.StatusOK && strings.Contains(rec.Body.String(), "secret") {
+			t.Errorf("%s = %d %s", device, rec.Code, rec.Body)
+		}
 	}
 }

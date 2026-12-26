@@ -104,6 +104,8 @@ type Options struct {
 	RemoteAgent func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error)
 	// SelfDeviceID is this device's server ID, so choosing it as the agent device means "here"; nil means none.
 	SelfDeviceID func() string
+	// DeviceName is what the user calls one of their devices; empty when it is none.
+	DeviceName func(id string) string
 	// Provider resolves how this device reaches a model provider now, for one task when taskID is given; nil means
 	// providers are unavailable (logged out).
 	// env is the environment the task's agent starts with.
@@ -731,13 +733,20 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	if m.opt.SelfDeviceID != nil && agentDevice == m.opt.SelfDeviceID() {
 		agentDevice = ""
 	}
+	category := ""
+	if !req.Chat {
+		category = m.categoryOfProject(m.projectOf(req.Workdir))
+	}
+	if err := m.outside(category, agentDevice, ""); err != nil {
+		return protocol.Task{}, err
+	}
 	providerID := strings.TrimSpace(req.ProviderID)
 	if providerID != "" {
 		// A provider task always runs its agent here (decision 0107): the model requests are what travels.
 		if agentDevice != "" {
 			return protocol.Task{}, &UserError{"选了模型供应商的任务，Agent 只能在这台设备上运行"}
 		}
-		if err := m.providerUsable(ctx, by, req.Agent, providerID); err != nil {
+		if err := m.providerUsable(ctx, by, req.Agent, providerID, category); err != nil {
 			return protocol.Task{}, err
 		}
 	}
@@ -914,6 +923,9 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	if chatArchived(t) {
 		return none, ErrChatArchived
 	}
+	if err := m.stays(t); err != nil {
+		return none, err
+	}
 	t.wakes = 0
 	if err := m.restoreInit(ctx, t); err != nil {
 		return none, err
@@ -995,6 +1007,9 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if t.t.ProviderID != "" && t.t.AgentDeviceID != "" {
 		return nil, nil, errors.New("这个任务用的是旧的借用方式，请新建一个任务")
 	}
+	if err := m.stays(t); err != nil {
+		return nil, nil, err
+	}
 	ad, err := m.adapterOf(ctx, t.t.Agent, t.t.AgentDeviceID, t.t.CreatedBy)
 	if err != nil {
 		return nil, nil, err
@@ -1049,8 +1064,9 @@ func adoptSessionID(t *task, sess agent.Session) bool {
 	return true
 }
 
-// providerUsable checks that a new task can run here on providerID: its route resolves, and it is neither off nor broken.
-func (m *Manager) providerUsable(ctx context.Context, by Creator, kind protocol.AgentKind, providerID string) error {
+// providerUsable checks that a new task of category can run here on providerID: its route resolves and passes no device
+// the category is not for, and it is neither off nor broken.
+func (m *Manager) providerUsable(ctx context.Context, by Creator, kind protocol.AgentKind, providerID, category string) error {
 	switch {
 	case by.UserID != "":
 		return &UserError{"模型供应商只能设备主人自己使用"}
@@ -1059,10 +1075,11 @@ func (m *Manager) providerUsable(ctx context.Context, by Creator, kind protocol.
 	case m.opt.Provider == nil:
 		return &UserError{"这台设备还没有登录，不能使用模型供应商"}
 	}
-	if _, err := m.opt.Provider(ctx, "", providerID, nil); err != nil {
+	route, err := m.opt.Provider(ctx, "", providerID, nil)
+	if err != nil {
 		return &UserError{err.Error()}
 	}
-	return nil
+	return m.outside(category, "", route.ViaDeviceID)
 }
 
 // spec is the session spec for the next start and what to release once its process is gone; a provider task reads its
@@ -1109,6 +1126,12 @@ func (m *Manager) routedSpec(ctx context.Context, t *task, resume bool) (agent.S
 	if err != nil {
 		return spec, nothing, err
 	}
+	if err := m.outside(m.categoryOf(t.kin), "", route.ViaDeviceID); err != nil {
+		if route.Release != nil {
+			route.Release()
+		}
+		return spec, nothing, err
+	}
 	spec.Env, spec.CustomProvider = route.Env, true
 	if route.Switch != nil {
 		route.Switch(t.t.ProviderID, t.t.Model)
@@ -1145,6 +1168,12 @@ func active(t *task) bool {
 
 // deliver starts a turn with text and attachments, restarting the agent when its process is gone. Caller holds t.mu.
 func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef, from ...protocol.MessageFrom) error {
+	// Checked for a process that is still up, too: the rule may have changed since it started.
+	if err := m.stays(t); err != nil {
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
+		_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
+		return err
+	}
 	if t.stale && t.sess != nil && !active(t) && !t.backgroundRunning() {
 		old := m.detach(t)
 		go old.Close()
@@ -2099,7 +2128,7 @@ func (m *Manager) SetProvider(ctx context.Context, id, providerID, model string)
 	case was.AgentDeviceID != "":
 		return protocol.Task{}, &UserError{"这个任务用的是旧的借用方式，请新建一个任务"}
 	}
-	if err := m.providerUsable(ctx, Creator{UserID: was.CreatedBy}, was.Agent, providerID); err != nil {
+	if err := m.providerUsable(ctx, Creator{UserID: was.CreatedBy}, was.Agent, providerID, m.categoryOf(t.kin)); err != nil {
 		return protocol.Task{}, err
 	}
 	if sess != nil {

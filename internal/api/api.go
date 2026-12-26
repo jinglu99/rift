@@ -58,6 +58,8 @@ type Services struct {
 	// Memories serves /v1/memories and /v1/memory-scopes to the owner, and remotely the devices that share with this one;
 	// nil leaves them unmounted.
 	Memories Memories
+	// Categories has the account's devices agree on what is done where; nil leaves each with its own.
+	Categories CategorySync
 	// Installer serves /v1/agents/{kind}/install for the owner, locally and from the account's other devices.
 	Installer Installer
 	// Extensions serves the skill and MCP library and device settings to the owner; nil leaves them unmounted.
@@ -148,6 +150,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.EnvVars != nil {
 		svc.mountEnvVars(mux)
+	}
+	if svc.Remote && svc.Categories != nil {
+		svc.mountCategorySync(mux)
 	}
 	if svc.Memories != nil {
 		svc.mountMemories(mux)

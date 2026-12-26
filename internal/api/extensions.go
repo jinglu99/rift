@@ -88,6 +88,12 @@ func (s Services) mountExtensions(mux *http.ServeMux) {
 				return
 			}
 			exp, err := x.Export(r.Context(), r.PathValue("id"))
+			if err == nil && s.Tasks != nil {
+				if no := s.Tasks.MayCopy(exp.Kind, exp.Name, p.Device); no != nil {
+					writeError(w, http.StatusForbidden, no.Error())
+					return
+				}
+			}
 			extReply(w, exp, err)
 		})
 	}

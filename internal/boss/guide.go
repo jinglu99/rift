@@ -3,6 +3,7 @@ package boss
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"rift/internal/protocol"
@@ -39,11 +40,11 @@ func Describe(c protocol.Category) string {
 			fmt.Fprintf(&b, "  - %s\n", x)
 		}
 	}
-	if len(c.Projects) == 0 {
+	if all := append(slices.Clone(c.Projects), c.Matched...); len(all) == 0 {
 		b.WriteString("- 管的项目：还没有\n")
 	} else {
 		b.WriteString("- 管的项目：\n")
-		for _, p := range c.Projects {
+		for _, p := range all {
 			fmt.Fprintf(&b, "  - %s（%s）\n", filepath.Base(p), p)
 		}
 	}

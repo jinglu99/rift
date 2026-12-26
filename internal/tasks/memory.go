@@ -315,7 +315,7 @@ func (m *Manager) memoryReach(t *task) func(context.Context) (memory.Reach, stri
 			r.Project, err = m.memoryScope(ctx, dir)
 			return r, name, err
 		}
-		for _, p := range c.Projects {
+		for _, p := range m.projectsOf(c.ID) {
 			// One whose repository cannot be told now is left out until it can.
 			if scope, err := m.memoryScope(ctx, p); err == nil {
 				r.Others = append(r.Others, memory.Named{Name: filepath.Base(p), Scope: scope})

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -8,7 +10,30 @@ import (
 	"rift/internal/protocol"
 )
 
-const categoriesOwnerOnly = "只有设备主人能查看和设置分类与总管"
+const (
+	categoriesOwnerOnly = "只有设备主人能查看和设置分类与总管"
+	categorySyncOnly    = "只有同账号的电脑和服务器能核对分类"
+)
+
+// CategorySync has the account's devices agree on the categories (boss.Syncer in production).
+type CategorySync interface {
+	Sync(ctx context.Context)
+	Receive(req protocol.CategorySync) (protocol.CategorySync, error)
+}
+
+// mountCategorySync answers the account's other computers and servers.
+func (s Services) mountCategorySync(mux *http.ServeMux) {
+	mux.Handle("POST /v1/category-sync", s.ownComputer(categorySyncOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.CategorySync
+		// Not strict: a newer Rift may say more.
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, boss.MaxSyncBody)).Decode(&req); err != nil {
+			writeError(w, http.StatusBadRequest, "请求格式不对")
+			return
+		}
+		v, err := s.Categories.Receive(req)
+		categoryReply(w, v, err)
+	}))
+}
 
 // mountCategories serves the categories of the user's business and their bosses.
 func (s Services) mountCategories(mux *http.ServeMux) {

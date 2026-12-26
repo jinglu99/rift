@@ -103,6 +103,11 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 	if err != nil {
 		return protocol.Task{}, err
 	}
+	if k, ok := m.kinship(src.ID); ok {
+		if err := m.outside(m.categoryOf(k), src.AgentDeviceID, ""); err != nil {
+			return protocol.Task{}, err
+		}
+	}
 	if wt := req.Worktree; wt != nil {
 		if by.UserID != "" {
 			return protocol.Task{}, ErrWorktreeOwnerOnly

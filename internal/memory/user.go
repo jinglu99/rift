@@ -183,7 +183,7 @@ func (s *Service) startSharing(scope string) {
 	self, own := s.Self(), s.own()
 	ids := []string{self}
 	for _, id := range s.Usual() {
-		if _, ok := own[id]; ok && id != self {
+		if _, ok := own[id]; ok && id != self && s.may(scope, id) {
 			ids = append(ids, id)
 		}
 	}

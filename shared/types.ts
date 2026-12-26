@@ -246,7 +246,8 @@ export type MemoryDeviceState =
   | 'unmerged'
   | 'removing'
   | 'outdated'
-  | 'absent';
+  | 'absent'
+  | 'outside';
 
 export type MemoryDevice = {
   device_id: string;
@@ -801,12 +802,40 @@ export type Category = {
   ways: BossWays;
   boss_task_id?: string;
   can_undo?: boolean;
+  // The projects here that belong to it by the address of their repository. An older riftd sends neither this nor what
+  // follows.
+  matched?: string[];
+  // How the addresses of its repositories begin; the only devices its work may be done on, none for any; and the skills
+  // and MCP servers only its tasks load, as skill:name and mcp:name. The same on all of the user's devices.
+  repos?: string[];
+  devices?: string[];
+  extensions?: string[];
+  // Two devices changed those at the same time; the stricter is in force until the user has looked.
+  clash?: boolean;
 };
 
 export type CategoryChange = {
   name?: string;
   projects?: string[];
   ways?: WaysChange;
+  repos?: string[];
+  devices?: string[];
+  extensions?: string[];
+  settled?: boolean;
+};
+
+// What the user's devices tell each other of the categories.
+export type CategoryRule = {
+  id: string;
+  n: number;
+  name: string;
+  repos: string[];
+  devices: string[];
+  extensions: string[];
+};
+
+export type CategorySync = {
+  rules: CategoryRule[];
 };
 
 export type StartBossRequest = {

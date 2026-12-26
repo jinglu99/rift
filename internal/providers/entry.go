@@ -280,6 +280,13 @@ func (e *Entry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	stop := ""
 	switch {
 	case err == nil && l.Mode == protocol.RouteVia:
+		if e.svc.MayRelay != nil {
+			if no := e.svc.MayRelay(t.taskID, l.ViaDeviceID); no != nil {
+				stop = no.Error()
+				anthropicReply(w, http.StatusForbidden, "permission_error", stop)
+				break
+			}
+		}
 		stop = e.forward(w, r, l, t, body)
 	case err == nil:
 		e.send(w, r, l, t, body)
