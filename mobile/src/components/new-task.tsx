@@ -7,14 +7,16 @@ import {
   type PickPlace,
   pickTaskFields,
 } from '@shared/agentpick';
+import type { Boss } from '@shared/bosses';
 import { CHAT, defaultPick } from '@shared/chat';
 import { loadDefaultMode } from '@shared/defaultmode';
 import { sortDevices } from '@shared/devices';
 import { modeName } from '@shared/format';
 import { groupLabel } from '@shared/groupworktree';
 import { projectLabels, sortProjects } from '@shared/projects';
+import { routes } from '@shared/routes';
 import { dirName } from '@shared/state';
-import type { PermissionMode, Project } from '@shared/types';
+import type { PermissionMode, Project, Task } from '@shared/types';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
@@ -27,6 +29,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useBosses, Whom } from '@/components/bosses';
 import { Button } from '@/components/button';
 import { CommandList } from '@/components/command-list';
 import { DockError } from '@/components/dock';
@@ -46,6 +49,7 @@ import type { RiftClient } from '@/rift/client';
 import { useRiftClient } from '@/rift/context';
 import { drop, useKept } from '@/rift/kept';
 import { readPick, rememberPick } from '@/rift/last-pick';
+import { readWhom, rememberWhom, whomOf } from '@/rift/last-whom';
 import { local } from '@/rift/local';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -122,6 +126,8 @@ export type Form = {
   mode: PermissionMode | null;
   plan: boolean;
   runInit: boolean;
+  // Whom it is for, as whomOf says; '' is a new agent, null follows the last one.
+  whom: string | null;
 };
 
 export const blank: Form = {
@@ -134,6 +140,7 @@ export const blank: Form = {
   mode: null,
   plan: false,
   runInit: true,
+  whom: null,
 };
 
 export const FORM = 'new.form';
@@ -145,13 +152,24 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const split = useSplit();
   const inset = useSafeAreaInsets();
   const client = useRiftClient();
-  const { devices, reloadProjects, state } = useTaskStore();
+  const { devices, deviceOnline, reloadProjects, state } = useTaskStore();
   const [form, change] = useKept<Form>(FORM, () => blank);
   const set = (part: Partial<Form>) => change((f) => ({ ...f, ...part }));
   const draft = drafting(
     { text: form.prompt, pastes: form.pastes },
     ({ text, pastes }) => set({ prompt: text, pastes }),
   );
+  const [lastWhom] = useState(readWhom);
+  const bosses = useBosses().filter(
+    (b) => b.category && deviceOnline(b.device),
+  );
+  // Where this was opened from asks for a place, or the form already says what is to do it.
+  const whom =
+    form.whom ??
+    (props.dir || props.device || form.pick || form.touched ? '' : lastWhom);
+  const boss = bosses.find((b) => whomOf(b) === whom);
+  // Made already when only the message did not get through: starting again must not make another.
+  const talk = useRef<{ whom: string; id: string }>(undefined);
   // Asked for by where this was opened from, until the user picks another.
   const [given, setGiven] = useState(props.device);
   const picked = given || form.device;
@@ -259,6 +277,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
 
   const start = async () => {
     const prompt = draft.message;
+    if (boss) return startTalk(boss, prompt);
     if (!client || !device || busy) return;
     if (draft.problem) return setError(draft.problem);
     if (!prompt && !files.ready) return setError('先写下要做的事');
@@ -288,12 +307,38 @@ export function NewTask(props: { device?: string; dir?: string }) {
         ...(worktree.request ? { worktree: worktree.request } : {}),
       });
       rememberPick(pick);
+      if (bosses.length) rememberWhom('');
       worktree.started();
       drop(FORM);
       drop(WORKTREE);
       files.sent(ids);
       reloadProjects(device);
       router.dismissTo(taskHref(device, t.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+
+  // startTalk begins a conversation with a boss beside its own.
+  const startTalk = async (b: Boss, text: string) => {
+    if (!client || busy) return;
+    if (draft.problem) return setError(draft.problem);
+    if (!text) return setError(`先写下想和${b.name}聊什么`);
+    setBusy(true);
+    setError('');
+    try {
+      if (talk.current?.whom !== whomOf(b)) {
+        const t = await client.run<Task>(
+          routes.startBossChat(b.device, b.task.category_id),
+        );
+        talk.current = { whom: whomOf(b), id: t.id };
+      }
+      const { id } = talk.current;
+      await client.send(b.device, id, { text, client_msg_id: msgId() });
+      rememberWhom(whomOf(b));
+      drop(FORM);
+      router.dismissTo(taskHref(b.device, id));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
@@ -346,17 +391,28 @@ export function NewTask(props: { device?: string; dir?: string }) {
           <View style={styles.nav}>
             <IconButton icon="close" label="取消" onPress={goBack} />
           </View>
+          {bosses.length > 0 && (
+            <Whom
+              bosses={bosses}
+              value={boss?.key ?? ''}
+              onPick={(key) => {
+                const b = bosses.find((x) => x.key === key);
+                set({ whom: b ? whomOf(b) : '' });
+                setError('');
+              }}
+            />
+          )}
           <EnterSends
-            onSend={chosen && !busy ? () => void start() : undefined}
+            onSend={(boss || chosen) && !busy ? () => void start() : undefined}
             style={styles.fill}
           >
             <TextInput
-              accessibilityLabel="要做的事"
+              accessibilityLabel={boss ? '想聊的事' : '要做的事'}
               autoFocus
               multiline
               value={form.prompt}
               onChangeText={draft.type}
-              placeholder="要做什么"
+              placeholder={boss ? `想和${boss.name}聊什么？` : '要做什么'}
               placeholderTextColor={c.textTertiary}
               style={[
                 styles.prompt,
@@ -365,7 +421,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
               ]}
             />
           </EnterSends>
-          {commands.items.length > 0 && (
+          {!boss && commands.items.length > 0 && (
             <View style={styles.files}>
               <CommandList
                 items={commands.items}
@@ -382,12 +438,16 @@ export function NewTask(props: { device?: string; dir?: string }) {
               />
             </View>
           )}
-          {files.drafts.length > 0 && (
+          {!boss && files.drafts.length > 0 && (
             <View style={styles.files}>
               <DraftStrip files={files} device={device} taskId="" />
             </View>
           )}
-          {!chosen ? (
+          {boss ? (
+            <Text style={[styles.p, { color: c.textTertiary }]}>
+              只聊你说的事，别的进度不会进来。聊定后你确认了才会去安排。
+            </Text>
+          ) : !chosen ? (
             <Text style={[styles.p, { color: c.textTertiary }]}>
               {devices === null
                 ? '正在读取设备…'
@@ -468,7 +528,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
               )}
             </View>
           )}
-          {error === '' && notice !== '' && (
+          {!boss && error === '' && notice !== '' && (
             <Text style={[styles.p, { color: c.textAttention }]}>{notice}</Text>
           )}
           {error !== '' && (
@@ -485,13 +545,13 @@ export function NewTask(props: { device?: string; dir?: string }) {
             </View>
           )}
           <View style={[styles.foot, { borderTopColor: c.separator }]}>
-            <AttachButton files={files} disabled={!chosen} />
+            {!boss && <AttachButton files={files} disabled={!chosen} />}
             <View style={styles.grow} />
             <Button
-              label="开始"
+              label={boss ? '开始聊' : '开始'}
               primary
               busy={busy}
-              disabled={!chosen}
+              disabled={!boss && !chosen}
               onPress={() => void start()}
               style={styles.start}
             />

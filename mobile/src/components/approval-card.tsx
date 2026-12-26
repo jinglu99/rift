@@ -1,5 +1,6 @@
 import { asksForEnvVar } from '@shared/envvars';
 import { baseName } from '@shared/format';
+import { agreeText, handOverTool, inMarkdown, isHubTool } from '@shared/hub';
 import {
   editDiff,
   permissionTitle,
@@ -23,6 +24,7 @@ import {
 } from '@/components/dock';
 import { EnvAsked, EnvOnCard } from '@/components/env-on-card';
 import { TextButton } from '@/components/text-button';
+import { Markdown } from '@/markdown/markdown';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -68,12 +70,19 @@ export function ApprovalCard(props: Props) {
           <EnvAsked ev={request} />
         ) : (
           <>
-            <Text
-              selectable
-              style={[styles.code, { backgroundColor: c.bg, color: c.text }]}
-            >
-              {requestDetail(request, props.workdir)}
-            </Text>
+            {inMarkdown(tool) ? (
+              <Markdown text={requestDetail(request, props.workdir)} />
+            ) : (
+              <Text
+                selectable
+                style={[
+                  isHubTool(tool) ? styles.said : styles.code,
+                  { backgroundColor: c.bg, color: c.text },
+                ]}
+              >
+                {requestDetail(request, props.workdir)}
+              </Text>
+            )}
             <EnvOnCard ev={request} />
           </>
         )}
@@ -116,14 +125,14 @@ export function ApprovalCard(props: Props) {
         <>
           <View style={dockStyles.pair}>
             <Button
-              label="拒绝"
+              label={tool === handOverTool ? '再聊聊' : '拒绝'}
               disabled={disabled}
               onPress={() => void respond({ decision: 'deny' })}
               style={asked ? dockStyles.more : dockStyles.less}
             />
             {!asked && (
               <Button
-                label="批准"
+                label={agreeText(tool)}
                 primary
                 disabled={disabled}
                 onPress={() => void respond({ decision: 'allow' })}
@@ -177,6 +186,13 @@ export function ApprovalCard(props: Props) {
 
 const styles = StyleSheet.create({
   body: { gap: space.sm },
+  said: {
+    fontSize: 15,
+    lineHeight: 23,
+    padding: space.md,
+    borderRadius: radius.control,
+    overflow: 'hidden',
+  },
   code: {
     fontFamily: 'monospace',
     fontSize: 13,

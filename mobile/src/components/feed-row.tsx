@@ -46,6 +46,7 @@ import {
   View,
 } from 'react-native';
 
+import { Answer, FromOthers, Handed } from '@/components/bosses';
 import { Icon, type IconName } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import { Attached } from '@/components/media';
@@ -76,6 +77,8 @@ export type OnStep = (toolUseId: string, action: StepAction) => void;
 
 type Ctx = {
   workdir: string;
+  // The device the task is on, for the way to others there.
+  device?: string;
   // Opens the sub-agent card with this key, one level below the current conversation.
   onOpenAgent(key: string): void;
   onStep: OnStep;
@@ -267,6 +270,10 @@ function BlockRow({
   const sent = clockTime(ctx.times?.get(b.key) ?? '', new Date());
   switch (b.kind) {
     case 'user': {
+      if (b.from)
+        return (
+          <FromOthers from={b.from} text={b.text} device={ctx.device ?? ''} />
+        );
       const said = splitMessage(b.text);
       return (
         <RightClick onMenu={hold(plainMessage(b.text)) || undefined}>
@@ -298,6 +305,17 @@ function BlockRow({
         </RightClick>
       );
     }
+    case 'answer':
+      return (
+        <Answer
+          from={b.from}
+          text={b.text}
+          isError={b.isError}
+          device={ctx.device ?? ''}
+        />
+      );
+    case 'handed':
+      return <Handed ids={b.ids} device={ctx.device ?? ''} />;
     case 'say':
       return (
         <RightClick

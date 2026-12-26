@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { bossesOf, type DeviceCategories } from '../../shared/bosses';
+import { askWhen, bossesOf, type DeviceCategories } from '../../shared/bosses';
 import { ownMachines } from '../../shared/devices';
 import type { DeviceTask } from '../../shared/state';
 import type { Category, Device } from '../../shared/types';
@@ -23,15 +23,11 @@ export function useBosses(p: {
     [],
   );
   const marks = useMemo(() => {
-    const out: Record<string, string> = {};
-    if (!connected) return out;
-    if (!isWeb()) out[''] = '';
-    for (const d of ownMachines(devices))
-      if (d.online && !d.local) out[d.info.device_id] = '';
-    for (const t of tasks)
-      if (t.role === 'boss' && t.device in out)
-        out[t.device] += `${t.id} ${t.archived ? '-' : t.title}\n`;
-    return out;
+    const here = isWeb() ? [] : [''];
+    const others = ownMachines(devices)
+      .filter((d) => d.online && !d.local)
+      .map((d) => d.info.device_id);
+    return askWhen(connected ? [...here, ...others] : [], tasks);
   }, [connected, devices, tasks]);
   // What each device was last asked for; a device that went offline is asked again when it is back.
   const asked = useRef<Record<string, string>>({});

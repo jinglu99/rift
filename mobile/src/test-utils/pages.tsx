@@ -12,6 +12,7 @@ import AboutScreen from '@/app/(main)/settings/about';
 import AccountScreen from '@/app/(main)/settings/account';
 import AgentsScreen from '@/app/(main)/settings/agents';
 import AppearanceScreen from '@/app/(main)/settings/appearance';
+import BossesScreen from '@/app/(main)/settings/bosses';
 import GeneralScreen from '@/app/(main)/settings/general';
 import SettingsScreen from '@/app/(main)/settings/index';
 import ProjectScreen from '@/app/(main)/settings/project';
@@ -44,6 +45,7 @@ const pages = {
   '(main)/settings/account': AccountScreen,
   '(main)/settings/agents': AgentsScreen,
   '(main)/settings/appearance': AppearanceScreen,
+  '(main)/settings/bosses': BossesScreen,
   '(main)/settings/general': GeneralScreen,
   '(main)/settings/project': ProjectScreen,
   '(main)/settings/projects': ProjectsScreen,

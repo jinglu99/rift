@@ -5,10 +5,11 @@ import {
   tooOld,
 } from '@shared/deletion';
 import { deviceOrder } from '@shared/devices';
+import type { DeviceCategories } from '@shared/bosses';
 import type { HistoryStatus } from '@shared/history';
 import { unlisted } from '@shared/lastseen';
 import type { ListedProject } from '@shared/projects';
-import type { DeleteOptions, Route } from '@shared/routes';
+import { type DeleteOptions, type Route, routes } from '@shared/routes';
 import { placesOf, type SameProject, sameProjects } from '@shared/sameproject';
 import { seenTeller } from '@shared/seen';
 import {
@@ -25,6 +26,7 @@ import {
   type State,
 } from '@shared/state';
 import type {
+  Category,
   Device,
   PermissionDecisionRequest,
   PermissionDecisionResponse,
@@ -44,6 +46,7 @@ import { type QueueOp, RiftError, type StepAction } from './client';
 import { useRiftClient } from './context';
 import { useAccount, useUser } from './session';
 import { asKeys, useStored } from './stored';
+import { useCategories } from './use-categories';
 import { useDevices } from './use-devices';
 import { useLastSeen } from './use-last-seen';
 import { useProjects } from './use-projects';
@@ -71,6 +74,9 @@ export type TaskStore = {
   // Which folders on which devices are one project, by placeKey.
   same: Map<string, SameProject>;
   reloadProjects(device: string): void;
+  // What the business on each of the user's own devices is sorted into, once it has told.
+  categories: DeviceCategories;
+  putCategories(device: string, list: Category[]): void;
   // How the task list is grouped and sorted, and which of its groups are folded, by key.
   view: ListView;
   setView(view: ListView): void;
@@ -167,6 +173,11 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     reload: reloadProjects,
     forget,
   } = useProjects(client, devices);
+  const { categories, putCategories } = useCategories(
+    client,
+    devices,
+    state.tasks,
+  );
   const account = useAccount();
   const me = account?.account?.user_id ?? '';
   const user = useUser();
@@ -279,6 +290,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       projects,
       same,
       reloadProjects,
+      categories,
+      putCategories,
       view,
       setView: (v) => changeView(() => v),
       folded,
@@ -326,6 +339,15 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       rename: (device, taskId, title) => {
         const t = state.tasks[taskKey(device, taskId)];
         if (t) changing(t);
+        // A boss is called what its settings say.
+        if (t?.role === 'boss')
+          return with_((c) =>
+            c.run(
+              routes.updateCategory(device, t.category_id, {
+                ways: { name: title },
+              }),
+            ),
+          );
         return with_((c) => c.setTitle(device, taskId, title));
       },
       seen,
@@ -383,6 +405,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       projects,
       same,
       reloadProjects,
+      categories,
+      putCategories,
       view,
       changeView,
       folded,

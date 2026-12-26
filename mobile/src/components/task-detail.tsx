@@ -1,7 +1,9 @@
 import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
+import { bossy } from '@shared/bosses';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
 import { reposLabel } from '@shared/groupworktree';
+import { settleText } from '@shared/hub';
 import { splitMessage } from '@shared/pasted';
 import { projectLabels } from '@shared/projects';
 import { fileGeneration } from '@shared/mdimage';
@@ -31,6 +33,7 @@ import type {
   AttachmentRef,
   MemoryNote,
   PermissionDecisionRequest,
+  Task,
 } from '@shared/types';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -45,6 +48,7 @@ import {
 import { ApprovalCard } from '@/components/approval-card';
 import { BackgroundBar } from '@/components/background-bar';
 import { AskCard, EnterPlanCard, PlanCard } from '@/components/ask-card';
+import { useBosses } from '@/components/bosses';
 import { Button } from '@/components/button';
 import { Composer } from '@/components/composer';
 import { LINE } from '@/components/dock';
@@ -128,12 +132,18 @@ export function TaskDetail(props: {
   const [renaming, setRenaming] = useState(false);
   const key = taskKey(device, id);
   const task = state.tasks[key];
-  const project = task?.chat
-    ? '对话'
-    : task
-      ? (projectLabels(projects[device] ?? []).get(taskDir(task)) ??
-        dirName(taskDir(task)))
-      : '';
+  const bosses = useBosses();
+  const project =
+    task && bossy(task)
+      ? bosses.find(
+          (b) => b.device === device && b.task.category_id === task.category_id,
+        )?.title || '总管'
+      : task?.chat
+        ? '对话'
+        : task
+          ? (projectLabels(projects[device] ?? []).get(taskDir(task)) ??
+            dirName(taskDir(task)))
+          : '';
   const events = state.events[key];
   const name = deviceName(device);
   // Until the list of devices is there, nothing is known to be offline.
@@ -277,6 +287,17 @@ export function TaskDetail(props: {
     onRespond: respond,
   };
   const quiet = { color: c.textTertiary };
+  const isBoss = !!task && bossy(task);
+  const boss = bosses.find(
+    (b) => b.device === device && b.task.category_id === task?.category_id,
+  );
+  const talkAside = async () => {
+    const r = await askDevice<Task>(
+      routes.startBossChat(device, task?.category_id),
+    );
+    if (r.ok) router.push(taskHref(device, r.data.id));
+    else setNotice(`没能另开一段：${r.error}`);
+  };
   const own = task?.agent === 'claude-code' && !task.agent_device_id;
   const forkWhy = !own
     ? '只有在这台设备上运行的 Claude Code 任务能分叉'
@@ -332,11 +353,28 @@ export function TaskDetail(props: {
           onLongPress={task ? () => setRenaming(true) : undefined}
           right={
             task && (
-              <IconButton
-                icon="more"
-                label="更多操作"
-                onPress={() => setTools(true)}
-              />
+              <>
+                {isBoss && !blocked && (
+                  <TextButton
+                    label={task.role === 'boss' ? '单独聊' : '整理结论'}
+                    onPress={() =>
+                      void (task.role === 'boss'
+                        ? talkAside()
+                        : send(
+                            device,
+                            id,
+                            settleText,
+                            active ? 'queue' : undefined,
+                          ).then((e) => setNotice(e ?? '')))
+                    }
+                  />
+                )}
+                <IconButton
+                  icon="more"
+                  label="更多操作"
+                  onPress={() => setTools(true)}
+                />
+              </>
             )
           }
         />
@@ -454,6 +492,7 @@ export function TaskDetail(props: {
                   asking={asking}
                   agent={props.agent}
                   workdir={task.workdir}
+                  device={device}
                   onOpenAgent={props.onOpenAgent}
                   onOpenThought={props.onOpenThought}
                   onStep={step.run}
@@ -461,7 +500,8 @@ export function TaskDetail(props: {
                   ends={ends}
                   onHold={setHeld}
                   rewind={{
-                    to: targets,
+                    // The work a boss gave away would not come back.
+                    to: isBoss ? none : targets,
                     why: rewindWhy,
                     go: setRewindAt,
                     edit: setEditAt,
@@ -469,7 +509,7 @@ export function TaskDetail(props: {
                     hidden,
                     toggle,
                   }}
-                  fork={{ why: forkWhy, go: setForkAt }}
+                  fork={isBoss ? undefined : { why: forkWhy, go: setForkAt }}
                   memory={memory}
                   target={target ? { key: target, found: lead } : undefined}
                 />
@@ -558,6 +598,13 @@ export function TaskDetail(props: {
                   active={active}
                   blocked={blocked}
                   firstPending={firstPending}
+                  hint={
+                    !isBoss
+                      ? undefined
+                      : task.role === 'boss'
+                        ? `告诉${boss?.name ?? task.title}要做什么`
+                        : '接着说'
+                  }
                   onSend={(text, mode, files) =>
                     send(device, id, text, mode, files)
                   }
@@ -649,6 +696,7 @@ const column = {
   paddingHorizontal: 20,
 } as const;
 
+const none: ReadonlySet<string> = new Set();
 const keepPlace = { minIndexForVisible: 1 };
 
 const styles = StyleSheet.create({

@@ -1,12 +1,15 @@
 import { contextCategory, contextLevel, tokenCount } from '@shared/format';
+import { bossy } from '@shared/bosses';
 import { repoBranch, reposLabel } from '@shared/groupworktree';
 import { routes } from '@shared/routes';
 import type { DeviceTask } from '@shared/state';
 import type { ContextUsage, TaskGit } from '@shared/types';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useOpenPanel, type PanelKind } from '@/components/panels';
+import { settingsHref } from '@/components/settings/at';
 import { Sheet, SheetItem } from '@/components/sheet';
 import {
   nameOf,
@@ -85,35 +88,53 @@ export function TaskTools(props: {
   const own = !task.created_by || task.created_by === me;
   return (
     <Sheet label={`${nameOf(task)} 的操作`} onClose={props.onClose}>
-      <SheetItem label="看改动" icon="diff" onPress={to('review')} />
-      <SheetItem label="浏览文件" icon="folder" onPress={to('files')} />
-      {own && (
-        <SheetItem label="终端" icon="terminal" onPress={to('terminal')} />
+      {bossy(task) ? (
+        <>
+          {task.role === 'boss' && (
+            <SheetItem
+              label="它的做法"
+              icon="settings"
+              note="管哪些项目、怎么做事、你的要求"
+              onPress={() => {
+                props.onClose();
+                router.push(settingsHref({ cat: 'bosses' }));
+              }}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <SheetItem label="看改动" icon="diff" onPress={to('review')} />
+          <SheetItem label="浏览文件" icon="folder" onPress={to('files')} />
+          {own && (
+            <SheetItem label="终端" icon="terminal" onPress={to('terminal')} />
+          )}
+          {task.agent === 'claude-code' && (
+            <SheetItem
+              label="侧边追问"
+              icon="messages"
+              note="问一个问题，不打断任务"
+              onPress={to('aside')}
+            />
+          )}
+          <SheetItem
+            label="后台任务"
+            icon="layers-down"
+            onPress={to('background')}
+          />
+          <SheetItem
+            label="分叉"
+            icon="fork"
+            note="从最新一轮分出一个新任务"
+            why={props.fork.why}
+            disabled={!!props.fork.why}
+            onPress={() => {
+              props.onClose();
+              props.fork.go();
+            }}
+          />
+        </>
       )}
-      {task.agent === 'claude-code' && (
-        <SheetItem
-          label="侧边追问"
-          icon="messages"
-          note="问一个问题，不打断任务"
-          onPress={to('aside')}
-        />
-      )}
-      <SheetItem
-        label="后台任务"
-        icon="layers-down"
-        onPress={to('background')}
-      />
-      <SheetItem
-        label="分叉"
-        icon="fork"
-        note="从最新一轮分出一个新任务"
-        why={props.fork.why}
-        disabled={!!props.fork.why}
-        onPress={() => {
-          props.onClose();
-          props.fork.go();
-        }}
-      />
       <View style={[styles.group, { borderTopColor: c.separator }]}>
         <TaskOffline task={task} />
         <TaskActions

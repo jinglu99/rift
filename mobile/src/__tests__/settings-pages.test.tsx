@@ -78,6 +78,7 @@ describe('the list of settings', () => {
       '任务和对话',
       '设备',
       'Agent 配置',
+      '总管',
       '模型供应商',
       '记忆',
       '关于',

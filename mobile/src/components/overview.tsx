@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
+import { BossRows } from '@/components/bosses';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import { ArchiveLink, Line, NoTasks, Waiting } from '@/components/list-parts';
@@ -105,33 +106,30 @@ export function Overview(props: {
           <>
             {props.top}
             <Waiting listing={listing} />
-            {split ? (
-              <>
-                {rows('等你处理', list.waiting, <AwaitingDot />)}
-                {rows('最近', first, undefined, actions)}
-              </>
-            ) : (
-              now.length > 0 && (
-                <View style={styles.part}>
-                  <Heading right={actions}>最近</Heading>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    style={styles.strip}
-                    contentContainerStyle={styles.cards}
-                  >
-                    {first.map((row) => (
-                      <NowCard
-                        key={row.task.key}
-                        row={row}
-                        alone={now.length === 1}
-                        listing={listing}
-                      />
-                    ))}
-                  </ScrollView>
-                </View>
-              )
-            )}
+            {split && rows('等你处理', list.waiting, <AwaitingDot />)}
+            <BossRows listing={listing} />
+            {split
+              ? rows('最近', first, undefined, actions)
+              : now.length > 0 && (
+                  <View style={styles.part}>
+                    <Heading right={actions}>最近</Heading>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      style={styles.strip}
+                      contentContainerStyle={styles.cards}
+                    >
+                      {first.map((row) => (
+                        <NowCard
+                          key={row.task.key}
+                          row={row}
+                          alone={now.length === 1}
+                          listing={listing}
+                        />
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
             {groups.length > 0 && (
               <View style={styles.part}>
                 <Heading>{view.group === 'device' ? '设备' : '项目'}</Heading>

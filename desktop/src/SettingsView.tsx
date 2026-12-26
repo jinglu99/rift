@@ -271,7 +271,7 @@ const icons: Record<SettingsCategory, IconName> = {
   sessions: 'messages',
   devices: 'monitor',
   agents: 'tool',
-  bosses: 'users',
+  bosses: 'plan',
   providers: 'bot',
   envvars: 'key',
   memory: 'bookmark',

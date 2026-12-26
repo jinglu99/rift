@@ -7,6 +7,7 @@ import {
   taskPick,
   takesEffort,
 } from '@shared/agentpick';
+import { bossy } from '@shared/bosses';
 import { CHAT } from '@shared/chat';
 import { modeName } from '@shared/format';
 import { routes } from '@shared/routes';
@@ -194,15 +195,23 @@ function Options(
   return (
     <Sheet label="附件和设置" onClose={onClose}>
       <AttachItems files={props.files} onClose={onClose} />
-      <View style={[styles.line, { backgroundColor: c.separator }]} />
-      <SheetItem
-        label="权限"
-        icon={modeIcon[task.permission_mode]}
-        note={[modeName[task.permission_mode], task.plan_mode ? '先出计划' : '']
-          .filter(Boolean)
-          .join('，')}
-        onPress={() => props.show('mode')}
-      />
+      {/* What the work a boss gives away may do is among its ways. */}
+      {!bossy(task) && (
+        <>
+          <View style={[styles.line, { backgroundColor: c.separator }]} />
+          <SheetItem
+            label="权限"
+            icon={modeIcon[task.permission_mode]}
+            note={[
+              modeName[task.permission_mode],
+              task.plan_mode ? '先出计划' : '',
+            ]
+              .filter(Boolean)
+              .join('，')}
+            onPress={() => props.show('mode')}
+          />
+        </>
+      )}
     </Sheet>
   );
 }

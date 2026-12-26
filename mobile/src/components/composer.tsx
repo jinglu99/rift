@@ -29,6 +29,8 @@ type Props = {
   blocked: string | null;
   // The first message still waits for the init script, so text can only be queued.
   firstPending?: boolean;
+  // What to write here, in a few words.
+  hint?: string;
   // Each resolves with an error message to show, or null on success.
   onSend(
     text: string,
@@ -54,6 +56,7 @@ export function Composer({
   active,
   blocked,
   firstPending = false,
+  hint,
   onSend,
   onInterrupt,
 }: Props) {
@@ -144,7 +147,7 @@ export function Composer({
           multiline
           value={text}
           onChangeText={draft.type}
-          placeholder={blocked ?? (active ? '插话或排队' : '继续说')}
+          placeholder={blocked ?? (active ? '插话或排队' : (hint ?? '继续说'))}
           placeholderTextColor={c.textTertiary}
           style={[styles.text, sized(16, 24), { color: c.text }]}
         />

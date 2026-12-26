@@ -420,7 +420,7 @@ function Quiet(props: {
   const { quiet_from: from = '', quiet_to: to = '' } = props.ways;
   const on = !!from;
   return (
-    <SettingRow label="免打扰" desc="这段时间只来重大的，其余攒到结束。">
+    <SettingRow label="免打扰" desc="这段时间只有它要问你的和出错的才弹通知。">
       {on && (
         <span className="boss-quiet">
           <input

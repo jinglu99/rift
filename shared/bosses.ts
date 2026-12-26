@@ -102,6 +102,19 @@ export function bossesOf(p: {
     });
 }
 
+// askWhen gives for each device something that is different once its categories have to be asked for again: a boss came,
+// went or is called something else.
+export function askWhen(
+  devices: string[],
+  tasks: DeviceTask[],
+): Record<string, string> {
+  const out = Object.fromEntries(devices.map((d) => [d, '']));
+  for (const t of tasks)
+    if (t.role === 'boss' && t.device in out)
+      out[t.device] += `${t.id} ${t.archived ? '-' : t.title}\n`;
+  return out;
+}
+
 // bossNote is the line below a boss's name.
 export function bossNote(b: Boss): string {
   const parts = [
