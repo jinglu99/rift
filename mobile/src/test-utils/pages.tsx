@@ -7,6 +7,7 @@ import ArchivedScreen from '@/app/(main)/archived';
 import DeviceScreen from '@/app/(main)/devices/[id]';
 import DevicesScreen from '@/app/(main)/devices/index';
 import HomeScreen from '@/app/(main)/index';
+import BoardScreen from '@/app/(main)/board';
 import SearchScreen from '@/app/(main)/search';
 import AboutScreen from '@/app/(main)/settings/about';
 import AccountScreen from '@/app/(main)/settings/account';
@@ -24,6 +25,7 @@ import ProxyScreen from '@/app/(main)/settings/proxy';
 import ProvidersScreen from '@/app/(main)/settings/providers';
 import SessionsScreen from '@/app/(main)/settings/sessions';
 import UsersScreen from '@/app/(main)/settings/users';
+import ThingScreen from '@/app/(main)/thing/[device]/[id]';
 import TaskScreen from '@/app/(main)/task/[device]/[id]';
 import LoginScreen from '@/app/login';
 import NewTaskScreen from '@/app/new';
@@ -38,6 +40,8 @@ const pages = {
   },
   '(main)/index': HomeScreen,
   '(main)/archived': ArchivedScreen,
+  '(main)/board': BoardScreen,
+  '(main)/thing/[device]/[id]': ThingScreen,
   '(main)/search': SearchScreen,
   '(main)/devices/index': DevicesScreen,
   '(main)/devices/[id]': DeviceScreen,

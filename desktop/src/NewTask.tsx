@@ -292,6 +292,8 @@ export function NewTask(props: {
     workdir?: string;
     pick?: ModelPick;
     prompt?: string;
+    // The thing on the board the task is to do.
+    todo?: string;
   };
   onManageProjects: () => void;
   // The account's model settings per agent; empty when the server has none or is too old.
@@ -304,7 +306,7 @@ export function NewTask(props: {
   const [device, setDevice] = useState(initial.device ?? '');
   // Whom this is for: a boss, or '' for a new agent, as whoever opens the page with a place or a model means.
   const [whom, setWhom] = useState(() =>
-    initial.workdir || initial.pick ? '' : lastWhom(),
+    initial.workdir || initial.pick || initial.todo ? '' : lastWhom(),
   );
   const boss = props.bosses.find((b) => placeOf(b) === whom);
   const pickWhom = (key: string) => {
@@ -470,6 +472,12 @@ export function NewTask(props: {
     if (placed.current === initial || initial.device === undefined) return;
     placed.current = initial;
     if (initial.device !== chosen.id) pickDevice(initial.device);
+    if (initial.todo) {
+      setWhom('');
+      const said = splitMessage(initial.prompt ?? '');
+      setPrompt(said.text);
+      pasted.set(said.pastes);
+    }
     if (initial.workdir) {
       setWhom('');
       pickProject(initial.workdir);
@@ -553,6 +561,9 @@ export function NewTask(props: {
       client_msg_id: newId(),
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
       ...(plan ? { plan: true } : {}),
+      ...(initial.todo && initial.device === chosen.id
+        ? { todo_id: initial.todo }
+        : {}),
       ...(ids.length > 0 ? { attachment_ids: ids } : {}),
       ...(wt ? { worktree: wt } : {}),
     });

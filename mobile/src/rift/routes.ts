@@ -22,3 +22,7 @@ export function archivedHref(device?: string) {
 export function deviceHref(id: string) {
   return { pathname: '/devices/[id]' as const, params: { id } };
 }
+
+export function thingHref(device: string, id: string) {
+  return { pathname: '/thing/[device]/[id]' as const, params: { device, id } };
+}

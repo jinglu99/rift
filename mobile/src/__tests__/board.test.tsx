@@ -1,0 +1,277 @@
+import type { Category, Todo, TodoList, TodoTalk } from '@shared/types';
+import { act, fireEvent, screen, within } from 'expo-router/testing-library';
+
+import { local } from '@/rift/local';
+import { dev, task } from '@/test-utils/fixtures';
+import { openApp, wait } from '@/test-utils/open-app';
+import { foldable, phone, tablet } from '@/test-utils/pages';
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  local.setItem('rift.board.view', 'list');
+  local.setItem('rift.board.tab', '');
+});
+afterEach(() => void jest.useRealTimers());
+
+type App = Awaited<ReturnType<typeof openApp>>;
+
+const TODOS = '/v1/devices/nA/v1/todos';
+const todo = (id: string, title: string, over: Partial<Todo> = {}): Todo => ({
+  id,
+  title,
+  state: 'next',
+  created_at: '2026-12-26T08:00:00Z',
+  updated_at: '2026-12-26T08:00:00Z',
+  version: 2,
+  column: 'next',
+  ...over,
+});
+const release = todo('r', '新版本要发给用户吗？', {
+  column: 'you',
+  wait: 'major',
+  major: '发出去收不回来',
+  category_id: 'work',
+});
+const login = todo('l', '登录不再掉线', {
+  column: 'now',
+  state: 'doing',
+  task_id: 't1',
+  card: { did: ['找到原因'], doing: '正在改', next: '跑一遍检查' },
+});
+const hint = todo('h', '注册页加提示', {
+  column: 'you',
+  wait: 'test',
+  state: 'doing',
+  ready: '打开注册页，填错一次',
+});
+
+const begin = async (
+  todos: Todo[],
+  p: Parameters<typeof openApp>[0] = {},
+): Promise<App> => {
+  const f = await openApp({
+    devices: [dev('nA', 'mbp', true)],
+    url: '/board',
+    ...p,
+    prep: (f) => {
+      f.reply('GET', `${TODOS}?q=`, { todos } satisfies TodoList);
+      f.reply('GET', '/v1/devices/nA/v1/categories', [
+        { id: 'work', name: '工作' } as Category,
+      ]);
+      p.prep?.(f);
+    },
+  });
+  await act(async () => {});
+  return f;
+};
+const sent = (f: App, method: string) =>
+  f.client.run.mock.calls
+    .map(([r]) => r)
+    .filter((r) => r.method === method)
+    .map((r) => [r.path.replace(TODOS, ''), r.body]);
+const press = (name: string | RegExp) =>
+  fireEvent.press(screen.getByRole('button', { name }));
+
+describe('the way to the board', () => {
+  it.each([
+    ['a phone', phone],
+    ['an unfolded phone', foldable],
+    ['a tablet', tablet],
+  ])('says on %s how much waits', async (_, size) => {
+    await begin([release, hint, login], { url: '/', size });
+    await press('任务板，2 件等你，1 件在做');
+    expect(screen).toHavePathname('/board');
+  });
+
+  it('is not there for devices without one', async () => {
+    await openApp({ devices: [dev('nA', 'mbp', true)] });
+    expect(screen.queryByRole('button', { name: /^任务板/ })).toBeNull();
+  });
+});
+
+describe('the board', () => {
+  it('has what waits first, by kind', async () => {
+    await begin([login, release, todo('n', '整理相册')]);
+    expect(
+      screen.getAllByRole('tab').map((t) => t.props.accessibilityLabel),
+    ).toEqual(['工作，1 件等你', '其他', '全部，1 件等你']);
+    expect(screen.getByRole('header', { name: '有 1 件事等你' })).toBeTruthy();
+    expect(
+      within(screen.getByLabelText('正在做')).getByRole('button', {
+        name: '登录不再掉线，正在改',
+      }),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: /^工作/ }));
+    expect(screen.queryByText('整理相册')).toBeNull();
+    expect(
+      screen.getByRole('header', { name: '工作有 1 件事等你' }),
+    ).toBeTruthy();
+  });
+
+  it('is read again when the device says that it changed', async () => {
+    const f = await begin([release]);
+    f.reply('GET', `${TODOS}?q=`, { todos: [] });
+    await act(async () => f.emit('nA', { kind: 'todos' }));
+    expect(screen.getByRole('header', { name: '还没有事' })).toBeTruthy();
+  });
+
+  it('as cards takes an answer in place, and says why it was not taken', async () => {
+    const f = await begin([release]);
+    await press('换成卡片');
+    await press('同意');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    f.reply('PATCH', `${TODOS}/r`, release);
+    await press('同意');
+    expect(sent(f, 'PATCH').at(-1)).toEqual([
+      '/r',
+      { version: 2, approved: true },
+    ]);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('takes something new', async () => {
+    const f = await begin([]);
+    f.reply('POST', TODOS, todo('x', '买菜'));
+    await press('加一件事');
+    await press('加上');
+    expect(screen.getByText('写一句话说明是什么事')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('什么事，一句话'), '买菜');
+    await fireEvent.press(
+      screen.getByRole('switch', { name: '开始前要我同意' }),
+    );
+    await press('加上');
+    expect(sent(f, 'POST')).toEqual([
+      ['', { title: '买菜', text: '', project: '', major: '你标成了重大的' }],
+    ]);
+  });
+
+  it('keeps what is done, to be searched', async () => {
+    const f = await begin([
+      todo('d', '换掉旧组件', {
+        column: 'done',
+        done_at: '2026-12-26T08:00:00Z',
+      }),
+    ]);
+    f.reply('GET', `${TODOS}?q=&done=50`, {
+      todos: [
+        todo('d', '换掉旧组件', {
+          column: 'done',
+          done_at: '2026-12-26T08:00:00Z',
+          result: '打开更快了',
+        }),
+      ],
+    });
+    f.reply('GET', `${TODOS}?q=%E7%99%BB%E5%BD%95&done=50`, { todos: [] });
+    await press(/^做完了/);
+    await wait();
+    expect(
+      screen.getByRole('button', { name: '换掉旧组件，打开更快了' }),
+    ).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('搜索做完的事'), '登录');
+    await wait();
+    expect(screen.getByText('没有找到')).toBeTruthy();
+  });
+});
+
+describe('one thing', () => {
+  const open = (t: Todo, talk: TodoTalk[] = [], more?: (f: App) => void) =>
+    begin([t], {
+      url: `/thing/nA/${t.id}`,
+      prep: (f) => {
+        f.reply('GET', `${TODOS}/${t.id}/talk`, talk);
+        more?.(f as App);
+      },
+    });
+
+  it('shows what it is, how far it is, and what was said about it', async () => {
+    await open(login, [
+      { seq: 1, question: '为什么会掉', answer: '凭证过期了', at: '' },
+    ]);
+    expect(screen.getByRole('header', { name: '登录不再掉线' })).toBeTruthy();
+    const steps = within(screen.getByLabelText('进展'));
+    for (const s of ['找到原因', '正在改', '跑一遍检查'])
+      expect(steps.getByText(s)).toBeTruthy();
+    expect(screen.getByText('凭证过期了')).toBeTruthy();
+  });
+
+  it('is asked about, one question at a time', async () => {
+    const f = await open(release);
+    f.reply('POST', `${TODOS}/r/talk`, {
+      seq: 1,
+      question: '不做会怎样？',
+      at: '',
+    });
+    await press('不做会怎样？');
+    expect(sent(f, 'POST')).toEqual([['/r/talk', { text: '不做会怎样？' }]]);
+    expect(
+      screen.getByRole('button', { name: '有别的办法吗？' }),
+    ).toBeDisabled();
+    f.reply('GET', `${TODOS}/r/talk`, [
+      { seq: 1, question: '不做会怎样？', answer: '没影响', at: '' },
+    ]);
+    await act(async () => f.emit('nA', { kind: 'todos' }));
+    expect(screen.getByText('没影响')).toBeTruthy();
+  });
+
+  it('goes back with what is wrong, and is over with a tap', async () => {
+    const f = await open(hint);
+    f.reply('POST', `${TODOS}/h/back`, hint);
+    f.reply('PATCH', `${TODOS}/h`, hint);
+    await press('还有问题');
+    await press('退回去改');
+    expect(screen.getByText('写一句哪里不对')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('哪里不对'), '没看到');
+    await press('退回去改');
+    expect(sent(f, 'POST')).toEqual([['/h/back', { text: '没看到' }]]);
+    await press('没问题');
+    expect(sent(f, 'PATCH')).toEqual([['/h', { version: 2, state: 'done' }]]);
+  });
+
+  it('is put aside until a day, or dropped with a reason', async () => {
+    const f = await open(release);
+    f.reply('PATCH', `${TODOS}/r`, release);
+    await press('先不做');
+    await fireEvent.changeText(
+      screen.getByLabelText('为什么先不做（可以不写）'),
+      '等定稿',
+    );
+    await press('放下');
+    expect(sent(f, 'PATCH')).toEqual([
+      ['/r', { version: 2, note: '等定稿', state: 'later', remind_at: '' }],
+    ]);
+    await press('更多');
+    await press('不做了');
+    await press('不做了');
+    expect(sent(f, 'PATCH').at(-1)).toEqual([
+      '/r',
+      { version: 2, note: '', state: 'dropped' },
+    ]);
+  });
+
+  it('is given to a new task, which says what it does', async () => {
+    const f = await open(
+      todo('n', '整理相册', { text: '按年份', project: '/w' }),
+      [],
+      (f) => {
+        f.client.projects.mockResolvedValue([
+          { path: '/w', name: 'web', default_name: true, init_script: '' },
+        ]);
+      },
+    );
+    await press('开始做');
+    expect(screen.getByLabelText('要做的事').props.value).toBe(
+      '整理相册\n\n按年份',
+    );
+    f.client.createTask.mockResolvedValue(task('t9', 'running'));
+    await fireEvent.press(screen.getByText('开始'));
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nA',
+      expect.objectContaining({ todo_id: 'n', workdir: '/w' }),
+    );
+  });
+
+  it('says so when it is gone', async () => {
+    await begin([], { url: '/thing/nA/zzz' });
+    expect(screen.getByText('这件事不在任务板上了。')).toBeTruthy();
+  });
+});

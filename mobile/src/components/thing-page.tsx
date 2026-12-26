@@ -1,0 +1,421 @@
+import {
+  actsOf,
+  noteOf,
+  originOf,
+  quickAsks,
+  type Thing,
+  thingKey,
+  things,
+} from '@shared/board';
+import { routes } from '@shared/routes';
+import type { Todo, TodoTalk } from '@shared/types';
+import { router } from 'expo-router';
+import {
+  type ComponentRef,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import { Acts } from '@/components/board-page';
+import { useBoardActs } from '@/components/board-parts';
+import { Icon } from '@/components/icon';
+import { IconButton } from '@/components/icon-button';
+import { Field } from '@/components/setting-page';
+import { Confirm } from '@/components/settings/confirm';
+import { Sheet, SheetItem } from '@/components/sheet';
+import { Spinner } from '@/components/spinner';
+import { goBack } from '@/layout/go';
+import { Page, PageHead } from '@/layout/page';
+import { Markdown } from '@/markdown/markdown';
+import { taskHref } from '@/rift/routes';
+import { useTaskStore } from '@/rift/tasks';
+import { useAsk, useRead } from '@/rift/use-ask';
+import { useNow } from '@/rift/use-now';
+import { radius, space } from '@/theme/tokens';
+import { usePalette } from '@/theme/use-palette';
+
+// ThingPage is one thing on the board in full, with the talk about it.
+export function ThingPage({ device, id }: { device: string; id: string }) {
+  const c = usePalette();
+  const { boards, deviceName, deviceOnline, order, state } = useTaskStore();
+  const now = useNow();
+  const t = useMemo(
+    () => things(boards).find((x) => x.key === thingKey(device, id)),
+    [boards, device, id],
+  );
+  // Older ones that are done are not in what is held.
+  const [last, setLast] = useState<Thing>();
+  if (t && t !== last) setLast(t);
+  const shown = t ?? last;
+  const { act, dialog, error } = useBoardActs(goBack);
+  const ask = useAsk();
+  const talk = useRead<TodoTalk[]>(routes.todoTalk(device, id));
+  const { reload } = talk;
+  const moved = state.boards[device] ?? 0;
+  useEffect(() => void reload(), [reload, moved]);
+  const [text, setText] = useState('');
+  const [problem, setProblem] = useState('');
+  const [menu, setMenu] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const feed = useRef<ComponentRef<typeof ScrollView>>(null);
+  const list = talk.data ?? [];
+  const thinking = list.length > 0 && !list[list.length - 1].answer;
+  const said = list.length + (thinking ? 0 : 1);
+  useEffect(() => {
+    if (said > 1) feed.current?.scrollToEnd({ animated: true });
+  }, [said]);
+  const say = async (q: string) => {
+    if (!q.trim() || thinking) return;
+    const r = await ask<TodoTalk>(routes.askTodo(device, id, q.trim()));
+    setProblem(r.ok ? '' : r.error);
+    if (!r.ok) return;
+    setText('');
+    talk.set([...list, r.data]);
+  };
+  if (!shown)
+    return (
+      <Page>
+        <PageHead title="任务板" back={{ go: goBack }} />
+        <Text style={[styles.p, styles.pad, { color: c.textTertiary }]}>
+          {deviceOnline(device)
+            ? '这件事不在任务板上了。'
+            : `${deviceName(device)} 离线了，等它上线后才能看。`}
+        </Text>
+      </Page>
+    );
+  const parts: [string, string | undefined][] = [
+    ['为什么要做', shown.why],
+    ['要你决定，是因为', shown.wait === 'major' ? shown.major : undefined],
+    ['怎么看', shown.ready],
+    ['结果', shown.result],
+    ['备注', shown.note],
+  ];
+  const { more } = actsOf(shown);
+  return (
+    <Page>
+      <KeyboardAvoidingView style={styles.fill} behavior="padding">
+        <PageHead
+          small
+          title=""
+          back={{ go: goBack }}
+          right={
+            <IconButton
+              icon="more"
+              label="更多"
+              onPress={() => setMenu(true)}
+            />
+          }
+        />
+        <ScrollView
+          ref={feed}
+          keyboardShouldPersistTaps="handled"
+          style={styles.fill}
+          contentContainerStyle={styles.body}
+        >
+          <Text style={[styles.small, { color: c.textTertiary }]}>
+            {[originOf(shown), order.length > 1 && deviceName(device)]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+          <Text
+            accessibilityRole="header"
+            style={[styles.title, { color: c.text }]}
+          >
+            {shown.title}
+          </Text>
+          {!!shown.text && <Markdown text={shown.text} />}
+          {parts.map(
+            ([name, words]) =>
+              !!words && (
+                <View key={name}>
+                  <Text style={[styles.name, { color: c.textSecondary }]}>
+                    {name}
+                  </Text>
+                  <Markdown text={words} />
+                </View>
+              ),
+          )}
+          {shown.column === 'now' && (
+            <Progress t={shown} note={noteOf(shown, now)} />
+          )}
+          {shown.clash?.map((x) => (
+            <Pressable
+              key={x.file + x.task_id}
+              accessibilityRole="button"
+              onPress={() => router.push(taskHref(device, x.task_id))}
+            >
+              <Text style={[styles.small, { color: c.textAttention }]}>
+                「{x.title}」也在改 {x.file}，合在一起时可能冲突
+              </Text>
+            </Pressable>
+          ))}
+          <Acts t={shown} onAct={(a) => act(shown, a)} />
+          {error !== '' && (
+            <Text
+              accessibilityRole="alert"
+              style={[styles.small, { color: c.textError }]}
+            >
+              {error}
+            </Text>
+          )}
+          <View style={[styles.line, { backgroundColor: c.separator }]} />
+          {list.map((x) => (
+            <View key={x.seq} style={styles.turn}>
+              <Text
+                style={[styles.me, { backgroundColor: c.fill, color: c.text }]}
+              >
+                {x.question}
+              </Text>
+              <Text style={[styles.small, { color: c.textTertiary }]}>
+                {x.from ? `「${x.from.title}」的 Agent` : 'Agent'}
+              </Text>
+              {x.answer ? <Markdown text={x.answer} /> : <Spinner />}
+            </View>
+          ))}
+        </ScrollView>
+        <View style={styles.foot}>
+          {problem !== '' && (
+            <Text
+              accessibilityRole="alert"
+              style={[styles.small, { color: c.textError }]}
+            >
+              {problem}
+            </Text>
+          )}
+          <ScrollView
+            horizontal
+            keyboardShouldPersistTaps="handled"
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.quick}
+          >
+            {quickAsks(shown).map((q) => (
+              <Pressable
+                key={q}
+                accessibilityRole="button"
+                disabled={thinking}
+                onPress={() => void say(q)}
+                style={[
+                  styles.chip,
+                  {
+                    borderColor: c.borderStrong,
+                    opacity: thinking ? 0.45 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.chipText, { color: c.textSecondary }]}>
+                  {q}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <View
+            style={[
+              styles.box,
+              { backgroundColor: c.surface, borderColor: c.separator },
+            ]}
+          >
+            <TextInput
+              accessibilityLabel="接着聊这件事"
+              placeholder="接着聊这件事"
+              placeholderTextColor={c.textTertiary}
+              value={text}
+              onChangeText={setText}
+              onSubmitEditing={() => void say(text)}
+              style={[styles.input, { color: c.text }]}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="问"
+              disabled={!text.trim() || thinking}
+              onPress={() => void say(text)}
+              style={[
+                styles.round,
+                {
+                  backgroundColor: c.cta,
+                  opacity: !text.trim() || thinking ? 0.4 : 1,
+                },
+              ]}
+            >
+              <Icon name="up" color={c.ctaText} />
+            </Pressable>
+          </View>
+          <Text style={[styles.small, styles.hint, { color: c.textTertiary }]}>
+            只是聊，不会开始做，也不改文件
+          </Text>
+        </View>
+      </KeyboardAvoidingView>
+      {menu && (
+        <Sheet label="这件事" onClose={() => setMenu(false)}>
+          <SheetItem
+            label="改标题和说明"
+            onPress={() => {
+              setMenu(false);
+              setEditing(true);
+            }}
+          />
+          {more.map((m) => (
+            <SheetItem
+              key={m.act}
+              label={m.label}
+              danger={m.act === 'delete'}
+              onPress={() => {
+                setMenu(false);
+                act(shown, m.act);
+              }}
+            />
+          ))}
+        </Sheet>
+      )}
+      {editing && <EditThing t={shown} onClose={() => setEditing(false)} />}
+      {dialog}
+    </Page>
+  );
+}
+
+function EditThing({ t, onClose }: { t: Thing; onClose(): void }) {
+  const ask = useAsk();
+  const [title, setTitle] = useState(t.title);
+  const [text, setText] = useState(t.text ?? '');
+  return (
+    <Confirm
+      title="改这件事"
+      body=""
+      action="保存"
+      danger={false}
+      onYes={async () => {
+        const r = await ask<Todo>(
+          routes.changeTodo(t.device, t.id, {
+            version: t.version,
+            title: title.trim(),
+            text: text.trim(),
+          }),
+        );
+        return r.ok ? null : r.error;
+      }}
+      onClose={onClose}
+    >
+      <Field label="标题" autoFocus value={title} onChangeText={setTitle} />
+      <Field label="说明" multiline value={text} onChangeText={setText} />
+    </Confirm>
+  );
+}
+
+// Progress is what the agent that does it says about its work.
+function Progress({ t, note }: { t: Thing; note: string }) {
+  const c = usePalette();
+  const { did = [], doing, next, blocked } = t.card ?? {};
+  const line = (key: string, mark: ReactNode, words: string, loud = false) => (
+    <View key={key} style={styles.step}>
+      {mark}
+      <Text
+        style={[
+          styles.p,
+          styles.fill,
+          { color: loud ? c.text : c.textTertiary },
+        ]}
+      >
+        {words}
+      </Text>
+    </View>
+  );
+  const check = <Icon name="check" size={16} color={c.textSecondary} />;
+  return (
+    <View
+      accessibilityLabel="进展"
+      style={[styles.steps, { backgroundColor: c.fill }]}
+    >
+      {did.map((d) => line(d, check, d))}
+      {t.result
+        ? line('over', check, note, true)
+        : line('doing', <Spinner size={16} />, doing || note, true)}
+      {!!blocked &&
+        line(
+          'blocked',
+          <Icon name="alert" size={16} color={c.textAttention} />,
+          `卡住了：${blocked}`,
+          true,
+        )}
+      {!!next && line('next', <View style={styles.gap} />, next)}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  pad: { padding: 20 },
+  body: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+    gap: space.md,
+    paddingHorizontal: 20,
+    paddingBottom: space.lg,
+  },
+  p: { fontSize: 15, lineHeight: 22 },
+  small: { fontSize: 13, lineHeight: 19 },
+  title: { fontSize: 23, lineHeight: 32, fontWeight: '700' },
+  name: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  line: { height: StyleSheet.hairlineWidth, marginVertical: space.xs },
+  turn: { gap: space.xs },
+  me: {
+    alignSelf: 'flex-end',
+    maxWidth: '85%',
+    overflow: 'hidden',
+    paddingVertical: 10,
+    paddingHorizontal: space.lg,
+    borderRadius: 18,
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  foot: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    paddingBottom: space.md,
+  },
+  quick: { gap: space.sm },
+  chip: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.pill,
+  },
+  chipText: { fontSize: 14, lineHeight: 20 },
+  box: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+    paddingLeft: space.lg,
+    paddingRight: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 26,
+  },
+  input: { flex: 1, fontSize: 16, minHeight: 44 },
+  round: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 22,
+  },
+  hint: { paddingHorizontal: space.sm },
+  steps: { gap: 6, padding: space.md, borderRadius: radius.control },
+  step: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  gap: { width: 16 },
+});

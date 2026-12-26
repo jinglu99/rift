@@ -73,6 +73,7 @@ import type {
   UpdateStatus,
   CategoryChange,
   StartBossRequest,
+  TodoChange,
 } from '../../shared/types';
 
 if (started) {
@@ -805,6 +806,38 @@ app.whenReady().then(() => {
     'riftd:title',
     (_e, device: string, id: string, title: string) =>
       call(routes.setTitle(device, id, title)),
+  );
+  ipcMain.handle(
+    'riftd:todos',
+    (_e, device: string, words: string | undefined, done: number | undefined) =>
+      call(routes.todos(device, words, done)),
+  );
+  ipcMain.handle('riftd:dropped-todos', (_e, device: string) =>
+    call(routes.droppedTodos(device)),
+  );
+  ipcMain.handle('riftd:add-todo', (_e, device: string, req: TodoChange) =>
+    call(routes.addTodo(device, req)),
+  );
+  ipcMain.handle(
+    'riftd:change-todo',
+    (_e, device: string, id: string, req: TodoChange) =>
+      call(routes.changeTodo(device, id, req)),
+  );
+  ipcMain.handle('riftd:delete-todo', (_e, device: string, id: string) =>
+    call(routes.deleteTodo(device, id)),
+  );
+  ipcMain.handle(
+    'riftd:todo-back',
+    (_e, device: string, id: string, text: string) =>
+      call(routes.todoBack(device, id, text)),
+  );
+  ipcMain.handle('riftd:todo-talk', (_e, device: string, id: string) =>
+    call(routes.todoTalk(device, id)),
+  );
+  ipcMain.handle(
+    'riftd:ask-todo',
+    (_e, device: string, id: string, text: string) =>
+      call(routes.askTodo(device, id, text)),
   );
   ipcMain.handle('riftd:categories', (_e, device: string) =>
     call(routes.categories(device)),

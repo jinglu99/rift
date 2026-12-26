@@ -128,6 +128,8 @@ export type Form = {
   runInit: boolean;
   // Whom it is for, as whomOf says; '' is a new agent, null follows the last one.
   whom: string | null;
+  // The thing on the board the task is to do, on the device it was opened with.
+  todo?: { id: string; device: string };
 };
 
 export const blank: Form = {
@@ -304,6 +306,9 @@ export function NewTask(props: { device?: string; dir?: string }) {
         ...(ids.length ? { attachment_ids: ids } : {}),
         ...(hasScript && !form.runInit ? { skip_init_script: true } : {}),
         ...(form.plan ? { plan: true } : {}),
+        ...(form.todo && form.todo.device === device
+          ? { todo_id: form.todo.id }
+          : {}),
         ...(worktree.request ? { worktree: worktree.request } : {}),
       });
       rememberPick(pick);

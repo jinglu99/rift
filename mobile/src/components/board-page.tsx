@@ -1,0 +1,536 @@
+import {
+  actsOf,
+  ALL,
+  type BoardAct,
+  columns,
+  columnsOf,
+  doneDay,
+  headline,
+  kindOf,
+  noteOf,
+  originOf,
+  tabsOf,
+  type Thing,
+  things,
+} from '@shared/board';
+import { relativeTime } from '@shared/format';
+import { projectLabels } from '@shared/projects';
+import { routes } from '@shared/routes';
+import type { Todo, TodoColumn, TodoList } from '@shared/types';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import { Mark, useBoardActs } from '@/components/board-parts';
+import { Button } from '@/components/button';
+import { Icon } from '@/components/icon';
+import { IconButton } from '@/components/icon-button';
+import { Field } from '@/components/setting-page';
+import { Confirm } from '@/components/settings/confirm';
+import { Pick } from '@/components/settings/pick';
+import { SheetSwitch } from '@/components/sheet';
+import { TextButton } from '@/components/text-button';
+import { goBack } from '@/layout/go';
+import { Page, PageHead } from '@/layout/page';
+import { thingHref } from '@/rift/routes';
+import { local } from '@/rift/local';
+import { useTaskStore } from '@/rift/tasks';
+import { useAsk } from '@/rift/use-ask';
+import { useNow } from '@/rift/use-now';
+import { radius, shadow, space } from '@/theme/tokens';
+import { usePalette } from '@/theme/use-palette';
+import { router } from 'expo-router';
+
+const VIEW = 'rift.board.view';
+const TAB = 'rift.board.tab';
+
+const openThing = (t: Thing) => router.push(thingHref(t.device, t.id));
+
+// BoardPage is all there is to do: what waits for the user first (decision 0206).
+export function BoardPage() {
+  const c = usePalette();
+  const { boards, categories } = useTaskStore();
+  const now = useNow();
+  const all = useMemo(() => things(boards), [boards]);
+  const tabs = tabsOf(all, categories);
+  const [tab, setTab] = useState(() => local.getItem(TAB) ?? ALL);
+  const at = tabs.some((t) => t.name === tab) ? tab : ALL;
+  const [view, setView] = useState(() =>
+    local.getItem(VIEW) === 'cards' ? 'cards' : 'list',
+  );
+  const [history, setHistory] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const { act, dialog, error } = useBoardActs();
+  const keep = (t: Thing) => at === ALL || kindOf(t, categories) === at;
+  const cols = columnsOf(all.filter(keep));
+  const head = headline(cols, at, now);
+  if (history)
+    return <History keep={keep} now={now} onBack={() => setHistory(false)} />;
+  return (
+    <Page>
+      <PageHead
+        title="任务板"
+        back={{ go: goBack }}
+        right={
+          <>
+            <IconButton
+              icon={view === 'list' ? 'cards' : 'list'}
+              label={view === 'list' ? '换成卡片' : '换成列表'}
+              onPress={() => {
+                const to = view === 'list' ? 'cards' : 'list';
+                setView(to);
+                local.setItem(VIEW, to);
+              }}
+            />
+            <IconButton
+              icon="plus"
+              label="加一件事"
+              onPress={() => setAdding(true)}
+            />
+          </>
+        }
+      />
+      <ScrollView contentContainerStyle={styles.body}>
+        {tabs.length > 0 && (
+          <ScrollView
+            horizontal
+            accessibilityRole="tablist"
+            showsHorizontalScrollIndicator={false}
+            style={styles.strip}
+            contentContainerStyle={styles.tabs}
+          >
+            {tabs.map((t) => (
+              <Pressable
+                key={t.name}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: t.name === at }}
+                accessibilityLabel={
+                  t.waiting ? `${t.label}，${t.waiting} 件等你` : t.label
+                }
+                onPress={() => {
+                  setTab(t.name);
+                  local.setItem(TAB, t.name);
+                }}
+                style={[
+                  styles.tab,
+                  {
+                    backgroundColor: t.name === at ? c.cta : c.fill,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.tabText,
+                    { color: t.name === at ? c.ctaText : c.text },
+                  ]}
+                >
+                  {t.label}
+                  {t.waiting > 0 && ` ${t.waiting}`}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: c.text }]}
+        >
+          {head.title}
+        </Text>
+        {!!head.sub && (
+          <Text style={[styles.sub, { color: c.textTertiary }]}>
+            {head.sub}
+          </Text>
+        )}
+        {error !== '' && (
+          <Text
+            accessibilityRole="alert"
+            style={[styles.sub, { color: c.textError }]}
+          >
+            {error}
+          </Text>
+        )}
+        {all.length === 0 && (
+          <Text style={[styles.empty, { color: c.textTertiary }]}>
+            想到什么要做的，点右上角的加号记下来。Agent
+            发现该做的事，也会加到这里。
+          </Text>
+        )}
+        {(['you', 'now', 'next', 'later'] as TodoColumn[]).map(
+          (col) =>
+            cols[col].length > 0 && (
+              <View key={col} accessibilityLabel={columns[col]}>
+                {(col !== 'you' || view === 'cards') && (
+                  <Text
+                    accessibilityRole="header"
+                    style={[styles.heading, { color: c.textSecondary }]}
+                  >
+                    {columns[col]} {cols[col].length}
+                  </Text>
+                )}
+                {cols[col].map((t) =>
+                  view === 'cards' && col !== 'later' ? (
+                    <Card
+                      key={t.key}
+                      t={t}
+                      kind={at === ALL ? kindOf(t, categories) : ''}
+                      now={now}
+                      onAct={(a) => act(t, a)}
+                    />
+                  ) : (
+                    <Row key={t.key} t={t} note={noteOf(t, now)} />
+                  ),
+                )}
+              </View>
+            ),
+        )}
+        {cols.done.length > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`做完了，最近：${cols.done[0].title}`}
+            onPress={() => setHistory(true)}
+            style={({ pressed }) => [
+              styles.done,
+              { borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Icon name="check" size={18} color={c.textSecondary} />
+            <Text style={[styles.rowTitle, { color: c.text }]}>做完了</Text>
+            <Text
+              numberOfLines={1}
+              style={[styles.note, styles.grow, { color: c.textTertiary }]}
+            >
+              {cols.done[0].title}
+            </Text>
+            <Icon name="chevron" size={17} color={c.textTertiary} />
+          </Pressable>
+        )}
+      </ScrollView>
+      {dialog}
+      {adding && <AddThing onClose={() => setAdding(false)} />}
+    </Page>
+  );
+}
+
+function Row({ t, note }: { t: Thing; note: string }) {
+  const c = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[t.title, note].filter(Boolean).join('，')}
+      onPress={() => openThing(t)}
+      style={({ pressed }) => [
+        styles.row,
+        pressed && { backgroundColor: c.selected },
+      ]}
+    >
+      <Mark t={t} />
+      <View style={styles.grow}>
+        <Text style={[styles.rowTitle, { color: c.text }]}>{t.title}</Text>
+        {note !== '' && (
+          <Text
+            numberOfLines={2}
+            style={[styles.note, { color: c.textTertiary }]}
+          >
+            {note}
+          </Text>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+function Card(props: {
+  t: Thing;
+  kind: string;
+  now: Date;
+  onAct(a: BoardAct): void;
+}) {
+  const c = usePalette();
+  const { t, now } = props;
+  const says =
+    t.wait === 'major'
+      ? t.major
+      : t.wait === 'test' && t.ready
+        ? t.ready
+        : noteOf(t, now);
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: c.surface, boxShadow: shadow.token },
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t.title}
+        onPress={() => openThing(t)}
+      >
+        <Text style={[styles.cardTitle, { color: c.text }]}>{t.title}</Text>
+        <Text
+          numberOfLines={3}
+          style={[styles.says, { color: c.textSecondary }]}
+        >
+          {says}
+        </Text>
+      </Pressable>
+      {t.column !== 'now' && <Acts t={t} onAct={props.onAct} />}
+      <Text style={[styles.note, { color: c.textTertiary }]}>
+        {[props.kind, originOf(t), relativeTime(t.updated_at, now)]
+          .filter(Boolean)
+          .join(' · ')}
+      </Text>
+    </View>
+  );
+}
+
+// Acts are the one or two things a thing waits for.
+export function Acts(props: { t: Thing; onAct(a: BoardAct): void }) {
+  return (
+    <View style={styles.acts}>
+      {actsOf(props.t).main.map((a, i) => (
+        <Button
+          key={a.act}
+          label={a.label}
+          primary={i === 0}
+          onPress={() => props.onAct(a.act)}
+          style={styles.act}
+        />
+      ))}
+    </View>
+  );
+}
+
+// AddThing puts something on the board of one of the devices.
+function AddThing({ onClose }: { onClose(): void }) {
+  const { boards, projects, deviceName, deviceOnline } = useTaskStore();
+  const ask = useAsk();
+  const devices = Object.keys(boards).filter(deviceOnline);
+  const [device, setDevice] = useState(devices[0] ?? '');
+  const [project, setProject] = useState('');
+  const [title, setTitle] = useState('');
+  const [text, setText] = useState('');
+  const [major, setMajor] = useState(false);
+  const labels = projectLabels(projects[device] ?? []);
+  return (
+    <Confirm
+      title="加一件事"
+      body=""
+      action="加上"
+      danger={false}
+      onYes={async () => {
+        if (!title.trim()) return '写一句话说明是什么事';
+        if (!device) return '没有设备在线，等其中一台上线后再加';
+        const r = await ask<Todo>(
+          routes.addTodo(device, {
+            title: title.trim(),
+            text: text.trim(),
+            project,
+            ...(major ? { major: '你标成了重大的' } : {}),
+          }),
+        );
+        return r.ok ? null : r.error;
+      }}
+      onClose={onClose}
+    >
+      <Field
+        label="什么事，一句话"
+        autoFocus
+        value={title}
+        onChangeText={setTitle}
+      />
+      <Field
+        label="说得细一点（可以不写）"
+        multiline
+        value={text}
+        onChangeText={setText}
+      />
+      {devices.length > 1 && (
+        <Pick
+          label="在哪台设备上"
+          value={device}
+          options={devices.map((d) => ({ value: d, label: deviceName(d) }))}
+          onPick={(d) => {
+            setDevice(d);
+            setProject('');
+          }}
+        />
+      )}
+      <Pick
+        label="哪个项目"
+        value={project}
+        options={[
+          { value: '', label: '不属于哪个项目' },
+          ...[...labels].map(([value, label]) => ({ value, label })),
+        ]}
+        onPick={setProject}
+      />
+      <SheetSwitch label="开始前要我同意" on={major} onChange={setMajor} />
+    </Confirm>
+  );
+}
+
+const PAGE = 50;
+
+// History is all that is done, by day, and can be searched.
+function History(props: {
+  keep(t: Thing): boolean;
+  now: Date;
+  onBack(): void;
+}) {
+  const c = usePalette();
+  const { boards, deviceOnline } = useTaskStore();
+  const ask = useAsk();
+  const [words, setWords] = useState('');
+  const [limit, setLimit] = useState(PAGE);
+  const [list, setList] = useState<Thing[]>([]);
+  const [more, setMore] = useState(false);
+  const devices = Object.keys(boards).filter(deviceOnline).join();
+  useEffect(() => {
+    let live = true;
+    const ids = devices.split(',').filter(Boolean);
+    const timer = setTimeout(async () => {
+      const got = await Promise.all(
+        ids.map((d) => ask<TodoList>(routes.todos(d, words.trim(), limit))),
+      );
+      if (!live) return;
+      setMore(got.some((r) => r.ok && !!r.data.more_done));
+      setList(
+        columnsOf(
+          things(
+            Object.fromEntries(
+              ids.map((d, i) => {
+                const r = got[i];
+                return [d, r.ok ? r.data : undefined];
+              }),
+            ),
+          ),
+        ).done,
+      );
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [ask, devices, words, limit]);
+  let day = '';
+  return (
+    <Page>
+      <PageHead title="做完了" back={{ go: props.onBack }} />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.body}
+      >
+        <TextInput
+          accessibilityLabel="搜索做完的事"
+          placeholder="搜索做完的事"
+          placeholderTextColor={c.textTertiary}
+          value={words}
+          onChangeText={setWords}
+          style={[styles.search, { color: c.text, backgroundColor: c.fill }]}
+        />
+        {list.filter(props.keep).map((t) => {
+          const d = doneDay(t.done_at ?? '', props.now);
+          const head = d !== day;
+          day = d;
+          return (
+            <View key={t.key}>
+              {head && (
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.heading, { color: c.textSecondary }]}
+                >
+                  {d}
+                </Text>
+              )}
+              <Row t={t} note={t.result || originOf(t)} />
+            </View>
+          );
+        })}
+        {list.length === 0 && (
+          <Text style={[styles.empty, { color: c.textTertiary }]}>
+            没有找到
+          </Text>
+        )}
+        {more && (
+          <TextButton
+            label="更早的"
+            quiet
+            onPress={() => setLimit(limit + PAGE)}
+          />
+        )}
+      </ScrollView>
+    </Page>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
+    paddingBottom: space.xl,
+  },
+  strip: { marginHorizontal: -20, flexGrow: 0 },
+  tabs: { gap: space.sm, paddingHorizontal: 20, paddingVertical: space.sm },
+  tab: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: space.lg,
+    borderRadius: radius.pill,
+  },
+  tabText: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
+  title: { fontSize: 24, lineHeight: 33, fontWeight: '700', marginTop: 10 },
+  sub: { fontSize: 14, lineHeight: 20 },
+  empty: { fontSize: 15, lineHeight: 23, paddingVertical: space.lg },
+  heading: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
+    paddingTop: space.lg,
+    paddingBottom: space.xs,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: space.md,
+    minHeight: 56,
+    marginHorizontal: -space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  grow: { flex: 1, minWidth: 0 },
+  rowTitle: { fontSize: 16, lineHeight: 23, fontWeight: '500' },
+  note: { fontSize: 13, lineHeight: 19 },
+  card: {
+    gap: 10,
+    marginBottom: space.md,
+    padding: space.lg,
+    borderRadius: 18,
+  },
+  cardTitle: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
+  says: { fontSize: 14, lineHeight: 21, marginTop: 2 },
+  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  act: { minHeight: 44, paddingHorizontal: space.lg },
+  done: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 56,
+    marginTop: space.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  search: {
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: radius.control,
+    fontSize: 16,
+  },
+});

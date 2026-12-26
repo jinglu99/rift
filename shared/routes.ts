@@ -27,6 +27,7 @@ import type {
   SetSeenRequest,
   StartBossRequest,
   TestAgentEnvRequest,
+  TodoChange,
   UpdateProjectRequest,
 } from './types';
 
@@ -55,6 +56,8 @@ export const taskPath = (device: unknown, id: unknown) =>
   devicePath(s(device), `/v1/tasks/${enc(id)}`);
 
 const memory = (id: unknown, what = '') => `/v1/memories/${enc(id)}${what}`;
+const todo = (device: unknown, id: unknown, what = '') =>
+  devicePath(s(device), `/v1/todos/${enc(id)}${what}`);
 const category = (device: unknown, id: unknown, what = '') =>
   devicePath(s(device), `/v1/categories/${enc(id)}${what}`);
 const provider = (id: unknown) => `/v1/providers/${enc(id)}`;
@@ -412,6 +415,27 @@ export const routes = {
     }),
   setPlanMode: (device: unknown, id: unknown, plan: unknown) =>
     r('POST', `${taskPath(device, id)}/plan`, { plan: plan === true }),
+  todos: (device: unknown, words?: unknown, done?: number) =>
+    r(
+      'GET',
+      devicePath(
+        s(device),
+        `/v1/todos?q=${enc(words)}${done ? `&done=${done}` : ''}`,
+      ),
+    ),
+  droppedTodos: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/todos?dropped=1')),
+  addTodo: (device: unknown, req: TodoChange) =>
+    r('POST', devicePath(s(device), '/v1/todos'), req),
+  changeTodo: (device: unknown, id: unknown, req: TodoChange) =>
+    r('PATCH', todo(device, id), req),
+  deleteTodo: (device: unknown, id: unknown) => r('DELETE', todo(device, id)),
+  todoBack: (device: unknown, id: unknown, text: unknown) =>
+    r('POST', todo(device, id, '/back'), { text: s(text) }),
+  todoTalk: (device: unknown, id: unknown) =>
+    r('GET', todo(device, id, '/talk')),
+  askTodo: (device: unknown, id: unknown, text: unknown) =>
+    r('POST', todo(device, id, '/talk'), { text: s(text) }),
   categories: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/categories')),
   makeCategory: (device: unknown, req: CategoryChange) =>

@@ -117,6 +117,7 @@ button:disabled {
 .side-btn + .side-btn {
   margin-top: 2px;
 }
+.side-btn.on,
 .side-btn:hover {
   background: var(--color-fill);
 }

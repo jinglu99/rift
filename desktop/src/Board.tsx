@@ -1,0 +1,947 @@
+import './board.css';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  ALL,
+  type BoardAct,
+  type Boards,
+  type BoardChoice,
+  actsOf,
+  changeFor,
+  columns,
+  columnsOf,
+  doneDay,
+  GO_ON,
+  headline,
+  kindOf,
+  noteOf,
+  originOf,
+  quickAsks,
+  tabsOf,
+  type Thing,
+  things,
+} from '../../shared/board';
+import type { DeviceCategories } from '../../shared/bosses';
+import { relativeTime } from '../../shared/format';
+import { type ListedProject, projectLabels } from '../../shared/projects';
+import type { TodoChange, TodoColumn, TodoTalk } from '../../shared/types';
+import { ConfirmDialog } from './ConfirmDialog';
+import { Icon } from './Icon';
+import { Markdown } from './Markdown';
+import { Menu } from './Menu';
+
+const VIEW = 'rift.board.view';
+const TAB = 'rift.board.tab';
+
+const remembered = (key: string) => {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const remember = (key: string, v: string) => {
+  try {
+    window.localStorage.setItem(key, v);
+  } catch {
+    // It starts the usual way next time.
+  }
+};
+
+type Asking = {
+  thing: Thing;
+  act: 'later' | 'drop' | 'back' | 'delete' | 'edit';
+};
+
+export function BoardPage(props: {
+  boards: Boards;
+  categories: DeviceCategories;
+  // The devices a thing can be put on, that are online.
+  devices: string[];
+  deviceName: (device: string) => string;
+  projects: Record<string, ListedProject[] | undefined>;
+  // Counts up with each change of a device's board.
+  moved: Record<string, number>;
+  now: Date;
+  lead?: ReactNode;
+  onOpenTask: (device: string, id: string) => void;
+  // Opens the new-task page to have a task do it.
+  onStart: (t: Thing) => void;
+}) {
+  const { boards, categories, now } = props;
+  const all = useMemo(() => things(boards), [boards]);
+  const tabs = tabsOf(all, categories);
+  const [tab, setTab] = useState(() => remembered(TAB) ?? ALL);
+  const at = tabs.some((t) => t.name === tab) ? tab : ALL;
+  const [view, setView] = useState(() =>
+    remembered(VIEW) === 'cards' ? 'cards' : 'list',
+  );
+  const [picked, setPicked] = useState<string | null>(null);
+  const [history, setHistory] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [error, setError] = useState('');
+  const shown = useMemo(
+    () => (at === ALL ? all : all.filter((t) => kindOf(t, categories) === at)),
+    [all, at, categories],
+  );
+  const cols = useMemo(() => columnsOf(shown), [shown]);
+  const head = headline(cols, at, now);
+  const first = cols.you[0] ?? cols.now[0] ?? cols.next[0];
+  const current =
+    all.find((t) => t.key === picked) ?? (view === 'list' ? first : undefined);
+
+  const change = useCallback(async (t: Thing, req: TodoChange) => {
+    const r = await window.rift.changeTodo(t.device, t.id, req);
+    setError(r.ok ? '' : r.error);
+    return r.ok;
+  }, []);
+  const act = (t: Thing, a: BoardAct) => {
+    setError('');
+    const req = changeFor(t, a);
+    if (req) return void change(t, req);
+    switch (a) {
+      case 'open':
+        return t.task_id && props.onOpenTask(t.device, t.task_id);
+      case 'start':
+        return props.onStart(t);
+      case 'resume':
+        return void window.rift
+          .todoBack(t.device, t.id, GO_ON)
+          .then((r) => setError(r.ok ? '' : r.error));
+      case 'later':
+      case 'drop':
+      case 'back':
+      case 'delete':
+        return setAsking({ thing: t, act: a });
+    }
+  };
+
+  const seg = (
+    <div className="bd-view" role="radiogroup" aria-label="样子">
+      {(['list', 'cards'] as const).map((v) => (
+        <button
+          key={v}
+          role="radio"
+          aria-checked={view === v}
+          aria-label={v === 'list' ? '列表' : '卡片'}
+          title={v === 'list' ? '列表' : '卡片'}
+          onClick={() => {
+            setView(v);
+            remember(VIEW, v);
+          }}
+        >
+          <Icon name={v} size={14} />
+        </button>
+      ))}
+    </div>
+  );
+  const top = (
+    <>
+      {tabs.length > 0 && (
+        <div className="bd-tabs" role="tablist" aria-label="看哪一类">
+          {tabs.map((t) => (
+            <button
+              key={t.name}
+              role="tab"
+              aria-selected={t.name === at}
+              onClick={() => {
+                setTab(t.name);
+                remember(TAB, t.name);
+              }}
+            >
+              {t.label}
+              {t.waiting > 0 && <i>{t.waiting}</i>}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="bd-head">
+        <div className="grow">
+          <h1>{head.title}</h1>
+          {head.sub && <p>{head.sub}</p>}
+        </div>
+        <button
+          className="hbtn icon"
+          aria-label="加一件事"
+          title="加一件事"
+          onClick={() => setAdding(true)}
+        >
+          <Icon name="plus" />
+        </button>
+        {seg}
+      </div>
+      {error && (
+        <div className="form-err" role="alert">
+          {error}
+        </div>
+      )}
+    </>
+  );
+  const doneLine = cols.done.length > 0 && (
+    <button className="bd-done" onClick={() => setHistory(true)}>
+      <span className="ic done">
+        <Icon name="check" />
+      </span>
+      <b>做完了</b>
+      <span className="grow">
+        {cols.done
+          .slice(0, 2)
+          .map((t) => t.title)
+          .join('　')}
+      </span>
+      <Icon name="chevron" size={14} />
+    </button>
+  );
+  const detail = current && (
+    <ThingDetail
+      key={current.key}
+      thing={current}
+      deviceName={
+        props.devices.length > 1 ? props.deviceName(current.device) : ''
+      }
+      moved={props.moved[current.device] ?? 0}
+      now={now}
+      onAct={(a) => act(current, a)}
+      onEdit={() => setAsking({ thing: current, act: 'edit' })}
+      onOpenTask={(id) => props.onOpenTask(current.device, id)}
+      onClose={view === 'cards' ? () => setPicked(null) : undefined}
+    />
+  );
+
+  return (
+    <main className={`main board ${view}`} aria-label="任务板">
+      <div className="head bare">{props.lead}</div>
+      {history ? (
+        <History
+          devices={props.devices}
+          keep={(t) => at === ALL || kindOf(t, categories) === at}
+          now={now}
+          onBack={() => setHistory(false)}
+          onPick={(t) => {
+            setHistory(false);
+            setPicked(t.key);
+          }}
+          onError={setError}
+        />
+      ) : view === 'list' ? (
+        <div className="bd-list">
+          <nav className="bd-side" aria-label="任务板上的事">
+            {top}
+            <div className="bd-rows">
+              {(['you', 'now', 'next', 'later'] as TodoColumn[]).map(
+                (c) =>
+                  cols[c].length > 0 && (
+                    <section key={c} aria-label={columns[c]}>
+                      {c !== 'you' && (
+                        <h2>
+                          {columns[c]}
+                          {c === 'later' && ` ${cols[c].length}`}
+                        </h2>
+                      )}
+                      {cols[c].map((t) => (
+                        <button
+                          key={t.key}
+                          className={`bd-row${t.key === current?.key ? ' on' : ''}`}
+                          onClick={() => setPicked(t.key)}
+                        >
+                          <Mark t={t} />
+                          <span>
+                            <b>{t.title}</b>
+                            <small>{noteOf(t, now)}</small>
+                          </span>
+                        </button>
+                      ))}
+                    </section>
+                  ),
+              )}
+              {shown.length === 0 && (
+                <p className="bd-none">
+                  想到什么要做的，点上面的加号记下来。Agent
+                  发现该做的事，也会加到这里。
+                </p>
+              )}
+            </div>
+            {doneLine}
+          </nav>
+          <div className="bd-main">{detail}</div>
+        </div>
+      ) : (
+        <div className="bd-cards">
+          <div className="bd-top">{top}</div>
+          <div className="bd-cols">
+            {(['you', 'now', 'next'] as TodoColumn[]).map((c) => (
+              <section key={c} aria-label={columns[c]}>
+                <h2>
+                  {columns[c]} <small>{cols[c].length}</small>
+                </h2>
+                {cols[c].map((t) => (
+                  <Card
+                    key={t.key}
+                    t={t}
+                    on={t.key === picked}
+                    kind={at === ALL ? kindOf(t, categories) : ''}
+                    now={now}
+                    onOpen={() => setPicked(t.key)}
+                    onAct={(a) => act(t, a)}
+                  />
+                ))}
+                {c === 'next' && cols.later.length > 0 && (
+                  <>
+                    <h2 className="bd-later">
+                      {columns.later} <small>{cols.later.length}</small>
+                    </h2>
+                    {cols.later.map((t) => (
+                      <button
+                        key={t.key}
+                        className="bd-row"
+                        onClick={() => setPicked(t.key)}
+                      >
+                        <Mark t={t} />
+                        <span>
+                          <b>{t.title}</b>
+                          <small>{noteOf(t, now)}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </>
+                )}
+              </section>
+            ))}
+          </div>
+          {doneLine}
+          {detail && <div className="bd-drawer">{detail}</div>}
+        </div>
+      )}
+      {adding && (
+        <ThingForm
+          title="加一件事"
+          devices={props.devices}
+          deviceName={props.deviceName}
+          projects={props.projects}
+          onCancel={() => setAdding(false)}
+          onSave={async (device, req) => {
+            const r = await window.rift.addTodo(device, req);
+            if (!r.ok) return r.error;
+            setAdding(false);
+            setPicked(device ? `${device}/${r.data.id}` : r.data.id);
+            return '';
+          }}
+        />
+      )}
+      {asking?.act === 'edit' && (
+        <ThingForm
+          title="改这件事"
+          thing={asking.thing}
+          devices={[asking.thing.device]}
+          deviceName={props.deviceName}
+          projects={props.projects}
+          onCancel={() => setAsking(null)}
+          onSave={async (device, req) => {
+            const r = await window.rift.changeTodo(device, asking.thing.id, {
+              ...req,
+              version: asking.thing.version,
+            });
+            if (!r.ok) return r.error;
+            setAsking(null);
+            return '';
+          }}
+        />
+      )}
+      {asking && asking.act !== 'edit' && (
+        <Ask
+          asking={asking}
+          onCancel={() => setAsking(null)}
+          onDone={async (text, day) => {
+            const { thing: t, act: a } = asking;
+            const r =
+              a === 'back'
+                ? await window.rift.todoBack(t.device, t.id, text)
+                : a === 'delete'
+                  ? await window.rift.deleteTodo(t.device, t.id)
+                  : await window.rift.changeTodo(t.device, t.id, {
+                      version: t.version,
+                      note: text,
+                      ...(a === 'later'
+                        ? { state: 'later', remind_at: day }
+                        : { state: 'dropped' }),
+                    });
+            if (!r.ok) return r.error;
+            setAsking(null);
+            return '';
+          }}
+        />
+      )}
+    </main>
+  );
+}
+
+function Mark({ t }: { t: Thing }) {
+  switch (t.column) {
+    case 'you':
+      return (
+        <span className="ic">
+          <i className="aw" />
+        </span>
+      );
+    case 'now':
+      return (
+        <span className={`ic${t.result ? ' done' : ''}`}>
+          {t.result ? <Icon name="check" /> : <span className="spin" />}
+        </span>
+      );
+    case 'next':
+      return (
+        <span className="ic">
+          <i className="bd-dash" />
+        </span>
+      );
+    case 'later':
+      return (
+        <span className="ic">
+          <i className="bd-sq" />
+        </span>
+      );
+    default:
+      return (
+        <span className="ic done">
+          <Icon name="check" />
+        </span>
+      );
+  }
+}
+
+function Card(props: {
+  t: Thing;
+  on: boolean;
+  kind: string;
+  now: Date;
+  onOpen: () => void;
+  onAct: (a: BoardAct) => void;
+}) {
+  const { t, now } = props;
+  const says =
+    t.column === 'you'
+      ? t.wait === 'major'
+        ? t.major
+        : t.ready && t.wait === 'test'
+          ? t.ready
+          : noteOf(t, now)
+      : noteOf(t, now);
+  return (
+    <article className={`bd-card${props.on ? ' on' : ''}`}>
+      <button className="bd-card-open" onClick={props.onOpen}>
+        <b>{t.title}</b>
+        <span>{says}</span>
+      </button>
+      {t.column !== 'now' && <Acts list={actsOf(t).main} onAct={props.onAct} />}
+      <footer>
+        {[props.kind, originOf(t)].filter(Boolean).join(' · ')}
+        <span className="grow" />
+        {relativeTime(t.updated_at, now)}
+      </footer>
+    </article>
+  );
+}
+
+function Acts(props: {
+  list: BoardChoice[];
+  onAct: (a: BoardAct) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="bd-acts">
+      {props.list.map((c, i) => (
+        <button
+          key={c.act}
+          className={`btn ${i === 0 ? 'primary' : 'secondary'}`}
+          onClick={() => props.onAct(c.act)}
+        >
+          {c.label}
+        </button>
+      ))}
+      {props.children}
+    </div>
+  );
+}
+
+// ThingDetail is one thing in full, and the talk about it.
+function ThingDetail(props: {
+  thing: Thing;
+  deviceName: string;
+  moved: number;
+  now: Date;
+  onAct: (a: BoardAct) => void;
+  onEdit: () => void;
+  onOpenTask: (id: string) => void;
+  onClose?: () => void;
+}) {
+  const { thing: t } = props;
+  const [talk, setTalk] = useState<TodoTalk[]>([]);
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const { device, id } = t;
+  const load = useCallback(
+    () => window.rift.todoTalk(device, id).then((r) => r.ok && setTalk(r.data)),
+    [device, id],
+  );
+  useEffect(() => void load(), [load, props.moved]);
+  useEffect(() => {
+    if (talk.length) end.current?.scrollIntoView({ block: 'end' });
+  }, [talk]);
+  const thinking = talk.length > 0 && !talk[talk.length - 1].answer;
+  const ask = async (q: string) => {
+    if (!q.trim() || thinking) return;
+    const r = await window.rift.askTodo(device, id, q.trim());
+    setError(r.ok ? '' : r.error);
+    if (!r.ok) return;
+    setText('');
+    setTalk((l) => [...l, r.data]);
+  };
+  const { main, more } = actsOf(t);
+  const parts: [string, string | undefined][] = [
+    ['为什么要做', t.why],
+    ['要你决定，是因为', t.wait === 'major' ? t.major : undefined],
+    ['怎么看', t.ready],
+    ['结果', t.result],
+    ['备注', t.note],
+  ];
+  return (
+    <section className="bd-detail" aria-label={t.title}>
+      {props.onClose && (
+        <button
+          className="hbtn icon plain bd-close"
+          aria-label="关上"
+          onClick={props.onClose}
+        >
+          <Icon name="close" />
+        </button>
+      )}
+      <div className="bd-scroll">
+        <div className="bd-in">
+          <p className="bd-from">
+            {[originOf(t), props.deviceName].filter(Boolean).join(' · ')}
+          </p>
+          <h1>{t.title}</h1>
+          {t.text && (
+            <div className="md">
+              <Markdown text={t.text} />
+            </div>
+          )}
+          {parts.map(
+            ([name, said]) =>
+              said && (
+                <div key={name} className="bd-part">
+                  <b>{name}</b>
+                  <div className="md">
+                    <Markdown text={said} />
+                  </div>
+                </div>
+              ),
+          )}
+          {t.column === 'now' && t.card && <Progress t={t} />}
+          {t.clash?.map((c) => (
+            <p key={c.file + c.task_id} className="bd-clash">
+              <Icon name="alert" size={13} />
+              <button onClick={() => props.onOpenTask(c.task_id)}>
+                「{c.title}」
+              </button>
+              也在改 {c.file}，合在一起时可能冲突
+            </p>
+          ))}
+          <Acts list={main} onAct={props.onAct}>
+            <button
+              className="hbtn icon plain"
+              aria-label="更多"
+              aria-haspopup="menu"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setMenu({ x: r.left, y: r.bottom + 4 });
+              }}
+            >
+              <Icon name="more" />
+            </button>
+          </Acts>
+          <hr />
+          {talk.map((x) => (
+            <div key={x.seq}>
+              <div className="me">
+                <div className="me-text">{x.question}</div>
+              </div>
+              <div className="answer">
+                <p className="origin">
+                  {x.from ? `「${x.from.title}」的 Agent` : 'Agent'}
+                </p>
+                {x.answer ? (
+                  <div className={`md${x.failed ? ' bd-failed' : ''}`}>
+                    <Markdown text={x.answer} />
+                  </div>
+                ) : (
+                  <span className="spin" role="status" aria-label="正在回答" />
+                )}
+              </div>
+            </div>
+          ))}
+          <div ref={end} />
+        </div>
+      </div>
+      <div className="bd-ask">
+        {error && (
+          <div className="form-err" role="alert">
+            {error}
+          </div>
+        )}
+        <div className="bd-quick">
+          {quickAsks(t).map((q) => (
+            <button key={q} disabled={thinking} onClick={() => void ask(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+        <div className="box">
+          <input
+            aria-label="接着聊这件事"
+            placeholder="接着聊这件事"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing)
+                void ask(text);
+            }}
+          />
+          <button
+            className="send"
+            aria-label="问"
+            disabled={!text.trim() || thinking}
+            onClick={() => void ask(text)}
+          >
+            <Icon name="up" size={16} />
+          </button>
+        </div>
+        <p>只是聊，不会开始做，也不改文件</p>
+      </div>
+      {menu && (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          label="这件事"
+          items={[
+            { label: '改标题和说明', onPick: props.onEdit },
+            ...more.map((c) => ({
+              label: c.label,
+              danger: c.act === 'delete',
+              onPick: () => props.onAct(c.act),
+            })),
+          ]}
+          onClose={() => setMenu(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+// Progress is what the agent that does it says about its work.
+function Progress({ t }: { t: Thing }) {
+  const { did = [], doing, next, blocked } = t.card ?? {};
+  return (
+    <ul className="bd-steps" aria-label="进展">
+      {did.map((d) => (
+        <li key={d} className="done">
+          <Icon name="check" size={13} />
+          {d}
+        </li>
+      ))}
+      {doing && (
+        <li className="on">
+          <span className="spin" />
+          {doing}
+        </li>
+      )}
+      {blocked && (
+        <li className="bad">
+          <Icon name="alert" size={13} />
+          卡住了：{blocked}
+        </li>
+      )}
+      {next && (
+        <li>
+          <i className="bd-dash" />
+          {next}
+        </li>
+      )}
+    </ul>
+  );
+}
+
+function Ask(props: {
+  asking: Asking;
+  onCancel: () => void;
+  // Resolves with why it did not work, or ''.
+  onDone: (text: string, day: string) => Promise<string>;
+}) {
+  const { thing: t, act } = props.asking;
+  const [text, setText] = useState(act === 'later' ? (t.note ?? '') : '');
+  const [day, setDay] = useState(t.remind_at ?? '');
+  const [error, setError] = useState('');
+  const says = {
+    later: {
+      title: '暂时不做',
+      body: '先放着，Agent 不会去做。',
+      label: '为什么先不做（可以不写）',
+      go: '放下',
+    },
+    drop: {
+      title: '不做了',
+      body: '从任务板上拿掉，以后 Agent 再提同样的事会被拦下。',
+      label: '为什么不做（可以不写）',
+      go: '不做了',
+    },
+    back: {
+      title: '还有问题',
+      body: '你写的话会直接发给做这件事的 Agent。',
+      label: '哪里不对',
+      go: '退回去改',
+    },
+    delete: {
+      title: `删除「${t.title}」？`,
+      body: '连同问过的话一起删掉，不能恢复。做它的会话不会删。',
+      label: '',
+      go: '删除',
+    },
+    edit: { title: '', body: '', label: '', go: '' },
+  }[act];
+  return (
+    <ConfirmDialog
+      title={says.title}
+      body={says.body}
+      confirmLabel={says.go}
+      disabled={act === 'back' && !text.trim()}
+      error={error}
+      onCancel={props.onCancel}
+      onConfirm={() =>
+        void props.onDone(text.trim(), day).then((e) => setError(e))
+      }
+    >
+      {says.label && (
+        <textarea
+          className="inp"
+          autoFocus
+          aria-label={says.label}
+          placeholder={says.label}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      )}
+      {act === 'later' && (
+        <label className="bd-day">
+          哪天再问我
+          <input
+            type="date"
+            className="inp"
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+          />
+        </label>
+      )}
+    </ConfirmDialog>
+  );
+}
+
+function ThingForm(props: {
+  title: string;
+  thing?: Thing;
+  devices: string[];
+  deviceName: (device: string) => string;
+  projects: Record<string, ListedProject[] | undefined>;
+  onCancel: () => void;
+  onSave: (device: string, req: TodoChange) => Promise<string>;
+}) {
+  const { thing: t, devices } = props;
+  const [device, setDevice] = useState(t?.device ?? devices[0] ?? '');
+  const [project, setProject] = useState(t?.project ?? '');
+  const [title, setTitle] = useState(t?.title ?? '');
+  const [text, setText] = useState(t?.text ?? '');
+  const [major, setMajor] = useState(!!t?.major);
+  const [later, setLater] = useState(false);
+  const [error, setError] = useState('');
+  const labels = projectLabels(props.projects[device] ?? []);
+  return (
+    <ConfirmDialog
+      title={props.title}
+      body=""
+      confirmLabel={t ? '保存' : '加上'}
+      disabled={!title.trim()}
+      error={error}
+      onCancel={props.onCancel}
+      onConfirm={() =>
+        void props
+          .onSave(device, {
+            title: title.trim(),
+            text: text.trim(),
+            project,
+            ...(major !== !!t?.major
+              ? { major: major ? '你标成了重大的' : '' }
+              : {}),
+            ...(later ? { state: 'later' as const } : {}),
+          })
+          .then(setError)
+      }
+    >
+      <div className="bd-form">
+        <input
+          className="inp"
+          autoFocus
+          aria-label="什么事"
+          placeholder="什么事，一句话"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <textarea
+          className="inp"
+          aria-label="说明"
+          placeholder="说得细一点（可以不写）"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <div className="bd-pick">
+          {devices.length > 1 && (
+            <select
+              className="pv-sel"
+              aria-label="在哪台设备上"
+              value={device}
+              onChange={(e) => {
+                setDevice(e.target.value);
+                setProject('');
+              }}
+            >
+              {devices.map((d) => (
+                <option key={d} value={d}>
+                  {props.deviceName(d)}
+                </option>
+              ))}
+            </select>
+          )}
+          <select
+            className="pv-sel"
+            aria-label="哪个项目"
+            value={project}
+            onChange={(e) => setProject(e.target.value)}
+          >
+            <option value="">不属于哪个项目</option>
+            {[...labels].map(([path, name]) => (
+              <option key={path} value={path}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <label>
+          <input
+            type="checkbox"
+            checked={major}
+            onChange={(e) => setMajor(e.target.checked)}
+          />
+          开始前要我同意
+        </label>
+        {!t && (
+          <label>
+            <input
+              type="checkbox"
+              checked={later}
+              onChange={(e) => setLater(e.target.checked)}
+            />
+            先记着，暂时不做
+          </label>
+        )}
+      </div>
+    </ConfirmDialog>
+  );
+}
+
+const PAGE = 50;
+
+// History is all that is done, by day, and can be searched.
+function History(props: {
+  devices: string[];
+  keep: (t: Thing) => boolean;
+  now: Date;
+  onBack: () => void;
+  onPick: (t: Thing) => void;
+  onError: (e: string) => void;
+}) {
+  const { devices, onError } = props;
+  const [words, setWords] = useState('');
+  const [limit, setLimit] = useState(PAGE);
+  const [list, setList] = useState<Thing[]>([]);
+  const [more, setMore] = useState(false);
+  const names = devices.join();
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(async () => {
+      const got = await Promise.all(
+        names.split(',').map((d) => window.rift.todos(d, words.trim(), limit)),
+      );
+      if (!live) return;
+      const boards = Object.fromEntries(
+        names
+          .split(',')
+          .map((d, i) => [d, got[i].ok ? got[i].data : undefined]),
+      );
+      onError(got.every((r) => !r.ok) ? '没能读到做完的事' : '');
+      setMore(got.some((r) => r.ok && !!r.data.more_done));
+      setList(columnsOf(things(boards)).done);
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [names, words, limit, onError]);
+  let day = '';
+  return (
+    <div className="bd-history">
+      <button className="crumb" onClick={props.onBack}>
+        <Icon name="back" size={15} />
+        任务板
+      </button>
+      <h1>做完了</h1>
+      <input
+        className="inp"
+        aria-label="搜索做完的事"
+        placeholder="搜索做完的事"
+        value={words}
+        onChange={(e) => setWords(e.target.value)}
+      />
+      {list.filter(props.keep).map((t) => {
+        const d = doneDay(t.done_at ?? '', props.now);
+        const head = d !== day && <h2>{d}</h2>;
+        day = d;
+        return (
+          <div key={t.key}>
+            {head}
+            <button className="bd-row" onClick={() => props.onPick(t)}>
+              <Mark t={t} />
+              <span>
+                <b>{t.title}</b>
+                <small>{t.result || originOf(t)}</small>
+              </span>
+            </button>
+          </div>
+        );
+      })}
+      {list.length === 0 && <p className="bd-none">没有找到</p>}
+      {more && (
+        <button className="rest" onClick={() => setLimit(limit + PAGE)}>
+          更早的
+        </button>
+      )}
+    </div>
+  );
+}

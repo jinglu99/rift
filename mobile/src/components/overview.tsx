@@ -1,3 +1,4 @@
+import { things } from '@shared/board';
 import { relativeTime } from '@shared/format';
 import { isMuted } from '@shared/projectmenu';
 import { firstRows } from '@shared/recent';
@@ -33,6 +34,7 @@ import { TaskRow } from '@/components/task-row';
 import { TextButton } from '@/components/text-button';
 import { UnseenDot } from '@/components/unseen-dot';
 import type { TaskListing } from '@/components/use-task-list';
+import { open } from '@/layout/go';
 import { usePanes } from '@/layout/panes';
 import { keep, peekKept } from '@/rift/kept';
 import { mutedProjects } from '@/rift/marks';
@@ -105,6 +107,7 @@ export function Overview(props: {
         ListHeaderComponent={
           <>
             {props.top}
+            <BoardEntry />
             <Waiting listing={listing} />
             {split && rows('等你处理', list.waiting, <AwaitingDot />)}
             <BossRows listing={listing} />
@@ -158,6 +161,45 @@ export function Overview(props: {
       />
       {menu && <ProjectMenu section={menu} onClose={() => setMenu(null)} />}
     </>
+  );
+}
+
+// BoardEntry leads to the board, and says how much of it waits.
+function BoardEntry() {
+  const c = usePalette();
+  const { boards } = useTaskStore();
+  const { split } = usePanes();
+  const all = things(boards);
+  const waiting = all.filter((t) => t.column === 'you').length;
+  const going = all.filter((t) => t.column === 'now').length;
+  const says = [
+    waiting && `${waiting} 件等你`,
+    going && `${going} 件在做`,
+  ].filter(Boolean);
+  // Nothing has a board yet, or could.
+  if (!Object.keys(boards).length) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={['任务板', ...says].join('，')}
+      onPress={() => open('/board', split)}
+      style={({ pressed }) => [
+        styles.board,
+        { backgroundColor: c.surface, boxShadow: shadow.token },
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <Icon name="board" size={20} color={c.text} />
+      <Text style={[styles.boardText, { color: c.text }]}>任务板</Text>
+      <Text
+        numberOfLines={1}
+        style={[styles.where, styles.right, { color: c.textTertiary }]}
+      >
+        {says.join('，')}
+      </Text>
+      {waiting > 0 && <AwaitingDot />}
+      <Icon name="chevron" size={17} color={c.textTertiary} />
+    </Pressable>
   );
 }
 
@@ -447,6 +489,17 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   // Clear of the entry for a new task that floats over its end.
   content: { paddingHorizontal: 20, paddingBottom: 96 },
+  board: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 52,
+    marginTop: space.sm,
+    paddingHorizontal: space.lg,
+    borderRadius: 16,
+  },
+  boardText: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
+  right: { textAlign: 'right' },
   part: { marginTop: space.lg },
   heading: {
     flexDirection: 'row',

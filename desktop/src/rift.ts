@@ -88,6 +88,10 @@ import type {
   Category,
   CategoryChange,
   StartBossRequest,
+  Todo,
+  TodoChange,
+  TodoList,
+  TodoTalk,
 } from '../../shared/types';
 
 export type { Connection, DeviceNotice, Reply, ServiceState, TerminalEvent };
@@ -418,6 +422,21 @@ export type Rift = {
   // Plan mode: the agent writes a plan and waits for approval before changing anything.
   setPlanMode(device: string, id: string, plan: boolean): Promise<Reply<Task>>;
   setTitle(device: string, id: string, title: string): Promise<Reply<Task>>;
+  // The board of a device: what is not over, and the latest done of it.
+  todos(
+    device: string,
+    words?: string,
+    done?: number,
+  ): Promise<Reply<TodoList>>;
+  droppedTodos(device: string): Promise<Reply<TodoList>>;
+  addTodo(device: string, req: TodoChange): Promise<Reply<Todo>>;
+  changeTodo(device: string, id: string, req: TodoChange): Promise<Reply<Todo>>;
+  deleteTodo(device: string, id: string): Promise<Reply<unknown>>;
+  // Has the task that did it go on with what is still wrong.
+  todoBack(device: string, id: string, text: string): Promise<Reply<Todo>>;
+  todoTalk(device: string, id: string): Promise<Reply<TodoTalk[]>>;
+  // Asks about it; the answer is in the talk once the board changes.
+  askTodo(device: string, id: string, text: string): Promise<Reply<TodoTalk>>;
   // What the user's business on a device is sorted into, each with its boss (decision 0204).
   categories(device: string): Promise<Reply<Category[]>>;
   makeCategory(device: string, req: CategoryChange): Promise<Reply<Category>>;

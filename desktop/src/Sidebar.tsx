@@ -83,6 +83,10 @@ export function Sidebar(props: {
   onMute: (places: Place[], muted: boolean) => void;
   // Opens task search, limited to one project when given.
   onSearch: (scope?: { name: string; places: Place[] }) => void;
+  boardOpen: boolean;
+  // How many things on the board wait for the user.
+  boardWaiting: number;
+  onBoard: () => void;
   settingsOpen: boolean;
   onSettings: () => void;
   onFold: () => void;
@@ -327,6 +331,19 @@ export function Sidebar(props: {
         <button className="side-btn" onClick={() => props.onSearch()}>
           <Icon name="search" size={15} />
           搜索任务<kbd>⌘K</kbd>
+        </button>
+        <button
+          className={`side-btn${props.boardOpen ? ' on' : ''}`}
+          aria-pressed={props.boardOpen}
+          onClick={props.onBoard}
+        >
+          <Icon name="board" size={15} />
+          任务板
+          {props.boardWaiting > 0 && (
+            <span className="cnt" aria-label={`${props.boardWaiting} 件等你`}>
+              {props.boardWaiting}
+            </span>
+          )}
         </button>
       </div>
       {several && (

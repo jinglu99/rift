@@ -44,5 +44,5 @@ export function useBosses(p: {
     () => bossesOf({ tasks, categories, order, online: deviceOnline, now }),
     [tasks, categories, order, deviceOnline, now],
   );
-  return { bosses, put };
+  return { bosses, categories, put };
 }

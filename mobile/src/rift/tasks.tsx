@@ -5,6 +5,7 @@ import {
   tooOld,
 } from '@shared/deletion';
 import { deviceOrder } from '@shared/devices';
+import type { Boards } from '@shared/board';
 import type { DeviceCategories } from '@shared/bosses';
 import type { HistoryStatus } from '@shared/history';
 import { unlisted } from '@shared/lastseen';
@@ -46,6 +47,7 @@ import { type QueueOp, RiftError, type StepAction } from './client';
 import { useRiftClient } from './context';
 import { useAccount, useUser } from './session';
 import { asKeys, useStored } from './stored';
+import { useBoards } from './use-boards';
 import { useCategories } from './use-categories';
 import { useDevices } from './use-devices';
 import { useLastSeen } from './use-last-seen';
@@ -77,6 +79,8 @@ export type TaskStore = {
   // What the business on each of the user's own devices is sorted into, once it has told.
   categories: DeviceCategories;
   putCategories(device: string, list: Category[]): void;
+  // What there is to do, by device.
+  boards: Boards;
   // How the task list is grouped and sorted, and which of its groups are folded, by key.
   view: ListView;
   setView(view: ListView): void;
@@ -178,6 +182,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     devices,
     state.tasks,
   );
+  const boards = useBoards(client, devices, state.boards);
   const account = useAccount();
   const me = account?.account?.user_id ?? '';
   const user = useUser();
@@ -292,6 +297,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       reloadProjects,
       categories,
       putCategories,
+      boards,
       view,
       setView: (v) => changeView(() => v),
       folded,
@@ -407,6 +413,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       reloadProjects,
       categories,
       putCategories,
+      boards,
       view,
       changeView,
       folded,

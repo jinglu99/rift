@@ -66,6 +66,9 @@ import { Icon } from './Icon';
 import { departed, unlisted } from '../../shared/lastseen';
 import { useLastSeen } from './lastseen';
 import { useBulk } from './bulkrun';
+import { startPrompt, type Thing, things } from '../../shared/board';
+import { BoardPage } from './Board';
+import { useBoards } from './useboard';
 import { useBosses } from './categories';
 import { OtherTasks } from './Bosses';
 import { useTaskActions } from './taskactions';
@@ -158,7 +161,10 @@ export function App(props: { onAppearance: () => void }) {
     workdir?: string;
     pick?: ModelPick;
     prompt?: string;
+    todo?: string;
   }>({});
+  // The board shows instead of a task or the new-task page.
+  const [board, setBoard] = useState(false);
   // n remounts the dialog so each opening starts empty with its own scope.
   const [search, setSearch] = useState<{
     n: number;
@@ -184,7 +190,9 @@ export function App(props: { onAppearance: () => void }) {
   const ready = service.state === 'ready';
 
   const viewing =
-    selected && settings === null && state.tasks[selected] ? selected : null;
+    selected && !board && settings === null && state.tasks[selected]
+      ? selected
+      : null;
   const notifyCtx = useRef<Omit<Context, 'focused'>>({
     enabled: notifyOn,
     muted,
@@ -222,6 +230,7 @@ export function App(props: { onAppearance: () => void }) {
     () =>
       window.rift.onOpenTask((key) => {
         setSelected(key);
+        setBoard(false);
         setSettings(null);
       }),
     [],
@@ -319,6 +328,7 @@ export function App(props: { onAppearance: () => void }) {
 
   const select = (id: string | null) => {
     setSelected(id);
+    setBoard(false);
     setSettings(null);
   };
 
@@ -425,7 +435,25 @@ export function App(props: { onAppearance: () => void }) {
     () => sameProjects(placesOf(tasks, listed), order, self),
     [tasks, listed, order, self],
   );
-  const { bosses, put: putCategories } = useBosses({
+  const boards = useBoards({ connected: online, devices, moved: state.boards });
+  const boardWaiting = useMemo(
+    () => things(boards).filter((t) => t.column === 'you').length,
+    [boards],
+  );
+  const startThing = (t: Thing) => {
+    setDraft({
+      device: t.device,
+      workdir: t.project,
+      prompt: startPrompt(t),
+      todo: t.id,
+    });
+    select(null);
+  };
+  const {
+    bosses,
+    categories,
+    put: putCategories,
+  } = useBosses({
     connected: online,
     tasks,
     devices,
@@ -439,6 +467,7 @@ export function App(props: { onAppearance: () => void }) {
       online: deviceOnline,
       open: (key: string) => {
         setSelected(key);
+        setBoard(false);
         setSettings(null);
       },
     }),
@@ -678,7 +707,7 @@ export function App(props: { onAppearance: () => void }) {
       same={same}
       only={only}
       onOnly={setOnlyDevice}
-      selected={task ? task.key : null}
+      selected={task && !board ? task.key : null}
       onSelect={select}
       onRename={(t, title) => void rename(t, title)}
       onAct={actions.act}
@@ -699,6 +728,12 @@ export function App(props: { onAppearance: () => void }) {
       muted={muted}
       onMute={mute}
       onSearch={(scope) => openSearch(scope ?? null)}
+      boardOpen={board}
+      boardWaiting={boardWaiting}
+      onBoard={() => {
+        setBoard(true);
+        setSettings(null);
+      }}
       settingsOpen={false}
       onSettings={() => openSettings()}
       onFold={() => changeSide({ ...side, folded: true })}
@@ -895,8 +930,22 @@ export function App(props: { onAppearance: () => void }) {
               <SidebarHandle state={side} onChange={changeSide} />
             </>
           )}
-          {!inSettings && taskView}
-          {deleted && !inSettings && (
+          {board && !inSettings && (
+            <BoardPage
+              boards={boards}
+              categories={categories}
+              devices={Object.keys(boards).filter(deviceOnline)}
+              deviceName={deviceName}
+              projects={listed}
+              moved={state.boards}
+              now={now}
+              lead={lead}
+              onOpenTask={(device, id) => select(taskKey(device, id))}
+              onStart={startThing}
+            />
+          )}
+          {!inSettings && !board && taskView}
+          {deleted && !inSettings && !board && (
             <main className="main">
               {lead && <div className="head">{lead}</div>}
               <div className="task-gone">
@@ -910,14 +959,14 @@ export function App(props: { onAppearance: () => void }) {
           )}
           {/* Kept mounted behind settings so a draft survives a trip to "管理项目…". */}
           {!task && !deleted && (
-            <div style={{ display: inSettings ? 'none' : 'contents' }}>
+            <div style={{ display: inSettings || board ? 'none' : 'contents' }}>
               <NewTask
                 key={added}
                 initial={draft}
                 info={info}
                 devices={devices}
                 online={online}
-                shown={!inSettings}
+                shown={!inSettings && !board}
                 lead={lead}
                 defaultMode={defaultMode}
                 projects={projects}

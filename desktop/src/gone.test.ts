@@ -72,13 +72,15 @@ describe('deleted tasks', () => {
     expect(keys(own)).toEqual(['d1/t1', 'd1/t2', 'd10/t1']);
   });
 
-  it('changes nothing when everything is still there', () => {
+  it('changes no task when everything is still there, and reads the board again', () => {
     const all: DeviceNotice = {
       kind: 'synced',
       device: 'd1',
       task_ids: ['t1', 't2'],
     };
-    expect(run([all], before)).toBe(before);
+    const after = run([all], before);
+    expect(after.tasks).toBe(before.tasks);
+    expect(after).toEqual({ ...before, boards: { d1: 1 } });
   });
 
   it('is back when the device lists it again', () => {

@@ -458,6 +458,14 @@ export function createWebRift(d: WebDeps): Rift {
       call(routes.setPermissionMode(device, id, mode)),
     setPlanMode: (device, id, plan) =>
       call(routes.setPlanMode(device, id, plan)),
+    todos: (device, words, done) => call(routes.todos(device, words, done)),
+    droppedTodos: (device) => call(routes.droppedTodos(device)),
+    addTodo: (device, req) => call(routes.addTodo(device, req)),
+    changeTodo: (device, id, req) => call(routes.changeTodo(device, id, req)),
+    deleteTodo: (device, id) => call(routes.deleteTodo(device, id)),
+    todoBack: (device, id, text) => call(routes.todoBack(device, id, text)),
+    todoTalk: (device, id) => call(routes.todoTalk(device, id)),
+    askTodo: (device, id, text) => call(routes.askTodo(device, id, text)),
     categories: (device) => call(routes.categories(device)),
     makeCategory: (device, req) => call(routes.makeCategory(device, req)),
     updateCategory: (device, id, req) =>

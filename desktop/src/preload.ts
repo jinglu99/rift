@@ -217,6 +217,19 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:permission-mode', device, id, mode),
   setPlanMode: (device, id, plan) =>
     ipcRenderer.invoke('riftd:plan', device, id, plan),
+  todos: (device, words, done) =>
+    ipcRenderer.invoke('riftd:todos', device, words, done),
+  droppedTodos: (device) => ipcRenderer.invoke('riftd:dropped-todos', device),
+  addTodo: (device, req) => ipcRenderer.invoke('riftd:add-todo', device, req),
+  changeTodo: (device, id, req) =>
+    ipcRenderer.invoke('riftd:change-todo', device, id, req),
+  deleteTodo: (device, id) =>
+    ipcRenderer.invoke('riftd:delete-todo', device, id),
+  todoBack: (device, id, text) =>
+    ipcRenderer.invoke('riftd:todo-back', device, id, text),
+  todoTalk: (device, id) => ipcRenderer.invoke('riftd:todo-talk', device, id),
+  askTodo: (device, id, text) =>
+    ipcRenderer.invoke('riftd:ask-todo', device, id, text),
   categories: (device) => ipcRenderer.invoke('riftd:categories', device),
   makeCategory: (device, req) =>
     ipcRenderer.invoke('riftd:make-category', device, req),

@@ -11,7 +11,9 @@ export type Notice =
   | { kind: 'reset' }
   // Every task there is has been listed since connecting: one held but not named here was deleted while away.
   | { kind: 'synced'; task_ids: string[] }
-  | { kind: 'removed'; task_id: string };
+  | { kind: 'removed'; task_id: string }
+  // The device's board changed, and is to be read again.
+  | { kind: 'todos' };
 
 // device is '' for the device the client talks to directly, otherwise a device ID.
 export type DeviceNotice = Notice & { device: string };

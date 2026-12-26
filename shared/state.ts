@@ -75,6 +75,8 @@ export type State = {
   gone: Record<string, true>;
   // Devices that have answered since this client started: what they say goes before what was last seen of them.
   heard: Record<string, true>;
+  // Counts up whenever a device's board may have changed.
+  boards: Record<string, number>;
 };
 
 export const initialState: State = {
@@ -87,6 +89,7 @@ export const initialState: State = {
   carried: {},
   gone: {},
   heard: {},
+  boards: {},
 };
 
 // ofDevice says whether a task key belongs to device.
@@ -146,6 +149,11 @@ const gone = (s: State, keys: string[]): State =>
           ...Object.fromEntries(keys.map((k) => [k, true as const])),
         },
       };
+
+const boardMoved = (s: State, device: string): State => ({
+  ...s,
+  boards: { ...s.boards, [device]: (s.boards[device] ?? 0) + 1 },
+});
 
 export type Action =
   | { type: 'notice'; notice: DeviceNotice }
@@ -207,7 +215,9 @@ export function reduce(s: State, a: Action): State {
     };
   }
   if (n.kind === 'removed') return gone(s, [taskKey(n.device, n.task_id)]);
+  if (n.kind === 'todos') return boardMoved(s, n.device);
   if (n.kind === 'synced') {
+    s = boardMoved(s, n.device);
     const listed = new Set(n.task_ids.map((id) => taskKey(n.device, id)));
     return gone(
       s,

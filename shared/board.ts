@@ -1,0 +1,305 @@
+import type { DeviceCategories } from './bosses';
+import { relativeTime } from './format';
+import { dirName } from './state';
+import type { Todo, TodoChange, TodoColumn, TodoList } from './types';
+
+// A thing on the board of a device ('' is this one).
+export type Thing = Todo & { device: string; key: string };
+
+// By device; missing until it has answered, or when it is too old to have a board.
+export type Boards = Record<string, TodoList | undefined>;
+
+export const thingKey = (device: string, id: string) =>
+  device ? `${device}/${id}` : id;
+
+export const things = (boards: Boards): Thing[] =>
+  Object.entries(boards).flatMap(([device, list]) =>
+    (list?.todos ?? []).map((t) => ({
+      ...t,
+      device,
+      key: thingKey(device, t.id),
+    })),
+  );
+
+export const OTHERS = '其他';
+export const ALL = '';
+
+// The board is sorted by what kind of business it is about. Each device has categories of its own; those that are called
+// the same are one here.
+export function kindOf(t: Thing, categories: DeviceCategories): string {
+  return (
+    categories[t.device]?.find((c) => c.id === t.category_id)?.name ?? OTHERS
+  );
+}
+
+export type Tab = { name: string; label: string; waiting: number };
+
+// tabsOf lists the kinds there is something about, each with how much of it waits for the user, and all together last;
+// with one kind there is nothing to choose.
+export function tabsOf(list: Thing[], categories: DeviceCategories): Tab[] {
+  const names: string[] = [];
+  for (const cats of Object.values(categories))
+    for (const c of cats ?? []) if (!names.includes(c.name)) names.push(c.name);
+  names.push(OTHERS);
+  const count = (of: Thing[]) => of.filter((t) => t.column === 'you').length;
+  const tabs = names
+    .map((name) => ({
+      name,
+      of: list.filter((t) => kindOf(t, categories) === name),
+    }))
+    .filter((k) => k.of.length > 0)
+    .map(({ name, of }) => ({ name, label: name, waiting: count(of) }));
+  if (tabs.length < 2) return [];
+  return [...tabs, { name: ALL, label: '全部', waiting: count(list) }];
+}
+
+export const columns: Record<TodoColumn, string> = {
+  you: '等你',
+  now: '正在做',
+  next: '接下来',
+  later: '暂时不做',
+  done: '做完了',
+};
+
+const order: TodoColumn[] = ['you', 'now', 'next', 'later', 'done'];
+
+// columnsOf puts them where they belong: what waits for the user with the longest wait first, what is done the other way.
+export function columnsOf(list: Thing[]): Record<TodoColumn, Thing[]> {
+  const out = Object.fromEntries(
+    order.map((c) => [c, [] as Thing[]]),
+  ) as Record<TodoColumn, Thing[]>;
+  for (const t of list) out[t.column].push(t);
+  const at = (s?: string) => (s ? Date.parse(s) : 0);
+  out.you.sort((a, b) => at(a.updated_at) - at(b.updated_at));
+  out.now.sort((a, b) => at(b.updated_at) - at(a.updated_at));
+  out.done.sort((a, b) => at(b.done_at) - at(a.done_at));
+  return out;
+}
+
+const sameDay = (iso: string, now: Date) =>
+  new Date(iso).toDateString() === now.toDateString();
+
+// headline sums the board up in one line, and the rest of it in another.
+export function headline(
+  cols: Record<TodoColumn, Thing[]>,
+  tab: string,
+  now: Date,
+): { title: string; sub: string } {
+  const of = tab === ALL ? '' : tab;
+  const today = cols.done.filter((t) => sameDay(t.done_at ?? '', now)).length;
+  const rest = [
+    cols.now.length && `${cols.now.length} 件正在做`,
+    cols.next.length && `${cols.next.length} 件接下来`,
+    today && `今天做完了 ${today} 件`,
+  ].filter(Boolean);
+  return {
+    title: cols.you.length
+      ? `${of}有 ${cols.you.length} 件事等你`
+      : cols.now.length
+        ? '没有要你处理的'
+        : rest.length
+          ? '现在没有在做的'
+          : '还没有事',
+    sub: rest.join('，'),
+  };
+}
+
+// noteOf is the line under a thing's title.
+export function noteOf(t: Thing, now: Date): string {
+  switch (t.column) {
+    case 'you':
+      return [waits[t.wait ?? 'test'], relativeTime(t.updated_at, now)].join(
+        '，',
+      );
+    case 'now':
+      if (t.card?.blocked) return `卡住了：${t.card.blocked}`;
+      if (t.result) return '做完了，等一起合并';
+      return t.card?.doing || '正在做';
+    case 'next':
+      return t.approved ? '你同意了，可以开始' : t.why || t.text || '还没人做';
+    case 'later':
+      return [t.note || t.text, t.remind_at && `${dayName(t.remind_at)}再问你`]
+        .filter(Boolean)
+        .join('，');
+    case 'done':
+      return t.result || t.text || '';
+  }
+}
+
+// dayName is 2026-01-05 as people write it.
+const dayName = (day: string) => {
+  const [, m, d] = day.split('-').map(Number);
+  return `${m} 月 ${d} 日`;
+};
+
+const waits = {
+  major: '要你同意才开始',
+  ask: '有一步要你批准',
+  test: '做好了，你看一下',
+  stopped: '停下了',
+  remind: '到了你说的日子',
+};
+
+// What the user can do about a thing.
+export type BoardAct =
+  // Agrees to what is major.
+  | 'approve'
+  // Leads to what its task asks.
+  | 'open'
+  | 'done'
+  // Asks what is still wrong.
+  | 'back'
+  // Has its task go on.
+  | 'resume'
+  // Has a new task do it.
+  | 'start'
+  // Takes it off its task, or up again.
+  | 'next'
+  | 'later'
+  | 'drop'
+  | 'delete';
+
+export type BoardChoice = { act: BoardAct; label: string };
+
+// actsOf is what there is to do about a thing: the first is what it waits for, more is seldom wanted.
+export function actsOf(t: Thing): {
+  main: BoardChoice[];
+  more: BoardChoice[];
+} {
+  const later: BoardChoice = { act: 'later', label: '暂时不做' };
+  const drop: BoardChoice = { act: 'drop', label: '不做了' };
+  const remove: BoardChoice = { act: 'delete', label: '删除' };
+  const open: BoardChoice[] = t.task_id
+    ? [{ act: 'open', label: '打开会话' }]
+    : [];
+  switch (t.wait) {
+    case 'major':
+      return {
+        main: [
+          { act: 'approve', label: '同意' },
+          { act: 'later', label: '先不做' },
+        ],
+        more: [{ act: 'start', label: '现在就做' }, drop, remove],
+      };
+    case 'ask':
+      return {
+        main: [{ act: 'open', label: '去看看' }],
+        more: [later, drop],
+      };
+    case 'test':
+      return {
+        main: [
+          { act: 'done', label: '没问题' },
+          { act: 'back', label: '还有问题' },
+        ],
+        more: [...open, later, drop],
+      };
+    case 'stopped':
+      return {
+        main: [
+          { act: 'resume', label: '接着做' },
+          { act: 'next', label: '放回“接下来”' },
+        ],
+        more: [...open, { act: 'done', label: '算做完了' }, later, drop],
+      };
+    case 'remind':
+      return {
+        main: [
+          { act: 'start', label: '现在做' },
+          { act: 'later', label: '再等等' },
+        ],
+        more: [{ act: 'next', label: '放进“接下来”' }, drop, remove],
+      };
+  }
+  switch (t.column) {
+    case 'now':
+      return {
+        main: [{ act: 'open', label: '打开会话' }],
+        more: [{ act: 'done', label: '算做完了' }, later, drop],
+      };
+    case 'next':
+      return {
+        main: [{ act: 'start', label: '开始做' }, later],
+        more: [{ act: 'done', label: '已经做完了' }, drop, remove],
+      };
+    case 'later':
+      return {
+        main: [
+          { act: 'next', label: '拿出来做' },
+          { act: 'later', label: '改日期或原因' },
+        ],
+        more: [drop, remove],
+      };
+    default:
+      return {
+        main: [{ act: 'back', label: '还有问题' }],
+        more: [...open, remove],
+      };
+  }
+}
+
+// changeFor is the change an act makes by itself; the others need more from the user, or are no change.
+export function changeFor(t: Thing, act: BoardAct): TodoChange | undefined {
+  const version = t.version;
+  switch (act) {
+    case 'approve':
+      return { version, approved: true };
+    case 'done':
+      return { version, state: 'done' };
+    case 'next':
+      return { version, state: 'next', remind_at: '' };
+    default:
+      return undefined;
+  }
+}
+
+// The words that send a task on that was stopped.
+export const GO_ON = '接着做。';
+
+// startPrompt is what a new task is told to do about a thing.
+export function startPrompt(t: Thing): string {
+  return [
+    t.title,
+    t.text,
+    t.why && `为什么要做：${t.why}`,
+    t.note && `备注：${t.note}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+// originOf says where a thing is from.
+export function originOf(t: Thing): string {
+  return [
+    t.project && dirName(t.project),
+    t.added_by ? `由「${t.added_by.title}」提出` : '你加的',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+// quickAsks are questions one tap away.
+export function quickAsks(t: Thing): string[] {
+  switch (t.wait) {
+    case 'major':
+      return ['没看懂，换个说法', '不做会怎样？', '有别的办法吗？'];
+    case 'test':
+      return ['没看懂，换个说法', '改了什么？', '要怎么测？'];
+    case 'stopped':
+      return ['为什么停下了？', '现在是什么状态？'];
+  }
+  return t.column === 'now'
+    ? ['做到哪了？', '还要多久？', '有没有拿不准的？']
+    : ['没看懂，换个说法', '做完我会感觉到什么？'];
+}
+
+// How many days a done thing was finished ago, as a heading.
+export function doneDay(iso: string, now: Date): string {
+  const day = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const at = new Date(iso);
+  const ago = Math.round((day(now) - day(at)) / 86_400_000);
+  if (ago <= 0) return '今天';
+  if (ago === 1) return '昨天';
+  return `${at.getMonth() + 1} 月 ${at.getDate()} 日`;
+}

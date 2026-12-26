@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import {
+  actsOf,
+  ALL,
+  changeFor,
+  columnsOf,
+  doneDay,
+  headline,
+  kindOf,
+  noteOf,
+  originOf,
+  startPrompt,
+  tabsOf,
+  type Thing,
+  things,
+} from '../../shared/board';
+import { EventCursor } from '../../shared/sse';
+import { initialState, reduce } from '../../shared/state';
+import type { Category, Todo } from '../../shared/types';
+
+const now = new Date('2026-12-26T12:00:00');
+const ago = (hours: number) =>
+  new Date(now.getTime() - hours * 3_600_000).toISOString();
+const todo = (over: Partial<Todo> = {}): Todo => ({
+  id: 'todo_1',
+  title: '登录改成手机号',
+  state: 'next',
+  created_at: ago(5),
+  updated_at: ago(1),
+  version: 3,
+  column: 'next',
+  ...over,
+});
+const thing = (over: Partial<Thing> = {}): Thing => ({
+  ...todo(over),
+  device: '',
+  key: over.id ?? 'todo_1',
+  ...over,
+});
+const cat = (id: string, name: string) => ({ id, name }) as Category;
+const categories = {
+  '': [cat('work', '工作'), cat('personal', '个人')],
+  d1: [cat('w2', '工作')],
+};
+
+describe('the kinds of business on the board', () => {
+  it('are one by name over all devices, with how much waits', () => {
+    const list = things({
+      '': {
+        todos: [
+          todo({ id: 'a', category_id: 'work', column: 'you' }),
+          todo({ id: 'b' }),
+        ],
+      },
+      d1: { todos: [todo({ id: 'c', category_id: 'w2', column: 'you' })] },
+      d2: undefined,
+    });
+    expect(list.map((t) => [t.key, kindOf(t, categories)])).toEqual([
+      ['a', '工作'],
+      ['b', '其他'],
+      ['d1/c', '工作'],
+    ]);
+    expect(tabsOf(list, categories)).toEqual([
+      { name: '工作', label: '工作', waiting: 2 },
+      { name: '其他', label: '其他', waiting: 0 },
+      { name: ALL, label: '全部', waiting: 2 },
+    ]);
+  });
+
+  it('are no choice when there is one', () => {
+    expect(tabsOf([thing()], categories)).toEqual([]);
+  });
+});
+
+describe('the board at a glance', () => {
+  it('has what waits longest first, and what was done last first', () => {
+    const cols = columnsOf([
+      thing({ id: 'new', column: 'you', updated_at: ago(1) }),
+      thing({ id: 'old', column: 'you', updated_at: ago(9) }),
+      thing({ id: 'x', column: 'done', done_at: ago(30) }),
+      thing({ id: 'y', column: 'done', done_at: ago(2) }),
+    ]);
+    expect(cols.you.map((t) => t.id)).toEqual(['old', 'new']);
+    expect(cols.done.map((t) => t.id)).toEqual(['y', 'x']);
+    expect(headline(cols, '工作', now)).toEqual({
+      title: '工作有 2 件事等你',
+      sub: '今天做完了 1 件',
+    });
+    expect(headline(columnsOf([]), ALL, now).title).toBe('还没有事');
+    expect(
+      headline(columnsOf([thing({ column: 'now' })]), ALL, now).title,
+    ).toBe('没有要你处理的');
+  });
+
+  it('says in a line how each thing stands', () => {
+    const says = (over: Partial<Thing>) => noteOf(thing(over), now);
+    expect(says({ column: 'you', wait: 'major' })).toMatch(/^要你同意才开始，/);
+    expect(says({ column: 'now', card: { doing: '正在改' } })).toBe('正在改');
+    expect(says({ column: 'now', card: { blocked: '缺账号' } })).toBe(
+      '卡住了：缺账号',
+    );
+    expect(says({ column: 'now', result: '好了' })).toBe('做完了，等一起合并');
+    expect(
+      says({ column: 'later', note: '等定稿', remind_at: '2026-12-31' }),
+    ).toBe('等定稿，12 月 31 日再问你');
+  });
+});
+
+describe('what there is to do about a thing', () => {
+  const acts = (over: Partial<Thing>) => {
+    const { main, more } = actsOf(thing(over));
+    return [main.map((c) => c.act), more.map((c) => c.act)];
+  };
+  it('goes by what it waits for', () => {
+    expect(acts({ column: 'you', wait: 'major' })[0]).toEqual([
+      'approve',
+      'later',
+    ]);
+    expect(acts({ column: 'you', wait: 'test', task_id: 't' })).toEqual([
+      ['done', 'back'],
+      ['open', 'later', 'drop'],
+    ]);
+    expect(acts({ column: 'you', wait: 'stopped' })[0]).toEqual([
+      'resume',
+      'next',
+    ]);
+    expect(acts({ column: 'next' })[0]).toEqual(['start', 'later']);
+    expect(acts({ column: 'done' })[0]).toEqual(['back']);
+    // What is being done is not deleted from under its task.
+    expect(acts({ column: 'now' }).flat()).not.toContain('delete');
+  });
+
+  it('names the version that was seen, and asks for more where that is needed', () => {
+    expect(changeFor(thing(), 'approve')).toEqual({
+      version: 3,
+      approved: true,
+    });
+    expect(changeFor(thing(), 'next')).toEqual({
+      version: 3,
+      state: 'next',
+      remind_at: '',
+    });
+    for (const a of ['later', 'drop', 'back', 'delete', 'open'] as const)
+      expect(changeFor(thing(), a)).toBeUndefined();
+  });
+
+  it('tells a new task all that is known', () => {
+    const t = thing({ text: '验证码为主', why: '少填一步', project: '/w/app' });
+    expect(startPrompt(t)).toBe(
+      '登录改成手机号\n\n验证码为主\n\n为什么要做：少填一步',
+    );
+    expect(originOf(t)).toBe('app · 你加的');
+    expect(
+      originOf(
+        thing({ added_by: { task_id: 't', title: '小北', kind: 'note' } }),
+      ),
+    ).toBe('由「小北」提出');
+  });
+
+  it('puts what is done under its day', () => {
+    expect(doneDay(ago(1), now)).toBe('今天');
+    expect(doneDay(ago(20), now)).toBe('昨天');
+    expect(doneDay('2026-12-01T10:00:00', now)).toBe('12 月 1 日');
+  });
+});
+
+describe('a change of the board', () => {
+  it('is heard of, also what happened while the connection was down', () => {
+    let s = initialState;
+    const cursor = new EventCursor(
+      (n) =>
+        (s = reduce(s, { type: 'notice', notice: { ...n, device: 'd1' } })),
+    );
+    cursor.connected();
+    cursor.feed('event: todos\ndata: {}\n\n');
+    expect(s.boards).toEqual({ d1: 1 });
+    cursor.connected();
+    cursor.feed('event: synced\ndata: {}\n\n');
+    expect(s.boards).toEqual({ d1: 2 });
+  });
+});
