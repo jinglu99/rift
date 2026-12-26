@@ -3,24 +3,30 @@ import { Icon } from './Icon';
 
 type FontData = { family: string };
 
-// Read once per run: the browser asks for permission each time otherwise, and fonts seldom change.
+// Read once per run: the browser asks for permission each time otherwise, and fonts seldom change. A read that gave
+// nothing is tried again the next time the list is opened.
 let known: Promise<string[]> | null = null;
 export function localFonts(): Promise<string[]> {
-  known ??= (async () => {
-    const query = (
-      window as { queryLocalFonts?: () => Promise<FontData[]> }
-    ).queryLocalFonts?.bind(window);
-    if (!query) return [];
-    try {
-      const all = await query();
-      return [...new Set(all.map((f) => f.family))].sort((a, b) =>
-        a.localeCompare(b, 'zh-Hans-CN'),
-      );
-    } catch {
-      return [];
-    }
-  })();
+  known ??= read().then((fonts) => {
+    if (!fonts.length) known = null;
+    return fonts;
+  });
   return known;
+}
+
+async function read(): Promise<string[]> {
+  const query = (
+    window as { queryLocalFonts?: () => Promise<FontData[]> }
+  ).queryLocalFonts?.bind(window);
+  if (!query) return [];
+  try {
+    const all = await query();
+    return [...new Set(all.map((f) => f.family))].sort((a, b) =>
+      a.localeCompare(b, 'zh-Hans-CN'),
+    );
+  } catch {
+    return [];
+  }
 }
 
 // matching lists the fonts to offer for what was typed, best first; a name that is not among them can still be used.

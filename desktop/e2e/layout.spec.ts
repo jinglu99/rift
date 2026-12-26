@@ -57,6 +57,10 @@ test('the look of the app changes at once, is kept, and goes back to the built-i
   const font = page.getByRole('button', { name: /^界面字体/ });
   await font.click();
   const list = page.getByRole('listbox', { name: '界面字体' });
+  // The first read goes over every font there is, which takes a machine that has just started its time.
+  await expect(list.getByText('正在读取字体…')).toHaveCount(0, {
+    timeout: 30_000,
+  });
   // The fonts installed on this computer, after the built-in choice.
   await expect(list.getByRole('option').nth(1)).toBeVisible();
   await page.getByLabel('搜索字体').fill('No Such Font');
