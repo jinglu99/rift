@@ -31,6 +31,8 @@ type MessageFrom struct {
 	TaskID string      `json:"task_id"`
 	Title  string      `json:"title"`
 	Kind   MessageKind `json:"kind"`
+	// DeviceID is the device that task is on when it is another one than where this is read.
+	DeviceID string `json:"device_id,omitempty"`
 }
 
 // TaskCard is what a task's agent says about its work, for the user and for other agents. riftd does not check it.
@@ -67,6 +69,9 @@ const (
 	HubTodoAdd    HubAction = "todo_add"
 	HubTodoChange HubAction = "todo_change"
 	HubTodoTake   HubAction = "todo_take"
+	// HubDevices tells what the user's devices have; HubCopy gives one a skill or an MCP server of another.
+	HubDevices HubAction = "devices"
+	HubCopy    HubAction = "copy"
 )
 
 // AgentHubRequest is a call of such a tool (POST /v1/agent/hub); which fields apply depends on Action.
@@ -95,6 +100,11 @@ type AgentHubRequest struct {
 	// Title says on the board, for the user, what a new task is to do; OffBoard keeps it off, as for a check or a merge.
 	Title    string `json:"title,omitempty"`
 	OffBoard bool   `json:"off_board,omitempty"`
+	// Device is where a new task or a copy goes, by name or ID. Needs is what the new task cannot do without, such as
+	// mcp:docs; Extension is what to copy, written the same way.
+	Device    string   `json:"device,omitempty"`
+	Needs     []string `json:"needs,omitempty"`
+	Extension string   `json:"extension,omitempty"`
 	// Ways is what a boss changes about itself; nil only reads.
 	Ways *WaysChange `json:"ways,omitempty"`
 }
@@ -102,4 +112,99 @@ type AgentHubRequest struct {
 // AgentHubResponse is what the agent reads.
 type AgentHubResponse struct {
 	Text string `json:"text"`
+}
+
+// HubCaller is the task on whose behalf a device calls another.
+type HubCaller struct {
+	TaskID     string         `json:"task_id"`
+	Title      string         `json:"title"`
+	Role       TaskRole       `json:"role,omitempty"`
+	CategoryID string         `json:"category_id,omitempty"`
+	Agent      AgentKind      `json:"agent"`
+	Model      string         `json:"model,omitempty"`
+	ProviderID string         `json:"provider_id,omitempty"`
+	Effort     Effort         `json:"effort,omitempty"`
+	Mode       PermissionMode `json:"mode"`
+	// Said is what the user said that led to this, when it was the user.
+	Said string `json:"said,omitempty"`
+}
+
+// HubPlace is a project as another device can tell it: by its repository, or else by its name.
+type HubPlace struct {
+	Repo    string `json:"repo,omitempty"`
+	RepoDir string `json:"repo_dir,omitempty"`
+	Name    string `json:"name,omitempty"`
+}
+
+// HubCall has another device do what a task's agent asked for (POST /v1/hub/calls). The same ID is done once.
+type HubCall struct {
+	ID     string    `json:"id"`
+	Caller HubCaller `json:"caller"`
+	// Find only asks whether the task or the thing on the board with this ID is there; Check only whether Request could
+	// be done there.
+	Find    string          `json:"find,omitempty"`
+	Check   bool            `json:"check,omitempty"`
+	Place   *HubPlace       `json:"place,omitempty"`
+	Request AgentHubRequest `json:"request"`
+	// FromDeviceID and ExtensionID say what a copy is to be made of.
+	FromDeviceID string `json:"from_device_id,omitempty"`
+	ExtensionID  string `json:"extension_id,omitempty"`
+}
+
+// HubAnswer is what came of a HubCall.
+type HubAnswer struct {
+	Text string `json:"text,omitempty"`
+	// Found answers Find; TaskID is the task that was started. Title is that of either.
+	Found  bool   `json:"found,omitempty"`
+	TaskID string `json:"task_id,omitempty"`
+	Title  string `json:"title,omitempty"`
+	// Why says what keeps this device from doing what was checked, empty when nothing does; Busy is how many tasks are
+	// at work there.
+	Why  string `json:"why,omitempty"`
+	Busy int    `json:"busy,omitempty"`
+	// Tools is what the device has, for what is about devices.
+	Tools *DeviceTools `json:"tools,omitempty"`
+}
+
+// HubReport is word on work done for a task of another device (POST /v1/hub/reports), sent until it is taken.
+type HubReport struct {
+	ID           string      `json:"id"`
+	ParentTaskID string      `json:"parent_task_id"`
+	From         MessageFrom `json:"from"`
+	Text         string      `json:"text"`
+}
+
+// ToolKind is what a DeviceTool is.
+type ToolKind string
+
+const (
+	ToolSkill   ToolKind = "skill"
+	ToolMCP     ToolKind = "mcp"
+	ToolCommand ToolKind = "command"
+	ToolSystem  ToolKind = "system"
+	// ToolOther is what the user says of a device, such as being in the company's network.
+	ToolOther ToolKind = "other"
+)
+
+// DeviceTool is something a task may need that a device has.
+type DeviceTool struct {
+	Kind ToolKind `json:"kind"`
+	Name string   `json:"name"`
+	Note string   `json:"note,omitempty"`
+	// Agents are those that can use it, nil for all; Off means none until the user switches it on.
+	Agents []AgentKind `json:"agents,omitempty"`
+	Off    bool        `json:"off,omitempty"`
+	// ID names it in the library it can be copied from.
+	ID string `json:"id,omitempty"`
+}
+
+// DeviceTools is what a device has (GET /v1/capabilities): names only, never how to reach an MCP server.
+type DeviceTools struct {
+	Tools []DeviceTool `json:"tools"`
+}
+
+// OwnTool is something the user says a device has.
+type OwnTool struct {
+	Name string `json:"name"`
+	Note string `json:"note,omitempty"`
 }

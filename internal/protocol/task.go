@@ -79,8 +79,11 @@ type Task struct {
 	// does not follow it (decision 0162). It is not stored: they end with the agent's process.
 	BackgroundRunning int `json:"background_running,omitempty"`
 	// ParentTaskID is the task whose agent started this one; Role is what the task is for (decision 0204).
-	ParentTaskID string   `json:"parent_task_id,omitempty"`
-	Role         TaskRole `json:"role,omitempty"`
+	ParentTaskID string `json:"parent_task_id,omitempty"`
+	// ParentDeviceID is the device that task is on when it is another one, and ParentRole then what it is for.
+	ParentDeviceID string   `json:"parent_device_id,omitempty"`
+	ParentRole     TaskRole `json:"parent_role,omitempty"`
+	Role           TaskRole `json:"role,omitempty"`
 	// CategoryID is the category a boss looks after; empty for any other task, whose project says it.
 	CategoryID string `json:"category_id,omitempty"`
 	// Hushed means that what the task has just come to is no reason to notify the user (decision 0204).

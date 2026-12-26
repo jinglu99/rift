@@ -33,6 +33,23 @@ func (s *Store) Owed(ctx context.Context) ([]string, error) {
 // Report settles what from.TaskID owes with a report for parent. ok is false, and nothing is written, when it owes
 // none; a parent that is gone is told nothing.
 func (s *Store) Report(ctx context.Context, parent string, from protocol.MessageFrom, text string) (ok bool, err error) {
+	return s.report(ctx, from, func(tx *sql.Tx, sender string) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO hub_reports (parent_id, sender, text, created_at) SELECT id, ?, ?, ? FROM tasks WHERE id=?`,
+			sender, text, s.stamp(), parent)
+		return err
+	})
+}
+
+// ReportAway is Report for a parent on another device: it is kept under id until that has taken it.
+func (s *Store) ReportAway(ctx context.Context, id, device, parent string, from protocol.MessageFrom, text string) (ok bool, err error) {
+	return s.report(ctx, from, func(tx *sql.Tx, sender string) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO hub_out (id, device_id, parent_id, sender, text, created_at) VALUES (?,?,?,?,?,?)`,
+			id, device, parent, sender, text, s.stamp())
+		return err
+	})
+}
+
+func (s *Store) report(ctx context.Context, from protocol.MessageFrom, write func(tx *sql.Tx, sender string) error) (ok bool, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("report: %w", err)
@@ -49,8 +66,7 @@ func (s *Store) Report(ctx context.Context, parent string, from protocol.Message
 	if err != nil {
 		return false, fmt.Errorf("report: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO hub_reports (parent_id, sender, text, created_at) SELECT id, ?, ?, ? FROM tasks WHERE id=?`,
-		string(sender), text, s.stamp(), parent); err != nil {
+	if err := write(tx, string(sender)); err != nil {
 		return false, fmt.Errorf("report: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -153,10 +169,14 @@ func (s *Store) strings(ctx context.Context, query string) ([]string, error) {
 	return out, rows.Err()
 }
 
-// MoveReports has what is waiting to be told to one task told to another instead.
+// MoveReports has what is waiting to be told to one task told to another instead, and what is still to come of work it
+// gave to other devices.
 func (s *Store) MoveReports(ctx context.Context, from, to string) error {
 	if _, err := s.db.ExecContext(ctx, `UPDATE hub_reports SET parent_id=? WHERE parent_id=?`, to, from); err != nil {
 		return fmt.Errorf("move reports: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE hub_away SET parent_id=? WHERE parent_id=?`, to, from); err != nil {
+		return fmt.Errorf("move work given to other devices: %w", err)
 	}
 	return nil
 }

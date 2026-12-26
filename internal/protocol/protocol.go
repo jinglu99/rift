@@ -24,6 +24,8 @@ type Info struct {
 	Addresses []DeviceAddress `json:"addresses,omitempty"`
 	// ProviderSharing says this riftd follows ProviderConfig.Sharing; one from before hands a provider's key to every device (decision 0200).
 	ProviderSharing bool `json:"provider_sharing,omitempty"`
+	// Hub says this riftd takes work from tasks on the account's other devices (decision 0208).
+	Hub bool `json:"hub,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

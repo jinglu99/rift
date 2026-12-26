@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"rift/internal/netproxy"
 	"rift/internal/protocol"
@@ -23,6 +24,9 @@ const (
 	maxSwitchIDLen   = 64
 	maxMemoryDevices = 100
 	maxProxies       = 200
+	maxOwnTools      = 50
+	maxToolName      = 40
+	maxToolNote      = 200
 )
 
 // ValidationError is a user-facing reason a change was refused.
@@ -127,7 +131,7 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	if err != nil {
 		return protocol.DeviceSettings{}, err
 	}
-	next := protocol.DeviceSettings{Proxies: proxies, RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate, Memory: s.cur.Memory, MemoryDevices: s.cur.MemoryDevices}
+	next := protocol.DeviceSettings{Proxies: proxies, RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate, Memory: s.cur.Memory, MemoryDevices: s.cur.MemoryDevices, Tools: s.cur.Tools}
 	host := map[protocol.AgentKind]bool{}
 	if change.HostExtensions != nil {
 		host = allOn(*change.HostExtensions)
@@ -177,6 +181,11 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 			next.MemoryDevices = &picked
 		}
 	}
+	if change.Tools != nil {
+		if next.Tools, err = ownTools(*change.Tools); err != nil {
+			return protocol.DeviceSettings{}, err
+		}
+	}
 	off := maps.Clone(s.cur.RelayProviders)
 	if off == nil {
 		off = map[string]bool{}
@@ -199,6 +208,40 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	s.cur = next
 	return s.view(), nil
+}
+
+// ownTools checks what the user says the device has; nil when that is nothing.
+func ownTools(in []protocol.OwnTool) (*[]protocol.OwnTool, error) {
+	out := []protocol.OwnTool{}
+	for _, t := range in {
+		t.Name, t.Note = strings.Join(strings.Fields(t.Name), " "), strings.TrimSpace(t.Note)
+		switch {
+		case t.Name == "" || utf8.RuneCountInString(t.Name) > maxToolName:
+			return nil, &ValidationError{Msg: fmt.Sprintf("工具的名字要写 1 到 %d 个字", maxToolName)}
+		case utf8.RuneCountInString(t.Note) > maxToolNote:
+			return nil, &ValidationError{Msg: fmt.Sprintf("说明最多 %d 个字", maxToolNote)}
+		case slices.ContainsFunc(out, func(o protocol.OwnTool) bool { return strings.EqualFold(o.Name, t.Name) }):
+			return nil, &ValidationError{Msg: "已经有“" + t.Name + "”了"}
+		}
+		out = append(out, t)
+	}
+	switch {
+	case len(out) > maxOwnTools:
+		return nil, &ValidationError{Msg: fmt.Sprintf("最多写 %d 个", maxOwnTools)}
+	case len(out) == 0:
+		return nil, nil
+	}
+	return &out, nil
+}
+
+// OwnTools is what the user says this device has.
+func (s *Store) OwnTools() []protocol.OwnTool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cur.Tools == nil {
+		return nil
+	}
+	return slices.Clone(*s.cur.Tools)
 }
 
 func (s *Store) write(d protocol.DeviceSettings) error {

@@ -31,6 +31,8 @@ const (
 	AddTodoName       = "add_todo"
 	ChangeTodoName    = "change_todo"
 	TakeTodoName      = "take_todo"
+	ListDevicesName   = "list_devices"
+	CopyExtensionName = "copy_extension"
 )
 
 // Hub sends one call of such a tool to riftd and returns the text for the agent.
@@ -42,6 +44,7 @@ var hubActions = map[string]protocol.HubAction{
 	ChangeWaysName: protocol.HubWays, AskTaskName: protocol.HubAsk, HandOverName: protocol.HubHandOver,
 	ClaimSharedName: protocol.HubClaim, ReleaseSharedName: protocol.HubRelease,
 	ListTodosName: protocol.HubTodos, AddTodoName: protocol.HubTodoAdd, ChangeTodoName: protocol.HubTodoChange, TakeTodoName: protocol.HubTodoTake,
+	ListDevicesName: protocol.HubDevices, CopyExtensionName: protocol.HubCopy,
 }
 
 // HubActionOf is the action of a tool named as agents know it, mcp__rift__start_task; empty for any other tool.
@@ -72,11 +75,17 @@ var hubTools = []map[string]any{
 			"branch":    text("Name of a new branch: the agent then works in a worktree of its own, so tasks that change files do not get in each other's way"),
 			"base":      text("The branch the new one starts from, such as origin/dev; without it, what the project has checked out"),
 			"agent":     map[string]any{"type": "string", "enum": agentNames, "description": "claude-code is Claude Code, agy is Antigravity; without it, the usual one"},
+			"device":    text("Only when it has to be a certain device, by name; without it, this one if it can do the work, otherwise another of the user's devices that can"),
+			"needs":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "What it cannot do without, as list_devices writes it, such as mcp:docs, skill:release-check, command:docker or system:macos; it then goes to a device that has all of it"},
 			"model":     text("Only when the user asked for a certain model"),
 			"todo_id":   text("The thing on the board it is to do, as list_todos shows it"),
 			"title":     text("What is to be done, as the board shows it to the user: one plain sentence about the result, without names of files or commands"),
 			"off_board": map[string]any{"type": "boolean", "description": "True for work that is no thing of its own for the user, such as merging, checking or looking something up"},
 		}, "text"),
+	tool(ListDevicesName, "See the user's devices: which are there, how much each has to do, which projects are on it and what it has: skills, MCP servers, commands, and what the user says of it. Look here when work needs something this device may not have.",
+		map[string]any{"query": text("Only skills, MCP servers and commands whose name or description contains these words; without it you get how many there are")}),
+	tool(CopyExtensionName, "Give a device a skill or an MCP server that another of the user's devices has, when no device has everything the work needs. It stays there, with the keys it uses, so the user is asked each time.",
+		map[string]any{"extension": text("What to copy, as list_devices writes it, such as mcp:docs"), "device": text("The device to copy it to, by name"), "text": text("Why it is needed, in one sentence for the user")}, "extension", "device", "text"),
 	tool(MessageTaskName, "Write to another task: something to add to its work, or something it should know. It sees the message once its current turn ends, marked as coming from this task. "+
 		"Pass on what the user said in their own words.",
 		map[string]any{"task_id": taskID, "text": text("The message")}, "task_id", "text"),

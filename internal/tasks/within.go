@@ -58,7 +58,7 @@ func (m *Manager) repoAt(path string) projectRepo {
 	m.repoMu.Lock()
 	defer m.repoMu.Unlock()
 	r = m.repoCache[path]
-	return projectRepo{remote: r.remote, repos: slices.Clone(r.repos), inRepo: r.inRepo}
+	return projectRepo{remote: r.remote, dir: r.dir, repos: slices.Clone(r.repos), inRepo: r.inRepo}
 }
 
 // projectsOf are the projects here of a category, whichever way they belong to it.

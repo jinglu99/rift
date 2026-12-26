@@ -161,6 +161,9 @@ func forwardable(method, path string) bool {
 	case path == "/v1/providers":
 		// Adding one there too; the peer takes that from its account's own computers and servers only (decision 0199).
 		return method == http.MethodGet || method == http.MethodPost
+	case path == "/v1/capabilities":
+		// What that device has; the peer lets only its owner through (decision 0208).
+		return method == http.MethodGet
 	case path == "/v1/categories":
 		// Whose bosses there are there; the peer lets only its owner through (decision 0204).
 		return method == http.MethodGet || method == http.MethodPost

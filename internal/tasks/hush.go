@@ -11,7 +11,7 @@ import (
 func (m *Manager) hushed(t protocol.Task) bool {
 	given := false
 	if t.ParentTaskID != "" {
-		_, given = m.kinship(t.ParentTaskID)
+		_, given = m.givenBy(kinOf(t))
 	}
 	switch t.Status {
 	case protocol.TaskIdle:
@@ -29,6 +29,10 @@ func (m *Manager) quietHours(t protocol.Task) bool {
 	}
 	k := kinOf(t)
 	for up := 0; up < maxDepth && !k.bossy() && k.parent != ""; up++ {
+		if k.parentDevice != "" {
+			// Its boss is on another device, with quiet hours of its own.
+			return false
+		}
 		var ok bool
 		if k, ok = m.kinship(k.parent); !ok {
 			return false

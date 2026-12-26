@@ -388,3 +388,33 @@ func TestProxiesPerSource(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnTools(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.json")
+	s, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(ts ...protocol.OwnTool) error {
+		_, err := s.Update(protocol.DeviceSettings{Tools: &ts})
+		return err
+	}
+	if err := set(protocol.OwnTool{Name: "  公司  内网 ", Note: "在公司"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(protocol.DeviceSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(p)
+	if err != nil || len(again.OwnTools()) != 1 || again.OwnTools()[0] != (protocol.OwnTool{Name: "公司 内网", Note: "在公司"}) {
+		t.Fatalf("%+v %v", again.OwnTools(), err)
+	}
+	for _, bad := range [][]protocol.OwnTool{{{Name: " "}}, {{Name: strings.Repeat("长", 41)}}, {{Name: "a", Note: strings.Repeat("长", 201)}}, {{Name: "a"}, {Name: "A"}}, make([]protocol.OwnTool, 51)} {
+		if err := set(bad...); err == nil {
+			t.Errorf("took %+v", bad)
+		}
+	}
+	if err := set(); err != nil || s.OwnTools() != nil {
+		t.Errorf("%v %v", err, s.OwnTools())
+	}
+}

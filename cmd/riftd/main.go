@@ -41,6 +41,7 @@ import (
 	"rift/internal/envrun"
 	"rift/internal/envvars"
 	"rift/internal/extensions"
+	"rift/internal/hub"
 	"rift/internal/localsettings"
 	"rift/internal/memory"
 	"rift/internal/netproxy"
@@ -628,6 +629,16 @@ func up(v variant.Variant, args []string) error {
 	}
 	catSync := &boss.Syncer{Store: bosses, Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial}
 	bosses.Nudge = func() { catSync.Sync(ctx) }
+	// Logged in and listed on rift-server, this device goes by the name it has there (decision 0109).
+	selfName := func() string {
+		if rm := sess.cur.Load(); rm != nil {
+			if n := rm.dir.SelfName(); n != "" {
+				return n
+			}
+		}
+		return *name
+	}
+	hubTools := &hub.Tools{Home: home, Library: extSvc.List, Scan: extSvc.Scan, Host: devSettings.HostAllowed, Own: devSettings.OwnTools}
 	agentProcs := &auth.Processes{}
 	tm, err := tasks.New(ctx, tasks.Options{AgentProcess: agentProcs.Track, Bosses: bosses, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions:   extSvc.Provider,
@@ -642,7 +653,19 @@ func up(v variant.Variant, args []string) error {
 			return sh.Workdirs, ok && shared && !t.Disabled[uid]
 		},
 		SelfDeviceID: selfID,
+		Peers:        &hub.Peers{Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial},
+		Tools:        hubTools.List,
+		CopyExtension: func(ctx context.Context, device, id string) (string, error) {
+			got, err := extSvc.ImportFromDevice(ctx, device, []string{id})
+			if err != nil || len(got) == 0 {
+				return "", err
+			}
+			return got[0].Name, nil
+		},
 		DeviceName: func(id string) string {
+			if id == selfID() {
+				return selfName()
+			}
 			for _, d := range provSvc.Devices() {
 				if d.Info.DeviceID == id {
 					return d.Info.Name
@@ -721,15 +744,7 @@ func up(v variant.Variant, args []string) error {
 			ports.CloseAll()
 		}
 	}
-	// Logged in and listed on rift-server, this device goes by the name it has there (decision 0109).
-	selfName := func() string {
-		if rm := sess.cur.Load(); rm != nil {
-			if n := rm.dir.SelfName(); n != "" {
-				return n
-			}
-		}
-		return *name
-	}
+
 	provSvc.SelfName = selfName
 	self, err := os.Executable()
 	if err != nil {
@@ -776,6 +791,7 @@ func up(v variant.Variant, args []string) error {
 			Platform:        platform(),
 			RiftdVersion:    version,
 			ProviderSharing: true,
+			Hub:             true,
 			Protocol:        protocol.Version,
 			Workdirs:        wd.All(),
 			Load:            load(r.Context(), tm, sampler),
@@ -1021,6 +1037,7 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 			go svc.EnvVars.Sync(ctx)
 			go svc.Memories.Sync(ctx)
 			go svc.Categories.Sync(ctx)
+			go svc.Tasks.Seen(ctx)
 		},
 	}
 	go d.Run(s.Ctx)

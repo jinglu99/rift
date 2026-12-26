@@ -1,0 +1,561 @@
+package tasks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"rift/internal/policy"
+	"rift/internal/protocol"
+)
+
+// lan is the account's devices, each with a boss for work, reaching one another as riftd does.
+type lan struct {
+	t    *testing.T
+	devs map[string]*bossed
+	mu   sync.Mutex
+	off  map[string]bool
+	old  map[string]bool
+	gone map[string]bool
+	// deaf are those no result gets through to.
+	deaf map[string]bool
+	// lose drops the answers to that many calls that were done.
+	lose  int
+	calls []string
+}
+
+type peerOf struct {
+	l  *lan
+	me string
+}
+
+func (p peerOf) List() []protocol.Device {
+	p.l.mu.Lock()
+	defer p.l.mu.Unlock()
+	var out []protocol.Device
+	for _, n := range []string{"desk", "box", "rack"} {
+		if n != p.me && p.l.devs[n] != nil && !p.l.gone[n] {
+			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n]}})
+		}
+	}
+	return out
+}
+
+func (p peerOf) reach(device string, what any) (*Manager, error) {
+	p.l.mu.Lock()
+	defer p.l.mu.Unlock()
+	n := strings.TrimPrefix(device, "d_")
+	b, _ := json.Marshal(what)
+	p.l.calls = append(p.l.calls, n+" "+string(b))
+	if p.l.off[n] || p.l.gone[n] {
+		return nil, errors.New("offline")
+	}
+	return p.l.devs[n].m, nil
+}
+
+func (p peerOf) Call(ctx context.Context, device string, c protocol.HubCall) (protocol.HubAnswer, error) {
+	m, err := p.reach(device, c)
+	if err != nil {
+		return protocol.HubAnswer{}, err
+	}
+	ans, err := m.HubCall(ctx, "d_"+p.me, c)
+	p.l.mu.Lock()
+	defer p.l.mu.Unlock()
+	if p.l.lose > 0 && !c.Check && c.Find == "" {
+		p.l.lose--
+		return protocol.HubAnswer{}, errors.New("cut off")
+	}
+	return ans, err
+}
+
+func (p peerOf) Report(ctx context.Context, device string, r protocol.HubReport) error {
+	m, err := p.reach(device, r)
+	if err != nil {
+		return err
+	}
+	p.l.mu.Lock()
+	deaf := p.l.deaf[strings.TrimPrefix(device, "d_")]
+	p.l.mu.Unlock()
+	if deaf {
+		return errors.New("no answer")
+	}
+	return m.TakeReport(ctx, "d_"+p.me, r)
+}
+
+func newLan(t *testing.T, names ...string) *lan {
+	t.Helper()
+	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, gone: map[string]bool{}, deaf: map[string]bool{}}
+	for _, n := range names {
+		b := newBossed(t)
+		repoWith(t, b.app, "https://code.example.com/team/app.git")
+		b.opt.SelfDeviceID = func() string { return "d_" + n }
+		b.opt.DeviceName = func(id string) string { return strings.TrimPrefix(id, "d_") }
+		b.opt.Peers = peerOf{l, n}
+		l.mu.Lock()
+		l.devs[n] = b
+		l.mu.Unlock()
+		l.restart(n)
+	}
+	return l
+}
+
+func (l *lan) restart(n string) {
+	l.t.Helper()
+	b := l.devs[n]
+	b.m.Close()
+	m := b.newManager(l.t)
+	l.mu.Lock()
+	b.m = m
+	l.mu.Unlock()
+	// Its agent finds its conversations in the home of its own device.
+	l.t.Setenv("HOME", b.opt.DataDir)
+	b.send(l.t, b.boss.ID, "你好")
+	b.wait(l.t, b.boss.ID, protocol.TaskIdle)
+}
+
+func (l *lan) set(what map[string]bool, n string, on bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	what[n] = on
+}
+
+func (l *lan) limit(devices ...string) {
+	l.t.Helper()
+	for _, b := range l.devs {
+		if _, err := b.m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Devices: &devices}); err != nil {
+			l.t.Fatal(err)
+		}
+	}
+}
+
+func (l *lan) has(n string, tools ...protocol.DeviceTool) {
+	l.devs[n].opt.Tools = func(context.Context) protocol.DeviceTools { return protocol.DeviceTools{Tools: tools} }
+	l.restart(n)
+}
+
+// children are the tasks on a device that the boss of another gave it.
+func (l *lan) children(on, of string) []protocol.Task {
+	l.t.Helper()
+	all, err := l.devs[on].m.Tasks(context.Background())
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return slices.DeleteFunc(all, func(x protocol.Task) bool {
+		return x.ParentTaskID != l.devs[of].boss.ID || on != of && x.ParentDeviceID != "d_"+of
+	})
+}
+
+func (l *lan) boss(n string, req protocol.AgentHubRequest) (string, error) {
+	return l.devs[n].call(l.devs[n].boss.ID, req)
+}
+
+func eventuallyTrue(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for range 200 {
+		if ok() {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("never: %s", what)
+}
+
+// told is what a boss has been told by riftd or by other tasks.
+func (l *lan) told(n string) string {
+	l.t.Helper()
+	evs, err := l.devs[n].opt.Store.Events(context.Background(), l.devs[n].boss.ID, 0, 0)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	var b strings.Builder
+	for _, ev := range evs {
+		if ev.Type == protocol.EventUserMessage && len(ev.From) > 0 {
+			fmt.Fprintf(&b, "%s %s\n%s\n", ev.From[0].DeviceID, ev.From[0].Kind, ev.Text)
+		}
+	}
+	return b.String()
+}
+
+var docs = protocol.DeviceTool{Kind: protocol.ToolMCP, Name: "docs", ID: "x_1"}
+
+func TestWorkGoesWhereItCanBeDone(t *testing.T) {
+	l := newLan(t, "desk", "box", "rack")
+	start := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "改首页", Project: "app", Title: "首页更清楚"}
+
+	// Here, as long as that works: nobody is even asked.
+	if out, err := l.boss("desk", start); err != nil || strings.Contains(out, "上，") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if len(l.children("desk", "desk")) != 1 || len(l.calls) != 0 {
+		t.Fatalf("it did not stay here; calls %v", l.calls)
+	}
+
+	l.has("box", docs)
+	needs := start
+	needs.Needs = []string{"mcp:docs"}
+	out, err := l.boss("desk", needs)
+	if err != nil || !strings.Contains(out, "在「box」上") {
+		t.Fatalf("%q %v", out, err)
+	}
+	got := l.children("box", "desk")
+	if len(got) != 1 || got[0].ParentRole != protocol.RoleBoss || got[0].Workdir != l.devs["box"].app {
+		t.Fatalf("on box: %+v", got)
+	}
+	// Its result comes back and says from where; the board of box shows it.
+	eventuallyTrue(t, "desk hears of it", func() bool { return strings.Contains(l.told("desk"), "d_box done") })
+	if said := l.told("desk"); !strings.Contains(said, "在「box」上）做完了") {
+		t.Errorf("told %s", said)
+	}
+	if list, err := l.devs["box"].m.Todos(context.Background(), "", 5); err != nil || len(list.Todos) != 1 || list.Todos[0].Title != "首页更清楚" || list.Todos[0].AddedBy.DeviceID != "d_desk" {
+		t.Errorf("the board of box: %+v %v", list, err)
+	}
+
+	// None has it: every device says why.
+	needs.Needs = []string{"command:xcodebuild"}
+	l.set(l.off, "rack", true)
+	_, err = l.boss("desk", needs)
+	refused(t, "nobody can", err, "没有设备能做这件事")
+	for _, want := range []string{"这台设备：没有 command:xcodebuild", "「box」没有 command:xcodebuild", "「rack」离线"} {
+		refused(t, "nobody can", err, want)
+	}
+}
+
+func TestWorkGoesToWhoeverHasLeastToDo(t *testing.T) {
+	l := newLan(t, "desk", "box", "rack")
+	l.has("box", docs)
+	l.has("rack", docs)
+	b := l.devs["box"]
+	b.workdir = b.blog
+	b.create(t, protocol.PermissionAuto, "[[slow 20000]]")
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}}); err != nil || !strings.Contains(out, "在「rack」上") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Device: "Box"}); err != nil || !strings.Contains(out, "在「box」上") {
+		t.Fatalf("a device by name: %q %v", out, err)
+	}
+	_, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Device: "nas"})
+	refused(t, "no such device", err, "没有这台设备")
+}
+
+func TestOtherDevicesKeepToTheirRules(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	l.has("box", docs)
+	start := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}}
+	l.limit("d_desk")
+	_, err := l.boss("desk", start)
+	refused(t, "a device the work is not for", err, "「box」不能做「工作」的事")
+	if len(l.calls) != 0 {
+		t.Errorf("it was called all the same: %v", l.calls)
+	}
+
+	// Box knows better than what desk says: the rule there keeps desk out.
+	ctx := context.Background()
+	if _, err := l.devs["box"].m.UpdateCategory(ctx, "work", protocol.CategoryChange{Devices: &[]string{"d_box"}}); err != nil {
+		t.Fatal(err)
+	}
+	said := protocol.HubCaller{TaskID: "t_x", Title: "x", Agent: protocol.AgentClaudeCode, Mode: protocol.PermissionAll, Role: protocol.RoleBoss, CategoryID: "work"}
+	call := protocol.HubCall{ID: "1", Caller: said, Place: &protocol.HubPlace{Repo: "code.example.com/team/app"}, Request: protocol.AgentHubRequest{Action: protocol.HubStart, Text: "x"}}
+	_, err = l.devs["box"].m.HubCall(ctx, "d_desk", call)
+	refused(t, "a caller its rule keeps out", err, "不能接触「工作」的事")
+	call.Caller.CategoryID, call.ID = "work", "3"
+	if _, err := l.devs["box"].m.UpdateCategory(ctx, "work", protocol.CategoryChange{Devices: &[]string{}}); err != nil {
+		t.Fatal(err)
+	}
+	if ans, err := l.devs["box"].m.HubCall(ctx, "d_desk", call); err != nil {
+		t.Fatal(err)
+	} else if x, _ := l.devs["box"].m.Task(ctx, ans.TaskID); x.PermissionMode != protocol.PermissionAuto {
+		t.Errorf("another device had it do everything without asking: %s", x.PermissionMode)
+	}
+	call.Caller.CategoryID = "personal"
+	call.ID = "2"
+	_, err = l.devs["box"].m.HubCall(ctx, "d_desk", call)
+	refused(t, "work called personal", err, "没把它归到同一个分类")
+	call.Caller.CategoryID = "c_000000000000"
+	_, err = l.devs["box"].m.HubCall(ctx, "d_desk", call)
+	refused(t, "a category it has not heard of", err, "还没有核对好")
+
+	// Nor can a personal task there be read from work.
+	l.limit()
+	b := l.devs["box"]
+	private := b.in(t, b.blog, "写博客")
+	work := b.in(t, b.app, "改首页")
+	_, err = l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubRead, TaskID: private.ID})
+	refused(t, "reading what is personal", err, "没有找到")
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubRead, TaskID: work.ID}); err != nil || !strings.Contains(out, "改首页") {
+		t.Errorf("reading work: %q %v", out, err)
+	}
+	out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubList})
+	if err != nil || !strings.Contains(out, "# 「box」") || !strings.Contains(out, work.ID) || strings.Contains(out, private.ID) {
+		t.Errorf("list: %q %v", out, err)
+	}
+}
+
+func TestAllowedHereIsNotAllowedThere(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	l.has("box", docs)
+	if _, err := l.devs["desk"].m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: ptr(protocol.PermissionAll)}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.children("box", "desk"); len(got) != 1 || got[0].PermissionMode != protocol.PermissionAuto {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestResultsWaitForTheOtherDevice(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	l.has("box", docs)
+	ctx := context.Background()
+	l.set(l.deaf, "desk", true)
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
+		t.Fatal(err)
+	}
+	id := l.children("box", "desk")[0].ID
+	l.devs["box"].wait(t, id, protocol.TaskIdle)
+	time.Sleep(300 * time.Millisecond)
+	if said := l.told("desk"); said != "" {
+		t.Fatalf("desk was told while it was off: %s", said)
+	}
+	// Box starts anew before desk is back.
+	l.restart("box")
+	l.set(l.deaf, "desk", false)
+	l.devs["box"].m.Seen(ctx)
+	eventuallyTrue(t, "desk hears of it", func() bool { return strings.Contains(l.told("desk"), "d_box done") })
+	if out, err := l.devs["box"].opt.Store.Out(ctx, time.Hour); err != nil || len(out) != 0 {
+		t.Errorf("still to be sent: %v %v", out, err)
+	}
+	// The same word twice is told once.
+	r := protocol.HubReport{ID: "r_again", ParentTaskID: l.devs["desk"].boss.ID, From: protocol.MessageFrom{TaskID: id, Title: "x", Kind: protocol.MessageDone}, Text: "ONLY-ONCE"}
+	for range 2 {
+		if err := l.devs["desk"].m.TakeReport(ctx, "d_box", r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eventuallyTrue(t, "desk hears of it", func() bool { return strings.Contains(l.told("desk"), "ONLY-ONCE") })
+	time.Sleep(200 * time.Millisecond)
+	if n := strings.Count(l.told("desk"), "ONLY-ONCE"); n != 1 {
+		t.Errorf("told %d times", n)
+	}
+	// Whoever is boss now hears of it, not the one that was.
+	l.devs["desk"].wait(t, l.devs["desk"].boss.ID, protocol.TaskIdle)
+	next, err := l.devs["desk"].m.StartBoss(ctx, "work", protocol.StartBossRequest{Fresh: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := l.devs["desk"].call(next.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: id, Text: "再改改"}); err == nil {
+		t.Errorf("a boss that has not begun has no tools: %s", out)
+	}
+	l.devs["desk"].send(t, next.ID, "你好")
+	l.devs["desk"].wait(t, next.ID, protocol.TaskIdle)
+	if out, err := l.devs["desk"].call(next.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: id, Text: "再改改"}); err != nil {
+		t.Fatalf("%s %v", out, err)
+	}
+	l.devs["desk"].boss = next
+	eventuallyTrue(t, "the new boss hears of it", func() bool { return strings.Contains(l.told("desk"), "d_box done") })
+}
+
+func TestACallCutOffIsNotDoneTwice(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	l.has("box", docs)
+	l.lose = 1
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
+		t.Fatalf("%q %v", out, err)
+	}
+	if n := len(l.children("box", "desk")); n != 1 {
+		t.Fatalf("%d tasks", n)
+	}
+	// Cut off for good, the result finds its way all the same.
+	l.lose = 2
+	_, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "LOST-ANSWER", Project: "app", Needs: []string{"mcp:docs"}})
+	refused(t, "no answer", err, "不确定派成了没有")
+	eventuallyTrue(t, "desk hears of both", func() bool { return strings.Count(l.told("desk"), "）做完了") == 2 })
+}
+
+func TestWhoIsGivenWorkGivesNoneAway(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	l.has("box", docs)
+	b, d := l.devs["box"], l.devs["desk"]
+	// From a boss to a task on another device, and from that to its helper; no further.
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
+		t.Fatal(err)
+	}
+	child := l.children("box", "desk")[0]
+	b.wait(t, child.ID, protocol.TaskIdle)
+	if _, err := b.call(child.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "帮个忙"}); err != nil {
+		t.Errorf("a task of a boss may have helpers: %v", err)
+	}
+	helper := d.in(t, d.app, "我自己的事")
+	if _, err := d.call(helper.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "帮个忙", Needs: []string{"mcp:docs"}}); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := b.m.Tasks(context.Background())
+	i := slices.IndexFunc(all, func(x protocol.Task) bool { return x.ParentTaskID == helper.ID })
+	b.wait(t, all[i].ID, protocol.TaskIdle)
+	if _, err := b.call(all[i].ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "再帮个忙"}); err == nil {
+		t.Error("a helper gave work away")
+	}
+	// It may write back to whoever gave it the work without asking the user.
+	x, _ := b.m.get(all[i].ID)
+	x.mu.Lock()
+	o := b.m.decideHub(x, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: helper.ID, Text: "问一下"})
+	stop := b.m.decideHub(x, protocol.AgentHubRequest{Action: protocol.HubStop, TaskID: helper.ID})
+	x.mu.Unlock()
+	if o != policy.Allow || stop != policy.Ask {
+		t.Errorf("message %v, stop %v", o, stop)
+	}
+	if out, err := b.call(all[i].ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: helper.ID, Text: "WHICH-ONE"}); err != nil {
+		t.Errorf("%s %v", out, err)
+	}
+	evs, _ := d.opt.Store.Talk(context.Background(), helper.ID)
+	if !slices.ContainsFunc(evs, func(e protocol.Event) bool { return strings.Contains(e.Text, "WHICH-ONE") }) {
+		q, _ := d.opt.Store.Queue(context.Background(), helper.ID)
+		if !slices.ContainsFunc(q, func(e protocol.QueuedMessage) bool { return strings.Contains(e.Text, "WHICH-ONE") }) {
+			t.Error("the message did not arrive")
+		}
+	}
+}
+
+func TestStopAskAndTheBoardReachOtherDevices(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	l.has("box", docs)
+	d, b := l.devs["desk"], l.devs["box"]
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "[[slow 30000]]", Title: "查清楚", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
+		t.Fatal(err)
+	}
+	child := l.children("box", "desk")[0]
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStop, TaskID: child.ID}); err != nil {
+		t.Fatalf("%s %v", out, err)
+	}
+	b.wait(t, child.ID, protocol.TaskInterrupted)
+	b.send(t, child.ID, "接着做")
+	b.wait(t, child.ID, protocol.TaskIdle)
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubAsk, TaskID: child.ID, Text: "为什么？"}); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "its answer shows here", func() bool {
+		evs, _ := d.opt.Store.Events(context.Background(), d.boss.ID, 0, 0)
+		return slices.ContainsFunc(evs, func(e protocol.Event) bool { return e.Type == protocol.EventAnswer && e.From[0].DeviceID == "d_box" })
+	})
+	out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubTodos})
+	if err != nil || !strings.Contains(out, "查清楚") {
+		t.Fatalf("%s %v", out, err)
+	}
+	list, _ := b.m.Todos(context.Background(), "", 5)
+	id := list.Todos[0].ID
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: id, Todo: &protocol.TodoChange{Ready: ptr("打开首页看看")}}); err != nil {
+		t.Fatalf("%s %v", out, err)
+	}
+	if x, _ := b.opt.Store.Todo(context.Background(), id); x.Ready != "打开首页看看" {
+		t.Errorf("%+v", x)
+	}
+	// Something on the board here that has to be done there is looked after there from then on.
+	mine, err := d.m.AddTodo(context.Background(), protocol.TodoChange{Title: ptr("整理说明"), Project: ptr(d.app)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "做这件事", TodoID: mine.ID, Needs: []string{"mcp:docs"}}); err != nil {
+		t.Fatalf("%s %v", out, err)
+	}
+	if _, err := d.opt.Store.Todo(context.Background(), mine.ID); err == nil {
+		t.Error("it is still on the board here")
+	}
+	list, _ = b.m.Todos(context.Background(), "", 5)
+	if !slices.ContainsFunc(list.Todos, func(x protocol.Todo) bool { return x.Title == "整理说明" }) {
+		t.Errorf("it is not on the board there: %+v", list.Todos)
+	}
+}
+
+func TestADeviceThatLeft(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	l.has("box", docs)
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "[[slow 30000]]", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
+		t.Fatal(err)
+	}
+	l.set(l.gone, "box", true)
+	l.devs["desk"].m.Seen(context.Background())
+	eventuallyTrue(t, "desk hears that it is gone", func() bool { return strings.Contains(l.told("desk"), "d_box gone") })
+	l.set(l.gone, "box", false)
+	l.set(l.old, "box", true)
+	_, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查", Project: "app", Needs: []string{"mcp:docs"}})
+	refused(t, "an older Rift", err, "「box」需要更新 Rift")
+}
+
+func TestCopyingIsAlwaysAsked(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	l.has("box", docs, protocol.DeviceTool{Kind: protocol.ToolSkill, Name: "claude-own"})
+	var got []string
+	d := l.devs["desk"]
+	d.opt.CopyExtension = func(_ context.Context, device, id string) (string, error) {
+		got = append(got, device+" "+id)
+		return "docs", nil
+	}
+	l.restart("desk")
+	req := protocol.AgentHubRequest{Action: protocol.HubCopy, Extension: "mcp:docs", Device: "desk", Text: "要查文档"}
+	x, _ := d.m.get(d.boss.ID)
+	x.mu.Lock()
+	x.t.PermissionMode = protocol.PermissionAll
+	x.mu.Unlock()
+	_, err := l.boss("desk", req)
+	refused(t, "without a yes", err, "先经用户批准")
+	yes := func(r protocol.AgentHubRequest) {
+		x.mu.Lock()
+		defer x.mu.Unlock()
+		x.approveHub("mcp__rift__copy_extension", map[string]any{"extension": r.Extension, "device": r.Device, "text": r.Text})
+	}
+	yes(req)
+	other := req
+	other.Device = "box"
+	_, err = l.boss("desk", other)
+	refused(t, "a yes for another device", err, "先经用户批准")
+	if out, err := l.boss("desk", req); err != nil || !strings.Contains(out, "已把 docs 复制到「desk」") || !slices.Equal(got, []string{"d_box x_1"}) {
+		t.Fatalf("%s %v %v", out, err, got)
+	}
+	_, err = l.boss("desk", req)
+	refused(t, "one yes used twice", err, "先经用户批准")
+	req.Extension = "skill:claude-own"
+	yes(req)
+	_, err = l.boss("desk", req)
+	refused(t, "what is not in the library", err, "只有 Rift 库里的能复制")
+
+	// What is only for work does not go to a device work is not for.
+	for _, b := range l.devs {
+		if _, err := b.m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Extensions: &[]string{"mcp:docs"}, Devices: &[]string{"d_box", "d_desk"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := l.devs["box"].m.MayCopy(protocol.ExtensionMCP, "docs", "d_rack"); err == nil {
+		t.Error("it may go anywhere")
+	}
+	p := d.in(t, d.blog, "写博客")
+	if out, err := d.call(p.ID, protocol.AgentHubRequest{Action: protocol.HubDevices, Query: "docs"}); err != nil || strings.Contains(out, "mcp:docs") {
+		t.Errorf("personal sees it: %s %v", out, err)
+	}
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubDevices, Query: "docs"}); err != nil || !strings.Contains(out, "- mcp:docs") {
+		t.Errorf("work does not: %s %v", out, err)
+	}
+}
+
+func TestWhatADeviceLacks(t *testing.T) {
+	b := newBossed(t)
+	b.opt.Tools = func(context.Context) protocol.DeviceTools {
+		return protocol.DeviceTools{Tools: []protocol.DeviceTool{{Kind: protocol.ToolMCP, Name: "docs", Off: true}, {Kind: protocol.ToolSkill, Name: "release-check", Agents: []protocol.AgentKind{protocol.AgentAntigravity}},
+			{Kind: protocol.ToolOther, Name: "公司内网"}}}
+	}
+	b.m.Close()
+	b.m = b.newManager(t)
+	for need, want := range map[string]string{
+		"other:公司内网": "", "mcp:docs": "没打开", "skill:release-check": "用不了", "skill:release": "相近的有 skill:release-check", "公司": "相近的有 other:公司内网", "command:docker": "没有 command:docker",
+	} {
+		if got := b.m.lacks(context.Background(), "work", protocol.AgentClaudeCode, []string{need}); (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", need, got, want)
+		}
+	}
+}

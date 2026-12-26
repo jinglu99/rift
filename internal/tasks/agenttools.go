@@ -27,7 +27,7 @@ type AgentTools struct {
 }
 
 // ErrAgentToken means the token belongs to no current task.
-var ErrAgentToken = errors.New("这个任务已经不能交付图片了")
+var ErrAgentToken = errors.New("这个任务现在不能用 Rift 的工具")
 
 // claudeTempDirs are where Claude Code keeps its scratch files; only the device owner's tasks may deliver from them.
 func claudeTempDirs() []string {

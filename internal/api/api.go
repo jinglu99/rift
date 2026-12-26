@@ -159,6 +159,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.Tasks != nil {
 		svc.mountCategories(mux)
+		svc.mountHub(mux)
 		svc.mountTodos(mux)
 	}
 	if svc.Extensions != nil {

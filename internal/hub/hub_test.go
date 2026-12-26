@@ -1,0 +1,145 @@
+package hub
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"rift/internal/protocol"
+	"rift/internal/tasks"
+)
+
+type trip func(*http.Request) (*http.Response, error)
+
+func (f trip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func answers(code int, body string) trip {
+	return func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}
+}
+
+func TestPeersAreOwnComputers(t *testing.T) {
+	dev := func(id, kind string, mine bool) protocol.Device {
+		return protocol.Device{Kind: kind, Mine: mine, Info: protocol.Info{DeviceID: id}}
+	}
+	self := "a"
+	p := &Peers{Self: func() string { return self }, Devices: func() []protocol.Device {
+		return []protocol.Device{dev("a", protocol.KindComputer, true), dev("b", protocol.KindServer, true), dev("phone", protocol.KindPhone, true), dev("friend", protocol.KindComputer, false), dev("", protocol.KindComputer, true)}
+	}}
+	if got := p.List(); len(got) != 1 || got[0].Info.DeviceID != "b" {
+		t.Errorf("%+v", got)
+	}
+	self = ""
+	if got := p.List(); len(got) != 0 {
+		t.Errorf("logged out: %+v", got)
+	}
+}
+
+func TestANoIsToldFromNoAnswer(t *testing.T) {
+	for name, c := range map[string]struct {
+		rt   http.RoundTripper
+		said string
+	}{
+		"a no":          {answers(400, `{"error":"没有这个项目"}`), "没有这个项目"},
+		"broken":        {answers(500, `{"error":"内部错误"}`), ""},
+		"not json":      {answers(404, `404 page not found`), ""},
+		"off":           {trip(func(*http.Request) (*http.Response, error) { return nil, errors.New("off") }), ""},
+		"not an answer": {answers(200, `<html>`), ""},
+	} {
+		p := &Peers{Dial: func() http.RoundTripper { return c.rt }}
+		_, err := p.Call(context.Background(), "b", protocol.HubCall{})
+		var no *tasks.UserError
+		if err == nil || errors.As(err, &no) != (c.said != "") || no != nil && no.Msg != c.said {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	p := &Peers{Dial: func() http.RoundTripper { return nil }}
+	if err := p.Report(context.Background(), "b", protocol.HubReport{}); err == nil {
+		t.Error("sent without a connection")
+	}
+	var went string
+	p.Dial = func() http.RoundTripper {
+		return trip(func(r *http.Request) (*http.Response, error) {
+			b, _ := io.ReadAll(r.Body)
+			went = r.URL.String() + " " + string(b)
+			return answers(200, `{"text":"好"}`)(r)
+		})
+	}
+	if ans, err := p.Call(context.Background(), "b", protocol.HubCall{ID: "1"}); err != nil || ans.Text != "好" || !strings.HasPrefix(went, "https://b:") || !strings.Contains(went, `/v1/hub/calls {"id":"1"`) {
+		t.Errorf("%+v %v %s", ans, err, went)
+	}
+}
+
+func TestToolsOfADevice(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, "bin")
+	t.Setenv("PATH", bin)
+	for _, f := range []string{filepath.Join(bin, "docker"), filepath.Join(home, ".local", "bin", "uv"), filepath.Join(bin, "my-secret-tool")} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("#!/bin/sh\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Not one that can be run.
+	if err := os.WriteFile(filepath.Join(home, ".local", "bin", "helm"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cc, agy := protocol.AgentClaudeCode, protocol.AgentAntigravity
+	host := map[protocol.AgentKind]bool{}
+	tl := &Tools{Home: home, Host: func(k protocol.AgentKind) bool { return host[k] },
+		Own: func() []protocol.OwnTool { return []protocol.OwnTool{{Name: "公司内网", Note: "在公司"}} },
+		Library: func(context.Context) ([]protocol.Extension, error) {
+			return []protocol.Extension{{ID: "x_1", Kind: protocol.ExtensionMCP, Name: "docs", Status: protocol.ExtensionOK, EnabledAgents: []protocol.AgentKind{cc}, MCP: &protocol.MCPSummary{Command: "SECRET"}},
+				{ID: "x_2", Kind: protocol.ExtensionSkill, Name: "off", Status: protocol.ExtensionOK}, {ID: "x_3", Kind: protocol.ExtensionSkill, Name: "broken", Status: protocol.ExtensionMissing}}, nil
+		},
+		Scan: func(context.Context) ([]protocol.FoundExtension, error) {
+			return []protocol.FoundExtension{{Agent: cc, Kind: protocol.ExtensionSkill, Name: "mine", Status: protocol.ExtensionOK}, {Agent: agy, Kind: protocol.ExtensionSkill, Name: "agys", Status: protocol.ExtensionOK},
+				{Agent: cc, Kind: protocol.ExtensionMCP, Name: "docs", Status: protocol.ExtensionOK}, {Kind: protocol.ExtensionSkill, Name: "shared", Status: protocol.ExtensionOK}}, nil
+		}}
+	names := func() []string {
+		var out []string
+		for _, x := range tl.List(context.Background()).Tools {
+			if x.Kind != protocol.ToolSystem {
+				s := string(x.Kind) + ":" + x.Name
+				if x.Off {
+					s += "(off)"
+				}
+				out = append(out, s)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	has := func(want ...string) {
+		t.Helper()
+		got := names()
+		for _, w := range want {
+			if !slices.Contains(got, w) {
+				t.Errorf("no %s in %v", w, got)
+			}
+		}
+		for _, no := range []string{"command:my-secret-tool", "command:helm", "skill:broken"} {
+			if slices.Contains(got, no) {
+				t.Errorf("%s in %v", no, got)
+			}
+		}
+	}
+	has("mcp:docs", "skill:off(off)", "command:docker", "command:uv", "other:公司内网")
+	if slices.Contains(names(), "skill:mine") {
+		t.Error("what the agent installed itself counts though tasks do not load it")
+	}
+	host[cc] = true
+	has("skill:mine", "skill:shared")
+	if got := names(); slices.Contains(got, "skill:agys") || strings.Count(strings.Join(got, " "), "mcp:docs") != 1 {
+		t.Errorf("%v", got)
+	}
+}

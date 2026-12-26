@@ -40,7 +40,7 @@ var bossNever = []string{"Bash", "BashOutput", "KillShell", "Write", "Edit", "Mu
 
 // categoryOf is the category a task belongs to; empty when it is in none.
 func (m *Manager) categoryOf(k kin) string {
-	if k.bossy() {
+	if k.bossy() || k.device != "" {
 		return k.category
 	}
 	if m.opt.Bosses == nil {
@@ -59,8 +59,11 @@ func (m *Manager) gave(id string, k, o kin) bool {
 	if o.parent == id {
 		return true
 	}
+	if o.parentDevice != "" {
+		return o.parentDevice == k.device && k.role == protocol.RoleBoss && o.parentRole == protocol.RoleBoss && m.categoryOf(o) == k.category
+	}
 	p, ok := m.kinship(o.parent)
-	return ok && k.role == protocol.RoleBoss && p.role == protocol.RoleBoss && p.category == k.category
+	return ok && k.role == protocol.RoleBoss && p.role == protocol.RoleBoss && p.category == k.category && k.device == ""
 }
 
 // inCharge is who hears of work that parent gave: for a boss, whoever is it now.

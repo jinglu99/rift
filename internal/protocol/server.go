@@ -90,6 +90,8 @@ type DeviceSettings struct {
 	Memory *bool `json:"memory,omitempty"`
 	// MemoryDevices are the other devices a project here shares its memories with from its first one on; nil means none.
 	MemoryDevices *[]string `json:"memory_devices,omitempty"`
+	// Tools are what the user says this device has beside what Rift can see; a change replaces the list.
+	Tools *[]OwnTool `json:"tools,omitempty"`
 	// Proxies are how this device reaches what models come from, by provider ID or ProxyAgentPrefix and an agent for its
 	// own account; a missing one follows the environment. A change names only those it changes. Always written out, so a
 	// riftd from before it can be told (decision 0202).

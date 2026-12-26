@@ -457,7 +457,7 @@ func (m *Manager) todoRests(ctx context.Context, t *task) error {
 		return err
 	}
 	said := lastAnswer(talk)
-	k, given := m.kinship(t.kin.parent)
+	giver, given := m.givenBy(t.kin)
 	now, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {
 		if x.State != protocol.TodoDoing || x.TaskID != t.t.ID {
 			return nil
@@ -465,7 +465,7 @@ func (m *Manager) todoRests(ctx context.Context, t *task) error {
 		if x.Result == "" {
 			x.Result = clipped(said, todoResult)
 		}
-		if x.Ready == "" && (!given || k.role != protocol.RoleBoss) {
+		if x.Ready == "" && (!given || giver != protocol.RoleBoss) {
 			x.Ready = lookAndSay
 		}
 		return nil
@@ -486,12 +486,12 @@ func (m *Manager) todoLoses(task string) {
 }
 
 // boardWork puts work a boss has just given away on the board.
-func (m *Manager) boardWork(ctx context.Context, from, child protocol.Task, project, title string) error {
+func (m *Manager) boardWork(ctx context.Context, from protocol.Task, me kin, child protocol.Task, project, title string) error {
 	ch := protocol.TodoChange{}
 	if title = strings.TrimSpace(title); title != "" && written(protocol.TodoChange{Title: &title}) == nil {
 		ch.Title = &title
 	}
-	t := protocol.Todo{ID: "todo_" + randHex(8), Project: project, State: protocol.TodoDoing, TaskID: child.ID, AddedBy: &protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote}}
+	t := protocol.Todo{ID: "todo_" + randHex(8), Project: project, State: protocol.TodoDoing, TaskID: child.ID, AddedBy: &protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}
 	fill(&t, ch)
 	added, err := m.opt.Store.AddTodo(ctx, t)
 	if err != nil {
@@ -551,7 +551,20 @@ func (m *Manager) visibleTodo(ctx context.Context, me kin, id string) (protocol.
 	return t, err
 }
 
-func (m *Manager) hubTodos(ctx context.Context, me kin, req protocol.AgentHubRequest) (string, error) {
+func (m *Manager) hubTodos(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest) (string, error) {
+	here, err := m.hubTodosHere(ctx, me, req)
+	var no *UserError
+	if err != nil && (m.opt.Peers == nil || !errors.As(err, &no)) {
+		return "", err
+	}
+	if err != nil {
+		here = no.Msg
+	}
+	req.Project = nameOf(req.Project)
+	return m.elsewhere(ctx, from, me, req, here), nil
+}
+
+func (m *Manager) hubTodosHere(ctx context.Context, me kin, req protocol.AgentHubRequest) (string, error) {
 	want := ""
 	if req.Project != "" {
 		var err error

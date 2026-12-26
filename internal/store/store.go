@@ -111,6 +111,15 @@ var migrations = []string{
 	CREATE TABLE todo_talk (
 		seq INTEGER PRIMARY KEY AUTOINCREMENT, todo_id TEXT NOT NULL REFERENCES todos (id) ON DELETE CASCADE, data TEXT NOT NULL);
 	CREATE INDEX todo_talk_todo ON todo_talk (todo_id, seq);`,
+	`ALTER TABLE tasks ADD COLUMN parent_device_id TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN parent_role TEXT NOT NULL DEFAULT '';
+	CREATE TABLE hub_away (
+		task_id TEXT PRIMARY KEY, parent_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE, device_id TEXT NOT NULL,
+		title TEXT NOT NULL, busy INTEGER NOT NULL, last_report TEXT NOT NULL DEFAULT '');
+	CREATE INDEX hub_away_parent ON hub_away (parent_id);
+	CREATE TABLE hub_out (
+		id TEXT PRIMARY KEY, device_id TEXT NOT NULL, parent_id TEXT NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL,
+		created_at TEXT NOT NULL);`,
 }
 
 const (
@@ -188,7 +197,7 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at, seen_at, opened_at, parent_task_id, role, category_id`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at, seen_at, opened_at, parent_task_id, role, category_id, parent_device_id, parent_role`
 
 // taskFields are t's fields in taskCols order, for scanning and inserting.
 func taskFields(t *protocol.Task) []any {
@@ -196,7 +205,8 @@ func taskFields(t *protocol.Task) []any {
 		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat,
 		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ForkedFromTaskID, &t.ForkedFromSeq, &t.WorktreeOf, &t.Branch,
 		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome, &t.PinnedAt,
-		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}, &t.ActiveAt, &t.SeenAt, &t.OpenedAt, &t.ParentTaskID, &t.Role, &t.CategoryID}
+		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}, &t.ActiveAt, &t.SeenAt, &t.OpenedAt, &t.ParentTaskID, &t.Role, &t.CategoryID,
+		&t.ParentDeviceID, &t.ParentRole}
 }
 
 // taskRepos stores a task's repositories as JSON in one column, empty when it has none.
@@ -322,7 +332,7 @@ func (s *Store) DeleteAll(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 	// Emptying the search index row by row takes seconds per megabyte, longer than a login may take.
-	for _, q := range []string{`DELETE FROM events`, `DROP TABLE event_text`, newEventText, secureEventText, `DELETE FROM client_msgs`, `DELETE FROM queued_msgs`, `DELETE FROM attachments`, `DELETE FROM todos`, `DELETE FROM tasks`} {
+	for _, q := range []string{`DELETE FROM events`, `DROP TABLE event_text`, newEventText, secureEventText, `DELETE FROM client_msgs`, `DELETE FROM queued_msgs`, `DELETE FROM attachments`, `DELETE FROM todos`, `DELETE FROM hub_out`, `DELETE FROM tasks`} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("delete tasks: %w", err)
 		}

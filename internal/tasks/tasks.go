@@ -104,6 +104,12 @@ type Options struct {
 	RemoteAgent func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error)
 	// SelfDeviceID is this device's server ID, so choosing it as the agent device means "here"; nil means none.
 	SelfDeviceID func() string
+	// Peers are the account's other computers and servers; nil when there are none to work with.
+	Peers Peers
+	// Tools is what this device has that a task may need; nil means nothing is known.
+	Tools func(ctx context.Context) protocol.DeviceTools
+	// CopyExtension copies a skill or an MCP server from another device's library and returns its name.
+	CopyExtension func(ctx context.Context, device, id string) (string, error)
 	// DeviceName is what the user calls one of their devices; empty when it is none.
 	DeviceName func(id string) string
 	// Provider resolves how this device reaches a model provider now, for one task when taskID is given; nil means
@@ -169,7 +175,12 @@ type Manager struct {
 	stopClean       chan struct{}
 	cleanOnce       sync.Once
 
-	repoMu      sync.Mutex
+	repoMu sync.Mutex
+	// calls are what other devices asked for lately; outMu is held while reports are sent to them.
+	callMu sync.Mutex
+	calls  map[string]*called
+	outMu  sync.Mutex
+
 	repoCache   map[string]*projectRepo // by the project's path
 	repoTimeout time.Duration
 
@@ -348,7 +359,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
 	m.cloneCtx, m.stopClone = context.WithCancel(context.Background())
 	if opt.DataDir != "" {
 		_, _ = m.CleanStaging(ctx)
@@ -694,6 +705,9 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 type lineage struct {
 	parent string
 	role   protocol.TaskRole
+	// device is where parent is when that is another one, and giver then what it is for.
+	device string
+	giver  protocol.TaskRole
 	from   []protocol.MessageFrom
 }
 
@@ -784,7 +798,7 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 		ID: "t_" + randHex(12), Title: taskTitle(prompt, staged), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice, ProviderID: providerID,
-		Effort: req.Effort, ParentTaskID: born.parent, Role: born.role,
+		Effort: req.Effort, ParentTaskID: born.parent, ParentDeviceID: born.device, ParentRole: born.giver, Role: born.role,
 	}, firstFrom: born.from}
 	if req.Chat {
 		dir, err := m.makeChatDir(t.t.ID)

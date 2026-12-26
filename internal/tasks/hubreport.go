@@ -98,6 +98,13 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, err error
 	default:
 		text = orElse(text, "它没有写结论，用 read_task 看看它做了什么。")
 	}
+	if t.kin.parentDevice != "" {
+		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), t.kin.parentDevice, t.kin.parent, from, clipped(text, reportLen))
+		if ok && err == nil {
+			m.pumps.Go(func() { m.sendOut(context.Background()) })
+		}
+		return "", err
+	}
 	to := m.inCharge(t.kin.parent)
 	ok, err := m.opt.Store.Report(ctx, to, from, clipped(text, reportLen))
 	if !ok || err != nil {
@@ -138,7 +145,11 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 		if used += len([]rune(r.Text)); used > reportsLen && len(from) > 0 {
 			break
 		}
-		fmt.Fprintf(&b, "\n## 「%s」（%s）%s\n%s\n", r.From.Title, r.From.TaskID, kindWords[r.From.Kind], strings.TrimSpace(r.Text))
+		where := ""
+		if r.From.DeviceID != "" {
+			where = "，在「" + m.deviceName(r.From.DeviceID) + "」上"
+		}
+		fmt.Fprintf(&b, "\n## 「%s」（%s%s）%s\n%s\n", r.From.Title, r.From.TaskID, where, kindWords[r.From.Kind], strings.TrimSpace(r.Text))
 		from, last = append(from, r.From), r.Seq
 	}
 	b.WriteString("\n" + notOrders)

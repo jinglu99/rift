@@ -621,6 +621,8 @@ export type Info = {
   addresses?: DeviceAddress[] | null;
   // This riftd follows who may use a provider (decision 0200).
   provider_sharing?: boolean;
+  // This riftd takes work from tasks on the account's other devices (decision 0208).
+  hub?: boolean;
 };
 
 // One repository of a project group a task works in, and the branch its worktree started from.
@@ -682,6 +684,9 @@ export type Task = {
   worktree_repos?: TaskRepo[];
   // The task whose agent started this one, and what the task is for (decision 0204).
   parent_task_id?: string;
+  // The device that task is on when it is another one, and what it is for then.
+  parent_device_id?: string;
+  parent_role?: TaskRole;
   role?: TaskRole;
   // The category a boss looks after.
   category_id?: string;
@@ -705,6 +710,8 @@ export type MessageFrom = {
   task_id: string;
   title: string;
   kind: MessageKind;
+  // The device that task is on when it is another one than where this is read.
+  device_id?: string;
 };
 
 // What a task's agent says about its work; riftd does not check it.
@@ -731,7 +738,9 @@ export type HubAction =
   | 'todos'
   | 'todo_add'
   | 'todo_change'
-  | 'todo_take';
+  | 'todo_take'
+  | 'devices'
+  | 'copy';
 
 // A call of a tool with which an agent sees and reaches other tasks.
 export type AgentHubRequest = {
@@ -752,7 +761,82 @@ export type AgentHubRequest = {
   todo?: TodoChange;
   title?: string;
   off_board?: boolean;
+  // Where a new task or a copy goes, what the new task cannot do without, and what to copy.
+  device?: string;
+  needs?: string[];
+  extension?: string;
   ways?: WaysChange;
+};
+
+// What the user's devices ask of each other for the agent of a task (decision 0208).
+export type HubCaller = {
+  task_id: string;
+  title: string;
+  role?: TaskRole;
+  category_id?: string;
+  agent: AgentKind;
+  model?: string;
+  provider_id?: string;
+  effort?: Effort;
+  mode: PermissionMode;
+  said?: string;
+};
+
+export type HubPlace = {
+  repo?: string;
+  repo_dir?: string;
+  name?: string;
+};
+
+export type HubCall = {
+  id: string;
+  caller: HubCaller;
+  find?: string;
+  check?: boolean;
+  place?: HubPlace;
+  request: AgentHubRequest;
+  from_device_id?: string;
+  extension_id?: string;
+};
+
+export type HubAnswer = {
+  text?: string;
+  found?: boolean;
+  task_id?: string;
+  title?: string;
+  why?: string;
+  busy?: number;
+  tools?: DeviceTools;
+};
+
+export type HubReport = {
+  id: string;
+  parent_task_id: string;
+  from: MessageFrom;
+  text: string;
+};
+
+export type ToolKind = 'skill' | 'mcp' | 'command' | 'system' | 'other';
+
+// Something a task may need that a device has.
+export type DeviceTool = {
+  kind: ToolKind;
+  name: string;
+  note?: string;
+  // The agents that can use it, absent for all; off means none until the user switches it on.
+  agents?: AgentKind[];
+  off?: boolean;
+  id?: string;
+};
+
+export type DeviceTools = {
+  tools: DeviceTool[];
+};
+
+// Something the user says a device has.
+export type OwnTool = {
+  name: string;
+  note?: string;
 };
 
 export type AgentHubResponse = {
@@ -1595,6 +1679,8 @@ export type DeviceSettings = {
   memory?: boolean;
   // The other devices a new project shares its memories with; absent means none.
   memory_devices?: string[];
+  // What the user says the device has; a change replaces the list.
+  tools?: OwnTool[];
   // By provider ID, or 'agent:' and its kind for the account an agent is signed in with. Always there when read from a
   // riftd that knows proxies (decision 0202); a change names only those it changes.
   proxies?: Record<string, ProxySetting> | null;

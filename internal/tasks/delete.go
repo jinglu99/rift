@@ -81,9 +81,15 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 		keep = store.KeptDir{Path: snap.Workdir, Maker: maker}
 	}
 	parent := t.kin.parent
-	if parent != "" {
+	gone := protocol.MessageFrom{TaskID: id, Title: snap.Title, Kind: protocol.MessageGone}
+	if away := t.kin.parentDevice; away != "" {
+		if _, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), away, parent, gone, "它没有交出结果。"); err != nil {
+			log.Printf("task %s: tell whoever gave it its work: %v", id, err)
+		}
+		parent = ""
+		defer m.pumps.Go(func() { m.sendOut(context.Background()) })
+	} else if parent != "" {
 		parent = m.inCharge(parent)
-		gone := protocol.MessageFrom{TaskID: id, Title: snap.Title, Kind: protocol.MessageGone}
 		if ok, err := m.opt.Store.Report(ctx, parent, gone, "它没有交出结果。"); err != nil || !ok {
 			parent = ""
 		}
