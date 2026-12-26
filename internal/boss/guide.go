@@ -17,7 +17,7 @@ var styles = map[protocol.BossStyle]string{
 
 var modes = map[protocol.PermissionMode]string{
 	protocol.PermissionAsk:  "每次询问：改文件和运行命令都要用户批准",
-	protocol.PermissionAuto: "自动：改文件直接做，运行命令要用户批准",
+	protocol.PermissionAuto: "自动：改文件和只看不改的命令直接做，其他命令要用户批准",
 	protocol.PermissionAll:  "完全放行：都不用用户批准",
 }
 

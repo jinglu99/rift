@@ -30,6 +30,6 @@ export function saveDefaultMode(
 
 export const modeDesc: Record<PermissionMode, string> = {
   ask: '读写文件、运行命令之前都先问你',
-  auto: '读写项目里的文件直接做，运行命令先问你',
+  auto: '读写项目里的文件、只看不改的命令直接做，其他命令先问你',
   all: '都直接做，不再问你，项目以外的文件也能读写',
 };

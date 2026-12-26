@@ -76,6 +76,9 @@ func Decide(mode protocol.PermissionMode, tool string, input map[string]any, all
 		}
 	}
 	if mode == protocol.PermissionAuto && (readOnly[tool] || writes[tool]) {
+		if p, _ := ToolPath(tool, input); writes[tool] && TouchesGit(p) {
+			return Ask, ""
+		}
 		return Allow, ""
 	}
 	return Ask, ""

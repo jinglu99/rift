@@ -133,7 +133,7 @@ var hubTools = []map[string]any{
 			"talk":           text("How to write to the user"),
 			"batch":          text("How much to gather before checking and merging it at once"),
 			"worker":         map[string]any{"type": "string", "enum": agentNames, "description": "Which agent work goes to when nobody said"},
-			"worker_mode":    map[string]any{"type": "string", "enum": []string{string(protocol.PermissionAsk), string(protocol.PermissionAuto), string(protocol.PermissionAll)}, "description": "What the tasks you give work to may do without the user's approval. ask: nothing that changes something; auto: change files, but not run commands; all: everything"},
+			"worker_mode":    map[string]any{"type": "string", "enum": []string{string(protocol.PermissionAsk), string(protocol.PermissionAuto), string(protocol.PermissionAll)}, "description": "What the tasks you give work to may do without the user's approval. ask: nothing that changes something; auto: change files and run commands that only look, but no others; all: everything"},
 			"hands":          map[string]any{"type": "integer", "description": "How many tasks at work at a time, 1 to 8"},
 			"quiet":          text("When only what is major may disturb the user, as 22:00-09:00; empty ends it"),
 			"add_wish":       text("One thing the user wants from now on, in the user's words"),

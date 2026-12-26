@@ -1678,7 +1678,31 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 		input = maps.Clone(input)
 		input["command"] = inner
 	}
+	if tool == "Bash" && mode == protocol.PermissionAuto && m.ownAgent(t) && m.readsOnly(t, input) {
+		return policy.Allow, ""
+	}
 	return policy.Decide(mode, tool, input, func(p string) bool { return m.toolAllows(t, tool, p) }, m.ownAgent(t), t.always)
+}
+
+// readsOnly is whether a command only looks at the task's own project or folder: with other projects a file tool may
+// read, a command is still asked for (decision 0210). Caller holds t.mu.
+func (m *Manager) readsOnly(t *task, input map[string]any) bool {
+	cmd, _ := input["command"].(string)
+	dir := t.t.Workdir
+	// agy says where it runs a command.
+	for _, k := range []string{"Cwd", "cwd"} {
+		if v, ok := input[k]; ok {
+			if dir, ok = v.(string); !ok {
+				return false
+			}
+		}
+	}
+	roots := []string{t.t.Workdir}
+	if !t.t.Chat {
+		roots = append(roots, m.projectDir(t))
+	}
+	may := func(p string) bool { return workdirs.Within(p, t.t.Workdir, roots) }
+	return may(dir) && policy.ReadsOnly(cmd, dir, may)
 }
 
 func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
