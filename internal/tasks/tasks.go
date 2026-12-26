@@ -104,6 +104,9 @@ type Options struct {
 	RemoteAgent func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error)
 	// SelfDeviceID is this device's server ID, so choosing it as the agent device means "here"; nil means none.
 	SelfDeviceID func() string
+	// AutoEvery and AutoIdle are how often to look for something to begin by itself, and for how long nothing must have
+	// gone on; 0 means the usual.
+	AutoEvery, AutoIdle time.Duration
 	// Peers are the account's other computers and servers; nil when there are none to work with.
 	Peers Peers
 	// Tools is what this device has that a task may need; nil means nothing is known.
@@ -351,6 +354,12 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.EnvInitTimeout == 0 {
 		opt.EnvInitTimeout = agent.DefaultEnvInitTimeout
 	}
+	if opt.AutoEvery == 0 {
+		opt.AutoEvery = autoEvery
+	}
+	if opt.AutoIdle == 0 {
+		opt.AutoIdle = autoIdle
+	}
 	if opt.ReportDelay == 0 {
 		opt.ReportDelay = 3 * time.Second
 	}
@@ -440,6 +449,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		return nil, err
 	}
 	m.ready.Store(true)
+	m.cleanWG.Go(func() { m.autoLoop(m.opt.AutoEvery) })
 	return m, m.catchUp(ctx)
 }
 

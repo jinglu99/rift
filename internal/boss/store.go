@@ -30,6 +30,8 @@ const (
 	maxWishes     = 4000
 	maxCategories = 20
 	maxHistory    = 10
+	usualPerDay   = 5
+	maxPerDay     = 50
 )
 
 // ErrNotFound means there is no such category.
@@ -46,6 +48,9 @@ type kept struct {
 	Before []protocol.Category `json:"before,omitempty"`
 	// N counts the changes of what other devices are told of, on whichever device they were made.
 	N int64 `json:"n,omitempty"`
+	// Begun is how many things were begun by themselves on Day.
+	Day   string `json:"day,omitempty"`
+	Begun int    `json:"begun,omitempty"`
 }
 
 // Store holds the categories in categories.json.
@@ -99,6 +104,13 @@ func view(k kept) protocol.Category {
 	c.Projects, c.Ways.Wishes = append([]string{}, c.Projects...), append([]string{}, c.Ways.Wishes...)
 	c.Repos, c.Devices, c.Extensions = append([]string{}, c.Repos...), append([]string{}, c.Devices...), append([]string{}, c.Extensions...)
 	c.Matched = []string{}
+	if c.Auto.PerDay == 0 {
+		c.Auto.PerDay = usualPerDay
+	}
+	c.Auto.Today = 0
+	if k.Day == time.Now().Format(time.DateOnly) {
+		c.Auto.Today = k.Begun
+	}
 	c.CanUndo = len(k.Before) > 0
 	// One kept before there was such a setting.
 	if c.Ways.WorkerMode == "" {
@@ -194,7 +206,7 @@ func (s *Store) Undo(id string) (protocol.Category, error) {
 	old := next[i].Before[n-1]
 	was := rule(next[i])
 	next[i].Name, next[i].Ways, next[i].Projects = old.Name, old.Ways, old.Projects
-	next[i].Repos, next[i].Devices, next[i].Extensions = old.Repos, old.Devices, old.Extensions
+	next[i].Repos, next[i].Devices, next[i].Extensions, next[i].Auto = old.Repos, old.Devices, old.Extensions, old.Auto
 	if !same(was, rule(next[i])) {
 		next[i].N, next[i].Clash = next[i].N+1, false
 		defer s.nudge()
@@ -208,6 +220,32 @@ func (s *Store) Undo(id string) (protocol.Category, error) {
 		return protocol.Category{}, err
 	}
 	return view(s.list[i]), nil
+}
+
+// Begin counts one thing the category began by itself on day.
+func (s *Store) Begin(id, day string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.find(id)
+	if i < 0 {
+		return ErrNotFound
+	}
+	next := slices.Clone(s.list)
+	if next[i].Day != day {
+		next[i].Day, next[i].Begun = day, 0
+	}
+	next[i].Begun++
+	return s.save(next)
+}
+
+// Begun is how many that were.
+func (s *Store) Begun(id, day string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := s.find(id); i >= 0 && s.list[i].Day == day {
+		return s.list[i].Begun
+	}
+	return 0
 }
 
 // SetBoss says which conversation is the boss's now.
@@ -242,6 +280,12 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 		if c.Ways, err = Apply(c.Ways, *ch.Ways); err != nil {
 			return protocol.Category{}, err
 		}
+	}
+	if ch.Auto != nil {
+		if ch.Auto.PerDay < 1 || ch.Auto.PerDay > maxPerDay {
+			return protocol.Category{}, &ValidationError{fmt.Sprintf("每天自动开始的件数要在 1 到 %d 之间", maxPerDay)}
+		}
+		c.Auto = protocol.AutoStart{On: ch.Auto.On, PerDay: ch.Auto.PerDay}
 	}
 	if err := applyRule(&c, ch); err != nil {
 		return protocol.Category{}, err

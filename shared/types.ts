@@ -894,6 +894,8 @@ export type Category = {
   repos?: string[];
   devices?: string[];
   extensions?: string[];
+  // Whether this device begins what is next for it by itself.
+  auto?: AutoStart;
   // Two devices changed those at the same time; the stricter is in force until the user has looked.
   clash?: boolean;
 };
@@ -905,7 +907,15 @@ export type CategoryChange = {
   repos?: string[];
   devices?: string[];
   extensions?: string[];
+  auto?: AutoStart;
   settled?: boolean;
+};
+
+// A device begins what is next on the board, one thing at a time, while it has nothing to do.
+export type AutoStart = {
+  on: boolean;
+  per_day: number;
+  today?: number;
 };
 
 // What the user's devices tell each other of the categories.
@@ -948,6 +958,9 @@ export type Todo = {
   // Missing when the user added it.
   added_by?: MessageFrom;
   // The task that does it.
+  // Rift began it by itself, and how many times in a row such work has led to more.
+  auto?: boolean;
+  gen?: number;
   task_id?: string;
   // How to try what was done; it then waits for the user.
   ready?: string;

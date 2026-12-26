@@ -69,8 +69,18 @@ type Category struct {
 	Repos      []string `json:"repos"`
 	Devices    []string `json:"devices"`
 	Extensions []string `json:"extensions"`
+	// Auto is whether this device begins what is next for it by itself.
+	Auto AutoStart `json:"auto"`
 	// Clash means two devices changed those at the same time and the stricter is in force until the user has looked.
 	Clash bool `json:"clash,omitempty"`
+}
+
+// AutoStart has a device begin what is next on the board, one thing at a time, while it has nothing to do.
+type AutoStart struct {
+	On     bool `json:"on"`
+	PerDay int  `json:"per_day"`
+	// Today is how many were begun today.
+	Today int `json:"today,omitempty"`
 }
 
 // CategoryRule is what the user's devices tell each other of a category; of two, the one with the higher N counts.
@@ -98,6 +108,8 @@ type CategoryChange struct {
 	Repos      *[]string `json:"repos,omitempty"`
 	Devices    *[]string `json:"devices,omitempty"`
 	Extensions *[]string `json:"extensions,omitempty"`
+	// Auto replaces what there is.
+	Auto *AutoStart `json:"auto,omitempty"`
 	// Settled ends a clash: what is in force is right.
 	Settled bool `json:"settled,omitempty"`
 }

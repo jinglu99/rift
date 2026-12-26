@@ -632,7 +632,7 @@ func todoText1(t protocol.Todo) string {
 	return b.String()
 }
 
-func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, ch *protocol.TodoChange) (string, error) {
+func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, byOthers bool, ch *protocol.TodoChange) (string, error) {
 	if ch == nil || ch.Title == nil {
 		return "", &UserError{"请写 title：一句话，用户看得懂"}
 	}
@@ -689,6 +689,12 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, ch
 	}
 	ch.Ready, ch.Result = nil, nil
 	fill(&t, *ch)
+	if t.Gen, err = m.genOf(ctx, from, me, byOthers); err != nil {
+		return "", err
+	}
+	if t.Gen > maxGen && t.Major == "" {
+		t.Major = outOfHand
+	}
 	added, err := m.opt.Store.AddTodo(ctx, t)
 	if err != nil {
 		return "", err

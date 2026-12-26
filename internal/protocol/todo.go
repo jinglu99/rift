@@ -51,6 +51,9 @@ type Todo struct {
 	Approved bool   `json:"approved,omitempty"`
 	// AddedBy is the task whose agent added it; missing when the user did.
 	AddedBy *MessageFrom `json:"added_by,omitempty"`
+	// Auto means Rift began it by itself, which it does once; Gen is how many times in a row such work has led to more.
+	Auto bool `json:"auto,omitempty"`
+	Gen  int  `json:"gen,omitempty"`
 	// TaskID is the task that does it.
 	TaskID string `json:"task_id,omitempty"`
 	// Ready is how the user can try what was done; set, it waits for them to.

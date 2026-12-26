@@ -138,16 +138,9 @@ func (m *Manager) askNew(ctx context.Context, t protocol.Todo, q string) (func(c
 	if t.Project == "" {
 		return nil, &UserError{"这件事不属于哪个项目，没有 Agent 能回答。先给它选一个项目"}
 	}
-	all, err := m.opt.Store.Tasks(ctx)
+	like, err := m.lastLike(ctx, t.Project, protocol.AgentClaudeCode)
 	if err != nil {
 		return nil, err
-	}
-	like := protocol.Task{Agent: protocol.AgentClaudeCode}
-	last := ""
-	for _, x := range all {
-		if k := kinOf(x); k.owner && x.Agent == protocol.AgentClaudeCode && x.AgentDeviceID == "" && !k.bossy() && m.projectOf(k.place) == t.Project && x.CreatedAt > last {
-			like, last = x, x.CreatedAt
-		}
 	}
 	tmp := &task{pending: map[string]pendingReq{}, t: protocol.Task{ID: "t_" + randHex(12), Workdir: t.Project, Agent: like.Agent, PermissionMode: protocol.PermissionAsk,
 		Model: like.Model, ProviderID: like.ProviderID, Effort: like.Effort, AgentSessionID: newUUID()}}

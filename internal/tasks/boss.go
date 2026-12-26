@@ -29,6 +29,9 @@ type Bosses interface {
 	// OfRepo is the category a repository's address belongs to; Sorts is whether any goes by those.
 	OfRepo(repo string) string
 	Sorts() bool
+	// Begin counts one thing a category began by itself on a day, as 2026-12-31; Begun is how many that were.
+	Begin(id, day string) error
+	Begun(id, day string) int
 	SetBoss(id, task string) error
 }
 

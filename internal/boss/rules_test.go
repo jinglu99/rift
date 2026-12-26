@@ -272,3 +272,36 @@ func TestOthersHearOfRulesOnly(t *testing.T) {
 	}
 	hears("news from another device")
 }
+
+func TestAutoStartIsTheDevicesOwn(t *testing.T) {
+	s, other := open(t), open(t)
+	if c, _ := s.Get("work"); c.Auto.On || c.Auto.PerDay != usualPerDay {
+		t.Fatalf("at first %+v", c.Auto)
+	}
+	for _, n := range []int{0, maxPerDay + 1} {
+		if _, err := s.Update("work", protocol.CategoryChange{Auto: &protocol.AutoStart{On: true, PerDay: n}}); err == nil {
+			t.Errorf("took %d a day", n)
+		}
+	}
+	set(t, s, "work", protocol.CategoryChange{Auto: &protocol.AutoStart{On: true, PerDay: 3, Today: 99}, Devices: &[]string{"d1"}})
+	today := time.Now().Format(time.DateOnly)
+	for range 2 {
+		if err := s.Begin("work", today); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again, err := Open(s.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := again.Get("work"); c.Auto != (protocol.AutoStart{On: true, PerDay: 3, Today: 2}) || again.Begun("work", "2020-01-01") != 0 {
+		t.Errorf("kept %+v", c.Auto)
+	}
+	meet(t, s, other)
+	if c, _ := other.Get("work"); c.Auto.On || len(c.Devices) != 1 {
+		t.Errorf("another device begins things too: %+v", c)
+	}
+	if c, err := s.Undo("work"); err != nil || c.Auto.On {
+		t.Errorf("undo: %+v %v", c.Auto, err)
+	}
+}

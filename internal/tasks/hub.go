@@ -286,7 +286,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	case protocol.HubTodos:
 		return m.hubTodos(ctx, from, me, req)
 	case protocol.HubTodoAdd:
-		return m.hubTodoAdd(ctx, from, me, req.Todo)
+		return m.hubTodoAdd(ctx, from, me, byOthers, req.Todo)
 	case protocol.HubTodoChange:
 		return m.hubTodoChange(ctx, from, me, req.TodoID, req.Todo)
 	case protocol.HubTodoTake:

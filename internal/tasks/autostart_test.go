@@ -1,0 +1,218 @@
+package tasks
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"rift/internal/protocol"
+)
+
+// auto is a bossed whose device begins what is next by itself once told to, as soon as nothing goes on.
+func newAuto(t *testing.T, on bool, perDay int) *bossed {
+	t.Helper()
+	b := newBossed(t)
+	b.opt.AutoEvery, b.opt.AutoIdle = 20*time.Millisecond, time.Millisecond
+	b.m.Close()
+	b.m = b.newManager(t)
+	b.auto(t, "personal", on, perDay)
+	return b
+}
+
+func (b *bossed) auto(t *testing.T, category string, on bool, perDay int) {
+	t.Helper()
+	if _, err := b.m.UpdateCategory(context.Background(), category, protocol.CategoryChange{Auto: &protocol.AutoStart{On: on, PerDay: perDay}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (b *bossed) next(t *testing.T, project, title string, ch protocol.TodoChange) protocol.Todo {
+	t.Helper()
+	ch.Title, ch.Project = &title, &project
+	x, err := b.m.AddTodo(context.Background(), ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return x
+}
+
+func (b *bossed) at(t *testing.T, id string) protocol.Todo {
+	t.Helper()
+	list, err := b.m.Todos(context.Background(), "", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(list.Todos, func(x protocol.Todo) bool { return x.ID == id })
+	if i < 0 {
+		t.Fatalf("%s is not on the board", id)
+	}
+	return list.Todos[i]
+}
+
+func still(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for range 10 {
+		time.Sleep(30 * time.Millisecond)
+		if !ok() {
+			t.Fatal(what)
+		}
+	}
+}
+
+func TestBeginsWhatIsNextByItself(t *testing.T) {
+	b := newAuto(t, false, 5)
+	x := b.next(t, b.blog, "写一篇介绍", protocol.TodoChange{})
+	still(t, "it began though it was not told to", func() bool { return b.at(t, x.ID).State == protocol.TodoNext })
+	// What the user lets the tasks of a boss do without asking is not for one nobody asked for.
+	if _, err := b.m.UpdateCategory(context.Background(), "personal", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: ptr(protocol.PermissionAll)}}); err != nil {
+		t.Fatal(err)
+	}
+	b.auto(t, "personal", true, 5)
+	eventuallyTrue(t, "it is ready to be looked at", func() bool { return b.at(t, x.ID).Wait == protocol.WaitTest })
+	got := b.at(t, x.ID)
+	if !got.Auto {
+		t.Errorf("%+v", got)
+	}
+	task, err := b.m.Task(context.Background(), got.TaskID)
+	if err != nil || task.PermissionMode != protocol.PermissionAuto || task.ParentTaskID != "" {
+		t.Errorf("%+v %v", task, err)
+	}
+	evs, _ := b.opt.Store.Events(context.Background(), task.ID, 0, 0)
+	if evs[0].From == nil || !strings.Contains(evs[0].Text, "写一篇介绍") {
+		t.Errorf("it looks as if the user had said it: %+v", evs[0])
+	}
+	if c := b.m.Categories()[1]; c.Auto.Today != 1 {
+		t.Errorf("today %+v", c.Auto)
+	}
+}
+
+func TestLeavesAloneWhatIsNotForIt(t *testing.T) {
+	b := newAuto(t, true, 5)
+	major := b.next(t, b.blog, "删掉旧文章", protocol.TodoChange{Major: ptr("删了就没了")})
+	later := b.next(t, b.blog, "换个皮肤", protocol.TodoChange{State: ptr(protocol.TodoLater)})
+	work := b.next(t, b.app, "工作上的事", protocol.TodoChange{})
+	loose := b.next(t, "", "不知道是哪的事", protocol.TodoChange{})
+	still(t, "one of them began", func() bool {
+		for _, x := range []protocol.Todo{major, later, work, loose} {
+			if b.at(t, x.ID).TaskID != "" {
+				return false
+			}
+		}
+		return true
+	})
+	if _, err := b.m.ChangeTodo(context.Background(), major.ID, protocol.TodoChange{Approved: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "what is major began once the user agreed", func() bool { return b.at(t, major.ID).TaskID != "" })
+}
+
+func TestOneAtATimeAndSoManyADay(t *testing.T) {
+	b := newAuto(t, false, 5)
+	b.in(t, b.app, "随便做点什么")
+	busy := b.next(t, b.blog, "[[slow 1500]]", protocol.TodoChange{})
+	_ = busy
+	b.workdir = b.app
+	mine := b.create(t, protocol.PermissionAuto, "[[slow 900]]")
+	b.auto(t, "personal", true, 2)
+	still(t, "it began while the user's own task was at work", func() bool { return b.at(t, busy.ID).TaskID == "" })
+	if err := b.m.Interrupt(context.Background(), mine.ID); err != nil {
+		t.Logf("already over: %v", err)
+	}
+	two, three := b.next(t, b.blog, "第二件", protocol.TodoChange{}), b.next(t, b.blog, "第三件", protocol.TodoChange{})
+	eventuallyTrue(t, "two of them are done", func() bool {
+		return b.at(t, busy.ID).Wait == protocol.WaitTest && b.at(t, two.ID).Wait == protocol.WaitTest
+	})
+	still(t, "a third began on one day", func() bool { return b.at(t, three.ID).TaskID == "" })
+	// The next day it goes on.
+	b.m.Close()
+	b.opt.AutoEvery = time.Hour
+	b.m = b.newManager(t)
+	day := time.Now()
+	b.m.now = func() time.Time { return day }
+	if err := b.m.autoNext(context.Background()); err != nil || b.at(t, three.ID).TaskID != "" {
+		t.Fatalf("a third began: %v", err)
+	}
+	day = day.Add(24 * time.Hour)
+	if err := b.m.autoNext(context.Background()); err != nil || b.at(t, three.ID).TaskID == "" {
+		t.Errorf("it does not go on the next day: %v", err)
+	}
+	b.waitDone(t, b.at(t, three.ID).TaskID)
+}
+
+func TestDoesNotTryAgain(t *testing.T) {
+	b := newAuto(t, true, 5)
+	x := b.next(t, b.blog, "[[crash]]", protocol.TodoChange{})
+	eventuallyTrue(t, "it was tried", func() bool { return b.at(t, x.ID).TaskID != "" })
+	task := b.at(t, x.ID).TaskID
+	b.waitDone(t, task)
+	if _, err := b.m.Delete(context.Background(), task, DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "it is next again", func() bool { return b.at(t, x.ID).State == protocol.TodoNext })
+	still(t, "it was tried again", func() bool { return b.at(t, x.ID).TaskID == "" })
+}
+
+func (b *bossed) waitDone(t *testing.T, id string) {
+	t.Helper()
+	eventuallyTrue(t, "it is over", func() bool {
+		x, err := b.m.Task(context.Background(), id)
+		return err == nil && x.Status != protocol.TaskRunning
+	})
+}
+
+func TestKeepsToTheDevices(t *testing.T) {
+	b := newAuto(t, true, 5)
+	b.opt.SelfDeviceID = func() string { return "d_1" }
+	b.m.Close()
+	b.m = b.newManager(t)
+	if _, err := b.m.UpdateCategory(context.Background(), "personal", protocol.CategoryChange{Devices: &[]string{"d_2"}}); err != nil {
+		t.Fatal(err)
+	}
+	x := b.next(t, b.blog, "写一篇介绍", protocol.TodoChange{})
+	still(t, "it began where it may not be done", func() bool { return b.at(t, x.ID).TaskID == "" && b.m.Categories()[1].Auto.Today == 0 })
+}
+
+// What a task that began by itself adds goes on by itself twice, and then waits for the user.
+func TestDoesNotGoOnForever(t *testing.T) {
+	b := newAuto(t, true, 9)
+	b.auto(t, "work", true, 9)
+	ctx := context.Background()
+	x := b.next(t, b.app, "第零轮的事情", protocol.TodoChange{})
+	names := []string{"整理登录页的提示", "补上注册说明", "检查邮件模板"}
+	for i, name := range names {
+		eventuallyTrue(t, "it began", func() bool { return b.at(t, x.ID).Column == protocol.ColumnNow && b.at(t, x.ID).Result != "" })
+		doer := b.at(t, x.ID).TaskID
+		if task, _ := b.m.Task(ctx, doer); task.ParentTaskID != b.boss.ID {
+			t.Fatalf("the boss is not in charge of it: %+v", task)
+		}
+		b.auto(t, "work", i < 2, 9)
+		out, err := b.call(doer, protocol.AgentHubRequest{Action: protocol.HubTodoAdd, Todo: &protocol.TodoChange{Title: ptr(name), Text: ptr("说明")}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, _ := b.m.Todos(ctx, name, 5)
+		x = list.Todos[0]
+		if x.Gen != i+1 {
+			t.Fatalf("round %d: %+v", i, x)
+		}
+		if i == 2 && (x.Wait != protocol.WaitMajor || x.Major != outOfHand || !strings.Contains(out, "等用户批准")) {
+			t.Errorf("it goes on: %+v %s", x, out)
+		}
+	}
+	// So does what the boss adds because of it, but not what the user has it add.
+	add := func(byOthers bool) int {
+		g, err := b.m.genOf(ctx, b.boss, kinOf(b.boss), byOthers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	if g := add(true); g != 3 {
+		t.Errorf("told by its tasks: %d", g)
+	}
+	if g := add(false); g != 0 {
+		t.Errorf("told by the user: %d", g)
+	}
+}
