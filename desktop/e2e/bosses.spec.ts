@@ -128,3 +128,41 @@ test('in the web app a talk beside the boss goes back to it once the user agrees
   await whom.getByRole('radio', { name: /新的 Agent/ }).click();
   await expect(page.getByLabel('要做的事')).toBeVisible();
 });
+
+test('work is kept to the devices picked for it, and leaves them only after a yes', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await openSettings(page, '总管');
+  await page.getByRole('switch', { name: 'proj归小北管' }).click();
+  await page.getByRole('radio', { name: '只在选中的设备上' }).click();
+  // The one device there is cannot be taken off again: that would mean any.
+  const here = page.getByRole('switch', { name: /^工作的事能在desk/ });
+  await expect(here).toBeChecked();
+  await expect(here).toBeDisabled();
+
+  const repo = page.getByLabel('加一个仓库地址');
+  await repo.fill('team');
+  await repo.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('看不懂这个仓库地址');
+  await repo.fill('https://code.example.com/Team/');
+  await repo.press('Enter');
+  await expect(
+    page.getByRole('button', { name: '去掉“code.example.com/team”' }),
+  ).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await page
+    .getByRole('radiogroup', { name: '分类' })
+    .getByRole('radio', { name: '个人' })
+    .click();
+  const personal = page.getByRole('switch', { name: 'proj归阿满管' });
+  await personal.click();
+  const ask = page.getByRole('alertdialog', { name: '移过去？' });
+  await expect(ask).toContainText('「个人」不限设备');
+  await ask.getByRole('button', { name: '取消' }).click();
+  await expect(personal).not.toBeChecked();
+  await personal.click();
+  await ask.getByRole('button', { name: '移过去' }).click();
+  await expect(personal).toBeChecked();
+});

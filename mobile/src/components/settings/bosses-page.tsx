@@ -9,10 +9,26 @@ import { categoryDesc } from '@shared/settingsnav';
 import type {
   BossStyle,
   Category,
+  CategoryChange,
+  ExtensionsResponse,
   PermissionMode,
   Task,
   WaysChange,
 } from '@shared/types';
+import {
+  belongs,
+  byAddress,
+  devicePlaces,
+  extensionRows,
+  NOWHERE,
+  projectNote,
+  type Ruled,
+  ruled,
+  TOO_OLD,
+  toggled,
+  whereText,
+  widened,
+} from '@shared/where';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -27,7 +43,7 @@ import {
   Problem,
   SettingPage,
 } from '@/components/setting-page';
-import { Choice, Segments, SheetSwitch } from '@/components/sheet';
+import { Choice, Segments, Sheet, SheetSwitch } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import { TextPrompt } from '@/components/text-prompt';
 import { taskHref } from '@/rift/routes';
@@ -45,6 +61,7 @@ type Typing =
   | 'talk'
   | 'batch'
   | 'wish'
+  | 'repo'
   | 'new category'
   | '';
 
@@ -61,6 +78,7 @@ export function BossesPage() {
   const [typing, setTyping] = useState<Typing>('');
   const ask = useAsk();
   const list = read.data;
+  const [asking, setAsking] = useState<{ say: string; go: CategoryChange }>();
   useEffect(() => {
     if (id && list) putCategories(id, list);
   }, [id, list, putCategories]);
@@ -76,6 +94,8 @@ export function BossesPage() {
     c
       ? run(routes.updateCategory(id, c.id, { ways: w }))
       : Promise.resolve(null);
+  const rule = (req: CategoryChange) =>
+    c ? run(routes.updateCategory(id, c.id, req)) : Promise.resolve(null);
   const labels = projectLabels(projects[id] ?? []);
   const close = () => setTyping('');
   const prompt = (
@@ -150,30 +170,37 @@ export function BossesPage() {
             title="管哪些项目"
             note="一个项目只归一个总管。没选的项目，哪个总管都看不到。"
           >
-            {[...labels].map(([path, name]) => {
-              const other = list.find(
-                (x) => x !== c && x.projects.includes(path),
-              );
-              return (
-                <SheetSwitch
-                  key={path}
-                  label={name}
-                  note={other && `现在归${other.ways.name}管`}
-                  on={c.projects.includes(path)}
-                  onChange={(yes) =>
-                    void run(
-                      routes.updateCategory(id, c.id, {
-                        projects: yes
-                          ? [...c.projects, path]
-                          : c.projects.filter((p) => p !== path),
-                      }),
-                    )
-                  }
-                />
-              );
-            })}
+            {[...labels].map(([path, name]) => (
+              <SheetSwitch
+                key={path}
+                label={name}
+                note={projectNote(list, c, path)}
+                on={belongs(c, path)}
+                disabled={byAddress(c, path)}
+                onChange={(yes) => {
+                  const go = { projects: toggled(c.projects, path, yes) };
+                  const say = widened(
+                    list.find((x) => belongs(x, path)),
+                    yes ? c : undefined,
+                    name,
+                  );
+                  if (say) setAsking({ say, go });
+                  else void rule(go);
+                }}
+              />
+            ))}
             {labels.size === 0 && <Note>这台设备上还没有项目。</Note>}
           </Group>
+          {ruled(c) ? (
+            <Where
+              category={c}
+              device={id}
+              onChange={(req) => void rule(req)}
+              onAddRepo={() => setTyping('repo')}
+            />
+          ) : (
+            <Note>{TOO_OLD}</Note>
+          )}
           <Group title="做事风格">
             {(Object.keys(ways) as BossStyle[]).map((s) => (
               <Choice
@@ -283,6 +310,32 @@ export function BossesPage() {
             )}
           {typing === 'wish' &&
             prompt('加一条要求', '', (add_wish) => change({ add_wish }))}
+          {typing === 'repo' &&
+            prompt('仓库地址的开头，如 code.example.com/team', '', (v) =>
+              rule({ repos: toggled(c.repos ?? [], v, true) }),
+            )}
+          {asking && (
+            <Sheet
+              label="移过去？"
+              title="移过去？"
+              onClose={() => setAsking(undefined)}
+            >
+              <Note>{asking.say}</Note>
+              <Button
+                label="移过去"
+                primary
+                onPress={() => {
+                  setAsking(undefined);
+                  void rule(asking.go);
+                }}
+              />
+              <TextButton
+                label="取消"
+                quiet
+                onPress={() => setAsking(undefined)}
+              />
+            </Sheet>
+          )}
           {typing === 'new category' &&
             prompt('新分类的名字', '', (name) =>
               // Its boss can be called something else right after.
@@ -296,6 +349,106 @@ export function BossesPage() {
         </View>
       )}
     </SettingPage>
+  );
+}
+
+// Where is what all of the user's devices keep to: which of them do this kind of work, and how to tell it.
+function Where(props: {
+  category: Ruled;
+  device: string;
+  onChange(req: CategoryChange): void;
+  onAddRepo(): void;
+}) {
+  const { category: c, device, onChange } = props;
+  const { devices } = useTaskStore();
+  const extensions = useRead<ExtensionsResponse>(routes.extensions(device));
+  const limited = c.devices.length > 0;
+  const own = ownMachines(devices ?? []).map((d) => ({
+    id: d.info.device_id,
+    name: d.info.name,
+  }));
+  const rows = extensionRows(c, extensions.data?.items ?? []);
+  return (
+    <>
+      {c.clash && (
+        <Group title="看一下" note={whereText.clash}>
+          <Entry
+            label="没问题，就这样"
+            icon="check"
+            end={null}
+            onPress={() => onChange({ settled: true })}
+          />
+        </Group>
+      )}
+      <Group title="能在哪些设备上做" note={whereText.devices}>
+        <Segments
+          label="能在哪些设备上做"
+          options={[
+            ['any', '不限'],
+            ['some', '只在选中的设备上'],
+          ]}
+          value={limited ? 'some' : 'any'}
+          onPick={(v) => {
+            if (v === 'any') onChange({ devices: [] });
+            else if (!limited) onChange({ devices: [device] });
+          }}
+        />
+        {limited &&
+          devicePlaces(c, own).map((d) => {
+            const on = c.devices.includes(d.id);
+            const last = on && c.devices.length === 1;
+            return (
+              <SheetSwitch
+                key={d.id}
+                label={d.name}
+                note={last ? NOWHERE : ''}
+                on={on}
+                disabled={last}
+                onChange={(yes) =>
+                  onChange({ devices: toggled(c.devices, d.id, yes) })
+                }
+              />
+            );
+          })}
+      </Group>
+      <Group title="按仓库地址归类" note={whereText.repos}>
+        {c.repos.map((r) => (
+          <Entry
+            key={r}
+            label={r}
+            end={
+              <TextButton
+                label="去掉"
+                quiet
+                onPress={() => onChange({ repos: toggled(c.repos, r, false) })}
+              />
+            }
+          />
+        ))}
+        <Entry
+          label="加一个仓库地址"
+          icon="plus"
+          end={null}
+          onPress={props.onAddRepo}
+        />
+      </Group>
+      {rows.length > 0 && (
+        <Group title="专用的技能和 MCP" note={whereText.extensions}>
+          {rows.map((x) => (
+            <SheetSwitch
+              key={x.key}
+              label={x.name}
+              note={x.kind}
+              on={x.on}
+              onChange={(yes) =>
+                onChange({ extensions: toggled(c.extensions, x.key, yes) })
+              }
+            />
+          ))}
+        </Group>
+      )}
+      <Note>{whereText.shared}</Note>
+    </>
   );
 }
 

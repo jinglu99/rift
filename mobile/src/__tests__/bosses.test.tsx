@@ -296,6 +296,75 @@ describe('the settings of bosses', () => {
     ]);
   });
 
+  it('keep work to some devices', async () => {
+    const kept = category({
+      projects: ['/w'],
+      matched: ['/lib'],
+      repos: ['code.example.com'],
+      devices: ['nA'],
+      extensions: [],
+      clash: true,
+    });
+    const home = category({
+      id: 'personal',
+      name: '个人',
+      projects: [],
+      matched: [],
+      repos: [],
+      devices: [],
+      extensions: [],
+      boss_task_id: undefined,
+    });
+    home.ways = { ...home.ways, name: '阿满' };
+    const f = await page([kept, home], (a) => {
+      a.client.projects.mockResolvedValue([
+        { path: '/w', name: 'web', default_name: true, init_script: '' },
+        { path: '/lib', name: 'lib', default_name: true, init_script: '' },
+      ] as never);
+      a.reply('GET', '/v1/devices/nA/v1/extensions', {
+        items: [{ kind: 'mcp', name: 'docs' }],
+      });
+    });
+    f.reply('PUT', `${CATEGORIES}/work`, kept);
+    f.reply('PUT', `${CATEGORIES}/personal`, home);
+    // The only device left, and a project its address puts here, stay as they are.
+    expect(screen.getByRole('switch', { name: /^mbp/ })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: /^lib/ })).toBeDisabled();
+    await fireEvent.press(screen.getByText('没问题，就这样'));
+    await fireEvent.press(screen.getByRole('switch', { name: /^docs/ }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: /加一个仓库地址/ }),
+    );
+    await fireEvent.changeText(
+      screen.getAllByLabelText(/^仓库地址的开头/).at(-1)!,
+      'code.example.org/x',
+    );
+    await fireEvent.press(screen.getByText('保存'));
+    await fireEvent.press(screen.getByRole('radio', { name: '不限' }));
+    // Work that could then be done anywhere moves only after a yes.
+    await fireEvent.press(screen.getByRole('radio', { name: '个人' }));
+    await fireEvent.press(screen.getByRole('switch', { name: /^web/ }));
+    const puts = () =>
+      asked(f)
+        .filter(([r]) => String(r).startsWith('PUT'))
+        .map(([, body]) => body);
+    expect(puts()).toEqual([
+      { settled: true },
+      { extensions: ['mcp:docs'] },
+      { repos: ['code.example.com', 'code.example.org/x'] },
+      { devices: [] },
+    ]);
+    expect(screen.getByText(/「个人」不限设备/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '移过去' }));
+    expect(puts().at(-1)).toEqual({ projects: ['/w'] });
+  });
+
+  it('say that an older Rift keeps no work to devices', async () => {
+    await page([category()]);
+    expect(screen.getByText(/更新这台设备上的 Rift 后/)).toBeTruthy();
+    expect(screen.queryByText('能在哪些设备上做')).toBeNull();
+  });
+
   it('have it begin, and say why it cannot', async () => {
     const f = await page([category({ boss_task_id: undefined })]);
     await fireEvent.press(

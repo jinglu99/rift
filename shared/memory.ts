@@ -64,13 +64,15 @@ export function memoryDeviceText(d: MemoryDevice, online: boolean): string {
       return '需要更新 Rift';
     case 'absent':
       return '现在不在账号里';
+    case 'outside':
+      return '不在这类事能用的设备里，已停止传送';
     default:
       return '';
   }
 }
 
 export const memoryDeviceDot = (d: MemoryDevice): '' | 'wait' | 'warn' =>
-  d.state === 'unmerged' || d.state === 'outdated'
+  d.state === 'unmerged' || d.state === 'outdated' || d.state === 'outside'
     ? 'warn'
     : d.state === 'waiting' || d.state === 'removing' || d.state === 'absent'
       ? 'wait'

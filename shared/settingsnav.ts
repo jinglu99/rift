@@ -263,6 +263,11 @@ const entries: {
   },
   {
     cat: 'bosses',
+    label: '工作的事能在哪些设备上做',
+    words: '分类 范围 边界 限定 设备 仓库地址 公司 私人 专用 技能 MCP',
+  },
+  {
+    cat: 'bosses',
     label: '总管的做事风格',
     words: '总管 风格 免打扰 合并 权限 要求 名字 说话',
   },

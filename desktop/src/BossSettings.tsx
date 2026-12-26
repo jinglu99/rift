@@ -5,16 +5,33 @@ import { bossTitle } from '../../shared/bosses';
 import { modeName } from '../../shared/format';
 import { styles, workerModes } from '../../shared/hub';
 import { type ListedProject, projectLabels } from '../../shared/projects';
+import {
+  belongs,
+  byAddress,
+  devicePlaces,
+  extensionRows,
+  LOGGED_OUT,
+  NOWHERE,
+  projectNote,
+  type Ruled,
+  ruled,
+  TOO_OLD,
+  toggled,
+  whereText,
+  widened,
+} from '../../shared/where';
 import type {
   BossStyle,
   Category,
   CategoryChange,
   Device,
+  Extension,
   PermissionMode,
   ProvidersView,
   WaysChange,
 } from '../../shared/types';
 import { ownDevices } from './AgentSettings';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { Segmented, SettingRow, Stepper } from './SettingRow';
 
@@ -81,6 +98,8 @@ export function BossSettings(props: {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [providers, setProviders] = useState<ProvidersView | null>(null);
+  const [extensions, setExtensions] = useState<Extension[]>([]);
+  const [asking, setAsking] = useState<{ say: string; go: CategoryChange }>();
   const { onChanged } = props;
   const load = useCallback(async () => {
     if (id === undefined) return;
@@ -93,11 +112,15 @@ export function BossSettings(props: {
     setList(undefined);
     setError('');
     setProviders(null);
+    setExtensions([]);
     if (id === undefined) return;
     void load();
     void window.rift
       .providers(id)
       .then((r) => setProviders(r.ok ? r.data : null));
+    void window.rift
+      .extensions(id)
+      .then((r) => setExtensions(r.ok ? r.data.items : []));
   }, [id, load]);
 
   if (!device) return <div className="gh-note">你的电脑和服务器都不在线。</div>;
@@ -157,6 +180,18 @@ export function BossSettings(props: {
           }}
         />
       )}
+      {asking && (
+        <ConfirmDialog
+          title="移过去？"
+          body={asking.say}
+          confirmLabel="移过去"
+          onConfirm={() => {
+            setAsking(undefined);
+            void change(asking.go);
+          }}
+          onCancel={() => setAsking(undefined)}
+        />
+      )}
       {c && (
         <div key={`${device.id} ${c.id}`}>
           <Start
@@ -194,38 +229,52 @@ export function BossSettings(props: {
             note="一个项目只归一个总管。没选的项目，哪个总管都看不到。"
           >
             <div className="grp">
-              {[...labels].map(([path, name]) => {
-                const other = list?.find(
-                  (x) => x !== c && x.projects.includes(path),
-                );
-                return (
-                  <SettingRow
-                    key={path}
-                    label={name}
-                    desc={other ? `现在归${other.ways.name}管` : undefined}
-                  >
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      className="sw"
-                      aria-label={`${name}归${c.ways.name}管`}
-                      checked={c.projects.includes(path)}
-                      onChange={(e) =>
-                        void change({
-                          projects: e.target.checked
-                            ? [...c.projects, path]
-                            : c.projects.filter((p) => p !== path),
-                        })
-                      }
-                    />
-                  </SettingRow>
-                );
-              })}
+              {[...labels].map(([path, name]) => (
+                <SettingRow
+                  key={path}
+                  label={name}
+                  desc={projectNote(list ?? [], c, path) || undefined}
+                >
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="sw"
+                    aria-label={`${name}归${c.ways.name}管`}
+                    checked={belongs(c, path)}
+                    disabled={byAddress(c, path)}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      const go = { projects: toggled(c.projects, path, on) };
+                      const say = widened(
+                        list?.find((x) => belongs(x, path)),
+                        on ? c : undefined,
+                        name,
+                      );
+                      if (say) setAsking({ say, go });
+                      else void change(go);
+                    }}
+                  />
+                </SettingRow>
+              ))}
               {labels.size === 0 && (
                 <div className="gr meta">这台设备上还没有项目</div>
               )}
             </div>
           </Part>
+          {ruled(c) ? (
+            <Where
+              category={c}
+              devices={ownDevices(props.devices).map((d) => ({
+                id: d.d.info.device_id,
+                name: d.name,
+              }))}
+              here={device.d.info.device_id}
+              extensions={extensions}
+              onChange={(req) => void change(req)}
+            />
+          ) : (
+            <div className="gh-note">{TOO_OLD}</div>
+          )}
           <Part title="做事风格">
             <div
               className="boss-styles"
@@ -289,7 +338,9 @@ export function BossSettings(props: {
             title="你的要求"
             note="用平常的话写就行，它会尽量做到。在对话里说“以后都这样”，也会记到这里。"
           >
-            <Wishes
+            <Lines
+              label="加一条要求"
+              placeholder="比如：改界面的事，先给我看稿子再动手"
               list={c.ways.wishes}
               onAdd={(add_wish) => ways({ add_wish })}
               onDrop={(drop_wish) => ways({ drop_wish })}
@@ -312,6 +363,116 @@ export function BossSettings(props: {
           )}
         </div>
       )}
+    </>
+  );
+}
+
+// Where is what all of the user's devices keep to: which of them do this kind of work, and how to tell it.
+function Where(props: {
+  category: Ruled;
+  devices: { id: string; name: string }[];
+  // The device the page is about.
+  here: string;
+  extensions: Extension[];
+  onChange: (req: CategoryChange) => void;
+}) {
+  const { category: c, onChange } = props;
+  const limited = c.devices.length > 0;
+  const rows = extensionRows(c, props.extensions);
+  return (
+    <>
+      {c.clash && (
+        <div className="boss-clash" role="alert">
+          <span>{whereText.clash}</span>
+          <button
+            className="btn secondary sm"
+            onClick={() => onChange({ settled: true })}
+          >
+            没问题
+          </button>
+        </div>
+      )}
+      <Part title="能在哪些设备上做" note={whereText.devices}>
+        <div className="grp">
+          <SettingRow
+            label={`${c.name}的事`}
+            desc={props.here ? undefined : LOGGED_OUT}
+          >
+            <Segmented
+              label="能在哪些设备上做"
+              value={limited ? 'some' : 'any'}
+              options={[
+                ['any', '不限'],
+                ['some', '只在选中的设备上'],
+              ]}
+              onPick={(v) => {
+                if (v === 'any') onChange({ devices: [] });
+                else if (!limited && props.here)
+                  onChange({ devices: [props.here] });
+              }}
+            />
+          </SettingRow>
+          {limited &&
+            devicePlaces(c, props.devices).map((d) => {
+              const on = c.devices.includes(d.id);
+              const last = on && c.devices.length === 1;
+              return (
+                <SettingRow
+                  key={d.id}
+                  label={d.name}
+                  desc={last ? NOWHERE : undefined}
+                >
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="sw"
+                    aria-label={`${c.name}的事能在${d.name}上做`}
+                    checked={on}
+                    disabled={last}
+                    onChange={(e) =>
+                      onChange({
+                        devices: toggled(c.devices, d.id, e.target.checked),
+                      })
+                    }
+                  />
+                </SettingRow>
+              );
+            })}
+        </div>
+      </Part>
+      <Part title="按仓库地址归类" note={whereText.repos}>
+        <Lines
+          label="加一个仓库地址"
+          placeholder="code.example.com/team"
+          list={c.repos}
+          onAdd={(v) => onChange({ repos: toggled(c.repos ?? [], v, true) })}
+          onDrop={(v) => onChange({ repos: toggled(c.repos, v, false) })}
+        />
+      </Part>
+      <Part title="专用的技能和 MCP" note={whereText.extensions}>
+        <div className="grp">
+          {rows.map((x) => (
+            <SettingRow key={x.key} label={x.name} desc={x.kind}>
+              <input
+                type="checkbox"
+                role="switch"
+                className="sw"
+                aria-label={`${x.name}只给${c.name}用`}
+                checked={x.on}
+                onChange={(e) =>
+                  onChange({
+                    extensions: toggled(c.extensions, x.key, e.target.checked),
+                  })
+                }
+              />
+            </SettingRow>
+          ))}
+          {rows.length === 0 && (
+            <div className="gr meta">这台设备的 Rift 里还没有技能和 MCP</div>
+          )}
+        </div>
+      </Part>
+      <div className="gh-note">{whereText.shared}</div>
     </>
   );
 }
@@ -460,7 +621,10 @@ function Quiet(props: {
   );
 }
 
-function Wishes(props: {
+// Lines is a list of the user's own lines, each with its way out, and one more to add.
+function Lines(props: {
+  label: string;
+  placeholder: string;
   list: string[];
   onAdd: (w: string) => void;
   onDrop: (w: string) => void;
@@ -490,8 +654,8 @@ function Wishes(props: {
       <div className="gr">
         <input
           className="inp"
-          aria-label="加一条要求"
-          placeholder="比如：改界面的事，先给我看稿子再动手"
+          aria-label={props.label}
+          placeholder={props.placeholder}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
