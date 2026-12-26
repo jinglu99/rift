@@ -2079,6 +2079,62 @@
       "h": 600,
       "title": "代理：在供应商或 Agent 账号的卡片里展开，按设备设置，可以先测试（决策 0202）",
       "page": "settings"
+    },
+    "boss-main.dc.html": {
+      "x": 0,
+      "y": 24518,
+      "w": 1280,
+      "h": 800,
+      "title": "总管的会话：派出去的列在下面，也在项目里带总管的名字；问细节由做这件事的 Agent 直接回答",
+      "page": "desktop"
+    },
+    "boss-talk.dc.html": {
+      "x": 1360,
+      "y": 24518,
+      "w": 1280,
+      "h": 800,
+      "title": "单独聊一个话题：聊完整理结论，你确认后才去安排",
+      "page": "desktop"
+    },
+    "boss-new.dc.html": {
+      "x": 2720,
+      "y": 24518,
+      "w": 1280,
+      "h": 800,
+      "title": "新建：先选和谁聊；总管没开始工作时没有这一行",
+      "page": "desktop"
+    },
+    "boss-settings.dc.html": {
+      "x": 0,
+      "y": 25384,
+      "w": 1280,
+      "h": 1240,
+      "title": "总管：管哪些项目、做事风格、派出去的权限、你的要求",
+      "page": "settings"
+    },
+    "boss-phone.dc.html": {
+      "x": 0,
+      "y": 9761,
+      "w": 390,
+      "h": 844,
+      "title": "总管的会话",
+      "page": "mobile"
+    },
+    "boss-phone-talk.dc.html": {
+      "x": 470,
+      "y": 9761,
+      "w": 390,
+      "h": 844,
+      "title": "单独聊：确认结论",
+      "page": "mobile"
+    },
+    "boss-phone-new.dc.html": {
+      "x": 940,
+      "y": 9761,
+      "w": 390,
+      "h": 844,
+      "title": "新建：和谁聊",
+      "page": "mobile"
     }
   },
   "order": [
@@ -2337,7 +2393,14 @@
     "ev-plain-to-secret.dc.html",
     "ev-secret-to-plain.dc.html",
     "ev-plain-warn.dc.html",
-    "ev-list-old.dc.html"
+    "ev-list-old.dc.html",
+    "boss-main.dc.html",
+    "boss-talk.dc.html",
+    "boss-new.dc.html",
+    "boss-settings.dc.html",
+    "boss-phone.dc.html",
+    "boss-phone-talk.dc.html",
+    "boss-phone-new.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -2895,6 +2958,33 @@
       "h": 1040,
       "name": "环境变量的“普通”类型（决策 0188）",
       "page": "settings"
+    },
+    "boss-desktop": {
+      "kind": "section",
+      "x": -40,
+      "y": 24478,
+      "w": 4080,
+      "h": 880,
+      "name": "总管（决策 0204）",
+      "page": "desktop"
+    },
+    "boss-settings-g": {
+      "kind": "section",
+      "x": -40,
+      "y": 25344,
+      "w": 1360,
+      "h": 1320,
+      "name": "总管（决策 0204）",
+      "page": "settings"
+    },
+    "boss-mobile": {
+      "kind": "section",
+      "x": -40,
+      "y": 9721,
+      "w": 1410,
+      "h": 924,
+      "name": "总管（决策 0204）",
+      "page": "mobile"
     }
   },
   "designSystems": []
