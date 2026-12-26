@@ -71,7 +71,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `test/fake-anthropic` | 假的 Anthropic 兼容接口（模型列表、Messages），只监听回环地址，供获取模型列表和测试连接的集成测试、e2e 使用 |
 | `test/fake-gh` | 假的 GitHub CLI，供 `scripts/ci-watch.sh` 的集成测试使用 |
 | `desktop/e2e` | 桌面端 e2e（Playwright） |
-| `deploy/` | 一行安装脚本 `install.sh`（随 Release 发布）、Dockerfile |
+| `deploy/` | 一行安装脚本 `install.sh`（随 Release 发布） |
 | `design/` | 要留下的 Open Artifacts 作品：画板 `artboard/<id>/`、设计文档 `document/<id>/`，用法见「设计稿和作品」（决策 0128） |
 | `assets/readme/` | README 用的界面截图：真实界面加演示数据，不放真实的任务、设备名和账号 |
 | `assets/icon/` | 应用图标的 SVG 源稿（由 `make icons` 生成，设计写在 `scripts/icons.cjs`） |

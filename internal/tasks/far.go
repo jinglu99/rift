@@ -602,6 +602,9 @@ func (m *Manager) sendOut(ctx context.Context) {
 
 func (m *Manager) sendWaiting(ctx context.Context) {
 	out, err := m.opt.Store.Out(ctx, reportsKept)
+	if ctx.Err() != nil {
+		return
+	}
 	if err != nil {
 		log.Printf("reports for other devices: %v", err)
 		return
