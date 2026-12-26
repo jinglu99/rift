@@ -1678,31 +1678,47 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 		input = maps.Clone(input)
 		input["command"] = inner
 	}
-	if tool == "Bash" && mode == protocol.PermissionAuto && m.ownAgent(t) && m.readsOnly(t, input) {
-		return policy.Allow, ""
+	if tool == "Bash" && m.ownAgent(t) {
+		if ok, _ := m.look(t, input, t.always).Harmless(commandOf(input)); ok {
+			return policy.Allow, ""
+		}
 	}
 	return policy.Decide(mode, tool, input, func(p string) bool { return m.toolAllows(t, tool, p) }, m.ownAgent(t), t.always)
 }
 
-// readsOnly is whether a command only looks at the task's own project or folder: with other projects a file tool may
-// read, a command is still asked for (decision 0210). Caller holds t.mu.
-func (m *Manager) readsOnly(t *task, input map[string]any) bool {
+func commandOf(input map[string]any) string {
 	cmd, _ := input["command"].(string)
-	dir := t.t.Workdir
-	// agy says where it runs a command.
-	for _, k := range []string{"Cwd", "cwd"} {
-		if v, ok := input[k]; ok {
-			if dir, ok = v.(string); !ok {
-				return false
-			}
-		}
-	}
+	return cmd
+}
+
+// look is what a command of the owner's task may do without asking: with "auto", to look at the task's own project or
+// folder; other projects a file tool may read are still asked for (decision 0210). Caller holds t.mu.
+func (m *Manager) look(t *task, input map[string]any, always []string) policy.Look {
+	l := policy.Look{Dir: t.t.Workdir, Always: always}
 	roots := []string{t.t.Workdir}
 	if !t.t.Chat {
 		roots = append(roots, m.projectDir(t))
 	}
 	may := func(p string) bool { return workdirs.Within(p, t.t.Workdir, roots) }
-	return may(dir) && policy.ReadsOnly(cmd, dir, may)
+	// agy says where it runs a command.
+	for _, k := range []string{"Cwd", "cwd"} {
+		if v, ok := input[k]; ok {
+			l.Dir, _ = v.(string)
+		}
+	}
+	if t.t.PermissionMode == protocol.PermissionAuto && !t.t.PlanMode && may(l.Dir) {
+		l.May = may
+	}
+	return l
+}
+
+// wouldDo is whether prefix is what a longer command still needs to be allowed. Caller holds t.mu.
+func (m *Manager) wouldDo(t *task, input map[string]any, cmd, prefix string) bool {
+	if !m.ownAgent(t) {
+		return false
+	}
+	_, needs := m.look(t, input, t.always).Harmless(cmd)
+	return needs != "" && needs == strings.Join(strings.Fields(prefix), " ")
 }
 
 func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
@@ -1721,6 +1737,9 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 		}
 	} else if policy.StartsRiftEnv(inner) {
 		ev.SuggestedPrefix = ""
+	}
+	if ev.Tool == "Bash" && outcome == policy.Ask && m.ownAgent(t) && ev.SuggestedPrefix == "" && len(ev.EnvVars) == 0 {
+		_, ev.SuggestedPrefix = m.look(t, ev.Input, t.always).Harmless(commandOf(ev.Input))
 	}
 	if sets := m.envSets(t, ev.Tool, ev.Input); len(sets) > 0 {
 		// Each save is asked for, so there is nothing to allow from now on.
@@ -1789,7 +1808,7 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 	}
 	if req.AlwaysPrefix != "" {
 		_, cmd := m.envUse(t, p.tool, p.input)
-		if p.tool != "Bash" || req.Decision != protocol.DecisionAllow || policy.StartsRiftEnv(req.AlwaysPrefix) || !policy.MatchPrefix(cmd, req.AlwaysPrefix) {
+		if p.tool != "Bash" || req.Decision != protocol.DecisionAllow || policy.StartsRiftEnv(req.AlwaysPrefix) || !policy.MatchPrefix(cmd, req.AlwaysPrefix) && !m.wouldDo(t, p.input, cmd, req.AlwaysPrefix) {
 			return protocol.PermissionDecisionResponse{}, &UserError{"“总是允许”只能用于这条命令开头的几个词"}
 		}
 	}

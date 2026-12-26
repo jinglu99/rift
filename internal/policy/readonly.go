@@ -8,38 +8,116 @@ import (
 	"strings"
 )
 
-// ReadsOnly is whether a shell command does nothing but look at what may be read, judged from dir, where it runs
-// (decision 0210). Whatever is not known for certain to be harmless is not: the caller then asks the user.
-func ReadsOnly(cmd, dir string, may func(path string) bool) bool {
+// Look is what a command may look at without asking, judged from Dir, where it runs (decision 0210).
+type Look struct {
+	Dir string
+	// May is whether a path may be looked at; nil means that nothing is let through for only looking.
+	May func(path string) bool
+	// Always are the beginnings of commands the user has allowed for good, each on its own line.
+	Always []string
+}
+
+// Harmless is whether each part of a shell command only looks at what it may, or begins with what the user has always
+// allowed. When a single kind of command stands in the way, prefix is what the user could allow for good to let this one
+// through; empty when there is nothing of the kind.
+func (l Look) Harmless(cmd string) (ok bool, prefix string) {
 	steps, ok := shellSteps(cmd)
-	if !ok || len(steps) == 0 || !filepath.IsAbs(dir) {
-		return false
+	if !ok || len(steps) == 0 || !filepath.IsAbs(l.Dir) {
+		return false, ""
 	}
-	l := looker{dir: dir, may: may}
+	var other []string
+	if !(&looker{dir: l.Dir, may: l.May, always: l.Always}).steps(steps, &other) {
+		return false, ""
+	}
+	switch {
+	case len(other) == 0:
+		return true, ""
+	case slices.ContainsFunc(other, func(p string) bool { return p != other[0] }):
+		return false, ""
+	}
+	return false, other[0]
+}
+
+// steps judges them one after another and collects in other how those begin that the user could allow. false means that
+// something else is wrong, which no such leave would mend.
+func (l *looker) steps(steps []shellStep, other *[]string) bool {
 	for i, s := range steps {
-		for j, w := range s.words {
-			// Only to print can what a command says be passed on without knowing it.
-			if len(w.runs) > 0 && (j == 0 || s.words[0].text != "echo") {
-				return false
-			}
-			for _, inner := range w.runs {
-				if !ReadsOnly(inner, l.dir, may) {
-					return false
-				}
-			}
-		}
-		if s.words[0].text == "cd" {
-			// In a pipe it moves nobody, and what follows a cd that failed would run where it is not expected to.
-			if s.piped || i+1 < len(steps) && steps[i+1].piped || !l.cd(s.words[1:]) {
+		if s.sub != nil {
+			// What it does to the folder it is in ends with it.
+			in := *l
+			if !in.steps(s.sub, other) {
 				return false
 			}
 			continue
 		}
-		if !l.step(s.words) {
+		if s.words[0].text == "cd" {
+			// In a pipe it moves nobody, and what follows a cd that failed would run where it is not expected to.
+			if l.may == nil || s.piped || i+1 < len(steps) && steps[i+1].piped || !l.cd(s.words[1:]) {
+				return false
+			}
+			continue
+		}
+		unknown := slices.ContainsFunc(s.words, func(w said) bool { return len(w.runs) > 0 })
+		// Only to print can what a command says be passed on without knowing it.
+		if unknown && (l.may == nil || s.words[0].text != "echo" || len(s.words[0].runs) > 0 || !l.inner(s.words)) {
 			return false
+		}
+		if unknown || l.may != nil && l.step(s.words) || l.allowed(s.words) {
+			continue
+		}
+		p := beginning(s.words)
+		if p == "" {
+			return false
+		}
+		*other = append(*other, p)
+	}
+	return true
+}
+
+// inner is whether the commands whose output is a part of words only look, all of them.
+func (l *looker) inner(words []said) bool {
+	for _, w := range words {
+		if w.glob && !l.expands(w.text) {
+			return false
+		}
+		for _, cmd := range w.runs {
+			if ok, _ := (Look{Dir: l.dir, May: l.may}).Harmless(cmd); !ok {
+				return false
+			}
 		}
 	}
 	return true
+}
+
+// allowed is whether words begin with something the user has always allowed.
+func (l *looker) allowed(words []said) bool {
+	return slices.ContainsFunc(l.always, func(prefix string) bool {
+		pf := strings.Fields(prefix)
+		if len(pf) == 0 || len(words) < len(pf) {
+			return false
+		}
+		for i, p := range pf {
+			if words[i].text != p || words[i].glob {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+:,./-]+$`)
+
+// beginning is what the user could allow for good to have a command like words run: SuggestPrefix for one part of a
+// longer command. Empty when there is nothing to offer.
+func beginning(words []said) string {
+	first := words[0]
+	if first.glob || first.text[0] == '-' || !plainWord.MatchString(first.text) || StartsRiftEnv(first.text) {
+		return ""
+	}
+	if len(words) == 1 || words[1].glob || !plainWord.MatchString(words[1].text) || strings.HasPrefix(words[1].text, "-") || strings.ContainsAny(words[1].text, "/.") {
+		return first.text
+	}
+	return first.text + " " + words[1].text
 }
 
 // TouchesGit is whether p is part of a repository's own data. git runs programs its configuration names, also when it
@@ -60,13 +138,21 @@ type said struct {
 
 type shellStep struct {
 	words []said
+	// sub is what stands in parentheses instead of words.
+	sub []shellStep
 	// piped is whether it reads what the step before it writes.
 	piped bool
 }
 
-// shellSteps takes apart what is made of plain commands joined by ; && || | and new lines; ok is false for anything
-// else, such as variables, redirections to files, subshells and background jobs.
+// shellSteps takes apart what is made of plain commands joined by ; && || | and new lines, some of them in parentheses;
+// ok is false for anything else, such as variables, redirections to files and background jobs.
 func shellSteps(cmd string) (steps []shellStep, ok bool) {
+	steps, n, ok := readSteps(cmd, false)
+	return steps, ok && n == len(cmd)
+}
+
+// readSteps is shellSteps up to the closing parenthesis when in is set; end is where that is.
+func readSteps(cmd string, in bool) (steps []shellStep, end int, ok bool) {
 	var cur shellStep
 	var b strings.Builder
 	var runs []string
@@ -78,9 +164,10 @@ func shellSteps(cmd string) (steps []shellStep, ok bool) {
 		b.Reset()
 		open, glob, runs = false, false, nil
 	}
+	none := func() bool { return len(cur.words) == 0 && cur.sub == nil }
 	step := func(piped bool) bool {
 		word()
-		if len(cur.words) == 0 {
+		if none() {
 			// Nothing stands beside an operator only at an empty line or a last semicolon.
 			return !more
 		}
@@ -106,30 +193,46 @@ func shellSteps(cmd string) (steps []shellStep, ok bool) {
 		}
 		// The shell turns these into a home folder or the path of a program.
 		if (c == '~' || c == '=') && b.Len() == 0 || c == '~' && strings.IndexByte("=:", cmd[i-1]) >= 0 {
-			return nil, false
+			return nil, 0, false
 		}
 		switch {
 		case c == ' ' || c == '\t':
 			word()
+		case c == ')' && in:
+			word()
+			if none() {
+				return steps, i, !more && len(steps) > 0
+			}
+			return append(steps, cur), i, true
+		case c == '(' && !open && none():
+			sub, n, ok := readSteps(cmd[i+1:], true)
+			if !ok {
+				return nil, 0, false
+			}
+			cur.sub = sub
+			i += n + 1
+		case cur.sub != nil && strings.IndexByte("\n;&|", c) < 0:
+			// Nothing but an operator goes after the parenthesis.
+			return nil, 0, false
 		case c == '\n' || c == ';':
 			if strings.HasPrefix(rest, ";;") || !step(false) {
-				return nil, false
+				return nil, 0, false
 			}
 		case strings.HasPrefix(rest, "&&"), strings.HasPrefix(rest, "||"):
-			if word(); len(cur.words) == 0 || !step(false) {
-				return nil, false
+			if word(); none() || !step(false) {
+				return nil, 0, false
 			}
 			more = true
 			i++
 		case c == '|' && !strings.HasPrefix(rest, "|&"):
-			if word(); len(cur.words) == 0 || !step(true) {
-				return nil, false
+			if word(); none() || !step(true) {
+				return nil, 0, false
 			}
 			more = true
 		case c == '\'':
 			n := strings.IndexByte(cmd[i+1:], '\'')
 			if n < 0 {
-				return nil, false
+				return nil, 0, false
 			}
 			b.WriteString(cmd[i+1 : i+1+n])
 			open = true
@@ -137,11 +240,11 @@ func shellSteps(cmd string) (steps []shellStep, ok bool) {
 		case c == '"':
 			n := closing(cmd[i+1:], '"')
 			if n < 0 {
-				return nil, false
+				return nil, 0, false
 			}
 			s, inner, ok := inDoubleQuotes(cmd[i+1 : i+1+n])
 			if !ok {
-				return nil, false
+				return nil, 0, false
 			}
 			runs = append(runs, inner...)
 			b.WriteString(s)
@@ -149,7 +252,7 @@ func shellSteps(cmd string) (steps []shellStep, ok bool) {
 			i += n + 1
 		case c == '\\':
 			if i++; i == len(cmd) {
-				return nil, false
+				return nil, 0, false
 			}
 			if cmd[i] != '\n' {
 				b.WriteByte(cmd[i])
@@ -160,7 +263,7 @@ func shellSteps(cmd string) (steps []shellStep, ok bool) {
 			open = true
 			i++
 		case c < ' ' || c == 0x7f || strings.IndexByte("&$`(){}<>", c) >= 0:
-			return nil, false
+			return nil, 0, false
 		default:
 			if strings.IndexByte("*?[", c) >= 0 {
 				glob = true
@@ -170,10 +273,13 @@ func shellSteps(cmd string) (steps []shellStep, ok bool) {
 		}
 	}
 	word()
-	if len(cur.words) == 0 {
-		return steps, !more
+	switch {
+	case in:
+		return nil, 0, false
+	case none():
+		return steps, len(cmd), !more
 	}
-	return append(steps, cur), true
+	return append(steps, cur), len(cmd), true
 }
 
 // lastStatus is whether s begins with $?, a number whatever happens; zsh lets more follow that makes something else of it.
@@ -224,8 +330,9 @@ func inDoubleQuotes(s string) (text string, runs []string, ok bool) {
 
 // looker judges one step after another, following each cd.
 type looker struct {
-	dir string
-	may func(string) bool
+	dir    string
+	may    func(string) bool
+	always []string
 }
 
 func (l *looker) cd(words []said) bool {
@@ -464,7 +571,7 @@ func (l *looker) git(args []said) bool {
 		if args[0].text != "-C" || len(args) < 2 || args[1].glob {
 			break
 		}
-		at := looker{dir, l.may}
+		at := looker{dir: dir, may: l.may}
 		if dir = at.abs(args[1].text); !l.may(dir) {
 			return false
 		}
@@ -474,7 +581,7 @@ func (l *looker) git(args []said) bool {
 		return false
 	}
 	what, args := args[0].text, args[1:]
-	at := &looker{dir, l.may}
+	at := &looker{dir: dir, may: l.may}
 	switch {
 	case slices.Contains(gitLists, what):
 		return !slices.ContainsFunc(args, func(w said) bool { return !slices.Contains(gitListOptions, w.text) })

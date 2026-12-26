@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -65,4 +66,46 @@ func TestAutoRunsWhatOnlyLooksWithoutWaiting(t *testing.T) {
 	e.wait(t, task.ID, protocol.TaskIdle)
 	task = e.create(t, protocol.PermissionAuto, "[[bash touch x]]")
 	e.wait(t, task.ID, protocol.TaskWaiting)
+}
+
+func TestAlwaysAllowedGoesThroughAmongOthers(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAuto, "[[bash npx vitest run a | tail -3]]")
+	e.wait(t, task.ID, protocol.TaskWaiting)
+	ask := func() protocol.Event {
+		t.Helper()
+		evs, err := e.opt.Store.Events(ctx, task.ID, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := len(evs) - 1; i >= 0; i-- {
+			if evs[i].Type == protocol.EventPermissionRequest {
+				return evs[i]
+			}
+		}
+		t.Fatal("nothing was asked")
+		return protocol.Event{}
+	}
+	req := ask()
+	if req.SuggestedPrefix != "npx vitest" {
+		t.Fatalf("offers %q", req.SuggestedPrefix)
+	}
+	if _, err := e.m.Respond(ctx, task.ID, req.RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, AlwaysPrefix: "tail"}); !isUserError(err) {
+		t.Errorf("something else could be allowed for good: %v", err)
+	}
+	if _, err := e.m.Respond(ctx, task.ID, req.RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, AlwaysPrefix: req.SuggestedPrefix}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	e.send(t, task.ID, "[[bash ls && npx vitest run b 2>&1 | tail -3]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if last := ask(); !last.Auto {
+		t.Errorf("it was asked again: %+v", last)
+	}
+	e.send(t, task.ID, "[[bash npx vitest run b && touch x]]")
+	e.wait(t, task.ID, protocol.TaskWaiting)
+	if last := ask(); last.SuggestedPrefix != "touch x" {
+		t.Errorf("offers %q", last.SuggestedPrefix)
+	}
 }

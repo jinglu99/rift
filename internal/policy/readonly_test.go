@@ -47,6 +47,11 @@ func lookEnv(t *testing.T) (dir string, may func(string) bool) {
 	}
 }
 
+func readsOnly(cmd, dir string, may func(string) bool) bool {
+	ok, _ := Look{Dir: dir, May: may}.Harmless(cmd)
+	return ok
+}
+
 func TestCommandsThatOnlyLook(t *testing.T) {
 	dir, may := lookEnv(t)
 	for _, cmd := range []string{
@@ -55,10 +60,10 @@ func TestCommandsThatOnlyLook(t *testing.T) {
 		"find . -name '*.go' -not -path './node_modules/*' -maxdepth 3", "find src -type f \\( -name a -o -name b \\)", "sort a.go | uniq -c | sort -rn | head",
 		"git status --short", "git log --oneline -5 origin/dev..HEAD", "git diff HEAD~1 -- src/c.go", "git show HEAD:a.go", "git show --stat --format='%h %s' HEAD", "git -C " + dir + " status",
 		"git --no-pager log -1", "git branch --show-current", "git branch -a", "git stash list", "git worktree list", "git grep -n foo", "git rev-parse --short HEAD", "git ls-files | wc -l", "git blame a.go",
-		"cd " + dir + " && git status", "cd src && cat c.go", "cd src; ls ..", "echo \"--- log\"; git log -1", "echo \"exit $?\"", "echo \"tip: $(git rev-parse --short HEAD), $(git ls-files | wc -l) files\"", "cd src && echo \"$(cat c.go)\"", "echo \"$(git log --format='%h %s' -1)\"", "cat a.go 2>/dev/null || true", "ls nothing 2>&1 | head -3",
+		"cd " + dir + " && git status", "(cd src && cat c.go)", "(cd src; ls) 2>&1 | head -3", "(ls) && cat a.go", "( (ls) )", "(ls\n# x\ncat a.go\n)", "cd src && cat c.go", "cd src; ls ..", "echo \"--- log\"; git log -1", "echo \"exit $?\"", "echo \"tip: $(git rev-parse --short HEAD), $(git ls-files | wc -l) files\"", "cd src && echo \"$(cat c.go)\"", "echo \"$(git log --format='%h %s' -1)\"", "cat a.go 2>/dev/null || true", "ls nothing 2>&1 | head -3",
 		"# what is there\nls\n\ncat a.go\n", "ls \\\n  src", "test -f a.go && echo yes", "go version", "date +%s", "which go", "printf '%s\\n' a", "cat /dev/null", "tr '/' '_'", "diff a.go b.txt", "stat a.go",
 	} {
-		if !ReadsOnly(cmd, dir, may) {
+		if !readsOnly(cmd, dir, may) {
 			t.Errorf("asks for %q", cmd)
 		}
 	}
@@ -74,7 +79,7 @@ func TestCommandsThatMayDoMore(t *testing.T) {
 		"echo x > a.go", "echo x >> a.go", "cat a.go >b", "ls 2>err", "ls >/dev/nullx", "ls &> x", "cat <a.go", "cat <<E\nx\nE", "sort -o a.go b.txt", "sort -no a.go b.txt", "sort --outp=a.go b.txt", "sort --compress-program=./x a.go",
 		"uniq b.txt a.go", "uniq - a.go", "uniq *", "uniq -- b.txt a.go", "sed -i s/a/b/ a.go", "sed -n 'w x' a.go", "sed -n '1e ls' a.go", "sed -n '1p' -i a.go", "sed 's/a/b/' a.go", "date -s x", "date 01010101",
 		// Something is run or looked up first.
-		"ls $(rm a.go)", "ls `rm a.go`", "echo \"$(rm a.go)\"", "echo \"$(ls; rm a.go)\"", "echo \"$(cat ../secret/key)\"", "cat \"$(echo ../secret/key)\"", "\"$(echo rm)\" a.go", "echo \"$(ls\"", "echo \"$(echo ')'; rm a.go)\"", "echo \"$((1+1))\"", "echo \"${HOME}\"", "echo $(ls)", "echo \"$(ls # )\nrm a.go)\"", "echo \"`rm a.go`\"", "echo $HOME", "echo \"$HOME\"", "cat {a,b}.go", "(rm a.go)", "ls <(rm a.go)", "A=b ls", "if ls; then rm a.go; fi", "! ls", "=ls", "ls ~", "ls ''=ls", "ls a=~", "ls a=b:~/x", "ls $?:a", "echo \"$?:a\"", "ls ;; ls", "cat ~/.ssh/id",
+		"ls $(rm a.go)", "ls `rm a.go`", "echo \"$(rm a.go)\"", "echo \"$(ls; rm a.go)\"", "echo \"$(cat ../secret/key)\"", "cat \"$(echo ../secret/key)\"", "\"$(echo rm)\" a.go", "echo \"$(ls\"", "echo \"$(echo ')'; rm a.go)\"", "echo \"$((1+1))\"", "echo \"${HOME}\"", "echo $(ls)", "echo \"$(ls # )\nrm a.go)\"", "echo \"`rm a.go`\"", "echo $HOME", "echo \"$HOME\"", "cat {a,b}.go", "(rm a.go)", "(ls; rm a.go)", "(cd src) && cat ../../secret/key", "(cd src && cat ../../secret/key)", "(cd src) && cat ../b.txt", "(ls", "ls)", "()", "(ls) x", "(ls)(ls)", "ls (a)", "(ls &&)", "(ls) > x", "a() (ls)", "(ls # x)", "f=(a b)", "(cat a.go) & ls", "ls <(rm a.go)", "A=b ls", "if ls; then rm a.go; fi", "! ls", "=ls", "ls ~", "ls ''=ls", "ls a=~", "ls a=b:~/x", "ls $?:a", "echo \"$?:a\"", "ls ;; ls", "cat ~/.ssh/id",
 		"find . -exec rm {} ;", "find . -name x -delete", "find . -fprint x", "find -L . -name x", "find . -execdir ls", "rg --pre ./x foo", "rg --pre=./x foo", "rg --hostname-bin ./x foo", "rg --foll foo", "rg -L foo", "grep -R foo .",
 		"git -c core.fsmonitor=./x status", "git --git-dir=x status", "git --exec-path=. log", "git diff --output=a.go", "git diff --outp a.go", "git diff --no-index a.go b.txt", "git log --ext-diff -p", "git grep -O./x foo", "git grep --open=./x foo", "git grep -nO foo",
 		"git commit -m x", "git push", "git checkout a.go", "git branch new", "git branch -D x", "git tag v1", "git stash", "git stash drop", "git worktree add x", "git config -l", "git remote -v", "git fetch", "git", "git blame --contents=x a.go",
@@ -87,18 +92,18 @@ func TestCommandsThatMayDoMore(t *testing.T) {
 		// What passes for a repository without being one of ours.
 		"cd bare && git status", "git -C bare log",
 	} {
-		if ReadsOnly(cmd, dir, may) {
+		if readsOnly(cmd, dir, may) {
 			t.Errorf("does not ask for %q", cmd)
 		}
 	}
-	if ReadsOnly("git status", filepath.Dir(dir), func(string) bool { return true }) {
+	if readsOnly("git status", filepath.Dir(dir), func(string) bool { return true }) {
 		t.Error("git outside a repository")
 	}
 	// The project is only a part of the repository: the rest shows in what git tells.
-	if ReadsOnly("git log -p", filepath.Join(dir, "src"), func(p string) bool { return strings.HasPrefix(p, filepath.Join(dir, "src")) }) {
+	if readsOnly("git log -p", filepath.Join(dir, "src"), func(p string) bool { return strings.HasPrefix(p, filepath.Join(dir, "src")) }) {
 		t.Error("git tells of more than may be read")
 	}
-	if ReadsOnly("ls", "src", may) {
+	if readsOnly("ls", "src", may) {
 		t.Error("where it runs is not known")
 	}
 }
@@ -145,5 +150,59 @@ func TestAutoAsksBeforeGitsOwnFiles(t *testing.T) {
 	}
 	if got, _ := Decide(protocol.PermissionAll, "Write", map[string]any{"file_path": "/p/.git/config"}, yes, true, nil); got != Allow {
 		t.Errorf("with everything allowed: %v", got)
+	}
+}
+
+func TestAlwaysAllowedAmongOthers(t *testing.T) {
+	dir, may := lookEnv(t)
+	always := []string{"npx vitest", "go"}
+	for _, c := range []struct {
+		cmd    string
+		ok     bool
+		prefix string
+	}{
+		{"cd src && npx vitest run a.test.ts 2>&1 | tail -20", true, ""},
+		{"(cd src && npx vitest run) | tail -5; git status", true, ""},
+		{"go test ./... -run 'A|B' | head", true, ""},
+		{"echo \"--- $(git rev-parse HEAD)\"; go vet ./...", true, ""},
+		// Something else is in the way, too; one kind of it can be allowed for good.
+		{"cd src && npx jest a && npx vitest run", false, "npx jest"},
+		{"npx jest a; npx jest b | tail", false, "npx jest"},
+		{"make fmt && git status --short", false, "make fmt"},
+		{"./run.sh | tail", false, "./run.sh"},
+		{"git add -A && git commit -m 'x y'", false, ""},
+		{"npx vitest run && rm -rf src", false, "rm"},
+		{"npx \"vitest\" run", true, ""},
+		// No leave would do.
+		{"npx vitest run > out.txt", false, ""},
+		{"npx vitest $(rm a.go)", false, ""},
+		{"npx vitest \"$(rm a.go)\"", false, ""},
+		{"npx vitest run & rm a.go", false, ""},
+		{"cd ../secret && npx vitest run", false, ""},
+		{"cd /tmp && npx vitest run", false, ""},
+		{"CI=1 npx vitest run", false, ""},
+		{"npx vitest\nrm a.go", false, "rm"},
+		{"npx vitestx", false, "npx vitestx"},
+		{"rift-env TOKEN -- npx vitest", false, ""},
+		{"npx vitest run; rift-env TOKEN -- ls", false, ""},
+		{"\"a b\" c | tail", false, ""},
+		{"- rm a.go | tail", false, ""},
+	} {
+		if ok, prefix := (Look{Dir: dir, May: may, Always: always}).Harmless(c.cmd); ok != c.ok || prefix != c.prefix {
+			t.Errorf("%q: %v %q, want %v %q", c.cmd, ok, prefix, c.ok, c.prefix)
+		}
+		if c.prefix == "" {
+			continue
+		}
+		// What is offered does let it through.
+		if ok, _ := (Look{Dir: dir, May: may, Always: append([]string{c.prefix}, always...)}).Harmless(c.cmd); !ok {
+			t.Errorf("%q still asks with %q allowed", c.cmd, c.prefix)
+		}
+	}
+	// Where looking is asked for as well, only what was allowed goes through.
+	for cmd, want := range map[string]bool{"npx vitest run": true, "npx vitest run -t 'a|b' && go vet ./...": true, "npx vitest run | tail": false, "cd src && npx vitest run": false, "ls": false, "echo \"$(go version)\"": false} {
+		if ok, _ := (Look{Dir: dir, Always: always}).Harmless(cmd); ok != want {
+			t.Errorf("asking for each: %q %v", cmd, ok)
+		}
 	}
 }
