@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { launch, taskGroup } from './launch';
+import { launch, openSettings, taskGroup } from './launch';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -58,4 +58,23 @@ test('something goes over the board: added, agreed to, done by a task, talked ab
   await expect(
     board.getByRole('button', { name: /^登录改成手机号/ }),
   ).toContainText('还要验证码');
+});
+
+test('a category is told to begin by itself, and paused from the board', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await openSettings(page, '总管');
+  const on = page.getByRole('switch', { name: /^空闲时自己做/ });
+  await expect(on).not.toBeChecked();
+  await on.click();
+  await page.getByRole('button', { name: '增大每天最多几件' }).click();
+  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: /^任务板/ }).click();
+  const board = page.getByRole('main', { name: '任务板' });
+  await expect(board).toContainText('今天做了 0 件，最多 6 件');
+  await board.getByRole('button', { name: '暂停' }).click();
+  await expect(board).not.toContainText('今天做了');
+  await openSettings(page, '总管');
+  await expect(on).not.toBeChecked();
 });

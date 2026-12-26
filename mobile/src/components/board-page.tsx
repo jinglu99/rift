@@ -12,11 +12,12 @@ import {
   tabsOf,
   type Thing,
   things,
+  autosOf,
 } from '@shared/board';
 import { relativeTime } from '@shared/format';
 import { projectLabels } from '@shared/projects';
 import { routes } from '@shared/routes';
-import type { Todo, TodoColumn, TodoList } from '@shared/types';
+import type { Category, Todo, TodoColumn, TodoList } from '@shared/types';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
@@ -33,6 +34,7 @@ import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { Field } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
+import { settingsHref } from '@/components/settings/at';
 import { Pick } from '@/components/settings/pick';
 import { SheetSwitch } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
@@ -55,7 +57,8 @@ const openThing = (t: Thing) => router.push(thingHref(t.device, t.id));
 // BoardPage is all there is to do: what waits for the user first (decision 0206).
 export function BoardPage() {
   const c = usePalette();
-  const { boards, categories } = useTaskStore();
+  const { boards, categories, deviceOnline, putCategories } = useTaskStore();
+  const ask = useAsk();
   const now = useNow();
   const all = useMemo(() => things(boards), [boards]);
   const tabs = tabsOf(all, categories);
@@ -70,6 +73,22 @@ export function BoardPage() {
   const keep = (t: Thing) => at === ALL || kindOf(t, categories) === at;
   const cols = columnsOf(all.filter(keep));
   const head = headline(cols, at, now);
+  const autos = autosOf(
+    categories,
+    Object.keys(boards).filter(deviceOnline),
+    at,
+  );
+  const pause = async () => {
+    for (const { device, category } of autos.on) {
+      await ask<Category>(
+        routes.updateCategory(device, category.id, {
+          auto: { on: false, per_day: category.auto?.per_day ?? 5 },
+        }),
+      );
+      const list = await ask<Category[]>(routes.categories(device));
+      if (list.ok) putCategories(device, list.data);
+    }
+  };
   if (history)
     return <History keep={keep} now={now} onBack={() => setHistory(false)} />;
   return (
@@ -147,6 +166,21 @@ export function BoardPage() {
           <Text style={[styles.sub, { color: c.textTertiary }]}>
             {head.sub}
           </Text>
+        )}
+        {(autos.on.length > 0 || (autos.able && cols.next.length > 0)) && (
+          <View style={styles.auto}>
+            <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
+              {autos.text || '可以让设备空闲时自己做“接下来”里普通的事'}
+            </Text>
+            {autos.on.length > 0 ? (
+              <TextButton label="暂停" onPress={() => void pause()} />
+            ) : (
+              <TextButton
+                label="去打开"
+                onPress={() => router.push(settingsHref({ cat: 'bosses' }))}
+              />
+            )}
+          </View>
         )}
         {error !== '' && (
           <Text
@@ -471,6 +505,12 @@ function History(props: {
 }
 
 const styles = StyleSheet.create({
+  auto: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingTop: space.sm,
+  },
   body: {
     width: '100%',
     maxWidth: 680,

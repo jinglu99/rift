@@ -359,6 +359,47 @@ describe('the settings of bosses', () => {
     expect(puts().at(-1)).toEqual({ projects: ['/w'] });
   });
 
+  it('begin things by itself, so many a day', async () => {
+    const f = await page([
+      category({ auto: { on: true, per_day: 5, today: 2 } }),
+    ]);
+    f.reply('PUT', `${CATEGORIES}/work`, category());
+    await fireEvent.press(
+      screen.getByRole('button', { name: /^每天最多几件/ }),
+    );
+    await fireEvent.press(screen.getByRole('radio', { name: '10 件' }));
+    await fireEvent.press(
+      screen.getByRole('switch', { name: /^空闲时自己做/ }),
+    );
+    expect(
+      asked(f)
+        .filter(([r]) => String(r).startsWith('PUT'))
+        .map(([, body]) => body),
+    ).toEqual([
+      { auto: { on: true, per_day: 10 } },
+      { auto: { on: false, per_day: 5 } },
+    ]);
+  });
+
+  it('stop it with all it gave away', async () => {
+    const f = await begin({
+      url: '/settings/bosses',
+      tasks: [
+        boss({ status: 'running' }),
+        job('j1', '修好登录'),
+        job('j2', '注册提示', { status: 'waiting' }),
+        job('j3', '做完的', { status: 'idle' }),
+      ],
+    });
+    await fireEvent.press(screen.getByRole('button', { name: /^全部停下/ }));
+    await fireEvent.press(
+      screen.getAllByRole('button', { name: '全部停下' }).at(-1)!,
+    );
+    expect(
+      f.client.interrupt.mock.calls.map((c) => (c as unknown[])[1]),
+    ).toEqual(['b1', 'j2', 'j1']);
+  });
+
   it('say that an older Rift keeps no work to devices', async () => {
     await page([category()]);
     expect(screen.getByText(/更新这台设备上的 Rift 后/)).toBeTruthy();

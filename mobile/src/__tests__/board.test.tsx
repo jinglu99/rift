@@ -89,6 +89,36 @@ describe('the way to the board', () => {
   });
 });
 
+describe('what begins by itself', () => {
+  const work = (on: boolean) =>
+    ({
+      id: 'work',
+      name: '工作',
+      projects: [],
+      ways: { name: '小北', style: 'steady', worker_mode: 'auto', wishes: [] },
+      auto: { on, per_day: 5, today: 2 },
+    }) as unknown as Category;
+
+  it('is said on the board, and ends with one tap', async () => {
+    const f = await begin([todo('n', '整理相册')], {
+      prep: (f) => f.reply('GET', '/v1/devices/nA/v1/categories', [work(true)]),
+    });
+    expect(screen.getByText(/今天做了 2 件，最多 5 件/)).toBeTruthy();
+    f.reply('PUT', '/v1/devices/nA/v1/categories/work', work(false));
+    f.reply('GET', '/v1/devices/nA/v1/categories', [work(false)]);
+    await press('暂停');
+    expect(sent(f, 'PUT')).toEqual([
+      [
+        '/v1/devices/nA/v1/categories/work',
+        { auto: { on: false, per_day: 5 } },
+      ],
+    ]);
+    expect(screen.queryByText(/今天做了/)).toBeNull();
+    await press('去打开');
+    expect(screen).toHavePathname('/settings/bosses');
+  });
+});
+
 describe('the board', () => {
   it('has what waits first, by kind', async () => {
     await begin([login, release, todo('n', '整理相册')]);

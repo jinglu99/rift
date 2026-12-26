@@ -56,6 +56,14 @@ export const styles: Record<BossStyle, { name: string; desc: string }> = {
   close: { name: '紧跟', desc: '派活、合并前都先问你，每一步都告诉你' },
 };
 
+export const autoText = {
+  title: '自动开始',
+  label: '空闲时自己做“接下来”里的事',
+  desc: '只做普通的事，重大的仍先等你批准。会用掉这台设备上的模型额度。',
+  most: '每天最多几件',
+  note: '设备上没有任务在跑、安静两分钟后才开始，一次只做一件，运行命令照样要你批准。出错的不会自动重来。每台设备单独开。',
+};
+
 export const workerModes: Record<PermissionMode, string> = {
   ask: '改文件和运行命令都要你批准',
   auto: '改文件直接做，运行命令要你批准',

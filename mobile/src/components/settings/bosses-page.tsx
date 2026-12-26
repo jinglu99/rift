@@ -1,8 +1,8 @@
 import { prefsGroups } from '@shared/agentpick';
-import { bossTitle } from '@shared/bosses';
+import { atItOf, bossTitle } from '@shared/bosses';
 import { ownMachines } from '@shared/devices';
 import { modeName } from '@shared/format';
-import { styles as ways, workerModes } from '@shared/hub';
+import { autoText, styles as ways, workerModes } from '@shared/hub';
 import { projectLabels } from '@shared/projects';
 import { type Route, routes } from '@shared/routes';
 import { categoryDesc } from '@shared/settingsnav';
@@ -33,8 +33,9 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { Face } from '@/components/bosses';
+import { Face, useBosses } from '@/components/bosses';
 import { Button } from '@/components/button';
+import { Confirm } from '@/components/settings/confirm';
 import { Pick } from '@/components/settings/pick';
 import {
   Entry,
@@ -200,6 +201,33 @@ export function BossesPage() {
             />
           ) : (
             <Note>{TOO_OLD}</Note>
+          )}
+          {c.auto && (
+            <Group title={autoText.title} note={autoText.note}>
+              <SheetSwitch
+                label={autoText.label}
+                note={autoText.desc}
+                on={c.auto.on}
+                onChange={(on) =>
+                  void rule({ auto: { on, per_day: c.auto?.per_day ?? 5 } })
+                }
+              />
+              {c.auto.on && (
+                <Pick
+                  label={autoText.most}
+                  note={`今天做了 ${c.auto.today ?? 0} 件`}
+                  value={String(c.auto.per_day)}
+                  options={[
+                    ...new Set([1, 2, 3, 5, 10, 20, 50, c.auto.per_day]),
+                  ]
+                    .sort((a, b) => a - b)
+                    .map((n) => ({ value: String(n), label: `${n} 件` }))}
+                  onPick={(n) =>
+                    void rule({ auto: { on: true, per_day: Number(n) } })
+                  }
+                />
+              )}
+            </Group>
           )}
           <Group title="做事风格">
             {(Object.keys(ways) as BossStyle[]).map((s) => (
@@ -455,16 +483,31 @@ function Where(props: {
 // Start opens a boss's conversation for the first time, or has another one take over.
 function Start(props: { category: Category; device: string; onDone(): void }) {
   const { category: c, device } = props;
-  const { devices } = useTaskStore();
+  const { devices, interrupt } = useTaskStore();
+  const bosses = useBosses();
   const ask = useAsk();
   const there = !!c.boss_task_id;
   const [again, setAgain] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [pick, setPick] = useState('\n');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const providers = useProviders(device);
   const info = devices?.find((d) => d.info.device_id === device)?.info ?? null;
   const go = (id: string) => router.push(taskHref(device, id));
+  const boss = bosses.find(
+    (b) => b.device === device && b.task.category_id === c.id,
+  );
+  const going = boss ? atItOf(boss) : [];
+  const stopAll = async () => {
+    const said: string[] = [];
+    for (const t of going) {
+      const e = await interrupt(t.device, t.id);
+      if (e) said.push(`「${t.title}」没有停下：${e}`);
+    }
+    if (!said.length) setStopping(false);
+    return said.join('\n') || null;
+  };
   if (there && !again)
     return (
       <Group title={bossTitle(c)}>
@@ -481,6 +524,24 @@ function Start(props: { category: Category; device: string; onDone(): void }) {
           end={null}
           onPress={() => setAgain(true)}
         />
+        {going.length > 0 && (
+          <Entry
+            label="全部停下"
+            note={`它和它派出去的，有 ${going.length} 个在做或在等你`}
+            icon="close"
+            end={null}
+            onPress={() => setStopping(true)}
+          />
+        )}
+        {stopping && (
+          <Confirm
+            title={`停下${c.ways.name}和它派出去的？`}
+            body="已经改的文件都留着，之后可以接着做。"
+            action="全部停下"
+            onYes={stopAll}
+            onClose={() => setStopping(false)}
+          />
+        )}
       </Group>
     );
   const start = async () => {

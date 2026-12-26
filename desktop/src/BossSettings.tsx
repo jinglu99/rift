@@ -3,7 +3,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { prefsGroups } from '../../shared/agentpick';
 import { bossTitle } from '../../shared/bosses';
 import { modeName } from '../../shared/format';
-import { styles, workerModes } from '../../shared/hub';
+import { autoText, styles, workerModes } from '../../shared/hub';
 import { type ListedProject, projectLabels } from '../../shared/projects';
 import {
   belongs,
@@ -274,6 +274,44 @@ export function BossSettings(props: {
             />
           ) : (
             <div className="gh-note">{TOO_OLD}</div>
+          )}
+          {c.auto && (
+            <Part title={autoText.title} note={autoText.note}>
+              <div className="grp">
+                <SettingRow label={autoText.label} desc={autoText.desc}>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="sw"
+                    aria-label={autoText.label}
+                    checked={c.auto.on}
+                    onChange={(e) =>
+                      void change({
+                        auto: {
+                          on: e.target.checked,
+                          per_day: c.auto?.per_day ?? 5,
+                        },
+                      })
+                    }
+                  />
+                </SettingRow>
+                {c.auto.on && (
+                  <SettingRow
+                    label={autoText.most}
+                    desc={`今天做了 ${c.auto.today ?? 0} 件。`}
+                  >
+                    <Stepper
+                      label={autoText.most}
+                      value={c.auto.per_day}
+                      range={{ min: 1, max: 50, step: 1 }}
+                      onPick={(per_day) =>
+                        void change({ auto: { on: true, per_day } })
+                      }
+                    />
+                  </SettingRow>
+                )}
+              </div>
+            </Part>
           )}
           <Part title="做事风格">
             <div

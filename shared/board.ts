@@ -1,7 +1,7 @@
 import type { DeviceCategories } from './bosses';
 import { relativeTime } from './format';
 import { dirName } from './state';
-import type { Todo, TodoChange, TodoColumn, TodoList } from './types';
+import type { Category, Todo, TodoChange, TodoColumn, TodoList } from './types';
 
 // A thing on the board of a device ('' is this one).
 export type Thing = Todo & { device: string; key: string };
@@ -34,6 +34,37 @@ export function kindOf(t: Thing, categories: DeviceCategories): string {
   return (
     categories[t.device]?.find((c) => c.id === t.category_id)?.name ?? OTHERS
   );
+}
+
+export type Autos = {
+  // The categories of the devices that are there that begin what is next by themselves.
+  on: { device: string; category: Category }[];
+  text: string;
+  // Whether there is one that could.
+  able: boolean;
+};
+
+// autosOf says of the kind that is looked at whether what is next begins by itself.
+export function autosOf(
+  categories: DeviceCategories,
+  devices: string[],
+  tab: string,
+): Autos {
+  const seen = devices.flatMap((device) =>
+    (categories[device] ?? [])
+      .filter((c) => c.auto && (tab === ALL || c.name === tab))
+      .map((category) => ({ device, category })),
+  );
+  const on = seen.filter((x) => x.category.auto?.on);
+  const today = on.reduce((n, x) => n + (x.category.auto?.today ?? 0), 0);
+  const most = on.reduce((n, x) => n + (x.category.auto?.per_day ?? 0), 0);
+  return {
+    on,
+    able: seen.length > 0,
+    text: on.length
+      ? `空闲时会自己做“接下来”里普通的事，今天做了 ${today} 件，最多 ${most} 件`
+      : '',
+  };
 }
 
 export type Tab = { name: string; label: string; waiting: number };
@@ -120,6 +151,8 @@ export function noteOf(t: Thing, now: Date): string {
       if (t.result) return '做完了，等一起合并';
       return t.card?.doing || '正在做';
     case 'next':
+      // It was tried and could not be begun.
+      if (t.auto && t.note) return t.note;
       return t.approved ? '你同意了，可以开始' : t.why || t.text || '还没人做';
     case 'later':
       return [t.note || t.text, t.remind_at && `${dayName(t.remind_at)}再问你`]
@@ -277,6 +310,7 @@ export function originOf(t: Thing): string {
   return [
     t.project && dirName(t.project),
     t.added_by ? `由「${t.added_by.title}」提出` : '你加的',
+    t.auto && t.task_id && '空闲时自动开始的',
   ]
     .filter(Boolean)
     .join(' · ');

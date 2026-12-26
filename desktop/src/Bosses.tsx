@@ -1,11 +1,12 @@
 import './boss.css';
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { type Boss, bossNote } from '../../shared/bosses';
+import { atItOf, type Boss, bossNote } from '../../shared/bosses';
 import { agentName } from '../../shared/format';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
 import type { MessageFrom } from '../../shared/types';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import {
@@ -298,6 +299,46 @@ export function FromOthers(props: {
   );
 }
 
+// StopAll stops a boss with all it gave away.
+function StopAll({ boss }: { boss: Boss }) {
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState('');
+  const all = atItOf(boss);
+  const stop = async () => {
+    const said: string[] = [];
+    for (const t of all) {
+      const r = await window.rift.interrupt(t.device, t.id);
+      if (!r.ok) said.push(`「${t.title}」没有停下：${r.error}`);
+    }
+    if (said.length) setError(said.join('\n'));
+    else setAsking(false);
+  };
+  return (
+    <>
+      <button
+        className="hbtn"
+        title="停下它和它派出去的所有事"
+        onClick={() => {
+          setError('');
+          setAsking(true);
+        }}
+      >
+        全部停下
+      </button>
+      {asking && (
+        <ConfirmDialog
+          title={`停下${boss.name}和它派出去的？`}
+          body={`有 ${all.length} 个任务在做或在等你，都会停下。已经改的文件都留着，之后可以接着做。`}
+          confirmLabel="全部停下"
+          error={error}
+          onConfirm={() => void stop()}
+          onCancel={() => setAsking(false)}
+        />
+      )}
+    </>
+  );
+}
+
 export function bossHint(task: DeviceTask, boss?: Boss): string {
   if (task.role === 'boss_chat') return '接着说，别的事不会插进来';
   return `告诉${boss?.name ?? task.title}要做什么，或者问任何一件事`;
@@ -336,6 +377,9 @@ export function BossHead(props: {
     <>
       <span className="chip">{boss?.title || '总管'}</span>
       <span className="grow" />
+      {boss && !disabled && atItOf(boss).some((t) => t !== boss.task) && (
+        <StopAll boss={boss} />
+      )}
       <button
         className="hbtn"
         disabled={disabled}

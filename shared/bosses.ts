@@ -111,6 +111,13 @@ export function askWhen(
   return out;
 }
 
+// atItOf are the boss and the work it gave away that go on or wait for a yes, the boss first: it is not to hear of the
+// others one by one while they are stopped.
+export const atItOf = (b: Boss): DeviceTask[] =>
+  [b.task, ...b.under].filter(
+    (t) => t.status === 'running' || t.status === 'waiting',
+  );
+
 // bossNote is the line below a boss's name.
 export function bossNote(b: Boss): string {
   const parts = [

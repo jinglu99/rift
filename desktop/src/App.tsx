@@ -945,6 +945,8 @@ export function App(props: { onAppearance: () => void }) {
               lead={lead}
               onOpenTask={(device, id) => select(taskKey(device, id))}
               onStart={startThing}
+              onCategories={putCategories}
+              onSettings={() => openSettings({ cat: 'bosses' })}
             />
           )}
           {!inSettings && !board && taskView}

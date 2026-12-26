@@ -26,11 +26,17 @@ import {
   tabsOf,
   type Thing,
   things,
+  autosOf,
 } from '../../shared/board';
 import type { DeviceCategories } from '../../shared/bosses';
 import { relativeTime } from '../../shared/format';
 import { type ListedProject, projectLabels } from '../../shared/projects';
-import type { TodoChange, TodoColumn, TodoTalk } from '../../shared/types';
+import type {
+  Category,
+  TodoChange,
+  TodoColumn,
+  TodoTalk,
+} from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
@@ -71,6 +77,10 @@ export function BoardPage(props: {
   now: Date;
   lead?: ReactNode;
   onOpenTask: (device: string, id: string) => void;
+  // Tells the rest of the app how the categories of a device are now.
+  onCategories: (device: string, list: Category[]) => void;
+  // Opens the settings of the bosses, where a category is told to begin by itself.
+  onSettings: () => void;
   // Opens the new-task page to have a task do it.
   onStart: (t: Thing) => void;
 }) {
@@ -96,6 +106,31 @@ export function BoardPage(props: {
   const first = cols.you[0] ?? cols.now[0] ?? cols.next[0];
   const current =
     all.find((t) => t.key === picked) ?? (view === 'list' ? first : undefined);
+
+  const autos = autosOf(categories, props.devices, at);
+  // How many were begun today changes with the board.
+  const { onCategories } = props;
+  const beat = autos.on
+    .map((x) => `${x.device} ${props.moved[x.device] ?? 0}`)
+    .join('\n');
+  useEffect(() => {
+    for (const line of new Set(beat ? beat.split('\n') : [])) {
+      const device = line.slice(0, line.indexOf(' '));
+      void window.rift
+        .categories(device)
+        .then((r) => r.ok && onCategories(device, r.data));
+    }
+  }, [beat, onCategories]);
+  const pause = async () => {
+    for (const { device, category: c } of autos.on) {
+      const r = await window.rift.updateCategory(device, c.id, {
+        auto: { on: false, per_day: c.auto?.per_day ?? 5 },
+      });
+      if (!r.ok) return setError(r.error);
+      const list = await window.rift.categories(device);
+      if (list.ok) onCategories(device, list.data);
+    }
+  };
 
   const change = useCallback(async (t: Thing, req: TodoChange) => {
     const r = await window.rift.changeTodo(t.device, t.id, req);
@@ -177,6 +212,20 @@ export function BoardPage(props: {
         </button>
         {seg}
       </div>
+      {autos.on.length > 0 ? (
+        <div className="bd-auto on">
+          <span>{autos.text}</span>
+          <button onClick={() => void pause()}>暂停</button>
+        </div>
+      ) : (
+        autos.able &&
+        cols.next.length > 0 && (
+          <div className="bd-auto">
+            <span>可以让设备空闲时自己做“接下来”里普通的事</span>
+            <button onClick={props.onSettings}>去打开</button>
+          </div>
+        )
+      )}
       {error && (
         <div className="form-err" role="alert">
           {error}

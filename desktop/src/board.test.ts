@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   actsOf,
   ALL,
+  autosOf,
   changeFor,
   columnsOf,
   doneDay,
@@ -42,6 +43,43 @@ const categories = {
   '': [cat('work', '工作'), cat('personal', '个人')],
   d1: [cat('w2', '工作')],
 };
+
+describe('what begins by itself', () => {
+  const with_ = (name: string, on: boolean, today = 0) => ({
+    ...cat(name, name),
+    auto: { on, per_day: 5, today },
+  });
+  const some = {
+    '': [with_('工作', true, 2), with_('个人', false)],
+    d1: [with_('工作', true, 1)],
+    d2: [cat('old', '工作')],
+  };
+
+  it('is summed up for the kind that is looked at, on the devices that are there', () => {
+    expect(autosOf(some, ['', 'd1'], ALL).text).toContain(
+      '做了 3 件，最多 10 件',
+    );
+    expect(autosOf(some, [''], '工作').text).toContain('做了 2 件，最多 5 件');
+    expect(autosOf(some, ['', 'd1'], '个人')).toEqual({
+      on: [],
+      able: true,
+      text: '',
+    });
+  });
+
+  it('is not offered where Rift is too old for it', () => {
+    expect(autosOf(some, ['d2'], ALL).able).toBe(false);
+  });
+
+  it('shows on a thing, also that it could not begin', () => {
+    expect(originOf(thing({ auto: true, task_id: 't' }))).toContain(
+      '空闲时自动开始的',
+    );
+    expect(
+      noteOf(thing({ auto: true, note: '没能自动开始：没有登录' }), now),
+    ).toBe('没能自动开始：没有登录');
+  });
+});
 
 describe('the kinds of business on the board', () => {
   it('are one by name over all devices, with how much waits', () => {

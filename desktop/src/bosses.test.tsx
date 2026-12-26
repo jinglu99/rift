@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { bossesOf, bossNote, byBoss } from '../../shared/bosses';
+import { atItOf, bossesOf, bossNote, byBoss } from '../../shared/bosses';
 import { fromBody, fromText, handedOut, waysText } from '../../shared/hub';
 import { recentRows } from '../../shared/recent';
 import { placesOf } from '../../shared/sameproject';
@@ -114,6 +114,14 @@ describe('bossesOf', () => {
     ]);
     expect([b.waiting, b.running]).toEqual([2, 1]);
     expect(bossNote(b)).toBe('2 件等你，1 件在做');
+    expect(atItOf(b).map((x) => x.id)).toEqual([
+      'asks',
+      'elsewhere',
+      'busy',
+      'off',
+    ]);
+    b.task.status = 'running';
+    expect(atItOf(b)[0].id).toBe('new');
   });
 
   it('counts nothing on a device that is offline', () => {
