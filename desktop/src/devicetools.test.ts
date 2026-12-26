@@ -3,6 +3,7 @@ import { toolLines, withoutTool, withTool } from '../../shared/devicetools';
 import { routes } from '../../shared/routes';
 import { taskOf } from '../../shared/state';
 import type { DeviceTask } from '../../shared/state';
+import type { DeviceTool } from '../../shared/types';
 
 describe('what a device has', () => {
   it('is one line for each kind there is', () => {
@@ -19,6 +20,40 @@ describe('what a device has', () => {
       { label: 'MCP', text: 'docs（没打开）' },
       { label: '命令', text: 'git、go' },
     ]);
+  });
+
+  it('reads the commands by name, whatever order they come in and whatever the case', () => {
+    // As Rift lists them, by what they are for; Zig is not on its list, and sorts the same as the rest.
+    const commands = [
+      'git',
+      'Docker',
+      'go',
+      'node',
+      'npm',
+      'python3',
+      'uv',
+      'make',
+      'psql',
+      'redis-cli',
+      'sqlite3',
+      'aws',
+      'Zig',
+      'agy',
+    ];
+    const tools: DeviceTool[] = [
+      { kind: 'mcp', name: 'zeta' },
+      ...commands.map((name) => ({ kind: 'command' as const, name })),
+      { kind: 'mcp', name: 'alpha' },
+    ];
+    expect(toolLines(tools)).toEqual([
+      { label: 'MCP', text: 'zeta、alpha' },
+      {
+        label: '命令',
+        text: 'agy、aws、Docker、git、go、make、node、npm、psql、python3、redis-cli、sqlite3、uv、Zig',
+      },
+    ]);
+    // What Rift told of the device is left as it came.
+    expect(tools.map((t) => t.name)).toEqual(['zeta', ...commands, 'alpha']);
   });
 
   it('takes what the user says of it', () => {

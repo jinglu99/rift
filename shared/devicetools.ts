@@ -17,20 +17,27 @@ const groups: [string, ToolKind[]][] = [
 
 export type ToolLine = { label: string; text: string };
 
+const byName = (a: DeviceTool, b: DeviceTool) => a.name.localeCompare(b.name);
+
 // toolLines are what Rift found on the device, a line for each kind there is; what the user wrote is shown apart.
+// The commands are the one line put in order here: Rift lists them by what they are for, which reads as no order.
 export const toolLines = (tools: DeviceTool[]): ToolLine[] =>
   groups
-    .map(([label, kinds]) => ({
-      label,
-      text: tools
-        .filter((t) => kinds.includes(t.kind))
-        .map((t) => {
-          const name =
-            t.kind === 'system' ? (systems[t.name] ?? t.name) : t.name;
-          return t.off ? `${name}（没打开）` : name;
-        })
-        .join('、'),
-    }))
+    .map(([label, kinds]) => {
+      // A new list, so putting it in order leaves what Rift told as it came.
+      const found = tools.filter((t) => kinds.includes(t.kind));
+      if (kinds.includes('command')) found.sort(byName);
+      return {
+        label,
+        text: found
+          .map((t) => {
+            const name =
+              t.kind === 'system' ? (systems[t.name] ?? t.name) : t.name;
+            return t.off ? `${name}（没打开）` : name;
+          })
+          .join('、'),
+      };
+    })
     .filter((l) => l.text);
 
 export const withTool = (list: OwnTool[], t: OwnTool): OwnTool[] => [
