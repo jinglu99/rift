@@ -95,7 +95,7 @@ func TestToolsOfADevice(t *testing.T) {
 	}
 	cc, agy := protocol.AgentClaudeCode, protocol.AgentAntigravity
 	host := map[protocol.AgentKind]bool{}
-	tl := &Tools{Home: home, Host: func(k protocol.AgentKind) bool { return host[k] },
+	tl := &Tools{Dirs: []string{filepath.Join(home, ".local", "bin")}, Host: func(k protocol.AgentKind) bool { return host[k] },
 		Own: func() []protocol.OwnTool { return []protocol.OwnTool{{Name: "公司内网", Note: "在公司"}} },
 		Library: func(context.Context) ([]protocol.Extension, error) {
 			return []protocol.Extension{{ID: "x_1", Kind: protocol.ExtensionMCP, Name: "docs", Status: protocol.ExtensionOK, EnabledAgents: []protocol.AgentKind{cc}, MCP: &protocol.MCPSummary{Command: "SECRET"}},
@@ -141,5 +141,12 @@ func TestToolsOfADevice(t *testing.T) {
 	has("skill:mine", "skill:shared")
 	if got := names(); slices.Contains(got, "skill:agys") || strings.Count(strings.Join(got, " "), "mcp:docs") != 1 {
 		t.Errorf("%v", got)
+	}
+}
+
+func TestCommandsAreLookedForWhereInstallersPutThem(t *testing.T) {
+	d := (&Tools{Home: "/home/me"}).dirs()
+	if !slices.Contains(d, "/usr/local/bin") || !slices.Contains(d, "/home/me/.local/bin") {
+		t.Errorf("%v", d)
 	}
 }

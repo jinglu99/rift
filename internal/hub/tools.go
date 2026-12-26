@@ -31,6 +31,8 @@ const commandsFor = 10 * time.Minute
 // Tools finds what this device has.
 type Tools struct {
 	Home string
+	// Dirs are where to look for commands beside PATH; nil means where installers put them.
+	Dirs []string
 	// Library lists the skills and MCP servers in Rift; Scan those the agents installed themselves, which count where
 	// Host lets tasks load them.
 	Library func(ctx context.Context) ([]protocol.Extension, error)
@@ -104,20 +106,26 @@ func (t *Tools) commands() []string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.readAt.IsZero() || time.Since(t.readAt) > commandsFor {
-		t.found, t.readAt = findCommands(t.Home), time.Now()
+		t.found, t.readAt = findCommands(t.dirs()), time.Now()
 	}
 	return t.found
 }
 
-func findCommands(home string) []string {
+// dirs: a background service starts with little in its PATH; these are where installers put things.
+func (t *Tools) dirs() []string {
+	if t.Dirs != nil {
+		return t.Dirs
+	}
+	return []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/local/go/bin", filepath.Join(t.Home, ".local", "bin"), filepath.Join(t.Home, "go", "bin"),
+		filepath.Join(t.Home, ".cargo", "bin"), filepath.Join(t.Home, ".bun", "bin"), filepath.Join(t.Home, "Library", "Android", "sdk", "platform-tools")}
+}
+
+func findCommands(dirs []string) []string {
 	xcode, tools := true, true
 	if runtime.GOOS == "darwin" {
 		xcode = exists("/Applications/Xcode.app")
 		tools = xcode || exists("/Library/Developer/CommandLineTools/usr/bin")
 	}
-	// A background service starts with little in its PATH; these are where installers put things.
-	dirs := []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/local/go/bin", filepath.Join(home, ".local", "bin"), filepath.Join(home, "go", "bin"),
-		filepath.Join(home, ".cargo", "bin"), filepath.Join(home, ".bun", "bin"), filepath.Join(home, "Library", "Android", "sdk", "platform-tools")}
 	out := []string{}
 	for _, c := range commands {
 		p, err := exec.LookPath(c)
