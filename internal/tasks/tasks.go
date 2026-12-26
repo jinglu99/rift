@@ -183,6 +183,8 @@ type Manager struct {
 	callMu sync.Mutex
 	calls  map[string]*called
 	outMu  sync.Mutex
+	// outAgain asks whoever holds outMu to look for more before it is done.
+	outAgain atomic.Bool
 
 	repoCache   map[string]*projectRepo // by the project's path
 	repoTimeout time.Duration

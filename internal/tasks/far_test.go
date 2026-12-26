@@ -25,6 +25,8 @@ type lan struct {
 	gone map[string]bool
 	// deaf are those no result gets through to.
 	deaf map[string]bool
+	// slow holds up the first result on its way until it is closed; begun is closed once that is so.
+	slow, begun chan struct{}
 	// lose drops the answers to that many calls that were done.
 	lose  int
 	calls []string
@@ -80,8 +82,13 @@ func (p peerOf) Report(ctx context.Context, device string, r protocol.HubReport)
 		return err
 	}
 	p.l.mu.Lock()
-	deaf := p.l.deaf[strings.TrimPrefix(device, "d_")]
+	deaf, slow := p.l.deaf[strings.TrimPrefix(device, "d_")], p.l.slow
+	p.l.slow = nil
 	p.l.mu.Unlock()
+	if slow != nil {
+		close(p.l.begun)
+		<-slow
+	}
 	if deaf {
 		return errors.New("no answer")
 	}
@@ -558,4 +565,28 @@ func TestWhatADeviceLacks(t *testing.T) {
 			t.Errorf("%s: %q, want %q", need, got, want)
 		}
 	}
+}
+
+// A result that comes up while another is on its way goes right after it, not when the devices next see each other.
+func TestResultsDoNotMissTheirTurn(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	l.has("box", docs)
+	slow := make(chan struct{})
+	l.slow, l.begun = slow, make(chan struct{})
+	start := func() {
+		t.Helper()
+		if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start()
+	<-l.begun
+	start()
+	eventuallyTrue(t, "the second result is there, too", func() bool {
+		out, err := l.devs["box"].opt.Store.Out(context.Background(), time.Hour)
+		return err == nil && len(out) == 2
+	})
+	time.Sleep(100 * time.Millisecond)
+	close(slow)
+	eventuallyTrue(t, "desk hears of both", func() bool { return strings.Count(l.told("desk"), "）做完了") == 2 })
 }

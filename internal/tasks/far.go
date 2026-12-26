@@ -585,12 +585,22 @@ func (m *Manager) Seen(ctx context.Context) {
 	}
 }
 
-// sendOut sends the reports that wait for other devices, each until it was taken.
+// sendOut sends the reports that wait for other devices, each until it was taken. Whoever is at it already looks once
+// more: it may have missed the one this is called for.
 func (m *Manager) sendOut(ctx context.Context) {
-	if m.opt.Peers == nil || !m.outMu.TryLock() {
+	if m.opt.Peers == nil {
 		return
 	}
-	defer m.outMu.Unlock()
+	m.outAgain.Store(true)
+	for m.outAgain.Load() && m.outMu.TryLock() {
+		for m.outAgain.Swap(false) {
+			m.sendWaiting(ctx)
+		}
+		m.outMu.Unlock()
+	}
+}
+
+func (m *Manager) sendWaiting(ctx context.Context) {
 	out, err := m.opt.Store.Out(ctx, reportsKept)
 	if err != nil {
 		log.Printf("reports for other devices: %v", err)
