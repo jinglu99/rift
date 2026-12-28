@@ -2093,7 +2093,7 @@
       "y": 24518,
       "w": 1280,
       "h": 800,
-      "title": "单独聊一个话题：聊完整理结论，你确认后才去安排",
+      "title": "单独聊：直接派活，做完的结果也回到这段；左侧只列派出去的活",
       "page": "desktop"
     },
     "boss-new.dc.html": {
@@ -2101,15 +2101,15 @@
       "y": 24518,
       "w": 1280,
       "h": 800,
-      "title": "新建：先选和谁聊；总管没开始工作时没有这一行",
+      "title": "新建：先选和谁聊；选总管就接着它的主对话说",
       "page": "desktop"
     },
     "boss-settings.dc.html": {
       "x": 0,
       "y": 25384,
       "w": 1280,
-      "h": 1240,
-      "title": "总管：管哪些项目、做事风格、派出去的权限、你的要求",
+      "h": 1410,
+      "title": "总管：每类事一个，所有设备共用；项目、能干活的设备、怎么做事都在一页",
       "page": "settings"
     },
     "boss-phone.dc.html": {
@@ -2125,7 +2125,7 @@
       "y": 9761,
       "w": 390,
       "h": 844,
-      "title": "单独聊：确认结论",
+      "title": "单独聊：直接派活，结果回到这里",
       "page": "mobile"
     },
     "boss-phone-new.dc.html": {
@@ -2160,17 +2160,9 @@
       "title": "做完了：按天排，能搜，有问题可以退回",
       "page": "desktop"
     },
-    "boss-scope.dc.html": {
-      "x": 0,
-      "y": 26764,
-      "w": 1280,
-      "h": 1080,
-      "title": "总管：每类事能在哪些设备上做、按仓库归类、专用的技能和 MCP、自动开始",
-      "page": "settings"
-    },
     "device-tools.dc.html": {
-      "x": 1360,
-      "y": 26764,
+      "x": 0,
+      "y": 27200,
       "w": 1280,
       "h": 700,
       "title": "设备：有什么工具，能加自己写的",
@@ -2223,6 +2215,78 @@
       "h": 980,
       "title": "列表：每个供应商选谁能用，自定义才逐台设置",
       "page": "settings"
+    },
+    "boss-settings-old.dc.html": {
+      "x": 0,
+      "y": 23000,
+      "w": 1280,
+      "h": 1240,
+      "title": "旧版 · 总管设置：先选设备再选分类",
+      "page": "history"
+    },
+    "boss-scope-old.dc.html": {
+      "x": 1360,
+      "y": 23000,
+      "w": 1280,
+      "h": 1080,
+      "title": "旧版 · 能在哪些设备上做、按仓库归类、自动开始",
+      "page": "history"
+    },
+    "boss-talk-old.dc.html": {
+      "x": 2720,
+      "y": 23000,
+      "w": 1280,
+      "h": 800,
+      "title": "旧版 · 单独聊：聊完整理结论，确认后交回主对话",
+      "page": "history"
+    },
+    "boss-phone-talk-old.dc.html": {
+      "x": 4080,
+      "y": 23000,
+      "w": 390,
+      "h": 844,
+      "title": "旧版 · 手机 · 单独聊：确认结论",
+      "page": "history"
+    },
+    "boss-start.dc.html": {
+      "x": 1360,
+      "y": 25384,
+      "w": 1280,
+      "h": 760,
+      "title": "第一次启动：选它住在哪台，选了会睡眠的电脑就提醒",
+      "page": "settings"
+    },
+    "boss-move.dc.html": {
+      "x": 2720,
+      "y": 25384,
+      "w": 1280,
+      "h": 760,
+      "title": "换一段新对话，或换到别的设备",
+      "page": "settings"
+    },
+    "boss-offline.dc.html": {
+      "x": 1360,
+      "y": 26224,
+      "w": 1280,
+      "h": 760,
+      "title": "它住的设备离线：写明，换不换由用户定",
+      "page": "settings"
+    },
+    "boss-upgrade.dc.html": {
+      "x": 2720,
+      "y": 26224,
+      "w": 1280,
+      "h": 820,
+      "title": "以前各台各有一个：选一个留下，其余归档",
+      "page": "settings"
+    },
+    "boss-phone-settings.dc.html": {
+      "x": 1410,
+      "y": 9761,
+      "w": 390,
+      "h": 844,
+      "title": "总管设置：仓库地址和能干活的设备只看",
+      "page": "mobile"
     }
   },
   "order": [
@@ -2495,11 +2559,19 @@
     "todo-list.dc.html",
     "todo-cards.dc.html",
     "todo-done.dc.html",
-    "boss-scope.dc.html",
     "device-tools.dc.html",
     "todo-phone.dc.html",
     "todo-phone-thing.dc.html",
-    "todo-phone-cards.dc.html"
+    "todo-phone-cards.dc.html",
+    "boss-settings-old.dc.html",
+    "boss-scope-old.dc.html",
+    "boss-talk-old.dc.html",
+    "boss-phone-talk-old.dc.html",
+    "boss-start.dc.html",
+    "boss-move.dc.html",
+    "boss-offline.dc.html",
+    "boss-upgrade.dc.html",
+    "boss-phone-settings.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -3064,25 +3136,25 @@
       "y": 24478,
       "w": 4080,
       "h": 880,
-      "name": "总管（决策 0204）",
+      "name": "总管（决策 0204、0213）",
       "page": "desktop"
     },
     "boss-settings-g": {
       "kind": "section",
       "x": -40,
       "y": 25344,
-      "w": 1360,
-      "h": 1320,
-      "name": "总管（决策 0204）",
+      "w": 4080,
+      "h": 1740,
+      "name": "总管：每类事一个（决策 0213）",
       "page": "settings"
     },
     "boss-mobile": {
       "kind": "section",
       "x": -40,
       "y": 9721,
-      "w": 1410,
+      "w": 1880,
       "h": 924,
-      "name": "总管（决策 0204）",
+      "name": "总管（决策 0204、0213）",
       "page": "mobile"
     },
     "todo-desktop": {
@@ -3097,10 +3169,10 @@
     "scope-settings": {
       "kind": "section",
       "x": -40,
-      "y": 26724,
-      "w": 2720,
-      "h": 1160,
-      "name": "设备边界、自动开始和设备的工具（决策 0207 至 0209）",
+      "y": 27160,
+      "w": 1360,
+      "h": 780,
+      "name": "设备的工具（决策 0208）",
       "page": "settings"
     },
     "todo-mobile": {
@@ -3111,6 +3183,15 @@
       "h": 924,
       "name": "任务板（决策 0206）",
       "page": "mobile"
+    },
+    "g-h-boss-old": {
+      "kind": "section",
+      "x": -40,
+      "y": 22960,
+      "w": 4550,
+      "h": 1320,
+      "name": "旧版总管：每台设备各设一份、单独聊要整理结论（已被每类事一个总管取代，决策 0213）",
+      "page": "history"
     }
   },
   "designSystems": []

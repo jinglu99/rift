@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>总管 · 选了笔记本</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/onboss/base.css">
+<link rel="stylesheet" href="./pages/onboss/boss.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body, .swin { height: 760px; }
+.swin { width: 1280px; }
+
+</style>
+</helmet>
+<div class="swin"><nav class="nav"><div class="traffic"><i></i><i></i><i></i></div><div class="back">返回任务</div><div class="find">搜索设置</div><div class="list"><div class="it">通用</div><div class="it">界面</div><div class="it">项目</div><div class="it">任务和对话</div><div class="it">设备</div><div class="it">Agent 配置</div><div class="it on">总管</div><div class="it">模型供应商</div><div class="it">环境变量</div><div class="it">记忆</div></div></nav><div class="smain"><div class="page"><div class="phead"><div><h1>总管</h1><p>每类事一个总管，你的电脑和服务器共用。在哪台上改，其他的都跟着变。</p></div><div class="seg"><span class="on">工作</span><span>个人</span><span>＋ 新分类</span></div></div><div class="card"><div class="hero"><span class="face">北</span><div><b>小北还没开始工作</b><p>你跟它说要做什么，它拆开派给几个 Agent，做完一起检查，再告诉你可以测了。启动一次就行，之后你在任何一台设备上都能找它。选一台一直开着的给它住。</p><div class="pick"><label>住在</label><span class="sel2">办公 Mac（这台）▾</span><label>模型</label><span class="sel2">Claude Code 登录的账号 ▾</span></div><p style="margin-top:8px"><i class="warn"></i>这台电脑睡眠或关机时，就找不到小北了。</p></div><button class="btn go">让小北开始工作</button></div></div><div><h2>管哪些项目</h2><div class="card"><div class="chips"><span class="lead2">仓库地址这样开头的，在哪台设备上都自动归小北：</span><span class="chip">code.example.com/team<i>×</i></span><button class="btn txt">＋ 加一个地址</button></div><div class="rw top"><div class="m"><b>web-app</b></div><span class="dv">办公 Mac</span><span class="dv">开发机</span><span class="how">自动归类</span></div><div class="rw"><div class="m"><b>api-server</b></div><span class="dv">开发机</span><span class="how">自动归类</span></div><div class="rw"><div class="m"><b>设计资料</b></div><span class="dv">办公 Mac</span><span class="how"><button class="btn txt">移出</button></span></div><div class="rw"><div class="m"><b>还有 2 个项目没有总管</b><span class="d">没有总管的项目，哪个总管都看不到</span></div><button class="btn txt">展开</button></div><div class="rw"><button class="btn txt">＋ 添加项目…</button></div></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":760}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
