@@ -79,6 +79,13 @@
 .kinds .r { display: grid; grid-template-columns: 190px 430px 1fr; gap: 28px; align-items: center; padding: 11px 0; border-top: 0.5px solid var(--color-separator); }
 .kinds .r > b { font: 600 14px/20px var(--font-sans); } .kinds .r > p { margin: 0; color: var(--color-ink-2); font-size: 13px; }
 
+.pk-m.hit { background: color-mix(in srgb, var(--color-awaiting) 12%, transparent); } .pk-m.cur { box-shadow: inset 0 0 0 1.5px var(--color-ink); }
+.pk mark { border-radius: 2px; background: color-mix(in srgb, var(--color-awaiting) 30%, transparent); color: inherit; font-weight: 600; }
+.pk.one { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); width: 540px; }
+.kinds.same .r { grid-template-columns: 150px 1fr 1fr; gap: 32px; padding: 14px 0; } .kinds.same .r > div > p, .kinds.same .r > p { margin: 0; color: var(--color-ink-2); font-size: 13px; }
+.kinds.same .r > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; } .kinds.same .r > div > .q { flex: 1; } .kinds.same .r.h { padding: 8px 0; border-top: 0; } .kinds.same .tolatest-btn { position: static; transform: none; }
+.ph mark { border-radius: 3px; background: var(--ring); color: inherit; font-weight: 600; }
+
 /* 手机 */
 .pline0 { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 20px; color: var(--t2); }
 .ph .qs { gap: 6px; margin: 0; } .ph .q { padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--fill); }
