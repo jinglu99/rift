@@ -34,14 +34,16 @@ export function useSeal(here: DeviceTask) {
     const bytes = new TextEncoder().encode(raw);
     if (bytes.length > MAX_WHOLE_BYTES) return TOO_LONG;
     if (!client) return '现在连不上那台设备';
-    const file = copyOf(fileOf(rest.chat ?? ''), 'text/markdown', bytes);
+    let uri = '';
     try {
+      const file = copyOf(fileOf(rest.chat ?? ''), 'text/markdown', bytes);
+      uri = file.uri;
       const ref = await client.upload(here.device, here.id, file);
       return { ...rest, file: ref.id };
     } catch (e) {
       return `「${rest.chat}」的原文没能带上：${e instanceof Error ? e.message : String(e)}`;
     } finally {
-      dropFile(file.uri);
+      if (uri) dropFile(uri);
     }
   };
 }

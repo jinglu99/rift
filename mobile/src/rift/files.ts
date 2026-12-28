@@ -45,7 +45,7 @@ export function copyOf(
 ): LocalFile {
   const file = new File(Paths.cache, `quoted-${Date.now()}-${++copies}`);
   file.create();
-  file.write(bytes);
+  file.writeSync(bytes);
   return { uri: file.uri, name, mime, size: bytes.length };
 }
 

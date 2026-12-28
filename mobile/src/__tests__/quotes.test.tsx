@@ -316,6 +316,27 @@ describe('quoting from another conversation', () => {
     expect(got.ids).toEqual(['a_new']);
   });
 
+  it('says so when the full text cannot be sent along, and keeps the message', async () => {
+    const f = await both('很长的理由。'.repeat(2000));
+    await pick();
+    await fireEvent.press(screen.getByText('会员怎么收费'));
+    await wait();
+    await fireEvent.press(screen.getByLabelText('整个对话'));
+    await wait();
+    await fireEvent.press(screen.getByText('引用整个对话'));
+    await wait();
+    await type('按这个写');
+    jest.mocked(copyOf).mockImplementationOnce(() => {
+      throw new Error('没有空间');
+    });
+    await press('发送');
+    await wait();
+    expect(screen.getByText(/的原文没能带上：没有空间/)).toBeOnTheScreen();
+    expect(f.client.send).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('消息').props.value).toBe('按这个写');
+    expect(screen.getByLabelText('发送')).toBeOnTheScreen();
+  });
+
   it('leads there from a quote of it, and back', async () => {
     const f = await both();
     const quoted = joinMessage({
