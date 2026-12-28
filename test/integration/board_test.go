@@ -72,3 +72,60 @@ func TestBoardFromAnAgentToDone(t *testing.T) {
 		t.Errorf("after a restart: %+v", l)
 	}
 }
+
+// A boss brings something major up and says how it is to be done; the user agrees after a restart, and it begins with
+// just that.
+func TestBossAsksAndTheUserAgrees(t *testing.T) {
+	r := newRiftd(t)
+	r.addProject()
+	var projects []protocol.Project
+	r.do("GET", "/v1/projects", nil, &projects)
+	if code := r.do("PUT", "/v1/categories/work", protocol.CategoryChange{Projects: &[]string{projects[0].Path}}, nil); code != 200 {
+		t.Fatalf("put it into work: %d", code)
+	}
+	var boss protocol.Task
+	if code := r.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss: %d", code)
+	}
+	r.say(boss.ID, `[[rift add_todo {"title":"删掉旧数据","text":"老用户看不到以前的记录","major":"收不回来","project":"proj"}]]`)
+	r.answered(boss.ID, 1)
+	board := func() (x protocol.Todo) {
+		t.Helper()
+		var list protocol.TodoList
+		if code := r.do("GET", "/v1/todos", nil, &list); code != 200 || len(list.Todos) != 1 {
+			t.Fatalf("board: %d %+v", code, list)
+		}
+		return list.Todos[0]
+	}
+	x := board()
+	if x.Ask == nil || x.Ask.TaskID != boss.ID {
+		t.Fatalf("%+v", x)
+	}
+	r.say(boss.ID, `[[rift start_task {"text":"先备份再删","todo_id":"`+x.ID+`"}]]`)
+	if out := lastOf(r.answered(boss.ID, 2), protocol.EventToolResult); out.IsError || !strings.Contains(out.Text, "还没有派出") {
+		t.Fatalf("%+v", out)
+	}
+	r.kill()
+	r.start()
+	x = board()
+	if x.Ask == nil || x.Ask.Start == nil || x.Wait != protocol.WaitMajor {
+		t.Fatalf("after a restart: %+v", x)
+	}
+	yes := true
+	change := protocol.TodoChange{Version: x.Version, Approved: &yes}
+	if code := r.do("PATCH", "/v1/todos/"+x.ID, change, nil); code != 200 {
+		t.Fatalf("approve: %d", code)
+	}
+	if code := r.do("PATCH", "/v1/todos/"+x.ID, change, nil); code != 400 {
+		t.Errorf("approved twice: %d", code)
+	}
+	eventually(t, "it begins", func() bool { return board().TaskID != "" })
+	first := r.events(board().TaskID)[0]
+	if !strings.Contains(first.Text, "先备份再删") {
+		t.Errorf("told %q", first.Text)
+	}
+	eventually(t, "the conversation says so", func() bool {
+		n := lastOf(r.events(boss.ID), protocol.EventNotice)
+		return len(n.From) == 1 && n.From[0].Answer != nil && n.From[0].Answer.TaskID == board().TaskID
+	})
+}

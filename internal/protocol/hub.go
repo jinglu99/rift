@@ -33,6 +33,9 @@ const (
 	MessageAsked    MessageKind = "asked"
 	MessageHelped   MessageKind = "helped"
 	MessageUnhelped MessageKind = "unhelped"
+	// MessageApproved and MessageDeclined are what the user said of something major a boss had brought up.
+	MessageApproved MessageKind = "approved"
+	MessageDeclined MessageKind = "declined"
 )
 
 // MessageFrom is the task a message comes from, on messages the user did not write.
@@ -45,6 +48,8 @@ type MessageFrom struct {
 	// AskID is the request for help it is about, and CategoryID that of the boss it comes from.
 	AskID      string `json:"ask_id,omitempty"`
 	CategoryID string `json:"category_id,omitempty"`
+	// Answer is what the user said, on MessageApproved and MessageDeclined.
+	Answer *TodoAnswer `json:"answer,omitempty"`
 }
 
 // TaskCard is what a task's agent says about its work, for the user and for other agents. riftd does not check it.

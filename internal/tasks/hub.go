@@ -583,6 +583,18 @@ func known(names []string) string {
 }
 
 func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (string, error) {
+	out, err := m.giveAway(ctx, from, me, said, req, false)
+	var kept *keptError
+	if errors.As(err, &kept) {
+		// It went as it should: nothing for the agent to put right.
+		return kept.Msg, nil
+	}
+	return out, err
+}
+
+// giveAway has a new task do what from asks for. With agreed the user has just said yes to this very thing: it then does
+// not wait for others to be done.
+func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest, agreed bool) (string, error) {
 	if !m.mayStart(me) {
 		return "", &UserError{"你是被派来做这件事的，不能再派给别人。需要帮手时告诉派你来的任务"}
 	}
@@ -602,6 +614,22 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 		}
 		return "", &UserError{"请用 project 说明在哪个项目里做。" + known(names)}
 	}
+	if me.bossy() && req.TodoID == "" {
+		if err := m.notAround(ctx, me, req.Title); err != nil {
+			return "", err
+		}
+	} else if me.bossy() && !agreed {
+		todo, err := m.visibleTodo(ctx, me, req.TodoID)
+		if err == nil && (dir == "" || req.Project == "" || todo.Project == "" || todo.Project == dir) {
+			mode := from.PermissionMode
+			if c, ok := m.bossOf(me); ok {
+				mode = c.Ways.WorkerMode
+			}
+			if err := m.waitForYes(ctx, from, me, said, dir, mode, todo, req); err != nil {
+				return "", err
+			}
+		}
+	}
 	// One at a time, so that two calls at once cannot both take the last place.
 	m.handMu.Lock()
 	defer m.handMu.Unlock()
@@ -619,7 +647,7 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 	if err != nil {
 		return "", err
 	}
-	if busy >= limit {
+	if busy >= limit && !agreed {
 		return "", &UserError{fmt.Sprintf("你派出的任务已经有 %d 个在做，最多同时 %d 个。等有的做完再派", busy, limit)}
 	}
 	// only is the device it has to be, if that is settled; here, that it has to be this one.
@@ -685,17 +713,23 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 
 // startHere makes the task that does what from gives away, in the project at dir.
 func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir string, mode protocol.PermissionMode, said string, req protocol.AgentHubRequest) (protocol.Task, error) {
-	text := strings.TrimSpace(req.Text)
+	text, title := strings.TrimSpace(req.Text), ""
 	placed := func(string) {}
 	if req.TodoID != "" {
 		todo, err := m.visibleTodo(ctx, me, req.TodoID)
 		if err != nil {
 			return protocol.Task{}, err
 		}
+		if me.bossy() {
+			if err := m.waitForYes(ctx, from, me, said, dir, mode, todo, req); err != nil {
+				return protocol.Task{}, err
+			}
+		}
 		if todo, placed, err = m.holdTodo(ctx, req.TodoID, false); err != nil {
 			return protocol.Task{}, err
 		}
 		text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)
+		title = todo.Title
 	}
 	cr := protocol.CreateTaskRequest{Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
 		Prompt: text + theirWords(said) + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
@@ -708,7 +742,7 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	if req.Branch != "" {
 		cr.Worktree = &protocol.NewWorktree{Branch: req.Branch, Base: req.Base}
 	}
-	born := lineage{category: m.categoryOf(me), parent: from.ID, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
+	born := lineage{category: m.categoryOf(me), parent: from.ID, title: title, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
 	if me.device != "" {
 		born.device = me.device
 	}

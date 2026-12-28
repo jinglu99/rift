@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,6 +39,20 @@ func TestWhatOnlyTheUserMayDo(t *testing.T) {
 	} {
 		if got := usersAlone(c.method, c.path); got != c.want {
 			t.Errorf("%s %s: %v", c.method, c.path, got)
+		}
+	}
+}
+
+// What decode would read of a call is what is looked at.
+func TestFieldsAreSeenHoweverTheyAreSent(t *testing.T) {
+	for _, body := range []string{`{"prompt":"x","todo_id":"todo_1"}`, `{"todo_id":"todo_1"} {}`, `{"todo_id":"todo_1"} trailing`} {
+		r := httptest.NewRequest("POST", "/v1/tasks", strings.NewReader(body))
+		call := map[string]any{}
+		if err := describeBody(r, r.URL.Path, call); err != nil {
+			t.Fatal(err)
+		}
+		if f, _ := call["fields"].([]string); !slices.Contains(f, "todo_id") {
+			t.Errorf("%s: %v", body, f)
 		}
 	}
 }

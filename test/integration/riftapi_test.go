@@ -99,3 +99,36 @@ func TestAgentCannotApproveForTheUser(t *testing.T) {
 	}
 	r.wait(waiting.ID, protocol.TaskWaiting)
 }
+
+// Nor may it say yes to something major on the board, whatever its commands are let do.
+func TestAgentCannotAgreeToWhatIsMajor(t *testing.T) {
+	r := newRiftd(t)
+	dir := r.addProject()
+	title, major := "删掉旧数据", "收不回来"
+	var x protocol.Todo
+	if code := r.do("POST", "/v1/todos", protocol.TodoChange{Title: &title, Major: &major, Project: &dir}, &x); code/100 != 2 {
+		t.Fatalf("add: %d", code)
+	}
+	path := "/v1/todos/" + x.ID
+	begin := fmt.Sprintf(`{"workdir":"%s","agent":"claude-code","permission_mode":"auto","prompt":"x","client_msg_id":"sly","Todo_ID":"%s"}`, dir, x.ID)
+	calls := []string{
+		r.curl("PATCH", path, fmt.Sprintf(`{"version":%d,"approved":true}`, x.Version)), r.curl("PATCH", path, `{"major":""}`),
+		r.curl("POST", path+"/start", "{}"), r.curl("POST", "/v1/tasks", begin),
+	}
+	// Its commands may call riftd from now on.
+	task := r.runs(dir, r.curl("GET", "/v1/todos", "")+"; "+strings.Join(calls, "; "))
+	r.wait(task.ID, protocol.TaskWaiting)
+	ask := lastOf(r.events(task.ID), protocol.EventPermissionRequest)
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/permissions/"+ask.RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, AlwaysRiftAPI: true}, nil); code != 200 {
+		t.Fatalf("allow: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	if out := lastOf(r.events(task.ID), protocol.EventToolResult).Text; strings.Count(out, "HTTP 403") != len(calls) {
+		t.Errorf("got %q", out)
+	}
+	var list protocol.TodoList
+	r.do("GET", "/v1/todos", nil, &list)
+	if len(list.Todos) != 1 || list.Todos[0].Wait != protocol.WaitMajor || list.Todos[0].TaskID != "" {
+		t.Errorf("%+v", list)
+	}
+}

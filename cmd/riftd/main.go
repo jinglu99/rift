@@ -807,6 +807,7 @@ func up(v variant.Variant, args []string) error {
 			ProviderSharing: true,
 			Hub:             true,
 			BossAsks:        true,
+			TodoAsks:        true,
 			Protocol:        protocol.Version,
 			Workdirs:        wd.All(),
 			Load:            load(r.Context(), tm, sampler),

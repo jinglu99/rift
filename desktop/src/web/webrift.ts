@@ -463,7 +463,8 @@ export function createWebRift(d: WebDeps): Rift {
     addTodo: (device, req) => call(routes.addTodo(device, req)),
     changeTodo: (device, id, req) => call(routes.changeTodo(device, id, req)),
     deleteTodo: (device, id) => call(routes.deleteTodo(device, id)),
-    startTodo: (device, id) => call(routes.startTodo(device, id)),
+    startTodo: (device, id, version) =>
+      call(routes.startTodo(device, id, version)),
     todoBack: (device, id, text) => call(routes.todoBack(device, id, text)),
     todoTalk: (device, id) => call(routes.todoTalk(device, id)),
     askTodo: (device, id, text) => call(routes.askTodo(device, id, text)),

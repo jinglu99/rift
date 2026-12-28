@@ -102,7 +102,7 @@ func TestLeavesAloneWhatIsNotForIt(t *testing.T) {
 		}
 		return true
 	})
-	if _, err := b.m.ChangeTodo(context.Background(), major.ID, protocol.TodoChange{Approved: ptr(true)}); err != nil {
+	if _, err := b.m.ChangeTodo(context.Background(), major.ID, protocol.TodoChange{Version: major.Version, Approved: ptr(true)}); err != nil {
 		t.Fatal(err)
 	}
 	eventuallyTrue(t, "what is major began once the user agreed", func() bool { return b.at(t, major.ID).TaskID != "" })
@@ -234,7 +234,7 @@ func TestBeginsWhenTheUserSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	x := b.next(t, b.app, "[[slow 600]] 登录改成手机号", protocol.TodoChange{Major: ptr("动到登录")})
-	got, err := b.m.StartTodo(ctx, x.ID)
+	got, err := b.m.StartTodo(ctx, x.ID, 0)
 	if err != nil || got.Column != protocol.ColumnNow || got.TaskID == "" || got.Auto || !got.Approved {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -242,13 +242,13 @@ func TestBeginsWhenTheUserSaysSo(t *testing.T) {
 	if task.ParentTaskID != b.boss.ID || task.Title != "[[slow 600]] 登录改成手机号" || task.PermissionMode != protocol.PermissionAsk || !strings.Contains(said, "登录改成手机号") {
 		t.Errorf("%+v %q", task, said)
 	}
-	if _, err := b.m.StartTodo(ctx, x.ID); !isUserError(err) {
+	if _, err := b.m.StartTodo(ctx, x.ID, 0); !isUserError(err) {
 		t.Errorf("begun twice: %v", err)
 	}
 	// Without a boss it goes on as the user last worked there.
 	b.in(t, b.blog, "随便做点什么")
 	y := b.next(t, b.blog, "写一篇介绍", protocol.TodoChange{State: ptr(protocol.TodoLater)})
-	if _, err := b.m.StartTodo(ctx, y.ID); err != nil {
+	if _, err := b.m.StartTodo(ctx, y.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	if task, _ := first(y.ID); task.ParentTaskID != "" || task.PermissionMode != protocol.PermissionAuto {
@@ -262,10 +262,10 @@ func TestSaysWhyItCannotBegin(t *testing.T) {
 	ctx := context.Background()
 	b := newAuto(t, false, 5)
 	loose := b.next(t, "", "不知道是哪的事", protocol.TodoChange{})
-	if _, err := b.m.StartTodo(ctx, loose.ID); !isUserError(err) || !strings.Contains(err.Error(), "项目") {
+	if _, err := b.m.StartTodo(ctx, loose.ID, 0); !isUserError(err) || !strings.Contains(err.Error(), "项目") {
 		t.Errorf("without a project: %v", err)
 	}
-	if _, err := b.m.StartTodo(ctx, "todo_nope"); err == nil {
+	if _, err := b.m.StartTodo(ctx, "todo_nope", 0); err == nil {
 		t.Error("nothing was begun")
 	}
 	// What may not be done here is as it was, still to be agreed to.
@@ -276,7 +276,7 @@ func TestSaysWhyItCannotBegin(t *testing.T) {
 		t.Fatal(err)
 	}
 	x := b.next(t, b.blog, "写一篇介绍", protocol.TodoChange{Major: ptr("发出去就收不回")})
-	if _, err := b.m.StartTodo(ctx, x.ID); err == nil {
+	if _, err := b.m.StartTodo(ctx, x.ID, 0); err == nil {
 		t.Fatal("it began where it may not be done")
 	}
 	if got := b.at(t, x.ID); got.State != protocol.TodoNext || got.TaskID != "" || got.Approved || got.Note != "" {

@@ -131,6 +131,7 @@ func (m *Manager) shown(ctx context.Context, t protocol.Todo, tasks map[string]p
 		}
 		t.Clash = m.clashes(t.TaskID, tasks)
 	}
+	t.Ask = m.askShown(t)
 	return t, nil
 }
 
@@ -182,7 +183,11 @@ func (m *Manager) Todos(ctx context.Context, words string, limit int) (protocol.
 
 // Dropped lists what is not to be done, for the user to look through.
 func (m *Manager) Dropped(ctx context.Context) ([]protocol.Todo, error) {
-	return m.opt.Store.OverTodos(ctx, protocol.TodoDropped, "", 200)
+	list, err := m.opt.Store.OverTodos(ctx, protocol.TodoDropped, "", 200)
+	for i := range list {
+		list[i].Ask = nil
+	}
+	return list, err
 }
 
 func (m *Manager) oneShown(ctx context.Context, t protocol.Todo, err error) (protocol.Todo, error) {
@@ -280,8 +285,12 @@ func (m *Manager) ChangeTodo(ctx context.Context, id string, ch protocol.TodoCha
 	if err != nil {
 		return protocol.Todo{}, err
 	}
+	if ch.Approved != nil && *ch.Approved && ch.Version == 0 {
+		return protocol.Todo{}, &UserError{"看一下最新的内容再批准"}
+	}
 	stop := ""
 	t, err := m.opt.Store.ChangeTodo(ctx, id, ch.Version, func(t *protocol.Todo) error {
+		defer m.answering(t)()
 		fill(t, ch)
 		if ch.Project != nil {
 			t.Project = project
@@ -317,6 +326,7 @@ func (m *Manager) ChangeTodo(ctx context.Context, id string, ch protocol.TodoCha
 			log.Printf("stop task %s, whose work was put aside: %v", stop, err)
 		}
 	}
+	m.answerSoon(t)
 	return m.oneShown(ctx, t, nil)
 }
 
@@ -328,6 +338,11 @@ func (m *Manager) DeleteTodo(ctx context.Context, id string) error {
 	}
 	if err := m.opt.Store.DeleteTodo(ctx, id); err != nil {
 		return err
+	}
+	if ask := m.askOf(t); ask != nil && waitsForYes(t) && !m.closing.Load() {
+		gone := t
+		gone.Ask = ask
+		m.pumps.Go(func() { m.passOnAnswer(context.Background(), gone, protocol.TodoAnswer{Said: protocol.SaidDeleted}) })
 	}
 	t.State = protocol.TodoDropped
 	m.boardChanged(t)
@@ -389,6 +404,7 @@ func (m *Manager) holdTodo(ctx context.Context, id string, byUser bool) (t proto
 	var was protocol.Todo
 	t, err = m.opt.Store.ChangeTodo(ctx, id, 0, func(t *protocol.Todo) error {
 		was = *t
+		defer m.answering(t)()
 		return takeable(t, byUser)
 	})
 	if err != nil {
@@ -399,6 +415,8 @@ func (m *Manager) holdTodo(ctx context.Context, id string, byUser bool) (t proto
 		now, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(t *protocol.Todo) error {
 			if t.TaskID = task; task == "" {
 				t.State, t.Approved = was.State, was.Approved
+			} else if t.Ask != nil {
+				t.Ask.Start = nil
 			}
 			return nil
 		})
@@ -407,6 +425,7 @@ func (m *Manager) holdTodo(ctx context.Context, id string, byUser bool) (t proto
 			return
 		}
 		m.boardChanged(now)
+		m.answerSoon(now)
 	}, nil
 }
 
@@ -627,6 +646,9 @@ func todoText1(t protocol.Todo) string {
 	if w := waitWords[t.Wait]; w != "" {
 		fmt.Fprintf(&b, "；%s", w)
 	}
+	if t.Wait == protocol.WaitMajor && t.Ask != nil && t.Ask.Start != nil {
+		b.WriteString("，完整要求已经留着，批准后就按它开工")
+	}
 	b.WriteString("\n")
 	for _, l := range []struct{ name, text string }{{"说明", t.Text}, {"为什么", t.Why}, {"重大，因为", t.Major}, {"备注", t.Note}, {"结果", t.Result}} {
 		if l.text != "" {
@@ -710,6 +732,9 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 	out := fmt.Sprintf("已加到任务板：%s「%s」。", added.ID, added.Title)
 	if added.Major != "" {
 		out += "它是重大的，等用户批准后才能开始。"
+		if me.bossy() {
+			out += "批准卡片已经出现在这个对话里。" + writeItNow
+		}
 	}
 	return out, nil
 }
@@ -731,7 +756,9 @@ func (m *Manager) hubTodoTake(ctx context.Context, from protocol.Task, me kin, i
 		if err := takeable(t, false); err != nil {
 			return err
 		}
-		t.TaskID = from.ID
+		if t.TaskID = from.ID; t.Ask != nil {
+			t.Ask.Start = nil
+		}
 		return nil
 	})
 	if err != nil {
@@ -796,9 +823,17 @@ func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin,
 		if t.Major == "" && ch.Major != nil && strings.TrimSpace(*ch.Major) != "" {
 			t.Approved = false
 		}
-		c := *ch
+		c, old := *ch, *t
 		c.State, c.Project = nil, nil
 		fill(t, c)
+		if t.State == protocol.TodoNext && t.Approved && (t.Title != old.Title || t.Text != old.Text || t.Why != old.Why || t.Major != old.Major) {
+			// The yes was to what it said before.
+			t.Approved = false
+			said = "已改好。它是重大的，内容变了，要用户再批准一次。"
+		}
+		if me.bossy() && waitsForYes(*t) && m.askOf(*t) == nil {
+			t.Ask = &protocol.TodoAsk{TaskID: from.ID, DeviceID: me.device}
+		}
 		if ch.State == nil || *ch.State == t.State {
 			return nil
 		}

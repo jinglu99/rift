@@ -1,3 +1,4 @@
+import { asksIn } from '@shared/board';
 import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
 import { bossFor, bossy } from '@shared/bosses';
 import { letterOf } from '@shared/bosspage';
@@ -31,6 +32,7 @@ import {
 } from '@shared/turns';
 import type {
   AttachmentRef,
+  Event,
   MemoryNote,
   PermissionDecisionRequest,
   Task,
@@ -51,6 +53,7 @@ import { AskCard, EnterPlanCard, PlanCard } from '@/components/ask-card';
 import { Talks, useBosses } from '@/components/bosses';
 import { Button } from '@/components/button';
 import { Composer } from '@/components/composer';
+import { Asks } from '@/components/consent';
 import { LINE } from '@/components/dock';
 import { Blocks, Elapsed, Thinking } from '@/components/feed-row';
 import { ForkSheet } from '@/components/fork-sheet';
@@ -107,6 +110,7 @@ export function TaskDetail(props: {
   );
   const c = usePalette();
   const {
+    boards,
     devices,
     state,
     syncing,
@@ -143,6 +147,11 @@ export function TaskDetail(props: {
           ? (projectLabels(projects[device] ?? []).get(taskDir(task)) ??
             dirName(taskDir(task)))
           : '';
+  // The phone keeps no board of its own: every device goes by its id.
+  const asks = useMemo(
+    () => (task && bossy(task) ? asksIn(boards, task, '') : []),
+    [boards, task],
+  );
   const events = state.events[key];
   const name = deviceName(device);
   // Until the list of devices is there, nothing is known to be offline.
@@ -533,6 +542,7 @@ export function TaskDetail(props: {
                   <Thinking next={stepping} />
                 )}
                 {active && !!turns.running && <Elapsed since={turns.running} />}
+                <Asks list={asks} events={events ?? noEvents} />
                 {firstPending && !active && (
                   <View style={styles.rerun}>
                     <Text style={[styles.p, quiet]}>
@@ -721,6 +731,7 @@ const column = {
   paddingHorizontal: 20,
 } as const;
 
+const noEvents: Event[] = [];
 const none: ReadonlySet<string> = new Set();
 const keepPlace = { minIndexForVisible: 1 };
 

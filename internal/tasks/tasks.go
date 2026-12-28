@@ -215,6 +215,8 @@ type Manager struct {
 	boardMu sync.Mutex
 	board   board
 	addMu   sync.Mutex
+	// yesMu is held while what the user said of something major is acted on.
+	yesMu sync.Mutex
 	// claims has, by project, the task whose turn it is at what the project has only one of.
 	claimMu sync.Mutex
 	claims  map[string]*claim

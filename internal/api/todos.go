@@ -1,6 +1,9 @@
 package api
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -47,7 +50,13 @@ func (s Services) mountTodos(mux *http.ServeMux) {
 		}
 	}))
 	mux.Handle("POST /v1/todos/{id}/start", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
-		t, err := s.Tasks.StartTodo(r.Context(), r.PathValue("id"))
+		var req protocol.TodoStart
+		// One from before sends no body.
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "请求格式不对")
+			return
+		}
+		t, err := s.Tasks.StartTodo(r.Context(), r.PathValue("id"), req.Version)
 		reply(w, http.StatusOK, t, err)
 	}))
 	mux.Handle("GET /v1/todos/{id}/talk", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
