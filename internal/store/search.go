@@ -64,7 +64,11 @@ func (s *Store) SearchTasks(ctx context.Context, createdBy, q string, workdirs [
 		}
 		if text != "" {
 			said, pastes := protocol.SplitMessage(text)
-			h.Snippet = snippet(strings.Join(append([]string{said}, pastes...), "\n"), q)
+			parts := append([]string{said}, pastes...)
+			for _, quote := range protocol.Quotes(text) {
+				parts = append(parts, quote.Text)
+			}
+			h.Snippet = snippet(strings.Join(parts, "\n"), q)
 		}
 		out = append(out, h)
 	}

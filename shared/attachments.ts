@@ -112,6 +112,14 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
+// bytesOf is what a data: address holds. The page may not fetch one.
+export function bytesOf(src: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(src.slice(src.indexOf(',') + 1));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
 export function decodeAttachmentPreview(
   name: string,
   mime: string,
@@ -139,3 +147,12 @@ export function decodeAttachmentPreview(
     return { kind: 'binary', size: bytes.byteLength };
   }
 }
+
+// ownFiles are the files of a message besides those of what it quotes, which show with the quote.
+export const ownFiles = (
+  files: AttachmentRef[] | undefined,
+  quotes: { images?: string[]; file?: string }[] = [],
+): AttachmentRef[] =>
+  (files ?? []).filter(
+    (f) => !quotes.some((q) => q.file === f.id || q.images?.includes(f.id)),
+  );

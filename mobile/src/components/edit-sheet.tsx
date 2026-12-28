@@ -1,3 +1,4 @@
+import { ownFiles } from '@shared/attachments';
 import { joinMessage, messageProblem, splitMessage } from '@shared/pasted';
 import { retryFrom } from '@shared/rewind';
 import { routes } from '@shared/routes';
@@ -8,6 +9,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from '@/components/button';
 import { Attached } from '@/components/media';
 import { PastedCards } from '@/components/pasted';
+import { QuoteCards } from '@/components/quotes';
 import { RewindFiles, useRewindOptions } from '@/components/rewind-sheet';
 import { Sheet, SheetError, SheetSwitch } from '@/components/sheet';
 import { useTaskStore } from '@/rift/tasks';
@@ -37,7 +39,10 @@ export function EditSheet(props: {
   const [restore, setRestore] = useState(true);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
-  const message = joinMessage({ text, pastes: said.pastes });
+  const { pastes, quotes } = said;
+  const message = joinMessage({ text, pastes, quotes });
+  const own = ownFiles(attachments, quotes);
+  const empty = joinMessage({ text, pastes }) === '' && own.length === 0;
   const canRestore = !!opts?.code_ok && !!opts.files?.length;
   const tooLong = messageProblem(message);
   const problem =
@@ -49,11 +54,7 @@ export function EditSheet(props: {
       : '') ||
     tooLong ||
     '';
-  const can =
-    !props.blocked &&
-    !!opts?.conversation_ok &&
-    !tooLong &&
-    (message !== '' || attachments.length > 0);
+  const can = !props.blocked && !!opts?.conversation_ok && !tooLong && !empty;
   const go = async () => {
     setBusy(true);
     setFailed('');
@@ -86,8 +87,9 @@ export function EditSheet(props: {
       title="编辑后重试"
       onClose={() => !busy && props.onClose()}
     >
-      {attachments.length > 0 && <Attached list={attachments} own />}
-      <PastedCards pastes={said.pastes} />
+      <QuoteCards quotes={quotes} home={{ device, id }} />
+      {own.length > 0 && <Attached list={own} own />}
+      <PastedCards pastes={pastes} />
       <TextInput
         accessibilityLabel="修改这条消息"
         autoFocus

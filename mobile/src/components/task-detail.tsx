@@ -5,7 +5,11 @@ import { letterOf } from '@shared/bosspage';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
 import { reposLabel } from '@shared/groupworktree';
+import { ownFiles } from '@shared/attachments';
 import { splitMessage } from '@shared/pasted';
+import { type Quote, thingQuote } from '@shared/quote';
+import { agentCalled } from '@shared/quotepick';
+import { fileOf } from '@shared/wholechat';
 import { projectLabels } from '@shared/projects';
 import { fileGeneration } from '@shared/mdimage';
 import { routes } from '@shared/routes';
@@ -68,10 +72,16 @@ import { RewindSheet } from '@/components/rewind-sheet';
 import { TaskTools } from '@/components/task-tools';
 import { settingsHref } from '@/components/settings/at';
 import { TextButton } from '@/components/text-button';
-import { ToLatest } from '@/components/to-latest';
+import { after } from '@/components/draft-strip';
+import { useOpenAttachment } from '@/components/media';
+import { QuotedText } from '@/components/quotes';
+import { ToLatest, WayBack } from '@/components/to-latest';
+import { useQuotes, useQuoting } from '@/rift/use-quoting';
 import { useFollow } from '@/components/use-follow';
 import { useTail } from '@/components/use-tail';
 import { useSeeing } from '@/components/use-seeing';
+import { useUnseen } from '@/components/use-unseen';
+import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
 import { useKept } from '@/rift/kept';
@@ -86,8 +96,10 @@ import { usePalette } from '@/theme/use-palette';
 export function TaskDetail(props: {
   device: string;
   id: string;
-  // The event a search found, whose message is to be shown.
+  // The event a search found, whose message is to be shown, or 'asked' for what the task asks of the user, if anything.
   at?: string;
+  // The conversation a quote led here from, by its title.
+  back?: string;
   // There is a panel to its right.
   beside: boolean;
   // The sub-agent shown in it, by its card's key.
@@ -229,11 +241,34 @@ export function TaskDetail(props: {
     deviceOnline(device),
     useMemo(() => fileGeneration(events ?? []), [events]),
   );
-  const { stay, ref: feed } = follow;
-  const target = useMemo(
-    () => (props.at ? jumpTarget(items, Number(props.at)) : null),
-    [items, props.at],
+  const { stay, lead: leadTo, ref: feed } = follow;
+  // A quote leads elsewhere in the same conversation, also twice to the same place.
+  const [jump, setJump] = useState<{ seq: number; n: number }>();
+  const asked = !jump && props.at === 'asked';
+  const found = jump ? String(jump.seq) : asked ? undefined : props.at;
+  const looking = useSeeing(task, events);
+  const unseen = useUnseen({
+    task,
+    looking,
+    ready: historyReady && !!state.loaded[key],
+    complete,
+    events: visible,
+    items,
+    led: !!found || (asked && task?.status === 'waiting'),
+    away: follow.away,
+    loadEarlier,
+  });
+  const hit = useMemo(
+    () =>
+      // One that was gone back on is being unfolded.
+      found &&
+      (!hidden.has(Number(found)) ||
+        visible.some((e) => e.seq === Number(found)))
+        ? jumpTarget(items, Number(found))
+        : null,
+    [items, found, hidden, visible],
   );
+  const target = unseen.target?.key ?? hit;
   const tail = useTail(
     items.length,
     follow.away,
@@ -242,24 +277,105 @@ export function TaskDetail(props: {
   );
   // A search hit or notification on an older page loads pages until its message is in view.
   useEffect(() => {
-    if (!props.at || !task || offline || !historyReady || complete) return;
+    if (!found || !task || offline || !historyReady || complete) return;
     const evs = events ?? [];
     if (evs.length === 0) return;
-    const wanted = Number(props.at);
+    const wanted = Number(found);
     if (!Number.isFinite(wanted)) return;
     if (evs[0].seq > wanted) loadEarlier();
-  }, [props.at, task, offline, historyReady, complete, events, loadEarlier]);
+  }, [found, task, offline, historyReady, complete, events, loadEarlier]);
   const led = useRef<string>(undefined);
+  const leading = `${found}/${jump?.n ?? 0}`;
   // Once: what comes in after that moves nothing.
   const lead = useCallback(
     (y: number) => {
-      if (led.current === props.at) return;
-      led.current = props.at;
+      if (led.current === leading) return;
+      led.current = leading;
       stay();
-      feed.current?.scrollTo({ y: Math.max(0, y - 80), animated: false });
+      feed.current?.scrollTo({ y: Math.max(0, y - ABOVE), animated: false });
     },
-    [props.at, stay, feed],
+    [leading, stay, feed],
   );
+  const ledTo = useRef(0);
+  const unseenAt = unseen.target?.n;
+  const leadUnseen = useCallback(
+    (y: number) => {
+      if (unseenAt === undefined || ledTo.current === unseenAt) return;
+      ledTo.current = unseenAt;
+      leadTo(Math.max(0, y - ABOVE));
+    },
+    [unseenAt, leadTo],
+  );
+  // The board can come later than the conversation.
+  const toEnd = follow.away && follow.led() && unseen.waits(asks);
+  const { latest } = follow;
+  const { clear } = unseen;
+  useEffect(() => {
+    if (!toEnd) return;
+    clear();
+    latest(false);
+  }, [toEnd, clear, latest]);
+  const agentIs = task ? agentCalled(task, bosses) : '';
+  const quoting = useQuoting({
+    key,
+    items,
+    ends,
+    times,
+    complete,
+    loadEarlier,
+    stuck: offline ? '现在连不上那台设备' : earlierLoading.error,
+    agent: agentIs,
+  });
+  const openAttachment = useOpenAttachment();
+  const { set: setQuotes } = useQuotes(key);
+  const [quoted, setQuoted] = useState<{ q: Quote; why?: string } | null>(null);
+  // What was gone back on is folded away: a quote of it unfolds it first.
+  const wantedSeq = found ? Number(found) : undefined;
+  useEffect(() => {
+    if (wantedSeq === undefined || !hidden.has(wantedSeq)) return;
+    const over = events?.find(
+      (e) =>
+        e.type === 'rewound' &&
+        e.rewind?.conversation &&
+        e.rewind.to_seq <= wantedSeq &&
+        wantedSeq < e.seq,
+    );
+    if (over) setShown((s) => (s.has(over.seq) ? s : new Set(s).add(over.seq)));
+  }, [wantedSeq, hidden, events]);
+  // Where to go back to after a quote led somewhere else in this conversation.
+  const [left, setLeft] = useState<number | null>(null);
+  const jumpTo = (seq: number) => {
+    clear();
+    setJump((j) => ({ seq, n: (j?.n ?? 0) + 1 }));
+  };
+  const openQuote = (q: Quote, from: number) => {
+    if (q.kind === 'approval' || q.seq === undefined) return setQuoted({ q });
+    if (!q.task) {
+      setLeft(from);
+      return jumpTo(q.seq);
+    }
+    const there = Object.values(state.tasks).find((t) => t.id === q.task);
+    if (!there)
+      return setQuoted({
+        q,
+        why: '原来的对话已经删除，这里是引用时留下的内容。',
+      });
+    if (!deviceOnline(there.device))
+      return setQuoted({
+        q,
+        why: `这段对话在「${deviceName(there.device)}」上，它现在离线。这里是引用时留下的内容。`,
+      });
+    const href = taskHref(there.device, there.id, q.seq);
+    router.push({
+      ...href,
+      params: { ...href.params, back: task?.title ?? '' },
+    });
+  };
+  const seeking =
+    !!found &&
+    !complete &&
+    historyReady &&
+    (events?.[0]?.seq ?? 0) > Number(found);
   const [held, setHeld] = useState<Held | null>(null);
   const [tools, setTools] = useState(false);
   const [rewindAt, setRewindAt] = useState<number | null>(null);
@@ -274,14 +390,13 @@ export function TaskDetail(props: {
   });
 
   const intoBox = (message: string, refs: AttachmentRef[]) => {
-    const { text, pastes } = splitMessage(message);
+    const { text, pastes, quotes = [] } = splitMessage(message);
     setDraft(text);
     setPastes(pastes);
-    setRestore((r) => ({ n: r.n + 1, refs }));
+    setQuotes(quotes);
+    setRestore((r) => ({ n: r.n + 1, refs: ownFiles(refs, quotes) }));
   };
   const editing = events?.find((e) => e.seq === editAt);
-
-  useSeeing(task);
 
   const active = task?.status === 'running' || task?.status === 'waiting';
   const blocked = offline ? '设备离线' : null;
@@ -410,7 +525,7 @@ export function TaskDetail(props: {
                   {retry}
                 </Text>
               )}
-              {loading.loading && (
+              {(loading.loading || unseen.searching) && (
                 <Text accessibilityRole="summary" style={[styles.note, quiet]}>
                   正在加载对话记录…
                 </Text>
@@ -444,6 +559,10 @@ export function TaskDetail(props: {
                 {...follow.props}
                 keyboardShouldPersistTaps="handled"
                 testID="feed"
+                onScrollBeginDrag={(e) => {
+                  follow.props.onScrollBeginDrag(e);
+                  unseen.drop();
+                }}
                 onScroll={(e) => {
                   follow.props.onScroll(e);
                   tail.onScroll(e);
@@ -501,6 +620,17 @@ export function TaskDetail(props: {
                   agent={props.agent}
                   workdir={task.workdir}
                   device={device}
+                  taskId={id}
+                  quoting={{
+                    has: quoting.has,
+                    loading: quoting.loading,
+                    turn: quoting.turn,
+                    block: (b, part) => {
+                      const q = quoting.of(b, part);
+                      if (q) quoting.add([q]);
+                    },
+                    open: openQuote,
+                  }}
                   onOpenAgent={props.onOpenAgent}
                   onOpenThought={props.onOpenThought}
                   onStep={step.run}
@@ -519,7 +649,13 @@ export function TaskDetail(props: {
                   }}
                   fork={isBoss ? undefined : { why: forkWhy, go: setForkAt }}
                   memory={memory}
-                  target={target ? { key: target, found: lead } : undefined}
+                  target={
+                    unseen.target
+                      ? { ...unseen.target, quiet: true, found: leadUnseen }
+                      : hit
+                        ? { key: hit, n: jump?.n, found: lead }
+                        : undefined
+                  }
                 />
                 {ask?.tool === planTool && (
                   <View accessibilityLabel="计划">
@@ -532,7 +668,11 @@ export function TaskDetail(props: {
                   <Thinking next={stepping} />
                 )}
                 {active && !!turns.running && <Elapsed since={turns.running} />}
-                <Asks list={asks} events={events ?? noEvents} />
+                <Asks
+                  list={asks}
+                  events={events ?? noEvents}
+                  onQuote={(t) => quoting.add([thingQuote(t)])}
+                />
                 {firstPending && !active && !task.cut_off && (
                   <View style={styles.rerun}>
                     <Text style={[styles.p, quiet]}>
@@ -559,10 +699,29 @@ export function TaskDetail(props: {
                   </Text>
                 )}
               </ScrollView>
+              <WayBack
+                raised={follow.away}
+                looking={seeking}
+                label={
+                  left !== null
+                    ? '回到刚才的位置'
+                    : props.back
+                      ? `回到${props.back}的对话`
+                      : ''
+                }
+                onPress={() => {
+                  if (left === null) return goBack();
+                  setLeft(null);
+                  jumpTo(left);
+                }}
+              />
               <ToLatest
                 away={follow.away}
                 unread={follow.unread}
-                onPress={follow.latest}
+                onPress={() => {
+                  unseen.clear();
+                  follow.latest();
+                }}
               />
             </View>
             <BackgroundBar
@@ -635,9 +794,10 @@ export function TaskDetail(props: {
                         ? `告诉${boss?.name ?? task.title}要做什么`
                         : '接着说'
                   }
-                  onSend={(text, mode, files) =>
-                    send(device, id, text, mode, files)
-                  }
+                  onSend={(text, mode, files) => {
+                    setLeft(null);
+                    return send(device, id, text, mode, files);
+                  }}
                   onInterrupt={() => interrupt(device, id)}
                 />
               </>
@@ -645,6 +805,26 @@ export function TaskDetail(props: {
           </>
         )}
       </KeyboardAvoidingView>
+      {quoted && (
+        <QuotedText
+          q={quoted.q}
+          why={quoted.why}
+          onFile={() => {
+            const { file = '', chat = '' } = quoted.q;
+            setQuoted(null);
+            after(() =>
+              openAttachment({
+                id: file,
+                name: fileOf(chat),
+                mime: 'text/markdown',
+                size: 0,
+                kind: 'file',
+              }),
+            );
+          }}
+          onClose={() => setQuoted(null)}
+        />
+      )}
       {held && <MessageMenu of={held} onClose={() => setHeld(null)} />}
       {tools && task && (
         <TaskTools
@@ -728,6 +908,8 @@ const column = {
 
 const noEvents: Event[] = [];
 const none: ReadonlySet<string> = new Set();
+// How much of what came before stays in sight above what the reader is led to.
+const ABOVE = 80;
 const keepPlace = { minIndexForVisible: 1 };
 
 const styles = StyleSheet.create({

@@ -101,6 +101,12 @@ func (m *Manager) bringReported(ctx context.Context, id string) {
 // take makes conversation to its own copy of an image the task from shows, unless it has it. The caller has made sure
 // that to was given that address by from, or may see it there.
 func (m *Manager) take(ctx context.Context, to string, from protocol.MessageFrom, id string) error {
+	return m.takeBy(ctx, to, from, id, m.fetch)
+}
+
+type fetcher func(ctx context.Context, category string, from protocol.MessageFrom, id string) (name string, data []byte, err error)
+
+func (m *Manager) takeBy(ctx context.Context, to string, from protocol.MessageFrom, id string, fetch fetcher) error {
 	if !validSegment(id) || from.TaskID == to {
 		return ErrImageGone
 	}
@@ -109,7 +115,7 @@ func (m *Manager) take(ctx context.Context, to string, from protocol.MessageFrom
 		return err
 	}
 	k, _ := m.kinship(to)
-	name, data, err := m.fetch(ctx, m.categoryOf(k), from, id)
+	name, data, err := fetch(ctx, m.categoryOf(k), from, id)
 	if err != nil {
 		return err
 	}

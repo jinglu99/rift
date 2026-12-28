@@ -110,7 +110,8 @@ export type RowContext = {
   forkedFrom: (t: DeviceTask) => string | undefined;
   // It ended and the user has not looked since.
   unseen: (t: DeviceTask) => boolean;
-  onSelect: (key: string) => void;
+  // asked leads to what the task waits for.
+  onSelect: (key: string, at?: 'asked') => void;
   onMenu: (t: DeviceTask, x: number, y: number) => void;
   onRename: (t: DeviceTask, title: string) => void;
   onEdited: () => void;

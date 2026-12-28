@@ -2575,6 +2575,150 @@
       "h": 860,
       "title": "已结束",
       "page": "mobile"
+    },
+    "quote-a-compose.dc.html": {
+      "x": 0,
+      "y": 31460,
+      "w": 1180,
+      "h": 760,
+      "title": "推荐：引用贴在输入框里，只占两行，点 × 取消",
+      "page": "desktop"
+    },
+    "quote-mix-sent.dc.html": {
+      "x": 1260,
+      "y": 31460,
+      "w": 1180,
+      "h": 760,
+      "title": "发出后：每条都写明来自哪里，点哪条就去哪里",
+      "page": "desktop"
+    },
+    "quote-jump.dc.html": {
+      "x": 2520,
+      "y": 31460,
+      "w": 1180,
+      "h": 760,
+      "title": "点引用：跳回原处并亮一下，下面能回到刚才的位置",
+      "page": "desktop"
+    },
+    "quote-b-pick.dc.html": {
+      "x": 0,
+      "y": 32320,
+      "w": 1180,
+      "h": 760,
+      "title": "推荐：左边找对话，右边勾要的那几条",
+      "page": "desktop"
+    },
+    "quote-b-other.dc.html": {
+      "x": 1260,
+      "y": 32320,
+      "w": 1180,
+      "h": 760,
+      "title": "引用别的总管的对话：可以，但先说清小北会看到什么",
+      "page": "desktop"
+    },
+    "quote-approve.dc.html": {
+      "x": 2520,
+      "y": 32320,
+      "w": 1180,
+      "h": 760,
+      "title": "引用等你批准的事：能接着讨论，但不等于批准",
+      "page": "desktop"
+    },
+    "quote-p-hold.dc.html": {
+      "x": 0,
+      "y": 14920,
+      "w": 390,
+      "h": 844,
+      "title": "长按一条消息：在现有菜单最上面加「引用」",
+      "page": "mobile"
+    },
+    "quote-p-part.dc.html": {
+      "x": 470,
+      "y": 14920,
+      "w": 390,
+      "h": 844,
+      "title": "选一段引用：点哪段就引用哪段，不用拖选",
+      "page": "mobile"
+    },
+    "quote-p-mix.dc.html": {
+      "x": 940,
+      "y": 14920,
+      "w": 390,
+      "h": 844,
+      "title": "两种一起用",
+      "page": "mobile"
+    },
+    "quote-p-jump.dc.html": {
+      "x": 1410,
+      "y": 14920,
+      "w": 390,
+      "h": 844,
+      "title": "点引用：跳回原处并亮一下，能回到刚才的位置",
+      "page": "mobile"
+    },
+    "quote-p-pick2.dc.html": {
+      "x": 1880,
+      "y": 14920,
+      "w": 390,
+      "h": 844,
+      "title": "再点要引用的那几条",
+      "page": "mobile"
+    },
+    "quote-pb-other.dc.html": {
+      "x": 2350,
+      "y": 14920,
+      "w": 390,
+      "h": 844,
+      "title": "引用别的总管的对话：先说清小北会看到什么",
+      "page": "mobile"
+    },
+    "quote-w-short.dc.html": {
+      "x": 0,
+      "y": 33180,
+      "w": 1180,
+      "h": 760,
+      "title": "整个对话：不用勾，先写清会带上什么",
+      "page": "desktop"
+    },
+    "quote-w-long.dc.html": {
+      "x": 1260,
+      "y": 33180,
+      "w": 1180,
+      "h": 760,
+      "title": "很长的对话：写明先给什么、其余怎么看",
+      "page": "desktop"
+    },
+    "quote-w-sent.dc.html": {
+      "x": 2520,
+      "y": 33180,
+      "w": 1180,
+      "h": 760,
+      "title": "发出后：点它打开那段对话，停在引用到的最后一条",
+      "page": "desktop"
+    },
+    "quote-pw-long.dc.html": {
+      "x": 2820,
+      "y": 14920,
+      "w": 390,
+      "h": 844,
+      "title": "手机：很长的对话",
+      "page": "mobile"
+    },
+    "quote-pw-boss.dc.html": {
+      "x": 3290,
+      "y": 14920,
+      "w": 390,
+      "h": 844,
+      "title": "手机：别的总管的整个对话",
+      "page": "mobile"
+    },
+    "quote-pw-sent.dc.html": {
+      "x": 3760,
+      "y": 14920,
+      "w": 390,
+      "h": 844,
+      "title": "手机：发出后，整个对话和几条可以一起用",
+      "page": "mobile"
     }
   },
   "order": [
@@ -2895,7 +3039,25 @@
     "board-phone.dc.html",
     "board-phone-cards.dc.html",
     "board-phone-fold.dc.html",
-    "board-phone-ended.dc.html"
+    "board-phone-ended.dc.html",
+    "quote-a-compose.dc.html",
+    "quote-mix-sent.dc.html",
+    "quote-jump.dc.html",
+    "quote-b-pick.dc.html",
+    "quote-b-other.dc.html",
+    "quote-approve.dc.html",
+    "quote-p-hold.dc.html",
+    "quote-p-part.dc.html",
+    "quote-p-mix.dc.html",
+    "quote-p-jump.dc.html",
+    "quote-p-pick2.dc.html",
+    "quote-pb-other.dc.html",
+    "quote-w-short.dc.html",
+    "quote-w-long.dc.html",
+    "quote-w-sent.dc.html",
+    "quote-pw-long.dc.html",
+    "quote-pw-boss.dc.html",
+    "quote-pw-sent.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -3605,6 +3767,24 @@
       "w": 2800,
       "h": 1870,
       "name": "任务板（决策 0206、0229）",
+      "page": "mobile"
+    },
+    "g-g-quote-desktop": {
+      "kind": "section",
+      "x": -40,
+      "y": 31420,
+      "w": 3780,
+      "h": 2580,
+      "name": "引用以前的消息（决策 0232）",
+      "page": "desktop"
+    },
+    "g-g-quote-mobile": {
+      "kind": "section",
+      "x": -40,
+      "y": 14880,
+      "w": 4270,
+      "h": 924,
+      "name": "引用以前的消息（决策 0232）",
       "page": "mobile"
     }
   },

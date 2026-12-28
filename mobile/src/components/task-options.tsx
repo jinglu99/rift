@@ -17,7 +17,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AttachItems } from '@/components/draft-strip';
+import { after, AttachItems } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
 import { ModeSheet, modeIcon } from '@/components/mode-sheet';
 import { ModelSheet } from '@/components/model-sheet';
@@ -43,6 +43,8 @@ export function TaskOptions(props: {
   disabled: boolean;
   // Gives away what is written, for a new task to begin with.
   takeDraft(): { text: string; pastes: string[] };
+  // Opens what there is to quote.
+  onQuote(): void;
 }) {
   const c = usePalette();
   const [at, setAt] = useState<'' | 'more' | 'model' | 'mode'>('');
@@ -195,6 +197,15 @@ function Options(
   return (
     <Sheet label="附件和设置" onClose={onClose}>
       <AttachItems files={props.files} onClose={onClose} />
+      <SheetItem
+        label="引用"
+        icon="quote"
+        note="这段对话，或以前的对话"
+        onPress={() => {
+          onClose();
+          after(props.onQuote);
+        }}
+      />
       {/* What the work a boss gives away may do is among its ways. */}
       {!bossy(task) && (
         <>

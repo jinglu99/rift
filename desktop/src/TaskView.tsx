@@ -80,6 +80,8 @@ import {
   canSendMessage,
   hasUploading,
   readyAttachmentIds,
+  MAX_ATTACHMENTS,
+  ownFiles,
 } from '../../shared/attachments';
 import { EnvOnCard, EnvRequestCard } from './EnvVars';
 import { MemoryLine } from './Memory';
@@ -88,8 +90,9 @@ import { passedOver, type Thing } from '../../shared/board';
 import { Answered, Asks } from './Consent';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
-import { useFollow } from './follow';
+import { atBottom, useFollow } from './follow';
 import { jumpTarget } from '../../shared/search';
+import { asksNew, firstUnseen, unseenIndex } from '../../shared/unseen';
 import { Markdown, MdImages, MdLinks } from './Markdown';
 import {
   cachedLoader,
@@ -120,6 +123,18 @@ import { AgentModelPicker } from './AgentModelPicker';
 import { PlanCard, PlanStepBody } from './PlanCard';
 import { PastedCards, PastedStrip, typed, usePastes } from './Pasted';
 import { clearSent, composerMode, QueueList } from './Queue';
+import {
+  QuoteCards,
+  QuotedText,
+  QuoteStrip,
+  sealed,
+  SelectionBar,
+} from './Quotes';
+import { agentCalled } from '../../shared/quotepick';
+import { fileOf, wholeOf } from '../../shared/wholechat';
+import { type ChatsToQuote, QuotePicker } from './QuotePicker';
+import { quotableBlocks, useQuoting } from './quoting';
+import { filesOf, type Quote, quoteFrom, thingQuote } from '../../shared/quote';
 import { RunStatus } from './RunStatus';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { carried, commanded, type PanelCommand } from './panels/command';
@@ -491,7 +506,7 @@ function StepsRow({
   const shown = lined && !all ? rows.filter((r) => near(r.key)) : rows;
   const hidden = lined ? rows.filter((r) => !near(r.key)).length : 0;
   return (
-    <div className="step-rows">
+    <div className="step-rows" data-key={group.key}>
       {lined && (
         <button
           key="head"
@@ -564,7 +579,7 @@ function FoldedSteps({
   const live = steps.filter((s) => isLive(s.state)).length;
   const lone = loneStep(group);
   return (
-    <details className="tool tool-group" ref={ref}>
+    <details className="tool tool-group" ref={ref} data-key={group.key}>
       <summary>
         <Icon name={thinkingIn(group) ? 'brain' : groupIcon(group)} />
         <span className={`n grow${thinkingIn(group) ? ' on' : ''}`}>
@@ -621,7 +636,7 @@ function AgentRow({
 }) {
   const d = useContext(Detail);
   return (
-    <div className="agent">
+    <div className="agent" data-key={card.key}>
       <button className="open" onClick={() => onOpen(card.key)}>
         <Icon name="tool" />
         <span className="n grow">
@@ -880,6 +895,15 @@ type BlocksProps = {
   onToggleRewound?: (seq: number) => void;
   // onLegacyMemory opens the import of what Claude Code remembered before.
   onLegacyMemory?: () => void;
+  // quoting offers to quote each message and answer, and leads from a quote to where it was said.
+  quoting?: {
+    // Whether a turn, by the event that ended it, has an answer; loading is one whose answer is being loaded.
+    has: (endSeq: number) => boolean;
+    loading: number | null;
+    turn: (endSeq: number) => void;
+    block: (key: string) => void;
+    open: (q: Quote, from: number) => void;
+  };
 };
 
 export function Blocks(props: BlocksProps) {
@@ -908,6 +932,7 @@ export function Blocks(props: BlocksProps) {
             ? '这一轮已经回退掉了，不能从这里分叉'
             : props.forkBlocked
         }
+        quoting={props.quoting}
       />,
     ];
   });
@@ -919,15 +944,18 @@ function TurnFooter({
   now,
   onFork,
   forkBlocked,
+  quoting,
 }: {
   end: TurnEnd;
   now: Date;
   onFork?: (seq: number) => void;
   forkBlocked?: string;
+  quoting?: BlocksProps['quoting'];
 }) {
   const at = clockTime(end.end, now);
   const fork = onFork && end.fork;
-  if (!at && end.ms === undefined && !fork) return null;
+  const quotes = quoting?.has(end.endSeq);
+  if (!at && end.ms === undefined && !fork && !quotes) return null;
   const blocked =
     forkBlocked ??
     (fork && !fork.ok ? '这一轮早于分叉功能，不能从这里分叉' : undefined);
@@ -938,6 +966,13 @@ function TurnFooter({
         {at && end.ms !== undefined && ' · '}
         {end.ms !== undefined && `用时 ${duration(end.ms)}`}
       </span>
+      {quotes && (
+        <QuoteButton
+          label="引用这次回复"
+          disabled={quoting!.loading !== null}
+          onClick={() => quoting!.turn(end.endSeq)}
+        />
+      )}
       {fork && (
         <button
           className="turn-fork"
@@ -951,6 +986,25 @@ function TurnFooter({
         </button>
       )}
     </div>
+  );
+}
+
+// QuoteButton quotes all of a message, from the line that says when it was.
+export function QuoteButton(props: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className="q-act"
+      aria-label={props.label}
+      title={props.label}
+      disabled={props.disabled}
+      onClick={props.onClick}
+    >
+      <Icon name="quote" size={13} />
+    </button>
   );
 }
 
@@ -988,6 +1042,7 @@ function BlockView({
   shown,
   onToggleRewound,
   onLegacyMemory,
+  quoting,
 }: BlocksProps & { b: Block; newest?: Block; now: Date }) {
   switch (b.kind) {
     case 'user': {
@@ -999,6 +1054,7 @@ function BlockView({
             from={b.from}
             text={b.text}
             device={device ?? ''}
+            onQuote={quoting && (() => quoting.block(b.key))}
           />
         );
       const ts = times?.get(b.key) ?? '';
@@ -1007,6 +1063,7 @@ function BlockView({
       const rewind =
         onRewind && rewindable?.has(b.key) && !hidden?.has(Number(b.key));
       if (rewind && editor?.seq === Number(b.key)) return editor.el;
+      const own = ownFiles(b.attachments, said.quotes);
       const bubble = (
         <div
           key={b.key}
@@ -1014,17 +1071,19 @@ function BlockView({
           data-key={b.key}
           title={fullTime(ts) || undefined}
         >
-          {b.attachments &&
-            b.attachments.length > 0 &&
-            taskId &&
-            onOpenAttachment && (
-              <MessageAttachments
-                device={device ?? ''}
-                taskId={taskId}
-                attachments={b.attachments}
-                onOpen={onOpenAttachment}
-              />
-            )}
+          <QuoteCards
+            quotes={said.quotes}
+            home={{ device: device ?? '', id: taskId ?? '' }}
+            onOpen={quoting && ((q) => quoting.open(q, Number(b.key)))}
+          />
+          {own.length > 0 && taskId && onOpenAttachment && (
+            <MessageAttachments
+              device={device ?? ''}
+              taskId={taskId}
+              attachments={own}
+              onOpen={onOpenAttachment}
+            />
+          )}
           <PastedCards pastes={said.pastes} />
           {said.text && <div className="me-text">{said.text}</div>}
         </div>
@@ -1035,6 +1094,12 @@ function BlockView({
           {bubble}
           <div className="me-foot">
             {at && <span className="me-time">{at}</span>}
+            {quoting && (
+              <QuoteButton
+                label="引用这条消息"
+                onClick={() => quoting.block(b.key)}
+              />
+            )}
             {rewind && onEdit && (
               <button
                 className="me-act"
@@ -1072,6 +1137,7 @@ function BlockView({
           text={b.text}
           isError={b.isError}
           device={device ?? ''}
+          onQuote={quoting && (() => quoting.block(b.key))}
         />
       );
     case 'handed':
@@ -1084,7 +1150,7 @@ function BlockView({
       );
     case 'error':
       return (
-        <div key={b.key} className="err-line" role="alert">
+        <div key={b.key} className="err-line" role="alert" data-key={b.key}>
           <Icon name="alert" />
           {b.text}
         </div>
@@ -1098,13 +1164,14 @@ function BlockView({
         return (
           <Aside
             key={b.key}
+            k={b.key}
             text={b.text}
             from={b.from}
             device={device ?? ''}
           />
         );
       return (
-        <div key={b.key} className="note">
+        <div key={b.key} className="note" data-key={b.key}>
           {b.text}
         </div>
       );
@@ -1317,6 +1384,30 @@ export function EarlierRow(props: { state: EarlierFeed }) {
   return null;
 }
 
+// filesProblem says so when a message would take along more files than one can.
+const filesProblem = (n: number) =>
+  n > MAX_ATTACHMENTS
+    ? `一条消息最多带 ${MAX_ATTACHMENTS} 个附件，引用里的图也算，先去掉一些`
+    : null;
+
+// Focus is where a task that is opened is to be read: at the message a search found, by its event, or at what it asks
+// of the user, if anything. n changes for every jump, even to the same place.
+export type Focus = { at: number | 'asked'; n: number };
+
+// Visit is what the user knew of the task when they opened it, and how far leading them on from there is.
+type Visit = {
+  key: string;
+  until: number;
+  began: number;
+  state: 'new' | 'looking' | 'over';
+};
+
+const blockEl = (feed: HTMLElement | null, key: string) =>
+  feed?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) ?? null;
+
+// How much of what came before stays in sight above what the reader is led to.
+const ABOVE = 80;
+
 export function TaskView(props: {
   task: DeviceTask;
   // Name of the device running the task; '本机' for this one.
@@ -1339,8 +1430,9 @@ export function TaskView(props: {
   onAct: (action: TaskAction) => void;
   // onForked opens the task a fork just made.
   onForked: (t: Task) => void;
-  // A search hit to scroll to; n changes for every jump, even to the same message.
-  focus?: { seq: number; n: number };
+  focus?: Focus;
+  // Up to when the user knows what happened in it (seenUntil), before they opened it; undefined while not known.
+  seenUntil?: number;
   // Shown at the start of the head.
   lead?: React.ReactNode;
   // How wide the left sidebar is.
@@ -1370,6 +1462,14 @@ export function TaskView(props: {
   onBossSettings: () => void;
   onClean?: () => void;
   onTalkAside: () => void;
+  // The user's conversations, to quote from.
+  chats: ChatsToQuote;
+  // onQuoted leads from a quote in the message at from to where it was said, or says why it cannot.
+  onQuoted: (q: Quote, from: number) => string;
+  // Where the reader was led here from by a quote.
+  back?: { label: string; go: () => void };
+  // onStopLooking gives up what focus asks for.
+  onStopLooking: () => void;
   // onNewTask opens a new task with a model this one cannot switch to, carrying what was typed.
   onNewTask: (pick: ModelPick, prompt: string) => void;
 }) {
@@ -1677,14 +1777,7 @@ export function TaskView(props: {
   // What is asked at the end is to be seen as well.
   const shownNow = useMemo(() => [items, props.asks], [items, props.asks]);
   const follow = useFollow(feedRef, shownNow, task.id, items[0]?.key);
-  const { stay } = follow;
-  // The panels make the conversation wrap elsewhere, which is not the reader leaving its end.
-  const { away, toBottom } = follow;
-  const wasAway = useRef(away);
-  wasAway.current = away;
-  useLayoutEffect(() => {
-    if (!wasAway.current) toBottom();
-  }, [panels.open, toBottom]);
+  const { stay, lead, led, toBottom } = follow;
   const earlier = useEarlierFeed({
     history: props.history,
     events,
@@ -1693,6 +1786,32 @@ export function TaskView(props: {
     reset: task.key,
   });
   const jumped = useRef(0);
+  const quoting = useQuoting({
+    reset: task.key,
+    items,
+    ends,
+    times: sentAt,
+    complete,
+    loadEarlier: () => {
+      if (historyReady && events.length > 0)
+        props.history.ensureEarlier(events[0].seq, complete);
+    },
+    stuck: online ? props.history.earlier.error : '现在连不上那台设备',
+    agent:
+      (isBoss && (props.boss?.name ?? task.title)) || agentName[task.agent],
+    feed: feedRef,
+    input: inputRef,
+    stay,
+  });
+  const [picking, setPicking] = useState(false);
+  const [quoted, setQuoted] = useState<{ q: Quote; why?: string } | null>(null);
+  const closeQuoted = useCallback(() => setQuoted(null), []);
+  const openQuote = (q: Quote, from: number) => {
+    if (q.kind === 'approval' || q.seq === undefined) return setQuoted({ q });
+    const why = props.onQuoted(q, from);
+    if (why) setQuoted({ q, why });
+  };
+  const asked = task.status === 'waiting';
 
   // A waiting task whose approval request is on an older page keeps loading until it is found.
   useEffect(() => {
@@ -1711,10 +1830,27 @@ export function TaskView(props: {
   // A search hit on an older page loads pages until the message it names is in view.
   useEffect(() => {
     const f = props.focus;
-    if (!f || !historyReady || complete || events.length === 0) return;
-    if (events[0].seq > f.seq)
+    if (!f || f.at === 'asked') return;
+    if (!historyReady || complete || events.length === 0) return;
+    if (events[0].seq > f.at)
       props.history.ensureEarlier(events[0].seq, complete);
   }, [props.focus, historyReady, complete, events, props.history]);
+
+  // What was gone back on is folded away: a quote of it unfolds it first.
+  const focusSeq =
+    typeof props.focus?.at === 'number' ? props.focus.at : undefined;
+  useEffect(() => {
+    if (focusSeq === undefined || !hidden.has(focusSeq)) return;
+    const over = events.find(
+      (e) =>
+        e.type === 'rewound' &&
+        e.rewind?.conversation &&
+        e.rewind.to_seq <= focusSeq &&
+        focusSeq < e.seq,
+    );
+    if (over)
+      setUnfolded((s) => (s.has(over.seq) ? s : new Set(s).add(over.seq)));
+  }, [focusSeq, props.focus?.n, hidden, events]);
 
   // Only once the conversation is there: an agent or a step it should open is looked up in it.
   const canOpen = panelsOnly && historyReady && events.length > 0;
@@ -1724,20 +1860,76 @@ export function TaskView(props: {
   useEffect(() => {
     const f = props.focus;
     if (!f || jumped.current === f.n || !historyReady) return;
-    const key = jumpTarget(items, f.seq);
-    const el =
-      key === null
-        ? null
-        : feedRef.current?.querySelector<HTMLElement>(
-            `[data-key="${CSS.escape(key)}"]`,
-          );
+    if (f.at === 'asked') {
+      jumped.current = f.n;
+      if (asked) toBottom();
+      return;
+    }
+    // It is being unfolded.
+    const { at } = f;
+    if (hidden.has(at) && !visible.some((e) => e.seq === at)) return;
+    const key = jumpTarget(items, at);
+    const el = key === null ? null : blockEl(feedRef.current, key);
     if (!el) return;
     jumped.current = f.n;
     stay();
     el.scrollIntoView({ block: 'center' });
     el.classList.add('msg-flash');
     setTimeout(() => el.classList.remove('msg-flash'), 1600);
-  }, [props.focus, items, stay, historyReady]);
+  }, [
+    props.focus,
+    items,
+    stay,
+    historyReady,
+    asked,
+    toBottom,
+    hidden,
+    visible,
+  ]);
+
+  // Opened with something in it the user has not seen, it starts there, and nothing that comes in moves it on.
+  const opened = useRef<Visit>({ key: '', until: 0, began: 0, state: 'over' });
+  if (opened.current.key !== task.key && props.seenUntil !== undefined)
+    opened.current = {
+      key: task.key,
+      until: props.seenUntil,
+      began: Date.now(),
+      state: 'new',
+    };
+  useLayoutEffect(() => {
+    const v = opened.current;
+    const feed = feedRef.current;
+    if (!feed || v.key !== task.key || v.state === 'over' || !historyReady)
+      return;
+    const over = () => void (v.state = 'over');
+    // Where they were led, or went by themselves meanwhile, goes before it.
+    if (props.focus && (props.focus.at !== 'asked' || asked)) return over();
+    if (v.state === 'looking' && !led()) return over();
+    const first = firstUnseen(visible, v.until, complete, task.created_at);
+    if (!first) return over();
+    if (first.more) {
+      // It says up there that older messages are loading, or why they could not.
+      v.state = 'looking';
+      lead(0);
+      props.history.ensureEarlier(events[0].seq, complete);
+      return;
+    }
+    over();
+    const el = items
+      .slice(unseenIndex(items, first.seq))
+      .map((b) => blockEl(feed, b.key))
+      .find((e) => e !== null);
+    if (!el) return toBottom();
+    const top = el.getBoundingClientRect().top;
+    lead(feed.scrollTop + top - feed.getBoundingClientRect().top - ABOVE);
+  });
+  // The board can come later than the conversation.
+  useLayoutEffect(() => {
+    const { until, began, state } = opened.current;
+    const feed = feedRef.current;
+    if (!feed || state !== 'over' || !led() || atBottom(feed)) return;
+    if (asksNew(props.asks, until, began)) toBottom();
+  });
 
   const run = async (
     fn: () => Promise<{ ok: boolean; error?: string } | null>,
@@ -1793,13 +1985,49 @@ export function TaskView(props: {
       if (ok && decision === 'deny') setText(clearSent(extra.message ?? ''));
     });
 
-  const message = joinMessage({ text, pastes: pasted.pastes });
+  // All of a conversation goes as it is when the message is sent, as far as it is known here.
+  const upToNow = (q: Quote): Quote => {
+    const { chats } = props;
+    const t =
+      q.kind === 'chat' && !q.file
+        ? chats.tasks.find((x) => x.id === q.task)
+        : undefined;
+    if (!t || !chats.complete(t.key)) return q;
+    return wholeOf(
+      chats.events(t.key),
+      agentCalled(t, chats.bosses),
+      { title: t.title, task: t.id },
+      new Date(),
+    );
+  };
+  // What the user wrote; a quote alone says nothing.
+  const words = joinMessage({ text, pastes: pasted.pastes });
   const send = async (mode?: SendMode) => {
-    const t = message;
-    const ids = readyAttachmentIds(att.drafts);
+    const { quotes } = quoting;
+    const own = readyAttachmentIds(att.drafts);
+    if (hasUploading(att.drafts) || (!words && own.length === 0)) return;
+    const files = new Set([...own, ...quotes.flatMap(filesOf)]);
+    const tooMany = filesProblem(
+      files.size + quotes.filter((q) => q.raw).length,
+    );
+    if (tooMany) return setError(tooMany);
+    const said: Quote[] = [];
+    setBusy(true);
+    for (const q of quotes) {
+      const r = await sealed(upToNow(q), task);
+      if ('error' in r) {
+        setBusy(false);
+        return setError(r.error);
+      }
+      said.push(r.quote);
+    }
+    const t = joinMessage({ text, pastes: pasted.pastes, quotes: said });
+    const ids = [...new Set([...own, ...said.flatMap(filesOf)])];
     const problem = messageProblem(t);
-    if (problem) return setError(problem);
-    if (hasUploading(att.drafts) || (!t && ids.length === 0)) return;
+    if (problem) {
+      setBusy(false);
+      return setError(problem);
+    }
     const ok = await run(() =>
       window.rift.send(task.device, task.id, {
         text: t,
@@ -1812,6 +2040,8 @@ export function TaskView(props: {
     if (ok) {
       setText(clearSent(text.trim()));
       pasted.sent(pasted.pastes);
+      quoting.sent(quotes);
+      if (props.back) props.onStopLooking();
       att.removeSent(ids);
       follow.toBottom();
     }
@@ -1839,8 +2069,8 @@ export function TaskView(props: {
   // While a permission waits, typed text is the reason for denying it, not a new message.
   const readyIds = readyAttachmentIds(att.drafts);
   const uploading = hasUploading(att.drafts);
-  const hasInput = message !== '' || readyIds.length > 0;
-  const canSend = canSendMessage(message, att.drafts);
+  const hasInput = words !== '' || readyIds.length > 0;
+  const canSend = canSendMessage(words, att.drafts);
   const mode =
     req && text.trim()
       ? 'send'
@@ -1881,6 +2111,7 @@ export function TaskView(props: {
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return;
+    if (!req && quoting.onKeyDown(e)) return;
     const does = enterDoes(e.nativeEvent, sendKey);
     if (does === null) return;
     if (req && e.metaKey) {
@@ -1913,6 +2144,26 @@ export function TaskView(props: {
   });
 
   const disabled = busy || !online;
+  const looking =
+    focusSeq !== undefined &&
+    !complete &&
+    historyReady &&
+    !!events[0] &&
+    events[0].seq > focusSeq;
+  const quoteNote =
+    quoting.problem ||
+    (quoting.quotes.some((q) => q.kind === 'approval')
+      ? '引用不算批准。要批准，请点卡片里的「批准」'
+      : '');
+  // Another conversation has not what is quoted here to look back at, so it goes along as text.
+  const elsewhere = () =>
+    joinMessage({
+      text,
+      pastes: [
+        ...quoting.quotes.map((q) => `${quoteFrom(q)}：\n${q.raw ?? q.text}`),
+        ...pasted.pastes,
+      ],
+    });
   const call =
     isBoss && !panels.open && props.bossSide
       ? bossCall(props.bossSide, task.key, onlineOf)
@@ -1951,7 +2202,9 @@ export function TaskView(props: {
     const said = splitMessage(message);
     setText(said.text);
     setPastes(said.pastes);
-    if (refs?.length) att.addRefs(refs);
+    quoting.set(said.quotes ?? []);
+    const own = ownFiles(refs, said.quotes);
+    if (own.length) att.addRefs(own);
     inputRef.current?.focus();
   };
   const rewind = async (seq: number, kind: RewindKind) => {
@@ -2256,6 +2509,13 @@ export function TaskView(props: {
                         shown={unfolded}
                         onToggleRewound={toggleRewound}
                         onLegacyMemory={props.onLegacyMemory}
+                        quoting={{
+                          has: (seq) => quoting.replies.has(seq),
+                          loading: quoting.loading,
+                          turn: quoting.quoteTurn,
+                          block: quoting.quoteBlock,
+                          open: openQuote,
+                        }}
                       />
                     </Detail.Provider>
                     {waitingReply && <Thinking />}
@@ -2265,6 +2525,7 @@ export function TaskView(props: {
                       online={(d) => props.connected && props.boardOn.online(d)}
                       deviceName={props.boardOn.name}
                       onTodo={props.onTodo}
+                      onQuote={(t) => quoting.add([thingQuote(t)])}
                     />
                   </div>
                   {follow.away && (
@@ -2275,6 +2536,27 @@ export function TaskView(props: {
                   )}
                 </div>
                 <div className="composer">
+                  {(looking || props.back) && (
+                    <div className={`wayback${follow.away ? ' up' : ''}`}>
+                      {looking ? (
+                        <button
+                          className="tolatest-btn"
+                          onClick={props.onStopLooking}
+                        >
+                          <span className="spin" aria-hidden />
+                          正在往前找那条消息，点一下取消
+                        </button>
+                      ) : (
+                        <button
+                          className="tolatest-btn back"
+                          onClick={props.back!.go}
+                        >
+                          <Icon name="back" size={13} />
+                          {props.back!.label}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {chatReadOnly(task) ? (
                     <div className="chat-ro meta">{chatReadOnlyNote}</div>
                   ) : (
@@ -2338,6 +2620,7 @@ export function TaskView(props: {
                       />
                       <QueueList
                         queue={queue}
+                        home={task}
                         disabled={disabled}
                         actions={queueActions}
                       />
@@ -2524,6 +2807,19 @@ export function TaskView(props: {
                           </div>
                         </div>
                       )}
+                      {quoting.aiming && (
+                        <div className="q-keys" role="status">
+                          <span>
+                            <kbd>↑</kbd> <kbd>↓</kbd> 换一条
+                          </span>
+                          <span>
+                            <kbd>回车</kbd> 引用
+                          </span>
+                          <span>
+                            <kbd>Esc</kbd> 取消
+                          </span>
+                        </div>
+                      )}
                       <div
                         className={`box${req ? ' attached' : ''}${att.dragging ? ' dropping' : ''}`}
                         {...att.dragProps}
@@ -2538,6 +2834,18 @@ export function TaskView(props: {
                           disabled={disabled}
                           onRemove={att.remove}
                         />
+                        <QuoteStrip
+                          quotes={quoting.quotes}
+                          home={task}
+                          disabled={disabled}
+                          onRemove={quoting.remove}
+                        />
+                        {quoteNote && (
+                          <div className="q-warn" role="status">
+                            <Icon name="info" size={13} />
+                            {quoteNote}
+                          </div>
+                        )}
                         <PastedStrip
                           pastes={pasted.pastes}
                           disabled={disabled}
@@ -2578,6 +2886,16 @@ export function TaskView(props: {
                             >
                               <Icon name="paperclip" size={14} />
                             </button>
+                            <button
+                              type="button"
+                              className="pick"
+                              aria-label="引用"
+                              title="引用这段或以前的对话"
+                              disabled={disabled || !!req}
+                              onClick={() => setPicking(true)}
+                            >
+                              <Icon name="quote" size={14} />
+                            </button>
                             <span
                               className="pick mono shrink"
                               title={props.deviceName}
@@ -2608,7 +2926,7 @@ export function TaskView(props: {
                                 )
                               }
                               onManage={props.onManageAgent}
-                              onNewTask={(p) => props.onNewTask(p, message)}
+                              onNewTask={(p) => props.onNewTask(p, elsewhere())}
                             />
                             {!isBoss && (
                               <PickMenu
@@ -2830,6 +3148,45 @@ export function TaskView(props: {
           taskId={task.id}
           att={previewAtt}
           onClose={() => setPreviewAtt(null)}
+        />
+      )}
+      {!panelsOnly && !picking && (
+        <SelectionBar
+          root={feedRef}
+          within={quotableBlocks}
+          onQuote={(key, text) => quoting.quoteBlock(key, text)}
+        />
+      )}
+      {picking && (
+        <QuotePicker
+          here={task}
+          chats={props.chats}
+          had={quoting.quotes.length}
+          onQuote={(list) => {
+            setPicking(false);
+            quoting.add(list);
+          }}
+          onClose={() => {
+            setPicking(false);
+            inputRef.current?.focus();
+          }}
+        />
+      )}
+      {quoted && (
+        <QuotedText
+          q={quoted.q}
+          why={quoted.why}
+          onFile={() => {
+            closeQuoted();
+            setPreviewAtt({
+              id: quoted.q.file ?? '',
+              name: fileOf(quoted.q.chat ?? ''),
+              mime: 'text/markdown',
+              size: 0,
+              kind: 'file',
+            });
+          }}
+          onClose={closeQuoted}
         />
       )}
       {menuAt && (

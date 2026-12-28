@@ -60,7 +60,7 @@ export function Sidebar(props: {
   only: string | undefined;
   onOnly: (device: string | undefined) => void;
   selected: string | null;
-  onSelect: (key: string) => void;
+  onSelect: (key: string, at?: 'asked') => void;
   onRename: (task: DeviceTask, title: string) => void;
   onAct: (task: DeviceTask, action: TaskAction) => void;
   // The tasks being deleted, by key.

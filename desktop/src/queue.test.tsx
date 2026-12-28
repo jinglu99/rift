@@ -64,6 +64,7 @@ describe('QueueList', () => {
   const html = (items: ReturnType<typeof msg>[], paused = false) =>
     renderToStaticMarkup(
       <QueueList
+        home={{ device: '', id: 't1' }}
         queue={{ items, paused }}
         disabled={false}
         actions={actions}
@@ -93,6 +94,7 @@ describe('QueueList', () => {
   it('shows attached filenames on queued messages', () => {
     const out = renderToStaticMarkup(
       <QueueList
+        home={{ device: '', id: 't1' }}
         queue={{
           items: [
             {
@@ -121,6 +123,7 @@ describe('QueueList', () => {
     const text = joinMessage({ text: '看下', pastes: ['a\nb\nc'] });
     const out = renderToStaticMarkup(
       <QueueList
+        home={{ device: '', id: 't1' }}
         queue={{ items: [msg('q1', text)], paused: false }}
         disabled={false}
         actions={actions}

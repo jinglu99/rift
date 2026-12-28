@@ -188,7 +188,7 @@ func quoted(said, text string) string {
 	if said == "" {
 		return text
 	}
-	return "## 用户的原话\n" + clipped(said, reportLen) + "\n\n## 总管的说明\n" + text
+	return "## 用户的原话\n" + clipped(said, saidLen) + "\n\n## 总管的说明\n" + text
 }
 
 // StartBossChat opens a conversation with the category's boss about one thing, beside its own: nothing else comes up in

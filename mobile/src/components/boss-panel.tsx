@@ -109,9 +109,9 @@ function BossPanel(props: {
   const [allDone, setAllDone] = useState(false);
   const [allTalks, setAllTalks] = useState(false);
   const tasks = panelTasks(work);
-  const go = (t: DeviceTask) => {
+  const go = (t: DeviceTask, at?: 'asked') => {
     props.onClose();
-    router.push(taskHref(t.device, t.id));
+    router.push(taskHref(t.device, t.id, at));
   };
   // Each resolves with why it was not done, or null.
   const settle = async ({ thing }: BossRow) => {
@@ -137,7 +137,7 @@ function BossPanel(props: {
         // What was asked of it is over once it has changed.
         key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
         row={p}
-        onOpen={() => go(r.task)}
+        onOpen={() => go(r.task, 'asked')}
         act={() => (p.act?.does === 'settle' ? settle(r) : goOnWith(r.task))}
       />
     );

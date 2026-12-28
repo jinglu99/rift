@@ -14,6 +14,8 @@ import (
 const (
 	// reportLen bounds, in characters, what one report takes over of an answer.
 	reportLen = 4000
+	// saidLen bounds the user's words with what they quoted, which goes along whole.
+	saidLen = 60_000
 	// reportsLen bounds all that one message carries.
 	reportsLen = 20000
 )

@@ -64,7 +64,7 @@ export function Waiting(props: {
             key={r.task.key}
             row={r}
             note={noteOf(asked.get(r.task.key))}
-            c={c}
+            c={{ ...c, onSelect: (key) => c.onSelect(key, 'asked') }}
           />
         ))}
     </section>
@@ -97,7 +97,7 @@ function Card(props: {
     if (why) setFailed(why);
   };
   const talk = answerInTask(request);
-  const open = () => c.onSelect(task.key);
+  const open = () => c.onSelect(task.key, 'asked');
   return (
     <div
       className="wait-card"

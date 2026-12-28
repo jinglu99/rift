@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { Spinner } from '@/components/spinner';
 import { colors, radius, shadow } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -35,7 +36,57 @@ export function ToLatest(props: {
   );
 }
 
+// WayBack leads back to where a quote was, and says so while what it leads to is still being looked for.
+export function WayBack(props: {
+  // Over the way to the latest.
+  raised: boolean;
+  looking: boolean;
+  label: string;
+  onPress(): void;
+}) {
+  const c = usePalette();
+  if (!props.looking && !props.label) return null;
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[styles.place, props.raised && styles.raised]}
+    >
+      {props.looking ? (
+        <View
+          accessibilityRole="summary"
+          style={[
+            styles.btn,
+            { backgroundColor: c.surface, boxShadow: shadow.dock },
+          ]}
+        >
+          <Spinner size={16} />
+          <Text style={[styles.text, { color: c.text }]}>
+            正在往前找那条消息…
+          </Text>
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={props.onPress}
+          style={({ pressed }) => [
+            styles.btn,
+            {
+              backgroundColor: c.cta,
+              boxShadow: shadow.dock,
+              opacity: pressed ? 0.7 : 1,
+            },
+          ]}
+        >
+          <Icon name="back" size={16} color={c.ctaText} />
+          <Text style={[styles.text, { color: c.ctaText }]}>{props.label}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  raised: { bottom: 58 },
   place: {
     position: 'absolute',
     left: 0,

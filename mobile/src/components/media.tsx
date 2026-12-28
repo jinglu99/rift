@@ -32,6 +32,8 @@ import { usePalette } from '@/theme/use-palette';
 const nobody = () => {};
 const OpenAttachment = createContext<(a: AttachmentRef) => void>(nobody);
 
+export const useOpenAttachment = () => useContext(OpenAttachment);
+
 // TaskMedia lets what is inside it show and open the attachments, images and paths of a task.
 export function TaskMedia(props: {
   device: string;

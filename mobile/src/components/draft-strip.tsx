@@ -103,7 +103,7 @@ export function DraftStrip(props: {
 }
 
 // A sheet has to be gone before iOS shows a picker over it.
-const after = (fn: () => void) =>
+export const after = (fn: () => void) =>
   Platform.OS === 'ios' ? void setTimeout(fn, 400) : fn();
 
 // AttachItems are the ways to add a file.

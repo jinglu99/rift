@@ -109,7 +109,7 @@ export function Waiting({ listing }: { listing: TaskListing }) {
       deviceName={deviceName}
       now={now}
       onDecide={answer}
-      onOpen={openTask}
+      onOpen={(t) => openTask(t, 'asked')}
       onLongPress={openMenu}
     />
   );

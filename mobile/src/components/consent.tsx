@@ -33,7 +33,16 @@ const MOMENT = 800;
 
 // Asks are what a boss wants the user's yes for, at the end of its conversation: the same things as on the board
 // (decision 0221). They do not keep the user from going on talking.
-export function Asks({ list, events }: { list: Thing[]; events: Event[] }) {
+export function Asks({
+  list,
+  events,
+  onQuote,
+}: {
+  list: Thing[];
+  events: Event[];
+  // Has the message being written say it is about this one, which approves nothing.
+  onQuote?(t: Thing): void;
+}) {
   const c = usePalette();
   const [flipped, setFlipped] = useState<Record<string, boolean>>({});
   if (list.length === 0) return null;
@@ -54,6 +63,7 @@ export function Asks({ list, events }: { list: Thing[]; events: Event[] }) {
             t={t}
             open={open}
             onFlip={() => setFlipped((f) => ({ ...f, [t.key]: !open }))}
+            onQuote={onQuote && (() => onQuote(t))}
           />
         ) : (
           <View
@@ -76,7 +86,12 @@ export function Asks({ list, events }: { list: Thing[]; events: Event[] }) {
   );
 }
 
-function AskCard(props: { t: Thing; open: boolean; onFlip(): void }) {
+function AskCard(props: {
+  t: Thing;
+  open: boolean;
+  onFlip(): void;
+  onQuote?(): void;
+}) {
   const { t, open } = props;
   const c = usePalette();
   const ask = useAsk();
@@ -197,6 +212,13 @@ function AskCard(props: { t: Thing; open: boolean; onFlip(): void }) {
               style={dockStyles.more}
             />
           </View>
+          {props.onQuote && (
+            <TextButton
+              label="引用它，接着讨论"
+              quiet
+              onPress={props.onQuote}
+            />
+          )}
         </>
       )}
       {dialog}

@@ -284,8 +284,9 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	}
 	from, me, byOthers, said := t.t, t.kin, t.byOthers, ""
 	var sent []protocol.AttachmentRef
+	var quotes []protocol.Quote
 	if me.bossy() && !byOthers {
-		said, sent = t.said, t.sent
+		said, sent, quotes = saidWith(t.said), t.sent, protocol.Quotes(t.said)
 	}
 	t.mu.Unlock()
 	// No key goes to another task, nor comes from one: what is on record may be from before they were hidden.
@@ -294,7 +295,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	req.Images = nil
 	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage {
 		var short string
-		req.Text, req.Images, short = m.gather(ctx, from.ID, sent, req.Text)
+		req.Text, req.Images, short = m.gather(ctx, from.ID, sent, quotes, req.Text)
 		defer func() {
 			if err == nil {
 				out += short
@@ -537,7 +538,11 @@ func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error
 func asks(talk []protocol.Event) (out []string) {
 	for _, ev := range talk {
 		if ev.Type == protocol.EventUserMessage && ev.Text != "" {
-			out = append(out, ev.Text)
+			text := ev.Text
+			if byUser(ev.From) {
+				text = saidWith(text)
+			}
+			out = append(out, text)
 		}
 	}
 	return out
@@ -603,7 +608,22 @@ func theirWords(said string) string {
 	if said == "" {
 		return ""
 	}
-	return "\n\n## 用户的原话\n" + clipped(said, reportLen)
+	return "\n\n## 用户的原话\n" + clipped(said, saidLen)
+}
+
+// saidWith is what the user said, to be passed on, with all of what they quoted: without that, a mere "yes" says
+// nothing to who gets it.
+func saidWith(msg string) string {
+	quotes := protocol.Quotes(msg)
+	if len(quotes) == 0 {
+		return clipped(msg, reportLen)
+	}
+	text, pastes := protocol.SplitMessage(msg)
+	parts := []string{clipped(strings.Join(append([]string{text}, pastes...), "\n\n"), reportLen)}
+	for _, q := range quotes {
+		parts = append(parts, q.Readable())
+	}
+	return strings.Join(parts, "\n\n")
 }
 
 func known(names []string) string {
