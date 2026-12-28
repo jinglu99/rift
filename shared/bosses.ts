@@ -26,6 +26,10 @@ export type Boss = {
   under: DeviceTask[];
   // The talks beside its own conversation, the last one first.
   talks: DeviceTask[];
+  // All it gave away, also what has been over for long.
+  work: DeviceTask[];
+  // What of the talks and the work waits for the user to answer.
+  asking: DeviceTask[];
   // How much of its work waits for the user, and how much goes on.
   waiting: number;
   running: number;
@@ -103,6 +107,8 @@ export function bossesOf(p: {
         category,
         task,
         talks,
+        work,
+        asking: [...talks, ...work].filter(waits),
         under: [...talks.filter(waits), ...work]
           .filter((t) => waits(t) || goes(t) || p.now.getTime() - at(t) < STAYS)
           .sort(
