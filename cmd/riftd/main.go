@@ -42,6 +42,7 @@ import (
 	"rift/internal/envvars"
 	"rift/internal/extensions"
 	"rift/internal/hub"
+	"rift/internal/keepawake"
 	"rift/internal/localsettings"
 	"rift/internal/memory"
 	"rift/internal/netproxy"
@@ -504,6 +505,7 @@ func up(v variant.Variant, args []string) error {
 	if err != nil {
 		return err
 	}
+	devSettings.CanKeepAwake = keepawake.Supported(runtime.GOOS)
 	provSvc.Settings, provSvc.Proxies = devSettings, devSettings
 	wayOut, err := netproxy.Open(devSettings.Proxy)
 	if err != nil {
@@ -738,8 +740,11 @@ func up(v variant.Variant, args []string) error {
 		}
 		return out
 	}
+	awake := keepawake.New(ctx, devSettings.KeepAwake, keepawake.Caffeinate)
+	awake.Follow()
 	devSettings.Changed = func() {
 		tm.ForgetCommands()
+		awake.Follow()
 		if !devSettings.RemotePorts() {
 			ports.CloseAll()
 		}

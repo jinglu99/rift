@@ -4,6 +4,7 @@ import {
   deviceHead,
   deviceNameError,
   deviceTag,
+  keepAwakeText,
   pathDetail,
   pathName,
   relayAllowed,
@@ -334,6 +335,37 @@ function ProvidersBlock(props: {
   );
 }
 
+function KeepAwakeRow(props: {
+  on: boolean;
+  onSettings: (s: DeviceSettings) => Promise<string>;
+}) {
+  const [error, setError] = useState('');
+  return (
+    <>
+      <div className="gr">
+        <Icon name="zap" size={16} />
+        <div className="pv-dev">
+          <span className="pv-dn">{keepAwakeText.label}</span>
+          <span className="pv-dm">{keepAwakeText.note}</span>
+        </div>
+        <span className="grow" />
+        <Switch
+          label={keepAwakeText.label}
+          checked={props.on}
+          onChange={(on) =>
+            void props.onSettings({ keep_awake: on }).then(setError)
+          }
+        />
+      </div>
+      {error && (
+        <div className="gr form-err" role="alert">
+          {error}
+        </div>
+      )}
+    </>
+  );
+}
+
 type FolderRoot = { path: string; default: boolean };
 
 // Where riftd makes a kind of folder on one device: shown, picked and put back to the default.
@@ -647,6 +679,12 @@ export function DeviceDetail(props: {
               onUpdating={setUpdating}
               onSettings={saveSettings}
             />
+            {settings?.keep_awake !== undefined && (
+              <KeepAwakeRow
+                on={settings.keep_awake}
+                onSettings={saveSettings}
+              />
+            )}
           </Block>
           <DeviceTools
             device={device}

@@ -238,6 +238,11 @@ const entries: {
     label: '添加服务器',
     words: '添加 服务器 安装命令 登录码 新设备 加入',
   },
+  {
+    cat: 'devices',
+    label: '插着电源时保持唤醒',
+    words: '唤醒 睡眠 休眠 睡着 电源 在线 不睡 省电',
+  },
   { cat: 'devices', label: '分享设备', words: '分享 共享 家人 目录 撤销' },
   { cat: 'devices', label: '移除设备', words: '移除 删除 踢出 设备' },
   {

@@ -86,6 +86,8 @@ type DeviceSettings struct {
 	RemotePorts *bool `json:"remote_ports,omitempty"`
 	// AutoUpdate lets riftd install a new version by itself once the device has nothing to do; nil means yes.
 	AutoUpdate *bool `json:"auto_update,omitempty"`
+	// KeepAwake keeps the device from sleeping on its own while it is plugged in; nil when read means it cannot.
+	KeepAwake *bool `json:"keep_awake,omitempty"`
 	// Memory has the owner's agents here remember with Rift's tools instead of their own; nil means yes.
 	Memory *bool `json:"memory,omitempty"`
 	// MemoryDevices are the other devices a project here shares its memories with from its first one on; nil means none.

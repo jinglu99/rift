@@ -418,3 +418,53 @@ func TestOwnTools(t *testing.T) {
 		t.Errorf("%v %v", err, s.OwnTools())
 	}
 }
+
+func TestKeepAwakeSwitch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "device-settings.json")
+	open := func() *Store {
+		t.Helper()
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.CanKeepAwake = true
+		return s
+	}
+	s := open()
+	if got := s.Get().KeepAwake; s.KeepAwake() || got == nil || *got {
+		t.Fatalf("default = %v", got)
+	}
+	if got, err := s.Update(protocol.DeviceSettings{KeepAwake: ptr(true)}); err != nil || got.KeepAwake == nil || !*got.KeepAwake || !s.KeepAwake() {
+		t.Fatalf("on = %+v %v", got, err)
+	}
+	if _, err := s.Update(protocol.DeviceSettings{RemotePorts: ptr(false)}); err != nil || !s.KeepAwake() {
+		t.Fatalf("another switch turned it off: %v", err)
+	}
+	if !open().KeepAwake() {
+		t.Fatal("a restart forgot it")
+	}
+	if got, err := s.Update(protocol.DeviceSettings{KeepAwake: ptr(false)}); err != nil || got.KeepAwake == nil || *got.KeepAwake || s.KeepAwake() {
+		t.Fatalf("off again = %+v %v", got, err)
+	}
+	if b, err := os.ReadFile(path); err != nil || strings.Contains(string(b), "keep_awake") {
+		t.Fatalf("the default is written down: %s %v", b, err)
+	}
+}
+
+func TestKeepAwakeWhereItCannot(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "device-settings.json")
+	if err := os.WriteFile(path, []byte(`{"keep_awake":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Get().KeepAwake; got != nil || s.KeepAwake() {
+		t.Fatalf("offered where it cannot be: %v", *got)
+	}
+	var refused *ValidationError
+	if _, err := s.Update(protocol.DeviceSettings{KeepAwake: ptr(true)}); !errors.As(err, &refused) {
+		t.Fatalf("on = %v", err)
+	}
+}

@@ -251,6 +251,7 @@ describe('routes', () => {
         relay_providers: { p_1: false, p_2: 'no' },
         remote_terminal: 'off',
         remote_ports: 'off',
+        keep_awake: 'on',
         extra: 1,
       } as unknown as DeviceSettings),
       {
@@ -291,6 +292,15 @@ describe('routes', () => {
           source: 'agent:claude-code',
           proxy: { mode: 'custom', url: 'http://h:1' },
         },
+      },
+    ],
+    [
+      'a device kept awake',
+      routes.setDeviceSettings('n1', { keep_awake: true }),
+      {
+        method: 'PUT',
+        path: '/v1/devices/n1/v1/device-settings',
+        body: { keep_awake: true },
       },
     ],
     [

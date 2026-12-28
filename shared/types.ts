@@ -1688,6 +1688,8 @@ export type DeviceSettings = {
   remote_ports?: boolean;
   // Missing means yes: riftd installs a new version by itself once the device has nothing to do.
   auto_update?: boolean;
+  // Stays awake while plugged in; absent when read means the device cannot.
+  keep_awake?: boolean;
   // Absent means on.
   memory?: boolean;
   // The other devices a new project shares its memories with; absent means none.

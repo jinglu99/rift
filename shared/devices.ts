@@ -237,6 +237,11 @@ export const terminalAllowed = (s: DeviceSettings) =>
   s.remote_terminal !== false;
 export const pagesAllowed = (s: DeviceSettings) => s.remote_ports !== false;
 
+export const keepAwakeText = {
+  label: '插着电源时保持唤醒',
+  note: '屏幕照常熄灭。用电池时照常睡眠，合上盖子也可能睡眠',
+};
+
 export function pathBadge(path?: ConnectionPath): string {
   if (path === 'direct') return '直连';
   if (path === 'tailnet_relay' || path === 'server_relay') return '中转';

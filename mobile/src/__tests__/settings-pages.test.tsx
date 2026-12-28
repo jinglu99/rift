@@ -797,6 +797,30 @@ describe('a device', () => {
     });
   });
 
+  it('is kept awake while plugged in', async () => {
+    const f = await open((f) => {
+      f.reply('GET', at('nA', '/device-settings'), { keep_awake: false });
+      f.reply('PUT', at('nA', '/device-settings'), { keep_awake: true });
+    });
+    const sw = () => screen.getByRole('switch', { name: '插着电源时保持唤醒' });
+    expect(sw()).not.toBeChecked();
+    await fireEvent.press(sw());
+    expect(sw()).toBeChecked();
+    expect(f.sent(`PUT ${at('nA', '/device-settings')}`)).toEqual([
+      { keep_awake: true },
+    ]);
+  });
+
+  it('offers no staying awake where the device cannot', async () => {
+    await open();
+    expect(
+      screen.getByRole('switch', { name: '允许从其他设备打开网页' }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.queryByRole('switch', { name: '插着电源时保持唤醒' }),
+    ).toBeNull();
+  });
+
   it('has its pages closed to other devices', async () => {
     const f = await open((f) =>
       f.reply('PUT', at('nA', '/device-settings'), { remote_ports: false }),

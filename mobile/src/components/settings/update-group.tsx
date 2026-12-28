@@ -1,4 +1,4 @@
-import { serviceLabel } from '@shared/devices';
+import { keepAwakeText, serviceLabel } from '@shared/devices';
 import { routes } from '@shared/routes';
 import type { Device, DeviceSettings, UpdateStatus } from '@shared/types';
 import {
@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Entry, Fact, Group, Problem } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
 import { Pick } from '@/components/settings/pick';
+import { SheetSwitch } from '@/components/sheet';
 import { useAsk, useRead } from '@/rift/use-ask';
 import { useNow } from '@/rift/use-now';
 
@@ -106,6 +107,14 @@ export function UpdateGroup(props: {
           onPick={(way) =>
             void props.onSettings({ auto_update: way === 'auto' })
           }
+        />
+      )}
+      {props.settings?.keep_awake !== undefined && (
+        <SheetSwitch
+          label={keepAwakeText.label}
+          note={keepAwakeText.note}
+          on={props.settings.keep_awake}
+          onChange={(on) => void props.onSettings({ keep_awake: on })}
         />
       )}
       {act && (

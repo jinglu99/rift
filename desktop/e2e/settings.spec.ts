@@ -498,6 +498,17 @@ test('a device says what is new, how it updates, and asks before an update cuts 
   await way.selectOption('手动更新');
   await expect.poll(() => fake.settings.auto_update).toBe(false);
 
+  // Offered only by a device that can.
+  const awake = page.getByRole('switch', { name: '插着电源时保持唤醒' });
+  await expect(awake).toHaveCount(0);
+  fake.settings.keep_awake = false;
+  await page.getByRole('button', { name: '返回设备' }).click();
+  await page.getByRole('button', { name: '打开 desk' }).click();
+  await expect(awake).not.toBeChecked();
+  await awake.click();
+  await expect(awake).toBeChecked();
+  expect(fake.settings.keep_awake).toBe(true);
+
   // Asked with what the device is doing now, not when the page last looked.
   fake.update = { ...fake.update, busy: { tasks: 2, terminals: 1 } };
   await block.getByRole('button', { name: '立即更新' }).click();

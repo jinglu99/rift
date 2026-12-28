@@ -43,6 +43,8 @@ type Store struct {
 	cur  protocol.DeviceSettings
 	// Changed runs after a change was saved; nil means nobody listens.
 	Changed func()
+	// CanKeepAwake says this device can be kept from sleeping; without it the switch is neither shown nor taken.
+	CanKeepAwake bool
 }
 
 // Open reads the settings at path; a missing file means the defaults.
@@ -93,6 +95,11 @@ func (s *Store) view() protocol.DeviceSettings {
 		host = host || on
 	}
 	d.HostExtensions = &host
+	d.KeepAwake = nil
+	if s.CanKeepAwake {
+		awake := s.cur.KeepAwake != nil && *s.cur.KeepAwake
+		d.KeepAwake = &awake
+	}
 	d.RelayProviders = maps.Clone(d.RelayProviders)
 	d.Proxies = map[string]protocol.ProxySetting{}
 	for source, p := range s.cur.Proxies {
@@ -125,13 +132,16 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 			return protocol.DeviceSettings{}, &ValidationError{Msg: "不认识的 Agent"}
 		}
 	}
+	if change.KeepAwake != nil && !s.CanKeepAwake {
+		return protocol.DeviceSettings{}, &ValidationError{Msg: "这台设备不支持保持唤醒，目前只支持 Mac"}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	proxies, err := s.mergeProxies(change.Proxies)
 	if err != nil {
 		return protocol.DeviceSettings{}, err
 	}
-	next := protocol.DeviceSettings{Proxies: proxies, RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate, Memory: s.cur.Memory, MemoryDevices: s.cur.MemoryDevices, Tools: s.cur.Tools}
+	next := protocol.DeviceSettings{Proxies: proxies, RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate, KeepAwake: s.cur.KeepAwake, Memory: s.cur.Memory, MemoryDevices: s.cur.MemoryDevices, Tools: s.cur.Tools}
 	host := map[protocol.AgentKind]bool{}
 	if change.HostExtensions != nil {
 		host = allOn(*change.HostExtensions)
@@ -164,6 +174,12 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	if next.AutoUpdate != nil && *next.AutoUpdate {
 		next.AutoUpdate = nil
+	}
+	if change.KeepAwake != nil {
+		next.KeepAwake = change.KeepAwake
+	}
+	if next.KeepAwake != nil && !*next.KeepAwake {
+		next.KeepAwake = nil
 	}
 	if change.Memory != nil {
 		next.Memory = change.Memory
@@ -321,6 +337,13 @@ func (s *Store) AutoUpdate() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.cur.AutoUpdate == nil || *s.cur.AutoUpdate
+}
+
+// KeepAwake says whether this device stays awake while it is plugged in.
+func (s *Store) KeepAwake() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.CanKeepAwake && s.cur.KeepAwake != nil && *s.cur.KeepAwake
 }
 
 // shown is p as it may be read: without its password.
