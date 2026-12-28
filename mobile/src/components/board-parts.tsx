@@ -91,7 +91,7 @@ export function useBoardActs(onGone?: () => void) {
     if (needsSetup(t)) return setup(t);
     if (starting.current.has(t.key)) return;
     starting.current.add(t.key);
-    const r = await ask<Todo>(routes.startTodo(t.device, t.id));
+    const r = await ask<Todo>(routes.startTodo(t.device, t.id, t.version));
     starting.current.delete(t.key);
     if (!r.ok && needsSetup(t, r.status)) return setup(t);
     setError(r.ok ? '' : r.error);
