@@ -479,7 +479,11 @@ export function BossHead(props: {
           清理
         </button>
       )}
-      <button className="hbtn" title="它怎么做事" onClick={props.onSettings}>
+      <button
+        className="hbtn boss-ways"
+        title="它怎么做事"
+        onClick={props.onSettings}
+      >
         <Icon name="settings" />
         做法
       </button>
