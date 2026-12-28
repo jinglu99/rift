@@ -1,0 +1,373 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-28T15:20:00Z"
+  },
+  "title": "引用和回复以前的消息",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [
+    {
+      "id": "a",
+      "name": "电脑：回复一条消息"
+    },
+    {
+      "id": "b",
+      "name": "电脑：引用另一段对话"
+    },
+    {
+      "id": "p",
+      "name": "手机"
+    }
+  ],
+  "boards": {
+    "now.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "现在：同时说着几件事，只回一句，小北要猜",
+      "page": "a"
+    },
+    "Main.dc.html": {
+      "x": 1260,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "推荐：引用贴在输入框里，只占两行，点 × 取消",
+      "page": "a"
+    },
+    "sent.dc.html": {
+      "x": 2520,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "发出后：引用在自己那句话上面，小北不用再猜",
+      "page": "a"
+    },
+    "hover.dc.html": {
+      "x": 0,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "入口一：鼠标移到一条消息上，右上角出现「回复」",
+      "page": "a"
+    },
+    "select.dc.html": {
+      "x": 1260,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "入口二：选中一段文字，只回复这一段",
+      "page": "a"
+    },
+    "keys.dc.html": {
+      "x": 2520,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "不用鼠标：⌥↑ 往上挑一条，回车引用",
+      "page": "a"
+    },
+    "jump.dc.html": {
+      "x": 0,
+      "y": 1760,
+      "w": 1180,
+      "h": 760,
+      "title": "点引用：跳回原处并亮一下，下面能回到刚才的位置",
+      "page": "a"
+    },
+    "far.dc.html": {
+      "x": 1260,
+      "y": 1760,
+      "w": 1180,
+      "h": 760,
+      "title": "原消息在很前面：先往前找，可以取消",
+      "page": "a"
+    },
+    "multi.dc.html": {
+      "x": 2520,
+      "y": 1760,
+      "w": 1180,
+      "h": 760,
+      "title": "推荐：可以一次引用几条，最多 3 条，适合回「都行」",
+      "page": "a"
+    },
+    "single.dc.html": {
+      "x": 0,
+      "y": 2640,
+      "w": 1180,
+      "h": 760,
+      "title": "另一种：一次只能引用一条，再点别的就换掉",
+      "page": "a"
+    },
+    "approve.dc.html": {
+      "x": 1260,
+      "y": 2640,
+      "w": 1180,
+      "h": 760,
+      "title": "引用等你批准的事：能接着讨论，但不等于批准",
+      "page": "a"
+    },
+    "image.dc.html": {
+      "x": 2520,
+      "y": 2640,
+      "w": 1180,
+      "h": 760,
+      "title": "引用图片：显示小图，图会再给小北看一遍",
+      "page": "a"
+    },
+    "dark.dc.html": {
+      "x": 0,
+      "y": 3520,
+      "w": 1180,
+      "h": 760,
+      "title": "深色",
+      "page": "a"
+    },
+    "narrow.dc.html": {
+      "x": 1260,
+      "y": 3520,
+      "w": 620,
+      "h": 760,
+      "title": "窄窗口：引用一样占两行，写不下的用省略号",
+      "page": "a"
+    },
+    "kinds.dc.html": {
+      "x": 0,
+      "y": 4400,
+      "w": 1180,
+      "h": 850,
+      "title": "长引用、代码、表格、图片、原消息不在了",
+      "page": "a"
+    },
+    "b-entry.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "入口：附件旁边多一个按钮",
+      "page": "b"
+    },
+    "b-pick.dc.html": {
+      "x": 1260,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "推荐：左边找对话，右边勾要的那几条",
+      "page": "b"
+    },
+    "b-compose.dc.html": {
+      "x": 2520,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "挑好以后：写明来自哪段对话",
+      "page": "b"
+    },
+    "b-sent.dc.html": {
+      "x": 0,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "发出后：点引用看全文，再决定要不要打开那段对话",
+      "page": "b"
+    },
+    "b-open.dc.html": {
+      "x": 1260,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "点开引用：看全文，能打开原对话",
+      "page": "b"
+    },
+    "b-gone.dc.html": {
+      "x": 2520,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "原对话已经删除：引用时留下的内容还在",
+      "page": "b"
+    },
+    "b-other.dc.html": {
+      "x": 0,
+      "y": 1760,
+      "w": 1180,
+      "h": 760,
+      "title": "引用别的总管的对话：可以，但先说清小北会看到什么",
+      "page": "b"
+    },
+    "b-whole.dc.html": {
+      "x": 1260,
+      "y": 1760,
+      "w": 1180,
+      "h": 760,
+      "title": "另一种：把整段对话总结后带过来，慢，也可能漏",
+      "page": "b"
+    },
+    "b-dark.dc.html": {
+      "x": 2520,
+      "y": 1760,
+      "w": 1180,
+      "h": 760,
+      "title": "深色",
+      "page": "b"
+    },
+    "p-hold.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "长按一条消息：在现有菜单最上面加「回复」",
+      "page": "p"
+    },
+    "p-part.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "选一段回复：点哪段就引用哪段，不用拖选",
+      "page": "p"
+    },
+    "p-compose.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "输入框：引用占两行，点 × 取消",
+      "page": "p"
+    },
+    "p-sent.dc.html": {
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "发出后",
+      "page": "p"
+    },
+    "p-jump.dc.html": {
+      "x": 1880,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "点引用：跳回原处并亮一下，能回到刚才的位置",
+      "page": "p"
+    },
+    "p-approve.dc.html": {
+      "x": 0,
+      "y": 964,
+      "w": 390,
+      "h": 844,
+      "title": "引用等你批准的事：不等于批准",
+      "page": "p"
+    },
+    "p-image.dc.html": {
+      "x": 470,
+      "y": 964,
+      "w": 390,
+      "h": 844,
+      "title": "引用图片",
+      "page": "p"
+    },
+    "p-multi.dc.html": {
+      "x": 940,
+      "y": 964,
+      "w": 390,
+      "h": 844,
+      "title": "一次引用两条",
+      "page": "p"
+    },
+    "p-dark.dc.html": {
+      "x": 1410,
+      "y": 964,
+      "w": 390,
+      "h": 844,
+      "title": "深色",
+      "page": "p"
+    },
+    "p-swipe.dc.html": {
+      "x": 1880,
+      "y": 964,
+      "w": 390,
+      "h": 844,
+      "title": "没选的做法：右滑回复，和左侧栏、返回手势、横着看表格冲突",
+      "page": "p"
+    },
+    "p-pick1.dc.html": {
+      "x": 0,
+      "y": 1928,
+      "w": 390,
+      "h": 844,
+      "title": "引用另一段对话：先找到那段对话",
+      "page": "p"
+    },
+    "p-pick2.dc.html": {
+      "x": 470,
+      "y": 1928,
+      "w": 390,
+      "h": 844,
+      "title": "再点要引用的那几条",
+      "page": "p"
+    },
+    "p-from.dc.html": {
+      "x": 940,
+      "y": 1928,
+      "w": 390,
+      "h": 844,
+      "title": "发出后：写明来自哪段对话",
+      "page": "p"
+    },
+    "p-gone.dc.html": {
+      "x": 1410,
+      "y": 1928,
+      "w": 390,
+      "h": 844,
+      "title": "点开引用：原对话已经删除，内容还在",
+      "page": "p"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "now.dc.html",
+    "sent.dc.html",
+    "hover.dc.html",
+    "select.dc.html",
+    "keys.dc.html",
+    "jump.dc.html",
+    "far.dc.html",
+    "multi.dc.html",
+    "single.dc.html",
+    "approve.dc.html",
+    "image.dc.html",
+    "dark.dc.html",
+    "narrow.dc.html",
+    "kinds.dc.html",
+    "b-entry.dc.html",
+    "b-pick.dc.html",
+    "b-compose.dc.html",
+    "b-sent.dc.html",
+    "b-open.dc.html",
+    "b-gone.dc.html",
+    "b-other.dc.html",
+    "b-whole.dc.html",
+    "b-dark.dc.html",
+    "p-hold.dc.html",
+    "p-part.dc.html",
+    "p-compose.dc.html",
+    "p-sent.dc.html",
+    "p-jump.dc.html",
+    "p-approve.dc.html",
+    "p-image.dc.html",
+    "p-multi.dc.html",
+    "p-dark.dc.html",
+    "p-swipe.dc.html",
+    "p-pick1.dc.html",
+    "p-pick2.dc.html",
+    "p-from.dc.html",
+    "p-gone.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}
