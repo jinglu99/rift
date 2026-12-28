@@ -99,7 +99,7 @@ type Category struct {
 	Off bool `json:"off,omitempty"`
 	// Reach is how its boss may ask others for help, by their category; without a word on one the user is asked, unless
 	// both can use the same devices.
-	Reach map[string]BossReach `json:"reach,omitempty"`
+	Reach map[string]BossReach `json:"reach"`
 	// Clash means two devices changed those at the same time and the stricter is in force until the user has looked.
 	Clash bool `json:"clash,omitempty"`
 }

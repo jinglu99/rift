@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -119,6 +120,10 @@ func TestWhatABossMaySendToAnother(t *testing.T) {
 	b, other := two(t)
 	b.m.opt.DeviceName = func(id string) string { return id }
 	b.m.opt.SelfDeviceID = func() string { return "d_work" }
+	// Clients offer the choice where a device says anything of it, also before the user did.
+	if raw, _ := json.Marshal(b.m.Categories()[0]); !strings.Contains(string(raw), `"reach":{}`) {
+		t.Errorf("nothing is said of whom it may ask: %s", raw)
+	}
 	mode := func(id, to string) protocol.ReachMode {
 		return b.m.reachMode(id, askOf(to, "x"))
 	}

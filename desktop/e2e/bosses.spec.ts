@@ -449,6 +449,9 @@ test('a boss asks another for help, and the user reads both ways before anything
   await page
     .getByRole('switch', { name: '以后新加的设备能干小北的活' })
     .click();
+  // The choice is there before the user ever made one.
+  const mode = page.getByRole('radiogroup', { name: '小北发给阿满' });
+  await expect(mode.getByRole('radio', { name: '每次问我' })).toBeChecked();
   await page.getByRole('radio', { name: '阿满' }).click();
   await page.getByRole('button', { name: '让阿满开始工作' }).click();
   await expect(page.locator('.head .title')).toHaveText('阿满');
