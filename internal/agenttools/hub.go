@@ -89,7 +89,8 @@ var hubTools = []map[string]any{
 		map[string]any{"query": text("Only skills, MCP servers and commands whose name or description contains these words; without it you get how many there are")}),
 	tool(CopyExtensionName, "Give a device a skill or an MCP server that another of the user's devices has, when no device has everything the work needs. It stays there, with the keys it uses, so the user is asked each time.",
 		map[string]any{"extension": text("What to copy, as list_devices writes it, such as mcp:docs"), "device": text("The device to copy it to, by name"), "text": text("Why it is needed, in one sentence for the user")}, "extension", "device", "text"),
-	tool(MessageTaskName, "Write to another task: something to add to its work, or something it should know. It sees the message once its current turn ends, marked as coming from this task. "+
+	tool(MessageTaskName, "Write to another task: something to add to its work, or something it should know. It sees the message once its current turn ends, marked as coming from this task; one you stopped yourself goes on with it. "+
+		"The answer says when nothing comes of it yet, as when the user stopped the task or it broke down: ask the user then, and do not send it again. "+
 		"Pass on what the user said in their own words.",
 		map[string]any{"task_id": taskID, "text": text("The message")}, "task_id", "text"),
 	tool(AskTaskName, "Have the task that did something answer the user's question about it. The user reads its answer here as it is, so do not retell it. "+
@@ -116,7 +117,7 @@ var hubTools = []map[string]any{
 			"major":   text("Why the user has to agree first, when you find that it is major after all"),
 		}), "todo_id"),
 	tool(TakeTodoName, "Do something from the board yourself: it is then yours, and no other task takes it. Fails when somebody was faster.", map[string]any{"todo_id": text("Its id, such as todo_1a2b")}, "todo_id"),
-	tool(StopTaskName, "Stop the current turn of another task. Its conversation and files stay.", map[string]any{"task_id": taskID}, "task_id"),
+	tool(StopTaskName, "Stop the current turn of another task. Its conversation and files stay, and message_task has it go on in another direction.", map[string]any{"task_id": taskID}, "task_id"),
 	tool(UpdateStatusName, "Say how your own work stands, for the user and for other agents. Call it when you start, change course and finish, not at every step. "+
 		"Write one or two plain sentences someone who does not read code understands; what you leave out stays as it is.",
 		map[string]any{

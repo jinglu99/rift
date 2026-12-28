@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"rift/internal/protocol"
+	"rift/internal/store"
 )
 
 const claimWhat = 100
@@ -109,7 +110,7 @@ func (m *Manager) tellFree(ctx context.Context, c *claim, waiter string) error {
 	}
 	defer t.mu.Unlock()
 	// The user stopped it, or it broke down: it asks again when they have it go on.
-	if t.t.Archived || t.paused || t.t.Status == protocol.TaskInterrupted || t.t.Status == protocol.TaskError {
+	if t.t.Archived || t.paused || t.userStopped() || t.t.Status == protocol.TaskInterrupted || t.t.Status == protocol.TaskError {
 		return nil
 	}
 	// It has told whoever gave it the work that it waits; what comes of it now is news again.
@@ -119,6 +120,6 @@ func (m *Manager) tellFree(ctx context.Context, c *claim, waiter string) error {
 		}
 	}
 	from := protocol.MessageFrom{TaskID: c.holder, Title: c.title, Kind: protocol.MessageNote}
-	_, err = m.pass(ctx, t, from, fmt.Sprintf("【来自 Rift，不是用户说的】「%s」（%s）已经放开了：%s。\n你还需要的话，再用 claim_shared 占一次，占到了再做。", c.title, c.holder, c.what))
+	_, _, err = m.pass(ctx, t, store.Stop{}, from, fmt.Sprintf("【来自 Rift，不是用户说的】「%s」（%s）已经放开了：%s。\n你还需要的话，再用 claim_shared 占一次，占到了再做。", c.title, c.holder, c.what))
 	return err
 }

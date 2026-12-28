@@ -254,6 +254,8 @@ type task struct {
 	interrupting bool
 	// interruptWhy explains an interrupt that did not come from the user.
 	interruptWhy string
+	// stop is who stopped the task, until it is given something to do again; nil when nobody did.
+	stop *store.Stop
 	// paused stops the queue from advancing after an interrupted or failed turn, until Resume.
 	paused bool
 	idle   *time.Timer
@@ -422,8 +424,15 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	for _, d := range kept {
 		m.worktreeDirs = append(m.worktreeDirs, d.Path)
 	}
+	stops, err := opt.Store.Stops(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, pt := range all {
 		t := &task{t: pt, started: true, checkInit: true, pending: map[string]pendingReq{}}
+		if by, ok := stops[pt.ID]; ok {
+			t.stop = &by
+		}
 		m.tasks[pt.ID] = t
 		m.know(t)
 		if pt.Chat {
@@ -438,6 +447,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		}
 		t.paused = len(q) > 0
 		if pt.Status != protocol.TaskRunning && pt.Status != protocol.TaskWaiting {
+			if err := m.showPaused(ctx, t); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		open, err := m.openRequests(ctx, pt.ID)
@@ -467,6 +479,18 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	m.ready.Store(true)
 	m.cleanWG.Go(func() { m.autoLoop(m.opt.AutoEvery) })
 	return m, m.catchUp(ctx)
+}
+
+// showPaused lets the user see that a queue is held, and have it go on: it may have been waiting without that being said.
+func (m *Manager) showPaused(ctx context.Context, t *task) error {
+	if !t.paused {
+		return nil
+	}
+	shown, err := m.opt.Store.QueueShownPaused(ctx, t.t.ID)
+	if err != nil || shown {
+		return err
+	}
+	return m.emitQueue(ctx, t)
 }
 
 // openRequests lists permission requests in the log that never got a permission_resolved event.
@@ -981,6 +1005,11 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	if err := m.restoreInit(ctx, t); err != nil {
 		return none, err
 	}
+	if t.userStopped() {
+		if err := m.unstop(ctx, t); err != nil {
+			return none, err
+		}
+	}
 	// Before the first message reaches the agent only queueing is possible (decision 0040).
 	initPending := t.firstPending
 	queue := req.Mode == protocol.SendQueue && (active(t) || initPending)
@@ -1312,6 +1341,12 @@ func (m *Manager) advance(ctx context.Context, t *task) error {
 // agent does not take stays where it was, and the queue is paused as after any turn that did not end well.
 // Caller holds t.mu.
 func (m *Manager) deliverQueued(ctx context.Context, t *task, q protocol.QueuedMessage) error {
+	// What was owed for it may have been settled while it waited for the user, with word that the task was stopped.
+	if t.kin.parent != "" && slices.ContainsFunc(q.From, func(f protocol.MessageFrom) bool { return f.TaskID == t.kin.parent && f.Kind == protocol.MessageNote }) {
+		if err := m.opt.Store.SetOwed(ctx, t.t.ID); err != nil {
+			return err
+		}
+	}
 	if err := m.deliver(ctx, t, q.Text, q.Attachments, q.From...); err != nil {
 		return errors.Join(err, m.pauseQueue(ctx, t))
 	}
@@ -1411,7 +1446,7 @@ func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
 		return nil
 	}
 	t.paused = false
-	if err := m.emitQueue(ctx, t); err != nil {
+	if err := errors.Join(m.unstop(ctx, t), m.emitQueue(ctx, t)); err != nil {
 		return err
 	}
 	if active(t) {
@@ -1424,6 +1459,9 @@ func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
 func (m *Manager) send(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef, from ...protocol.MessageFrom) error {
 	if t.idle != nil {
 		t.idle.Stop()
+	}
+	if err := m.unstop(ctx, t); err != nil {
+		return err
 	}
 	t.turnErr, t.byOthers = "", !byUser(from)
 	t.silent, t.leftover, t.told = true, false, false
@@ -1514,7 +1552,7 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	case t.interrupting:
 		why := t.interruptWhy
 		t.interrupting, t.interruptWhy = false, ""
-		err = errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, why), m.pauseQueue(ctx, t))
+		err = errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, why), m.stopped(ctx, t))
 	case t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting:
 	case t.turnErr != "":
 		err = errors.Join(m.setStatus(ctx, t, protocol.TaskError, t.turnErr), m.pauseQueue(ctx, t))
@@ -1660,7 +1698,10 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if err := m.setStatus(ctx, t, next, lastErr); err != nil {
 			return err
 		}
-		if next != protocol.TaskIdle {
+		switch next {
+		case protocol.TaskInterrupted:
+			return m.stopped(ctx, t)
+		case protocol.TaskError:
 			return m.pauseQueue(ctx, t)
 		}
 		m.autoTitle(t, sess, true)
@@ -1923,17 +1964,27 @@ func (m *Manager) settled(ctx context.Context, id, rid string) error {
 
 // Interrupt denies open requests, asks the agent to stop, and kills it if the turn does not end in time.
 func (m *Manager) Interrupt(ctx context.Context, id string) error {
+	return m.interrupt(ctx, id, store.Stop{})
+}
+
+func (m *Manager) interrupt(ctx context.Context, id string, by store.Stop) error {
 	t, err := m.lock(id)
 	if err != nil {
 		return err
 	}
 	defer t.mu.Unlock()
 	if t.scriptCancel != nil {
+		if err := m.noteStop(ctx, t, by); err != nil {
+			return err
+		}
 		t.scriptCancel()
 		return nil
 	}
 	if t.sess == nil || (t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting) {
 		return ErrNotRunning
+	}
+	if err := m.noteStop(ctx, t, by); err != nil {
+		return err
 	}
 	for rid, p := range t.pending {
 		if err := t.answer(ctx, rid, p, protocol.DecisionDeny, "用户中断了任务", nil); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {

@@ -123,6 +123,9 @@ var migrations = []string{
 	`CREATE TABLE boss_asks (
 		id TEXT PRIMARY KEY, out INTEGER NOT NULL, category TEXT NOT NULL, other TEXT NOT NULL, task_id TEXT NOT NULL,
 		device_id TEXT NOT NULL, title TEXT NOT NULL, open INTEGER NOT NULL, created_at TEXT NOT NULL);`,
+	`CREATE TABLE task_stops (
+		task_id TEXT PRIMARY KEY REFERENCES tasks (id) ON DELETE CASCADE, by_task TEXT NOT NULL, title TEXT NOT NULL,
+		category TEXT NOT NULL, wanted INTEGER NOT NULL);`,
 }
 
 const (

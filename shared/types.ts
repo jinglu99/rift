@@ -835,6 +835,7 @@ export type HubAnswer = {
   title?: string;
   why?: string;
   busy?: number;
+  held?: boolean;
   tools?: DeviceTools;
 };
 

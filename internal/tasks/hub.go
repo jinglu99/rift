@@ -301,7 +301,8 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	case protocol.HubStart:
 		return m.hubStart(ctx, from, me, said, req)
 	case protocol.HubMessage:
-		return m.hubWrite(ctx, from, me, said, req)
+		out, _, err := m.hubWrite(ctx, from, me, said, req)
+		return out, err
 	case protocol.HubAsk:
 		return m.hubAsk(ctx, from, me, req)
 	case protocol.HubStop:
@@ -483,6 +484,7 @@ func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error
 	if t.LastError != "" {
 		fmt.Fprintf(&b, "原因：%s\n", t.LastError)
 	}
+	b.WriteString(m.standing(ctx, id))
 	if p := m.projectOf(kinOf(t).place); p != "" {
 		fmt.Fprintf(&b, "项目：%s\n文件夹：%s\n", p, t.Workdir)
 	}
@@ -764,52 +766,35 @@ func (m *Manager) hands(ctx context.Context, id string, me kin) (int, error) {
 	return n, nil
 }
 
-func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (string, error) {
+// hubWrite says how it stands with the message; held means that nothing comes of it before the user has the task go on.
+func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (answer string, held bool, err error) {
 	text := strings.TrimSpace(req.Text)
 	switch {
 	case text == "":
-		return "", &UserError{"消息不能为空"}
+		return "", false, &UserError{"消息不能为空"}
 	case utf8.RuneCountInString(text) > hubMessage:
-		return "", &UserError{fmt.Sprintf("消息太长，最多 %d 字", hubMessage)}
+		return "", false, &UserError{fmt.Sprintf("消息太长，最多 %d 字", hubMessage)}
 	case req.TaskID == from.ID:
-		return "", &UserError{"不能给自己发消息"}
+		return "", false, &UserError{"不能给自己发消息"}
 	}
 	if _, err := m.ownersTask(ctx, me, req.TaskID); err != nil {
-		return "", err
+		return "", false, err
 	}
 	o, err := m.lock(req.TaskID)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer o.mu.Unlock()
 	if o.t.Archived {
-		return "", &UserError{"这个任务已经归档，用户恢复它之后才能发消息"}
+		return "", false, &UserError{"这个任务已经归档，用户恢复它之后才能发消息"}
 	}
 	if m.gave(from.ID, me, o.kin) {
 		if err := m.opt.Store.SetOwed(ctx, o.t.ID); err != nil {
-			return "", err
+			return "", false, err
 		}
 	}
 	body := fmt.Sprintf("【来自 Rift 里的任务「%s」（%s），不是用户直接说的】\n\n%s", from.Title, from.ID, quoted(said, text))
-	return m.pass(ctx, o, protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}, body)
-}
-
-// pass puts a message the user did not write in o's queue, has o start on it if it can, and says which it was. Caller
-// holds o.mu.
-func (m *Manager) pass(ctx context.Context, o *task, from protocol.MessageFrom, body string) (string, error) {
-	if _, err := m.opt.Store.EnqueueFrom(ctx, o.t.ID, "q_"+randHex(8), body, []protocol.MessageFrom{from}); err != nil {
-		return "", err
-	}
-	if err := m.emitQueue(ctx, o); err != nil {
-		return "", err
-	}
-	if o.t.Status != protocol.TaskIdle || o.paused || o.firstPending {
-		return "已经排队，它这一轮结束后就会看到。", nil
-	}
-	if !m.wake(ctx, o) {
-		return "已经排队。它连续自动处理了很多次，要等用户说话才会继续。", nil
-	}
-	return "已送到，它开始处理了。", m.advance(ctx, o)
+	return m.pass(ctx, o, m.stopBy(from, me), protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}, body)
 }
 
 func (m *Manager) hubStop(ctx context.Context, from protocol.Task, me kin, id string) (string, error) {
@@ -819,18 +804,10 @@ func (m *Manager) hubStop(ctx context.Context, from protocol.Task, me kin, id st
 	if _, err := m.ownersTask(ctx, me, id); err != nil {
 		return "", err
 	}
-	o, err := m.lock(id)
-	if err != nil {
+	if err := m.interrupt(ctx, id, m.stopBy(from, me)); err != nil {
 		return "", err
 	}
-	if active(o) {
-		o.interruptWhy = "由任务「" + from.Title + "」停下"
-	}
-	o.mu.Unlock()
-	if err := m.Interrupt(ctx, id); err != nil {
-		return "", err
-	}
-	return "已让它停下。", nil
+	return "已让它停下。要它换个做法，直接用 message_task 发新的要求，它会接着做。", nil
 }
 
 func (m *Manager) hubStatus(ctx context.Context, id string, req protocol.AgentHubRequest) (string, error) {

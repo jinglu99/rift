@@ -135,7 +135,7 @@ var kindWords = map[protocol.MessageKind]string{
 // tell wakes t with the reports waiting for it, all in one message. While it works, waits for the user or was stopped
 // by them, they wait: the next time it comes to rest looks again. Caller holds t.mu.
 func (m *Manager) tell(ctx context.Context, t *task) error {
-	if t.t.Status != protocol.TaskIdle || t.paused || t.firstPending || t.t.Archived {
+	if t.t.Status != protocol.TaskIdle || t.paused || t.userStopped() || t.firstPending || t.t.Archived {
 		return nil
 	}
 	all, err := m.opt.Store.Reports(ctx, t.t.ID)
@@ -207,6 +207,15 @@ func (m *Manager) catchUp(ctx context.Context) error {
 	}
 	for _, id := range append(owed, waiting...) {
 		m.rested(id)
+	}
+	stops, err := m.opt.Store.Stops(ctx)
+	if err != nil {
+		return err
+	}
+	for id, by := range stops {
+		if by.Wanted {
+			m.pumps.Go(func() { m.stillWanted(id) })
+		}
 	}
 	// Another device may have taken over from a boss here just before.
 	m.pumps.Go(func() { m.replaced(context.Background()) })
