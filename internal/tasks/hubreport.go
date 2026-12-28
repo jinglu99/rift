@@ -107,12 +107,14 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 	device, to := m.hears(t.kin)
 	if device != "" {
 		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), device, to, from, clipped(text, reportLen))
+		t.told = t.told || ok
 		if ok && err == nil {
 			m.pumps.Go(func() { m.sendOut(context.Background()) })
 		}
 		return "", from, err
 	}
 	ok, err := m.opt.Store.Report(ctx, to, from, clipped(text, reportLen))
+	t.told = t.told || ok
 	if !ok || err != nil {
 		return "", from, err
 	}

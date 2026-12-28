@@ -54,7 +54,8 @@
 //	                    writes "第 N 行" every 100ms; get_task_output returns the last 8 KiB of it, also after it ended,
 //	                    and refuses agent steps and unknown ids the way Claude Code does. Whenever the set of
 //	                    tasks in the background changes it sends system/background_tasks_changed, as Claude Code
-//	                    2.1.336 does
+//	                    2.1.336 does. When the process ends while a step started with bg runs, the next one tells of it like
+//	                    Claude Code 2.1.327: a task_notification and a result of their own before the message is taken up
 //
 // [[connect host:port]]
 //
@@ -598,6 +599,7 @@ func (f *fake) runLongTask(spec string) {
 	f.mu.Unlock()
 	if lt.background {
 		f.backgroundChanged()
+		_ = os.WriteFile(f.store+".left", []byte(lt.id+" "+id), 0o600)
 	}
 	f.emit(map[string]any{"type": "system", "subtype": "task_started", "session_id": f.session, "task_id": lt.id, "tool_use_id": id,
 		"description": "长时间任务", "task_type": taskType, "is_backgrounded": lt.background})
@@ -614,6 +616,7 @@ func (f *fake) runLongTask(spec string) {
 		f.mu.Unlock()
 		if inBackground {
 			f.backgroundChanged()
+			_ = os.Remove(f.store + ".left")
 		}
 		f.emit(map[string]any{"type": "system", "subtype": "task_notification", "session_id": f.session, "task_id": lt.id, "tool_use_id": id,
 			"status": status, "summary": taskSummary(lt.agent, status), "output_file": "/tmp/fakeclaude/" + lt.id + ".output"})
@@ -837,6 +840,7 @@ func (f *fake) record() {
 func (f *fake) turnLoop(turns chan userMsg) {
 	for msg := range turns {
 		text := msg.text
+		f.leftBehind()
 		f.checkpoint(msg.uuid)
 		select {
 		case <-f.interrupt:
@@ -863,6 +867,22 @@ func (f *fake) turnLoop(turns chan userMsg) {
 		f.turn(text)
 		f.record()
 	}
+}
+
+// leftBehind tells, in a turn of its own before the message, that a command of an earlier process was stopped with it.
+func (f *fake) leftBehind() {
+	b, err := os.ReadFile(f.store + ".left")
+	id, tool, ok := strings.Cut(string(b), " ")
+	f.mu.Lock()
+	running := f.tasks[id] != nil
+	f.mu.Unlock()
+	if err != nil || !ok || running {
+		return
+	}
+	_ = os.Remove(f.store + ".left")
+	f.emit(map[string]any{"type": "system", "subtype": "task_notification", "session_id": f.session, "task_id": id, "tool_use_id": tool,
+		"status": "stopped", "summary": "Background shell command didn't finish before the session ended"})
+	f.emit(map[string]any{"type": "result", "subtype": "success", "is_error": false, "session_id": f.session, "result": "", "total_cost_usd": 0})
 }
 
 // callRemoteMCP asks permission for the MCP tool like the real CLI does, then calls the rift_exec server over HTTP.
@@ -1068,7 +1088,9 @@ func (f *fake) turn(text string) {
 		f.toolTurn("Bash", map[string]any{"command": "sleep 100"}, true)
 	case text == "[[slow]]", strings.HasPrefix(text, "[[slow "):
 		howLong := 10 * time.Second
-		if ms, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(text, "[[slow "), "]]")); err == nil && ms > 0 {
+		// What gives work away adds words of its own after it.
+		num, _, _ := strings.Cut(strings.TrimPrefix(text, "[[slow "), "]]")
+		if ms, err := strconv.Atoi(num); err == nil && ms > 0 {
 			howLong = time.Duration(ms) * time.Millisecond
 		}
 		deadline := time.After(howLong)
@@ -1195,7 +1217,8 @@ func (f *fake) turn(text string) {
 	case strings.HasPrefix(text, "[[image_result "):
 		f.imageResult(strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "[[image_result "), "]]"), ","))
 	case strings.HasPrefix(text, "[[longtask"):
-		f.runLongTask(strings.TrimSuffix(strings.TrimPrefix(text, "[[longtask"), "]]"))
+		spec, _, _ := strings.Cut(strings.TrimPrefix(text, "[[longtask"), "]]")
+		f.runLongTask(spec)
 	case text == "[[edits]]":
 		f.quietTool("", "Edit", map[string]any{"file_path": "internal/stream/replay.go",
 			"old_string": "// Replay\n\tevs := h.since(last)\n\treturn evs", "new_string": "// Replay\n\tevs := h.since(last + 1)\n\treturn evs"}, "ok")

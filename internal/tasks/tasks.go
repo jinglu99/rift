@@ -73,6 +73,8 @@ type Options struct {
 	Adapters     []agent.Adapter
 	// IdleTimeout closes an agent process that has had nothing to do for this long.
 	IdleTimeout time.Duration
+	// HushTimeout is how long a message may go without anything done about it after its turn seemed to end; 0 means 30s.
+	HushTimeout time.Duration
 	// InterruptGrace is how long an interrupted turn may take to wind down before the process is killed.
 	InterruptGrace time.Duration
 	// StepTimeout is how long a stop, background or context usage request waits for the agent's answer.
@@ -238,11 +240,17 @@ type task struct {
 	t    protocol.Task
 	sess agent.Session
 	// pumped is closed once the last event of the process started most recently has been handled.
-	pumped       chan struct{}
-	started      bool // the agent conversation exists, so later starts must resume it
-	pending      map[string]pendingReq
-	always       []string
-	turnErr      string
+	pumped  chan struct{}
+	started bool // the agent conversation exists, so later starts must resume it
+	pending map[string]pendingReq
+	always  []string
+	turnErr string
+	// silent is set from when a message is sent until the agent does something about it, and leftover once word of a
+	// step an earlier process left behind came first; hush then ends a turn nothing more comes of.
+	silent, leftover bool
+	hush             *time.Timer
+	// told is set once the one that gave the task its work heard of the last turn.
+	told         bool
 	interrupting bool
 	// interruptWhy explains an interrupt that did not come from the user.
 	interruptWhy string
@@ -344,6 +352,9 @@ func (t *task) backgroundRunning() bool { return t.backgroundCount() > 0 }
 
 // New loads stored tasks; anything left running or waiting by a previous riftd becomes interrupted.
 func New(ctx context.Context, opt Options) (*Manager, error) {
+	if opt.HushTimeout == 0 {
+		opt.HushTimeout = 30 * time.Second
+	}
 	if opt.IdleTimeout == 0 {
 		opt.IdleTimeout = 30 * time.Minute
 	}
@@ -1415,6 +1426,7 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 		t.idle.Stop()
 	}
 	t.turnErr, t.byOthers = "", !byUser(from)
+	t.silent, t.leftover, t.told = true, false, false
 	if len(from) == 0 {
 		t.said = text
 	}
@@ -1494,6 +1506,9 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	if t.idle != nil {
 		t.idle.Stop()
 	}
+	if t.hush != nil {
+		t.hush.Stop()
+	}
 	var err error
 	switch {
 	case t.interrupting:
@@ -1531,6 +1546,9 @@ func (m *Manager) endSteps(ctx context.Context, t *task) error {
 
 func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
 	t.hideMemory(&ev)
+	if err := m.goesOn(ctx, t, ev); err != nil {
+		return err
+	}
 	switch ev.Type {
 	case protocol.EventToolCall:
 		if ev.ToolUseID != "" {
@@ -1565,6 +1583,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if s := t.steps[ev.ToolUseID]; s != nil {
 			s.notified = true
 		}
+		t.leftover = t.leftover || t.silent
 		m.backgroundEnded(t)
 		return m.emit(ctx, t, ev)
 	case protocol.EventPermissionRequest:
@@ -1594,6 +1613,9 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		t.turnErr = ev.Text
 		return m.emit(ctx, t, ev)
 	case protocol.EventTurnDone:
+		if m.onlyLeftovers(t, sess, ev) {
+			return nil
+		}
 		for _, s := range t.steps {
 			s.ended = true
 		}
