@@ -248,6 +248,12 @@
 .calls-short {
   display: none;
 }
+.head.tight .calls-long {
+  display: none;
+}
+.head.tight .calls-short {
+  display: inline;
+}
 @media (max-width: 560px) {
   .calls-long {
     display: none;

@@ -35,6 +35,8 @@ export function useSideWidth(
   // For panels that lie over the conversation.
   over: number;
   room: Room;
+  // What the sidebar leaves of the window.
+  beside: number;
   handle: ReactNode;
 } {
   const [saved, setSaved] = useState(() => loadWidth(window.localStorage));
@@ -83,6 +85,7 @@ export function useSideWidth(
     width,
     over: overWidth(saved, win),
     room: roomBeside({ window: win, sidebar, panel: width, chat }),
+    beside: win - sidebar,
     handle,
   };
 }

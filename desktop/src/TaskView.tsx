@@ -123,6 +123,7 @@ import { clearSent, composerMode, QueueList } from './Queue';
 import { RunStatus } from './RunStatus';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { carried, commanded, type PanelCommand } from './panels/command';
+import { tightHead } from './sidewidth';
 import { useSideWidth } from './SideHandle';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { type TaskAction, taskMenu } from './taskmenu';
@@ -1916,6 +1917,12 @@ export function TaskView(props: {
     isBoss && !panels.open && props.bossSide
       ? bossCall(props.bossSide, task.key, onlineOf)
       : null;
+  // The buttons that unfold the sidebar take some of it.
+  const headWidth =
+    sideWidth.beside -
+    (panels.open && panelPlace === 'side' && !poppedOut ? sideWidth.width : 0) -
+    (props.lead ? 60 : 0);
+  const tight = isBoss && tightHead(headWidth, !!call || poppedOut);
   const forkBlocked =
     task.agent !== 'claude-code' || task.agent_device_id
       ? '只有在这台设备上运行的 Claude Code 任务能分叉'
@@ -2016,7 +2023,7 @@ export function TaskView(props: {
           <MdImages.Provider value={mdImages}>
             <StepMedia.Provider value={stepMedia}>
               <main className="main">
-                <div className="head">
+                <div className={`head${tight ? ' tight' : ''}`}>
                   {props.lead}
                   {isBoss && props.boss && (
                     <Face

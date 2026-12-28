@@ -6,6 +6,7 @@ import {
   MIN_WIDTH,
   overWidth,
   roomBeside,
+  tightHead,
   saveWidth,
   WIDTH_KEY,
 } from './sidewidth';
@@ -103,5 +104,16 @@ describe('roomBeside', () => {
     expect(overWidth(360, 900)).toBe(360);
     expect(overWidth(900, 700)).toBe(652);
     expect(overWidth(360, 390)).toBe(342);
+  });
+});
+
+describe('tightHead', () => {
+  it('goes by what is left for the head, not by the window', () => {
+    // The smallest window of the app with the sidebar as it comes, and one of 800.
+    expect(tightHead(720 - 264, true)).toBe(true);
+    expect(tightHead(800 - 264, true)).toBe(false);
+    // The last button takes less without words.
+    expect(tightHead(720 - 264, false)).toBe(false);
+    expect(tightHead(420, false)).toBe(true);
   });
 });
