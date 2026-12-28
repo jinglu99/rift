@@ -9,6 +9,7 @@ import { ownFiles } from '@shared/attachments';
 import { splitMessage } from '@shared/pasted';
 import { type Quote, thingQuote } from '@shared/quote';
 import { agentCalled } from '@shared/quotepick';
+import { fileOf } from '@shared/wholechat';
 import { projectLabels } from '@shared/projects';
 import { fileGeneration } from '@shared/mdimage';
 import { routes } from '@shared/routes';
@@ -71,6 +72,8 @@ import { RewindSheet } from '@/components/rewind-sheet';
 import { TaskTools } from '@/components/task-tools';
 import { settingsHref } from '@/components/settings/at';
 import { TextButton } from '@/components/text-button';
+import { after } from '@/components/draft-strip';
+import { useOpenAttachment } from '@/components/media';
 import { QuotedText } from '@/components/quotes';
 import { ToLatest, WayBack } from '@/components/to-latest';
 import { useQuotes, useQuoting } from '@/rift/use-quoting';
@@ -323,6 +326,7 @@ export function TaskDetail(props: {
     stuck: offline ? '现在连不上那台设备' : earlierLoading.error,
     agent: agentIs,
   });
+  const openAttachment = useOpenAttachment();
   const { set: setQuotes } = useQuotes(key);
   const [quoted, setQuoted] = useState<{ q: Quote; why?: string } | null>(null);
   // What was gone back on is folded away: a quote of it unfolds it first.
@@ -805,6 +809,19 @@ export function TaskDetail(props: {
         <QuotedText
           q={quoted.q}
           why={quoted.why}
+          onFile={() => {
+            const { file = '', chat = '' } = quoted.q;
+            setQuoted(null);
+            after(() =>
+              openAttachment({
+                id: file,
+                name: fileOf(chat),
+                mime: 'text/markdown',
+                size: 0,
+                kind: 'file',
+              }),
+            );
+          }}
           onClose={() => setQuoted(null)}
         />
       )}

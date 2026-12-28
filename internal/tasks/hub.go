@@ -284,14 +284,15 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	}
 	from, me, byOthers, said := t.t, t.kin, t.byOthers, ""
 	var sent []protocol.AttachmentRef
+	var quotes []protocol.Quote
 	if me.bossy() && !byOthers {
-		said, sent = saidWith(t.said), t.sent
+		said, sent, quotes = saidWith(t.said), t.sent, protocol.Quotes(t.said)
 	}
 	t.mu.Unlock()
 	req.Images = nil
 	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage {
 		var short string
-		req.Text, req.Images, short = m.gather(ctx, from.ID, sent, req.Text)
+		req.Text, req.Images, short = m.gather(ctx, from.ID, sent, quotes, req.Text)
 		defer func() {
 			if err == nil {
 				out += short

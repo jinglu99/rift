@@ -4,6 +4,7 @@ import {
   type Quote,
   quoteFrom,
   quoteLook,
+  quoteWhen,
   readable,
 } from '@shared/quote';
 import { Image } from 'expo-image';
@@ -38,9 +39,7 @@ function Lines({ q, home }: { q: Quote; home: Home }) {
   const look = quoteLook(q);
   const picture = q.images?.[0];
   const src = picture && client?.attachment(home.device, home.id, picture);
-  const meta = [q.at ? clockTime(q.at, new Date()) : '', look.more].filter(
-    Boolean,
-  );
+  const meta = [quoteWhen(q, new Date()), look.more].filter(Boolean);
   return (
     <>
       <View style={styles.icon}>
@@ -143,7 +142,13 @@ export function QuoteCards(props: {
 }
 
 // QuotedText is the whole of a quote, as it was when it was quoted; why says what keeps the original from being shown.
-export function QuotedText(props: { q: Quote; why?: string; onClose(): void }) {
+// onFile opens the full text that went along with an outline.
+export function QuotedText(props: {
+  q: Quote;
+  why?: string;
+  onFile?(): void;
+  onClose(): void;
+}) {
   const c = usePalette();
   const { q } = props;
   return (
@@ -166,6 +171,9 @@ export function QuotedText(props: { q: Quote; why?: string; onClose(): void }) {
       <View style={styles.whole}>
         <Markdown text={q.text} />
       </View>
+      {!!q.file && props.onFile && (
+        <TextButton label="看完整原文" onPress={props.onFile} />
+      )}
       <TextButton label="复制" onPress={() => void copy(q.text)} />
     </Sheet>
   );

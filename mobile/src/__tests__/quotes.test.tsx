@@ -203,16 +203,12 @@ describe('quoting in the conversation', () => {
 });
 
 describe('quoting from another conversation', () => {
-  const both = async () => {
+  const both = async (said = '默认按年 ![价目](rift-attachment://a_1)') => {
     const f = await openApp({
       devices: [dev('nA', 'Mac', true), dev('nB', '客厅电脑', true)],
       prep: (f) => {
         f.history('nA', 't1', turn('t1', '加一段收费说明', '按月还是按年？'));
-        f.history(
-          'nB',
-          't2',
-          turn('t2', '怎么收费？', '默认按年 ![价目](rift-attachment://a_1)'),
-        );
+        f.history('nB', 't2', turn('t2', '怎么收费？', said));
         Object.assign(f.client, {
           readAttachment: jest.fn(async () => ({
             mime: 'image/png',
@@ -266,6 +262,57 @@ describe('quoting from another conversation', () => {
         text: '默认按年 ![价目](rift-attachment://a_new)',
       },
     ]);
+    expect(got.ids).toEqual(['a_new']);
+  });
+
+  it('takes all of a conversation along, as it is when the message is sent', async () => {
+    const f = await both();
+    await pick();
+    await fireEvent.press(screen.getByText('会员怎么收费'));
+    await wait();
+    await fireEvent.press(screen.getByLabelText('整个对话'));
+    await wait();
+    expect(screen.getByText(/^2 条消息，\d+ 字$/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('引用整个对话'));
+    await wait();
+    expect(screen.getByText('2 条消息，全文都带上了')).toBeOnTheScreen();
+    // Something is said there before it goes.
+    await act(async () =>
+      f.emit('nB', {
+        kind: 'event',
+        event: ev({ task_id: 't2', text: '再加一档' }),
+      }),
+    );
+    await type('按这个写');
+    await press('发送');
+    const got = sent(f);
+    expect(got.quotes).toMatchObject([
+      { kind: 'chat', chat: '会员怎么收费', task: 't2', count: 3 },
+    ]);
+    expect(got.quotes![0].text).toContain('再加一档');
+    expect(got.ids).toBeUndefined();
+  });
+
+  it('sends a long one as an outline with its full text in a file', async () => {
+    const long = '很长的理由。'.repeat(2000);
+    const f = await both(long);
+    await pick();
+    await fireEvent.press(screen.getByText('会员怎么收费'));
+    await wait();
+    await fireEvent.press(screen.getByLabelText('整个对话'));
+    await wait();
+    expect(screen.getByText(/完整原文存成一份文件/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('引用整个对话'));
+    await wait();
+    await type('按这个写');
+    await press('发送');
+    await wait();
+    const [name, , bytes] = jest.mocked(copyOf).mock.lastCall!;
+    expect(name).toBe('整个对话-会员怎么收费.md');
+    expect(new TextDecoder().decode(bytes)).toContain(long);
+    const got = sent(f);
+    expect(got.quotes).toMatchObject([{ kind: 'chat', file: 'a_new' }]);
+    expect(got.quotes![0].text).toContain('这是目录，不是全文');
     expect(got.ids).toEqual(['a_new']);
   });
 

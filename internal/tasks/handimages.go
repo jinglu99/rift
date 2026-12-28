@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"rift/internal/agenttools"
 	"rift/internal/policy"
@@ -75,9 +76,10 @@ func (m *Manager) viewed(ctx context.Context, conv string, ev protocol.Event) st
 }
 
 // gather makes ready the images that go along with what conversation conv gives away or writes to another task: those the
-// user sent with the words it is about, and those text has addresses of. It returns text with conv's own addresses, the
-// images by their ids, and what to tell the agent of the others.
-func (m *Manager) gather(ctx context.Context, conv string, sent []protocol.AttachmentRef, text string) (string, []string, string) {
+// user sent with the words it is about, and those text has addresses of; and the full text of the conversations the user
+// quotes in those words. It returns text with conv's own addresses, all of them by their ids, and what to tell the agent
+// of the others.
+func (m *Manager) gather(ctx context.Context, conv string, sent []protocol.AttachmentRef, quotes []protocol.Quote, text string) (string, []string, string) {
 	var ids, why []string
 	own := map[string]string{}
 	add := func(id, name string) {
@@ -94,6 +96,18 @@ func (m *Manager) gather(ctx context.Context, conv string, sent []protocol.Attac
 		}
 		own[id] = ref.ID
 	}
+	// First: what is quoted says that it is there.
+	for _, q := range quotes {
+		i := slices.IndexFunc(sent, func(a protocol.AttachmentRef) bool { return a.ID == q.File })
+		if q.File == "" || i < 0 {
+			continue
+		}
+		if _, _, err := m.nearTranscript(ctx, conv, q.File); err != nil {
+			why = append(why, sent[i].Name+"：读不到了")
+			continue
+		}
+		ids = append(ids, q.File)
+	}
 	for _, a := range sent {
 		if a.Kind == protocol.AttachmentImage {
 			add(a.ID, a.Name)
@@ -107,7 +121,7 @@ func (m *Manager) gather(ctx context.Context, conv string, sent []protocol.Attac
 	if len(why) == 0 {
 		return text, ids, ""
 	}
-	return text, ids, "\n有图没有带过去：\n- " + strings.Join(why, "\n- ")
+	return text, ids, "\n有图或原文没有带过去：\n- " + strings.Join(why, "\n- ")
 }
 
 // readdressed is text with the addresses of images it has under other ids.
@@ -125,6 +139,10 @@ func readdressed(text string, ids map[string]string) string {
 func alongside(text string, refs []protocol.AttachmentRef) string {
 	out := ""
 	for _, r := range refs {
+		// Files are named to the agent with where they are.
+		if r.Kind != protocol.AttachmentImage {
+			continue
+		}
 		if address := protocol.AttachmentURLPrefix + r.ID; !strings.Contains(text, address) {
 			out += "\n\n![" + strings.NewReplacer("[", "（", "]", "）").Replace(r.Name) + "](" + address + ")"
 		}
@@ -142,7 +160,7 @@ func (m *Manager) receive(ctx context.Context, to string, from protocol.MessageF
 	defer cancel()
 	var refs []protocol.AttachmentRef
 	for _, id := range images[:min(len(images), MaxMessageAttachments)] {
-		if err := m.take(ctx, to, from, id); err != nil {
+		if err := m.takeBy(ctx, to, from, id, m.fetchAlong); err != nil {
 			continue
 		}
 		if rec, err := m.opt.Store.Attachment(ctx, copyID(to, id)); err == nil {
@@ -161,7 +179,7 @@ func (m *Manager) stage(ctx context.Context, category string, from protocol.Mess
 	var refs []protocol.AttachmentRef
 	news := map[string]string{}
 	for _, id := range images[:min(len(images), MaxMessageAttachments)] {
-		name, data, err := m.fetch(ctx, category, from, id)
+		name, data, err := m.fetchAlong(ctx, category, from, id)
 		if err != nil {
 			continue
 		}
@@ -181,7 +199,7 @@ func leftBehind(d protocol.Device, sent, taken int) string {
 	if taken >= sent {
 		return ""
 	}
-	return fmt.Sprintf("\n有 %d 张图没有带到「%s」：那台设备的 Rift 版本太旧，或者取图时断开了。接手的任务看不到，用文字写清楚，或者告诉用户", sent-taken, d.Info.Name)
+	return fmt.Sprintf("\n有 %d 张图没有带到「%s」：那台设备的 Rift 版本太旧，或者取图时断开了。引用的对话原文也算在内。接手的任务看不到，用文字写清楚，或者告诉用户", sent-taken, d.Info.Name)
 }
 
 // taken is how many of images task to, which is here, now has.
@@ -208,4 +226,42 @@ func withAddresses(text string, refs []protocol.AttachmentRef) string {
 	}
 	return text + "\n\n【来自 Rift】这条消息附的图：\n" + strings.Join(list, "\n") +
 		"\n这一轮派活或带话时，它们会自动交给接手的任务。以后再要交给谁，把地址写进 text。"
+}
+
+// transcriptName is how the file with the full text of a quoted conversation is called; shared/wholechat.ts writes them.
+const transcriptName = "整个对话-"
+
+// isTranscript is whether data is such a file. Nothing else that is no image goes from one task to another.
+func isTranscript(name string, data []byte) bool {
+	return strings.HasPrefix(name, transcriptName) && strings.HasSuffix(name, ".md") && int64(len(data)) <= MaxImageBytes && utf8.Valid(data)
+}
+
+// nearTranscript reads such a file of the conversation conv.
+func (m *Manager) nearTranscript(ctx context.Context, conv, id string) (string, []byte, error) {
+	ref, rc, err := m.OpenAttachment(ctx, conv, id)
+	if err != nil {
+		return "", nil, err
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, MaxImageBytes+1))
+	if err == nil && !isTranscript(ref.Name, data) {
+		err = ErrAttachmentNotFound
+	}
+	return ref.Name, data, err
+}
+
+// fetchAlong is fetch for what riftd itself says goes along with work (AgentHubRequest.Images), never for an address an
+// agent wrote: that may be the full text of a conversation as well.
+func (m *Manager) fetchAlong(ctx context.Context, category string, from protocol.MessageFrom, id string) (string, []byte, error) {
+	if from.DeviceID == "" || from.DeviceID == m.self() {
+		if name, data, err := m.nearTranscript(ctx, from.TaskID, id); err == nil {
+			return name, data, nil
+		}
+		return m.fetch(ctx, category, from, id)
+	}
+	name, data, err := m.farImage(ctx, category, from, id)
+	if err == nil && !isTranscript(name, data) && (int64(len(data)) > MaxImageBytes || !isImage(name, data)) {
+		err = ErrImageGone
+	}
+	return name, data, err
 }

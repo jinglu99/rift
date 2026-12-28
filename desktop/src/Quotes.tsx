@@ -15,8 +15,10 @@ import {
   type Quote,
   quoteFrom,
   quoteLook,
+  quoteWhen,
 } from '../../shared/quote';
 import type { AttachmentRef } from '../../shared/types';
+import { fileOf, MAX_WHOLE_BYTES, TOO_LONG } from '../../shared/wholechat';
 import { fetchAttachment } from './AttachmentViews';
 import { Icon, type IconName } from './Icon';
 import { Markdown } from './Markdown';
@@ -58,7 +60,7 @@ const iconOf = (q: Quote): IconName =>
 
 function Lines({ q, home }: { q: Quote; home: Home }) {
   const look = quoteLook(q);
-  const at = q.at ? clockTime(q.at, new Date()) : '';
+  const at = quoteWhen(q, new Date());
   return (
     <>
       <span className="q-ic">
@@ -144,9 +146,11 @@ export function QuoteCards(props: {
 }
 
 // QuotedText is the whole of a quote, as it was when it was quoted; why says what keeps the original from being shown.
+// onFile opens the full text that went along with an outline.
 export function QuotedText(props: {
   q: Quote;
   why?: string;
+  onFile?: () => void;
   onClose: () => void;
 }) {
   const { q, onClose } = props;
@@ -180,6 +184,15 @@ export function QuotedText(props: {
               </span>
             )}
           </span>
+          {q.file && props.onFile && (
+            <button
+              type="button"
+              className="btn secondary sm"
+              onClick={props.onFile}
+            >
+              看完整原文
+            </button>
+          )}
           <button
             type="button"
             className="btn secondary sm"
@@ -243,6 +256,25 @@ export async function bringImages(
     },
     missed: had!.length - images.length,
   };
+}
+
+// sealed is a quote as it is sent: of all of a long conversation, the full text goes ahead as a file.
+export async function sealed(
+  q: Quote,
+  to: Home,
+): Promise<{ quote: Quote } | { error: string }> {
+  const { raw, ...rest } = q;
+  if (!raw) return { quote: rest };
+  const data = new TextEncoder().encode(raw);
+  if (data.byteLength > MAX_WHOLE_BYTES) return { error: TOO_LONG };
+  const r = await window.rift.uploadAttachment(to.device, to.id, {
+    name: fileOf(q.chat ?? ''),
+    mime: 'text/markdown',
+    data,
+  });
+  return r.ok
+    ? { quote: { ...rest, file: r.data.id } }
+    : { error: `「${q.chat}」的原文没能带上：${r.error}` };
 }
 
 const elementOf = (n: Node | null) =>

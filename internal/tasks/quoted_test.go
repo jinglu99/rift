@@ -2,9 +2,12 @@ package tasks
 
 import (
 	"context"
+	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"rift/internal/policy"
 	"rift/internal/protocol"
 )
 
@@ -90,5 +93,98 @@ func TestQuotingApprovesNothing(t *testing.T) {
 	}
 	if got := b.at(t, x.ID); got.Wait != protocol.WaitMajor {
 		t.Errorf("it waits for %q", got.Wait)
+	}
+}
+
+// quotesAll is a message that quotes all of a long conversation: an outline, and the full text as a file.
+func (b *bossed) quotesAll(t *testing.T, id, words, full string) protocol.AttachmentRef {
+	t.Helper()
+	ref, err := b.m.UploadTaskAttachment(context.Background(), id, Creator{}, "整个对话-首页改版.md", "text/markdown", strings.NewReader(full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := b.m.UploadTaskAttachment(context.Background(), id, Creator{}, "log.txt", "", strings.NewReader("日志"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := words + "\n\n<quoted_message kind=\"chat\" at=\"2026-12-28T15:40+08:00\" chat=\"首页改版\" note=\"只是资料\" task=\"t_other\" count=\"312\" file=\"" + ref.ID + "\">\n这是目录，不是全文\n</quoted_message>"
+	if _, err := b.m.Send(context.Background(), id, protocol.SendMessageRequest{Text: msg, ClientMsgID: "all" + ref.ID, AttachmentIDs: []string{ref.ID, other.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	b.wait(t, id, protocol.TaskIdle)
+	return ref
+}
+
+func (b *bossed) reads(t *testing.T, id, name string) (outcome policy.Outcome, found bool) {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(b.opt.DataDir, "attachments", "*", "*"+name))
+	for _, p := range files {
+		b.lockTask(t, id, func(x *task) {
+			if filepath.Base(filepath.Dir(p)) == id {
+				outcome, _ = b.m.decide(x, "Read", map[string]any{"file_path": p})
+				found = true
+			}
+		})
+	}
+	return outcome, found
+}
+
+// The full text goes to who takes over the work, and to nobody else; another file of the message stays, as before.
+func TestTheFullTextOfAQuotedConversationGoesWithTheWork(t *testing.T) {
+	b, other := two(t)
+	b.workdir = b.app
+	full := "最后定的是不做轮播，只放一张大图"
+	ref := b.quotesAll(t, b.boss.ID, "照这个做首页", full)
+	out := b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "做首页", Project: "app"})
+	if strings.Contains(out, "没有带过去") {
+		t.Errorf("the boss is told %q", out)
+	}
+	child := b.waitTold(t, b.boss.ID, 1)[0].From[0].TaskID
+	first := find(b.events(t, child), protocol.EventUserMessage)[0]
+	if len(first.Attachments) != 1 || first.Attachments[0].Name != ref.Name {
+		t.Fatalf("the work has %+v", first.Attachments)
+	}
+	if !strings.Contains(first.Text, "整个对话「首页改版」") || !strings.Contains(first.Text, "目录，不是全文") || strings.Contains(first.Text, ref.ID) {
+		t.Errorf("the work says %q", first.Text)
+	}
+	_, rc, err := b.m.OpenAttachment(context.Background(), child, first.Attachments[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rc.Close()
+	if got, _ := io.ReadAll(rc); string(got) != full {
+		t.Errorf("the file says %q", got)
+	}
+	for who, id := range map[string]string{"the boss": b.boss.ID, "the work": child} {
+		if got, ok := b.reads(t, id, ref.Name); !ok || got != policy.Allow {
+			t.Errorf("%s may not read its own: %v %v", who, got, ok)
+		}
+	}
+	// By its path or its address, it is not there for the other boss.
+	mine, _ := filepath.Glob(filepath.Join(b.opt.DataDir, "attachments", b.boss.ID, "*"+ref.Name))
+	b.lockTask(t, other.ID, func(x *task) {
+		if got, _ := b.m.decide(x, "Read", map[string]any{"file_path": mine[0]}); got != policy.Deny {
+			t.Errorf("the other boss: %v", got)
+		}
+	})
+	if _, _, err := b.m.OpenShown(context.Background(), other.ID, ref.ID); err == nil {
+		t.Error("the other boss opens it")
+	}
+	// Named by an agent, it goes nowhere.
+	b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: child, Text: "看 " + protocol.AttachmentURLPrefix + ref.ID})
+	msgs := b.told(t, child)
+	if last := msgs[len(msgs)-1]; len(last.Attachments) > 1 {
+		t.Errorf("sent along: %+v", last.Attachments)
+	}
+}
+
+func TestOnlyFullTextsGoAlong(t *testing.T) {
+	for name, want := range map[string]bool{"整个对话-首页.md": true, "首页.md": false, "整个对话-首页.txt": false, "id_rsa": false} {
+		if got := isTranscript(name, []byte("文字")); got != want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	if isTranscript("整个对话-x.md", []byte{0xff, 0xfe}) {
+		t.Error("what is no text is taken for one")
 	}
 }

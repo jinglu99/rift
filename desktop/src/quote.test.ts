@@ -26,6 +26,7 @@ import { bytesOf, ownFiles } from '../../shared/attachments';
 import { conversation, type DeviceTask } from '../../shared/state';
 import { turnEnds, turnTimes } from '../../shared/turns';
 import type { Event, EventType } from '../../shared/types';
+import { fileOf, wholeOf } from '../../shared/wholechat';
 import { linesOf } from './QuotePicker';
 
 const quote = (over: Partial<Quote> = {}): Quote => ({
@@ -304,5 +305,83 @@ describe('a quote from another conversation', () => {
     expect(strangers(given, north, bosses, gave)).toBe('');
     expect(strangers(given, full, bosses, gave)).toBe('小北');
     expect(strangerNote('阿满', '小北', true, 1)).toContain('看不到其他的');
+  });
+});
+
+describe('all of a conversation', () => {
+  const of = { title: '首页 改版/怎么排', task: 't_x' };
+  const now = new Date('2026-12-28T07:40:00Z');
+
+  it('goes along in full when it is short, as one quote', () => {
+    const events = [
+      ...turn(
+        '会员怎么收费？',
+        '先看一下。',
+        '按年 ![价目](rift-attachment://a_1)',
+      ),
+      ...turn('好', '记下了'),
+    ];
+    const q = wholeOf(events, '小北', of, now);
+    expect(q).toMatchObject({ kind: 'chat', task: 't_x', count: 4 });
+    expect(q.raw).toBeUndefined();
+    for (const said of ['会员怎么收费？', '先看一下。', '图片：价目', '记下了'])
+      expect(q.text).toContain(said);
+    // No steps, and no addresses of pictures that are not there.
+    expect(q.text).not.toMatch(/Bash|rift-attachment/);
+    expect(quoteLook(q).line).toBe('4 条消息，全文都带上了');
+    expect(quoteFrom(q)).toBe(`整个对话「${of.title}」`);
+    const back = splitMessage(
+      joinMessage({ text: '好', pastes: [], quotes: [q] }),
+    ).quotes!;
+    expect(back[0]).toMatchObject({ kind: 'chat', count: 4, text: q.text });
+  });
+
+  it('is an outline that says so when it is long, with every word in the file', () => {
+    const long = '不做轮播。'.repeat(1000);
+    const events = [
+      ...turn('轮播要不要？', long),
+      ...turn('那就不要', `${'甲'.repeat(4000)}结尾`),
+    ];
+    const q = wholeOf(events, '小北', of, now);
+    expect(q.text).toContain('这是目录，不是全文');
+    expect(q.text).toContain('先打开那份文件核对');
+    expect(q.text).toContain(fileOf(of.title));
+    expect(q.text).toContain('- 2026-12-2');
+    expect(q.text).toContain('没写完，见原文');
+    expect(q.text.length).toBeLessThan(5000);
+    expect(q.raw).toContain(long);
+    expect(q.raw).toContain('结尾');
+    expect(quoteLook(q).line).toContain('先给目录，原文它自己翻看');
+    // What goes into the file is not in the message.
+    const sent = joinMessage({
+      text: '好',
+      pastes: [],
+      quotes: [{ ...q, file: 'a_9' }],
+    });
+    expect(sent).not.toContain(long);
+    expect(splitMessage(sent).quotes![0].file).toBe('a_9');
+  });
+
+  it('keeps an outline short however much was asked, and says what it leaves out', () => {
+    const events = Array.from({ length: 300 }, (_, i) =>
+      turn(`第 ${i} 问${'？'.repeat(200)}`, '好'),
+    ).flat();
+    const q = wholeOf(events, '小北', of, now);
+    expect(q.text).toContain('中间还有 100 句没有列出，见原文');
+    expect(q.text).toContain('第 299 问');
+  });
+
+  it('counts as one, and only once', () => {
+    const q = wholeOf(turn('一', '甲'), '小北', of, now);
+    const later = wholeOf(turn('一', '甲', '乙'), '小北', of, now);
+    expect(withQuotes([q], [later])).toHaveLength(1);
+    expect(
+      withQuotes([q, quote(), quote({ seq: 20 })], [quote({ seq: 30 })]),
+    ).toBeNull();
+  });
+
+  it('leaves what was hidden from the conversation hidden', () => {
+    const q = wholeOf(turn('密钥是 ***', '收到 ***'), '小北', of, now);
+    expect(q.text.match(/\*\*\*/g)).toHaveLength(2);
   });
 });

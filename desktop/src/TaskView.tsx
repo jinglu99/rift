@@ -123,10 +123,18 @@ import { AgentModelPicker } from './AgentModelPicker';
 import { PlanCard, PlanStepBody } from './PlanCard';
 import { PastedCards, PastedStrip, typed, usePastes } from './Pasted';
 import { clearSent, composerMode, QueueList } from './Queue';
-import { QuoteCards, QuotedText, QuoteStrip, SelectionBar } from './Quotes';
+import {
+  QuoteCards,
+  QuotedText,
+  QuoteStrip,
+  sealed,
+  SelectionBar,
+} from './Quotes';
+import { agentCalled } from '../../shared/quotepick';
+import { fileOf, wholeOf } from '../../shared/wholechat';
 import { type ChatsToQuote, QuotePicker } from './QuotePicker';
 import { quotableBlocks, useQuoting } from './quoting';
-import { type Quote, quoteFrom, thingQuote } from '../../shared/quote';
+import { filesOf, type Quote, quoteFrom, thingQuote } from '../../shared/quote';
 import { RunStatus } from './RunStatus';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { carried, commanded, type PanelCommand } from './panels/command';
@@ -1977,18 +1985,49 @@ export function TaskView(props: {
       if (ok && decision === 'deny') setText(clearSent(extra.message ?? ''));
     });
 
+  // All of a conversation goes as it is when the message is sent, as far as it is known here.
+  const upToNow = (q: Quote): Quote => {
+    const { chats } = props;
+    const t =
+      q.kind === 'chat' && !q.file
+        ? chats.tasks.find((x) => x.id === q.task)
+        : undefined;
+    if (!t || !chats.complete(t.key)) return q;
+    return wholeOf(
+      chats.events(t.key),
+      agentCalled(t, chats.bosses),
+      { title: t.title, task: t.id },
+      new Date(),
+    );
+  };
   // What the user wrote; a quote alone says nothing.
   const words = joinMessage({ text, pastes: pasted.pastes });
   const send = async (mode?: SendMode) => {
     const { quotes } = quoting;
-    const t = joinMessage({ text, pastes: pasted.pastes, quotes });
     const own = readyAttachmentIds(att.drafts);
-    const ids = [
-      ...new Set([...own, ...quotes.flatMap((q) => q.images ?? [])]),
-    ];
-    const problem = messageProblem(t) ?? filesProblem(ids.length);
-    if (problem) return setError(problem);
     if (hasUploading(att.drafts) || (!words && own.length === 0)) return;
+    const files = new Set([...own, ...quotes.flatMap(filesOf)]);
+    const tooMany = filesProblem(
+      files.size + quotes.filter((q) => q.raw).length,
+    );
+    if (tooMany) return setError(tooMany);
+    const said: Quote[] = [];
+    setBusy(true);
+    for (const q of quotes) {
+      const r = await sealed(upToNow(q), task);
+      if ('error' in r) {
+        setBusy(false);
+        return setError(r.error);
+      }
+      said.push(r.quote);
+    }
+    const t = joinMessage({ text, pastes: pasted.pastes, quotes: said });
+    const ids = [...new Set([...own, ...said.flatMap(filesOf)])];
+    const problem = messageProblem(t);
+    if (problem) {
+      setBusy(false);
+      return setError(problem);
+    }
     const ok = await run(() =>
       window.rift.send(task.device, task.id, {
         text: t,
@@ -2121,7 +2160,7 @@ export function TaskView(props: {
     joinMessage({
       text,
       pastes: [
-        ...quoting.quotes.map((q) => `${quoteFrom(q)}：\n${q.text}`),
+        ...quoting.quotes.map((q) => `${quoteFrom(q)}：\n${q.raw ?? q.text}`),
         ...pasted.pastes,
       ],
     });
@@ -3134,7 +3173,21 @@ export function TaskView(props: {
         />
       )}
       {quoted && (
-        <QuotedText q={quoted.q} why={quoted.why} onClose={closeQuoted} />
+        <QuotedText
+          q={quoted.q}
+          why={quoted.why}
+          onFile={() => {
+            closeQuoted();
+            setPreviewAtt({
+              id: quoted.q.file ?? '',
+              name: fileOf(quoted.q.chat ?? ''),
+              mime: 'text/markdown',
+              size: 0,
+              kind: 'file',
+            });
+          }}
+          onClose={closeQuoted}
+        />
       )}
       {menuAt && (
         <Menu

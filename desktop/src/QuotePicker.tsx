@@ -11,6 +11,7 @@ import {
   picturesNamed,
   type Quote,
   quotable,
+  TOO_MANY_QUOTES,
   USER,
 } from '../../shared/quote';
 import {
@@ -26,6 +27,14 @@ import { conversation, type DeviceTask, taskKey } from '../../shared/state';
 import { visibleEvents } from '../../shared/rewind';
 import { turnEnds, turnTimes } from '../../shared/turns';
 import type { Event } from '../../shared/types';
+import {
+  facts,
+  measure,
+  talkIn,
+  wholeNote,
+  wholeQuote,
+  wholeWarning,
+} from '../../shared/wholechat';
 import { Icon } from './Icon';
 import { Markdown, MdImages, MdLinks } from './Markdown';
 import { bringImages, SelectionBar } from './Quotes';
@@ -90,6 +99,8 @@ export function QuotePicker(props: {
   // Narrow windows show one side at a time.
   const [inside, setInside] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
+  // All of the conversation is to be quoted, not some of what was said in it.
+  const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -140,6 +151,7 @@ export function QuotePicker(props: {
   const open = (key: string, seq?: number) => {
     setAt({ key, seq });
     setChosen([]);
+    setAll(false);
     setError('');
     setInside(true);
   };
@@ -208,6 +220,27 @@ export function QuotePicker(props: {
     setChosen((c) =>
       c.includes(key) ? c.filter((k) => k !== key) : [...c, key],
     );
+
+  const agent = agentCalled(task, chats.bosses);
+  const self = agentCalled(here, chats.bosses);
+  // All of it has to be there to know what goes along.
+  const { error: olderError } = history.earlier;
+  useEffect(() => {
+    if (all && history.ready && !complete && !olderError && first !== undefined)
+      ensureEarlier(first, complete);
+  }, [all, history.ready, complete, olderError, first, ensureEarlier]);
+  const talk = useMemo(
+    () => (all && complete ? talkIn(events, agent) : null),
+    [all, complete, events, agent],
+  );
+  const whole = talk && measure(talk);
+  const quoteAll = () => {
+    if (!talk) return;
+    if (had >= MAX_QUOTES) return setError(TOO_MANY_QUOTES);
+    props.onQuote([
+      wholeQuote(talk, { title: task.title, task: task.id }, new Date()),
+    ]);
+  };
 
   const { recent, bosses, away } = chatsToQuote(
     chats.tasks,
@@ -349,12 +382,41 @@ export function QuotePicker(props: {
               <Icon name="back" size={16} />
             </button>
             <b>{task.key === here.key ? '这段对话' : task.title}</b>
+            {task.key !== here.key && (
+              <span className="pk-seg" role="radiogroup" aria-label="引用多少">
+                {[false, true].map((x) => (
+                  <button
+                    key={String(x)}
+                    role="radio"
+                    aria-checked={all === x}
+                    onClick={() => {
+                      setAll(x);
+                      setError('');
+                    }}
+                  >
+                    {x ? '整个对话' : '挑几条'}
+                  </button>
+                ))}
+              </span>
+            )}
             <button className="ibtn" aria-label="关闭" onClick={onClose}>
               <Icon name="close" size={14} />
             </button>
           </div>
+          {all && (
+            <Whole
+              title={task.title}
+              facts={whole && facts(whole, agent, new Date())}
+              note={wholeNote(self, stranger, !!whole?.long)}
+              warn={stranger && wholeWarning(self, bossy(here))}
+              read={events.length}
+              error={olderError || history.error}
+              onRetry={olderError ? history.retryEarlier : history.retry}
+            />
+          )}
           <div
             className="pk-list"
+            hidden={all}
             ref={list}
             onScroll={(e) => {
               if (
@@ -423,33 +485,86 @@ export function QuotePicker(props: {
         <div className="pk-f">
           <span className="grow" role={error ? 'alert' : 'status'}>
             {error ||
-              (stranger && picked.length > 0
-                ? strangerNote(
-                    stranger,
-                    agentCalled(here, chats.bosses),
-                    bossy(here),
-                    picked.length,
-                  )
-                : chosenNote(had, picked.length))}
+              (all
+                ? had >= MAX_QUOTES
+                  ? TOO_MANY_QUOTES
+                  : '算 1 条'
+                : stranger && picked.length > 0
+                  ? strangerNote(stranger, self, bossy(here), picked.length)
+                  : chosenNote(had, picked.length))}
           </span>
           <button className="btn secondary sm" onClick={onClose}>
             取消
           </button>
-          <button
-            className="btn primary sm"
-            disabled={
-              busy || picked.length === 0 || had + picked.length > MAX_QUOTES
-            }
-            onClick={() => void quote(picked.map((l) => l.quote))}
-          >
-            {busy
-              ? '正在带过来…'
-              : picked.length
-                ? `引用 ${picked.length} 条`
-                : '引用'}
-          </button>
+          {all ? (
+            <button
+              className="btn primary sm"
+              disabled={!whole || whole.count === 0 || had >= MAX_QUOTES}
+              onClick={quoteAll}
+            >
+              {stranger && whole
+                ? `带整个对话，${whole.count} 条`
+                : '引用整个对话'}
+            </button>
+          ) : (
+            <button
+              className="btn primary sm"
+              disabled={
+                busy || picked.length === 0 || had + picked.length > MAX_QUOTES
+              }
+              onClick={() => void quote(picked.map((l) => l.quote))}
+            >
+              {busy
+                ? '正在带过来…'
+                : picked.length
+                  ? `引用 ${picked.length} 条`
+                  : '引用'}
+            </button>
+          )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// Whole says what goes along with all of a conversation.
+function Whole(props: {
+  title: string;
+  // null while it is still being read.
+  facts: [string, string][] | null;
+  note: string;
+  warn: string;
+  read: number;
+  error: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="pk-whole">
+      <h5>引用整个对话「{props.title}」</h5>
+      <p>{props.note}</p>
+      {props.facts ? (
+        <dl>
+          {props.facts.map(([what, how]) => (
+            <div key={what}>
+              <dt>{what}</dt>
+              <dd>{how}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : props.error ? (
+        <p className="pk-reading" role="alert">
+          没能读完这段对话：{props.error}{' '}
+          <button className="pk-more" onClick={props.onRetry}>
+            重试
+          </button>
+        </p>
+      ) : (
+        <p className="pk-reading" role="status">
+          <span className="spin" aria-hidden />
+          正在读完这段对话，已读 {props.read} 条记录…
+        </p>
+      )}
+      {props.facts && props.warn && <p className="pk-warn">{props.warn}</p>}
     </div>
   );
 }

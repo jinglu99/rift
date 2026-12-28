@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { launchWeb, loginWeb, riftdCall } from './launch';
-import type { Task } from '../../shared/types';
+import type { Event, Task } from '../../shared/types';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -87,4 +87,62 @@ test('quotes an answer, a part of it and another conversation, and leads back to
   await expect(page.locator('.head .title')).toHaveText(
     '会员页再加一段收费说明',
   );
+});
+
+test('takes all of another conversation along: short in full, long as an outline with a file', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  let n = 0;
+  const call = (path: string, body: unknown) =>
+    riftdCall(rig.box.socket, 'POST', path, body);
+  const make = async (prompt: string) => {
+    const r = await call('/v1/tasks', {
+      agent: 'claude-code',
+      workdir: rig.workdir,
+      permission_mode: 'ask',
+      prompt,
+      client_msg_id: `w${n++}`,
+    });
+    return (r.data as Task).id;
+  };
+  await make('会员怎么收费？');
+  await make(`首页改版怎么排？\n\n${'不做轮播，只放一张大图。'.repeat(500)}`);
+  const here = await make('写首页');
+  await loginWeb(page);
+  await page.locator('.side-list .item', { hasText: '写首页' }).first().click();
+  await expect(page.getByText('收到：写首页')).toBeVisible({ timeout: 20_000 });
+
+  const picker = page.getByRole('dialog', { name: '引用' });
+  const whole = async (title: RegExp) => {
+    await page.getByRole('button', { name: '引用', exact: true }).click();
+    await picker.getByRole('button', { name: title }).click();
+    await picker.getByRole('radio', { name: '整个对话' }).click();
+    await expect(picker.getByText(/条消息，/)).toBeVisible();
+  };
+  await whole(/会员怎么收费/);
+  await shot(page, 'w1-short');
+  await picker.getByRole('button', { name: '引用整个对话' }).click();
+  await whole(/首页改版怎么排/);
+  await expect(picker.getByText(/完整原文存成一份文件/)).toBeVisible();
+  await shot(page, 'w2-long');
+  await picker.getByRole('button', { name: '引用整个对话' }).click();
+  await page.getByLabel('消息', { exact: true }).fill('按这两段来');
+  await shot(page, 'w3-composer');
+  await page.getByRole('button', { name: '发送' }).click();
+
+  const sent = page.locator('.me', { hasText: '按这两段来' });
+  await expect(sent).toContainText('2 条消息，全文都带上了');
+  await expect(sent).toContainText('先给目录，原文它自己翻看');
+  await shot(page, 'w4-sent');
+  const r = await riftdCall(
+    rig.box.socket,
+    'GET',
+    `/v1/tasks/${here}/events?since=0&limit=1000`,
+  );
+  const said = (r.data as Event[]).findLast((e) => e.type === 'user_message')!;
+  expect(said.attachments?.map((a) => a.name)).toEqual([
+    expect.stringMatching(/^整个对话-首页改版怎么排.*\.md$/),
+  ]);
+  expect(said.text).toContain('这是目录，不是全文');
 });

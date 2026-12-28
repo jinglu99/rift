@@ -2,6 +2,7 @@ import { attachmentUrlPrefix } from './types';
 import type { Block } from './state';
 import type { TurnEnd } from './turns';
 import { fromBody } from './hub';
+import { clockTime } from './format';
 
 // Something said before that the user quotes in a message (decision 0232). It goes along whole, in the text of the
 // message, so that any agent gets it, also one that no longer remembers it. internal/protocol/quoted.go reads the same
@@ -11,8 +12,9 @@ export type Quote = {
   by: string;
   // When, with the offset from UTC.
   at?: string;
-  // What it is when nobody simply said it: a thing that waits for the user's yes, or another task's answer.
-  kind?: 'approval' | 'task';
+  // What it is when nobody simply said it: a thing that waits for the user's yes, another task's answer, or all of
+  // another conversation (shared/wholechat.ts).
+  kind?: 'approval' | 'task' | 'chat';
   // The conversation it is from, when not the one it is quoted in: what it is called, and its id.
   chat?: string;
   task?: string;
@@ -20,7 +22,13 @@ export type Quote = {
   seq?: number;
   // The pictures in it, by their ids in the conversation it is quoted in; they are sent along again.
   images?: string[];
+  // Of all of a conversation: how many messages, how many characters, and the file with its full text when it is long.
+  count?: number;
+  chars?: number;
+  file?: string;
   text: string;
+  // What goes into that file, only until the message is sent.
+  raw?: string;
 };
 
 export const MAX_QUOTES = 3;
@@ -67,6 +75,9 @@ export function quoteBlock(q: Quote): string {
     seq: q.seq === undefined ? undefined : String(q.seq),
     task: q.task,
     images: q.images?.join(','),
+    count: q.count === undefined ? undefined : String(q.count),
+    chars: q.chars === undefined ? undefined : String(q.chars),
+    file: q.file,
   })
     .filter(([, v]) => v)
     .map(([k, v]) => ` ${k}="${escape(v!)}"`)
@@ -82,19 +93,24 @@ export function readQuote(attrs: string, text: string): Quote {
   return {
     by: got.by ?? '',
     ...(got.at ? { at: got.at } : {}),
-    ...(got.kind === 'approval' || got.kind === 'task'
+    ...(got.kind === 'approval' || got.kind === 'task' || got.kind === 'chat'
       ? { kind: got.kind }
       : {}),
     ...(got.chat ? { chat: got.chat } : {}),
     ...(got.task ? { task: got.task } : {}),
     ...(got.seq && Number.isFinite(seq) ? { seq } : {}),
     ...(got.images ? { images: got.images.split(',') } : {}),
+    ...(got.count ? { count: Number(got.count) } : {}),
+    ...(got.chars ? { chars: Number(got.chars) } : {}),
+    ...(got.file ? { file: got.file } : {}),
     text,
   };
 }
 
 const same = (a: Quote, b: Quote) =>
-  a.task === b.task && a.seq === b.seq && a.text === b.text;
+  a.task === b.task &&
+  a.kind === b.kind &&
+  (a.kind === 'chat' || (a.seq === b.seq && a.text === b.text));
 
 // withQuotes adds more to those a message has, each once; null when they would be too many.
 export function withQuotes(all: Quote[], more: Quote[]): Quote[] | null {
@@ -194,6 +210,15 @@ const LONG = 200;
 
 // quoteLook is what the one or two lines of a quote say.
 export function quoteLook(q: Quote): QuoteLook {
+  if (q.kind === 'chat')
+    return {
+      line:
+        q.file || q.raw
+          ? `${q.count} 条，${aboutChars(q.chars ?? 0)}：先给目录，原文它自己翻看`
+          : `${q.count} 条消息，全文都带上了`,
+      more: '',
+      shape: 'words',
+    };
   const lines = q.text.split('\n').filter((l) => l.trim());
   const first = lines[0]?.trim() ?? '';
   const chars = [...q.text].length;
@@ -239,10 +264,31 @@ export function quoteLook(q: Quote): QuoteLook {
 // quoteFrom is whose words they are, for the user.
 export function quoteFrom(q: Quote): string {
   if (q.kind === 'approval') return '等你批准的事';
+  if (q.kind === 'chat') return `整个对话「${q.chat}」`;
   const who = q.by === USER ? '你' : q.by;
   if (q.chat) return `来自「${q.chat}」 · ${who}`;
   return q.kind === 'task' ? `「${who}」的回答` : who;
 }
+
+// quoteWhen is when it was said, or up to when all of a conversation goes.
+export function quoteWhen(q: Quote, now: Date): string {
+  const at = q.at ? clockTime(q.at, now) : '';
+  if (q.kind !== 'chat' || !at) return at;
+  return `到${/^\d\d?:/.test(at) ? '今天 ' : ''}${at}`;
+}
+
+// filesOf are the attachments that go along with a quote.
+export const filesOf = (q: Quote): string[] => [
+  ...(q.images ?? []),
+  ...(q.file ? [q.file] : []),
+];
+
+export const aboutChars = (n: number) =>
+  n >= 10_000
+    ? `约 ${(n / 10_000).toFixed(1).replace(/\.0$/, '')} 万字`
+    : n >= 1000
+      ? `约 ${(Math.round(n / 100) * 100).toLocaleString('en-US')} 字`
+      : `${n} 字`;
 
 // Reply is all the agent said in one turn, without its steps, and the event it begins at. whole is false when more of it
 // may be on an older page that is not loaded.

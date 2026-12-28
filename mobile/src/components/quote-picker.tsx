@@ -10,6 +10,7 @@ import {
   type Quote,
   quotable,
   readable,
+  TOO_MANY_QUOTES,
   USER,
 } from '@shared/quote';
 import {
@@ -26,6 +27,14 @@ import { type DeviceResult, merge } from '@shared/search';
 import { conversation, type DeviceTask, taskKey } from '@shared/state';
 import { turnEnds, turnTimes } from '@shared/turns';
 import type { TaskSearchHit } from '@shared/types';
+import {
+  facts,
+  measure,
+  talkIn,
+  wholeNote,
+  wholeQuote,
+  wholeWarning,
+} from '@shared/wholechat';
 import {
   type ComponentRef,
   type ReactNode,
@@ -49,6 +58,7 @@ import { Button } from '@/components/button';
 import { DockInput, LINE } from '@/components/dock';
 import { IconButton } from '@/components/icon-button';
 import { Mark, Parts } from '@/components/quotes';
+import { Segments } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import type { RiftClient } from '@/rift/client';
 import { useRiftClient } from '@/rift/context';
@@ -347,6 +357,8 @@ function Inside(props: {
   }, [events, complete, agent]);
   const [chosen, setChosen] = useState<string[]>([]);
   const [part, setPart] = useState<Line | null>(null);
+  // All of the conversation is to be quoted, not some of what was said in it.
+  const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -357,6 +369,16 @@ function Inside(props: {
   useEffect(() => {
     if (seeking && first !== undefined) openEarlier(device, id, first);
   }, [seeking, first, openEarlier, device, id]);
+  // All of it has to be there to know what goes along.
+  const reading = all && ready && !complete && !older.error;
+  useEffect(() => {
+    if (reading && first !== undefined) openEarlier(device, id, first);
+  }, [reading, first, openEarlier, device, id]);
+  const talk = useMemo(
+    () => (all && complete ? talkIn(events ?? [], agent) : null),
+    [all, complete, events, agent],
+  );
+  const whole = talk && measure(talk);
   const target = at.seq
     ? lines.findLast((l) => (l.quote.seq ?? 0) <= at.seq!)?.key
     : undefined;
@@ -407,9 +429,90 @@ function Inside(props: {
         </ScrollView>
       </>
     );
+  const tabs = task.key !== here.key && (
+    <Segments
+      label="引用多少"
+      options={[
+        ['some', '挑几条'],
+        ['all', '整个对话'],
+      ]}
+      value={all ? 'all' : 'some'}
+      onPick={(v) => {
+        setAll(v === 'all');
+        setError('');
+      }}
+    />
+  );
+  if (all)
+    return (
+      <>
+        <Top title={title} onBack={props.onBack} />
+        {tabs}
+        <ScrollView style={styles.wide} contentContainerStyle={styles.list}>
+          <Text style={[styles.wholeTitle, { color: c.text }]}>
+            引用整个对话「{task.title}」
+          </Text>
+          <Text style={[styles.foot, { color: c.textSecondary }]}>
+            {wholeNote(props.self, props.stranger, !!whole?.long)}
+          </Text>
+          {whole ? (
+            facts(whole, agent, new Date()).map(([what, how]) => (
+              <View
+                key={what}
+                style={[styles.fact, { borderTopColor: c.separator }]}
+              >
+                <Text style={[styles.what, quiet]}>{what}</Text>
+                <Text style={[styles.how, { color: c.text }]}>{how}</Text>
+              </View>
+            ))
+          ) : older.error || loading.error ? (
+            <TextButton
+              label={`没能读完：${older.error || loading.error}，重试`}
+              onPress={() =>
+                older.error
+                  ? retryEarlierHistory(device, id)
+                  : retryHistory(device, id)
+              }
+            />
+          ) : (
+            <Text accessibilityRole="summary" style={[styles.note, quiet]}>
+              正在读完这段对话，已读 {events?.length ?? 0} 条记录…
+            </Text>
+          )}
+          {!!whole && !!props.stranger && (
+            <Text
+              style={[styles.warn, { backgroundColor: c.fill, color: c.text }]}
+            >
+              {wholeWarning(props.self, bossy(here))}
+            </Text>
+          )}
+        </ScrollView>
+        <Text accessibilityRole="summary" style={[styles.foot, quiet]}>
+          {had >= MAX_QUOTES
+            ? TOO_MANY_QUOTES
+            : `算 1 条，一条消息最多 ${MAX_QUOTES} 条`}
+        </Text>
+        <Button
+          label={
+            props.stranger && whole
+              ? `带整个对话，${whole.count} 条`
+              : '引用整个对话'
+          }
+          primary
+          disabled={!whole?.count || had >= MAX_QUOTES}
+          onPress={() =>
+            talk &&
+            props.onQuote([
+              wholeQuote(talk, { title: task.title, task: id }, new Date()),
+            ])
+          }
+        />
+      </>
+    );
   return (
     <>
       <Top title={title} onBack={props.onBack} />
+      {tabs}
       <ScrollView
         ref={list}
         testID="quote-lines"
@@ -566,4 +669,20 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   said: { fontSize: 16, lineHeight: 24 },
   foot: { fontSize: 14, lineHeight: 20 },
+  wholeTitle: { fontSize: 18, lineHeight: 26, fontWeight: '700' },
+  fact: {
+    flexDirection: 'row',
+    gap: space.lg,
+    paddingVertical: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  what: { width: 56, fontSize: 15, lineHeight: 22 },
+  how: { flex: 1, fontSize: 15, lineHeight: 22 },
+  warn: {
+    marginTop: space.sm,
+    padding: space.md,
+    borderRadius: radius.control,
+    fontSize: 15,
+    lineHeight: 22,
+  },
 });

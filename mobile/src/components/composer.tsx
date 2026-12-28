@@ -1,6 +1,6 @@
 import { MAX_ATTACHMENTS } from '@shared/attachments';
 import { joinMessage, messageProblem } from '@shared/pasted';
-import { quoteFrom } from '@shared/quote';
+import { filesOf, type Quote, quoteFrom } from '@shared/quote';
 import type { DeviceTask } from '@shared/state';
 import type { AttachmentRef, SendMode } from '@shared/types';
 import { useEffect, useRef, useState } from 'react';
@@ -20,6 +20,7 @@ import { useKept } from '@/rift/kept';
 import { useAttachments } from '@/rift/use-attachments';
 import { useCommands } from '@/rift/use-commands';
 import { useQuotes } from '@/rift/use-quoting';
+import { useSeal } from '@/rift/use-seal';
 import { radius, space } from '@/theme/tokens';
 import { useSized } from '@/theme/look';
 import { usePalette } from '@/theme/use-palette';
@@ -71,6 +72,7 @@ export function Composer({
   const [text, setText] = useKept(`draft:${task.key}`, () => '');
   const [pastes, setPastes] = useKept<string[]>(`pastes:${task.key}`, () => []);
   const quoting = useQuotes(task.key);
+  const seal = useSeal(task);
   const draft = drafting({ text, pastes }, (to) => {
     setText(to.text);
     setPastes(to.pastes);
@@ -106,11 +108,11 @@ export function Composer({
     if (draft.problem) return setError(draft.problem);
     if (!hasText || files.uploading || busy || blocked) return;
     const { quotes } = quoting;
-    const whole = joinMessage({ text, pastes, quotes });
-    const problem = messageProblem(whole);
-    if (problem) return setError(problem);
-    const pictures = quotes.flatMap((q) => q.images ?? []);
-    if (new Set(pictures).size + files.drafts.length > MAX_ATTACHMENTS)
+    const more = quotes.filter((q) => q.raw).length;
+    if (
+      new Set(quotes.flatMap(filesOf)).size + more + files.drafts.length >
+      MAX_ATTACHMENTS
+    )
       return setError(
         `一条消息最多带 ${MAX_ATTACHMENTS} 个附件，引用里的图也算，先去掉一些`,
       );
@@ -119,7 +121,17 @@ export function Composer({
       const got = await files.ids();
       if (!got) return '附件没有传上去，先重试或移除它';
       ids = got;
-      return onSend(whole, mode, [...new Set([...ids, ...pictures])]);
+      const said: Quote[] = [];
+      for (const q of quotes) {
+        const r = await seal(q);
+        if (typeof r === 'string') return r;
+        said.push(r);
+      }
+      const whole = joinMessage({ text, pastes, quotes: said });
+      return (
+        messageProblem(whole) ??
+        onSend(whole, mode, [...new Set([...ids, ...said.flatMap(filesOf)])])
+      );
     });
     if (!sent) return;
     // More may have been written while it was on its way.
@@ -199,7 +211,7 @@ export function Composer({
             quoting.set([]);
             // Another conversation has not what is quoted to look back at, so it goes along as text.
             const quoted = quoting.quotes.map(
-              (q) => `${quoteFrom(q)}：\n${q.text}`,
+              (q) => `${quoteFrom(q)}：\n${q.raw ?? q.text}`,
             );
             return { text, pastes: [...quoted, ...pastes] };
           }}

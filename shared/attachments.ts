@@ -148,9 +148,11 @@ export function decodeAttachmentPreview(
   }
 }
 
-// ownFiles are the files of a message besides the pictures of what it quotes, which show with the quote.
+// ownFiles are the files of a message besides those of what it quotes, which show with the quote.
 export const ownFiles = (
   files: AttachmentRef[] | undefined,
-  quotes: { images?: string[] }[] = [],
+  quotes: { images?: string[]; file?: string }[] = [],
 ): AttachmentRef[] =>
-  (files ?? []).filter((f) => !quotes.some((q) => q.images?.includes(f.id)));
+  (files ?? []).filter(
+    (f) => !quotes.some((q) => q.file === f.id || q.images?.includes(f.id)),
+  );
