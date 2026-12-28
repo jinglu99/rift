@@ -22,6 +22,10 @@
       "name": "电脑：引用另一段对话"
     },
     {
+      "id": "w",
+      "name": "引用整段对话"
+    },
+    {
       "id": "p",
       "name": "手机：引用当前对话"
     },
@@ -340,8 +344,104 @@
       "y": 4400,
       "w": 1180,
       "h": 760,
-      "title": "另一种：把整段对话总结后带过来，慢，也可能漏",
+      "title": "没选的做法：先让 Agent 总结整段再带过来，慢，也可能漏",
       "page": "b"
+    },
+    "w-few.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "挑几条：勾选要的消息（已同意的样子，右上角多一个切换）",
+      "page": "w"
+    },
+    "w-short.dc.html": {
+      "x": 1260,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "整段：不用勾，先写清会带上什么",
+      "page": "w"
+    },
+    "w-compose.dc.html": {
+      "x": 2520,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "输入框里：第一行写「整段」，第二行写带了多少",
+      "page": "w"
+    },
+    "w-sent.dc.html": {
+      "x": 0,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "发出后：点它打开那段对话，停在引用到的最后一条",
+      "page": "w"
+    },
+    "w-long.dc.html": {
+      "x": 1260,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "很长的对话：写明先给什么、其余怎么看",
+      "page": "w"
+    },
+    "w-long-sent.dc.html": {
+      "x": 2520,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "很长的对话：发出后写明带了多少，它去翻了也看得到",
+      "page": "w"
+    },
+    "w-boss.dc.html": {
+      "x": 0,
+      "y": 1760,
+      "w": 1180,
+      "h": 760,
+      "title": "别的总管的整段：提醒会带过去整段，也可以改成挑几条",
+      "page": "w"
+    },
+    "w-how.dc.html": {
+      "x": 1260,
+      "y": 1760,
+      "w": 1180,
+      "h": 400,
+      "title": "很长的对话怎么交给 Agent：两种做法",
+      "page": "w"
+    },
+    "pw-short.dc.html": {
+      "x": 0,
+      "y": 2640,
+      "w": 390,
+      "h": 844,
+      "title": "手机：整段",
+      "page": "w"
+    },
+    "pw-long.dc.html": {
+      "x": 470,
+      "y": 2640,
+      "w": 390,
+      "h": 844,
+      "title": "手机：很长的整段",
+      "page": "w"
+    },
+    "pw-boss.dc.html": {
+      "x": 940,
+      "y": 2640,
+      "w": 390,
+      "h": 844,
+      "title": "手机：别的总管的整段",
+      "page": "w"
+    },
+    "pw-sent.dc.html": {
+      "x": 1410,
+      "y": 2640,
+      "w": 390,
+      "h": 844,
+      "title": "手机：发出后，整段和几条可以一起用",
+      "page": "w"
     },
     "p-hold.dc.html": {
       "x": 0,
@@ -568,6 +668,18 @@
     "b-sent-dark.dc.html",
     "b-narrow.dc.html",
     "b-whole.dc.html",
+    "w-few.dc.html",
+    "w-short.dc.html",
+    "w-compose.dc.html",
+    "w-sent.dc.html",
+    "w-long.dc.html",
+    "w-long-sent.dc.html",
+    "w-boss.dc.html",
+    "w-how.dc.html",
+    "pw-short.dc.html",
+    "pw-long.dc.html",
+    "pw-boss.dc.html",
+    "pw-sent.dc.html",
     "p-hold.dc.html",
     "p-part.dc.html",
     "p-compose.dc.html",

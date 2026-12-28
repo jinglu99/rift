@@ -86,6 +86,17 @@
 .kinds.same .r > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; } .kinds.same .r > div > .q { flex: 1; } .kinds.same .r.h { padding: 8px 0; border-top: 0; } .kinds.same .tolatest-btn { position: static; transform: none; }
 .ph mark { border-radius: 3px; background: var(--ring); color: inherit; font-weight: 600; }
 
+/* 引用整段对话 */
+.wh { flex: 1; min-height: 0; overflow: hidden; padding: 18px 20px; font: 400 14px/22px var(--font-sans); color: var(--color-ink-2); }
+.wh h5 { margin: 0 0 2px; font: 600 15px/22px var(--font-sans); color: var(--color-ink); } .wh p { margin: 0; }
+.wh dl { margin: 16px 0 0; } .wh dl > div { display: flex; gap: 16px; padding: 10px 0; border-top: 0.5px solid var(--color-separator); } .wh dt { flex: 0 0 76px; color: var(--color-ink-3); } .wh dd { flex: 1; margin: 0; color: var(--color-ink); }
+.wh .to { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--color-attention) 10%, transparent); color: var(--color-ink); }
+.ph .seg { display: flex; margin: 4px 0 12px; padding: 3px; border-radius: 12px; background: var(--fill); } .ph .seg span { flex: 1; padding: 6px 0; border-radius: 9px; font-size: 14px; line-height: 20px; font-weight: 600; text-align: center; color: var(--t2); } .ph .seg span.on { background: var(--surface); color: var(--t); }
+.ph .wh { padding: 4px 0; font: 400 16px/25px inherit; font-family: inherit; color: var(--t2); } .ph .wh h5 { font-size: 18px; line-height: 26px; color: var(--t); } .ph .wh dl > div { border-color: var(--sep); } .ph .wh dt { flex-basis: 68px; color: var(--t3); } .ph .wh dd { color: var(--t); } .ph .wh .to { color: var(--t); }
+.cmp { box-sizing: border-box; height: 100%; padding: 28px 28px; background: var(--color-bg); font: 400 14px/22px var(--font-sans); } .cmp h1 { margin: 0 0 4px; font: 600 20px/28px var(--font-sans); } .cmp > p { margin: 0 0 16px; color: var(--color-ink-2); }
+.cmp .cs { display: flex; flex-wrap: wrap; gap: 14px; } .cmp .c { flex: 1 1 320px; min-width: 0; padding: 14px 18px 16px; border-radius: 14px; background: var(--color-code); } .cmp .c.yes { background: var(--color-surface); box-shadow: 0 0 0 1.5px var(--color-ink); }
+.cmp .c h2 { margin: 0 0 6px; font: 600 15px/22px var(--font-sans); } .cmp .c h2 i { float: right; font: 600 12px/22px var(--font-sans); font-style: normal; } .cmp .c ul { margin: 0; padding-left: 18px; list-style: disc; color: var(--color-ink-2); } .cmp .c li { margin: 3px 0; }
+
 /* 手机 */
 .pline0 { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 20px; color: var(--t2); }
 .ph .qs { gap: 6px; margin: 0; } .ph .q { padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--fill); }
