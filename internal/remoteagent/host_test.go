@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -430,16 +431,45 @@ func TestRevokedShareStopsHostedRun(t *testing.T) {
 	}
 }
 
-// Dropping a delegated run means the share is gone, so the task stops as interrupted, as the execution device itself would stop it.
+// Dropping a delegated run means the share is gone, so the task stops as interrupted, as the execution device itself would
+// stop it, whether the word reaches a poll that waits or only the next one.
 func TestRevokedDelegationInterruptsHostedRun(t *testing.T) {
-	p := newPair(t, auth.Principal{UserID: "u_amy", Owner: true, Device: "dev-a", Delegated: true})
-	task := p.create(t, protocol.PermissionAsk, "[[slow]]")
-	p.wait(t, task.ID, protocol.TaskRunning)
-	p.onlyRun(t)
-	p.host.Revalidate(func(string, string, bool) bool { return false })
-	got := p.wait(t, task.ID, protocol.TaskInterrupted)
-	if !strings.Contains(got.LastError, "授权已被收回") {
-		t.Fatalf("last error = %q", got.LastError)
+	for _, between := range []bool{false, true} {
+		t.Run(fmt.Sprint("between polls ", between), func(t *testing.T) {
+			p := newPair(t, auth.Principal{UserID: "u_amy", Owner: true, Device: "dev-a", Delegated: true})
+			dropped := make(chan struct{})
+			if between {
+				h := p.srv.Config.Handler
+				p.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					body, _ := io.ReadAll(r.Body)
+					r.Body = io.NopCloser(bytes.NewReader(body))
+					if bytes.Contains(body, []byte(`"op":"`+OpPoll+`"`)) {
+						<-dropped
+					}
+					h.ServeHTTP(w, r)
+				})
+			}
+			d, _ := newDelegation(t)
+			var revoked atomic.Bool
+			fetch := d.Fetch
+			d.Fetch = func(ctx context.Context, user, agent string) (protocol.DelegationTokenResponse, error) {
+				if revoked.Load() {
+					return protocol.DelegationTokenResponse{}, httpErr(http.StatusForbidden)
+				}
+				return fetch(ctx, user, agent)
+			}
+			p.delegation = d
+			task := p.create(t, protocol.PermissionAsk, "[[slow]]")
+			p.wait(t, task.ID, protocol.TaskRunning)
+			p.onlyRun(t)
+			revoked.Store(true)
+			p.host.Revalidate(func(string, string, bool) bool { return false })
+			close(dropped)
+			got := p.wait(t, task.ID, protocol.TaskInterrupted)
+			if !strings.Contains(got.LastError, "授权已被收回") {
+				t.Fatalf("last error = %q", got.LastError)
+			}
+		})
 	}
 }
 
