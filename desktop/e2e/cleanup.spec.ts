@@ -31,7 +31,7 @@ const tasks = async (rig: WebRig) =>
 // give has the boss give work out on a branch of its own and returns the task once it is done.
 async function give(rig: WebRig, title: string, branch: string) {
   const { page } = rig;
-  const box = page.getByLabel('消息');
+  const box = page.getByLabel('消息', { exact: true });
   await box.fill(
     `[[rift start_task ${JSON.stringify({ text: title, title, project: 'proj', branch })}]]`,
   );
