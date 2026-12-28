@@ -1,5 +1,6 @@
 import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
 import { bossFor, bossy } from '@shared/bosses';
+import { letterOf } from '@shared/bosspage';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
 import { reposLabel } from '@shared/groupworktree';
@@ -117,6 +118,7 @@ export function TaskDetail(props: {
     act,
     projects,
     order,
+    categories,
     deviceName,
     deviceOnline,
     history,
@@ -580,6 +582,22 @@ export function TaskDetail(props: {
                   key={card.id}
                   request={ask}
                   workdir={task.workdir}
+                  letter={letterOf(
+                    ask,
+                    boss?.category,
+                    categories[device],
+                    (id) =>
+                      devices?.find((d) => d.info.device_id === id)?.info
+                        .name ?? '一台已经不在的设备',
+                  )}
+                  onFree={async (l) => {
+                    const r = await askDevice(
+                      routes.updateCategory(device, l.from.id, {
+                        reach: { [l.to.id]: 'free' },
+                      }),
+                    );
+                    return r.ok ? null : r.error;
+                  }}
                   {...card}
                 />
               )

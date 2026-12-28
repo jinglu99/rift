@@ -693,7 +693,7 @@ describe('approval card', () => {
         'LS',
         'WebFetch',
         'WebSearch',
-      ].map(permissionTitle),
+      ].map((t) => permissionTitle(t)),
     ).toEqual([
       '想执行命令',
       '想修改文件',

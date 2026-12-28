@@ -318,7 +318,7 @@ func TestReachingOtherTasksAsksWhereItShould(t *testing.T) {
 	}
 	bt, _ := h.m.get(h.boss.ID)
 	bt.mu.Lock()
-	bt.approveHub("mcp__rift__message_task", map[string]any{"task_id": mine.ID})
+	h.m.approveHub(bt, "mcp__rift__message_task", map[string]any{"task_id": mine.ID})
 	bt.mu.Unlock()
 	if err := msg(mine.ID); err != nil {
 		t.Errorf("after the user's yes: %v", err)
@@ -335,7 +335,7 @@ func TestAskModeAsksBeforeWorkIsGivenAway(t *testing.T) {
 	}
 	ct, _ := h.m.get(child.ID)
 	ct.mu.Lock()
-	ct.approveHub("mcp__rift__start_task", map[string]any{"text": "一"})
+	h.m.approveHub(ct, "mcp__rift__start_task", map[string]any{"text": "一"})
 	ct.mu.Unlock()
 	h.must(t, child.ID, req)
 	if _, err := h.call(child.ID, req); !isUserError(err) {

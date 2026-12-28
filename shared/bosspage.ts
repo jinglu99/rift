@@ -1,10 +1,17 @@
 import type { DeviceCategories } from './bosses';
 import { ownMachines } from './devices';
-import { styles } from './hub';
+import { betweenBosses, styles } from './hub';
 import type { ListedProject } from './projects';
 import { placeKey, type SameProject } from './sameproject';
 import { type DeviceTask, taskOf } from './state';
-import type { AutoStart, Category, Device, StartBossRequest } from './types';
+import type {
+  AutoStart,
+  Category,
+  Device,
+  Event,
+  ReachMode,
+  StartBossRequest,
+} from './types';
 import { belongs, byAddress } from './where';
 
 // The page of the bosses: one for each kind of business, the same on all of the user's computers and servers (decision
@@ -219,6 +226,83 @@ export function living(
         .join(' · '),
     };
   });
+}
+
+const alike = (a: string[] = [], b: string[] = []): boolean =>
+  a.length === b.length && a.every((x) => b.includes(x));
+
+// reaches is what happens now before the boss of c writes to that of to (decision 0214).
+export function reaches(c: Category, to: Category): ReachMode {
+  const said = c.reach?.[to.id];
+  if (!said) return alike(c.devices, to.devices) ? 'free' : 'ask';
+  if (said.mode !== 'free') return said.mode;
+  const now = to.devices ?? [];
+  return said.devices.length === 0 ||
+    (now.length > 0 && now.every((d) => said.devices.includes(d)))
+    ? 'free'
+    : 'ask';
+}
+
+// newPlaces says which devices what c's boss writes to that of to would get to for the first time; '' for none.
+export function newPlaces(
+  c: Category,
+  to: Category,
+  name: (device: string) => string,
+): string {
+  if (!c.devices?.length) return '';
+  if (!to.devices?.length)
+    return `${to.ways.name}不限设备，${c.ways.name}只在 ${c.devices.map(name).join('、')} 上做`;
+  const more = to.devices.filter((d) => !c.devices?.includes(d));
+  return more.length
+    ? `${to.ways.name}能用 ${more.map(name).join('、')}，${c.ways.name}不能`
+    : '';
+}
+
+export const reachModes: Record<ReachMode, string> = {
+  ask: '每次问我',
+  free: '不用问',
+  never: '不许发',
+};
+
+// reachNote is the line below one direction in settings.
+export function reachNote(
+  c: Category,
+  to: Category,
+  name: (device: string) => string,
+): string {
+  const more = newPlaces(c, to, name);
+  if (c.reach?.[to.id]?.mode === 'free' && reaches(c, to) === 'ask')
+    return `${to.ways.name}能用的设备变多了，所以重新问你`;
+  return more ? `${more}。发过去，内容就到了那里` : '两边能用的设备一样';
+}
+
+// The words one boss wants to send to another, as the user is asked about them.
+export type Letter = {
+  from: Category;
+  to: Category;
+  note: string;
+  warn: boolean;
+};
+
+// letterOf is what the approval of such a call is about; undefined when that is not known here.
+export function letterOf(
+  ask: Event,
+  boss: Category | undefined,
+  all: Category[] | undefined,
+  name: (device: string) => string,
+): Letter | undefined {
+  const called = ask.input?.to;
+  const to = all?.find((c) => !c.off && c.ways.name === called);
+  if (!betweenBosses(ask.tool) || !boss || !to) return undefined;
+  const more = newPlaces(boss, to, name);
+  return {
+    from: boss,
+    to,
+    warn: !!more,
+    note: more
+      ? `${more}。同意后，这段话会到那里。`
+      : `同意后，${to.ways.name}会看到这段话。`,
+  };
 }
 
 export type HeldProject = {

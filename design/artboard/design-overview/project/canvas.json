@@ -2108,8 +2108,8 @@
       "x": 0,
       "y": 25384,
       "w": 1280,
-      "h": 1410,
-      "title": "总管：每类事一个，所有设备共用；项目、能干活的设备、怎么做事都在一页",
+      "h": 1240,
+      "title": "总管：直接选小北或阿满；名字、头像、负责什么、请别的总管帮忙、停用",
       "page": "settings"
     },
     "boss-phone.dc.html": {
@@ -2285,8 +2285,88 @@
       "y": 9761,
       "w": 390,
       "h": 844,
-      "title": "总管设置：仓库地址和能干活的设备只看",
+      "title": "总管设置：头像、名字、负责什么",
       "page": "mobile"
+    },
+    "boss-settings-v2.dc.html": {
+      "x": 0,
+      "y": 24400,
+      "w": 1280,
+      "h": 1410,
+      "title": "旧版 · 总管设置：按“工作 / 个人”分类",
+      "page": "history"
+    },
+    "boss-new-v2.dc.html": {
+      "x": 1360,
+      "y": 24400,
+      "w": 1280,
+      "h": 800,
+      "title": "旧版 · 新建：方形头像",
+      "page": "history"
+    },
+    "boss-phone-settings-v2.dc.html": {
+      "x": 2720,
+      "y": 24400,
+      "w": 390,
+      "h": 844,
+      "title": "旧版 · 手机 · 总管设置：按分类",
+      "page": "history"
+    },
+    "boss-phone-ask.dc.html": {
+      "x": 1880,
+      "y": 9761,
+      "w": 390,
+      "h": 844,
+      "title": "小北请阿满帮忙：先看原文",
+      "page": "mobile"
+    },
+    "boss-avatar.dc.html": {
+      "x": 0,
+      "y": 28080,
+      "w": 1280,
+      "h": 720,
+      "title": "换头像：一两个字、一个表情，或者一张图片",
+      "page": "settings"
+    },
+    "boss-make.dc.html": {
+      "x": 1360,
+      "y": 28080,
+      "w": 1280,
+      "h": 620,
+      "title": "新总管：只要一个名字；停用的也在这里请回来",
+      "page": "settings"
+    },
+    "boss-stop.dc.html": {
+      "x": 2720,
+      "y": 28080,
+      "w": 1280,
+      "h": 720,
+      "title": "停用：什么都不删，设备限制照旧",
+      "page": "settings"
+    },
+    "boss-ask.dc.html": {
+      "x": 0,
+      "y": 26498,
+      "w": 1280,
+      "h": 720,
+      "title": "小北请阿满帮忙：发之前先看原文和会到哪些设备",
+      "page": "desktop"
+    },
+    "boss-reply.dc.html": {
+      "x": 1360,
+      "y": 26498,
+      "w": 1280,
+      "h": 720,
+      "title": "阿满把结果发回前也先看",
+      "page": "desktop"
+    },
+    "boss-answered.dc.html": {
+      "x": 2720,
+      "y": 26498,
+      "w": 1280,
+      "h": 720,
+      "title": "小北拿到结果接着派活",
+      "page": "desktop"
     }
   },
   "order": [
@@ -2571,7 +2651,17 @@
     "boss-move.dc.html",
     "boss-offline.dc.html",
     "boss-upgrade.dc.html",
-    "boss-phone-settings.dc.html"
+    "boss-phone-settings.dc.html",
+    "boss-settings-v2.dc.html",
+    "boss-new-v2.dc.html",
+    "boss-phone-settings-v2.dc.html",
+    "boss-phone-ask.dc.html",
+    "boss-avatar.dc.html",
+    "boss-make.dc.html",
+    "boss-stop.dc.html",
+    "boss-ask.dc.html",
+    "boss-reply.dc.html",
+    "boss-answered.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -3136,7 +3226,7 @@
       "y": 24478,
       "w": 4080,
       "h": 880,
-      "name": "总管（决策 0204、0213）",
+      "name": "总管（决策 0204、0213、0214）",
       "page": "desktop"
     },
     "boss-settings-g": {
@@ -3145,16 +3235,16 @@
       "y": 25344,
       "w": 4080,
       "h": 1740,
-      "name": "总管：每类事一个（决策 0213）",
+      "name": "总管（决策 0213、0214、0215）",
       "page": "settings"
     },
     "boss-mobile": {
       "kind": "section",
       "x": -40,
       "y": 9721,
-      "w": 1880,
+      "w": 2350,
       "h": 924,
-      "name": "总管（决策 0204、0213）",
+      "name": "总管（决策 0204、0213、0214）",
       "page": "mobile"
     },
     "todo-desktop": {
@@ -3192,6 +3282,33 @@
       "h": 1320,
       "name": "旧版总管：每台设备各设一份、单独聊要整理结论（已被每类事一个总管取代，决策 0213）",
       "page": "history"
+    },
+    "g-h-boss-v2": {
+      "kind": "section",
+      "x": -40,
+      "y": 24360,
+      "w": 3190,
+      "h": 1520,
+      "name": "旧版总管设置：还有“分类”（已被只有总管取代，决策 0214）",
+      "page": "history"
+    },
+    "boss-together-s": {
+      "kind": "section",
+      "x": -40,
+      "y": 28040,
+      "w": 4080,
+      "h": 840,
+      "name": "总管的头像、新建和停用（决策 0214）",
+      "page": "settings"
+    },
+    "boss-together-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 26458,
+      "w": 4080,
+      "h": 840,
+      "name": "总管互相帮忙（决策 0214）",
+      "page": "desktop"
     }
   },
   "designSystems": []

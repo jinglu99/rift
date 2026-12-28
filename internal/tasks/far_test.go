@@ -43,7 +43,7 @@ func (p peerOf) List() []protocol.Device {
 	var out []protocol.Device
 	for _, n := range []string{"desk", "box", "rack"} {
 		if n != p.me && p.l.devs[n] != nil && !p.l.gone[n] {
-			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n]}})
+			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n], BossAsks: !p.l.old[n]}})
 		}
 	}
 	return out
@@ -516,7 +516,7 @@ func TestCopyingIsAlwaysAsked(t *testing.T) {
 	yes := func(r protocol.AgentHubRequest) {
 		x.mu.Lock()
 		defer x.mu.Unlock()
-		x.approveHub("mcp__rift__copy_extension", map[string]any{"extension": r.Extension, "device": r.Device, "text": r.Text})
+		l.devs["desk"].m.approveHub(x, "mcp__rift__copy_extension", map[string]any{"extension": r.Extension, "device": r.Device, "text": r.Text})
 	}
 	yes(req)
 	other := req

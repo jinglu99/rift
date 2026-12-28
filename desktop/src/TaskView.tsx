@@ -5,6 +5,7 @@ import {
   inMarkdown,
   isHubTool,
 } from '../../shared/hub';
+import { letterOf } from '../../shared/bosspage';
 import { Face } from './Face';
 import {
   Answer,
@@ -165,6 +166,7 @@ import {
   toolLabel,
 } from '../../shared/state';
 import type {
+  Category,
   AgentKind,
   AgentPrefs,
   Answers,
@@ -1340,6 +1342,9 @@ export function TaskView(props: {
   onLegacyMemory: () => void;
   // For a boss and the talks with it: what it is, and what leads on from there.
   boss?: Boss;
+  // All bosses as the task's device knows them, and what each device is called.
+  bosses?: Category[];
+  nameOfDevice: (id: string) => string;
   onBossSettings: () => void;
   onTalkAside: () => void;
   // onNewTask opens a new task with a model this one cannot switch to, carrying what was typed.
@@ -1794,6 +1799,24 @@ export function TaskView(props: {
         `${action === 'stop' ? '没能终止' : '没能转到后台'}：${r.error ?? '操作失败'}`,
       );
   };
+  // The request the user no longer wants to be asked about, for that direction between two bosses.
+  const [free, setFree] = useState('');
+  const letter =
+    req &&
+    letterOf(req, props.boss?.category, props.bosses, props.nameOfDevice);
+  const agree = async () => {
+    if (
+      letter &&
+      free === req?.request_id &&
+      !(await run(() =>
+        window.rift.updateCategory(task.device, letter.from.id, {
+          reach: { [letter.to.id]: 'free' },
+        }),
+      ))
+    )
+      return;
+    await respond('allow');
+  };
   const rerunInit = () =>
     run(() => window.rift.retryInitScript(task.device, task.id));
 
@@ -1804,7 +1827,7 @@ export function TaskView(props: {
     if (req && e.metaKey) {
       e.preventDefault();
       // The question card submits itself once every question is answered.
-      if (card !== 'ask') void respond('allow');
+      if (card !== 'ask') void agree();
     } else if (req || does === 'newline') breakLine(e);
     else {
       e.preventDefault();
@@ -1823,7 +1846,7 @@ export function TaskView(props: {
         document.activeElement !== inputRef.current
       ) {
         e.preventDefault();
-        void respond('allow');
+        void agree();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -2296,7 +2319,7 @@ export function TaskView(props: {
                             <div className="h">
                               {req.suggested_read_dir
                                 ? '想读取项目以外的文件'
-                                : permissionTitle(req.tool ?? '')}
+                                : permissionTitle(req.tool ?? '', req.input)}
                               <small>
                                 任务暂停中，等你决定
                                 {pending.length > 1
@@ -2321,11 +2344,31 @@ export function TaskView(props: {
                                 {requestDetail(req, task.workdir)}
                               </div>
                             )}
+                            {letter && (
+                              <div className="letter">
+                                <p className={letter.warn ? 'warn' : ''}>
+                                  {letter.note}
+                                </p>
+                                <label>
+                                  <input
+                                    type="checkbox"
+                                    checked={free === req.request_id}
+                                    onChange={(e) =>
+                                      setFree(
+                                        e.target.checked ? req.request_id! : '',
+                                      )
+                                    }
+                                  />
+                                  以后{letter.from.ways.name}找
+                                  {letter.to.ways.name}都不用问我
+                                </label>
+                              </div>
+                            )}
                             <EnvOnCard ev={req} />
                             <div className="acts">
                               <button
                                 className="btn primary"
-                                onClick={() => respond('allow')}
+                                onClick={() => void agree()}
                                 disabled={disabled}
                               >
                                 {agreeText(req.tool)}

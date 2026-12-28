@@ -29,6 +29,10 @@ const (
 	// MessageAgreed is no longer sent: what a conversation beside a boss's own passed on to it before it gave work away
 	// itself.
 	MessageAgreed MessageKind = "agreed"
+	// MessageAsked is another boss asking for help, MessageHelped what came of that, MessageUnhelped that nothing will.
+	MessageAsked    MessageKind = "asked"
+	MessageHelped   MessageKind = "helped"
+	MessageUnhelped MessageKind = "unhelped"
 )
 
 // MessageFrom is the task a message comes from, on messages the user did not write.
@@ -38,6 +42,9 @@ type MessageFrom struct {
 	Kind   MessageKind `json:"kind"`
 	// DeviceID is the device that task is on when it is another one than where this is read.
 	DeviceID string `json:"device_id,omitempty"`
+	// AskID is the request for help it is about, and CategoryID that of the boss it comes from.
+	AskID      string `json:"ask_id,omitempty"`
+	CategoryID string `json:"category_id,omitempty"`
 }
 
 // TaskCard is what a task's agent says about its work, for the user and for other agents. riftd does not check it.
@@ -76,6 +83,9 @@ const (
 	// HubDevices tells what the user's devices have; HubCopy gives one a skill or an MCP server of another.
 	HubDevices HubAction = "devices"
 	HubCopy    HubAction = "copy"
+	// HubAskBoss asks another boss for help; HubAnswerBoss sends back what came of it.
+	HubAskBoss    HubAction = "ask_boss"
+	HubAnswerBoss HubAction = "answer_boss"
 )
 
 // AgentHubRequest is a call of such a tool (POST /v1/agent/hub); which fields apply depends on Action.
@@ -109,6 +119,10 @@ type AgentHubRequest struct {
 	Device    string   `json:"device,omitempty"`
 	Needs     []string `json:"needs,omitempty"`
 	Extension string   `json:"extension,omitempty"`
+	// To is the other boss, by name; AskID the request to answer, and Cannot that nothing comes of it, without saying more.
+	To     string `json:"to,omitempty"`
+	AskID  string `json:"ask_id,omitempty"`
+	Cannot bool   `json:"cannot,omitempty"`
 	// Ways is what a boss changes about itself; nil only reads.
 	Ways *WaysChange `json:"ways,omitempty"`
 }

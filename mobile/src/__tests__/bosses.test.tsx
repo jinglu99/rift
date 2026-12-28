@@ -222,6 +222,49 @@ describe('the conversation of a boss', () => {
     expect(asked(f).some(([r]) => String(r).startsWith('POST'))).toBe(false);
   });
 
+  it('shows what it wants to tell another before it is sent, and where that gets to', async () => {
+    const mine = category({ devices: ['nA'], reach: {} });
+    const other = category({
+      id: 'personal',
+      name: '个人',
+      boss_task_id: 'b2',
+      bosses: [living('b2', 'nA')],
+      ways: { ...theWays, name: '阿满' },
+      reach: {},
+    });
+    const f = await begin({
+      url: '/task/nA/b1',
+      list: [mine, other],
+      tasks: [boss({ status: 'waiting' })],
+      prep: (f) =>
+        f.history('nA', 'b1', [
+          ev(1, {
+            type: 'permission_request',
+            request_id: 'r1',
+            tool: 'mcp__rift__ask_boss',
+            input: { to: '阿满', text: 'blog 里怎么做的？' },
+          }),
+          ev(2, { type: 'status', status: 'waiting' }),
+        ]),
+    });
+    await wait();
+    expect(screen.getByText('想请阿满帮忙')).toBeTruthy();
+    expect(screen.getByText('blog 里怎么做的？')).toBeTruthy();
+    expect(screen.getByText(/^阿满不限设备，小北只在 mbp 上做/)).toBeTruthy();
+    f.reply('PUT', `${CATEGORIES}/work`, mine);
+    await fireEvent.press(
+      screen.getByRole('switch', { name: '以后小北找阿满都不用问我' }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: '发给它' }));
+    expect(asked(f)).toContainEqual([
+      'PUT /v1/categories/work',
+      { reach: { personal: 'free' } },
+    ]);
+    expect(f.client.respond).toHaveBeenCalledWith('nA', 'b1', 'r1', {
+      decision: 'allow',
+    });
+  });
+
   it('is renamed in its settings', async () => {
     const f = await open([]);
     f.reply('PUT', `${CATEGORIES}/work`, category());
@@ -407,6 +450,23 @@ describe('the settings of bosses', () => {
     expect(puts(f).at(-1)).toEqual({ also: [] });
     await fireEvent.press(screen.getByRole('radio', { name: '小北' }));
     expect(screen.getByText('mbp · 手动选的 · 和小答一起负责')).toBeTruthy();
+  });
+
+  it('is told whom it may write to', async () => {
+    const other = category({
+      id: 'personal',
+      ...idle,
+      devices: ['nA'],
+      ways: { ...theWays, name: '阿满' },
+      reach: {},
+    });
+    const f = await page([category({ reach: {} }), other]);
+    f.reply('PUT', `${CATEGORIES}/work`, category({ reach: {} }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: '小北发给阿满，每次问我' }),
+    );
+    await fireEvent.press(screen.getByRole('radio', { name: '不许发' }));
+    expect(puts(f)).toEqual([{ reach: { personal: 'never' } }]);
   });
 
   it('is done without after a yes, and asked back', async () => {

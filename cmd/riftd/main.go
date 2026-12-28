@@ -806,6 +806,7 @@ func up(v variant.Variant, args []string) error {
 			RiftdVersion:    version,
 			ProviderSharing: true,
 			Hub:             true,
+			BossAsks:        true,
 			Protocol:        protocol.Version,
 			Workdirs:        wd.All(),
 			Load:            load(r.Context(), tm, sampler),

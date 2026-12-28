@@ -2,23 +2,31 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<title>总管 · 正在工作</title>
+<title>总管设置</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="./pages/onboss/base.css">
-<link rel="stylesheet" href="./pages/onboss/boss.css">
+<link rel="stylesheet" href="./pages/together/base.css">
+<link rel="stylesheet" href="./pages/together/boss.css">
+<link rel="stylesheet" href="./pages/together/talk.css">
 </head>
 <body>
 <x-dc>
 <helmet>
 <style>
-html, body, .swin { height: 1410px; }
-.swin { width: 1280px; }
+html, body, .swin { height: 1240px; min-height: 0; } .swin { width: 1280px; }
 
 </style>
 </helmet>
-<div class="swin"><nav class="nav"><div class="traffic"><i></i><i></i><i></i></div><div class="back">返回任务</div><div class="find">搜索设置</div><div class="list"><div class="it">通用</div><div class="it">界面</div><div class="it">项目</div><div class="it">任务和对话</div><div class="it">设备</div><div class="it">Agent 配置</div><div class="it on">总管</div><div class="it">模型供应商</div><div class="it">环境变量</div><div class="it">记忆</div></div></nav><div class="smain"><div class="page"><div class="phead"><div><h1>总管</h1><p>每类事一个总管，你的电脑和服务器共用。在哪台上改，其他的都跟着变。</p></div><div class="seg"><span class="on">工作</span><span>个人</span><span>＋ 新分类</span></div></div><div class="card"><div class="hero"><span class="face">北</span><div><b>小北在工作</b><p>你在任何一台设备上都能找它，手机也行。它住在“办公 Mac”，那台要开着。</p></div><button class="btn">换一个或换设备…</button><button class="btn go">打开对话</button></div></div><h2>管哪些项目</h2><div class="card"><div class="chips"><span class="lead2">仓库地址这样开头的，在哪台设备上都自动归小北：</span><span class="chip">code.example.com/team<i>×</i></span><button class="btn txt">＋ 加一个地址</button></div><div class="rw top"><div class="m"><b>web-app</b></div><span class="dv">办公 Mac</span><span class="dv">开发机</span><span class="how">自动归类</span></div><div class="rw"><div class="m"><b>api-server</b></div><span class="dv">开发机</span><span class="how">自动归类</span></div><div class="rw"><div class="m"><b>设计资料</b></div><span class="dv">办公 Mac</span><span class="how"><button class="btn txt">移出</button></span></div><div class="rw"><div class="m"><b>还有 2 个项目没有总管</b><span class="d">没有总管的项目，哪个总管都看不到</span></div><button class="btn txt">展开</button></div><div class="rw"><button class="btn txt">＋ 添加项目…</button></div></div><h2>哪些设备能干活<small>不在这里面的设备，Agent 不做工作的事，模型请求和记忆也不经过它</small></h2><div class="card"><div class="th"><span class="m">设备</span><span class="c1">空闲时自己找活干</span><span class="c2">能干活</span></div><div class="rw"><div class="m"><b>办公 Mac</b><span class="d">小北住在这台 · 2 个项目</span></div><span class="c1"><span class="sw"></span></span><span class="c2"><span class="sw on"></span></span></div><div class="rw"><div class="m"><b>开发机</b><span class="d">2 个项目</span></div><span class="c1"><span class="sw on"></span></span><span class="c2"><span class="sw on"></span></span></div><div class="rw dim"><div class="m"><b>家里的 Mac</b><span class="d">不做工作的事</span></div><span class="c1"><span class="d">—</span></span><span class="c2"><span class="sw"></span></span></div><div class="rw"><div class="m"><b>以后新加的设备</b><span class="d">打开就是不限设备，上面的也会全部打开</span></div><span class="c1"><span class="d">—</span></span><span class="c2"><span class="sw"></span></span></div></div><p class="note">“空闲时自己找活干”每台单独定，因为花的是那台设备上的额度。</p><h2>怎么做事</h2><div class="ops"><div class="op"><b>少打扰</b><span>普通的事自己定，每天汇总一次，重大的才找你</span></div><div class="op on"><b>稳妥</b><span>普通的事自己定，每批做完说一声，拿不准的先问</span></div><div class="op"><b>紧跟</b><span>派活、合并前都先问你，每一步都告诉你</span></div></div><div class="card" style="margin-top:12px"><div class="rw"><div class="m"><b>名字</b><span class="d">旁边会一直写着“工作总管”</span></div><span class="sel2">小北</span></div><div class="rw"><div class="m"><b>派出去的权限</b><span class="d">改文件直接做，运行命令要你批准</span></div><span class="seg"><span>每次询问</span><span class="on">自动</span><span>完全放行</span></span></div><div class="rw"><div class="m"><b>你的要求</b><span class="d">改界面的事，先给我看稿子再动手。等 3 条</span></div><button class="btn txt">查看和修改</button></div><div class="rw"><div class="m"><b>更多</b><span class="d">同时做几件、说话长短、合并、免打扰、专用的技能和 MCP</span></div><button class="btn txt">展开</button></div></div><p class="note" style="margin-top:20px">不管怎么设置，它都不能替你批准，也看不到其他分类的任务和记忆。</p></div></div></div>
+<div class="swin"><nav class="nav"><div class="traffic"><i></i><i></i><i></i></div><div class="back">返回任务</div><div class="find">搜索设置</div><div class="list"><div class="it">通用</div><div class="it">界面</div><div class="it">项目</div><div class="it">任务和对话</div><div class="it">设备</div><div class="it">Agent 配置</div><div class="it on">总管</div><div class="it">模型供应商</div><div class="it">环境变量</div><div class="it">记忆</div></div></nav><div class="smain"><div class="page"><div class="phead"><div><h1>总管</h1><p>每个总管管一摊事，你的电脑和服务器共用。在哪台上改，其他的都跟着变。</p></div><div class="seg"><span class="on">小北</span><span class="">阿满</span><span class="">＋ 新总管</span></div></div>
+<div class="card"><div class="hero"><span class="av l ">北</span><div><b>小北在工作</b><p>你在任何一台设备上都能找它，手机也行。它住在“办公 Mac”，那台要开着。</p></div><button class="btn ">换一个或换设备…</button><button class="btn go">打开对话</button></div></div>
+<div class="card" style="margin-top:14px"><div class="rw "><div class="m"><b>名字</b><span class="d">到处都用这个名字，不能和别的总管重名</span></div><span class="fi">小北</span></div><div class="rw "><div class="m"><b>头像</b><span class="d">一个字、一个表情，或者一张图片</span></div><span class="av  ">北</span><button class="btn ">换头像…</button></div><div class="rw "><div class="m"><b>负责什么</b><span class="d">写在名字旁边，别的总管也看得到。可以不填</span></div><span class="fi">工作</span></div></div>
+<h2>管哪些项目</h2><div class="card"><div class="chips"><span class="lead2">仓库地址这样开头的，在哪台设备上都自动归小北：</span><span class="chip">code.example.com/team<i>×</i></span><button class="btn txt">＋ 加一个地址</button></div><div class="rw top"><div class="m"><b>web-app</b></div><span class="dv">办公 Mac</span><span class="dv">开发机</span><span class="how">自动归类</span></div><div class="rw "><div class="m"><b>设计资料</b></div><span class="dv">办公 Mac</span><span class="how"><button class="btn txt">移出</button></span></div><div class="rw "><div class="m"><b>＋ 添加项目…</b></div></div></div>
+<h2>哪些设备能干活<small>和现在一样</small></h2><div class="card"><div class="rw "><div class="m"><b>办公 Mac</b><span class="d">小北住在这台</span></div><span class="sw on"></span></div><div class="rw dim"><div class="m"><b>家里的 Mac</b><span class="d">不做小北的事</span></div><span class="sw"></span></div></div>
+<h2>请别的总管帮忙<small>它们看不到小北的项目、任务和记忆，只看得到你同意发过去的话</small></h2><div class="card"><div class="rw "><div class="m"><b>小北 发给 阿满</b><span class="d">阿满能用“家里的 Mac”，小北不能。发过去，内容就到了那台</span></div><span class="seg"><span class="on">每次问我</span><span class="">不用问</span><span class="">不许发</span></span></div><div class="rw dim"><div class="m"><b>阿满 发给 小北</b><span class="d">在阿满的页面里改</span></div><span class="d">每次问我</span></div></div>
+<h2>怎么做事<small>和现在一样，这里省略</small></h2>
+<h2>停用</h2><div class="card"><div class="rw "><div class="m"><b>不用小北了</b><span class="d">对话归档，它不再出现。项目、记忆和“只能在哪些设备上做”都留着，以后能再请回来</span></div><button class="btn ">不用它了…</button></div></div>
+</div></div></div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1410}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1240}}'>
 class Component extends DCLogic {}
 </script>
 </body>

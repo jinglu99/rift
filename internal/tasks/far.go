@@ -543,6 +543,10 @@ func (m *Manager) copyHere(ctx context.Context, source, id string) (string, erro
 
 // TakeReport takes word from another device on work that a task here gave to it.
 func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubReport) error {
+	if device != "" && r.ID != "" && bossWord(r.From.Kind) {
+		r.From.DeviceID = orElse(r.From.DeviceID, device)
+		return m.takeBossWord(ctx, r)
+	}
 	if device == "" || r.ID == "" || r.From.TaskID == "" || kindWords[r.From.Kind] == "" {
 		return &UserError{"请求格式不对"}
 	}
@@ -611,6 +615,9 @@ func (m *Manager) sendOut(ctx context.Context) {
 }
 
 func (m *Manager) sendWaiting(ctx context.Context) {
+	if err := m.giveUpAsks(ctx); err != nil && ctx.Err() == nil {
+		log.Printf("requests nobody answered: %v", err)
+	}
 	out, err := m.opt.Store.Out(ctx, reportsKept)
 	if ctx.Err() != nil {
 		return
@@ -626,6 +633,17 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		}
 	}
 	for _, o := range out {
+		if o.From.Kind == protocol.MessageAsked {
+			device, here, err := m.whereAsked(ctx, o)
+			if err != nil {
+				log.Print(err)
+				return
+			}
+			if here {
+				continue
+			}
+			o.DeviceID = device
+		}
 		if k, ok := m.kinship(o.From.TaskID); ok && k.parentRole == protocol.RoleBoss {
 			// It may have moved while this waited.
 			device, task := m.bossNow(m.categoryOf(k), o.DeviceID, o.ParentTaskID)

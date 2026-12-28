@@ -1,6 +1,8 @@
 import { asksForEnvVar, listEnvTool, requestEnvTool } from './envvars';
 import { askTool, enterPlanTool, planTool } from './ask';
 import {
+  askBossTool,
+  betweenBosses,
   handedOut,
   hubDetail,
   hubToolAsks,
@@ -1281,7 +1283,14 @@ function riftApiDetail(input: Record<string, unknown>): string {
 }
 
 // permissionTitle is the heading of the approval card.
-export function permissionTitle(tool: string): string {
+export function permissionTitle(
+  tool: string,
+  input: Record<string, unknown> = {},
+): string {
+  if (betweenBosses(tool) && typeof input.to === 'string')
+    return tool === askBossTool
+      ? `想请${input.to}帮忙`
+      : `想把结果发回给${input.to}`;
   switch (tool) {
     case 'Bash':
       return '想执行命令';
@@ -1313,7 +1322,11 @@ export function permissionTitle(tool: string): string {
 export function answerInTask(ask: Event | undefined): string {
   if (ask?.tool === askTool) return '去回答';
   if (ask?.tool === planTool) return '去确认';
-  return asksForEnvVar(ask) || ask?.env_vars?.length || ask?.env_saves?.length
+  // What goes from one boss to another is to be read whole, with where it gets to.
+  return betweenBosses(ask?.tool) ||
+    asksForEnvVar(ask) ||
+    ask?.env_vars?.length ||
+    ask?.env_saves?.length
     ? '去看看'
     : '';
 }
@@ -1329,7 +1342,7 @@ export function askText(ask: Event | undefined): string {
     case enterPlanTool:
       return '想先出计划';
     default:
-      return permissionTitle(ask.tool);
+      return permissionTitle(ask.tool, ask.input);
   }
 }
 

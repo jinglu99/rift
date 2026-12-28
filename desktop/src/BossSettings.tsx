@@ -12,6 +12,9 @@ import {
   pageText,
   type ProjectRow,
   projectRows,
+  reaches,
+  reachModes,
+  reachNote,
   readFrom,
   stopText,
   unseen,
@@ -44,6 +47,7 @@ import type {
   Extension,
   PermissionMode,
   Project,
+  ReachMode,
   WaysChange,
 } from '../../shared/types';
 import { AvatarDialog } from './AvatarDialog';
@@ -185,6 +189,8 @@ export function BossSettings(props: {
     return r.ok ? '' : r.error;
   };
   const ways = (w: WaysChange) => void change({ ways: w });
+  const nameOf = (id: string) =>
+    own.find((o) => o.id === id)?.name ?? '一台已经不在的设备';
   const rowsOf = (pick: Parameters<typeof projectRows>[0]['pick']) =>
     projectRows({
       own,
@@ -351,6 +357,36 @@ export function BossSettings(props: {
             />
           ) : (
             <div className="gh-note">{TOO_OLD}</div>
+          )}
+          {/* An older riftd says nothing of it. */}
+          {c.reach && list!.length > 1 && (
+            <Part
+              title="请别的总管帮忙"
+              aside={`它们看不到${c.ways.name}的项目、任务和记忆，只看得到发过去的话`}
+            >
+              <div className="grp">
+                {list!
+                  .filter((x) => x.id !== c.id)
+                  .map((x) => (
+                    <SettingRow
+                      key={x.id}
+                      label={`${c.ways.name}发给${x.ways.name}`}
+                      desc={reachNote(c, x, nameOf)}
+                    >
+                      <Segmented
+                        label={`${c.ways.name}发给${x.ways.name}`}
+                        value={reaches(c, x)}
+                        options={
+                          Object.entries(reachModes) as [ReachMode, string][]
+                        }
+                        onPick={(mode) =>
+                          void change({ reach: { [x.id]: mode } })
+                        }
+                      />
+                    </SettingRow>
+                  ))}
+              </div>
+            </Part>
           )}
           <Part title="怎么做事">
             <div

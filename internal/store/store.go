@@ -120,6 +120,9 @@ var migrations = []string{
 	CREATE TABLE hub_out (
 		id TEXT PRIMARY KEY, device_id TEXT NOT NULL, parent_id TEXT NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL,
 		created_at TEXT NOT NULL);`,
+	`CREATE TABLE boss_asks (
+		id TEXT PRIMARY KEY, out INTEGER NOT NULL, category TEXT NOT NULL, other TEXT NOT NULL, task_id TEXT NOT NULL,
+		device_id TEXT NOT NULL, title TEXT NOT NULL, open INTEGER NOT NULL, created_at TEXT NOT NULL);`,
 }
 
 const (
@@ -332,7 +335,7 @@ func (s *Store) DeleteAll(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 	// Emptying the search index row by row takes seconds per megabyte, longer than a login may take.
-	for _, q := range []string{`DELETE FROM events`, `DROP TABLE event_text`, newEventText, secureEventText, `DELETE FROM client_msgs`, `DELETE FROM queued_msgs`, `DELETE FROM attachments`, `DELETE FROM todos`, `DELETE FROM hub_out`, `DELETE FROM tasks`} {
+	for _, q := range []string{`DELETE FROM events`, `DROP TABLE event_text`, newEventText, secureEventText, `DELETE FROM client_msgs`, `DELETE FROM queued_msgs`, `DELETE FROM attachments`, `DELETE FROM todos`, `DELETE FROM hub_out`, `DELETE FROM boss_asks`, `DELETE FROM tasks`} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("delete tasks: %w", err)
 		}

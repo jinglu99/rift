@@ -326,7 +326,9 @@ export function FromOthers(props: {
   const { state } = useTaskStore();
   const [open, setOpen] = useState(false);
   const { from, text } = props;
-  const bad = from.some((f) => ['failed', 'stopped', 'gone'].includes(f.kind));
+  const bad = from.some((f) =>
+    ['failed', 'stopped', 'gone', 'unhelped'].includes(f.kind),
+  );
   const given = isAssignment(text);
   return (
     <View style={[styles.from, { backgroundColor: c.fill }]}>

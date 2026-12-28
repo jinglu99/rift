@@ -97,6 +97,9 @@ type Category struct {
 	// Off means the user does without this boss: there is none at work, and its projects count as nobody's. What it knew,
 	// its ways and Devices stay in force.
 	Off bool `json:"off,omitempty"`
+	// Reach is how its boss may ask others for help, by their category; without a word on one the user is asked, unless
+	// both can use the same devices.
+	Reach map[string]BossReach `json:"reach,omitempty"`
 	// Clash means two devices changed those at the same time and the stricter is in force until the user has looked.
 	Clash bool `json:"clash,omitempty"`
 }
@@ -140,6 +143,31 @@ type BossRule struct {
 	Avatar *AvatarRule `json:"avatar,omitempty"`
 	// Off is missing until the user once did without it.
 	Off *OffRule `json:"off,omitempty"`
+	// Reach is missing until the user said something of it.
+	Reach *ReachRule `json:"reach,omitempty"`
+}
+
+// ReachMode is what happens before a boss writes to another.
+type ReachMode string
+
+const (
+	// ReachAsk shows the user the words each time; ReachFree sends them; ReachNever does not.
+	ReachAsk   ReachMode = "ask"
+	ReachFree  ReachMode = "free"
+	ReachNever ReachMode = "never"
+)
+
+// BossReach is the user's word on one direction. Devices are those the other could use when they said free, none for any:
+// with more the user is asked again.
+type BossReach struct {
+	Mode    ReachMode `json:"mode"`
+	Devices []string  `json:"devices"`
+}
+
+// ReachRule is what the user's devices tell each other of that; the one with the higher N counts.
+type ReachRule struct {
+	N  int64                `json:"n"`
+	To map[string]BossReach `json:"to"`
 }
 
 // OffRule says whether the user does without a boss; the one with the higher N counts.
@@ -177,6 +205,8 @@ type CategoryChange struct {
 	KeepBoss string `json:"keep_boss,omitempty"`
 	// Off does without the boss, or with false has it back, to be started anew.
 	Off *bool `json:"off,omitempty"`
+	// Reach changes how its boss may ask the others it names.
+	Reach map[string]ReachMode `json:"reach,omitempty"`
 }
 
 // StartBossRequest opens the conversation of a category's boss (POST /v1/categories/{id}/boss). Fresh has a new one

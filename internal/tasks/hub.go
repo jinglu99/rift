@@ -124,7 +124,7 @@ func (m *Manager) hubToolsOf(t *task) string {
 	names := []string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.MessageTaskName, agenttools.UpdateStatusName,
 		agenttools.ListTodosName, agenttools.AddTodoName, agenttools.ChangeTodoName, agenttools.ListDevicesName}
 	if t.kin.bossy() {
-		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName)
+		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName, agenttools.AskBossName, agenttools.AnswerBossName)
 	} else {
 		names = append(names, agenttools.ClaimSharedName, agenttools.ReleaseSharedName, agenttools.TakeTodoName)
 	}
@@ -145,6 +145,15 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubAsk, protocol.HubClaim, protocol.HubRelease,
 		protocol.HubTodos, protocol.HubTodoAdd, protocol.HubTodoChange, protocol.HubTodoTake, protocol.HubDevices:
 		return policy.Allow
+	case protocol.HubAskBoss, protocol.HubAnswerBoss:
+		if m.reachMode(t.kin.category, req) != protocol.ReachAsk {
+			// Sent, or refused by the call itself.
+			return policy.Allow
+		}
+		if t.hubOK[m.askKey(req)] {
+			return policy.Allow
+		}
+		return policy.Ask
 	case protocol.HubCopy:
 		// It stays on the other device, keys and all: whatever the mode, the user says yes each time.
 	case protocol.HubWays:
@@ -210,13 +219,17 @@ func hubKey(req protocol.AgentHubRequest) string {
 }
 
 // approveHub remembers what the user approved, for the call that follows. Caller holds t.mu.
-func (t *task) approveHub(tool string, input map[string]any) {
+func (m *Manager) approveHub(t *task, tool string, input map[string]any) {
 	req, ok := agenttools.HubRequestOf(tool, input)
 	if !ok {
 		return
 	}
 	if t.hubOK == nil {
 		t.hubOK = map[string]bool{}
+	}
+	if req.Action == protocol.HubAskBoss || req.Action == protocol.HubAnswerBoss {
+		t.hubOK[m.askKey(req)] = true
+		return
 	}
 	t.hubOK[hubKey(req)] = true
 }
@@ -245,6 +258,9 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	if req.Action != protocol.HubMessage {
 		// One yes is for one new task, or for stopping once.
 		delete(t.hubOK, hubKey(req))
+		if req.Action == protocol.HubAskBoss || req.Action == protocol.HubAnswerBoss {
+			delete(t.hubOK, m.askKey(req))
+		}
 	}
 	from, me, byOthers, said := t.t, t.kin, t.byOthers, ""
 	if me.bossy() && !byOthers {
@@ -297,6 +313,10 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 			return "", &UserError{"这一轮不是用户说的话引起的，不能改你的做法。觉得该改就向用户提议"}
 		}
 		return m.hubWays(ctx, from, req.Ways)
+	case protocol.HubAskBoss:
+		return m.hubAskBoss(ctx, from, me, req)
+	case protocol.HubAnswerBoss:
+		return m.hubAnswerBoss(ctx, from, me, req)
 	}
 	return "", &UserError{"没有这个操作"}
 }

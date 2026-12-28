@@ -630,6 +630,8 @@ export type Info = {
   // This riftd follows who may use a provider (decision 0200).
   provider_sharing?: boolean;
   // This riftd takes work from tasks on the account's other devices (decision 0208).
+  // Bosses on it can be asked for help by others.
+  boss_asks?: boolean;
   hub?: boolean;
 };
 
@@ -711,7 +713,10 @@ export type MessageKind =
   | 'stopped'
   | 'gone'
   | 'answer'
-  | 'agreed';
+  | 'agreed'
+  | 'asked'
+  | 'helped'
+  | 'unhelped';
 
 // The task a message comes from, on messages the user did not write.
 export type MessageFrom = {
@@ -720,6 +725,9 @@ export type MessageFrom = {
   kind: MessageKind;
   // The device that task is on when it is another one than where this is read.
   device_id?: string;
+  // The request for help it is about, and what the boss it comes from looks after.
+  ask_id?: string;
+  category_id?: string;
 };
 
 // What a task's agent says about its work; riftd does not check it.
@@ -747,7 +755,9 @@ export type HubAction =
   | 'todo_change'
   | 'todo_take'
   | 'devices'
-  | 'copy';
+  | 'copy'
+  | 'ask_boss'
+  | 'answer_boss';
 
 // A call of a tool with which an agent sees and reaches other tasks.
 export type AgentHubRequest = {
@@ -773,6 +783,9 @@ export type AgentHubRequest = {
   needs?: string[];
   extension?: string;
   ways?: WaysChange;
+  to?: string;
+  ask_id?: string;
+  cannot?: boolean;
 };
 
 // What the user's devices ask of each other for the agent of a task (decision 0208).
@@ -927,6 +940,9 @@ export type Category = {
   auto?: AutoStart;
   // The user does without this boss: its projects count as nobody's, and devices stays in force.
   off?: boolean;
+  // How its boss may ask others for help, by their category; without a word on one the user is asked, unless both can use
+  // the same devices. An older riftd sends none.
+  reach?: Record<string, BossReach>;
   // Two devices changed those at the same time; the stricter is in force until the user has looked.
   clash?: boolean;
 };
@@ -946,6 +962,7 @@ export type CategoryChange = {
   keep_boss?: string;
   // Does without the boss, or has it back to be started anew.
   off?: boolean;
+  reach?: Record<string, ReachMode>;
 };
 
 // A device begins what is next on the board, one thing at a time, while it has nothing to do.
@@ -980,6 +997,21 @@ export type BossRule = {
   gone: string[];
   avatar?: AvatarRule;
   off?: OffRule;
+  reach?: ReachRule;
+};
+
+// What happens before a boss writes to another: the user reads it, it is sent, or it is not.
+export type ReachMode = 'ask' | 'free' | 'never';
+
+// devices are those the other could use when the user said free, none for any.
+export type BossReach = {
+  mode: ReachMode;
+  devices: string[];
+};
+
+export type ReachRule = {
+  n: number;
+  to: Record<string, BossReach>;
 };
 
 export type OffRule = {

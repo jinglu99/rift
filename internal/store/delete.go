@@ -32,6 +32,7 @@ func (s *Store) DeleteTask(ctx context.Context, id string, keep KeptDir) error {
 		`DELETE FROM queued_msgs WHERE task_id=?`,
 		`DELETE FROM side_questions WHERE task_id=?`,
 		`DELETE FROM attachments WHERE task_id=?`,
+		`DELETE FROM boss_asks WHERE task_id=?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return fmt.Errorf("delete task: %w", err)

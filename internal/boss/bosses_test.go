@@ -325,3 +325,33 @@ func TestDoingWithoutABoss(t *testing.T) {
 		t.Errorf("started: %+v", c)
 	}
 }
+
+func TestWhomABossMayAsk(t *testing.T) {
+	d := devices(t, 2)
+	reach := func(s *Store, id string, to map[string]protocol.ReachMode) {
+		t.Helper()
+		set(t, s, id, protocol.CategoryChange{Reach: to})
+	}
+	set(t, d[0], "personal", protocol.CategoryChange{Devices: &[]string{"d0", "d1"}})
+	reach(d[0], "work", map[string]protocol.ReachMode{"personal": protocol.ReachFree})
+	talk(t, d[0], d[1])
+	if r := work(t, d[1]).Reach["personal"]; r.Mode != protocol.ReachFree || !slices.Equal(r.Devices, []string{"d0", "d1"}) {
+		t.Fatalf("%+v", r)
+	}
+	// Both at once: the one that lets it do less.
+	reach(d[0], "work", map[string]protocol.ReachMode{"personal": protocol.ReachNever})
+	reach(d[1], "work", map[string]protocol.ReachMode{"personal": protocol.ReachAsk})
+	talk(t, d[0], d[1])
+	for i, s := range d {
+		if r := work(t, s).Reach["personal"]; r.Mode != protocol.ReachNever {
+			t.Errorf("device %d: %+v", i, r)
+		}
+	}
+	for name, to := range map[string]map[string]protocol.ReachMode{
+		"itself": {"work": protocol.ReachFree}, "nobody": {"c_000000000000": protocol.ReachFree}, "no such mode": {"personal": "all"},
+	} {
+		if _, err := d[0].Update("work", protocol.CategoryChange{Reach: to}); !refused(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

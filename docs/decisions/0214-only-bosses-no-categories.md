@@ -20,8 +20,16 @@
 - 默认要问：小北只在工作设备上做，阿满能用私人设备，内容一发过去就离开了工作设备。
 - 停用不等于放开：否则停用小北后，工作项目就能派到私人设备上。
 
+## 限制
+
+- 只能发文字，最长 8000 字。一个总管请同一个总管，最多 3 件没回的；自己正在帮忙时不能再请别人。
+- 用户的同意只对看到的那份原文、那时对方能用的设备有效，用一次就没了。
+- 对方拒绝或用户不同意发回时，请求的一方只知道“没帮上忙”。7 天没有回音也这样告诉它。
+- 收到的话按其他任务的资料处理，不算用户的指令。
+
 ## 影响
 
-- `Category.avatar`、`BossRule.avatar`；`internal/boss/avatar.go`，`shared/avatar.ts`；`protocol.Version` 不变，不改 SQLite。
+- `Category.avatar`、`BossRule.avatar`；`internal/boss/avatar.go`，`shared/avatar.ts`；`protocol.Version` 不变。
 - `Category.off`、`BossRule.off`、`CategoryChange.off`：停用单独计次，和头像一样。
-- 互相帮忙随后加入。
+- `ask_boss`、`answer_boss` 两个工具，只给总管和单独聊；`Category.reach`、`BossRule.reach`、`CategoryChange.reach` 记每个方向怎么问，单独计次，两台同时改时取更严的；`Info.boss_asks` 表示那台能接请求。
+- SQLite 新增一张表 `boss_asks`，记谁请了谁、回了没有，不存请求和回答的内容。

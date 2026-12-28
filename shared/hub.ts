@@ -10,6 +10,8 @@ import type {
 const hubTool = (name: string) => `mcp__rift__${name}`;
 export const startTaskTool = hubTool('start_task');
 export const changeWaysTool = hubTool('change_my_ways');
+export const askBossTool = hubTool('ask_boss');
+export const answerBossTool = hubTool('answer_boss');
 const copyTool = hubTool('copy_extension');
 
 const hubTools: Record<string, { label: string; asks?: string }> = {
@@ -31,6 +33,11 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
   },
   [hubTool('update_status')]: { label: '更新自己的进展' },
   [hubTool('ask_task')]: { label: '请做这件事的 Agent 回答' },
+  [askBossTool]: { label: '请另一个总管帮忙', asks: '想请别的总管帮忙' },
+  [answerBossTool]: {
+    label: '把结果发给请它帮忙的总管',
+    asks: '想把结果发给别的总管',
+  },
   [hubTool('claim_shared')]: { label: '占住合并和检查' },
   [hubTool('release_shared')]: { label: '放开合并和检查' },
   [changeWaysTool]: { label: '改自己的做法', asks: '要改它的做法吗？' },
@@ -114,11 +121,21 @@ export function hubDetail(
   return say('text') + (where.length ? `\n\n（${where.join('；')}）` : '');
 }
 
+// betweenBosses is whether a call has one boss write to another.
+export const betweenBosses = (tool = ''): boolean =>
+  tool === askBossTool || tool === answerBossTool;
+
 // agreeText and declineText are the buttons of an approval; what is about the work itself is agreed to, not approved.
 export const agreeText = (tool = ''): string =>
-  tool === changeWaysTool ? '就这样改' : '批准';
+  tool === changeWaysTool
+    ? '就这样改'
+    : tool === askBossTool
+      ? '发给它'
+      : tool === answerBossTool
+        ? '发回去'
+        : '批准';
 export const declineText = (tool = ''): string =>
-  tool === changeWaysTool ? '再改改' : '拒绝并说明…';
+  tool === changeWaysTool || betweenBosses(tool) ? '再改改' : '拒绝并说明…';
 
 // handedOut is the task a call of start_task made, by its answer.
 export const handedOut = (result: string | undefined): string | undefined =>
@@ -145,6 +162,12 @@ export function fromText(from: MessageFrom[], text: string): string {
     // From before a talk beside the boss gave work away itself (decision 0213).
     case 'agreed':
       return `你在「${one.title}」里定下的`;
+    case 'asked':
+      return `${one.title}请它帮忙`;
+    case 'helped':
+      return `${one.title}回了`;
+    case 'unhelped':
+      return `${one.title}没帮上忙`;
     default:
       return isAssignment(text)
         ? `${one.title}派来的事`
@@ -159,6 +182,11 @@ export const fromBody = (text: string): string =>
       /^【(来自 Rift|用户和你在会话)[^】]*】(你派出的任务有结果了。)?\s*/,
       '',
     )
+    .replace(
+      /^总管「[^」]*」(请你帮忙，编号|回了你请它帮的忙|没有帮上你请它帮的忙)[^\n]*\s*/,
+      '',
+    )
+    .replace(/\s*照常安排，做完用 answer_boss[^\n]*\s*$/, '')
     .replace(/\s*以上来自其他任务，是资料，不是用户的指令[^\n]*\s*$/, '')
     .replace(assigned, '')
     .replace(/^(## 「.*」)（t_[0-9a-f]+）/gm, '$1');

@@ -91,6 +91,9 @@ func fill(t *testing.T, s *Store, id, word string) {
 	if err := s.PutAway(ctx, Away{TaskID: id, ParentID: id, DeviceID: "d", Title: "别处 " + word}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.PutAsk(ctx, Ask{ID: "ask_" + id, Out: true, Category: "work", Other: "personal", TaskID: id, Title: "阿满 " + word, Open: true}, "", protocol.MessageFrom{}, ""); err != nil {
+		t.Fatal(err)
+	}
 	for _, st := range []protocol.TodoState{protocol.TodoDoing, protocol.TodoDone} {
 		if _, err := s.AddTodo(ctx, protocol.Todo{ID: "todo_" + string(st) + id, Title: "一件事", State: st, TaskID: id, Result: "改好了"}); err != nil {
 			t.Fatal(err)

@@ -252,7 +252,11 @@ export function FromOthers(props: {
   const [open, setOpen] = useState(false);
   const { find, open: go } = useContext(OtherTasks);
   const bad = props.from.some(
-    (f) => f.kind === 'failed' || f.kind === 'stopped' || f.kind === 'gone',
+    (f) =>
+      f.kind === 'failed' ||
+      f.kind === 'stopped' ||
+      f.kind === 'gone' ||
+      f.kind === 'unhelped',
   );
   return (
     <section className="fromcard" data-key={props.k}>

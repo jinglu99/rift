@@ -1850,7 +1850,7 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 	if req.Decision == protocol.DecisionAllow {
 		names, _ := m.envUse(t, p.tool, p.input)
 		t.approveEnv(names)
-		t.approveHub(p.tool, p.input)
+		m.approveHub(t, p.tool, p.input)
 		t.approveSaves(m.envSets(t, p.tool, p.input))
 	}
 	if err := t.answer(ctx, rid, p, req.Decision, req.Message, updated); err != nil {

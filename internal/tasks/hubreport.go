@@ -143,12 +143,15 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 	if !m.wake(ctx, t) {
 		return nil
 	}
+	if bossWord(all[0].From.Kind) {
+		return m.tellOfBoss(ctx, t, all[0])
+	}
 	var b strings.Builder
 	b.WriteString("【来自 Rift，不是用户说的】你派出的任务有结果了。\n")
 	var from []protocol.MessageFrom
 	last, used := int64(0), 0
 	for _, r := range all {
-		if used += len([]rune(r.Text)); used > reportsLen && len(from) > 0 {
+		if used += len([]rune(r.Text)); used > reportsLen && len(from) > 0 || bossWord(r.From.Kind) {
 			break
 		}
 		where := ""

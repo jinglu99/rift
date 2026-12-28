@@ -308,7 +308,7 @@ func TestUserShapesTheBossByTalking(t *testing.T) {
 	if _, err := ways(more); !isUserError(err) || !strings.Contains(err.Error(), "批准") {
 		t.Errorf("more room without a click: %v", err)
 	}
-	b.lockBoss(t, func(x *task) { x.approveHub("mcp__rift__change_my_ways", map[string]any{"hands": 6}) })
+	b.lockBoss(t, func(x *task) { b.m.approveHub(x, "mcp__rift__change_my_ways", map[string]any{"hands": 6}) })
 	if _, err := ways(protocol.WaysChange{Hands: ptr(8)}); !isUserError(err) {
 		t.Errorf("the click was for six: %v", err)
 	}

@@ -26,6 +26,8 @@ type Info struct {
 	ProviderSharing bool `json:"provider_sharing,omitempty"`
 	// Hub says this riftd takes work from tasks on the account's other devices (decision 0208).
 	Hub bool `json:"hub,omitempty"`
+	// BossAsks means that bosses on it can be asked for help by others.
+	BossAsks bool `json:"boss_asks,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

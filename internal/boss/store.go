@@ -61,6 +61,8 @@ type kept struct {
 	AvatarN int64 `json:"avatar_n,omitempty"`
 	// OffN counts the changes of Off.
 	OffN int64 `json:"off_n,omitempty"`
+	// ReachN counts the changes of Reach.
+	ReachN int64 `json:"reach_n,omitempty"`
 }
 
 // Store holds the categories in categories.json.
@@ -121,7 +123,7 @@ func (s *Store) view(k kept) protocol.Category {
 	c.BossTaskID, c.HomeDeviceID = s.main(k)
 	c.Projects, c.Also, c.Ways.Wishes = append([]string{}, c.Projects...), append([]string{}, c.Also...), append([]string{}, c.Ways.Wishes...)
 	c.Repos, c.Devices, c.Extensions = append([]string{}, c.Repos...), append([]string{}, c.Devices...), append([]string{}, c.Extensions...)
-	c.Matched = []string{}
+	c.Matched, c.Reach = []string{}, reachOf(k)
 	if c.Auto.PerDay == 0 {
 		c.Auto.PerDay = usualPerDay
 	}
@@ -327,6 +329,15 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 		// Undo is for how a boss works, not for whether there is one.
 		next[i].Before = nil
 		defer func() { s.nudge(); s.changed() }()
+	}
+	if len(ch.Reach) > 0 {
+		changed, err := s.setReach(next, i, ch.Reach)
+		if err != nil {
+			return protocol.Category{}, err
+		}
+		if changed {
+			defer s.nudge()
+		}
 	}
 	c := s.view(next[i])
 	if ch.Name != nil {

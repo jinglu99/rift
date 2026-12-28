@@ -801,6 +801,11 @@ export function App(props: { onAppearance: () => void }) {
         openSettings({ cat: 'agents', agent, host: task.device })
       }
       boss={bossy(task) ? bossFor(bosses, task) : undefined}
+      bosses={categories[task.device]}
+      nameOfDevice={(id) =>
+        devices.find((d) => d.info.device_id === id)?.info.name ??
+        '一台已经不在的设备'
+      }
       onBossSettings={() => openSettings({ cat: 'bosses' })}
       onTalkAside={() => void talkAside(task)}
       onLegacyMemory={() =>

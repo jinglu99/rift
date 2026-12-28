@@ -438,3 +438,47 @@ test('two bosses look after one project, and work goes back to the one that gave
     page.getByRole('button', { name: '「登录是怎么做的」做完了' }),
   ).toHaveCount(0);
 });
+
+test('a boss asks another for help, and the user reads both ways before anything is sent', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await begin(page);
+  await openSettings(page, '总管');
+  // Kept to one device, so what it writes would get to others.
+  await page
+    .getByRole('switch', { name: '以后新加的设备能干小北的活' })
+    .click();
+  await page.getByRole('radio', { name: '阿满' }).click();
+  await page.getByRole('button', { name: '让阿满开始工作' }).click();
+  await expect(page.locator('.head .title')).toHaveText('阿满');
+  const bosses = taskGroup(page, '总管');
+  const go = (name: string) =>
+    bosses.locator('.boss-row .item').filter({ hasText: name }).click();
+  await go('小北');
+  await say(
+    page,
+    '[[rift ask_boss {"to":"阿满","text":"blog 里怎么做拖动？"}]]',
+  );
+  const card = page.getByRole('region', { name: '权限确认' });
+  await expect(card).toContainText('想请阿满帮忙');
+  await expect(card).toContainText('blog 里怎么做拖动？');
+  await expect(card).toContainText('阿满不限设备，小北只在 desk 上做');
+  await card.getByLabel('以后小北找阿满都不用问我').check();
+  await card.getByRole('button', { name: /^发给它/ }).click();
+  await expect(card).toHaveCount(0);
+
+  await go('阿满');
+  const asked = page.getByRole('button', { name: '小北请它帮忙' });
+  await expect(asked).toBeVisible({ timeout: 20_000 });
+  await asked.click();
+  await expect(page.getByText('blog 里怎么做拖动？').first()).toBeVisible();
+
+  await openSettings(page, '总管');
+  await page.getByRole('radio', { name: '小北' }).click();
+  await expect(
+    page
+      .getByRole('radiogroup', { name: '小北发给阿满' })
+      .getByRole('radio', { name: '不用问' }),
+  ).toBeChecked();
+});

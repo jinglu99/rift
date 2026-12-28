@@ -1,3 +1,4 @@
+import type { Letter } from '@shared/bosspage';
 import { asksForEnvVar } from '@shared/envvars';
 import { baseName } from '@shared/format';
 import { agreeText, inMarkdown, isHubTool } from '@shared/hub';
@@ -23,6 +24,7 @@ import {
   waitNote,
 } from '@/components/dock';
 import { EnvAsked, EnvOnCard } from '@/components/env-on-card';
+import { SheetSwitch } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import { Markdown } from '@/markdown/markdown';
 import { radius, space } from '@/theme/tokens';
@@ -39,6 +41,9 @@ type Props = {
   workdir: string;
   online: boolean;
   onRespond: Respond;
+  // Where what one boss writes to another gets to, and how to have it sent without a question from now on.
+  letter?: Letter;
+  onFree?(l: Letter): Promise<string | null>;
 };
 
 // ApprovalCard asks whether the agent may do what it wants to do next.
@@ -46,6 +51,9 @@ export function ApprovalCard(props: Props) {
   const c = usePalette();
   const { request } = props;
   const [saying, setSaying] = useState(false);
+  const [free, setFree] = useState(false);
+  const [failed, setFailed] = useState('');
+  const { letter, onFree } = props;
   const { busy, error, respond } = useRespond(props.onRespond);
   const tool = request.tool ?? '';
   const diff = editDiff(tool, request.input ?? {});
@@ -55,10 +63,22 @@ export function ApprovalCard(props: Props) {
   // Its value is typed in on a computer, so there is nothing to approve here.
   const asked = asksForEnvVar(request);
 
+  const agree = async () => {
+    if (free && letter && onFree) {
+      const e = await onFree(letter);
+      if (e) return setFailed(e);
+    }
+    await respond({ decision: 'allow' });
+  };
+
   return (
     <Dock>
       <DockHead
-        title={readDir ? '想读取项目以外的文件' : permissionTitle(tool)}
+        title={
+          readDir
+            ? '想读取项目以外的文件'
+            : permissionTitle(tool, request.input)
+        }
         note={waitNote(props.online, props.more)}
       />
       <ScrollView
@@ -82,6 +102,23 @@ export function ApprovalCard(props: Props) {
               >
                 {requestDetail(request, props.workdir)}
               </Text>
+            )}
+            {letter && (
+              <>
+                <Text
+                  style={[
+                    styles.said,
+                    { color: letter.warn ? c.textAttention : c.textSecondary },
+                  ]}
+                >
+                  {letter.note}
+                </Text>
+                <SheetSwitch
+                  label={`以后${letter.from.ways.name}找${letter.to.ways.name}都不用问我`}
+                  on={free}
+                  onChange={setFree}
+                />
+              </>
             )}
             <EnvOnCard ev={request} />
           </>
@@ -110,7 +147,7 @@ export function ApprovalCard(props: Props) {
           </View>
         )}
       </ScrollView>
-      <DockError>{error}</DockError>
+      <DockError>{error || failed}</DockError>
       {saying ? (
         <Say
           keep={`deny:${props.id}`}
@@ -135,7 +172,7 @@ export function ApprovalCard(props: Props) {
                 label={agreeText(tool)}
                 primary
                 disabled={disabled}
-                onPress={() => void respond({ decision: 'allow' })}
+                onPress={() => void agree()}
                 style={dockStyles.more}
               />
             )}

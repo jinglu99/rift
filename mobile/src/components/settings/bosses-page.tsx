@@ -9,6 +9,9 @@ import {
   pageText,
   type ProjectRow,
   projectRows,
+  reaches,
+  reachModes,
+  reachNote,
   readFrom,
   stopText,
   unseen,
@@ -22,6 +25,7 @@ import type {
   Category,
   CategoryChange,
   PermissionMode,
+  ReachMode,
   WaysChange,
 } from '@shared/types';
 import { ruled, TOO_OLD, toggled, whereText, widened } from '@shared/where';
@@ -263,6 +267,34 @@ export function BossesPage() {
             </>
           ) : (
             <Note>{TOO_OLD}</Note>
+          )}
+          {/* An older riftd says nothing of it. */}
+          {c.reach && list.length > 1 && (
+            <Group
+              title="请别的总管帮忙"
+              note={`它们看不到${c.ways.name}的项目、任务和记忆，只看得到发过去的话。`}
+            >
+              {list
+                .filter((x) => x.id !== c.id)
+                .map((x) => (
+                  <Pick
+                    key={x.id}
+                    label={`${c.ways.name}发给${x.ways.name}`}
+                    note={reachNote(
+                      c,
+                      x,
+                      (id) =>
+                        own.find((o) => o.id === id)?.name ??
+                        '一台已经不在的设备',
+                    )}
+                    value={reaches(c, x)}
+                    options={(Object.keys(reachModes) as ReachMode[]).map(
+                      (m) => ({ value: m, label: reachModes[m] }),
+                    )}
+                    onPick={(mode) => void rule({ reach: { [x.id]: mode } })}
+                  />
+                ))}
+            </Group>
           )}
           <Group title="怎么做事">
             {(Object.keys(ways) as BossStyle[]).map((s) => (

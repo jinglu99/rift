@@ -212,6 +212,9 @@ func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.S
 	}
 	snap := t.t
 	m.broadcast(Notice{Task: &snap})
+	if c.BossTaskID == "" {
+		m.newPeers()
+	}
 	if old.ID != "" {
 		if err := m.putAway(ctx, old.ID); err != nil {
 			log.Printf("task %s: put away the boss it was: %v", old.ID, err)
@@ -412,6 +415,9 @@ func (m *Manager) replaced(ctx context.Context) {
 	}
 	// What waits for another device may be for another one now.
 	m.sendOut(ctx)
+	if m.opt.Bosses != nil {
+		m.letDown(ctx)
+	}
 	if err := m.forTheUser(ctx); err != nil {
 		log.Printf("show what bosses that are gone had done: %v", err)
 	}
@@ -427,7 +433,7 @@ func (m *Manager) guide(t *task) string {
 		return ""
 	}
 	if t.kin.role == protocol.RoleBossChat {
-		return boss.ChatGuide(m.whole(c))
+		return boss.ChatGuide(m.whole(c), m.otherBosses(c.ID))
 	}
 	var unsorted []string
 	for _, p := range m.opt.Workdirs.Projects() {
@@ -435,7 +441,7 @@ func (m *Manager) guide(t *task) string {
 			unsorted = append(unsorted, p.Path)
 		}
 	}
-	return boss.Guide(m.whole(c), unsorted)
+	return boss.Guide(m.whole(c), unsorted, m.otherBosses(c.ID))
 }
 
 // decideBoss says what a boss may do besides reaching other tasks: look at the projects it looks after, ask the user,
@@ -589,6 +595,9 @@ func (m *Manager) UpdateCategory(ctx context.Context, id string, ch protocol.Cat
 	c, err := m.opt.Bosses.Update(id, ch)
 	if err != nil {
 		return c, err
+	}
+	if ch.Name != nil || ch.Off != nil || ch.Ways != nil && ch.Ways.Name != nil {
+		m.newPeers()
 	}
 	return m.whole(c), m.newWays(ctx, c)
 }
