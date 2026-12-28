@@ -22,7 +22,8 @@ func (s Services) mountTodos(mux *http.ServeMux) {
 			return
 		}
 		limit, _ := strconv.Atoi(q.Get("done"))
-		list, err := s.Tasks.Todos(r.Context(), q.Get("q"), limit)
+		// A client from before takes what was dropped for done, so only those that ask for it get it.
+		list, err := s.Tasks.Board(r.Context(), q.Get("q"), limit, q.Get("ended") != "")
 		reply(w, http.StatusOK, list, err)
 	}))
 	mux.Handle("POST /v1/todos", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {

@@ -58,11 +58,11 @@ func (m *Manager) autoNext(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	tasks, err := m.taskMap(ctx)
+	at, err := m.doers(ctx)
 	if err != nil {
 		return err
 	}
-	if !m.idle(todos, tasks) {
+	if !m.idle(todos, at.tasks) {
 		return nil
 	}
 	for _, t := range todos {

@@ -254,7 +254,7 @@ func TestWhatAgentsMayNotDoToTheBoard(t *testing.T) {
 func TestWorkOfABossGoesOverTheBoard(t *testing.T) {
 	h := newHub(t)
 	ctx := context.Background()
-	h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "修好登录", Title: "登录不再掉线", Project: "proj"})
+	h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "[[edit login.go package x]]", Title: "登录不再掉线", Project: "proj"})
 	h.waitTold(t, h.boss.ID, 1)
 	h.wait(t, h.boss.ID, protocol.TaskIdle)
 	list, _ := h.m.Todos(ctx, "", 0)
@@ -262,7 +262,7 @@ func TestWorkOfABossGoesOverTheBoard(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 	x := h.stands(t, list.Todos[0].ID, protocol.ColumnNow, "")
-	if !strings.Contains(x.Result, "收到：修好登录") {
+	if x.Shows != protocol.ColumnFinished || !x.Rested || x.Result == "" {
 		t.Errorf("what came of it: %q", x.Result)
 	}
 	how := "退出再登录一次，等一小时"
@@ -328,17 +328,13 @@ func TestATaskOfTheUsersDoesAThing(t *testing.T) {
 	}
 }
 
-// What changed code is not over because its agent says so.
+// Nothing is over because its agent says so: the user has a look first, and before them the boss that gave the work.
 func TestAnAgentSaysItIsDone(t *testing.T) {
 	h := newHub(t)
-	for name, branch := range map[string]string{"only looked": "", "changed code": "fix-login"} {
-		x, a := h.add(t, named(name)), h.working(t)
-		y, err := h.m.lock(a.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		y.t.Branch = branch
-		y.mu.Unlock()
+	own := h.begin(t, protocol.PermissionAuto, "[[slow 20000]]", lineage{})
+	h.wait(t, own.ID, protocol.TaskRunning)
+	for name, a := range map[string]protocol.Task{"the user's own": own, "for a boss": h.working(t)} {
+		x := h.add(t, named(name))
 		h.must(t, a.ID, protocol.AgentHubRequest{Action: protocol.HubTodoTake, TodoID: x.ID})
 		done := turned(protocol.TodoDone)
 		req := protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: x.ID, Todo: &done}
@@ -347,10 +343,10 @@ func TestAnAgentSaysItIsDone(t *testing.T) {
 		}
 		done.Result = ptr("不再掉线")
 		h.must(t, a.ID, req)
-		if branch == "" {
-			h.stands(t, x.ID, protocol.ColumnDone, "")
-		} else {
+		if a.ID == own.ID {
 			h.stands(t, x.ID, protocol.ColumnYou, protocol.WaitTest)
+		} else if got := h.stands(t, x.ID, protocol.ColumnNow, ""); got.Shows != protocol.ColumnNow || got.Result != "不再掉线" {
+			t.Errorf("it is still at it: %+v", got)
 		}
 	}
 }

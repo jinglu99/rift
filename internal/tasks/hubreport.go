@@ -59,6 +59,9 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	if done && boss {
 		m.handOver(ctx, id)
 	}
+	if done && err == nil {
+		err = m.showOnlyRead(ctx, id)
+	}
 	if err != nil {
 		log.Printf("task %s: pass on what became of its work: %v", id, err)
 	}
@@ -136,7 +139,7 @@ func orElse(s, other string) string {
 }
 
 var kindWords = map[protocol.MessageKind]string{
-	protocol.MessageDone: "做完了", protocol.MessageFailed: "出错了", protocol.MessageStopped: "被停下了", protocol.MessageGone: "被删除了",
+	protocol.MessageDone: "这一轮做完了", protocol.MessageFailed: "出错了", protocol.MessageStopped: "被停下了", protocol.MessageGone: "被删除了",
 	protocol.MessageCut: "被打断了，等用户决定",
 }
 
@@ -221,6 +224,14 @@ func (m *Manager) catchUp(ctx context.Context) error {
 	}
 	if err := m.answeredBefore(ctx); err != nil {
 		return err
+	}
+	// What was at rest before riftd knew where that belongs, or as it stopped.
+	open, err := m.opt.Store.OpenTodos(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range open {
+		m.lookAgain(ctx, t)
 	}
 	stops, err := m.opt.Store.Stops(ctx)
 	if err != nil {

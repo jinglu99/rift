@@ -71,6 +71,19 @@ func TestBoardFromAnAgentToDone(t *testing.T) {
 	if l := board().Todos; len(l) != 1 || l[0].Column != protocol.ColumnDone {
 		t.Errorf("after a restart: %+v", l)
 	}
+	// What was dropped only goes to clients that ask for it: one from before would take it for done.
+	var other protocol.Todo
+	dropped, why := protocol.TodoDropped, "用不上"
+	if code := r.do("POST", "/v1/todos", protocol.TodoChange{Title: &why}, &other); code != 201 {
+		t.Fatalf("add: %d", code)
+	}
+	if code := r.do("PATCH", "/v1/todos/"+other.ID, protocol.TodoChange{State: &dropped, Note: &why}, &other); code != 200 || other.Shows != protocol.ColumnDone {
+		t.Fatalf("drop: %d %+v", code, other)
+	}
+	var all protocol.TodoList
+	if code := r.do("GET", "/v1/todos?q=&ended=1", nil, &all); code != 200 || len(all.Todos) != 2 || len(board().Todos) != 1 {
+		t.Errorf("what is over: %d %+v", code, all)
+	}
 }
 
 // A boss brings something major up and says how it is to be done; the user agrees after a restart, and it begins with

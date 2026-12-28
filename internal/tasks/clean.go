@@ -137,6 +137,10 @@ func (m *Manager) standing(ctx context.Context, id string) (j judged, err error)
 	j.finished = laterOf(j.finished, j.t.ActiveAt)
 	for _, x := range todos {
 		switch {
+		case x.State == protocol.TodoDropped && x.ReplacedBy != nil:
+			// A boss may have said so: nobody looked at what is in the folder.
+			j.finished = laterOf(j.finished, x.DoneAt)
+			j.open = append(j.open, "这件事由「"+x.ReplacedBy.Title+"」取代了，它做到一半的要不要留由你定")
 		case x.State == protocol.TodoDone || x.State == protocol.TodoDropped:
 			j.approved, j.finished = true, laterOf(j.finished, x.DoneAt)
 		case x.Ready != "":
@@ -204,7 +208,7 @@ func (m *Manager) keeps(j judged, c protocol.AutoClean, by protocol.CleanedBy) s
 	case j.edits:
 		return "它直接在项目文件夹里改过文件，分不清哪些是它改的"
 	case j.finished.IsZero():
-		return "不知道它是什么时候做完的"
+		return "不知道它是什么时候结束的"
 	case by != protocol.CleanedByRift:
 		return ""
 	}
@@ -213,14 +217,14 @@ func (m *Manager) keeps(j judged, c protocol.AutoClean, by protocol.CleanedBy) s
 		return "没有打开自动清理"
 	}
 	if j.finished.Before(since) {
-		return "打开自动清理之前就做完了，等你来清"
+		return "打开自动清理之前就结束了，等你来清"
 	}
 	wait := time.Duration(c.AfterHours) * time.Hour
 	if j.moved && j.approved {
 		wait = min(wait, cleanSettle)
 	}
 	if left := wait - m.now().Sub(j.finished); left > 0 {
-		return fmt.Sprintf("做完还不久，%s后清", spanWord(left))
+		return fmt.Sprintf("结束还不久，%s后清", spanWord(left))
 	}
 	return ""
 }
@@ -321,7 +325,7 @@ func (m *Manager) Clean(ctx context.Context, category string, picks []protocol.C
 	mine := m.workDone(category)
 	for _, p := range picks {
 		if !slices.Contains(mine, p.TaskID) {
-			out.Outcomes = append(out.Outcomes, protocol.CleanOutcome{TaskID: p.TaskID, Why: "它不在做完的任务里了，看一下最新的再清"})
+			out.Outcomes = append(out.Outcomes, protocol.CleanOutcome{TaskID: p.TaskID, Why: "它不在已结束的任务里了，看一下最新的再清"})
 			continue
 		}
 		out.Outcomes = append(out.Outcomes, m.cleanOne(ctx, category, p.TaskID, protocol.CleanedByUser, func(j judged) string {
@@ -597,7 +601,7 @@ func cleanedText(gone []protocol.CleanOutcome) string {
 	if len(names) > 5 {
 		names, more = names[:5], "等"
 	}
-	out := fmt.Sprintf(" %d 个做完的任务：%s%s", len(gone), strings.Join(names, ""), more)
+	out := fmt.Sprintf(" %d 个已结束的任务：%s%s", len(gone), strings.Join(names, ""), more)
 	if sum > 0 {
 		out += "，腾出约 " + sizeWord(sum)
 	}

@@ -448,6 +448,13 @@ func (s *Store) Renamed(ctx context.Context, taskID string) (bool, error) {
 	return yes, nil
 }
 
+// ToolCalls are the calls of tools the agent of a task and its sub-agents made, in order, with what they were given.
+func (s *Store) ToolCalls(ctx context.Context, taskID string) ([]protocol.Event, error) {
+	var out []protocol.Event
+	err := s.eachEvent(ctx, `SELECT data FROM events WHERE task_id=? AND seq>? AND json_extract(data, '$.type') = 'tool_call' ORDER BY seq LIMIT ?`, taskID, 0, -1, func(e protocol.Event) { out = append(out, e) })
+	return out, err
+}
+
 // ToolsUsed names the tools a task's agent called, each once.
 func (s *Store) ToolsUsed(ctx context.Context, taskID string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT coalesce(json_extract(data, '$.tool'), '') FROM events WHERE task_id=? AND json_extract(data, '$.type') = 'tool_call'`, taskID)

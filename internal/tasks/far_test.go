@@ -256,7 +256,7 @@ func TestWorkGoesWhereItCanBeDone(t *testing.T) {
 	}
 	// Its result comes back and says from where; the board of box shows it.
 	eventuallyTrue(t, "desk hears of it", func() bool { return strings.Contains(l.told("desk"), "d_box done") })
-	if said := l.told("desk"); !strings.Contains(said, "在「box」上）做完了") {
+	if said := l.told("desk"); !strings.Contains(said, "在「box」上）这一轮做完了") {
 		t.Errorf("told %s", said)
 	}
 	if list, err := l.devs["box"].m.Todos(context.Background(), "", 5); err != nil || len(list.Todos) != 1 || list.Todos[0].Title != "首页更清楚" || list.Todos[0].AddedBy.DeviceID != "d_desk" {
@@ -550,7 +550,7 @@ func TestACallCutOffIsNotDoneTwice(t *testing.T) {
 	l.lose = 2
 	_, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "LOST-ANSWER", Project: "app", Needs: []string{"mcp:docs"}})
 	refused(t, "no answer", err, "不确定派成了没有")
-	eventuallyTrue(t, "desk hears of both", func() bool { return strings.Count(l.told("desk"), "）做完了") == 2 })
+	eventuallyTrue(t, "desk hears of both", func() bool { return strings.Count(l.told("desk"), "）这一轮做完了") == 2 })
 }
 
 func TestWhoIsGivenWorkGivesNoneAway(t *testing.T) {
@@ -755,5 +755,5 @@ func TestResultsDoNotMissTheirTurn(t *testing.T) {
 	})
 	time.Sleep(100 * time.Millisecond)
 	close(slow)
-	eventuallyTrue(t, "desk hears of both", func() bool { return strings.Count(l.told("desk"), "）做完了") == 2 })
+	eventuallyTrue(t, "desk hears of both", func() bool { return strings.Count(l.told("desk"), "）这一轮做完了") == 2 })
 }
