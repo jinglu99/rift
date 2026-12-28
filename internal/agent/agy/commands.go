@@ -37,7 +37,7 @@ func (a *Adapter) CommandsWithEnv(ctx context.Context, workdir string, baseEnv [
 	}
 	defer os.RemoveAll(dir)
 	home, _ := os.UserHomeDir()
-	if err := prepareHome(dir, home, x); err != nil {
+	if err := prepareHome(dir, home, x, nil); err != nil {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, path, "acp", "--gemini-dir", dir)

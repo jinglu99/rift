@@ -72,7 +72,7 @@ func (m *Manager) AskTodo(ctx context.Context, id, text string) (protocol.TodoTa
 		if m.closing.Load() {
 			return
 		}
-		if talk.Answer = strings.TrimSpace(said); err != nil || talk.Answer == "" {
+		if talk.Answer = strings.TrimSpace(m.hide(said)); err != nil || talk.Answer == "" {
 			log.Printf("answer about %s: %v", id, err)
 			talk.Failed, talk.Answer = true, "没能回答，可以换个问法再问一次"
 		}

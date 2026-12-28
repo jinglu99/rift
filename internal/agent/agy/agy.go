@@ -135,7 +135,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 			x = &agent.Extensions{HostAllowed: true}
 		}
 		home, _ := os.UserHomeDir()
-		switch err := prepareHome(spec.AgentHome, home, x, spec.AskCommands...); {
+		switch err := prepareHome(spec.AgentHome, home, x, rules(spec)); {
 		case errors.Is(err, errNoLogin) && x.HostAllowed:
 		case errors.Is(err, errNoLogin):
 			// agy's own folder still works for whatever login it has; the user is told it loaded agy's own skills.

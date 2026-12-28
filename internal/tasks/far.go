@@ -407,6 +407,7 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		}
 		defer free()
 		ans.Text, err = answer(ctx)
+		ans.Text = m.hide(ans.Text)
 	case protocol.HubStart:
 		dir, perr := m.placeFor(ctx, me, c)
 		if perr != nil {

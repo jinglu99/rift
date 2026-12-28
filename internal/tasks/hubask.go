@@ -110,7 +110,7 @@ func (m *Manager) listen(ctx context.Context, t *task, sess agent.Session) (stri
 			case ev.Type == protocol.EventPermissionRequest:
 				d := protocol.DecisionDeny
 				if p, ok := policy.ToolPath(ev.Tool, ev.Input); ok && policy.ReadOnly(ev.Tool) && t.lock() == nil {
-					if p == "" || m.toolAllows(t, ev.Tool, p) {
+					if m.guarded(t, ev.Tool, ev.Input) == "" && (p == "" || m.toolAllows(t, ev.Tool, p)) {
 						d = protocol.DecisionAllow
 					}
 					t.mu.Unlock()
@@ -168,7 +168,7 @@ func (m *Manager) answered(id string, who protocol.MessageFrom, q, text string, 
 		log.Printf("task %s: show an answer: %v", id, err)
 	}
 	if err == nil {
-		t.heard = append(t.heard, fmt.Sprintf("「%s」（%s）直接回答了用户的问题「%s」：\n%s", who.Title, who.TaskID, q, clipped(text, reportLen)))
+		t.heard = append(t.heard, fmt.Sprintf("「%s」（%s）直接回答了用户的问题「%s」：\n%s", who.Title, who.TaskID, q, clipped(m.hide(text), reportLen)))
 	}
 }
 

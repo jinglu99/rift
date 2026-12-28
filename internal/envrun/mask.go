@@ -3,6 +3,7 @@ package envrun
 import (
 	"bytes"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -13,24 +14,19 @@ const minMasked = 8
 
 type pattern struct {
 	text []byte
-	name []byte
+	name string
 }
 
-// Masker passes output on with every value written as [NAME], also when a value arrives in pieces. It keeps back only
-// what may be the beginning of one. A value changed on the way out, such as encoded, is not recognised.
-type Masker struct {
-	mu   sync.Mutex
-	w    io.Writer
-	pats []pattern
-	held []byte
-}
+// Hidden are texts to keep out of what is shown, the longest first, so a value that begins with another is taken whole.
+type Hidden []pattern
 
-func NewMasker(w io.Writer, values map[string]string) *Masker {
-	m := &Masker{w: w}
-	for name, v := range values {
+// Hide has every value replaced, given as value to name. The lines of a value of several count each for themselves too.
+func Hide(names map[string]string) Hidden {
+	var h Hidden
+	for v, name := range names {
 		add := func(s string) {
 			if len(s) >= minMasked {
-				m.pats = append(m.pats, pattern{[]byte(s), []byte("[" + name + "]")})
+				h = append(h, pattern{[]byte(s), name})
 			}
 		}
 		add(v)
@@ -40,14 +36,62 @@ func NewMasker(w io.Writer, values map[string]string) *Masker {
 			}
 		}
 	}
-	// The longest first, so a value that begins with another is taken whole.
-	slices.SortFunc(m.pats, func(a, b pattern) int {
+	slices.SortFunc(h, func(a, b pattern) int {
 		if d := len(b.text) - len(a.text); d != 0 {
 			return d
 		}
-		return bytes.Compare(a.name, b.name)
+		return strings.Compare(a.name, b.name)
 	})
-	return m
+	return h
+}
+
+// Replace writes as(name) for every value in text. Unless it is the last there is, rest is the end of it that may be the
+// beginning of a value; found names the values there were. A value changed on the way out, such as encoded, is not
+// recognised.
+func (h Hidden) Replace(text []byte, last bool, as func(name string) string) (out, rest []byte, found []string) {
+	i := 0
+scan:
+	for i < len(text) {
+		here := text[i:]
+		for _, p := range h {
+			if p.text[0] != here[0] {
+				continue
+			}
+			if bytes.HasPrefix(here, p.text) {
+				out = append(out, as(p.name)...)
+				i += len(p.text)
+				if !slices.Contains(found, p.name) {
+					found = append(found, p.name)
+				}
+				continue scan
+			}
+			if !last && bytes.HasPrefix(p.text, here) {
+				break scan
+			}
+		}
+		out = append(out, here[0])
+		i++
+	}
+	return out, text[i:], found
+}
+
+// Masker passes output on with every value written as [NAME], also when a value arrives in pieces. It keeps back only
+// what may be the beginning of one.
+type Masker struct {
+	mu   sync.Mutex
+	w    io.Writer
+	hide Hidden
+	held []byte
+}
+
+func NewMasker(w io.Writer, values map[string]string) *Masker {
+	names := map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		if _, ok := names[values[name]]; !ok {
+			names[values[name]] = name
+		}
+	}
+	return &Masker{w: w, hide: Hide(names)}
 }
 
 func (m *Masker) Write(p []byte) (int, error) {
@@ -68,28 +112,8 @@ func (m *Masker) Flush() error {
 }
 
 func (m *Masker) pass(last bool) error {
-	var out []byte
-	i := 0
-scan:
-	for i < len(m.held) {
-		rest := m.held[i:]
-		for _, p := range m.pats {
-			if p.text[0] != rest[0] {
-				continue
-			}
-			if bytes.HasPrefix(rest, p.text) {
-				out = append(out, p.name...)
-				i += len(p.text)
-				continue scan
-			}
-			if !last && bytes.HasPrefix(p.text, rest) {
-				break scan
-			}
-		}
-		out = append(out, rest[0])
-		i++
-	}
-	m.held = append(m.held[:0], m.held[i:]...)
+	out, rest, _ := m.hide.Replace(m.held, last, func(name string) string { return "[" + name + "]" })
+	m.held = append(m.held[:0], rest...)
 	if len(out) == 0 {
 		return nil
 	}

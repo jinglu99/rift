@@ -48,6 +48,7 @@ func (m *Manager) StepOutput(ctx context.Context, id, toolUseID string) (protoco
 	ctx, cancel := context.WithTimeout(ctx, m.opt.StepTimeout)
 	defer cancel()
 	out, err := r.TaskOutput(ctx, taskID)
+	out.Output = m.hide(out.Output)
 	return out, stepErr(err)
 }
 
@@ -125,6 +126,7 @@ func (m *Manager) answerSide(t *task, asker agent.SideAsker, q protocol.SideQues
 		log.Printf("task %s: side question: %v", t.t.ID, err)
 		failure = "没能回答这个追问"
 	}
+	answer, failure = m.hideFrom(t, answer), m.hide(failure)
 	if err := m.opt.Store.FinishSideQuestion(context.Background(), q.ID, answer, failure); err != nil && !errors.Is(err, store.ErrNotFound) {
 		log.Printf("task %s: finish side question: %v", t.t.ID, err)
 	}

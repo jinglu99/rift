@@ -23,11 +23,16 @@ const (
 
 // agentCalls lets a request a command of an agent makes on the local socket through only once the user has said yes: on
 // this socket it would otherwise count as the user (decision 0203). What the agents' own tools call checks their token
-// itself and is not asked about.
+// itself and is not asked about; there a command may only use its own task's token (decision 0229).
 func (s Services) agentCalls(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, _ := auth.From(r.Context())
-		if p.AgentTask == "" || strings.HasPrefix(r.URL.Path, "/v1/agent/") {
+		agents := strings.HasPrefix(r.URL.Path, "/v1/agent/")
+		if agents && p.AgentTask != "" && s.Tasks != nil && s.Tasks.OthersToken(bearerToken(r), p.AgentTask) {
+			writeError(w, http.StatusForbidden, "这个令牌是别的任务的，只有那个任务自己能用")
+			return
+		}
+		if p.AgentTask == "" || agents {
 			next.ServeHTTP(w, r)
 			return
 		}

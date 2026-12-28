@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"rift/internal/policy"
 	"rift/internal/protocol"
 )
 
@@ -182,5 +183,28 @@ func TestBashTellsOfItsProcess(t *testing.T) {
 	out := callTool(t, e, "Bash", map[string]any{"command": "echo $$"})
 	if len(began) != 1 || strings.TrimSpace(out.text) != fmt.Sprint(began[0]) || len(ended) != 1 {
 		t.Fatalf("began %v, ended %v, the command said %+v", began, ended, out)
+	}
+}
+
+// A search around a file with credentials passes it by; pointed at it, the approval says no.
+func TestSearchPassesByWhatIsGuarded(t *testing.T) {
+	home := t.TempDir()
+	for name, text := range map[string]string{".rift/device.key": "needle in the key", ".rift/riftd.log": "needle in the log"} {
+		p := filepath.Join(home, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yes := func(context.Context, string, map[string]any) (protocol.Decision, string) {
+		return protocol.DecisionAllow, ""
+	}
+	for guard, want := range map[*policy.Guard]string{nil: "needle in the key", policy.NewGuard(home): ""} {
+		out := callTool(t, &Executor{Workdir: home, Approve: yes, Guard: guard}, "Grep", map[string]any{"pattern": "needle"})
+		if !strings.Contains(out.text, "needle in the log") || strings.Contains(out.text, "in the key") != (want != "") {
+			t.Errorf("guard %v: %q", guard, out.text)
+		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"rift/internal/policy"
 	"rift/internal/protocol"
 )
 
@@ -60,6 +61,8 @@ type SessionSpec struct {
 	OwnMemoryOff bool
 	// AskCommands are commands the agent asks about before running, whatever its user's own settings allow.
 	AskCommands []string
+	// Guard names files the agent may not open, whatever its user's own settings allow; nil names none.
+	Guard *policy.Guard
 	// DisallowedTools disables built-in CLI tools (used when tools execute remotely via MCP).
 	DisallowedTools []string
 	// MCPConfig is passed via --mcp-config: a JSON string or the path of a JSON file (e.g. the loopback rift_exec tunnel).

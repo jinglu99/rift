@@ -40,7 +40,7 @@ func TestPrepareHome(t *testing.T) {
 	write(t, filepath.Join(skill, "SKILL.md"), "---\nname: feishu\n---\n")
 	dir := filepath.Join(t.TempDir(), "agents", "agy")
 
-	if err := prepareHome(dir, home, &agent.Extensions{Skills: []agent.SkillDir{{Name: "feishu", Dir: skill}, {Name: "old", Dir: skill}}}); err != nil {
+	if err := prepareHome(dir, home, &agent.Extensions{Skills: []agent.SkillDir{{Name: "feishu", Dir: skill}, {Name: "old", Dir: skill}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	// Signing in again later must reach the isolated folder: the token is a link, not a copy.
@@ -52,7 +52,7 @@ func TestPrepareHome(t *testing.T) {
 		t.Fatalf("settings %q", b)
 	}
 	// A second start with fewer skills drops the ones no longer in the library.
-	if err := prepareHome(dir, home, &agent.Extensions{Skills: []agent.SkillDir{{Name: "feishu", Dir: skill}}}); err != nil {
+	if err := prepareHome(dir, home, &agent.Extensions{Skills: []agent.SkillDir{{Name: "feishu", Dir: skill}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	ents, _ := os.ReadDir(filepath.Join(dir, "config", "skills"))
@@ -76,7 +76,7 @@ func TestPrepareHomeWithHostAllowed(t *testing.T) {
 	write(t, filepath.Join(lib, "SKILL.md"), "---\nname: own\n---\n")
 	dir := filepath.Join(t.TempDir(), "agy")
 	x := &agent.Extensions{HostAllowed: true, Skills: []agent.SkillDir{{Name: "own", Dir: lib}}}
-	if err := prepareHome(dir, home, x); err != nil {
+	if err := prepareHome(dir, home, x, nil); err != nil {
 		t.Fatal(err)
 	}
 	link := func(rel string) string {
@@ -89,7 +89,7 @@ func TestPrepareHomeWithHostAllowed(t *testing.T) {
 	}
 	// The library's copy wins over agy's own skill of the same name.
 	write(t, filepath.Join(lib, "SKILL.md"), "---\nname: own\ndescription: library\n---\n")
-	if err := prepareHome(dir, home, x); err != nil {
+	if err := prepareHome(dir, home, x, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(read("config/skills/own/SKILL.md"), "library") || !strings.Contains(read("config/skills/shared/SKILL.md"), "name: shared") {
@@ -102,7 +102,7 @@ func TestPrepareHomeWithHostAllowed(t *testing.T) {
 
 	// Switching off later takes the host's away again, and leaves what did not change in place for running tasks.
 	x.HostAllowed = false
-	if err := prepareHome(dir, home, x); err != nil {
+	if err := prepareHome(dir, home, x, nil); err != nil {
 		t.Fatal(err)
 	}
 	ents, _ := os.ReadDir(filepath.Join(dir, "config", "skills"))
@@ -133,7 +133,7 @@ func TestPrepareHomeCopiesSkills(t *testing.T) {
 	}
 	dir := filepath.Join(t.TempDir(), "agy")
 	x := &agent.Extensions{Skills: []agent.SkillDir{{Name: "hotspot-expert", Dir: lib}}}
-	if err := prepareHome(dir, home, x); err != nil {
+	if err := prepareHome(dir, home, x, nil); err != nil {
 		t.Fatal(err)
 	}
 	skill := filepath.Join(dir, "config", "skills", "hotspot-expert")
@@ -147,14 +147,14 @@ func TestPrepareHomeCopiesSkills(t *testing.T) {
 		t.Fatalf(".git copied: %v", err)
 	}
 	before, _ := os.Stat(filepath.Join(skill, "SKILL.md"))
-	if err := prepareHome(dir, home, x); err != nil {
+	if err := prepareHome(dir, home, x, nil); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := os.Stat(filepath.Join(skill, "SKILL.md")); !os.SameFile(before, after) {
 		t.Fatal("an unchanged skill was copied again")
 	}
 	write(t, filepath.Join(src, "SKILL.md"), "---\nname: hotspot-expert\n---\nversion two\n")
-	if err := prepareHome(dir, home, x); err != nil {
+	if err := prepareHome(dir, home, x, nil); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(skill, "SKILL.md")); !strings.Contains(string(b), "version two") {
@@ -167,7 +167,7 @@ func TestPrepareHomeCopiesSkills(t *testing.T) {
 }
 
 func TestPrepareHomeWithoutLogin(t *testing.T) {
-	if err := prepareHome(filepath.Join(t.TempDir(), "agy"), t.TempDir(), &agent.Extensions{}); err == nil {
+	if err := prepareHome(filepath.Join(t.TempDir(), "agy"), t.TempDir(), &agent.Extensions{}, nil); err == nil {
 		t.Fatal("prepared a home with no login to link")
 	}
 }
@@ -289,7 +289,7 @@ func TestPrepareHomeAsksFirst(t *testing.T) {
 			write(t, own, tc.have)
 		}
 		dir := filepath.Join(t.TempDir(), "agy")
-		if err := prepareHome(dir, home, &agent.Extensions{}, "rift-env"); err != nil {
+		if err := prepareHome(dir, home, &agent.Extensions{}, rules(agent.SessionSpec{AskCommands: []string{"rift-env"}})); err != nil {
 			t.Fatal(err)
 		}
 		got, _ := os.ReadFile(filepath.Join(dir, "antigravity-cli", "settings.json"))
@@ -338,5 +338,31 @@ func TestOwnToolIsNamedLikeClaudes(t *testing.T) {
 		if tool, _ := normalizeTool("call_mcp_tool", kind, call("other")); tool != "call_mcp_tool" {
 			t.Errorf("another server's, kind %q = %q", kind, tool)
 		}
+	}
+}
+
+func TestSettingsKeepFilesShut(t *testing.T) {
+	home := loggedInHome(t)
+	write(t, filepath.Join(home, ".gemini", "antigravity-cli", "settings.json"), `{"permissions":{"allow":["read_file(*)"],"deny":["command(sudo)"]}}`)
+	dir := filepath.Join(t.TempDir(), "agy")
+	spec := agent.SessionSpec{Guard: policy.NewGuard(home, filepath.Join(home, ".rift"))}
+	if err := prepareHome(dir, home, &agent.Extensions{}, rules(spec)); err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Permissions struct{ Allow, Ask, Deny []string }
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "antigravity-cli", "settings.json"))
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(home, ".rift", "device.key")
+	for _, want := range []string{"command(sudo)", "read_file(" + key + ")", "write_file(" + key + ")", "read_file(" + filepath.Join(home, ".rift", "agent-tools") + ")"} {
+		if !slices.Contains(s.Permissions.Deny, want) {
+			t.Errorf("%s is missing in %v", want, s.Permissions.Deny)
+		}
+	}
+	if len(s.Permissions.Allow) != 1 || len(s.Permissions.Ask) != 0 {
+		t.Errorf("permissions %+v", s.Permissions)
 	}
 }

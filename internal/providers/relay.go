@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"rift/internal/netproxy"
@@ -177,6 +178,48 @@ func toProvider(r *http.Request, client *http.Client, p protocol.ProviderConfig,
 
 // minHidden is the shortest key worth hiding: a shorter one, as local gateways take, turns up in ordinary words.
 const minHidden = 8
+
+// KeyNames maps every key kept on this device to what the user calls it, for keeping them out of conversations. A provider
+// not heard of since the start goes without its name.
+func (s *Service) KeyNames(ctx context.Context) (map[string]string, error) {
+	s.mu.Lock()
+	known := slices.Clone(s.cache.Providers)
+	s.mu.Unlock()
+	out := map[string]string{}
+	var failed error
+	add := func(keys *Secrets, of func() []protocol.ProviderConfig) {
+		if keys == nil {
+			return
+		}
+		all, err := keys.All()
+		failed = errors.Join(failed, err)
+		if len(all) == 0 {
+			return
+		}
+		named := of()
+		for id, k := range all {
+			if k.Value == "" || k.Value == localPlaceholderKey {
+				continue
+			}
+			out[k.Value] = "一个模型供应商的密钥"
+			if i := slices.IndexFunc(named, func(p protocol.ProviderConfig) bool { return p.ID == id }); i >= 0 {
+				out[k.Value] = "供应商「" + named[i].Name + "」的密钥"
+			}
+		}
+	}
+	add(s.LocalSecrets, func() []protocol.ProviderConfig {
+		if s.Local == nil {
+			return nil
+		}
+		kept, err := s.Local.Providers(ctx)
+		if err != nil {
+			return nil
+		}
+		return kept.Providers
+	})
+	add(s.Secrets, func() []protocol.ProviderConfig { return known })
+	return out, failed
+}
 
 // hideKey takes key out of what the provider says about a request it turned down. The agent shows those words in the
 // conversation, and some providers quote the key they were sent (decision 0220).
