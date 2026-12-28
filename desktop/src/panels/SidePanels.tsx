@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
+import { bossPanelName } from '../../../shared/bosspanel';
 import type { ReviewFile } from '../../../shared/review';
 import { Icon } from '../Icon';
 import { AddPanel } from './AddPanel';
@@ -26,6 +27,8 @@ import './panels.css';
 export function SidePanels(props: {
   panels: Panels;
   onChange: (f: (p: Panels) => Panels) => void;
+  // The page of the boss whose conversation this is beside; it cannot be closed (decision 0228).
+  boss?: ReactNode;
   files: ReviewFile[];
   // Set while the task's full history is still loading for the review panel.
   reviewLoading?: boolean;
@@ -48,8 +51,8 @@ export function SidePanels(props: {
   device: string;
   deviceName: string;
   taskId: string;
-  // Beside the conversation, over the whole window, or in a window of its own.
-  place: 'side' | 'full' | 'window';
+  // Beside the conversation, over it, over the whole window, or in a window of its own.
+  place: 'side' | 'over' | 'full' | 'window';
   title: string;
   onFull: (full: boolean) => void;
   // Moves the panels to a window of their own; absent where there are none.
@@ -78,8 +81,13 @@ export function SidePanels(props: {
     onReviewFocused?.();
   }, [reviewFocus, onReviewFocused]);
   const name = (t: PanelKind) =>
-    t === 'detail' ? props.detailName : panelName(t);
+    t === 'detail'
+      ? props.detailName
+      : t === 'boss'
+        ? bossPanelName
+        : panelName(t);
   const counts: Record<PanelKind, number | null> = {
+    boss: null,
     files: null,
     review: props.files.length,
     agents: props.agents.length,
@@ -101,13 +109,20 @@ export function SidePanels(props: {
     <aside
       className={`insp${place === 'side' ? '' : ` ${place}`}`}
       aria-label="右侧栏"
-      style={place === 'side' ? { width: props.width } : undefined}
+      style={
+        place === 'side' || place === 'over'
+          ? { width: props.width }
+          : undefined
+      }
     >
       {place === 'side' && props.handle}
       <div className="itabs">
         <div className="ptabs" role="tablist" aria-label="面板">
           {panels.tabs.map((t) => (
-            <div key={t} className={`ptab${panels.active === t ? ' on' : ''}`}>
+            <div
+              key={t}
+              className={`ptab${panels.active === t ? ' on' : ''}${t === 'boss' ? ' pinned' : ''}`}
+            >
               <button
                 role="tab"
                 aria-selected={panels.active === t}
@@ -118,14 +133,16 @@ export function SidePanels(props: {
                   <span className="tnum">{counts[t]}</span>
                 )}
               </button>
-              <button
-                className="x"
-                aria-label={`关闭${name(t)}`}
-                title="关闭"
-                onClick={() => close(t)}
-              >
-                <Icon name="close" size={12} />
-              </button>
+              {t !== 'boss' && (
+                <button
+                  className="x"
+                  aria-label={`关闭${name(t)}`}
+                  title="关闭"
+                  onClick={() => close(t)}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -179,6 +196,11 @@ export function SidePanels(props: {
       {place === 'window' && <div className="insp-title">{props.title}</div>}
       {panels.active === null && (
         <AddPanel onPick={(k) => onChange((p) => showPanel(p, k))} />
+      )}
+      {panels.active === 'boss' && (
+        <div className="ppanel" role="tabpanel" aria-label={bossPanelName}>
+          {props.boss}
+        </div>
       )}
       {panels.active === 'files' && (
         <div className="ppanel" role="tabpanel" aria-label="文件浏览器">

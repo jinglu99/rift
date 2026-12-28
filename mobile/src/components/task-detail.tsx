@@ -50,7 +50,8 @@ import {
 import { ApprovalCard } from '@/components/approval-card';
 import { BackgroundBar } from '@/components/background-bar';
 import { AskCard, EnterPlanCard, PlanCard } from '@/components/ask-card';
-import { Talks, useBosses } from '@/components/bosses';
+import { BossPanelButton } from '@/components/boss-panel';
+import { useBosses } from '@/components/bosses';
 import { Button } from '@/components/button';
 import { Composer } from '@/components/composer';
 import { Asks } from '@/components/consent';
@@ -298,7 +299,6 @@ export function TaskDetail(props: {
   const quiet = { color: c.textTertiary };
   const isBoss = !!task && bossy(task);
   const boss = isBoss ? bossFor(bosses, task) : undefined;
-  const [talks, setTalks] = useState(false);
   const talkAside = async () => {
     const r = await askDevice<Task>(
       routes.startBossChat(device, task?.category_id),
@@ -362,12 +362,11 @@ export function TaskDetail(props: {
           right={
             task && (
               <>
-                {task.role === 'boss' && !blocked && (
-                  <TextButton
-                    label="单独聊"
-                    onPress={() =>
-                      boss?.talks.length ? setTalks(true) : void talkAside()
-                    }
+                {task.role === 'boss' && boss && (
+                  <BossPanelButton
+                    boss={boss}
+                    blocked={!!blocked}
+                    onTalkAside={() => void talkAside()}
                   />
                 )}
                 {task.role === 'boss_chat' && boss && (
@@ -376,16 +375,6 @@ export function TaskDetail(props: {
                     onPress={() =>
                       router.push(taskHref(boss.device, boss.task.id))
                     }
-                  />
-                )}
-                {talks && boss && (
-                  <Talks
-                    boss={boss}
-                    onAnother={() => {
-                      setTalks(false);
-                      void talkAside();
-                    }}
-                    onClose={() => setTalks(false)}
                   />
                 )}
                 <IconButton
