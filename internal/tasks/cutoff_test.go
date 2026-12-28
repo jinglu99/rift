@@ -567,6 +567,73 @@ func TestTheQueueGoesOnWithIt(t *testing.T) {
 	}
 }
 
+// What came for a task while it was cut off waits for the user as well, also over a restart, and is then done in turn.
+func TestWhatCameWhileItWasCutOffSurvivesARestart(t *testing.T) {
+	restart := func(s *sleeper) { s.m.Close(); s.m = s.newManager(t) }
+	give := func(s *sleeper, id string, texts ...string) {
+		t.Helper()
+		x, err := s.m.lock(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer x.mu.Unlock()
+		for _, text := range texts {
+			if _, err := s.m.pass(context.Background(), x, protocol.MessageFrom{TaskID: "t_boss", Title: "小北", Kind: protocol.MessageNote}, text); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	waits := func(s *sleeper, id string, n int) {
+		t.Helper()
+		time.Sleep(50 * time.Millisecond)
+		if q, _ := s.lastQueue(t, id); s.now(t, id).Status != protocol.TaskInterrupted || len(q) != n || len(s.userTexts(t, id)) != 1 {
+			t.Fatalf("it went on by itself: %s, queue %v, %v", s.now(t, id).Status, q, s.userTexts(t, id))
+		}
+	}
+	t.Run("messages of its boss", func(t *testing.T) {
+		s := newSleeper(t)
+		cut := s.cut(t, s.create(t, protocol.PermissionAuto, "做").ID)
+		give(s, cut.ID, "第一条", "第二条")
+		// Twice: what was found out at the first start must hold at the second.
+		for range 2 {
+			restart(s)
+			waits(s, cut.ID, 2)
+		}
+		s.goOn(t, cut)
+		for i, want := range []string{"第一条", "第二条"} {
+			s.say(t, cut.ID, says, goodEnd)
+			eventuallyTrue(t, want+" is next", func() bool { return s.ad.last().count() == i+2 })
+			if told := s.ad.last().told(); !strings.HasSuffix(told, want) {
+				t.Fatalf("told %q, want %q last", told, want)
+			}
+		}
+		s.say(t, cut.ID, says, goodEnd)
+		s.wait(t, cut.ID, protocol.TaskIdle)
+		if got := s.userTexts(t, cut.ID); !slices.Equal(got, []string{"做", resumed, "第一条", "第二条"}) {
+			t.Fatalf("messages %q", got)
+		}
+	})
+	t.Run("a queue the user had stopped", func(t *testing.T) {
+		s := newSleeper(t)
+		task := s.create(t, protocol.PermissionAuto, "做")
+		s.enqueue(t, task.ID, "先留着")
+		if err := s.m.Interrupt(context.Background(), task.ID); err != nil {
+			t.Fatal(err)
+		}
+		s.say(t, task.ID, badEnd)
+		s.wait(t, task.ID, protocol.TaskInterrupted)
+		s.send(t, task.ID, "先做这个")
+		cut := s.cut(t, task.ID)
+		restart(s)
+		s.goOn(t, cut)
+		s.say(t, task.ID, says, goodEnd)
+		s.wait(t, task.ID, protocol.TaskIdle)
+		if q, paused := s.lastQueue(t, task.ID); len(q) != 1 || !paused || s.ad.last().count() != 1 {
+			t.Fatalf("queue %v paused %v, told %q", q, paused, s.ad.last().told())
+		}
+	})
+}
+
 func TestAWaitingScriptIsRunAgain(t *testing.T) {
 	s := newSleeper(t)
 	script := "sleep 20"

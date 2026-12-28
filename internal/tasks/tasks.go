@@ -458,11 +458,21 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 			return nil, err
 		}
 		t.paused = len(q) > 0
-		if pt.CutOff != nil && pt.CutOff.Going {
+		if pt.CutOff != nil {
 			c := *pt.CutOff
 			c.Going = false
-			if err := m.setCut(ctx, t, &c); err != nil {
-				return nil, err
+			if t.paused && !c.HeldQueue {
+				// What came after it was cut off is only held by this start, unless the user had stopped the queue before.
+				evs, err := opt.Store.Events(ctx, pt.ID, 0, 0)
+				if err != nil {
+					return nil, err
+				}
+				c.HeldQueue = !queuePaused(evs)
+			}
+			if c != *pt.CutOff {
+				if err := m.setCut(ctx, t, &c); err != nil {
+					return nil, err
+				}
 			}
 		}
 		if pt.Status != protocol.TaskRunning && pt.Status != protocol.TaskWaiting {
