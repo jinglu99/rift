@@ -1,4 +1,4 @@
-import type { Category, Event, Task } from '@shared/types';
+import type { BossWays, Category, Device, Event, Task } from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
 import { rememberWhom } from '@/rift/last-whom';
@@ -14,23 +14,37 @@ afterEach(() => void jest.useRealTimers());
 
 type App = Awaited<ReturnType<typeof openApp>>;
 
+const theWays: BossWays = {
+  name: '小北',
+  style: 'steady',
+  talk: '简短',
+  batch: '由你判断',
+  worker: 'claude-code',
+  worker_mode: 'auto',
+  hands: 4,
+  wishes: ['周五不要合并'],
+};
+const living = (task_id: string, device_id: string) => ({
+  task_id,
+  device_id,
+  n: 1,
+  ways: theWays,
+});
 const category = (over: Partial<Category> = {}): Category => ({
   id: 'work',
   name: '工作',
   projects: [],
+  matched: [],
+  repos: [],
+  devices: [],
+  extensions: [],
   boss_task_id: 'b1',
-  ways: {
-    name: '小北',
-    style: 'steady',
-    talk: '简短',
-    batch: '由你判断',
-    worker: 'claude-code',
-    worker_mode: 'auto',
-    hands: 4,
-    wishes: ['周五不要合并'],
-  },
+  home_device_id: 'nA',
+  bosses: [living('b1', 'nA')],
+  ways: theWays,
   ...over,
 });
+const idle = { boss_task_id: undefined, home_device_id: '', bosses: [] };
 const CATEGORIES = '/v1/devices/nA/v1/categories';
 const boss = (over: Partial<Task> = {}) =>
   task('b1', 'idle', {
@@ -99,7 +113,7 @@ describe('bosses on the first page', () => {
 
   it('are not there before there is one', async () => {
     await begin({
-      list: [category({ boss_task_id: undefined })],
+      list: [category(idle)],
       tasks: [task('t1', 'idle')],
     });
     expect(screen.queryByLabelText('总管')).toBeNull();
@@ -167,32 +181,38 @@ describe('the conversation of a boss', () => {
     expect(screen).toHavePathname('/task/nA/t9');
   });
 
-  it('has the user agree to what was settled in a talk aside', async () => {
+  it('lists the talks there were, and a talk leads back', async () => {
     const f = await begin({
       url: '/task/nA/b1',
       tasks: [
-        boss({ role: 'boss_chat', title: '登录怎么改', status: 'waiting' }),
+        boss(),
+        task('t9', 'idle', {
+          title: '登录怎么改',
+          role: 'boss_chat',
+          category_id: 'work',
+        }),
+        job('t_1', '修好登录', { parent_task_id: 't9' }),
       ],
       prep: (f) =>
         f.history('nA', 'b1', [
           ev(1, {
-            type: 'permission_request',
-            request_id: 'r1',
-            tool: 'mcp__rift__hand_over',
-            input: { text: '- 改成手机号登录' },
+            type: 'notice',
+            text: '「修好登录」做完了，在单独聊的「登录怎么改」里',
+            from: [{ task_id: 't9', title: '登录怎么改', kind: 'done' }],
           }),
-          ev(2, { type: 'status', status: 'waiting' }),
         ]),
     });
     await wait();
-    expect(screen.getByText('这样定，可以吗？')).toBeTruthy();
-    expect(screen.getByText('改成手机号登录')).toBeTruthy();
+    await fireEvent.press(screen.getByText(/^「修好登录」做完了，在单独聊的/));
+    expect(screen).toHavePathname('/task/nA/t9');
+    await fireEvent.press(screen.getByText('回主对话'));
+    expect(screen).toHavePathname('/task/nA/b1');
+    await fireEvent.press(screen.getAllByText('单独聊').at(-1)!);
     await fireEvent.press(
-      screen.getByRole('button', { name: '就这样，去安排' }),
+      within(screen.getByLabelText('单独聊过的')).getByText('登录怎么改'),
     );
-    expect(f.client.respond).toHaveBeenCalledWith('nA', 'b1', 'r1', {
-      decision: 'allow',
-    });
+    expect(screen).toHavePathname('/task/nA/t9');
+    expect(asked(f).some(([r]) => String(r).startsWith('POST'))).toBe(false);
   });
 
   it('is renamed in its settings', async () => {
@@ -210,37 +230,39 @@ describe('the conversation of a boss', () => {
 });
 
 describe('a new conversation', () => {
-  const chat = task('t9', 'idle', { role: 'boss_chat', category_id: 'work' });
-
-  it('is with the boss chosen, and only begun once when the message fails', async () => {
-    const f = await begin({ url: '/new' });
-    f.reply('POST', `${CATEGORIES}/work/chats`, chat);
+  it('goes on in the conversation of the boss chosen', async () => {
+    const f = await begin({
+      url: '/new',
+      tasks: [boss({ status: 'running' })],
+    });
     f.client.send.mockRejectedValueOnce(new Error('连接断开'));
     expect(screen.getByLabelText('要做的事')).toBeTruthy();
     await fireEvent.press(
       screen.getByRole('radio', { name: '小北，工作总管' }),
     );
-    await fireEvent.press(screen.getByRole('button', { name: '开始聊' }));
-    expect(screen.getByRole('alert').props.children).toBe(
-      '先写下想和小北聊什么',
+    const send = () =>
+      fireEvent.press(screen.getByRole('button', { name: '发给它' }));
+    await send();
+    expect(screen.getByRole('alert').props.children).toBe('先写下要小北做什么');
+    await fireEvent.changeText(
+      screen.getByLabelText('告诉小北的事'),
+      '登录怎么改',
     );
-    await fireEvent.changeText(screen.getByLabelText('想聊的事'), '登录怎么改');
-    await fireEvent.press(screen.getByRole('button', { name: '开始聊' }));
+    await send();
     expect(screen.getByRole('alert').props.children).toBe('连接断开');
-    await fireEvent.press(screen.getByRole('button', { name: '开始聊' }));
-    expect(
-      asked(f).filter(([r]) => r === 'POST /v1/categories/work/chats'),
-    ).toHaveLength(1);
+    await send();
+    // It is at something, so this waits its turn; no talk beside it is begun.
     expect(f.client.send).toHaveBeenLastCalledWith(
       'nA',
-      't9',
-      expect.objectContaining({ text: '登录怎么改' }),
+      'b1',
+      expect.objectContaining({ text: '登录怎么改', mode: 'queue' }),
     );
-    expect(screen).toHavePathname('/task/nA/t9');
+    expect(asked(f).some(([r]) => String(r).startsWith('POST'))).toBe(false);
+    expect(screen).toHavePathname('/task/nA/b1');
   });
 
-  it('follows the last one', async () => {
-    rememberWhom('nA work');
+  it('follows the last one, also to another device', async () => {
+    rememberWhom('nOld work');
     await begin({ url: '/new' });
     expect(screen.getByRole('radio', { name: '小北，工作总管' })).toBeChecked();
   });
@@ -254,41 +276,66 @@ describe('a new conversation', () => {
   it('offers no choice before there is a boss', async () => {
     await begin({
       url: '/new',
-      list: [category({ boss_task_id: undefined })],
+      list: [category(idle)],
       tasks: [],
     });
     expect(screen.queryByLabelText('和谁聊')).toBeNull();
   });
 });
 
+const server = (online: boolean): Device => {
+  const d = dev('nB', 'box', online);
+  return {
+    ...d,
+    kind: 'server',
+    info: {
+      ...d.info,
+      agents: [{ kind: 'claude-code', installed: true, logged_in: true }],
+    },
+  };
+};
+
 describe('the settings of bosses', () => {
-  const page = (list: Category[], prep?: (f: App) => void) =>
+  const BOX = '/v1/devices/nB/v1/categories';
+  const web = {
+    path: '/w',
+    name: 'web',
+    default_name: true,
+    init_script: '',
+  };
+  const page = (list: Category[], prep?: (f: App) => void, more = {}) =>
     begin({
       url: '/settings/bosses',
       list,
       prep: (f) => {
-        f.client.projects.mockResolvedValue([
-          { path: '/w', name: 'web', default_name: true, init_script: '' },
-        ]);
+        f.client.projects.mockImplementation((async (d: string) =>
+          d === 'nA' ? [web] : []) as never);
         prep?.(f as App);
       },
+      ...more,
     });
+  const two = {
+    devices: [dev('nA', 'mbp', true), server(true)],
+  };
+  const puts = (f: App) =>
+    asked(f)
+      .filter(([r]) => String(r).startsWith('PUT'))
+      .map(([, body]) => body);
 
   it('give it projects, ways and wishes', async () => {
     const f = await page([category()]);
     f.reply('PUT', `${CATEGORIES}/work`, category());
-    await fireEvent.press(screen.getByRole('switch', { name: /^web/ }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: /^还有 1 个项目没有总管/ }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: '归小北' }));
     await fireEvent.press(screen.getByRole('radio', { name: /^紧跟/ }));
     await fireEvent.press(
       screen.getByRole('button', { name: '派出去的权限，自动' }),
     );
     await fireEvent.press(screen.getByRole('radio', { name: /^完全放行/ }));
     await fireEvent.press(screen.getByText('去掉'));
-    expect(
-      asked(f)
-        .filter(([r]) => String(r).startsWith('PUT'))
-        .map(([, body]) => body),
-    ).toEqual([
+    expect(puts(f)).toEqual([
       { projects: ['/w'] },
       { ways: { style: 'close' } },
       { ways: { worker_mode: 'all' } },
@@ -296,89 +343,50 @@ describe('the settings of bosses', () => {
     ]);
   });
 
-  it('keep work to some devices', async () => {
+  it('show the projects of all devices as one list, and which devices do the work', async () => {
     const kept = category({
       projects: ['/w'],
-      matched: ['/lib'],
       repos: ['code.example.com'],
       devices: ['nA'],
-      extensions: [],
       clash: true,
     });
     const home = category({
       id: 'personal',
       name: '个人',
-      projects: [],
-      matched: [],
-      repos: [],
-      devices: [],
-      extensions: [],
-      boss_task_id: undefined,
+      ...idle,
+      ways: { ...theWays, name: '阿满' },
     });
-    home.ways = { ...home.ways, name: '阿满' };
-    const f = await page([kept, home], (a) => {
-      a.client.projects.mockResolvedValue([
-        { path: '/w', name: 'web', default_name: true, init_script: '' },
-        { path: '/lib', name: 'lib', default_name: true, init_script: '' },
-      ] as never);
-      a.reply('GET', '/v1/devices/nA/v1/extensions', {
-        items: [{ kind: 'mcp', name: 'docs' }],
-      });
-    });
+    const f = await page(
+      [kept, home],
+      (a) => {
+        a.client.projects.mockImplementation((async (d: string) =>
+          d === 'nA'
+            ? [web]
+            : [{ ...web, path: '/lib', name: 'lib' }]) as never);
+        a.reply('GET', BOX, [
+          { ...kept, projects: [], matched: ['/lib'] },
+          home,
+        ]);
+      },
+      two,
+    );
     f.reply('PUT', `${CATEGORIES}/work`, kept);
     f.reply('PUT', `${CATEGORIES}/personal`, home);
-    // The only device left, and a project its address puts here, stay as they are.
-    expect(screen.getByRole('switch', { name: /^mbp/ })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: /^lib/ })).toBeDisabled();
+    expect(screen.getByText('mbp · 手动选的')).toBeTruthy();
+    // What its address puts here stays.
+    expect(screen.getByText('box · 自动归类')).toBeTruthy();
+    expect(screen.getAllByText('移出')).toHaveLength(1);
+    expect(screen.getByText('小北住在这台 · 能')).toBeTruthy();
+    expect(screen.getByText('不做工作的事 · 不能')).toBeTruthy();
     await fireEvent.press(screen.getByText('没问题，就这样'));
-    await fireEvent.press(screen.getByRole('switch', { name: /^docs/ }));
-    await fireEvent.press(
-      screen.getByRole('button', { name: /加一个仓库地址/ }),
-    );
-    await fireEvent.changeText(
-      screen.getAllByLabelText(/^仓库地址的开头/).at(-1)!,
-      'code.example.org/x',
-    );
-    await fireEvent.press(screen.getByText('保存'));
-    await fireEvent.press(screen.getByRole('radio', { name: '不限' }));
     // Work that could then be done anywhere moves only after a yes.
     await fireEvent.press(screen.getByRole('radio', { name: '个人' }));
-    await fireEvent.press(screen.getByRole('switch', { name: /^web/ }));
-    const puts = () =>
-      asked(f)
-        .filter(([r]) => String(r).startsWith('PUT'))
-        .map(([, body]) => body);
-    expect(puts()).toEqual([
-      { settled: true },
-      { extensions: ['mcp:docs'] },
-      { repos: ['code.example.com', 'code.example.org/x'] },
-      { devices: [] },
-    ]);
+    await fireEvent.press(screen.getByRole('button', { name: /^从别的总管/ }));
+    await fireEvent.press(screen.getByRole('button', { name: '归阿满' }));
+    expect(puts(f)).toEqual([{ settled: true }]);
     expect(screen.getByText(/「个人」不限设备/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '移过去' }));
-    expect(puts().at(-1)).toEqual({ projects: ['/w'] });
-  });
-
-  it('begin things by itself, so many a day', async () => {
-    const f = await page([
-      category({ auto: { on: true, per_day: 5, today: 2 } }),
-    ]);
-    f.reply('PUT', `${CATEGORIES}/work`, category());
-    await fireEvent.press(
-      screen.getByRole('button', { name: /^每天最多几件/ }),
-    );
-    await fireEvent.press(screen.getByRole('radio', { name: '10 件' }));
-    await fireEvent.press(
-      screen.getByRole('switch', { name: /^空闲时自己做/ }),
-    );
-    expect(
-      asked(f)
-        .filter(([r]) => String(r).startsWith('PUT'))
-        .map(([, body]) => body),
-    ).toEqual([
-      { auto: { on: true, per_day: 10 } },
-      { auto: { on: false, per_day: 5 } },
-    ]);
+    expect(puts(f).at(-1)).toEqual({ projects: ['/w'] });
   });
 
   it('stop it with all it gave away', async () => {
@@ -401,25 +409,96 @@ describe('the settings of bosses', () => {
   });
 
   it('say that an older Rift keeps no work to devices', async () => {
-    await page([category()]);
+    const old = category();
+    for (const k of ['repos', 'devices', 'extensions', 'bosses'] as const)
+      delete old[k];
+    await page([old]);
     expect(screen.getByText(/更新这台设备上的 Rift 后/)).toBeTruthy();
-    expect(screen.queryByText('能在哪些设备上做')).toBeNull();
+    expect(screen.queryByText('哪些设备能干活')).toBeNull();
   });
 
-  it('have it begin, and say why it cannot', async () => {
-    const f = await page([category({ boss_task_id: undefined })]);
-    await fireEvent.press(
-      screen.getByRole('button', { name: '让小北开始工作' }),
+  it('have it begin on the server, and say why it cannot', async () => {
+    const f = await page(
+      [category(idle)],
+      (a) => a.reply('GET', BOX, [category(idle)]),
+      two,
     );
+    const go = () =>
+      fireEvent.press(screen.getByRole('button', { name: '让小北开始工作' }));
+    expect(screen.getByRole('radio', { name: /^box/ })).toBeChecked();
+    await go();
     expect(screen.getByRole('alert')).toBeTruthy();
-    f.reply('POST', `${CATEGORIES}/work/boss`, boss());
+    f.reply('POST', `${BOX}/work/boss`, boss());
+    await go();
+    expect(asked(f)).toContainEqual([
+      'POST /v1/devices/nB/v1/categories/work/boss',
+      {},
+    ]);
+    expect(screen).toHavePathname('/task/nB/b1');
+  });
+
+  it('move it to another device with its model', async () => {
+    const at = category({ home_device_id: 'nB', bosses: [living('b1', 'nB')] });
+    const f = await page([at], (a) => a.reply('GET', BOX, [at]), {
+      ...two,
+      tasks: [],
+    });
+    await act(async () => {
+      f.emit('nB', {
+        kind: 'task',
+        task: boss({ provider_id: 'pv', model: 'm1' }),
+      });
+    });
+    expect(screen.getByText('住在“box”，那台要开着')).toBeTruthy();
     await fireEvent.press(
-      screen.getByRole('button', { name: '让小北开始工作' }),
+      screen.getByRole('button', { name: '换一个或换设备' }),
     );
+    await fireEvent.press(screen.getByRole('radio', { name: /^mbp/ }));
+    expect(
+      screen.getByText('这台电脑睡眠或关机时，就找不到小北了。'),
+    ).toBeTruthy();
+    f.reply('POST', `${CATEGORIES}/work/boss`, boss({ id: 'b2' }));
+    await fireEvent.press(screen.getByRole('button', { name: '换过去' }));
     expect(asked(f)).toContainEqual([
       'POST /v1/categories/work/boss',
-      { fresh: false },
+      { fresh: true, provider_id: 'pv', model: 'm1' },
     ]);
-    expect(screen).toHavePathname('/task/nA/b1');
+    expect(screen).toHavePathname('/task/nA/b2');
+  });
+
+  it('say that its device is away, and have another take over', async () => {
+    await page(
+      [category({ home_device_id: 'nB', bosses: [living('b1', 'nB')] })],
+      undefined,
+      { devices: [dev('nA', 'mbp', true), server(false)], tasks: [] },
+    );
+    expect(
+      screen.getByRole('button', { name: 'box 离线，暂时找不到小北' }),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '换到别的设备' }));
+    expect(screen.getByRole('radio', { name: /^box/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /^mbp/ })).toBeChecked();
+  });
+
+  it('have the user pick which of two to keep', async () => {
+    const both = category({ bosses: [living('b1', 'nA'), living('b2', 'nB')] });
+    const f = await page([both], (a) => a.reply('GET', BOX, [both]), two);
+    f.reply('PUT', `${CATEGORIES}/work`, category());
+    expect(screen.getByText('有 2 个小北在工作，留哪一个？')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: /^box 上的小北/ }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: '就用 box 上的' }),
+    );
+    expect(puts(f)).toEqual([{ keep_boss: 'b2' }]);
+  });
+
+  it.each([
+    ['a phone', phone],
+    ['an unfolded phone', foldable],
+    ['a tablet', tablet],
+  ])('are there on %s', async (_, size) => {
+    await page([category()], undefined, { size });
+    expect(screen.getByText('小北在工作')).toBeTruthy();
+    expect(screen.getByText('哪些设备能干活')).toBeTruthy();
   });
 });

@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import {
   launch,
@@ -5,6 +7,7 @@ import {
   loginWeb,
   openNewTask,
   openSettings,
+  riftdCall,
   taskGroup,
 } from './launch';
 
@@ -19,13 +22,19 @@ const say = async (page: Page, text: string) => {
   await page.getByLabel('消息').press('Enter');
 };
 
+// give has 小北 look after the project.
+async function give(page: Page) {
+  await page.getByRole('button', { name: '展开没有总管的项目' }).click();
+  await page.getByRole('button', { name: 'proj归小北' }).click();
+  await expect(
+    page.getByRole('button', { name: '把proj移出小北' }),
+  ).toBeVisible();
+}
+
 // begin gives 小北 the project and has it start.
 async function begin(page: Page) {
   await openSettings(page, '总管');
-  await page.getByRole('switch', { name: 'proj归小北管' }).click();
-  await expect(
-    page.getByRole('switch', { name: 'proj归小北管' }),
-  ).toBeChecked();
+  await give(page);
   await page.getByRole('button', { name: '让小北开始工作' }).click();
   await expect(page.locator('.head .title')).toHaveText('小北');
 }
@@ -83,6 +92,7 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
   ).toBeVisible();
 
   await openSettings(page, '总管');
+  await page.getByRole('button', { name: '展开：更多' }).click();
   await expect(
     page.getByRole('group', { name: '同时最多做几件' }),
   ).toContainText('8');
@@ -92,35 +102,54 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
   ).toContainText('4');
 });
 
-test('in the web app a talk beside the boss goes back to it once the user agrees', async () => {
+test('in the web app work given away in a talk comes back to that talk', async () => {
   const rig = await launchWeb();
   close = rig.close;
   const { page } = rig;
   await loginWeb(page);
   await begin(page);
 
+  // What is new is said to it where it was left off.
   await openNewTask(page);
   const whom = page.getByRole('radiogroup', { name: '和谁聊' });
   await whom.getByRole('radio', { name: /小北/ }).click();
-  await expect(page.getByText('想和小北聊什么？')).toBeVisible();
-  await page
-    .getByLabel('想和小北聊的事')
-    .fill('[[rift hand_over {"text":"- 改成手机号登录"}]]');
-  await page.getByLabel('想和小北聊的事').press('Enter');
+  await expect(page.getByText('要小北做什么？')).toBeVisible();
+  await page.getByLabel('告诉小北的事').fill('先看看登录');
+  await page.getByLabel('告诉小北的事').press('Enter');
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  await expect(page.getByText('先看看登录').first()).toBeVisible();
 
-  const card = page.getByRole('region', { name: '权限确认' });
-  await expect(card).toContainText('这样定，可以吗？', { timeout: 20_000 });
-  await expect(card.getByRole('listitem')).toHaveText('改成手机号登录');
-  await card.getByRole('button', { name: /^就这样，去安排/ }).click();
-  await expect(card).toHaveCount(0);
-
-  await taskGroup(page, '总管')
-    .locator('.boss-row .item')
-    .filter({ hasText: '工作总管' })
-    .click();
+  await page.getByRole('button', { name: '单独聊', exact: true }).click();
+  await expect(page.locator('.head')).toContainText('工作总管');
+  await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
+  await say(
+    page,
+    '[[rift start_task {"text":"改手机号登录","project":"proj"}]]',
+  );
   await expect(
-    page.getByRole('button', { name: /^你在「.*」里定下的$/ }),
+    page.getByRole('button', { name: '「改手机号登录」做完了' }),
   ).toBeVisible({ timeout: 20_000 });
+  // Below the boss there is the work, not the talk.
+  const under = taskGroup(page, '总管').locator('.boss-under .item');
+  await expect(under).toHaveCount(1);
+  await expect(under).toContainText('改手机号登录');
+
+  // Its own conversation has one line of it, which leads there.
+  await page.getByRole('button', { name: '回主对话' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  await expect(
+    page.getByRole('button', { name: '「改手机号登录」做完了' }),
+  ).toHaveCount(0);
+  const line = page.locator('.aside');
+  await expect(line).toContainText('「改手机号登录」做完了，在单独聊的');
+  await line.getByRole('button', { name: '过去看' }).click();
+  await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
+  await page.getByRole('button', { name: '回主对话' }).click();
+  await page.getByRole('button', { name: '单独聊过的 1 段' }).click();
+  await expect(page.getByRole('menu', { name: '单独聊过的' })).toContainText(
+    '另开一段',
+  );
+  await page.keyboard.press('Escape');
 
   // The choice is kept, and a new agent is one click away.
   await openNewTask(page);
@@ -129,18 +158,120 @@ test('in the web app a talk beside the boss goes back to it once the user agrees
   await expect(page.getByLabel('要做的事')).toBeVisible();
 });
 
+test('there is one boss for all devices, and it can move', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  const box = await rig.network!.addDevice('box');
+  type There = {
+    id: string;
+    boss_task_id?: string;
+    bosses: { task_id: string; device_id: string }[];
+    ways: { style: string };
+  };
+  const there = async () => {
+    const r = await riftdCall(box.socket, 'GET', '/v1/categories');
+    return (r.data as There[]).find((c) => c.id === 'work')!;
+  };
+
+  await openSettings(page, '总管');
+  await expect(
+    page.getByRole('group', { name: 'box', exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+  await give(page);
+  await page
+    .getByLabel('小北住在哪台设备')
+    .selectOption({ label: 'desk（本机）' });
+  await page.getByRole('button', { name: '让小北开始工作' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+
+  // How it works is the same there, and so is who it is.
+  await openSettings(page, '总管');
+  await expect(page.getByText(/它住在“desk”/)).toBeVisible();
+  await page.getByRole('radio', { name: /^紧跟/ }).click();
+  await expect
+    .poll(async () => (await there()).ways.style, { timeout: 20_000 })
+    .toBe('close');
+  const old = (await there()).boss_task_id;
+  expect(old).toBeTruthy();
+  // The device it lives on cannot be left out.
+  await expect(
+    page.getByRole('switch', { name: 'desk（本机）能干工作的活' }),
+  ).toBeDisabled();
+
+  await page.getByRole('button', { name: '换一个或换设备…' }).click();
+  const ask = page.getByRole('alertdialog', { name: '让小北住到哪台设备？' });
+  await ask.getByRole('radio', { name: /^box/ }).click();
+  await ask.getByRole('button', { name: '换过去' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  await expect
+    .poll(
+      async () => {
+        const c = await there();
+        return c.bosses.length === 1 && c.boss_task_id !== old;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  // The one before has gone to the archive.
+  await expect(taskGroup(page, '总管').locator('.boss-row')).toHaveCount(1, {
+    timeout: 20_000,
+  });
+  await openSettings(page, '总管');
+  await expect(page.getByText(/它住在“box”/)).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByRole('radio', { name: /^紧跟/ })).toBeChecked();
+});
+
+test('the user picks which of two bosses to keep', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  // Each was started while the devices knew nothing of one another, as before there was one for all.
+  const alone = await rig.network!.addDevice('box', undefined, async (d) => {
+    const r = await riftdCall(d.socket, 'POST', '/v1/categories/work/boss', {});
+    expect(r.status).toBe(200);
+  });
+  await riftdCall(rig.socket, 'POST', '/v1/categories/work/boss', {});
+
+  await openSettings(page, '总管');
+  await expect(page.getByText('有 2 个小北在工作，留哪一个？')).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole('radio', { name: /^box 上的小北/ }).click();
+  await page.getByRole('button', { name: '就用 box 上的' }).click();
+  await expect(page.getByText(/它住在“box”/)).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect
+    .poll(
+      async () => {
+        const r = await riftdCall(alone.socket, 'GET', '/v1/categories');
+        return (r.data as { id: string; bosses: unknown[] }[]).find(
+          (c) => c.id === 'work',
+        )!.bosses.length;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(1);
+});
+
 test('work is kept to the devices picked for it, and leaves them only after a yes', async () => {
   const rig = await launch();
   close = rig.close;
   const { page } = rig;
   await openSettings(page, '总管');
-  await page.getByRole('switch', { name: 'proj归小北管' }).click();
-  await page.getByRole('radio', { name: '只在选中的设备上' }).click();
+  await give(page);
+  await page
+    .getByRole('switch', { name: '以后新加的设备能干工作的活' })
+    .click();
   // The one device there is cannot be taken off again: that would mean any.
-  const here = page.getByRole('switch', { name: /^工作的事能在desk/ });
+  const here = page.getByRole('switch', { name: 'desk（本机）能干工作的活' });
   await expect(here).toBeChecked();
   await expect(here).toBeDisabled();
 
+  await page.getByRole('button', { name: '加一个地址' }).click();
   const repo = page.getByLabel('加一个仓库地址');
   await repo.fill('team');
   await repo.press('Enter');
@@ -156,13 +287,38 @@ test('work is kept to the devices picked for it, and leaves them only after a ye
     .getByRole('radiogroup', { name: '分类' })
     .getByRole('radio', { name: '个人' })
     .click();
-  const personal = page.getByRole('switch', { name: 'proj归阿满管' });
-  await personal.click();
+  await page.getByRole('button', { name: '添加项目…' }).click();
+  const add = page.getByRole('alertdialog', { name: '给阿满添加项目' });
+  await expect(add).toContainText('现在归小北');
+  await add.getByRole('button', { name: 'proj归阿满' }).click();
   const ask = page.getByRole('alertdialog', { name: '移过去？' });
   await expect(ask).toContainText('「个人」不限设备');
   await ask.getByRole('button', { name: '取消' }).click();
-  await expect(personal).not.toBeChecked();
-  await personal.click();
+  const mine = page.getByRole('button', { name: '把proj移出阿满' });
+  await expect(mine).toHaveCount(0);
+  await page.getByRole('button', { name: '添加项目…' }).click();
+  await add.getByRole('button', { name: 'proj归阿满' }).click();
   await ask.getByRole('button', { name: '移过去' }).click();
-  await expect(personal).toBeChecked();
+  await expect(mine).toBeVisible();
+});
+
+test('a new folder becomes a project of the boss at once', async () => {
+  const rig = await launch({
+    setup: (workdir) => fs.mkdirSync(path.join(path.dirname(workdir), 'site')),
+  });
+  close = rig.close;
+  const { page } = rig;
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '添加项目…' }).click();
+  await page
+    .getByRole('alertdialog', { name: '给小北添加项目' })
+    .getByRole('button', { name: '选文件夹…' })
+    .click();
+  const pick = page.getByRole('dialog', { name: /上添加项目/ });
+  await pick.getByRole('button', { name: 'site' }).click();
+  await expect(pick.getByText('这里没有子文件夹')).toBeVisible();
+  await pick.getByRole('button', { name: '添加这个文件夹' }).click();
+  await expect(
+    page.getByRole('button', { name: '把site移出小北' }),
+  ).toBeVisible();
 });

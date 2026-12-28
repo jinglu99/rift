@@ -126,6 +126,7 @@ button.handed-row:hover {
   color: var(--color-ink-3);
 }
 .origin button,
+.aside button,
 .fromcard-go button {
   padding: 0;
   border: 0;
@@ -134,6 +135,7 @@ button.handed-row:hover {
   color: var(--color-ink-2);
 }
 .origin button:hover,
+.aside button:hover,
 .fromcard-go button:hover {
   color: var(--color-ink);
   text-decoration: underline;
@@ -237,10 +239,10 @@ button.handed-row:hover {
 
 .boss-tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: 8px;
+  margin-left: auto;
 }
 .boss-new {
   margin-bottom: 16px;
@@ -251,32 +253,256 @@ button.handed-row:hover {
 .boss-start {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 14px;
+  padding: 18px 20px;
   border: 0.5px solid var(--color-separator);
   border-radius: 12px;
   background: var(--color-surface);
 }
-.boss-start .face {
+.boss-start.several {
+  display: block;
+  padding: 0;
+}
+.boss-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+}
+.boss-start .face,
+.boss-top .face {
   flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  font: 600 18px/24px var(--font-sans);
+}
+.boss-start .face.gone {
+  background: var(--color-fill);
+  color: var(--color-ink-3);
 }
 .boss-start .grow {
   min-width: 0;
 }
 .boss-start b {
-  font: 600 14px/20px var(--font-sans);
+  font: 600 16px/24px var(--font-sans);
 }
 .boss-start p {
-  margin: 0;
-  font: 400 12px/18px var(--font-sans);
-  color: var(--color-ink-3);
+  margin: 2px 0 0;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
 }
 .boss-start .btn {
   flex: none;
 }
-.boss-start .pv-sel {
+.boss-start .boss-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.boss-warn svg {
+  flex: none;
+  color: var(--color-warn);
+}
+.boss-with {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.boss-with label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.boss-with .pv-sel {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 240px;
+  margin: 0;
+}
+.boss-one {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 20px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.boss-one.end {
+  padding: 12px 20px;
+}
+.boss-one.end p {
+  flex: 1;
+}
+.gr.boss-radio {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  border-width: 0;
+  background: transparent;
+  color: var(--color-ink);
+  text-align: left;
+}
+.boss-one .gr.boss-radio {
+  padding-left: 20px;
+}
+.gr.boss-radio + .gr.boss-radio {
+  border-top-width: 0.5px;
+}
+.boss-radio:disabled {
+  color: var(--color-ink-3);
+}
+.boss-radio > i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+.boss-radio[aria-checked='true'] > i {
+  border: 5px solid var(--color-ink);
+}
+.boss-radio .gr-d {
+  display: block;
+}
+.dialog:has(.boss-pick) {
+  width: min(480px, calc(100vw - 48px));
+}
+.boss-pick {
+  max-height: min(340px, 45vh);
+  margin-top: 14px;
+  overflow-y: auto;
+}
+.dialog:has(.boss-pick) .dialog-acts {
+  margin-top: 18px;
+}
+
+.boss-repos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.boss-repos + .gr {
+  border-top: 0.5px solid var(--color-separator);
+}
+.boss-repos p {
+  width: 100%;
+  margin: 0;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.boss-repos .inp {
+  flex: 0 1 260px;
+  height: 28px;
+}
+.boss-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   max-width: 100%;
-  margin: 8px 0 0;
+  min-height: 28px;
+  padding: 0 4px 0 10px;
+  border-radius: 8px;
+  background: var(--color-fill);
+  font: 400 12px/18px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.boss-repo button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-ink-3);
+}
+.boss-repo button:hover {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.boss-p {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.boss-p small {
+  margin-left: 8px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.boss-ats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.boss-at {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--color-fill);
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.boss-how {
+  flex: none;
+  min-width: 56px;
+  text-align: right;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.boss-th {
+  min-height: 0;
+  padding: 10px 16px 6px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.boss-dev,
+.boss-dev + .gr {
+  border-top: 0.5px solid var(--color-separator);
+}
+.boss-dev .off {
+  color: var(--color-ink-3);
+}
+.boss-c1,
+.boss-c2 {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 116px;
+}
+.boss-c2 {
+  width: 56px;
+}
+.boss-day {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 0 16px 12px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.boss-more {
+  margin-top: 12px;
+}
+.boss-fold-in {
+  padding: 4px 16px 16px;
+}
+.gr + .boss-fold-in {
+  border-top: 0;
+}
+.boss-fold-in + .gr {
+  border-top: 0.5px solid var(--color-separator);
 }
 .boss-styles {
   display: grid;

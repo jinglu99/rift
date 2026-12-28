@@ -45,7 +45,8 @@ import type { ServiceState } from './rift';
 import type { Reply } from './riftd';
 import { keepAwakeText, sortDevices } from '../../shared/devices';
 import { type ListedProject, projectLabels } from '../../shared/projects';
-import { taskKey } from '../../shared/state';
+import type { DeviceCategories } from '../../shared/bosses';
+import { type DeviceTask, taskKey } from '../../shared/state';
 import type {
   Category,
   Device,
@@ -311,6 +312,7 @@ const icons: Record<SettingsCategory, IconName> = {
 };
 
 const ownHead = new Set<SettingsCategory>([
+  'bosses',
   'memory',
   'appearance',
   'projects',
@@ -358,6 +360,8 @@ export function SettingsView(props: {
   appearance: Appearance;
   onAppearance: (a: Appearance) => void;
   sessions: SessionsProps;
+  tasks: Record<string, DeviceTask>;
+  categories: DeviceCategories;
   onCategories: (device: string, list: Category[]) => void;
   onOpenTask: (key: string) => void;
 }) {
@@ -665,8 +669,13 @@ export function SettingsView(props: {
     page = (
       <BossSettings
         devices={props.devices}
-        projects={props.projects}
-        onChanged={props.onCategories}
+        projects={props.listed}
+        same={props.sessions.same}
+        tasks={props.tasks}
+        categories={props.categories}
+        now={props.now}
+        onRead={props.onCategories}
+        onProjects={props.onProjects}
         onOpenTask={(device, id) => props.onOpenTask(taskKey(device, id))}
       />
     );

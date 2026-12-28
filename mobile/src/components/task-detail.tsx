@@ -1,9 +1,8 @@
 import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
-import { bossy } from '@shared/bosses';
+import { bossFor, bossy } from '@shared/bosses';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
 import { reposLabel } from '@shared/groupworktree';
-import { settleText } from '@shared/hub';
 import { splitMessage } from '@shared/pasted';
 import { projectLabels } from '@shared/projects';
 import { fileGeneration } from '@shared/mdimage';
@@ -48,7 +47,7 @@ import {
 import { ApprovalCard } from '@/components/approval-card';
 import { BackgroundBar } from '@/components/background-bar';
 import { AskCard, EnterPlanCard, PlanCard } from '@/components/ask-card';
-import { useBosses } from '@/components/bosses';
+import { Talks, useBosses } from '@/components/bosses';
 import { Button } from '@/components/button';
 import { Composer } from '@/components/composer';
 import { LINE } from '@/components/dock';
@@ -135,9 +134,7 @@ export function TaskDetail(props: {
   const bosses = useBosses();
   const project =
     task && bossy(task)
-      ? bosses.find(
-          (b) => b.device === device && b.task.category_id === task.category_id,
-        )?.title || '总管'
+      ? bossFor(bosses, task)?.title || '总管'
       : task?.chat
         ? '对话'
         : task
@@ -288,9 +285,8 @@ export function TaskDetail(props: {
   };
   const quiet = { color: c.textTertiary };
   const isBoss = !!task && bossy(task);
-  const boss = bosses.find(
-    (b) => b.device === device && b.task.category_id === task?.category_id,
-  );
+  const boss = isBoss ? bossFor(bosses, task) : undefined;
+  const [talks, setTalks] = useState(false);
   const talkAside = async () => {
     const r = await askDevice<Task>(
       routes.startBossChat(device, task?.category_id),
@@ -354,19 +350,30 @@ export function TaskDetail(props: {
           right={
             task && (
               <>
-                {isBoss && !blocked && (
+                {task.role === 'boss' && !blocked && (
                   <TextButton
-                    label={task.role === 'boss' ? '单独聊' : '整理结论'}
+                    label="单独聊"
                     onPress={() =>
-                      void (task.role === 'boss'
-                        ? talkAside()
-                        : send(
-                            device,
-                            id,
-                            settleText,
-                            active ? 'queue' : undefined,
-                          ).then((e) => setNotice(e ?? '')))
+                      boss?.talks.length ? setTalks(true) : void talkAside()
                     }
+                  />
+                )}
+                {task.role === 'boss_chat' && boss && (
+                  <TextButton
+                    label="回主对话"
+                    onPress={() =>
+                      router.push(taskHref(boss.device, boss.task.id))
+                    }
+                  />
+                )}
+                {talks && boss && (
+                  <Talks
+                    boss={boss}
+                    onAnother={() => {
+                      setTalks(false);
+                      void talkAside();
+                    }}
+                    onClose={() => setTalks(false)}
                   />
                 )}
                 <IconButton

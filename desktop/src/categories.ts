@@ -19,7 +19,12 @@ export function useBosses(p: {
   const [categories, setCategories] = useState<DeviceCategories>({});
   const put = useCallback(
     (device: string, list: Category[]) =>
-      setCategories((c) => ({ ...c, [device]: list })),
+      // Settings asks again and again; what is the same must not have everything drawn anew.
+      setCategories((c) =>
+        JSON.stringify(c[device]) === JSON.stringify(list)
+          ? c
+          : { ...c, [device]: list },
+      ),
     [],
   );
   const marks = useMemo(() => {

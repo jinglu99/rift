@@ -1,6 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { atItOf, bossesOf, bossNote, byBoss } from '../../shared/bosses';
+import {
+  atItOf,
+  bossesOf,
+  bossFor,
+  bossNote,
+  byBoss,
+} from '../../shared/bosses';
 import { fromBody, fromText, handedOut, waysText } from '../../shared/hub';
 import { recentRows } from '../../shared/recent';
 import { placesOf } from '../../shared/sameproject';
@@ -14,7 +20,7 @@ import {
 } from '../../shared/state';
 import { taskChoices } from '../../shared/taskmenu';
 import type { Category, Event, Task } from '../../shared/types';
-import { Answer, FromOthers, Handed, OtherTasks } from './Bosses';
+import { Answer, Aside, FromOthers, Handed, OtherTasks } from './Bosses';
 import { aTask } from './testtask';
 
 const now = new Date('2026-12-26T12:00:00Z');
@@ -66,7 +72,7 @@ const bosses = (tasks: DeviceTask[]) =>
   });
 
 describe('bossesOf', () => {
-  it('lists them by device and category, each with its title', () => {
+  it('lists them by category and device, each with its title', () => {
     const list = bosses([
       boss('c', 'work', { on: 'd1', title: '小北' }),
       boss('b', 'home', { title: '阿满' }),
@@ -77,13 +83,13 @@ describe('bossesOf', () => {
     ]);
     expect(list.map((b) => [b.key, b.name, b.title])).toEqual([
       ['a', '小北', '工作总管'],
-      ['b', '阿满', '个人总管'],
       ['d1/c', '小北', '工作总管'],
-      ['d2/far', '小东', ''],
+      ['d2/far', '小东', '工作总管'],
+      ['b', '阿满', '个人总管'],
     ]);
   });
 
-  it('has the work and the talks under the boss there is now, those that wait first', () => {
+  it('has the work under the boss there is now, those that wait first, and the talks apart', () => {
     const [b] = bosses([
       boss('new', 'work'),
       boss('old', 'work', { archived: true }),
@@ -110,8 +116,8 @@ describe('bossesOf', () => {
       'busy',
       'done',
       'off',
-      'talk',
     ]);
+    expect(b.talks.map((x) => x.id)).toEqual(['talk']);
     expect([b.waiting, b.running]).toEqual([2, 1]);
     expect(bossNote(b)).toBe('2 件等你，1 件在做');
     expect(atItOf(b).map((x) => x.id)).toEqual([
@@ -122,6 +128,43 @@ describe('bossesOf', () => {
     ]);
     b.task.status = 'running';
     expect(atItOf(b)[0].id).toBe('new');
+  });
+
+  it('knows the work of a talk, and of a boss that lived on another device', () => {
+    const [b, other] = bosses([
+      boss('new', 'work', { on: 'd1' }),
+      boss('old', 'work', { archived: true }),
+      boss('own', 'home'),
+      t('talk', { role: 'boss_chat', category_id: 'work', status: 'waiting' }),
+      t('from the talk', { parent_task_id: 'talk' }),
+      t('from the old one', { parent_task_id: 'old', active_at: ago(2) }),
+    ]);
+    expect(b.key).toBe('d1/new');
+    // A talk is among the work only while it waits for the user.
+    expect(b.under.map((x) => x.id)).toEqual([
+      'talk',
+      'from the talk',
+      'from the old one',
+    ]);
+    expect(b.waiting).toBe(1);
+    expect(other.under).toEqual([]);
+    expect(bossFor([other, b], b.talks[0])).toBe(b);
+  });
+
+  it('keeps the work of two bosses apart until the user picked one', () => {
+    const [here, there] = bosses([
+      boss('a', 'work'),
+      boss('b', 'work', { on: 'd1' }),
+      t('x', { parent_task_id: 'a' }),
+      t('y', { parent_task_id: 'b' }),
+      t('talk', { role: 'boss_chat', category_id: 'work', on: 'd1' }),
+    ]);
+    expect([here.under, there.under].map((u) => u.map((x) => x.id))).toEqual([
+      ['x'],
+      ['y'],
+    ]);
+    expect([here.talks.length, there.talks.length]).toEqual([0, 1]);
+    expect(bossFor([here, there], there.talks[0])).toBe(there);
   });
 
   it('counts nothing on a device that is offline', () => {
@@ -180,11 +223,18 @@ describe('bosses in the task list', () => {
     expect(
       byBoss([
         boss('old', 'work', { title: '小东', archived: true }),
-        boss('new', 'work', { title: '小北' }),
+        boss('new', 'work', { title: '小北', on: 'd1' }),
+        t('talk', { role: 'boss_chat', category_id: 'work' }),
         t('x', { parent_task_id: 'old' }),
         t('y', { parent_task_id: 'x' }),
+        t('z', { parent_task_id: 'talk' }),
       ]),
-    ).toEqual(new Map([['x', '小北']]));
+    ).toEqual(
+      new Map([
+        ['x', '小北'],
+        ['z', '小北'],
+      ]),
+    );
   });
 
   it('a boss cannot be put away by itself, a talk with it can', () => {
@@ -380,6 +430,24 @@ describe('the pieces of a conversation', () => {
     expect(answer('t_1')).toContain('看原对话');
     expect(answer('t_2')).not.toContain('看原对话');
     expect(answer('t_1', true)).toContain('没能回答');
+  });
+
+  it('show what came back to a talk as one line with the way there', () => {
+    const [note] = conversation([
+      ev({
+        type: 'notice',
+        text: '「修登录」做完了，在单独聊的「登录」里',
+        from: [{ task_id: 't_1', title: '登录', kind: 'done' }],
+      }),
+    ]);
+    if (note.kind !== 'note' || !note.from) throw new Error(note.kind);
+    const out = draw(<Aside text={note.text} from={note.from} device="" />);
+    expect(out).toContain('在单独聊的「登录」里');
+    expect(out).toContain('过去看');
+    const gone = { ...note.from, task_id: 't_2' };
+    expect(draw(<Aside text="x" from={gone} device="" />)).not.toContain(
+      '过去看',
+    );
   });
 
   it('fold a message the user did not write', () => {

@@ -1,6 +1,6 @@
 import { asksForEnvVar } from '@shared/envvars';
 import { baseName } from '@shared/format';
-import { agreeText, handOverTool, inMarkdown, isHubTool } from '@shared/hub';
+import { agreeText, inMarkdown, isHubTool } from '@shared/hub';
 import {
   editDiff,
   permissionTitle,
@@ -125,7 +125,7 @@ export function ApprovalCard(props: Props) {
         <>
           <View style={dockStyles.pair}>
             <Button
-              label={tool === handOverTool ? '再聊聊' : '拒绝'}
+              label="拒绝"
               disabled={disabled}
               onPress={() => void respond({ decision: 'deny' })}
               style={asked ? dockStyles.more : dockStyles.less}

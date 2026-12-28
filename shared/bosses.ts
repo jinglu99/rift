@@ -19,8 +19,11 @@ export type Boss = {
   title: string;
   category?: Category;
   task: DeviceTask;
-  // The conversations with it and the work it gave away, those that go on or wait first.
+  // The work it gave away, also from a talk beside its own conversation, those that go on or wait first. A talk is here
+  // only while it waits for the user.
   under: DeviceTask[];
+  // The talks beside its own conversation, the last one first.
+  talks: DeviceTask[];
   // How much of its work waits for the user, and how much goes on.
   waiting: number;
   running: number;
@@ -31,7 +34,8 @@ const atWork = (t: DeviceTask) => t.status === 'running' || onlyBackground(t);
 // How long what is over stays below its boss; it is in its project as well.
 const STAYS = 24 * 60 * 60 * 1000;
 
-// bossesOf lists the bosses there are, in the order of the devices and then of the categories.
+// bossesOf lists the bosses there are, in the order of the categories; of one there are several only until the user has
+// picked which to keep.
 export function bossesOf(p: {
   tasks: DeviceTask[];
   categories: DeviceCategories;
@@ -39,44 +43,55 @@ export function bossesOf(p: {
   online: (device: string) => boolean;
   now: Date;
 }): Boss[] {
-  // Another one may have taken over since work was given away, so work goes by the category, not by the conversation. It
-  // may be on another device than its boss.
-  const bosses = new Map(
-    p.tasks.filter((t) => t.role === 'boss').map((t) => [t.id, t]),
-  );
+  // Another one may have taken over since work was given away, on this device or another, so work goes by the category,
+  // not by the conversation (decision 0213).
+  const gave = givers(p.tasks);
+  const living = p.tasks.filter((t) => t.role === 'boss' && !t.archived);
+  const chief = (from: DeviceTask) => {
+    const of = living.filter((b) => b.category_id === from.category_id);
+    return (
+      of.find((b) => b.key === from.key) ??
+      of.find((b) => b.device === from.device) ??
+      of[0]
+    );
+  };
   const given = (t: DeviceTask, to: DeviceTask) => {
-    const b = bosses.get(t.parent_task_id ?? '');
-    return b?.device === to.device && b.category_id === to.category_id;
+    const from = gave.get(t.parent_task_id ?? '');
+    return !!from && chief(from) === to;
   };
   const rank = (d: string) => {
     const i = p.order.indexOf(d);
     return i < 0 ? p.order.length : i;
   };
+  // The device a boss is on may be away; the categories are the same on all of them.
+  const lists = (t: DeviceTask) => [
+    p.categories[t.device] ?? [],
+    ...Object.values(p.categories).map((l) => l ?? []),
+  ];
   const place = (t: DeviceTask) =>
-    (p.categories[t.device] ?? []).findIndex((c) => c.id === t.category_id);
-  return p.tasks
-    .filter((t) => t.role === 'boss' && !t.archived)
+    lists(t)
+      .map((l) => l.findIndex((c) => c.id === t.category_id))
+      .find((i) => i >= 0) ?? -1;
+  const at = (t: DeviceTask) => Date.parse(t.active_at || t.updated_at);
+  return living
     .sort(
       (a, b) =>
-        rank(a.device) - rank(b.device) ||
         place(a) - place(b) ||
+        rank(a.device) - rank(b.device) ||
         (a.key < b.key ? -1 : 1),
     )
     .map((task) => {
-      const category = p.categories[task.device]?.find(
-        (c) => c.id === task.category_id,
-      );
-      const work = p.tasks.filter(
-        (t) =>
-          !t.archived &&
-          (t.role === 'boss_chat'
-            ? t.device === task.device && t.category_id === task.category_id
-            : given(t, task)),
-      );
+      const category = lists(task)
+        .flat()
+        .find((c) => c.id === task.category_id);
+      const here = p.tasks.filter((t) => !t.archived);
+      const talks = here
+        .filter((t) => t.role === 'boss_chat' && chief(t) === task)
+        .sort((a, b) => at(b) - at(a));
+      const work = here.filter((t) => !bossy(t) && given(t, task));
       const waits = (t: DeviceTask) =>
         p.online(t.device) && t.status === 'waiting';
       const goes = (t: DeviceTask) => p.online(t.device) && atWork(t);
-      const at = (t: DeviceTask) => Date.parse(t.active_at || t.updated_at);
       return {
         key: task.key,
         device: task.device,
@@ -84,7 +99,8 @@ export function bossesOf(p: {
         title: category ? bossTitle(category) : '',
         category,
         task,
-        under: work
+        talks,
+        under: [...talks.filter(waits), ...work]
           .filter((t) => waits(t) || goes(t) || p.now.getTime() - at(t) < STAYS)
           .sort(
             (a, b) =>
@@ -92,7 +108,7 @@ export function bossesOf(p: {
               Number(goes(b)) - Number(goes(a)) ||
               at(b) - at(a),
           ),
-        waiting: [task, ...work].filter(waits).length,
+        waiting: [task, ...talks, ...work].filter(waits).length,
         running: work.filter(goes).length,
       };
     });
@@ -114,9 +130,28 @@ export function askWhen(
 // atItOf are the boss and the work it gave away that go on or wait for a yes, the boss first: it is not to hear of the
 // others one by one while they are stopped.
 export const atItOf = (b: Boss): DeviceTask[] =>
-  [b.task, ...b.under].filter(
+  [...new Set([b.task, ...b.talks, ...b.under])].filter(
     (t) => t.status === 'running' || t.status === 'waiting',
   );
+
+// givers are the conversations work can have been given away in: those of bosses and the talks beside them, also what is
+// put away by now.
+const givers = (tasks: DeviceTask[]): Map<string, DeviceTask> =>
+  new Map(tasks.filter(bossy).map((t) => [t.id, t]));
+
+// bossFor is the boss a conversation is of or with: the one on its device while there are several.
+export const bossFor = (
+  bosses: Boss[],
+  t: { key?: string; device: string; category_id?: string } | undefined,
+): Boss | undefined => {
+  if (!t) return undefined;
+  const of = bosses.filter((b) => b.task.category_id === t.category_id);
+  return (
+    of.find((b) => b.key === t.key) ??
+    of.find((b) => b.device === t.device) ??
+    of[0]
+  );
+};
 
 // bossNote is the line below a boss's name.
 export function bossNote(b: Boss): string {
@@ -130,20 +165,17 @@ export function bossNote(b: Boss): string {
 
 // byBoss names the boss that gave each task away, by the task's key, for as long as there is one.
 export function byBoss(tasks: DeviceTask[]): Map<string, string> {
-  const names = new Map(
-    tasks.filter((t) => t.role === 'boss').map((t) => [t.id, t]),
-  );
+  const gave = givers(tasks);
   // One that was taken over from goes by the name of the one there is now.
   const now = new Map(
-    [...names.values()]
-      .filter((t) => !t.archived)
-      .map((t) => [`${t.device} ${t.category_id}`, t.title]),
+    [...gave.values()]
+      .filter((t) => t.role === 'boss' && !t.archived)
+      .map((t) => [t.category_id, t.title]),
   );
   const out = new Map<string, string>();
   for (const t of tasks) {
-    if (!t.parent_task_id) continue;
-    const b = names.get(t.parent_task_id);
-    const name = b && now.get(`${b.device} ${b.category_id}`);
+    const from = gave.get(t.parent_task_id ?? '');
+    const name = from && !bossy(t) && now.get(from.category_id);
     if (name) out.set(t.key, name);
   }
   return out;

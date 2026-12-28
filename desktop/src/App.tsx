@@ -75,6 +75,7 @@ import { OtherTasks } from './Bosses';
 import { useTaskActions } from './taskactions';
 import { type ListedProject, projectNamer } from '../../shared/projects';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
+import { bossFor, bossy } from '../../shared/bosses';
 import { needsYou } from '../../shared/sessionlist';
 import { agentHosts, taskAgentHost } from '../../shared/agentchoice';
 import type { ModelPick } from '../../shared/agentpick';
@@ -795,10 +796,7 @@ export function App(props: { onAppearance: () => void }) {
       onManageAgent={(agent) =>
         openSettings({ cat: 'agents', agent, host: task.device })
       }
-      boss={bosses.find(
-        (b) =>
-          b.device === task.device && b.task.category_id === task.category_id,
-      )}
+      boss={bossy(task) ? bossFor(bosses, task) : undefined}
       onBossSettings={() => openSettings({ cat: 'bosses' })}
       onTalkAside={() => void talkAside(task)}
       onLegacyMemory={() =>
@@ -904,6 +902,8 @@ export function App(props: { onAppearance: () => void }) {
               onAccountChanged={() => window.location.reload()}
               onLogin={() => useLocally('login')}
               projects={projects}
+              categories={categories}
+              tasks={state.tasks}
               onCategories={putCategories}
               onOpenTask={select}
               listed={listed}
@@ -979,6 +979,7 @@ export function App(props: { onAppearance: () => void }) {
                 bosses={bosses.filter(
                   (b) => b.category && deviceOnline(b.device),
                 )}
+                onBoss={(b) => select(b.key)}
                 deviceName={deviceName}
                 onProjects={loadProjects}
                 onCreated={(t, device) => {

@@ -232,8 +232,12 @@ const trustRefresh = '--trust-refresh=500ms';
 export type Network = {
   url: string;
   tailnet: string;
-  // Starts another device and logs it in, as the admin unless body says otherwise.
-  addDevice: (name: string, body?: Record<string, string>) => Promise<Device>;
+  // Starts another device and logs it in, as the admin unless body says otherwise; first runs before that.
+  addDevice: (
+    name: string,
+    body?: Record<string, string>,
+    first?: (d: Device) => Promise<void>,
+  ) => Promise<Device>;
 };
 
 async function loginDevice(
@@ -328,7 +332,7 @@ async function startNetwork(
   return {
     url: base,
     tailnet,
-    addDevice: async (name, body) => {
+    addDevice: async (name, body, first) => {
       const home = path.join(dir, name);
       fs.mkdirSync(home);
       const d = await startDevice(
@@ -336,6 +340,7 @@ async function startNetwork(
         ['--fake-tailnet', tailnet, '--name', name, trustRefresh],
         procs,
       );
+      await first?.(d);
       await loginDevice(d.socket, body ?? asAdmin(base));
       return d;
     },

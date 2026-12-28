@@ -9,7 +9,6 @@ import type {
 // The tools with which an agent reaches other tasks.
 const hubTool = (name: string) => `mcp__rift__${name}`;
 export const startTaskTool = hubTool('start_task');
-export const handOverTool = hubTool('hand_over');
 export const changeWaysTool = hubTool('change_my_ways');
 const copyTool = hubTool('copy_extension');
 
@@ -32,7 +31,6 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
   },
   [hubTool('update_status')]: { label: '更新自己的进展' },
   [hubTool('ask_task')]: { label: '请做这件事的 Agent 回答' },
-  [handOverTool]: { label: '整理结论', asks: '这样定，可以吗？' },
   [hubTool('claim_shared')]: { label: '占住合并和检查' },
   [hubTool('release_shared')]: { label: '放开合并和检查' },
   [changeWaysTool]: { label: '改自己的做法', asks: '要改它的做法吗？' },
@@ -56,13 +54,7 @@ export const styles: Record<BossStyle, { name: string; desc: string }> = {
   close: { name: '紧跟', desc: '派活、合并前都先问你，每一步都告诉你' },
 };
 
-export const autoText = {
-  title: '自动开始',
-  label: '空闲时自己做“接下来”里的事',
-  desc: '只做普通的事，重大的仍先等你批准。会用掉这台设备上的模型额度。',
-  most: '每天最多几件',
-  note: '设备上没有任务在跑、安静两分钟后才开始，一次只做一件，会改东西的命令照样要你批准。出错的不会自动重来。每台设备单独开。',
-};
+export const autoText = { most: '每天最多几件' };
 
 export const workerModes: Record<PermissionMode, string> = {
   ask: '改文件和运行命令都要你批准',
@@ -124,16 +116,9 @@ export function hubDetail(
 
 // agreeText and declineText are the buttons of an approval; what is about the work itself is agreed to, not approved.
 export const agreeText = (tool = ''): string =>
-  tool === handOverTool
-    ? '就这样，去安排'
-    : tool === changeWaysTool
-      ? '就这样改'
-      : '批准';
+  tool === changeWaysTool ? '就这样改' : '批准';
 export const declineText = (tool = ''): string =>
-  tool === handOverTool || tool === changeWaysTool ? '再改改' : '拒绝并说明…';
-
-// settleText is what the button of a talk with a boss says for the user.
-export const settleText = '把我们聊定的整理一下，我确认后交给主会话去安排。';
+  tool === changeWaysTool ? '再改改' : '拒绝并说明…';
 
 // handedOut is the task a call of start_task made, by its answer.
 export const handedOut = (result: string | undefined): string | undefined =>
@@ -157,6 +142,7 @@ export function fromText(from: MessageFrom[], text: string): string {
       return `「${one.title}」停下了`;
     case 'gone':
       return `「${one.title}」被删除了`;
+    // From before a talk beside the boss gave work away itself (decision 0213).
     case 'agreed':
       return `你在「${one.title}」里定下的`;
     default:

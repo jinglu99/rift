@@ -2,7 +2,6 @@ import { asksForEnvVar, listEnvTool, requestEnvTool } from './envvars';
 import { askTool, enterPlanTool, planTool } from './ask';
 import {
   handedOut,
-  handOverTool,
   hubDetail,
   hubToolAsks,
   hubToolLabel,
@@ -306,7 +305,8 @@ export type FeedItem =
       attachments?: AttachmentRef[];
     }
   | { kind: 'error'; key: string; text: string }
-  | { kind: 'note'; key: string; text: string }
+  // from is the conversation it speaks of, when it leads to one.
+  | { kind: 'note'; key: string; text: string; from?: MessageFrom }
   // What the agent changed in its memory; undone once the user took it back.
   | { kind: 'memory'; key: string; note: MemoryNote; undone: boolean }
   // Why the task goes on with the memory of Claude Code itself.
@@ -315,6 +315,13 @@ export type FeedItem =
 // forkedNote marks where a forked task's copied history ends; turns counts the source's turns before it.
 const forkedNote = (e: Event, turns: number) =>
   `从「${e.text ?? ''}」第 ${e.forked_turns || turns} 轮分叉`;
+
+const noteItem = (e: Event): Extract<FeedItem, { kind: 'note' }> => ({
+  kind: 'note',
+  key: `${e.seq}`,
+  text: e.text ?? '',
+  ...(e.from?.length ? { from: e.from[0] } : {}),
+});
 
 const answerItem = (
   e: Event,
@@ -439,7 +446,7 @@ export function feed(events: Event[]): FeedItem[] {
         if (e.from?.length) items.push(answerItem(e, e.from[0]));
         break;
       case 'notice':
-        items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
+        items.push(noteItem(e));
         break;
       case 'memory_saved':
         noteMemory(items, e);
@@ -882,7 +889,7 @@ export function conversation(events: Event[]): Block[] {
         if (e.from?.length) main.items.push(answerItem(e, e.from[0]));
         break;
       case 'notice':
-        main.items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
+        main.items.push(noteItem(e));
         break;
       case 'memory_saved':
         noteMemory(main.items, e);
@@ -1305,7 +1312,7 @@ export function permissionTitle(tool: string): string {
 // their whole card, and so do variables, for the user to see which are used, saved or replaced. '' when it can.
 export function answerInTask(ask: Event | undefined): string {
   if (ask?.tool === askTool) return '去回答';
-  if (ask?.tool === planTool || ask?.tool === handOverTool) return '去确认';
+  if (ask?.tool === planTool) return '去确认';
   return asksForEnvVar(ask) || ask?.env_vars?.length || ask?.env_saves?.length
     ? '去看看'
     : '';

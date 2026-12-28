@@ -1,3 +1,4 @@
+import { pageText } from './bosspage';
 import { keepAwakeText } from './devices';
 import { envVarsLead } from './envvars';
 import { memoryLead, type MemoryAt } from './memory';
@@ -90,7 +91,7 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
     case 'agents':
       return '每个 Agent 的模型、启动环境、技能和 MCP。对话时在输入框里随时换 Agent 和模型。';
     case 'bosses':
-      return '你跟总管说要做什么，它派给几个 Agent、安排合并和检查，再告诉你结果。这里定它管什么、怎么做事。换总管时这些设置不变。';
+      return pageText.lead;
     case 'providers':
       return 'Agent 用哪里的模型：各台设备上登录的 Agent 账号，或者你添加的第三方 API。添加的每个供应商可以选谁能用：只给设置它的设备，或者给你的所有电脑和服务器。密钥只在你的设备之间传送，不经过服务端。';
     case 'envvars':
@@ -278,8 +279,9 @@ const entries: {
   },
   {
     cat: 'bosses',
-    label: '工作的事能在哪些设备上做',
-    words: '分类 范围 边界 限定 设备 仓库地址 公司 私人 专用 技能 MCP',
+    label: '总管住在哪台、哪些设备能干活',
+    words:
+      '换设备 搬 空闲 自动开始 分类 范围 边界 限定 设备 仓库地址 公司 私人 专用 技能 MCP',
   },
   {
     cat: 'bosses',

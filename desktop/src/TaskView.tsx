@@ -4,9 +4,15 @@ import {
   declineText,
   inMarkdown,
   isHubTool,
-  settleText,
 } from '../../shared/hub';
-import { Answer, BossHead, bossHint, FromOthers, Handed } from './Bosses';
+import {
+  Answer,
+  Aside,
+  BossHead,
+  bossHint,
+  FromOthers,
+  Handed,
+} from './Bosses';
 import {
   createContext,
   type ReactNode,
@@ -1071,6 +1077,15 @@ function BlockView({
         </div>
       );
     case 'note':
+      if (b.from)
+        return (
+          <Aside
+            key={b.key}
+            text={b.text}
+            from={b.from}
+            device={device ?? ''}
+          />
+        );
       return (
         <div key={b.key} className="note">
           {b.text}
@@ -1815,17 +1830,6 @@ export function TaskView(props: {
   });
 
   const disabled = busy || !online;
-  // Says it for the user, leaving alone what they are typing.
-  const sendText = async (t: string) => {
-    const ok = await run(() =>
-      window.rift.send(task.device, task.id, {
-        text: t,
-        client_msg_id: newId(),
-        ...(active ? { mode: 'queue' as const } : {}),
-      }),
-    );
-    if (ok) follow.toBottom();
-  };
   const forkBlocked =
     task.agent !== 'claude-code' || task.agent_device_id
       ? '只有在这台设备上运行的 Claude Code 任务能分叉'
@@ -1954,7 +1958,6 @@ export function TaskView(props: {
                       disabled={disabled}
                       onSettings={props.onBossSettings}
                       onTalkAside={props.onTalkAside}
-                      onSettle={() => void sendText(settleText)}
                     />
                   ) : (
                     <>

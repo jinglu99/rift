@@ -1,6 +1,7 @@
 import './boss.css';
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { atItOf, type Boss, bossNote } from '../../shared/bosses';
+import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
+import { ago } from '../../shared/devices';
 import { agentName } from '../../shared/format';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
@@ -9,6 +10,7 @@ import type { MessageFrom } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
+import { Menu } from './Menu';
 import {
   DeviceTag,
   type RowContext,
@@ -89,11 +91,7 @@ export function Bosses(props: {
                       offline: !c.deviceOnline(t.device),
                       time: t.active_at || t.updated_at,
                     }}
-                    note={
-                      t.role === 'boss_chat' && t.status !== 'waiting'
-                        ? `你和${b.name}聊的`
-                        : elsewhere(t, b, c)
-                    }
+                    note={bossy(t) ? `和${b.name}单独聊的` : elsewhere(t, b, c)}
                     c={c}
                   />
                 ))}
@@ -340,8 +338,93 @@ function StopAll({ boss }: { boss: Boss }) {
 }
 
 export function bossHint(task: DeviceTask, boss?: Boss): string {
-  if (task.role === 'boss_chat') return '接着说，别的事不会插进来';
+  if (task.role === 'boss_chat')
+    return '接着说，定下来的事也能在这里让它去做，结果回到这里';
   return `告诉${boss?.name ?? task.title}要做什么，或者问任何一件事`;
+}
+
+// Aside is a line about what came back to a talk beside this conversation, with the way there (decision 0213).
+export function Aside(props: {
+  text: string;
+  from: MessageFrom;
+  device: string;
+}) {
+  const { find, open } = useContext(OtherTasks);
+  const there = find(props.device, props.from.task_id);
+  return (
+    <div className="note aside">
+      {props.text}
+      {there && (
+        <>
+          <span aria-hidden> · </span>
+          <button onClick={() => open(there.key)}>过去看</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Talks leads to the talks beside a boss's own conversation, and begins another one.
+function Talks(props: {
+  boss?: Boss;
+  disabled: boolean;
+  onTalkAside: () => void;
+}) {
+  const { open } = useContext(OtherTasks);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const talks = props.boss?.talks ?? [];
+  if (talks.length === 0)
+    return (
+      <button
+        className="hbtn"
+        disabled={props.disabled}
+        title="另开一段对话，只聊一件事，别的进展不会进来"
+        onClick={props.onTalkAside}
+      >
+        单独聊
+      </button>
+    );
+  return (
+    <>
+      <button
+        className={`hbtn${at ? ' on' : ''}`}
+        aria-haspopup="menu"
+        aria-expanded={at !== null}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt(at ? null : { x: r.left, y: r.bottom + 4 });
+        }}
+      >
+        单独聊过的 {talks.length} 段
+      </button>
+      {at && (
+        <Menu
+          {...at}
+          label="单独聊过的"
+          onClose={() => setAt(null)}
+          items={[
+            {
+              label: '另开一段',
+              icon: 'plus',
+              disabled: props.disabled,
+              onPick: props.onTalkAside,
+            },
+            { heading: '聊过的' },
+            ...talks.map((t) => ({
+              label: t.title,
+              hint:
+                t.status === 'waiting'
+                  ? '等你'
+                  : t.status === 'running'
+                    ? '在说'
+                    : ago(t.active_at || t.updated_at, new Date()),
+              onPick: () => open(t.key),
+            })),
+          ]}
+        />
+      )}
+    </>
+  );
 }
 
 // BossHead is what the page of a boss, or of a talk with one, has beside its title.
@@ -351,26 +434,27 @@ export function BossHead(props: {
   disabled: boolean;
   onSettings: () => void;
   onTalkAside: () => void;
-  onSettle: () => void;
 }) {
   const { boss, disabled } = props;
+  const { open } = useContext(OtherTasks);
   if (props.task.role === 'boss_chat')
     return (
       <>
         <span className="chip">
           {props.task.title === `和${boss?.name}聊`
             ? boss?.title
-            : `和${boss?.name ?? '总管'}聊`}
+            : `和${boss?.name ?? '总管'}单独聊`}
         </span>
         <span className="grow" />
-        <button
-          className="hbtn"
-          disabled={disabled}
-          title="列出聊定的每一件事，你确认后才去安排"
-          onClick={props.onSettle}
-        >
-          整理结论
-        </button>
+        {boss && (
+          <button
+            className="hbtn"
+            title={`打开你和${boss.name}的主对话`}
+            onClick={() => open(boss.key)}
+          >
+            回主对话
+          </button>
+        )}
       </>
     );
   return (
@@ -380,14 +464,7 @@ export function BossHead(props: {
       {boss && !disabled && atItOf(boss).some((t) => t !== boss.task) && (
         <StopAll boss={boss} />
       )}
-      <button
-        className="hbtn"
-        disabled={disabled}
-        title="另开一段对话，只聊一件事，别的进度不会进来"
-        onClick={props.onTalkAside}
-      >
-        单独聊
-      </button>
+      <Talks boss={boss} disabled={disabled} onTalkAside={props.onTalkAside} />
       <button className="hbtn" title="它怎么做事" onClick={props.onSettings}>
         <Icon name="settings" />
         做法
@@ -423,7 +500,7 @@ export function Whom(props: {
             </small>
           </b>
           <p>
-            聊想法、定方案、安排
+            接着上次说，它来安排
             {b.category ? `${b.category.name}的事` : '它管的事'}
           </p>
         </button>

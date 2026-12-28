@@ -4,9 +4,7 @@ import type { Category, Extension } from '../../shared/types';
 import {
   belongs,
   byAddress,
-  devicePlaces,
   extensionRows,
-  projectNote,
   type Ruled,
   ruled,
   toggled,
@@ -53,10 +51,6 @@ describe('where the work of a category belongs', () => {
       [true, true],
       [false, false],
     ]);
-    expect(projectNote([c(), own], c(), '/lib')).toContain('按仓库地址');
-    expect(projectNote([c(), own], c(), '/blog')).toBe('现在归阿满管');
-    expect(projectNote([c(), own], own, '/lib')).toBe('现在归小北管');
-    expect(projectNote([c(), own], c(), '/app')).toBe('');
   });
 
   it('lives with a device that knows of no rules', () => {
@@ -81,12 +75,6 @@ describe('where the work of a category belongs', () => {
   });
 
   it('shows what a rule names even when it is not here', () => {
-    expect(
-      devicePlaces(c({ devices: ['d1', 'gone'] }), [
-        { id: 'd1', name: 'Work' },
-        { id: 'd2', name: 'Air' },
-      ]).map((d) => d.name),
-    ).toEqual(['Work', 'Air', '一台已经不在的设备']);
     const rows = extensionRows(c({ extensions: ['mcp:docs', 'skill:a:b'] }), [
       { kind: 'mcp', name: 'docs' },
       { kind: 'skill', name: 'docs' },

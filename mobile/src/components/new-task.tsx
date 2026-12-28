@@ -14,9 +14,8 @@ import { sortDevices } from '@shared/devices';
 import { modeName } from '@shared/format';
 import { groupLabel } from '@shared/groupworktree';
 import { projectLabels, sortProjects } from '@shared/projects';
-import { routes } from '@shared/routes';
 import { dirName } from '@shared/state';
-import type { PermissionMode, Project, Task } from '@shared/types';
+import type { PermissionMode, Project } from '@shared/types';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
@@ -169,9 +168,12 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const whom =
     form.whom ??
     (props.dir || props.device || form.pick || form.touched ? '' : lastWhom);
-  const boss = bosses.find((b) => whomOf(b) === whom);
-  // Made already when only the message did not get through: starting again must not make another.
-  const talk = useRef<{ whom: string; id: string }>(undefined);
+  // It may have moved to another device since.
+  const boss =
+    bosses.find((b) => whomOf(b) === whom) ??
+    bosses.find(
+      (b) => b.task.category_id === whom.slice(whom.indexOf(' ') + 1),
+    );
   // Asked for by where this was opened from, until the user picks another.
   const [given, setGiven] = useState(props.device);
   const picked = given || form.device;
@@ -325,25 +327,24 @@ export function NewTask(props: { device?: string; dir?: string }) {
     }
   };
 
-  // startTalk begins a conversation with a boss beside its own.
+  // startTalk says it to a boss in its own conversation (decision 0213).
   const startTalk = async (b: Boss, text: string) => {
     if (!client || busy) return;
     if (draft.problem) return setError(draft.problem);
-    if (!text) return setError(`先写下想和${b.name}聊什么`);
+    if (!text) return setError(`先写下要${b.name}做什么`);
     setBusy(true);
     setError('');
     try {
-      if (talk.current?.whom !== whomOf(b)) {
-        const t = await client.run<Task>(
-          routes.startBossChat(b.device, b.task.category_id),
-        );
-        talk.current = { whom: whomOf(b), id: t.id };
-      }
-      const { id } = talk.current;
-      await client.send(b.device, id, { text, client_msg_id: msgId() });
+      // It may be at something: this comes next then.
+      const queue = ['running', 'waiting'].includes(b.task.status);
+      await client.send(b.device, b.task.id, {
+        text,
+        client_msg_id: msgId(),
+        ...(queue ? { mode: 'queue' as const } : {}),
+      });
       rememberWhom(whomOf(b));
       drop(FORM);
-      router.dismissTo(taskHref(b.device, id));
+      router.dismissTo(taskHref(b.device, b.task.id));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
@@ -412,12 +413,12 @@ export function NewTask(props: { device?: string; dir?: string }) {
             style={styles.fill}
           >
             <TextInput
-              accessibilityLabel={boss ? '想聊的事' : '要做的事'}
+              accessibilityLabel={boss ? `告诉${boss.name}的事` : '要做的事'}
               autoFocus
               multiline
               value={form.prompt}
               onChangeText={draft.type}
-              placeholder={boss ? `想和${boss.name}聊什么？` : '要做什么'}
+              placeholder={boss ? `要${boss.name}做什么？` : '要做什么'}
               placeholderTextColor={c.textTertiary}
               style={[
                 styles.prompt,
@@ -450,7 +451,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
           )}
           {boss ? (
             <Text style={[styles.p, { color: c.textTertiary }]}>
-              只聊你说的事，别的进度不会进来。聊定后你确认了才会去安排。
+              发到你和{boss.name}的主对话里，它接着上次的说，说定了就派活。
             </Text>
           ) : !chosen ? (
             <Text style={[styles.p, { color: c.textTertiary }]}>
@@ -553,7 +554,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
             {!boss && <AttachButton files={files} disabled={!chosen} />}
             <View style={styles.grow} />
             <Button
-              label={boss ? '开始聊' : '开始'}
+              label={boss ? '发给它' : '开始'}
               primary
               busy={busy}
               disabled={!boss && !chosen}

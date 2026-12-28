@@ -65,10 +65,10 @@ test('a category is told to begin by itself, and paused from the board', async (
   close = rig.close;
   const { page } = rig;
   await openSettings(page, '总管');
-  const on = page.getByRole('switch', { name: /^空闲时自己做/ });
+  const on = page.getByRole('switch', { name: /空闲时自己找活干$/ });
   await expect(on).not.toBeChecked();
   await on.click();
-  await page.getByRole('button', { name: '增大每天最多几件' }).click();
+  await page.getByRole('button', { name: /^增大.*每天最多几件/ }).click();
   await page.getByRole('button', { name: '返回任务' }).click();
   await page.getByRole('button', { name: /^任务板/ }).click();
   const board = page.getByRole('main', { name: '任务板' });

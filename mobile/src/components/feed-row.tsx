@@ -46,7 +46,7 @@ import {
   View,
 } from 'react-native';
 
-import { Answer, FromOthers, Handed } from '@/components/bosses';
+import { Answer, Aside, FromOthers, Handed } from '@/components/bosses';
 import { Icon, type IconName } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import { Attached } from '@/components/media';
@@ -385,6 +385,8 @@ function BlockRow({
         </View>
       );
     case 'note':
+      if (b.from)
+        return <Aside text={b.text} from={b.from} device={ctx.device ?? ''} />;
       return (
         <Text style={[styles.note, { color: c.textTertiary }]}>{b.text}</Text>
       );

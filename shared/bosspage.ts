@@ -1,0 +1,377 @@
+import type { DeviceCategories } from './bosses';
+import { ownMachines } from './devices';
+import { styles } from './hub';
+import type { ListedProject } from './projects';
+import { placeKey, type SameProject } from './sameproject';
+import { type DeviceTask, taskOf } from './state';
+import type { AutoStart, Category, Device, StartBossRequest } from './types';
+import { belongs, byAddress } from './where';
+
+// The page of the bosses: one for each kind of business, the same on all of the user's computers and servers (decision
+// 0213). What each device has of its own, such as its projects, is put together here.
+
+export type OwnDevice = {
+  // How this client asks it: '' is the desktop app's own.
+  at: string;
+  // What the other devices call it; '' before anyone signed in.
+  id: string;
+  name: string;
+  // The name as a list of them says it, which may point out the one the user is at.
+  label: string;
+  online: boolean;
+  // It stays on: a server, not a computer that sleeps.
+  server: boolean;
+  d: Device;
+};
+
+export const ownDevices = (devices: Device[], here: string): OwnDevice[] =>
+  ownMachines(devices).map((d) => ({
+    at: d.local ? '' : d.info.device_id,
+    id: d.info.device_id ?? '',
+    name: d.info.name,
+    label: d.local ? `${d.info.name}${here}` : d.info.name,
+    online: d.online,
+    server: d.kind === 'server',
+    d,
+  }));
+
+const knows = (list: Category[] | undefined): boolean =>
+  !!list?.some((c) => c.bosses);
+
+// readFrom is the device the page reads and writes what all share on: this one, else the first online that knows there
+// is one boss for all.
+export const readFrom = (
+  own: OwnDevice[],
+  categories: DeviceCategories,
+): OwnDevice | undefined => {
+  const on = own.filter((o) => o.online);
+  return on.find((o) => knows(categories[o.at])) ?? on[0];
+};
+
+const of = (
+  categories: DeviceCategories,
+  at: string,
+  id: string,
+): Category | undefined => categories[at]?.find((c) => c.id === id);
+
+export type Standing =
+  // Not started yet.
+  | { is: 'none' }
+  // More than one until the user picks (decision 0213).
+  | { is: 'several' }
+  | { is: 'works' | 'offline'; home: OwnDevice; task: string }
+  // The device it lived on is no longer the user's.
+  | { is: 'lost' };
+
+export function standing(
+  c: Category,
+  own: OwnDevice[],
+  read: OwnDevice,
+): Standing {
+  if ((c.bosses?.length ?? 0) > 1) return { is: 'several' };
+  if (!c.boss_task_id) return { is: 'none' };
+  const id = c.home_device_id ?? read.id;
+  const home = own.find((o) => o.id === id);
+  if (!home) return { is: 'lost' };
+  return {
+    is: home.online ? 'works' : 'offline',
+    home,
+    task: c.boss_task_id,
+  };
+}
+
+// standingText is the card's headline and the line below it.
+export function standingText(
+  c: Category,
+  s: Standing,
+  going: number,
+): { title: string; text: string; warn: boolean } {
+  const name = c.ways.name;
+  switch (s.is) {
+    case 'none':
+      return {
+        title: `${name}还没开始工作`,
+        text: '你跟它说要做什么，它拆开派给几个 Agent，做完一起检查，再告诉你可以测了。启动一次就行，之后你在任何一台设备上都能找它。选一台一直开着的给它住。',
+        warn: false,
+      };
+    case 'several':
+      return {
+        title: `有 ${c.bosses?.length ?? 2} 个${name}在工作，留哪一个？`,
+        text: '以前每台设备各有一个总管，设置也各是各的。现在每类事只要一个，选一个接着用，它的设置会用到所有设备。',
+        warn: false,
+      };
+    case 'works':
+      return {
+        title: `${name}在工作`,
+        text: `你在任何一台设备上都能找它，手机也行。它住在“${s.home.name}”，那台要开着。`,
+        warn: false,
+      };
+    case 'offline':
+      return {
+        title: `${s.home.name} 离线，暂时找不到${name}`,
+        text: `${going ? `派出去的 ${going} 件照常做，结果先存着，等它上线再告诉${name}。` : '等它上线就能接着说。'}着急的话，换一台接手。`,
+        warn: true,
+      };
+    case 'lost':
+      return {
+        title: `${name}住的设备已经不在了`,
+        text: '那台设备退出了你的账号。换一台接手，设置、你的要求和记忆都还在。',
+        warn: true,
+      };
+  }
+}
+
+export type Home = {
+  own: OwnDevice;
+  // Why it cannot be picked, or ''.
+  no: string;
+  note: string;
+};
+
+const loggedIn = (o: OwnDevice) =>
+  !!o.d.info.agents?.some(
+    (a) => a.kind === 'claude-code' && a.installed && a.logged_in,
+  );
+
+// homes are the devices a boss can live on, and which of them to begin with: one that stays on, can do the work and has
+// a Claude Code that is signed in; else this one.
+export function homes(p: {
+  c: Category;
+  own: OwnDevice[];
+  read: OwnDevice;
+  categories: DeviceCategories;
+  now?: OwnDevice;
+}): { list: Home[]; pick: string } {
+  const list = p.own.map((own): Home => {
+    const no = !own.online
+      ? '不在线'
+      : !does(p.c, own.id)
+        ? '没有打开“能干活”'
+        : p.categories[own.at] && !knows(p.categories[own.at])
+          ? '需要更新 Rift'
+          : '';
+    const note = no
+      ? `不能选：${no}`
+      : own === p.now
+        ? '现在就在这台。选它就是只换一段新对话'
+        : own.server
+          ? '服务器，一直开着'
+          : '在线。睡眠或关机时找不到它';
+    return { own, no, note };
+  });
+  const can = list.filter((h) => !h.no).map((h) => h.own);
+  const other = can.filter((o) => o !== p.now);
+  const pick =
+    other.find((o) => o.server && loggedIn(o)) ??
+    (p.now ? other.find((o) => o.server) : undefined) ??
+    can.find((o) => o === p.read) ??
+    can[0];
+  return { list, pick: pick?.at ?? '' };
+}
+
+export const sleepNote = (name: string) =>
+  `这台电脑睡眠或关机时，就找不到${name}了。`;
+
+// startRequest is what to start a boss with: the model the user picked, or, on another device, that of the one before,
+// which that device does not know.
+export function startRequest(
+  pick: { provider_id: string; model: string } | undefined,
+  old: DeviceTask | undefined,
+  there: boolean,
+): StartBossRequest {
+  const model = pick ?? old;
+  return {
+    ...(there ? { fresh: true } : {}),
+    ...(model?.provider_id ? { provider_id: model.provider_id } : {}),
+    ...(model?.model ? { model: model.model } : {}),
+    ...(!pick && old?.effort ? { effort: old.effort } : {}),
+  };
+}
+
+export type Living = {
+  task: string;
+  own?: OwnDevice;
+  at: string;
+  note: string;
+};
+
+// living are the bosses to choose from while there are several.
+export function living(
+  c: Category,
+  own: OwnDevice[],
+  tasks: Record<string, DeviceTask>,
+  ago: (iso: string) => string,
+): Living[] {
+  return (c.bosses ?? []).map((b) => {
+    const o = own.find((x) => x.id === b.device_id);
+    const t = o && taskOf(tasks, o.at, b.task_id);
+    return {
+      task: b.task_id,
+      own: o,
+      at: `${o?.name ?? '一台已经不在的设备'} 上的${b.ways.name}`,
+      note: [
+        t ? `${ago(t.active_at || t.updated_at)}聊过` : '',
+        o && !o.online ? '离线' : '',
+        styles[b.ways.style]?.name,
+        b.ways.wishes.length ? `${b.ways.wishes.length} 条要求` : '没写要求',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    };
+  });
+}
+
+export type HeldProject = {
+  own: OwnDevice;
+  path: string;
+  // The category it is in on its device; undefined for none.
+  category?: Category;
+};
+
+export type ProjectRow = {
+  key: string;
+  name: string;
+  places: HeldProject[];
+  // Only the address of its repository puts it here, on every device it is on.
+  auto: boolean;
+  // A device it is on is offline, so where it belongs cannot be changed there.
+  away: boolean;
+};
+
+// projectRows puts the projects of all devices together, one row for what is the same project; pick says which belong
+// in the list.
+export function projectRows(p: {
+  own: OwnDevice[];
+  categories: DeviceCategories;
+  projects: Record<string, ListedProject[] | undefined>;
+  same: Map<string, SameProject>;
+  pick: (c: Category | undefined) => boolean;
+}): ProjectRow[] {
+  const rows = new Map<string, ProjectRow>();
+  for (const own of p.own) {
+    const list = p.categories[own.at];
+    // Where they belong is not known before that device was online once.
+    if (!list) continue;
+    for (const project of p.projects[own.at] ?? []) {
+      const category = list.find((c) => belongs(c, project.path));
+      if (!p.pick(category)) continue;
+      const same = p.same.get(placeKey(own.at, project.path));
+      const key = `${same?.key ?? placeKey(own.at, project.path)}\n${category?.id ?? ''}`;
+      const row = rows.get(key) ?? {
+        key,
+        name: same?.name ?? project.name,
+        places: [],
+        auto: true,
+        away: false,
+      };
+      row.places.push({ own, path: project.path, category });
+      row.auto &&= !!category && byAddress(category, project.path);
+      row.away ||= !own.online;
+      rows.set(key, row);
+    }
+  }
+  return [...rows.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || (a.key < b.key ? -1 : 1),
+  );
+}
+
+// unseen names the devices whose projects are not known, for being offline.
+export const unseen = (
+  own: OwnDevice[],
+  categories: DeviceCategories,
+): string[] =>
+  own.filter((o) => !o.online && !categories[o.at]).map((o) => o.name);
+
+// does is whether the work of c may be done on a device.
+export const does = (c: Category, id: string): boolean =>
+  !c.devices?.length || c.devices.includes(id);
+
+export type DeviceRow = {
+  own: OwnDevice | undefined;
+  id: string;
+  name: string;
+  note: string;
+  on: boolean;
+  // Why that cannot be changed, or ''.
+  fixed: string;
+  // Whether it begins work by itself; absent where it cannot.
+  auto?: AutoStart;
+};
+
+// deviceRows are the devices with whether they do the work of c. rows are the projects of c.
+export function deviceRows(p: {
+  c: Category;
+  own: OwnDevice[];
+  categories: DeviceCategories;
+  rows: ProjectRow[];
+}): DeviceRow[] {
+  const { c } = p;
+  const lives = new Set(
+    c.bosses?.length
+      ? c.bosses.map((b) => b.device_id)
+      : c.boss_task_id
+        ? [c.home_device_id]
+        : [],
+  );
+  const gone = (c.devices ?? []).filter(
+    (id) => !p.own.some((o) => o.id === id),
+  );
+  const only = (id: string) => c.devices?.length === 1 && c.devices[0] === id;
+  const row = (id: string, own?: OwnDevice): DeviceRow => {
+    const on = does(c, id);
+    const n = p.rows.filter((r) => r.places.some((x) => x.own === own)).length;
+    const home = !!own && lives.has(id);
+    const there = own && of(p.categories, own.at, c.id);
+    return {
+      own,
+      id,
+      name: own?.label ?? '一台已经不在的设备',
+      on,
+      note: [
+        home && `${c.ways.name}住在这台`,
+        !on && `不做${c.name}的事`,
+        on && n > 0 && `${n} 个项目`,
+        own && !own.online && '离线',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      fixed: !on
+        ? ''
+        : home
+          ? `${c.ways.name}住在这台，先让它换到别的设备`
+          : only(id)
+            ? '至少要留一台'
+            : '',
+      ...(on && there?.auto ? { auto: there.auto } : {}),
+    };
+  };
+  return [...p.own.map((o) => row(o.id, o)), ...gone.map((id) => row(id))];
+}
+
+// withDevice is the devices of c once one of them is switched on or off: with none named it is all there are.
+export function withDevice(
+  c: Category,
+  own: OwnDevice[],
+  id: string,
+  on: boolean,
+): string[] {
+  const now = c.devices?.length ? c.devices : own.map((o) => o.id);
+  return on ? [...new Set([...now, id])] : now.filter((x) => x !== id);
+}
+
+export const pageText = {
+  lead: '每类事一个总管，你的电脑和服务器共用。在哪台上改，其他的都跟着变。',
+  devices: (c: Category) =>
+    `不在这里面的设备，Agent 不做${c.name}的事，模型请求和记忆也不经过它`,
+  anyNew: '以后新加的设备',
+  anyNewNote: '打开就是不限设备，上面的也会全部打开',
+  auto: '空闲时自己找活干',
+  autoNote:
+    '“空闲时自己找活干”只做“接下来”里普通的事，重大的仍等你批准。每台单独定，因为花的是那台设备上的额度。',
+  free: (n: number) => `还有 ${n} 个项目没有总管`,
+  freeNote: '没有总管的项目，哪个总管都看不到',
+  repos: (c: Category) =>
+    `仓库地址这样开头的，在哪台设备上都自动归${c.ways.name}：`,
+  move: '设置、你的要求和记忆都跟着走。它会开始一段新对话，原来的归档。已经派出去的照常做，新的查得到。',
+  end: '不管怎么设置，它都不能替你批准，也看不到其他分类的任务和记忆。',
+};

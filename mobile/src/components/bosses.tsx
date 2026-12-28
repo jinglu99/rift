@@ -1,5 +1,6 @@
 import { type Boss, bossesOf, bossNote } from '@shared/bosses';
 import { doingNow } from '@shared/board';
+import { ago } from '@shared/devices';
 import { agentName } from '@shared/format';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
 import { rowNote } from '@shared/sessionlist';
@@ -20,6 +21,7 @@ import { AwaitingDot } from '@/components/awaiting-dot';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import { Line } from '@/components/list-parts';
+import { Sheet, SheetItem } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { TaskRow } from '@/components/task-row';
 import type { TaskListing } from '@/components/use-task-list';
@@ -362,6 +364,65 @@ export function FromOthers(props: {
   );
 }
 
+// Aside is a line about what came back to a talk beside this conversation, with the way there (decision 0213).
+export function Aside(props: {
+  text: string;
+  from: MessageFrom;
+  device: string;
+}) {
+  const c = usePalette();
+  const { state } = useTaskStore();
+  const there = taskOf(state.tasks, props.device, props.from.task_id);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={!there}
+      onPress={() => there && router.push(taskHref(there.device, there.id))}
+      style={styles.aside}
+    >
+      <Text style={[styles.small, styles.mid, { color: c.textTertiary }]}>
+        {props.text}
+        {there && <Text style={{ color: c.textSecondary }}> · 过去看</Text>}
+      </Text>
+    </Pressable>
+  );
+}
+
+// Talks leads to the talks beside a boss's own conversation, and begins another one.
+export function Talks(props: {
+  boss: Boss;
+  onAnother(): void;
+  onClose(): void;
+}) {
+  const now = useNow();
+  return (
+    <Sheet
+      label="单独聊过的"
+      title={`和${props.boss.name}单独聊过的`}
+      onClose={props.onClose}
+    >
+      <SheetItem label="另开一段" icon="plus" onPress={props.onAnother} />
+      {props.boss.talks.map((t) => (
+        <SheetItem
+          key={t.key}
+          label={t.title}
+          note={
+            t.status === 'waiting'
+              ? '等你'
+              : t.status === 'running'
+                ? '在说'
+                : ago(t.active_at || t.updated_at, now)
+          }
+          onPress={() => {
+            props.onClose();
+            router.push(taskHref(t.device, t.id));
+          }}
+        />
+      ))}
+    </Sheet>
+  );
+}
+
 // Whom is the choice of whom a new conversation is with; '' is a new agent.
 export function Whom(props: {
   bosses: Boss[];
@@ -459,6 +520,8 @@ const styles = StyleSheet.create({
   line: { lineHeight: 24 },
   name: { fontSize: 17, lineHeight: 24, fontWeight: '700' },
   small: { fontSize: 13, lineHeight: 18 },
+  aside: { minHeight: 32, justifyContent: 'center' },
+  mid: { textAlign: 'center' },
   under: {
     marginLeft: 19,
     marginBottom: space.sm,

@@ -6,19 +6,19 @@ import {
   readyAttachmentIds,
 } from '../../shared/attachments';
 import { messageProblem } from '../../shared/pasted';
-import type { Task } from '../../shared/types';
 import { DraftStrip, useDraftAttachments } from './AttachmentViews';
 import { Icon } from './Icon';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { newId } from './uuid';
 
-// TalkBox begins a conversation with a boss about one thing, beside its own (decision 0204).
+// TalkBox says something to a boss in its own conversation (decision 0213).
 export function TalkBox(props: {
   boss: Boss;
   online: boolean;
   text: string;
   onText: (t: string) => void;
-  onCreated: (t: Task, device: string) => void;
+  // It was said.
+  onSaid: () => void;
 }) {
   const { boss, text } = props;
   const [error, setError] = useState('');
@@ -26,8 +26,6 @@ export function TalkBox(props: {
   const sendKey = useContext(SendKeys);
   const att = useDraftAttachments(boss.device, '', setError);
   const ref = useRef<HTMLTextAreaElement>(null);
-  // Made already when only the message did not get through: sending again must not begin another one.
-  const made = useRef<Task>(undefined);
   useEffect(() => ref.current?.focus(), [boss.key]);
   const disabled = busy || !props.online;
 
@@ -40,28 +38,20 @@ export function TalkBox(props: {
     if (problem) return setError(problem);
     setBusy(true);
     setError('');
-    if (!made.current) {
-      const r = await window.rift.startBossChat(
-        boss.device,
-        boss.task.category_id ?? '',
-      );
-      if (!r.ok) {
-        setBusy(false);
-        return setError(r.error);
-      }
-      made.current = r.data;
-    }
-    const task = made.current;
-    const sent = await window.rift.send(boss.device, task.id, {
+    const sent = await window.rift.send(boss.device, boss.task.id, {
       text: t,
       client_msg_id: newId(),
+      // It may be at something: this comes next then, as in its own conversation.
+      ...(['running', 'waiting'].includes(boss.task.status)
+        ? { mode: 'queue' as const }
+        : {}),
       ...(ids.length > 0 ? { attachment_ids: ids } : {}),
     });
     setBusy(false);
     if (!sent.ok) return setError(sent.error);
     att.reset();
     props.onText('');
-    props.onCreated(task, boss.device);
+    props.onSaid();
   };
 
   return (
@@ -83,8 +73,8 @@ export function TalkBox(props: {
         <textarea
           ref={ref}
           value={text}
-          aria-label={`想和${boss.name}聊的事`}
-          placeholder={`比如：登录想整个改一版，你觉得该怎么改？${sendHint(sendKey)}`}
+          aria-label={`告诉${boss.name}的事`}
+          placeholder={`比如：登录改成手机号登录，再把说明文档补上。${sendHint(sendKey)}`}
           onChange={(e) => props.onText(e.target.value)}
           onPaste={att.onPaste}
           onKeyDown={(e) => {
@@ -111,7 +101,7 @@ export function TalkBox(props: {
           </div>
           <button
             className="send"
-            aria-label="开始聊"
+            aria-label="发给它"
             disabled={disabled || !canSendMessage(text.trim(), att.drafts)}
             onClick={() => void start()}
           >
@@ -120,8 +110,8 @@ export function TalkBox(props: {
         </div>
       </div>
       <p className="whom-note">
-        这是单独的一段对话，只聊你说的事，别的进度和审批不会进来。{boss.name}
-        知道之前的来龙去脉，聊定后你确认了才会去安排。
+        发到你和{boss.name}
+        的主对话里，它接着上次的说，说定了就派活。想避开别的进展细聊一件事，在主对话右上角“单独聊”。
       </p>
     </div>
   );

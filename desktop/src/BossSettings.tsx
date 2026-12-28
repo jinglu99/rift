@@ -1,18 +1,29 @@
 import './boss.css';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { prefsGroups } from '../../shared/agentpick';
-import { bossTitle } from '../../shared/bosses';
+import { bossTitle, type DeviceCategories } from '../../shared/bosses';
+import {
+  type DeviceRow,
+  deviceRows,
+  type HeldProject,
+  type OwnDevice,
+  ownDevices,
+  pageText,
+  type ProjectRow,
+  projectRows,
+  readFrom,
+  unseen,
+  withDevice,
+} from '../../shared/bosspage';
 import { modeName } from '../../shared/format';
 import { autoText, styles, workerModes } from '../../shared/hub';
-import { type ListedProject, projectLabels } from '../../shared/projects';
+import type { ListedProject } from '../../shared/projects';
+import type { SameProject } from '../../shared/sameproject';
+import { categoryDesc } from '../../shared/settingsnav';
+import type { DeviceTask } from '../../shared/state';
 import {
   belongs,
-  byAddress,
-  devicePlaces,
   extensionRows,
   LOGGED_OUT,
-  NOWHERE,
-  projectNote,
   type Ruled,
   ruled,
   TOO_OLD,
@@ -27,15 +38,20 @@ import type {
   Device,
   Extension,
   PermissionMode,
-  ProvidersView,
+  Project,
   WaysChange,
 } from '../../shared/types';
-import { ownDevices } from './AgentSettings';
+import { BossHome } from './BossHome';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FolderPicker } from './FolderPicker';
 import { Icon } from './Icon';
+import { PageHead } from './PageHead';
+import { clientKind } from './platform';
 import { Segmented, SettingRow, Stepper } from './SettingRow';
 
 const MAX_HANDS = 8;
+// How often the page looks again: what another device changes comes with no notice.
+const AGAIN = 5_000;
 
 // Line is a text setting that is saved when the user leaves it or presses Enter; Escape puts the old one back.
 function Line(props: {
@@ -71,249 +87,228 @@ function Line(props: {
   );
 }
 
-function Part(props: { title: string; note?: string; children: ReactNode }) {
+function Part(props: {
+  title: string;
+  aside?: string;
+  note?: string;
+  children: ReactNode;
+}) {
   return (
     <section aria-label={props.title}>
-      <div className="gh">{props.title}</div>
+      <div className="gh">
+        {props.title}
+        {props.aside && <span className="gh-v">{props.aside}</span>}
+      </div>
       {props.children}
       {props.note && <div className="gh-note">{props.note}</div>}
     </section>
   );
 }
 
-// BossSettings is how the bosses on one device work: the categories, what belongs to each, and the ways of its boss.
+const Tag = ({ children }: { children: ReactNode }) => (
+  <span className="boss-at">{children}</span>
+);
+
+// Move is a project on its way to a category, once the user agreed where that lets it be worked on in more places.
+type Move = { places: HeldProject[]; to?: Category; say: string };
+
+// BossSettings is how the bosses work: one for each kind of business, the same on all of the user's devices, with what
+// belongs to it on each of them (decision 0213).
 export function BossSettings(props: {
   devices: Device[];
   projects: Record<string, ListedProject[] | undefined>;
-  // Tells the rest of the app that they changed.
-  onChanged: (device: string, list: Category[]) => void;
+  same: Map<string, SameProject>;
+  tasks: Record<string, DeviceTask>;
+  categories: DeviceCategories;
+  now: Date;
+  // Tells the rest of the app what a device says of them.
+  onRead: (device: string, list: Category[]) => void;
+  onProjects: (device: string) => Promise<Project[] | null>;
   onOpenTask: (device: string, id: string) => void;
 }) {
-  const own = ownDevices(props.devices).filter((d) => d.d.online);
-  const [on, setOn] = useState<string>();
-  const device = own.find((d) => d.id === on) ?? own[0];
-  const id = device?.id;
-  const [list, setList] = useState<Category[]>();
+  const { categories, onRead } = props;
+  const own = ownDevices(props.devices, '（本机）');
+  const read = readFrom(own, categories);
   const [at, setAt] = useState('');
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
-  const [providers, setProviders] = useState<ProvidersView | null>(null);
-  const [extensions, setExtensions] = useState<Extension[]>([]);
-  const [asking, setAsking] = useState<{ say: string; go: CategoryChange }>();
-  const { onChanged } = props;
-  const load = useCallback(async () => {
-    if (id === undefined) return;
-    const r = await window.rift.categories(id);
-    if (!r.ok) return setError(r.error);
-    setList(r.data);
-    onChanged(id, r.data);
-  }, [id, onChanged]);
+  const [moving, setMoving] = useState<Move>();
+  const online = own
+    .filter((o) => o.online)
+    .map((o) => o.at)
+    .join('\n');
+  const load = useCallback(
+    (first?: string) => {
+      const ask = async (d: string) => {
+        const r = await window.rift.categories(d);
+        if (r.ok) onRead(d, r.data);
+        return r.ok ? '' : r.error;
+      };
+      return Promise.all(
+        (first === undefined ? online.split('\n') : [first]).map(ask),
+      );
+    },
+    [online, onRead],
+  );
+  const any = own.some((o) => o.online);
   useEffect(() => {
-    setList(undefined);
-    setError('');
-    setProviders(null);
-    setExtensions([]);
-    if (id === undefined) return;
-    void load();
-    void window.rift
-      .providers(id)
-      .then((r) => setProviders(r.ok ? r.data : null));
-    void window.rift
-      .extensions(id)
-      .then((r) => setExtensions(r.ok ? r.data.items : []));
-  }, [id, load]);
+    if (!any) return;
+    // One device alone may be too old to have any.
+    void load().then((said) => setError(said.every(Boolean) ? said[0] : ''));
+    const t = setInterval(() => void load(), AGAIN);
+    return () => clearInterval(t);
+  }, [any, load]);
 
-  if (!device) return <div className="gh-note">你的电脑和服务器都不在线。</div>;
+  const list = read && categories[read.at];
   const c = list?.find((x) => x.id === at) ?? list?.[0];
-  const labels = projectLabels(props.projects[device.id] ?? []);
-  const change = async (req: CategoryChange) => {
-    if (!c) return;
-    const r = await window.rift.updateCategory(device.id, c.id, req);
+  const change = async (
+    req: CategoryChange,
+    on: OwnDevice | undefined = read,
+  ) => {
+    if (!c || !on) return '';
+    const r = await window.rift.updateCategory(on.at, c.id, req);
     setError(r.ok ? '' : r.error);
     // Another category may have lost a project to this one.
-    if (r.ok) await load();
+    if (r.ok) await load(on.at);
+    return r.ok ? '' : r.error;
   };
   const ways = (w: WaysChange) => void change({ ways: w });
+  const rowsOf = (pick: (x: Category | undefined) => boolean) =>
+    projectRows({
+      own,
+      categories,
+      projects: props.projects,
+      same: props.same,
+      pick,
+    });
+  // put moves projects, each on the device it is on, to a category or out of the one they are in.
+  const put = async (places: HeldProject[], to?: Category) => {
+    for (const p of places) {
+      const there = categories[p.own.at]?.find(
+        (x) => x.id === (to ?? p.category)?.id,
+      );
+      if (!there) {
+        setError(`${p.own.name} 还不知道这个分类，过一会儿再试`);
+        return;
+      }
+      const r = await window.rift.updateCategory(p.own.at, there.id, {
+        projects: toggled(there.projects, p.path, !!to),
+      });
+      if (!r.ok) return setError(`${p.own.name}：${r.error}`);
+      await load(p.own.at);
+    }
+    setError('');
+  };
+  const move = (row: Pick<ProjectRow, 'name' | 'places'>, to?: Category) => {
+    const say = widened(row.places[0]?.category, to, row.name);
+    if (say) setMoving({ places: row.places, to, say });
+    else void put(row.places, to);
+  };
 
   return (
     <>
-      <div className="boss-tabs">
-        {own.length > 1 && (
-          <Segmented
-            label="设备"
-            value={device.id}
-            options={own.map((d) => [d.id, d.name] as const)}
-            onPick={setOn}
-          />
-        )}
+      <PageHead title="总管" desc={categoryDesc('bosses', clientKind())}>
         {list && (
-          <Segmented
-            label="分类"
-            value={c?.id ?? ''}
-            options={list.map((x) => [x.id, x.name] as const)}
-            onPick={setAt}
-          />
+          <div className="boss-tabs">
+            <Segmented
+              label="分类"
+              value={c?.id ?? ''}
+              options={list.map((x) => [x.id, x.name] as const)}
+              onPick={setAt}
+            />
+            <button
+              className="btn secondary sm"
+              onClick={() => setAdding(true)}
+            >
+              <Icon name="plus" size={13} />
+              新分类
+            </button>
+          </div>
         )}
-        <button className="btn secondary sm" onClick={() => setAdding(true)}>
-          <Icon name="plus" size={13} />
-          新分类
-        </button>
-      </div>
+      </PageHead>
+      {!read && <div className="gh-note">你的电脑和服务器都不在线。</div>}
       {error && (
         <div className="form-err" role="alert">
           {error}
         </div>
       )}
-      {adding && (
+      {adding && read && (
         <NewCategory
           onCancel={() => setAdding(false)}
           onMake={async (name, boss) => {
-            const r = await window.rift.makeCategory(device.id, {
+            const r = await window.rift.makeCategory(read.at, {
               name,
               ways: { name: boss },
             });
             if (!r.ok) return r.error;
             setAdding(false);
-            await load();
+            await load(read.at);
             setAt(r.data.id);
             return '';
           }}
         />
       )}
-      {asking && (
+      {moving && (
         <ConfirmDialog
           title="移过去？"
-          body={asking.say}
+          body={moving.say}
           confirmLabel="移过去"
           onConfirm={() => {
-            setAsking(undefined);
-            void change(asking.go);
+            setMoving(undefined);
+            void put(moving.places, moving.to);
           }}
-          onCancel={() => setAsking(undefined)}
+          onCancel={() => setMoving(undefined)}
         />
       )}
-      {c && (
-        <div key={`${device.id} ${c.id}`}>
-          <Start
+      {c && read && (
+        <div key={c.id}>
+          <BossHome
             category={c}
-            device={device.id}
-            groups={prefsGroups('claude-code', device.d.info, providers)}
-            onStarted={(task) => {
+            own={own}
+            read={read}
+            categories={categories}
+            tasks={props.tasks}
+            now={props.now}
+            onKeep={(keep_boss) => change({ keep_boss })}
+            onOpen={props.onOpenTask}
+            onStarted={(device, task) => {
               void load();
-              props.onOpenTask(device.id, task);
+              props.onOpenTask(device, task);
             }}
           />
-          <Part title="名字">
-            <div className="grp">
-              <SettingRow
-                label="总管的名字"
-                desc={`旁边会一直写着“${bossTitle(c)}”。`}
-              >
-                <Line
-                  label="总管的名字"
-                  value={c.ways.name}
-                  onSave={(name) => ways({ name })}
-                />
-              </SettingRow>
-              <SettingRow label="分类的名字">
-                <Line
-                  label="分类的名字"
-                  value={c.name}
-                  onSave={(name) => void change({ name })}
-                />
-              </SettingRow>
-            </div>
-          </Part>
-          <Part
-            title="管哪些项目"
-            note="一个项目只归一个总管。没选的项目，哪个总管都看不到。"
-          >
-            <div className="grp">
-              {[...labels].map(([path, name]) => (
-                <SettingRow
-                  key={path}
-                  label={name}
-                  desc={projectNote(list ?? [], c, path) || undefined}
-                >
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    className="sw"
-                    aria-label={`${name}归${c.ways.name}管`}
-                    checked={belongs(c, path)}
-                    disabled={byAddress(c, path)}
-                    onChange={(e) => {
-                      const on = e.target.checked;
-                      const go = { projects: toggled(c.projects, path, on) };
-                      const say = widened(
-                        list?.find((x) => belongs(x, path)),
-                        on ? c : undefined,
-                        name,
-                      );
-                      if (say) setAsking({ say, go });
-                      else void change(go);
-                    }}
-                  />
-                </SettingRow>
-              ))}
-              {labels.size === 0 && (
-                <div className="gr meta">这台设备上还没有项目</div>
-              )}
-            </div>
-          </Part>
+          <Projects
+            category={c}
+            own={own}
+            mine={rowsOf((x) => x?.id === c.id)}
+            free={rowsOf((x) => !x)}
+            others={rowsOf((x) => !!x && x.id !== c.id)}
+            unseen={unseen(own, categories)}
+            onMove={move}
+            onAdd={async (o, path) => {
+              await props.onProjects(o.at);
+              const there = categories[o.at]?.find((x) => x.id === c.id);
+              if (there && belongs(there, path)) return;
+              await put([{ own: o, path }], c);
+            }}
+            onRepos={(repos) => change({ repos })}
+          />
           {ruled(c) ? (
-            <Where
+            <Devices
               category={c}
-              devices={ownDevices(props.devices).map((d) => ({
-                id: d.d.info.device_id,
-                name: d.name,
-              }))}
-              here={device.d.info.device_id}
-              extensions={extensions}
-              onChange={(req) => void change(req)}
+              own={own}
+              here={read.id}
+              rows={deviceRows({
+                c,
+                own,
+                categories,
+                rows: rowsOf((x) => x?.id === c.id),
+              })}
+              onChange={(req, on) => void change(req, on)}
             />
           ) : (
             <div className="gh-note">{TOO_OLD}</div>
           )}
-          {c.auto && (
-            <Part title={autoText.title} note={autoText.note}>
-              <div className="grp">
-                <SettingRow label={autoText.label} desc={autoText.desc}>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    className="sw"
-                    aria-label={autoText.label}
-                    checked={c.auto.on}
-                    onChange={(e) =>
-                      void change({
-                        auto: {
-                          on: e.target.checked,
-                          per_day: c.auto?.per_day ?? 5,
-                        },
-                      })
-                    }
-                  />
-                </SettingRow>
-                {c.auto.on && (
-                  <SettingRow
-                    label={autoText.most}
-                    desc={`今天做了 ${c.auto.today ?? 0} 件。`}
-                  >
-                    <Stepper
-                      label={autoText.most}
-                      value={c.auto.per_day}
-                      range={{ min: 1, max: 50, step: 1 }}
-                      onPick={(per_day) =>
-                        void change({ auto: { on: true, per_day } })
-                      }
-                    />
-                  </SettingRow>
-                )}
-              </div>
-            </Part>
-          )}
-          <Part title="做事风格">
+          <Part title="怎么做事">
             <div
               className="boss-styles"
               role="radiogroup"
@@ -331,9 +326,14 @@ export function BossSettings(props: {
                 </button>
               ))}
             </div>
-          </Part>
-          <Part title="细节">
-            <div className="grp">
+            <div className="grp boss-more">
+              <SettingRow label="名字" desc={`旁边会一直写着“${bossTitle(c)}”`}>
+                <Line
+                  label="总管的名字"
+                  value={c.ways.name}
+                  onSave={(name) => ways({ name })}
+                />
+              </SettingRow>
               <SettingRow
                 label="派出去的权限"
                 desc={workerModes[c.ways.worker_mode]}
@@ -347,53 +347,44 @@ export function BossSettings(props: {
                   onPick={(worker_mode) => ways({ worker_mode })}
                 />
               </SettingRow>
-              <SettingRow label="同时最多做几件" desc="Rift 会拦住超出的。">
-                <Stepper
-                  label="同时最多做几件"
-                  value={c.ways.hands}
-                  range={{ min: 1, max: MAX_HANDS, step: 1 }}
-                  onPick={(hands) => ways({ hands })}
+              <Fold
+                label="你的要求"
+                desc={wishesText(c.ways.wishes)}
+                open="查看和修改"
+              >
+                <Lines
+                  label="加一条要求"
+                  placeholder="比如：改界面的事，先给我看稿子再动手"
+                  list={c.ways.wishes}
+                  onAdd={(add_wish) => ways({ add_wish })}
+                  onDrop={(drop_wish) => ways({ drop_wish })}
                 />
-              </SettingRow>
-              <SettingRow label="说话" desc="给你看的话写多长、多细。">
-                <Line
-                  label="说话"
-                  value={c.ways.talk}
-                  onSave={(talk) => ways({ talk })}
+                <div className="gh-note">
+                  用平常的话写就行，它会尽量做到。在对话里说“以后都这样”，也会记到这里。
+                </div>
+              </Fold>
+              <Fold
+                label="更多"
+                desc="同时做几件、说话长短、合并、免打扰、专用的技能和 MCP、分类的名字"
+                open="展开"
+              >
+                <More
+                  category={c}
+                  read={read}
+                  onWays={ways}
+                  onChange={(req) => void change(req)}
                 />
-              </SettingRow>
-              <SettingRow label="合并" desc="攒多少再一起检查。">
-                <Line
-                  label="合并"
-                  value={c.ways.batch}
-                  onSave={(batch) => ways({ batch })}
-                />
-              </SettingRow>
-              <Quiet ways={c.ways} onSave={(quiet) => ways({ quiet })} />
+              </Fold>
             </div>
           </Part>
-          <Part
-            title="你的要求"
-            note="用平常的话写就行，它会尽量做到。在对话里说“以后都这样”，也会记到这里。"
-          >
-            <Lines
-              label="加一条要求"
-              placeholder="比如：改界面的事，先给我看稿子再动手"
-              list={c.ways.wishes}
-              onAdd={(add_wish) => ways({ add_wish })}
-              onDrop={(drop_wish) => ways({ drop_wish })}
-            />
-          </Part>
-          <div className="gh-note">
-            不管怎么设置，它都不能替你批准，也看不到别的分类的任务和记忆。
-          </div>
+          <div className="gh-note">{pageText.end}</div>
           {c.can_undo && (
             <button
               className="btn secondary boss-undo"
               onClick={async () => {
-                const r = await window.rift.undoCategory(device.id, c.id);
+                const r = await window.rift.undoCategory(read.at, c.id);
                 setError(r.ok ? '' : r.error);
-                if (r.ok) await load();
+                if (r.ok) await load(read.at);
               }}
             >
               撤销上一次修改
@@ -405,18 +396,326 @@ export function BossSettings(props: {
   );
 }
 
-// Where is what all of the user's devices keep to: which of them do this kind of work, and how to tell it.
-function Where(props: {
+const wishesText = (list: string[]) =>
+  list.length === 0
+    ? '还没写。比如：改界面的事，先给我看稿子再动手'
+    : list.length === 1
+      ? list[0]
+      : `${list[0]}，等 ${list.length} 条`;
+
+// Fold is a row that opens to more settings.
+function Fold(props: {
+  label: string;
+  desc: string;
+  open: string;
+  children: ReactNode;
+}) {
+  const [on, setOn] = useState(false);
+  return (
+    <>
+      <SettingRow label={props.label} desc={props.desc}>
+        <button
+          className="btn ghost sm"
+          aria-expanded={on}
+          aria-label={`${on ? '收起' : props.open}：${props.label}`}
+          onClick={() => setOn(!on)}
+        >
+          {on ? '收起' : props.open}
+        </button>
+      </SettingRow>
+      {on && <div className="boss-fold-in">{props.children}</div>}
+    </>
+  );
+}
+
+// Projects is what belongs to the boss, of all devices.
+function Projects(props: {
+  category: Category;
+  own: OwnDevice[];
+  mine: ProjectRow[];
+  free: ProjectRow[];
+  others: ProjectRow[];
+  unseen: string[];
+  onMove: (row: ProjectRow, to?: Category) => void;
+  // A folder has become a project of that device.
+  onAdd: (own: OwnDevice, path: string) => Promise<void>;
+  onRepos: (repos: string[]) => Promise<string>;
+}) {
+  const { category: c, mine, free } = props;
+  const name = c.ways.name;
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  return (
+    <Part
+      title="管哪些项目"
+      note={
+        props.unseen.length
+          ? `${props.unseen.join('、')} 离线，上线后才能看到那里的项目。`
+          : undefined
+      }
+    >
+      <div className="grp">
+        {c.repos && (
+          <Repos category={c} list={c.repos} onSave={props.onRepos} />
+        )}
+        {mine.map((r) => (
+          <div key={r.key} className="gr" role="group" aria-label={r.name}>
+            <span className="boss-p">{r.name}</span>
+            <Places row={r} />
+            {r.auto ? (
+              <span className="boss-how">自动归类</span>
+            ) : r.away ? (
+              <span className="boss-how">离线</span>
+            ) : (
+              <button
+                className="btn ghost sm"
+                aria-label={`把${r.name}移出${name}`}
+                onClick={() => props.onMove(r)}
+              >
+                移出
+              </button>
+            )}
+          </div>
+        ))}
+        {mine.length === 0 && (
+          <div className="gr meta">还没有项目，{name}看不到任何项目里的事</div>
+        )}
+        {free.length > 0 && (
+          <SettingRow
+            label={pageText.free(free.length)}
+            desc={pageText.freeNote}
+          >
+            <button
+              className="btn ghost sm"
+              aria-expanded={open}
+              aria-label={`${open ? '收起' : '展开'}没有总管的项目`}
+              onClick={() => setOpen(!open)}
+            >
+              {open ? '收起' : '展开'}
+            </button>
+          </SettingRow>
+        )}
+        {open &&
+          free.map((r) => (
+            <Give
+              key={r.key}
+              row={r}
+              name={name}
+              onGive={() => props.onMove(r, c)}
+            />
+          ))}
+        <button className="gr prow" onClick={() => setAdding(true)}>
+          <Icon name="plus" size={14} />
+          <span className="grow">添加项目…</span>
+        </button>
+      </div>
+      {adding && (
+        <AddProject
+          name={name}
+          own={props.own.filter((o) => o.online)}
+          rows={[...free, ...props.others]}
+          onGive={(r) => {
+            setAdding(false);
+            props.onMove(r, c);
+          }}
+          onAdd={props.onAdd}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </Part>
+  );
+}
+
+const Places = ({ row }: { row: ProjectRow }) => (
+  <span className="boss-ats">
+    {[...new Set(row.places.map((p) => p.own.name))].map((n) => (
+      <Tag key={n}>{n}</Tag>
+    ))}
+  </span>
+);
+
+function Give(props: { row: ProjectRow; name: string; onGive: () => void }) {
+  const { row } = props;
+  const other = row.places[0]?.category;
+  return (
+    <div className="gr" role="group" aria-label={row.name}>
+      <span className="boss-p">
+        {row.name}
+        {other && <small>现在归{other.ways.name}</small>}
+      </span>
+      <Places row={row} />
+      {row.auto ? (
+        <span className="boss-how">自动归类</span>
+      ) : row.away ? (
+        <span className="boss-how">离线</span>
+      ) : (
+        <button
+          className="btn ghost sm"
+          aria-label={`${row.name}归${props.name}`}
+          onClick={props.onGive}
+        >
+          归{props.name}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// AddProject gives the boss a project there is, or a folder that is to become one.
+function AddProject(props: {
+  name: string;
+  own: OwnDevice[];
+  rows: ProjectRow[];
+  onGive: (r: ProjectRow) => void;
+  onAdd: (own: OwnDevice, path: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { own } = props;
+  const [at, setAt] = useState(own[0]?.at ?? '');
+  const [picking, setPicking] = useState(false);
+  const device = own.find((o) => o.at === at) ?? own[0];
+  const add = async (path: string) => {
+    if (!device) return '';
+    const r = await window.rift.addWorkdirAt(device.at, path);
+    if (!r.ok) return r.error;
+    await props.onAdd(device, path);
+    props.onClose();
+    return '';
+  };
+  if (picking && device)
+    return (
+      <FolderPicker
+        device={device.at}
+        deviceName={device.name}
+        onPick={add}
+        onCancel={() => setPicking(false)}
+      />
+    );
+  return (
+    <ConfirmDialog
+      title={`给${props.name}添加项目`}
+      body={
+        props.rows.length
+          ? '选一个已有的项目，或者选一个新的文件夹。'
+          : '选一个文件夹，Agent 就能在里面做事。'
+      }
+      confirmLabel="选文件夹…"
+      disabled={!device}
+      onConfirm={() => setPicking(true)}
+      onCancel={props.onClose}
+    >
+      {props.rows.length > 0 && (
+        <div className="grp boss-pick">
+          {props.rows.map((r) => (
+            <Give
+              key={r.key}
+              row={r}
+              name={props.name}
+              onGive={() => props.onGive(r)}
+            />
+          ))}
+        </div>
+      )}
+      {own.length > 1 && (
+        <div className="boss-with">
+          <label>
+            新文件夹在
+            <select
+              className="pv-sel"
+              aria-label="新文件夹在哪台设备上"
+              value={device?.at}
+              onChange={(e) => setAt(e.target.value)}
+            >
+              {own.map((o) => (
+                <option key={o.at} value={o.at}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+    </ConfirmDialog>
+  );
+}
+
+// Repos is how the addresses of its repositories begin.
+function Repos(props: {
+  category: Category;
+  list: string[];
+  onSave: (repos: string[]) => Promise<string>;
+}) {
+  const { list } = props;
+  const [adding, setAdding] = useState(false);
+  const [text, setText] = useState('');
+  const add = async () => {
+    const v = text.trim();
+    if (!v || (await props.onSave(toggled(list, v, true)))) return;
+    setText('');
+    setAdding(false);
+  };
+  return (
+    <div className="boss-repos">
+      <p>{pageText.repos(props.category)}</p>
+      {list.map((r) => (
+        <span key={r} className="boss-repo">
+          {r}
+          <button
+            aria-label={`去掉“${r}”`}
+            title="去掉"
+            onClick={() => void props.onSave(toggled(list, r, false))}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </span>
+      ))}
+      {adding ? (
+        <>
+          <input
+            className="inp"
+            aria-label="加一个仓库地址"
+            placeholder="code.example.com/team"
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === 'Enter') void add();
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setAdding(false);
+              }
+            }}
+          />
+          <button
+            className="btn secondary sm"
+            disabled={!text.trim()}
+            onClick={() => void add()}
+          >
+            加上
+          </button>
+        </>
+      ) : (
+        <button className="btn ghost sm" onClick={() => setAdding(true)}>
+          <Icon name="plus" size={12} />
+          加一个地址
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Devices is which of them do this kind of work, and which begin some by themselves.
+function Devices(props: {
   category: Ruled;
-  devices: { id: string; name: string }[];
-  // The device the page is about.
+  own: OwnDevice[];
+  // '' before anyone signed in.
   here: string;
-  extensions: Extension[];
-  onChange: (req: CategoryChange) => void;
+  rows: DeviceRow[];
+  onChange: (req: CategoryChange, on?: OwnDevice) => void;
 }) {
   const { category: c, onChange } = props;
-  const limited = c.devices.length > 0;
-  const rows = extensionRows(c, props.extensions);
+  const signedIn = !!props.here;
   return (
     <>
       {c.clash && (
@@ -430,185 +729,203 @@ function Where(props: {
           </button>
         </div>
       )}
-      <Part title="能在哪些设备上做" note={whereText.devices}>
+      <Part
+        title="哪些设备能干活"
+        aside={pageText.devices(c)}
+        note={pageText.autoNote}
+      >
         <div className="grp">
-          <SettingRow
-            label={`${c.name}的事`}
-            desc={props.here ? undefined : LOGGED_OUT}
-          >
-            <Segmented
-              label="能在哪些设备上做"
-              value={limited ? 'some' : 'any'}
-              options={[
-                ['any', '不限'],
-                ['some', '只在选中的设备上'],
-              ]}
-              onPick={(v) => {
-                if (v === 'any') onChange({ devices: [] });
-                else if (!limited && props.here)
-                  onChange({ devices: [props.here] });
-              }}
-            />
-          </SettingRow>
-          {limited &&
-            devicePlaces(c, props.devices).map((d) => {
-              const on = c.devices.includes(d.id);
-              const last = on && c.devices.length === 1;
-              return (
-                <SettingRow
-                  key={d.id}
-                  label={d.name}
-                  desc={last ? NOWHERE : undefined}
-                >
+          <div className="gr boss-th" aria-hidden>
+            <span className="grow">设备</span>
+            <span className="boss-c1">{pageText.auto}</span>
+            <span className="boss-c2">能干活</span>
+          </div>
+          {props.rows.map((d) => (
+            <div key={d.id || 'here'} className="boss-dev">
+              <div className="gr" role="group" aria-label={d.name}>
+                <div className={`gr-l grow${d.on ? '' : ' off'}`}>
+                  {d.name}
+                  {d.note && <div className="gr-d">{d.note}</div>}
+                </div>
+                <span className="boss-c1">
+                  {d.auto ? (
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="sw"
+                      aria-label={`${d.name}空闲时自己找活干`}
+                      checked={d.auto.on}
+                      disabled={!d.own?.online}
+                      onChange={(e) =>
+                        onChange(
+                          {
+                            auto: {
+                              on: e.target.checked,
+                              per_day: d.auto!.per_day,
+                            },
+                          },
+                          d.own,
+                        )
+                      }
+                    />
+                  ) : (
+                    <span className="meta">—</span>
+                  )}
+                </span>
+                <span className="boss-c2" title={d.fixed || undefined}>
                   <input
                     type="checkbox"
                     role="switch"
                     className="sw"
-                    aria-label={`${c.name}的事能在${d.name}上做`}
-                    checked={on}
-                    disabled={last}
+                    aria-label={`${d.name}能干${c.name}的活`}
+                    checked={d.on}
+                    disabled={!!d.fixed || !signedIn}
                     onChange={(e) =>
                       onChange({
-                        devices: toggled(c.devices, d.id, e.target.checked),
+                        devices: withDevice(
+                          c,
+                          props.own,
+                          d.id,
+                          e.target.checked,
+                        ),
                       })
                     }
                   />
-                </SettingRow>
-              );
-            })}
-        </div>
-      </Part>
-      <Part title="按仓库地址归类" note={whereText.repos}>
-        <Lines
-          label="加一个仓库地址"
-          placeholder="code.example.com/team"
-          list={c.repos}
-          onAdd={(v) => onChange({ repos: toggled(c.repos ?? [], v, true) })}
-          onDrop={(v) => onChange({ repos: toggled(c.repos, v, false) })}
-        />
-      </Part>
-      <Part title="专用的技能和 MCP" note={whereText.extensions}>
-        <div className="grp">
-          {rows.map((x) => (
-            <SettingRow key={x.key} label={x.name} desc={x.kind}>
+                </span>
+              </div>
+              {d.auto?.on && (
+                <div className="boss-day">
+                  <span>
+                    {autoText.most}，今天做了 {d.auto.today ?? 0} 件
+                  </span>
+                  <Stepper
+                    label={`${d.name}${autoText.most}`}
+                    value={d.auto.per_day}
+                    range={{ min: 1, max: 50, step: 1 }}
+                    onPick={(per_day) =>
+                      onChange({ auto: { on: true, per_day } }, d.own)
+                    }
+                  />
+                </div>
+              )}
+            </div>
+          ))}
+          <div className="gr">
+            <div className="gr-l grow">
+              {pageText.anyNew}
+              <div className="gr-d">
+                {signedIn ? pageText.anyNewNote : LOGGED_OUT}
+              </div>
+            </div>
+            <span className="boss-c1">
+              <span className="meta">—</span>
+            </span>
+            <span className="boss-c2">
               <input
                 type="checkbox"
                 role="switch"
                 className="sw"
-                aria-label={`${x.name}只给${c.name}用`}
-                checked={x.on}
+                aria-label={`${pageText.anyNew}能干${c.name}的活`}
+                checked={c.devices.length === 0}
+                disabled={!signedIn}
                 onChange={(e) =>
                   onChange({
-                    extensions: toggled(c.extensions, x.key, e.target.checked),
+                    devices: e.target.checked ? [] : props.own.map((o) => o.id),
                   })
                 }
               />
-            </SettingRow>
-          ))}
-          {rows.length === 0 && (
-            <div className="gr meta">这台设备的 Rift 里还没有技能和 MCP</div>
-          )}
+            </span>
+          </div>
         </div>
       </Part>
-      <div className="gh-note">{whereText.shared}</div>
     </>
   );
 }
 
-// Start opens the boss's conversation for the first time, or has another one take over.
-function Start(props: {
+// More is what is seldom changed.
+function More(props: {
   category: Category;
-  device: string;
-  groups: ReturnType<typeof prefsGroups>;
-  onStarted: (task: string) => void;
+  read: OwnDevice;
+  onWays: (w: WaysChange) => void;
+  onChange: (req: CategoryChange) => void;
 }) {
-  const { category: c } = props;
-  const there = !!c.boss_task_id;
-  const [pick, setPick] = useState('\n');
-  const [again, setAgain] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const start = async () => {
-    setBusy(true);
-    const [provider_id, model] = pick.split('\n');
-    const r = await window.rift.startBoss(props.device, c.id, {
-      fresh: there,
-      ...(provider_id ? { provider_id } : {}),
-      ...(model ? { model } : {}),
-    });
-    setBusy(false);
-    setError(r.ok ? '' : r.error);
-    if (r.ok) props.onStarted(r.data.id);
-  };
-  if (there && !again)
-    return (
-      <div className="boss-start">
-        <span className="face">{[...c.ways.name].at(-1)}</span>
-        <div className="grow">
-          <b>{c.ways.name}在工作</b>
-          <p>左侧栏里能找到它。对话太长或者想换模型时，可以换一个新的接手。</p>
-        </div>
-        <button
-          className="btn secondary"
-          onClick={() => props.onStarted(c.boss_task_id!)}
-        >
-          打开会话
-        </button>
-        <button className="btn secondary" onClick={() => setAgain(true)}>
-          换一个新的
-        </button>
-      </div>
-    );
+  const { category: c, onWays } = props;
+  const [extensions, setExtensions] = useState<Extension[]>([]);
+  const device = props.read.at;
+  useEffect(() => {
+    void window.rift
+      .extensions(device)
+      .then((r) => setExtensions(r.ok ? r.data.items : []));
+  }, [device]);
+  const rows = ruled(c) ? extensionRows(c, extensions) : [];
   return (
-    <div className="boss-start">
-      <span className="face">{[...c.ways.name].at(-1)}</span>
-      <div className="grow">
-        <b>
-          {there ? `换一个新的${c.ways.name}` : `${c.ways.name}还没开始工作`}
-        </b>
-        <p>
-          {there
-            ? '设置、记忆和派出去的事都由新的接手，原来的对话归档。'
-            : '你跟它说要做什么，它拆开派给几个 Agent，做完合在一起检查，再告诉你可以测了。它只管你选给它的项目。'}
-        </p>
-        <select
-          className="pv-sel"
-          aria-label="用什么模型"
-          value={pick}
-          onChange={(e) => setPick(e.target.value)}
-        >
-          <option value={'\n'}>
-            {there ? '模型和原来一样' : '用 Claude Code 登录的账号'}
-          </option>
-          {props.groups.map((g) => (
-            <optgroup key={g.provider_id} label={g.title}>
-              {g.models.map((m) => (
-                <option key={m.id} value={`${g.provider_id}\n${m.id}`}>
-                  {m.label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-        {error && (
-          <div className="form-err" role="alert">
-            {error}
-          </div>
-        )}
+    <>
+      <div className="grp">
+        <SettingRow label="同时最多做几件" desc="Rift 会拦住超出的。">
+          <Stepper
+            label="同时最多做几件"
+            value={c.ways.hands}
+            range={{ min: 1, max: MAX_HANDS, step: 1 }}
+            onPick={(hands) => onWays({ hands })}
+          />
+        </SettingRow>
+        <SettingRow label="说话" desc="给你看的话写多长、多细。">
+          <Line
+            label="说话"
+            value={c.ways.talk}
+            onSave={(talk) => onWays({ talk })}
+          />
+        </SettingRow>
+        <SettingRow label="合并" desc="攒多少再一起检查。">
+          <Line
+            label="合并"
+            value={c.ways.batch}
+            onSave={(batch) => onWays({ batch })}
+          />
+        </SettingRow>
+        <Quiet ways={c.ways} onSave={(quiet) => onWays({ quiet })} />
+        <SettingRow label="分类的名字">
+          <Line
+            label="分类的名字"
+            value={c.name}
+            onSave={(name) => props.onChange({ name })}
+          />
+        </SettingRow>
       </div>
-      {there && (
-        <button className="btn ghost" onClick={() => setAgain(false)}>
-          取消
-        </button>
+      {ruled(c) && (
+        <>
+          <div className="gh-sub">专用的技能和 MCP</div>
+          <div className="grp">
+            {rows.map((x) => (
+              <SettingRow key={x.key} label={x.name} desc={x.kind}>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="sw"
+                  aria-label={`${x.name}只给${c.name}用`}
+                  checked={x.on}
+                  onChange={(e) =>
+                    props.onChange({
+                      extensions: toggled(
+                        c.extensions,
+                        x.key,
+                        e.target.checked,
+                      ),
+                    })
+                  }
+                />
+              </SettingRow>
+            ))}
+            {rows.length === 0 && (
+              <div className="gr meta">
+                {props.read.name} 的 Rift 里还没有技能和 MCP
+              </div>
+            )}
+          </div>
+          <div className="gh-note">{whereText.extensions}</div>
+        </>
       )}
-      <button
-        className="btn primary"
-        disabled={busy}
-        onClick={() => void start()}
-      >
-        {there ? '换' : `让${c.ways.name}开始工作`}
-      </button>
-    </div>
+    </>
   );
 }
 

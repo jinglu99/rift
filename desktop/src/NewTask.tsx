@@ -281,6 +281,8 @@ export function NewTask(props: {
   tasks: DeviceTask[];
   // The bosses a conversation can be with instead; without any the page is only about new tasks.
   bosses: Boss[];
+  // Something was said to one of them.
+  onBoss: (b: Boss) => void;
   deviceName: (device: string) => string;
   onProjects: (device: string) => Promise<Project[] | null>;
   onCreated: (t: Task, device: string) => void;
@@ -308,7 +310,12 @@ export function NewTask(props: {
   const [whom, setWhom] = useState(() =>
     initial.workdir || initial.pick || initial.todo ? '' : lastWhom(),
   );
-  const boss = props.bosses.find((b) => placeOf(b) === whom);
+  // It may have moved to another device since.
+  const boss =
+    props.bosses.find((b) => placeOf(b) === whom) ??
+    props.bosses.find(
+      (b) => b.task.category_id === whom.slice(whom.indexOf(' ') + 1),
+    );
   const pickWhom = (key: string) => {
     const b = props.bosses.find((x) => x.key === key);
     const next = b ? placeOf(b) : '';
@@ -598,14 +605,14 @@ export function NewTask(props: {
       <div className="center">
         {boss ? (
           <>
-            <div className="hello">想和{boss.name}聊什么？</div>
+            <div className="hello">要{boss.name}做什么？</div>
             <div className="big">{who}</div>
             <TalkBox
               boss={boss}
               online={props.online}
               text={prompt}
               onText={setPrompt}
-              onCreated={props.onCreated}
+              onSaid={() => props.onBoss(boss)}
             />
           </>
         ) : (
