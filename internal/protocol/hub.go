@@ -207,6 +207,8 @@ type HubAnswer struct {
 	// at work there.
 	Why  string `json:"why,omitempty"`
 	Busy int    `json:"busy,omitempty"`
+	// Held means that a message waits there for the user to have the task go on.
+	Held bool `json:"held,omitempty"`
 	// Tools is what the device has, for what is about devices.
 	Tools *DeviceTools `json:"tools,omitempty"`
 	// Images is how many of the request's images were taken along; a Rift from before takes none and does not say so.

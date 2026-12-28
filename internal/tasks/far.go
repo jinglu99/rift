@@ -180,7 +180,10 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 	if err != nil {
 		return "", m.unreached(d, err)
 	}
-	if req.Action == protocol.HubMessage {
+	if req.Action == protocol.HubMessage && ans.Text == oldQueued {
+		ans.Text += "不过「" + d.Info.Name + "」上的 Rift 是旧版，分不清它是在做还是已经停下：停下的话它不会自己接着做。先用 read_task 看看；停着就请用户在那个任务里说一句“继续”，或者更新那台设备上的 Rift。"
+	}
+	if req.Action == protocol.HubMessage && !ans.Held {
 		if err := m.opt.Store.AwayBusy(ctx, id); err != nil {
 			return "", err
 		}
@@ -379,7 +382,7 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 	case protocol.HubRead:
 		ans.Text, err = m.hubRead(ctx, me, req.TaskID)
 	case protocol.HubMessage:
-		ans.Text, err = m.hubWrite(ctx, from, me, c.Caller.Said, req)
+		ans.Text, ans.Held, err = m.hubWrite(ctx, from, me, c.Caller.Said, req)
 		ans.Images = m.taken(ctx, req.TaskID, req.Images)
 	case protocol.HubStop:
 		ans.Text, err = m.hubStop(ctx, from, me, req.TaskID)

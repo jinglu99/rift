@@ -578,7 +578,7 @@ func TestWhatCameWhileItWasCutOffSurvivesARestart(t *testing.T) {
 		}
 		defer x.mu.Unlock()
 		for _, text := range texts {
-			if _, err := s.m.pass(context.Background(), x, protocol.MessageFrom{TaskID: "t_boss", Title: "小北", Kind: protocol.MessageNote}, text); err != nil {
+			if _, _, err := s.m.pass(context.Background(), x, store.Stop{ByTask: "t_boss"}, protocol.MessageFrom{TaskID: "t_boss", Title: "小北", Kind: protocol.MessageNote}, text); err != nil {
 				t.Fatal(err)
 			}
 		}

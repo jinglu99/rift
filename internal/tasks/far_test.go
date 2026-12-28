@@ -138,6 +138,8 @@ func newLan(t *testing.T, names ...string) *lan {
 		// Nothing may still read what is set below.
 		b.m.Close()
 		repoWith(t, b.app, "https://code.example.com/team/app.git")
+		// What still runs reads what is set here.
+		b.m.Close()
 		b.opt.SelfDeviceID = func() string { return "d_" + n }
 		b.cats.Self = b.opt.SelfDeviceID
 		b.opt.DeviceName = func(id string) string { return strings.TrimPrefix(id, "d_") }

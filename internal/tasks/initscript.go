@@ -314,6 +314,15 @@ func (m *Manager) RetryInitScript(ctx context.Context, id string) error {
 			return err
 		}
 	}
+	if err := m.unstop(ctx, t); err != nil {
+		return err
+	}
+	return m.beginFirst(ctx, t)
+}
+
+// beginFirst has t start on the message it was made with, after the project's init script as it is now. Caller holds
+// t.mu; t.firstPending is set.
+func (m *Manager) beginFirst(ctx context.Context, t *task) error {
 	proj, script := m.taskInitScript(t.t)
 	if script == "" {
 		return m.deliverFirst(ctx, t)
@@ -424,17 +433,17 @@ func (m *Manager) finishInit(ctx context.Context, t *task, failure string, inter
 	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventInitScriptDone, IsError: failure != "", Text: failure}); err != nil {
 		return err
 	}
-	if failure != "" {
+	switch {
+	case interrupted && m.closing.Load() && t.stop == nil:
+		return m.cutOff(ctx, t, &protocol.CutOff{Cause: protocol.CutRestart, Break: m.left})
+	case interrupted:
+		why := t.interruptWhy
+		t.interruptWhy = ""
+		return errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, why), m.stopped(ctx, t))
+	case failure != "":
 		if err := m.pauseQueue(ctx, t); err != nil {
 			return err
 		}
-	}
-	switch {
-	case interrupted && m.closing.Load():
-		return m.cutOff(ctx, t, &protocol.CutOff{Cause: protocol.CutRestart, Break: m.left})
-	case interrupted:
-		return m.setStatus(ctx, t, protocol.TaskInterrupted, "")
-	case failure != "":
 		return m.setStatus(ctx, t, protocol.TaskError, failure)
 	}
 	return m.deliverFirst(ctx, t)

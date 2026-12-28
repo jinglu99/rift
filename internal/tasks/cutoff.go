@@ -89,9 +89,10 @@ func (m *Manager) watch(t *task, ev protocol.Event) {
 }
 
 // cutBy is what cut off the turn that has just failed or lost its process; nil when it was the user, when it waited for
-// them, or when it went wrong in a way that has nothing to do with this computer having been away. Caller holds t.mu.
+// them, or when it went wrong in a way that has nothing to do with this computer having been away. What was told to stop
+// and has got nothing new to do is not cut off either: that would have it brought up to go on. Caller holds t.mu.
 func (m *Manager) cutBy(t *task) *protocol.CutOff {
-	if t.t.Status != protocol.TaskRunning || t.lostAsk || t.interrupting && !t.routeLost {
+	if t.t.Status != protocol.TaskRunning || t.lostAsk || t.stop != nil || t.interrupting && !t.routeLost {
 		return nil
 	}
 	if m.closing.Load() {
@@ -261,11 +262,7 @@ func (m *Manager) goOn(ctx context.Context, t *task) error {
 				return err
 			}
 		}
-		proj, script := m.taskInitScript(t.t)
-		if script == "" {
-			return m.deliverFirst(ctx, t)
-		}
-		return m.startInit(ctx, t, proj, script)
+		return m.beginFirst(ctx, t)
 	}
 	evs, err := m.opt.Store.Events(ctx, t.t.ID, 0, 0)
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/wake"
 )
 
 // napping gives the computer of b a clock with which it can sleep.
@@ -107,11 +108,13 @@ func TestABossDoesNotGetRoundTheUser(t *testing.T) {
 		h.slept(t, b, cutOff.ID)
 
 		was := len(h.told(t, stopped.ID)) + len(h.told(t, cutOff.ID))
-		for _, x := range given {
+		// Nor by stopping first what does not run.
+		if _, err := h.call(h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStop, TaskID: cutOff.ID}); err == nil {
+			t.Error("stopped what does not run")
+		}
+		for x, why := range map[string]string{stopped.ID: "这是用户停下的", cutOff.ID: "被打断了"} {
 			for _, text := range []string{"先做甲", "再做乙"} {
-				if out := h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: x.ID, Text: text}); strings.Contains(out, "开始处理") {
-					t.Errorf("the boss is told %q", out)
-				}
+				mentions(t, h.tellTo(t, x, text), "没有开始", why, "先问用户", "“继续”")
 			}
 		}
 		if again {
@@ -207,4 +210,86 @@ func TestImagesStayAfterCleaning(t *testing.T) {
 			t.Errorf("the boss: %v", err)
 		}
 	}
+}
+
+// Being told to stop is not being cut off, whatever becomes of the turn: nothing brings it up to go on, not even all at
+// once with the others.
+func TestWhatWasToldToStopIsNotCutOff(t *testing.T) {
+	ctx := context.Background()
+	for _, who := range []string{"user", "boss"} {
+		stop := func(t *testing.T, h *hubEnv, id string) {
+			t.Helper()
+			if who == "boss" {
+				h.stop(t, id)
+			} else if err := h.m.Interrupt(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Run(who+", and the computer is gone at once", func(t *testing.T) {
+			ad := &scriptedAdapter{}
+			h, child := scriptedHub(t, ad)
+			stop(t, h, child.ID)
+			h.tellTo(t, child.ID, "新的")
+			was, err := h.m.Task(ctx, child.ID)
+			if err != nil || was.Status != protocol.TaskRunning {
+				t.Fatalf("%+v %v", was, err)
+			}
+			h.m.Close()
+			if _, err := h.st.UpdateTask(ctx, was); err != nil {
+				t.Fatal(err)
+			}
+			h.m = h.newManager(t)
+			if who == "boss" {
+				// That is what its boss had wanted already.
+				eventuallyTrue(t, "it is at the new thing", func() bool { return slices.Equal(h.got(t, child.ID), []string{"新的"}) })
+				return
+			}
+			h.staysAt(t, child.ID, protocol.TaskInterrupted)
+			if got, err := h.m.Task(ctx, child.ID); err != nil || got.CutOff != nil {
+				t.Errorf("%+v %v", got, err)
+			}
+		})
+		t.Run(who+", and it sleeps while the agent goes on by itself", func(t *testing.T) {
+			ad := &scriptedAdapter{}
+			h, child := scriptedHub(t, ad)
+			b := &bed{wall: time.Now()}
+			h.m.naps = wake.New(b.clock)
+			inBackground(t, h, ad, child.ID, func() { stop(t, h, child.ID) })
+			ad.sess.events <- protocol.Event{Type: protocol.EventTaskFinished, ToolUseID: "u", AgentTaskID: "b", StepStatus: protocol.StepCompleted}
+			ad.sess.events <- says
+			h.wait(t, child.ID, protocol.TaskRunning)
+			b.asleep(8 * time.Hour)
+			h.m.naps.Look()
+			for _, ev := range []protocol.Event{noAnswer, apiError, badEnd} {
+				ad.sess.events <- ev
+			}
+			h.wait(t, child.ID, protocol.TaskError)
+			if got, err := h.m.Task(ctx, child.ID); err != nil || got.CutOff != nil {
+				t.Errorf("%+v %v", got, err)
+			}
+			mentions(t, h.tellTo(t, child.ID, "新的"), "没有开始")
+			h.staysAt(t, child.ID, protocol.TaskError)
+		})
+	}
+}
+
+// What a boss sends to work that was cut off before it even began waits with it, and comes after it.
+func TestCutOffBeforeItBegan(t *testing.T) {
+	h := newHub(t)
+	h.withScript(t, "echo run >> runs; [ $(wc -l < runs) -gt 1 ] || sleep 20")
+	child := h.begin(t, protocol.PermissionAll, "最初的", lineage{parent: h.boss.ID})
+	eventuallyTrue(t, "the script runs", func() bool { return h.runs(t) == 1 })
+	h.tellTo(t, child.ID, "还有这个")
+	h.restart(t)
+	h.send(t, h.boss.ID, "你好")
+	h.wait(t, h.boss.ID, protocol.TaskIdle)
+	mentions(t, h.tellTo(t, child.ID, "再加这个"), "没有开始", "被打断了", "“继续”")
+	got, err := h.m.Task(context.Background(), child.ID)
+	if err != nil || got.CutOff == nil {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := h.m.Continue(context.Background(), child.ID, got.CutOff.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.waitGot(t, child.ID, "还有这个", "再加这个")
 }

@@ -88,6 +88,9 @@ func fill(t *testing.T, s *Store, id, word string) {
 	if err := s.SetOwed(ctx, id); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SetStop(ctx, id, Stop{ByTask: id, Title: "停下 " + word}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.PutAway(ctx, Away{TaskID: id, ParentID: id, DeviceID: "d", Title: "别处 " + word}); err != nil {
 		t.Fatal(err)
 	}

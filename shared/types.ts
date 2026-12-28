@@ -880,6 +880,7 @@ export type HubAnswer = {
   title?: string;
   why?: string;
   busy?: number;
+  held?: boolean;
   tools?: DeviceTools;
   // How many of the images sent along were taken; an older Rift takes none and does not say so.
   images?: number;
