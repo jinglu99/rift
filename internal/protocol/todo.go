@@ -76,6 +76,53 @@ type Todo struct {
 	Card *TaskCard `json:"card,omitempty"`
 	// Clash names the files another task is changing as well.
 	Clash []TodoClash `json:"clash,omitempty"`
+
+	// Ask is where a boss asked for the user's yes, while that is open or has yet to be passed on; kept with the thing.
+	Ask *TodoAsk `json:"ask,omitempty"`
+}
+
+// TodoAsk is how a boss brought something major to the user: its card shows in that conversation too, not only on the
+// board (decision 0221).
+type TodoAsk struct {
+	// TaskID is that conversation, on DeviceID when that is another device than the one that keeps the thing.
+	TaskID   string `json:"task_id"`
+	DeviceID string `json:"device_id,omitempty"`
+	// Answered means the user has said what is to become of it, and the boss has yet to be told.
+	Answered bool `json:"answered,omitempty"`
+	// Start is the work the boss was refused to give away before the user agreed: it begins in these words then.
+	Start *KeptStart `json:"start,omitempty"`
+}
+
+// KeptStart is a call of start_task kept until the user agrees.
+type KeptStart struct {
+	Caller  HubCaller       `json:"caller"`
+	Request AgentHubRequest `json:"request"`
+	// Tried is set before it begins, which happens once.
+	Tried bool `json:"tried,omitempty"`
+}
+
+// TodoSaid is what the user said when asked about something major.
+type TodoSaid string
+
+const (
+	SaidYes     TodoSaid = "yes"
+	SaidLater   TodoSaid = "later"
+	SaidNo      TodoSaid = "no"
+	SaidDone    TodoSaid = "done"
+	SaidDeleted TodoSaid = "deleted"
+)
+
+// TodoAnswer tells the conversation that asked what the user said and what came of it.
+type TodoAnswer struct {
+	ID    string   `json:"id"`
+	Title string   `json:"title"`
+	Said  TodoSaid `json:"said"`
+	// Note is the user's reason, or, when it Failed to begin, why.
+	Note   string `json:"note,omitempty"`
+	Failed bool   `json:"failed,omitempty"`
+	// TaskID is the task that does it now, on DeviceID when that is another device than the one this is read on.
+	TaskID   string `json:"task_id,omitempty"`
+	DeviceID string `json:"device_id,omitempty"`
 }
 
 // TodoClash is a file that two tasks at work are both changing.
@@ -113,6 +160,12 @@ type TodoChange struct {
 // (POST /v1/todos/{id}/talk).
 type TodoText struct {
 	Text string `json:"text"`
+}
+
+// TodoStart begins a thing at once (POST /v1/todos/{id}/start). Version is the one the user looked at; a client from
+// before sends none.
+type TodoStart struct {
+	Version int64 `json:"version,omitempty"`
 }
 
 // TodoTalk is one question about a thing and its answer.

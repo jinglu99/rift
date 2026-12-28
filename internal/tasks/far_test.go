@@ -43,7 +43,7 @@ func (p peerOf) List() []protocol.Device {
 	var out []protocol.Device
 	for _, n := range []string{"desk", "box", "rack"} {
 		if n != p.me && p.l.devs[n] != nil && !p.l.gone[n] {
-			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n], BossAsks: !p.l.old[n]}})
+			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n]}})
 		}
 	}
 	return out
@@ -100,6 +100,8 @@ func newLan(t *testing.T, names ...string) *lan {
 	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, gone: map[string]bool{}, deaf: map[string]bool{}}
 	for _, n := range names {
 		b := newBossed(t)
+		// Nothing may still read what is set below.
+		b.m.Close()
 		repoWith(t, b.app, "https://code.example.com/team/app.git")
 		b.opt.SelfDeviceID = func() string { return "d_" + n }
 		b.cats.Self = b.opt.SelfDeviceID

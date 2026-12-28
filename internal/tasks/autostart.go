@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/store"
 )
 
 const (
@@ -71,7 +72,11 @@ func (m *Manager) autoNext(ctx context.Context) error {
 		if ok && t.CategoryID != "" && t.CategoryID != main && m.looksAfter(t.CategoryID, t.Project) {
 			continue
 		}
-		if !ok || t.State != protocol.TodoNext || t.Project == "" || t.Major != "" && !t.Approved || t.Auto {
+		if !ok || t.State != protocol.TodoNext || t.Project == "" || waitsForYes(t) || t.Auto {
+			continue
+		}
+		// It begins, or failed to, in the words of the boss that brought it up.
+		if t.Ask != nil && t.Ask.Start != nil {
 			continue
 		}
 		// It counts even if it cannot be begun: whatever is wrong must not use up the day in the end.
@@ -128,11 +133,18 @@ func (m *Manager) autoStart(ctx context.Context, t protocol.Todo, c protocol.Cat
 	return nil
 }
 
-// StartTodo has a new task do something at once, in the way of the boss that looks after it: the user said so.
-func (m *Manager) StartTodo(ctx context.Context, id string) (protocol.Todo, error) {
+// StartTodo has a new task do something at once, in the way of the boss that looks after it: the user said so. version,
+// unless 0, is what they looked at.
+func (m *Manager) StartTodo(ctx context.Context, id string, version int64) (protocol.Todo, error) {
 	t, err := m.opt.Store.Todo(ctx, id)
 	if err != nil {
 		return protocol.Todo{}, err
+	}
+	if version != 0 && version != t.Version {
+		return protocol.Todo{}, todoErr(store.ErrTodoMoved)
+	}
+	if t.Ask != nil && t.Ask.Start != nil && (t.State == protocol.TodoNext || t.State == protocol.TodoLater) {
+		return m.startAsAsked(ctx, t)
 	}
 	if t.Project == "" {
 		return protocol.Todo{}, &UserError{"这件事还没有选项目，先选一个再开始"}
@@ -156,6 +168,10 @@ func (m *Manager) StartTodo(ctx context.Context, id string) (protocol.Todo, erro
 	held, placed, err := m.holdTodo(ctx, id, true)
 	if err != nil {
 		return protocol.Todo{}, err
+	}
+	if version != 0 && held.Version != version+1 {
+		placed("")
+		return protocol.Todo{}, todoErr(store.ErrTodoMoved)
 	}
 	task, err := m.begin(ctx, held, c, "start_", "动手前先看一遍：说得不够清楚，就先问用户，不要猜。")
 	placed(task.ID)

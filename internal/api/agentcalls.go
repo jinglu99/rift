@@ -44,6 +44,11 @@ func (s Services) agentCalls(next http.Handler) http.Handler {
 			writeError(w, http.StatusBadRequest, "请求格式不对")
 			return
 		}
+		if fields, _ := call["fields"].([]string); slices.ContainsFunc(fields, func(f string) bool { return strings.EqualFold(f, "todo_id") }) {
+			// Beginning something on the board is agreeing to it.
+			writeError(w, http.StatusForbidden, "这个操作只能由用户自己来做")
+			return
+		}
 		err := s.Tasks.AgentCalls(r.Context(), p.AgentTask, call)
 		var denied *tasks.APIDeniedError
 		switch {
@@ -149,7 +154,8 @@ func describeBody(r *http.Request, path string, call map[string]any) error {
 		io.Closer
 	}{io.MultiReader(bytes.NewReader(head), r.Body), r.Body}
 	var body map[string]json.RawMessage
-	if json.Unmarshal(head, &body) != nil || len(body) == 0 {
+	// Read as decode does: what comes after the first value counts for neither.
+	if json.NewDecoder(bytes.NewReader(head)).Decode(&body) != nil || len(body) == 0 {
 		return nil
 	}
 	fields := make([]string, 0, len(body))

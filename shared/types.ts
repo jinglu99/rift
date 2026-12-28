@@ -632,6 +632,8 @@ export type Info = {
   // This riftd takes work from tasks on the account's other devices (decision 0208).
   // Bosses on it can be asked for help by others.
   boss_asks?: boolean;
+  // Bosses on it can be told what the user said of something major that another device keeps.
+  todo_asks?: boolean;
   hub?: boolean;
 };
 
@@ -716,7 +718,9 @@ export type MessageKind =
   | 'agreed'
   | 'asked'
   | 'helped'
-  | 'unhelped';
+  | 'unhelped'
+  | 'approved'
+  | 'declined';
 
 // The task a message comes from, on messages the user did not write.
 export type MessageFrom = {
@@ -728,6 +732,8 @@ export type MessageFrom = {
   // The request for help it is about, and what the boss it comes from looks after.
   ask_id?: string;
   category_id?: string;
+  // What the user said, with approved and declined.
+  answer?: TodoAnswer;
 };
 
 // What a task's agent says about its work; riftd does not check it.
@@ -1079,6 +1085,40 @@ export type Todo = {
   wait?: TodoWait;
   card?: TaskCard;
   clash?: TodoClash[];
+  // Where a boss asked for the user's yes; missing once that is over.
+  ask?: TodoAsk;
+};
+
+// How a boss brought something major to the user: its card shows in that conversation too (decision 0221).
+export type TodoAsk = {
+  task_id: string;
+  // Set when the conversation is on another device than the one that keeps the thing.
+  device_id?: string;
+  // The user has said what is to become of it, and Rift is at it.
+  answered?: boolean;
+  // The work that begins, in the words of the boss, once the user agrees.
+  start?: KeptStart;
+};
+
+export type KeptStart = {
+  caller: HubCaller;
+  request: AgentHubRequest;
+  tried?: boolean;
+};
+
+export type TodoSaid = 'yes' | 'later' | 'no' | 'done' | 'deleted';
+
+// What the user said when asked about something major, and what came of it.
+export type TodoAnswer = {
+  id: string;
+  title: string;
+  said: TodoSaid;
+  // Their reason, or why it could not begin.
+  note?: string;
+  failed?: boolean;
+  // The task that does it, on another device when device_id is set.
+  task_id?: string;
+  device_id?: string;
 };
 
 export type TodoClash = {
@@ -1109,6 +1149,11 @@ export type TodoChange = {
 
 export type TodoText = {
   text: string;
+};
+
+export type TodoStart = {
+  // The one the user looked at.
+  version?: number;
 };
 
 export type TodoTalk = {

@@ -547,6 +547,9 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 		r.From.DeviceID = orElse(r.From.DeviceID, device)
 		return m.takeBossWord(ctx, r)
 	}
+	if r.From.Answer != nil {
+		return m.takeAnswer(ctx, device, r)
+	}
 	if device == "" || r.ID == "" || r.From.TaskID == "" || kindWords[r.From.Kind] == "" {
 		return &UserError{"请求格式不对"}
 	}
@@ -626,13 +629,21 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		log.Printf("reports for other devices: %v", err)
 		return
 	}
-	online := map[string]bool{}
+	online, deaf := map[string]bool{}, map[string]bool{}
 	if len(out) > 0 {
 		for _, d := range m.opt.Peers.List() {
-			online[d.Info.DeviceID] = d.Online
+			online[d.Info.DeviceID], deaf[d.Info.DeviceID] = d.Online, d.Online && !d.Info.TodoAsks
 		}
 	}
 	for _, o := range out {
+		if o.From.Answer != nil && deaf[o.DeviceID] {
+			// A Rift from before would turn it down for good; its boss sees on the board how things are.
+			if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
+				log.Print(err)
+				return
+			}
+			continue
+		}
 		if o.From.Kind == protocol.MessageAsked {
 			device, here, err := m.whereAsked(ctx, o)
 			if err != nil {
