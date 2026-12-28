@@ -333,6 +333,22 @@ test('the page beside a boss says what waits, and does what the user clicks', as
     .getByRole('button', { name: '收起右侧栏' })
     .click({ position: { x: 20, y: 300 } });
   await expect(beside).toHaveCount(0);
+
+  // The smallest window of the app with the sidebar in it still has the name and all of the number.
+  await page.setViewportSize({ width: 720, height: 800 });
+  await expect(page.getByRole('button', { name: '全部停下' })).toBeVisible();
+  await expect(closed).toContainText('1');
+  const head = () =>
+    page.evaluate(() => {
+      const last = document.querySelector('.head > .calls')!;
+      const title = document.querySelector('.head > .title')!;
+      return {
+        past: last.getBoundingClientRect().right > window.innerWidth,
+        scrolls: document.documentElement.scrollWidth > window.innerWidth,
+        cut: title.scrollWidth > title.clientWidth,
+      };
+    });
+  await expect.poll(head).toEqual({ past: false, scrolls: false, cut: false });
 });
 
 test('there is one boss for all devices, and it can move', async () => {

@@ -32,6 +32,11 @@ export function roomBeside(p: {
   return beside - MIN_WIDTH >= MIN_MAIN ? 'some' : 'none';
 }
 
+// tightHead is whether the head of a boss's conversation, this wide, has no room for its name beside all of its buttons;
+// says is that the last of them is one with words.
+export const tightHead = (width: number, says: boolean): boolean =>
+  width < (says ? 536 : 434);
+
 // overWidth is the width of panels over the conversation, of which some stays in sight to click on.
 export const overWidth = (w: number, windowWidth: number): number =>
   Math.min(Math.max(w, MIN_WIDTH), windowWidth - 48);

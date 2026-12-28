@@ -879,6 +879,18 @@ button.sec:hover {
     padding: 0 7px;
   }
 }
+/* The same where the sidebar or the panels leave no more than that of a wider window. */
+.head:where(.tight) {
+  gap: 6px;
+  padding: 0 10px;
+}
+.head:where(.tight) > .chip,
+.head:where(.tight) > .boss-ways > svg {
+  display: none;
+}
+.head:where(.tight) > .hbtn {
+  padding: 0 7px;
+}
 .hbtn.on {
   background: var(--color-fill);
   color: var(--color-ink);
