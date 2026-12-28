@@ -65,7 +65,7 @@ export function memoryDeviceText(d: MemoryDevice, online: boolean): string {
     case 'absent':
       return '现在不在账号里';
     case 'outside':
-      return '不在这类事能用的设备里，已停止传送';
+      return '这台不干总管的活，已停止传送';
     default:
       return '';
   }

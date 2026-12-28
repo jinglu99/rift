@@ -257,7 +257,7 @@ func TestOtherDevicesKeepToTheirRules(t *testing.T) {
 	start := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}}
 	l.limit("d_desk")
 	_, err := l.boss("desk", start)
-	refused(t, "a device the work is not for", err, "「box」不能做「工作」的事")
+	refused(t, "a device the work is not for", err, "「box」不能做「小北」的事")
 	if len(l.calls) != 0 {
 		t.Errorf("it was called all the same: %v", l.calls)
 	}
@@ -270,7 +270,7 @@ func TestOtherDevicesKeepToTheirRules(t *testing.T) {
 	said := protocol.HubCaller{TaskID: "t_x", Title: "x", Agent: protocol.AgentClaudeCode, Mode: protocol.PermissionAll, Role: protocol.RoleBoss, CategoryID: "work"}
 	call := protocol.HubCall{ID: "1", Caller: said, Place: &protocol.HubPlace{Repo: "code.example.com/team/app"}, Request: protocol.AgentHubRequest{Action: protocol.HubStart, Text: "x"}}
 	_, err = l.devs["box"].m.HubCall(ctx, "d_desk", call)
-	refused(t, "a caller its rule keeps out", err, "不能接触「工作」的事")
+	refused(t, "a caller its rule keeps out", err, "不能接触「小北」的事")
 	call.Caller.CategoryID, call.ID = "work", "3"
 	if _, err := l.devs["box"].m.UpdateCategory(ctx, "work", protocol.CategoryChange{Devices: &[]string{}}); err != nil {
 		t.Fatal(err)

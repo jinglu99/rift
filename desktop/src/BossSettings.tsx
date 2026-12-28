@@ -1,6 +1,6 @@
 import './boss.css';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { bossTitle, type DeviceCategories } from '../../shared/bosses';
+import { type DeviceCategories, dutyOf } from '../../shared/bosses';
 import {
   type DeviceRow,
   deviceRows,
@@ -32,6 +32,7 @@ import {
   widened,
 } from '../../shared/where';
 import type {
+  Avatar,
   BossStyle,
   Category,
   CategoryChange,
@@ -41,8 +42,10 @@ import type {
   Project,
   WaysChange,
 } from '../../shared/types';
+import { AvatarDialog } from './AvatarDialog';
 import { BossHome } from './BossHome';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Face } from './Face';
 import { FolderPicker } from './FolderPicker';
 import { Icon } from './Icon';
 import { PageHead } from './PageHead';
@@ -58,13 +61,15 @@ function Line(props: {
   label: string;
   value: string;
   placeholder?: string;
+  // It may be left empty.
+  blank?: boolean;
   onSave: (v: string) => void;
 }) {
   const [text, setText] = useState(props.value);
   useEffect(() => setText(props.value), [props.value]);
   const save = () => {
     const v = text.trim();
-    if (v && v !== props.value) props.onSave(v);
+    if ((v || props.blank) && v !== props.value) props.onSave(v);
     else setText(props.value);
   };
   return (
@@ -188,7 +193,7 @@ export function BossSettings(props: {
         (x) => x.id === (to ?? p.category)?.id,
       );
       if (!there) {
-        setError(`${p.own.name} 还不知道这个分类，过一会儿再试`);
+        setError(`${p.own.name} 还不知道这个总管，过一会儿再试`);
         return;
       }
       const r = await window.rift.updateCategory(p.own.at, there.id, {
@@ -211,9 +216,9 @@ export function BossSettings(props: {
         {list && (
           <div className="boss-tabs">
             <Segmented
-              label="分类"
+              label="总管"
               value={c?.id ?? ''}
-              options={list.map((x) => [x.id, x.name] as const)}
+              options={list.map((x) => [x.id, x.ways.name] as const)}
               onPick={setAt}
             />
             <button
@@ -221,7 +226,7 @@ export function BossSettings(props: {
               onClick={() => setAdding(true)}
             >
               <Icon name="plus" size={13} />
-              新分类
+              新总管
             </button>
           </div>
         )}
@@ -233,12 +238,14 @@ export function BossSettings(props: {
         </div>
       )}
       {adding && read && (
-        <NewCategory
+        <NewBoss
           onCancel={() => setAdding(false)}
-          onMake={async (name, boss) => {
+          onMake={async (name, duty, avatar) => {
             const r = await window.rift.makeCategory(read.at, {
-              name,
-              ways: { name: boss },
+              ways: { name },
+              // An older riftd needs one.
+              name: duty || name,
+              ...(avatar ? { avatar } : {}),
             });
             if (!r.ok) return r.error;
             setAdding(false);
@@ -260,7 +267,7 @@ export function BossSettings(props: {
           onCancel={() => setMoving(undefined)}
         />
       )}
-      {c && read && (
+      {c && read && !adding && (
         <div key={c.id}>
           <BossHome
             category={c}
@@ -275,6 +282,12 @@ export function BossSettings(props: {
               void load();
               props.onOpenTask(device, task);
             }}
+          />
+          <Who
+            category={c}
+            onName={(name) => ways({ name })}
+            onDuty={(name) => void change({ name })}
+            onAvatar={(avatar) => change({ avatar })}
           />
           <Projects
             category={c}
@@ -327,13 +340,6 @@ export function BossSettings(props: {
               ))}
             </div>
             <div className="grp boss-more">
-              <SettingRow label="名字" desc={`旁边会一直写着“${bossTitle(c)}”`}>
-                <Line
-                  label="总管的名字"
-                  value={c.ways.name}
-                  onSave={(name) => ways({ name })}
-                />
-              </SettingRow>
               <SettingRow
                 label="派出去的权限"
                 desc={workerModes[c.ways.worker_mode]}
@@ -365,7 +371,7 @@ export function BossSettings(props: {
               </Fold>
               <Fold
                 label="更多"
-                desc="同时做几件、说话长短、合并、免打扰、专用的技能和 MCP、分类的名字"
+                desc="同时做几件、说话长短、合并、免打扰、专用的技能和 MCP"
                 open="展开"
               >
                 <More
@@ -777,7 +783,7 @@ function Devices(props: {
                     type="checkbox"
                     role="switch"
                     className="sw"
-                    aria-label={`${d.name}能干${c.name}的活`}
+                    aria-label={`${d.name}能干${c.ways.name}的活`}
                     checked={d.on}
                     disabled={!!d.fixed || !signedIn}
                     onChange={(e) =>
@@ -825,7 +831,7 @@ function Devices(props: {
                 type="checkbox"
                 role="switch"
                 className="sw"
-                aria-label={`${pageText.anyNew}能干${c.name}的活`}
+                aria-label={`${pageText.anyNew}能干${c.ways.name}的活`}
                 checked={c.devices.length === 0}
                 disabled={!signedIn}
                 onChange={(e) =>
@@ -884,13 +890,6 @@ function More(props: {
           />
         </SettingRow>
         <Quiet ways={c.ways} onSave={(quiet) => onWays({ quiet })} />
-        <SettingRow label="分类的名字">
-          <Line
-            label="分类的名字"
-            value={c.name}
-            onSave={(name) => props.onChange({ name })}
-          />
-        </SettingRow>
       </div>
       {ruled(c) && (
         <>
@@ -902,7 +901,7 @@ function More(props: {
                   type="checkbox"
                   role="switch"
                   className="sw"
-                  aria-label={`${x.name}只给${c.name}用`}
+                  aria-label={`${x.name}只给${c.ways.name}用`}
                   checked={x.on}
                   onChange={(e) =>
                     props.onChange({
@@ -1025,51 +1024,124 @@ function Lines(props: {
   );
 }
 
-function NewCategory(props: {
+function NewBoss(props: {
   // Resolves with why it was not made, or ''.
-  onMake: (name: string, boss: string) => Promise<string>;
+  onMake: (name: string, duty: string, avatar?: Avatar) => Promise<string>;
   onCancel: () => void;
 }) {
   const [name, setName] = useState('');
-  const [boss, setBoss] = useState('');
+  const [duty, setDuty] = useState('');
+  const [avatar, setAvatar] = useState<Avatar>();
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState('');
   return (
-    <form
-      className="grp boss-new"
-      aria-label="新分类"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void props.onMake(name.trim(), boss.trim()).then(setError);
-      }}
-    >
-      <div className="gr">
-        <input
-          className="inp"
-          aria-label="新分类的名字"
-          placeholder="分类，比如：家里的事"
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <input
-          className="inp"
-          aria-label="新总管的名字"
-          placeholder="总管叫什么"
-          value={boss}
-          onChange={(e) => setBoss(e.target.value)}
-        />
-        <button type="button" className="btn ghost" onClick={props.onCancel}>
-          取消
-        </button>
-        <button className="btn primary" disabled={!name.trim() || !boss.trim()}>
-          建好
-        </button>
-      </div>
-      {error && (
-        <div className="form-err" role="alert">
-          {error}
+    <>
+      <form
+        className="grp boss-new"
+        aria-label="新总管"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void props.onMake(name.trim(), duty.trim(), avatar).then(setError);
+        }}
+      >
+        <SettingRow label="名字">
+          <input
+            className="inp boss-line"
+            aria-label="新总管的名字"
+            placeholder="比如：小满"
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </SettingRow>
+        <SettingRow label="头像" desc="不选就用名字的最后一个字">
+          <Face name={name || '新'} avatar={avatar} size={28} />
+          <button
+            type="button"
+            className="btn secondary sm"
+            onClick={() => setPicking(true)}
+          >
+            换头像…
+          </button>
+        </SettingRow>
+        <SettingRow label="负责什么" desc="可以不填">
+          <input
+            className="inp boss-line"
+            aria-label="新总管负责什么"
+            placeholder="比如：家里的事"
+            value={duty}
+            onChange={(e) => setDuty(e.target.value)}
+          />
+        </SettingRow>
+        <div className="gr boss-new-end">
+          <button type="button" className="btn ghost" onClick={props.onCancel}>
+            取消
+          </button>
+          <button className="btn primary" disabled={!name.trim()}>
+            建好
+          </button>
         </div>
+        {error && (
+          <div className="form-err" role="alert">
+            {error}
+          </div>
+        )}
+      </form>
+      {picking && (
+        <AvatarDialog
+          name={name.trim() || '新总管'}
+          avatar={avatar}
+          onPick={async (a) => {
+            setAvatar(a);
+            return '';
+          }}
+          onClose={() => setPicking(false)}
+        />
       )}
-    </form>
+    </>
+  );
+}
+
+// Who is what a boss is called, how it looks and what it is in charge of.
+function Who(props: {
+  category: Category;
+  onName: (name: string) => void;
+  onDuty: (duty: string) => void;
+  onAvatar: (a: Avatar) => Promise<string>;
+}) {
+  const { category: c } = props;
+  const [picking, setPicking] = useState(false);
+  return (
+    <div className="grp boss-who" role="group" aria-label="名字和头像">
+      <SettingRow label="名字" desc="到处都用这个名字，不能和别的总管重名">
+        <Line label="总管的名字" value={c.ways.name} onSave={props.onName} />
+      </SettingRow>
+      {/* An older riftd keeps none. */}
+      {c.avatar && (
+        <SettingRow label="头像" desc="一两个字、一个表情，或者一张图片">
+          <Face name={c.ways.name} avatar={c.avatar} size={28} />
+          <button className="btn secondary sm" onClick={() => setPicking(true)}>
+            换头像…
+          </button>
+        </SettingRow>
+      )}
+      <SettingRow label="负责什么" desc="写在名字旁边，可以不填">
+        <Line
+          label="负责什么"
+          value={dutyOf(c)}
+          placeholder="比如：工作"
+          blank
+          onSave={props.onDuty}
+        />
+      </SettingRow>
+      {picking && (
+        <AvatarDialog
+          name={c.ways.name}
+          avatar={c.avatar}
+          onPick={props.onAvatar}
+          onClose={() => setPicking(false)}
+        />
+      )}
+    </div>
   );
 }

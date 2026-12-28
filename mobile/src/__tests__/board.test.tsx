@@ -56,7 +56,7 @@ const begin = async (
     prep: (f) => {
       f.reply('GET', `${TODOS}?q=`, { todos } satisfies TodoList);
       f.reply('GET', '/v1/devices/nA/v1/categories', [
-        { id: 'work', name: '工作' } as Category,
+        { id: 'work', name: '工作', ways: { name: '小北' } } as Category,
       ]);
       p.prep?.(f);
     },
@@ -124,7 +124,7 @@ describe('the board', () => {
     await begin([login, release, todo('n', '整理相册')]);
     expect(
       screen.getAllByRole('tab').map((t) => t.props.accessibilityLabel),
-    ).toEqual(['工作，1 件等你', '其他', '全部，1 件等你']);
+    ).toEqual(['小北，1 件等你', '没有总管的', '全部，1 件等你']);
     expect(screen.getByRole('header', { name: '有 1 件事等你' })).toBeTruthy();
     expect(
       within(screen.getByLabelText('正在做')).getByRole('button', {
@@ -134,7 +134,7 @@ describe('the board', () => {
     await fireEvent.press(screen.getByRole('tab', { name: /^工作/ }));
     expect(screen.queryByText('整理相册')).toBeNull();
     expect(
-      screen.getByRole('header', { name: '工作有 1 件事等你' }),
+      screen.getByRole('header', { name: '小北有 1 件事等你' }),
     ).toBeTruthy();
   });
 

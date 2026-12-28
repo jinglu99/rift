@@ -17,6 +17,7 @@ import { ago } from '../../shared/devices';
 import { type DeviceTask, onlyBackground, taskOf } from '../../shared/state';
 import type { Category, ProvidersView } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Face } from './Face';
 import { Icon } from './Icon';
 
 // BossHome is the boss itself: whether it works, where it lives, and the ways to start, move or pick it.
@@ -43,9 +44,7 @@ export function BossHome(props: {
   ).length;
   const say = standingText(c, s, going);
   const face = (
-    <span className={`face${say.warn ? ' gone' : ''}`}>
-      {[...c.ways.name].at(-1)}
-    </span>
+    <Face name={c.ways.name} avatar={c.avatar} size={44} gone={say.warn} />
   );
   const words = (
     <div className="grow">

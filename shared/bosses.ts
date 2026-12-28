@@ -1,12 +1,13 @@
 import { type DeviceTask, onlyBackground } from './state';
-import type { Category, Task } from './types';
+import type { Avatar, Category, Task } from './types';
 
 // A task that is a boss, or a conversation with one, belongs to no project (decision 0204).
 export const bossy = (t: Task): boolean =>
   t.role === 'boss' || t.role === 'boss_chat';
 
-// bossTitle is what a boss is, beside its name: 工作总管.
-export const bossTitle = (c: Pick<Category, 'name'>) => `${c.name}总管`;
+// dutyOf is what a boss is in charge of, beside its name; '' when the user said nothing (decision 0214).
+export const dutyOf = (c: Category): string =>
+  c.name === c.ways.name ? '' : c.name;
 
 export type DeviceCategories = Record<string, Category[] | undefined>;
 
@@ -15,8 +16,9 @@ export type Boss = {
   key: string;
   device: string;
   name: string;
-  // 工作总管; '' while the device has not said what the category is called.
+  // What it is in charge of, or ''.
   title: string;
+  avatar?: Avatar;
   category?: Category;
   task: DeviceTask;
   // The work it gave away, also from a talk beside its own conversation, those that go on or wait first. A talk is here
@@ -96,7 +98,8 @@ export function bossesOf(p: {
         key: task.key,
         device: task.device,
         name: task.title,
-        title: category ? bossTitle(category) : '',
+        title: category ? dutyOf(category) : '',
+        avatar: category?.avatar,
         category,
         task,
         talks,

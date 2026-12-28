@@ -40,7 +40,8 @@ const thing = (over: Partial<Thing> = {}): Thing => ({
   key: over.id ?? 'todo_1',
   ...over,
 });
-const cat = (id: string, name: string) => ({ id, name }) as Category;
+const cat = (id: string, name: string) =>
+  ({ id, name: `${name}的事`, ways: { name } }) as Category;
 const categories = {
   '': [cat('work', '工作'), cat('personal', '个人')],
   d1: [cat('w2', '工作')],
@@ -97,12 +98,12 @@ describe('the kinds of business on the board', () => {
     });
     expect(list.map((t) => [t.key, kindOf(t, categories)])).toEqual([
       ['a', '工作'],
-      ['b', '其他'],
+      ['b', '没有总管的'],
       ['d1/c', '工作'],
     ]);
     expect(tabsOf(list, categories)).toEqual([
       { name: '工作', label: '工作', waiting: 2 },
-      { name: '其他', label: '其他', waiting: 0 },
+      { name: '没有总管的', label: '没有总管的', waiting: 0 },
       { name: ALL, label: '全部', waiting: 2 },
     ]);
   });

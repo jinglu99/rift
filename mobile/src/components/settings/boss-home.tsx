@@ -80,7 +80,7 @@ export function BossHome(props: {
         label={say.title}
         note={s.is === 'works' ? `住在“${s.home.name}”，那台要开着` : say.text}
         warn={say.warn}
-        mark={<Face name={c.ways.name} size={36} />}
+        mark={<Face name={c.ways.name} avatar={c.avatar} size={36} />}
         onPress={
           s.is === 'works'
             ? () => router.push(taskHref(s.home.at, s.task))

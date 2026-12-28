@@ -117,7 +117,7 @@ function Dots({ v, rows }: { v: MemoryScopeView; rows: EnvDevice[] }) {
         !v.shareable && (
           <em>
             {ofCategory(v)
-              ? '在能做这类事的设备之间自动共享'
+              ? '在能干它的活的设备之间自动共享'
               : '没有仓库地址，只能留在这台'}
           </em>
         )
@@ -573,7 +573,7 @@ function ScopePage({ at, devices, now, onGo }: PageProps) {
       {v && !v.shareable && !v.join_scope && (
         <div className="gh-note mm-first">
           {ofCategory(v)
-            ? '这类事的记忆在能做它的设备之间自动共享。哪些设备能做，在“设置 → 总管”里选。'
+            ? '总管的记忆在能干它的活的设备之间自动共享。哪些设备能干活，在“设置 → 总管”里选。'
             : '这个项目没有 git 仓库地址，认不出别的设备上哪个文件夹是同一个项目，所以记忆只留在这台设备。'}
         </div>
       )}

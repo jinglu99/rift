@@ -8,6 +8,7 @@ import { rowNote } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
 import type { MessageFrom } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Face } from './Face';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { Menu } from './Menu';
@@ -42,7 +43,7 @@ export function Bosses(props: {
           <div key={b.key} className="boss">
             <div className="boss-row">
               <button
-                className={`item${b.key === c.selected ? ' on' : ''}${offline ? ' off' : ''}`}
+                className={`item with-face${b.key === c.selected ? ' on' : ''}${offline ? ' off' : ''}`}
                 title={offline ? '设备离线' : undefined}
                 onClick={() => c.onSelect(b.key)}
                 onContextMenu={(e) => {
@@ -111,23 +112,21 @@ function elsewhere(t: DeviceTask, b: Boss, c: RowContext): string | undefined {
   return [c.deviceName(t.device), note].filter(Boolean).join(' · ');
 }
 
+// BossDot is its face in the sidebar, with what is up with it at the corner.
 function BossDot({ boss, offline }: { boss: Boss; offline: boolean }) {
-  if (!offline && boss.waiting)
-    return (
-      <span className="ic">
-        <i className="aw" />
-      </span>
-    );
-  if (!offline && boss.task.status === 'running')
-    return (
-      <span className="ic">
-        <span className="spin" />
-      </span>
-    );
+  const badge = offline ? undefined : boss.waiting ? (
+    <i className="aw" />
+  ) : boss.task.status === 'running' ? (
+    <i className="spin" />
+  ) : undefined;
   return (
-    <span className="ic">
-      <i className="boss-dot" />
-    </span>
+    <Face
+      name={boss.name}
+      avatar={boss.avatar}
+      size={28}
+      gone={offline}
+      badge={badge}
+    />
   );
 }
 
@@ -442,7 +441,7 @@ export function BossHead(props: {
       <>
         <span className="chip">
           {props.task.title === `和${boss?.name}聊`
-            ? boss?.title
+            ? boss?.title || '单独聊'
             : `和${boss?.name ?? '总管'}单独聊`}
         </span>
         <span className="grow" />
@@ -459,7 +458,7 @@ export function BossHead(props: {
     );
   return (
     <>
-      <span className="chip">{boss?.title || '总管'}</span>
+      {boss?.title && <span className="chip">{boss.title}</span>}
       <span className="grow" />
       {boss && !disabled && atItOf(boss).some((t) => t !== boss.task) && (
         <StopAll boss={boss} />
@@ -490,7 +489,7 @@ export function Whom(props: {
           aria-checked={props.value === b.key}
           onClick={() => props.onPick(b.key)}
         >
-          <span className="face">{[...b.name].at(-1)}</span>
+          <Face name={b.name} avatar={b.avatar} />
           <b>
             {b.name}
             <small>
@@ -500,8 +499,8 @@ export function Whom(props: {
             </small>
           </b>
           <p>
-            接着上次说，它来安排
-            {b.category ? `${b.category.name}的事` : '它管的事'}
+            接着上次说，
+            {b.title ? `它来安排${b.title}的事` : '说定了它就派活'}
           </p>
         </button>
       ))}
@@ -510,7 +509,7 @@ export function Whom(props: {
         aria-checked={props.value === ''}
         onClick={() => props.onPick('')}
       >
-        <span className="face new">
+        <span className="face new" style={{ width: 32, height: 32 }}>
           <Icon name="plus" size={16} />
         </span>
         <b>

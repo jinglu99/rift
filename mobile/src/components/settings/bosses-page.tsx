@@ -1,4 +1,4 @@
-import { type DeviceCategories } from '@shared/bosses';
+import { type DeviceCategories, dutyOf } from '@shared/bosses';
 import {
   deviceRows,
   type HeldProject,
@@ -24,7 +24,9 @@ import { ruled, TOO_OLD, toggled, whereText, widened } from '@shared/where';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { Face } from '@/components/bosses';
 import { Button } from '@/components/button';
+import { AvatarSheet } from '@/components/settings/avatar-sheet';
 import { BossHome } from '@/components/settings/boss-home';
 import { Pick } from '@/components/settings/pick';
 import {
@@ -47,14 +49,7 @@ const quietName = (q: string) => (q ? q.replace('-', ' 到 ') : '不设');
 // How often the page looks again: what another device changes comes with no notice.
 const AGAIN = 5_000;
 
-type Typing =
-  | 'name'
-  | 'category'
-  | 'talk'
-  | 'batch'
-  | 'wish'
-  | 'new category'
-  | '';
+type Typing = 'name' | 'duty' | 'talk' | 'batch' | 'wish' | 'new boss' | '';
 
 type Move = { places: HeldProject[]; to?: Category; say: string };
 
@@ -68,6 +63,7 @@ export function BossesPage() {
   const [error, setError] = useState('');
   const [typing, setTyping] = useState<Typing>('');
   const [moving, setMoving] = useState<Move>();
+  const [looking, setLooking] = useState(false);
   const ask = useAsk();
   const online = own
     .filter((o) => o.online)
@@ -95,11 +91,16 @@ export function BossesPage() {
 
   const list = read && categories[read.at];
   const c = list?.find((x) => x.id === at) ?? list?.[0];
-  const run = async (route: Route, on: string) => {
+  const run = async (
+    route: Route,
+    on: string,
+    then?: (c: Category) => void,
+  ) => {
     const r = await ask<Category>(route);
     setError(r.ok ? '' : r.error);
     // Another category may have lost a project to this one.
     if (r.ok) await load(on);
+    if (r.ok) then?.(r.data);
     return r.ok ? null : r.error;
   };
   const rule = (req: CategoryChange) =>
@@ -114,7 +115,7 @@ export function BossesPage() {
         (x) => x.id === (to ?? p.category)?.id,
       );
       if (!there)
-        return setError(`${p.own.name} 还不知道这个分类，过一会儿再试`);
+        return setError(`${p.own.name} 还不知道这个总管，过一会儿再试`);
       const e = await run(
         routes.updateCategory(p.own.at, there.id, {
           projects: toggled(there.projects, p.path, !!to),
@@ -159,8 +160,8 @@ export function BossesPage() {
         <View key={c.id}>
           <Group>
             <Segments
-              label="分类"
-              options={list.map((x) => [x.id, x.name] as const)}
+              label="总管"
+              options={list.map((x) => [x.id, x.ways.name] as const)}
               value={c.id}
               onPick={setAt}
             />
@@ -172,6 +173,34 @@ export function BossesPage() {
             onKeep={(keep_boss) => rule({ keep_boss })}
             onDone={() => void load()}
           />
+          <Group>
+            <Entry
+              label="名字"
+              value={c.ways.name}
+              onPress={() => setTyping('name')}
+            />
+            {/* An older riftd keeps none. */}
+            {c.avatar && (
+              <Entry
+                label="头像"
+                mark={<Face name={c.ways.name} avatar={c.avatar} size={28} />}
+                onPress={() => setLooking(true)}
+              />
+            )}
+            <Entry
+              label="负责什么"
+              value={dutyOf(c) || '没写'}
+              onPress={() => setTyping('duty')}
+            />
+          </Group>
+          {looking && (
+            <AvatarSheet
+              name={c.ways.name}
+              avatar={c.avatar}
+              onPick={(avatar) => rule({ avatar })}
+              onClose={() => setLooking(false)}
+            />
+          )}
           <Holds category={c} own={own} categories={categories} onMove={move} />
           {ruled(c) ? (
             <>
@@ -202,16 +231,6 @@ export function BossesPage() {
             ))}
           </Group>
           <Group title="细节">
-            <Entry
-              label="总管的名字"
-              value={c.ways.name}
-              onPress={() => setTyping('name')}
-            />
-            <Entry
-              label="分类的名字"
-              value={c.name}
-              onPress={() => setTyping('category')}
-            />
             <Pick
               label="派出去的权限"
               note={workerModes[c.ways.worker_mode]}
@@ -288,15 +307,22 @@ export function BossesPage() {
             />
           )}
           <Entry
-            label="新分类"
+            label="新总管"
             icon="plus"
             end={null}
-            onPress={() => setTyping('new category')}
+            onPress={() => setTyping('new boss')}
           />
           {typing === 'name' &&
             prompt('总管的名字', c.ways.name, (name) => change({ name }))}
-          {typing === 'category' &&
-            prompt('分类的名字', c.name, (name) => rule({ name }))}
+          {typing === 'duty' && (
+            <TextPrompt
+              title="负责什么"
+              label="负责什么，可以空着"
+              initial={dutyOf(c)}
+              onSave={(name) => rule({ name: name.trim() })}
+              onClose={close}
+            />
+          )}
           {typing === 'talk' &&
             prompt('给你看的话写多长、多细', c.ways.talk, (talk) =>
               change({ talk }),
@@ -329,15 +355,13 @@ export function BossesPage() {
               />
             </Sheet>
           )}
-          {typing === 'new category' &&
-            prompt('新分类的名字', '', (name) =>
-              // Its boss can be called something else right after.
+          {typing === 'new boss' &&
+            prompt('新总管的名字', '', (name) =>
+              // An older riftd needs both.
               run(
-                routes.makeCategory(read.at, {
-                  name,
-                  ways: { name: `小${name[0]}` },
-                }),
+                routes.makeCategory(read.at, { name, ways: { name } }),
                 read.at,
+                (made) => setAt(made.id),
               ),
             )}
         </View>

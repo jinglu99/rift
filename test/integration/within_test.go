@@ -38,7 +38,7 @@ func TestWorkIsDoneOnItsDevicesOnly(t *testing.T) {
 	if c := category(a.box); len(c.Matched) != 1 || len(c.Projects) != 0 {
 		t.Errorf("box sorts its project as %+v", c)
 	}
-	if code, body := start(box, "after"); code/100 == 2 || !strings.Contains(body, "「工作」的事只能在") {
+	if code, body := start(box, "after"); code/100 == 2 || !strings.Contains(body, "「小北」的事只能在") {
 		t.Errorf("box took work: %d %s", code, body)
 	}
 	if code, body := start(desk, "here"); code/100 != 2 {

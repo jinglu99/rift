@@ -45,7 +45,7 @@ func (m *Manager) reachable(category string) (open []protocol.Device, closed []s
 		switch {
 		case len(in) > 0 && !slices.Contains(in, d.Info.DeviceID):
 			c, _ := m.opt.Bosses.Get(category)
-			why = "不能做「" + c.Name + "」的事"
+			why = "不能做「" + c.Ways.Name + "」的事"
 		case !d.Online:
 			why = "离线，看不到"
 		case !d.Info.Hub:
@@ -325,7 +325,7 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		case !ok:
 			return none, &UserError{"两台设备的总管设置还没有核对好，稍后再试"}
 		case len(cat.Devices) > 0 && !slices.Contains(cat.Devices, device):
-			return none, &UserError{"那台设备不能接触「" + cat.Name + "」的事"}
+			return none, &UserError{"那台设备不能接触「" + cat.Ways.Name + "」的事"}
 		}
 		if err := m.outside(w.CategoryID, "", ""); err != nil {
 			return none, err

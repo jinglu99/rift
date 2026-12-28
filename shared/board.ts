@@ -51,14 +51,15 @@ export const things = (boards: Boards): Thing[] =>
     })),
   );
 
-export const OTHERS = '其他';
+export const OTHERS = '没有总管的';
 export const ALL = '';
 
 // The board is sorted by what kind of business it is about. Each device has categories of its own; those that are called
 // the same are one here.
 export function kindOf(t: Thing, categories: DeviceCategories): string {
   return (
-    categories[t.device]?.find((c) => c.id === t.category_id)?.name ?? OTHERS
+    categories[t.device]?.find((c) => c.id === t.category_id)?.ways.name ??
+    OTHERS
   );
 }
 
@@ -78,7 +79,7 @@ export function autosOf(
 ): Autos {
   const seen = devices.flatMap((device) =>
     (categories[device] ?? [])
-      .filter((c) => c.auto && (tab === ALL || c.name === tab))
+      .filter((c) => c.auto && (tab === ALL || c.ways.name === tab))
       .map((category) => ({ device, category })),
   );
   const on = seen.filter((x) => x.category.auto?.on);
@@ -100,7 +101,8 @@ export type Tab = { name: string; label: string; waiting: number };
 export function tabsOf(list: Thing[], categories: DeviceCategories): Tab[] {
   const names: string[] = [];
   for (const cats of Object.values(categories))
-    for (const c of cats ?? []) if (!names.includes(c.name)) names.push(c.name);
+    for (const { ways } of cats ?? [])
+      if (!names.includes(ways.name)) names.push(ways.name);
   names.push(OTHERS);
   const count = (of: Thing[]) => of.filter((t) => t.column === 'you').length;
   const tabs = names

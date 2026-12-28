@@ -1,10 +1,16 @@
 import type { BossWays, Category, Device, Event, Task } from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
+import { pickAvatar } from '@/rift/files';
 import { rememberWhom } from '@/rift/last-whom';
 import { dev, task } from '@/test-utils/fixtures';
 import { openApp, wait } from '@/test-utils/open-app';
 import { foldable, phone, tablet } from '@/test-utils/pages';
+
+jest.mock('@/rift/files', () => ({
+  ...jest.requireActual('@/rift/files'),
+  pickAvatar: jest.fn(),
+}));
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -42,6 +48,7 @@ const category = (over: Partial<Category> = {}): Category => ({
   home_device_id: 'nA',
   bosses: [living('b1', 'nA')],
   ways: theWays,
+  avatar: {},
   ...over,
 });
 const idle = { boss_task_id: undefined, home_device_id: '', bosses: [] };
@@ -99,7 +106,7 @@ describe('bosses on the first page', () => {
     });
     const part = within(screen.getByLabelText('总管'));
     expect(
-      part.getByRole('button', { name: '小北，工作总管，1 件等你，1 件在做' }),
+      part.getByRole('button', { name: '小北，工作，1 件等你，1 件在做' }),
     ).toBeTruthy();
     expect(part.getByText('修好登录')).toBeTruthy();
     // The boss itself is no project; its work is not said twice.
@@ -237,9 +244,7 @@ describe('a new conversation', () => {
     });
     f.client.send.mockRejectedValueOnce(new Error('连接断开'));
     expect(screen.getByLabelText('要做的事')).toBeTruthy();
-    await fireEvent.press(
-      screen.getByRole('radio', { name: '小北，工作总管' }),
-    );
+    await fireEvent.press(screen.getByRole('radio', { name: '小北，工作' }));
     const send = () =>
       fireEvent.press(screen.getByRole('button', { name: '发给它' }));
     await send();
@@ -264,7 +269,7 @@ describe('a new conversation', () => {
   it('follows the last one, also to another device', async () => {
     rememberWhom('nOld work');
     await begin({ url: '/new' });
-    expect(screen.getByRole('radio', { name: '小北，工作总管' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '小北，工作' })).toBeChecked();
   });
 
   it('is with a new agent when it is about a project', async () => {
@@ -343,6 +348,56 @@ describe('the settings of bosses', () => {
     ]);
   });
 
+  it('says what it is called, how it looks and what it is for', async () => {
+    const f = await page([category()]);
+    f.reply('PUT', `${CATEGORIES}/work`, category());
+    await fireEvent.press(screen.getByRole('button', { name: '头像' }));
+    await fireEvent.press(screen.getByRole('radio', { name: '表情' }));
+    await fireEvent.press(screen.getByRole('radio', { name: '🐱' }));
+    await fireEvent.press(screen.getByRole('radio', { name: '蓝色' }));
+    await fireEvent.press(screen.getByRole('button', { name: '用这个' }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: '负责什么，工作' }),
+    );
+    // It may be left empty.
+    await fireEvent.changeText(screen.getByLabelText(/^负责什么，可以/), '');
+    await fireEvent.press(screen.getByRole('button', { name: '保存' }));
+    expect(puts(f)).toEqual([
+      { avatar: { text: '🐱', color: 'blue' } },
+      { name: '' },
+    ]);
+  });
+
+  it('takes a picture for its face, and says when it will not do', async () => {
+    const f = await page([category()]);
+    await fireEvent.press(screen.getByRole('button', { name: '头像' }));
+    await fireEvent.press(screen.getByRole('radio', { name: '图片' }));
+    expect(screen.getByRole('button', { name: '用这个' })).toBeDisabled();
+    jest.mocked(pickAvatar).mockRejectedValueOnce(new Error('坏的'));
+    await fireEvent.press(screen.getByRole('button', { name: '选图片' }));
+    expect(screen.getByText('这张图片打不开，请换一张')).toBeTruthy();
+    jest.mocked(pickAvatar).mockResolvedValueOnce('QUJD');
+    await fireEvent.press(screen.getByRole('button', { name: '选图片' }));
+    f.reply('PUT', `${CATEGORIES}/work`, category());
+    await fireEvent.press(screen.getByRole('button', { name: '用这个' }));
+    expect(puts(f)).toEqual([{ avatar: { image: 'QUJD' } }]);
+  });
+
+  it('has another one made with nothing but a name', async () => {
+    const f = await page([category()]);
+    f.reply('POST', CATEGORIES, category({ id: 'c_1' }));
+    await fireEvent.press(screen.getByRole('button', { name: '新总管' }));
+    await fireEvent.changeText(
+      screen.getAllByLabelText('新总管的名字').at(-1)!,
+      '小满',
+    );
+    await fireEvent.press(screen.getByRole('button', { name: '保存' }));
+    expect(asked(f)).toContainEqual([
+      'POST /v1/categories',
+      { name: '小满', ways: { name: '小满' } },
+    ]);
+  });
+
   it('show the projects of all devices as one list, and which devices do the work', async () => {
     const kept = category({
       projects: ['/w'],
@@ -377,14 +432,14 @@ describe('the settings of bosses', () => {
     expect(screen.getByText('box · 自动归类')).toBeTruthy();
     expect(screen.getAllByText('移出')).toHaveLength(1);
     expect(screen.getByText('小北住在这台 · 能')).toBeTruthy();
-    expect(screen.getByText('不做工作的事 · 不能')).toBeTruthy();
+    expect(screen.getByText('不做小北的事 · 不能')).toBeTruthy();
     await fireEvent.press(screen.getByText('没问题，就这样'));
     // Work that could then be done anywhere moves only after a yes.
-    await fireEvent.press(screen.getByRole('radio', { name: '个人' }));
+    await fireEvent.press(screen.getByRole('radio', { name: '阿满' }));
     await fireEvent.press(screen.getByRole('button', { name: /^从别的总管/ }));
     await fireEvent.press(screen.getByRole('button', { name: '归阿满' }));
     expect(puts(f)).toEqual([{ settled: true }]);
-    expect(screen.getByText(/「个人」不限设备/)).toBeTruthy();
+    expect(screen.getByText(/阿满不限设备/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '移过去' }));
     expect(puts(f).at(-1)).toEqual({ projects: ['/w'] });
   });

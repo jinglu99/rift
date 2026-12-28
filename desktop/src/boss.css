@@ -10,12 +10,6 @@
 .boss-row .item {
   padding-right: 32px;
 }
-.boss-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-border-strong);
-}
 .boss-fold {
   position: absolute;
   top: 5px;
@@ -218,14 +212,162 @@ button.handed-row:hover {
   color: var(--color-ink-2);
 }
 .face {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-ink);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-on-ink);
+  user-select: none;
+}
+.face img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.face.c-gray {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.face.c-green {
+  background: var(--color-av-green);
+  color: var(--color-ink);
+}
+.face.c-blue {
+  background: var(--color-av-blue);
+  color: var(--color-ink);
+}
+.face.c-orange {
+  background: var(--color-av-orange);
+  color: var(--color-ink);
+}
+.face.c-yellow {
+  background: var(--color-av-yellow);
+  color: var(--color-ink);
+}
+.face.c-purple {
+  background: var(--color-av-purple);
+  color: var(--color-ink);
+}
+.face.c-teal {
+  background: var(--color-av-teal);
+  color: var(--color-ink);
+}
+.face.gone {
+  opacity: 0.45;
+}
+.face > .aw,
+.face > .spin {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  margin: 0;
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
+.face > .spin {
+  background: var(--color-bg);
+}
+.item.with-face {
+  grid-template-columns: 28px 1fr auto;
+  gap: 10px;
+}
+.av-pick {
+  display: flex;
+  gap: 24px;
+  margin-top: 14px;
+}
+.av-show {
+  flex: none;
+}
+.av-show canvas {
+  display: block;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+}
+.av-show canvas:active {
+  cursor: grabbing;
+}
+.av-ways {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  min-height: 168px;
+}
+.av-ways p {
+  margin: 0;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.av-ways .inp {
+  width: 100%;
+}
+.av-emoji {
+  display: grid;
+  grid-template-columns: repeat(8, 30px);
+  gap: 6px;
+}
+.av-emoji button {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: var(--color-ink);
-  font: 600 15px/20px var(--font-sans);
-  color: var(--color-on-ink);
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-fill);
+  font-size: 16px;
+}
+.av-emoji .inp {
+  grid-column: 1 / -1;
+}
+.av-colors {
+  display: flex;
+  gap: 10px;
+}
+.av-colors .face {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+}
+.av-emoji button[aria-checked='true'],
+.av-colors .face[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--color-ink);
+}
+.av-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.av-zoom input {
+  flex: 1;
+  accent-color: var(--color-ink);
+}
+.dialog:has(.av-pick) {
+  width: min(500px, calc(100vw - 48px));
+}
+.dialog:has(.av-pick) .dialog-acts > :first-child {
+  margin-right: auto;
+}
+.boss-who {
+  margin-top: 14px;
+}
+.boss-new-end {
+  justify-content: flex-end;
 }
 .face.new {
   background: var(--color-fill);
@@ -268,18 +410,6 @@ button.handed-row:hover {
   align-items: center;
   gap: 14px;
   padding: 18px 20px;
-}
-.boss-start .face,
-.boss-top .face {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-  font: 600 18px/24px var(--font-sans);
-}
-.boss-start .face.gone {
-  background: var(--color-fill);
-  color: var(--color-ink-3);
 }
 .boss-start .grow {
   min-width: 0;

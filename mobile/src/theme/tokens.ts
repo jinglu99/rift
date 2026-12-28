@@ -56,6 +56,26 @@ export const colors = {
   },
 } as const;
 
+// Behind what a boss has for a face, by the color the user picked; 'ink' and 'gray' are the theme's own.
+export const avatarTones = {
+  light: {
+    green: '#DDE9D5',
+    blue: '#D9E4F5',
+    orange: '#F6DFD0',
+    yellow: '#F3E3A8',
+    purple: '#E6DDF0',
+    teal: '#CFE9E6',
+  },
+  dark: {
+    green: '#2F4429',
+    blue: '#263A57',
+    orange: '#553422',
+    yellow: '#4D4117',
+    purple: '#3E3150',
+    teal: '#1D4541',
+  },
+} as const;
+
 // Behind the white letter of a project, by the tone its name gives it.
 export const projectTones = [
   '#3565B5',

@@ -97,7 +97,7 @@ export function standingText(
     case 'several':
       return {
         title: `有 ${c.bosses?.length ?? 2} 个${name}在工作，留哪一个？`,
-        text: '以前每台设备各有一个总管，设置也各是各的。现在每类事只要一个，选一个接着用，它的设置会用到所有设备。',
+        text: '以前每台设备各有一个总管，设置也各是各的。现在所有设备共用一个，选一个接着用，它的设置会用到所有设备。',
         warn: false,
       };
     case 'works':
@@ -329,7 +329,7 @@ export function deviceRows(p: {
       on,
       note: [
         home && `${c.ways.name}住在这台`,
-        !on && `不做${c.name}的事`,
+        !on && `不做${c.ways.name}的事`,
         on && n > 0 && `${n} 个项目`,
         own && !own.online && '离线',
       ]
@@ -360,9 +360,9 @@ export function withDevice(
 }
 
 export const pageText = {
-  lead: '每类事一个总管，你的电脑和服务器共用。在哪台上改，其他的都跟着变。',
+  lead: '每个总管管一摊事，你的电脑和服务器共用。在哪台上改，其他的都跟着变。',
   devices: (c: Category) =>
-    `不在这里面的设备，Agent 不做${c.name}的事，模型请求和记忆也不经过它`,
+    `不在这里面的设备，Agent 不做${c.ways.name}的事，模型请求和记忆也不经过它`,
   anyNew: '以后新加的设备',
   anyNewNote: '打开就是不限设备，上面的也会全部打开',
   auto: '空闲时自己找活干',
@@ -373,5 +373,5 @@ export const pageText = {
   repos: (c: Category) =>
     `仓库地址这样开头的，在哪台设备上都自动归${c.ways.name}：`,
   move: '设置、你的要求和记忆都跟着走。它会开始一段新对话，原来的归档。已经派出去的照常做，新的查得到。',
-  end: '不管怎么设置，它都不能替你批准，也看不到其他分类的任务和记忆。',
+  end: '不管怎么设置，它都不能替你批准，也看不到别的总管的任务和记忆。',
 };

@@ -48,7 +48,7 @@ const category = (id: string, name: string, boss = ''): Category => ({
   projects: ['/app'],
   boss_task_id: boss,
   ways: {
-    name,
+    name: name === '工作' ? '小北' : '阿满',
     style: 'steady',
     talk: '',
     batch: '',
@@ -82,10 +82,10 @@ describe('bossesOf', () => {
       t('plain'),
     ]);
     expect(list.map((b) => [b.key, b.name, b.title])).toEqual([
-      ['a', '小北', '工作总管'],
-      ['d1/c', '小北', '工作总管'],
-      ['d2/far', '小东', '工作总管'],
-      ['b', '阿满', '个人总管'],
+      ['a', '小北', '工作'],
+      ['d1/c', '小北', '工作'],
+      ['d2/far', '小东', '工作'],
+      ['b', '阿满', '个人'],
     ]);
   });
 

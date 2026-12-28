@@ -275,7 +275,7 @@ const entries: {
   {
     cat: 'bosses',
     label: '总管管哪些项目',
-    words: '总管 分类 工作 个人 小北 阿满 协调 派活 项目',
+    words: '总管 分类 工作 个人 小北 阿满 协调 派活 项目 名字 头像 负责',
   },
   {
     cat: 'bosses',

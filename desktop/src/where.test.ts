@@ -64,8 +64,8 @@ describe('where the work of a category belongs', () => {
 
   it('asks before work may be done on more devices', () => {
     const kept = c({ devices: ['d1', 'd2'] });
-    expect(widened(kept, own, 'app')).toContain('「个人」不限设备');
-    expect(widened(kept, undefined, 'app')).toContain('没有归类的项目不限设备');
+    expect(widened(kept, own, 'app')).toContain('阿满不限设备');
+    expect(widened(kept, undefined, 'app')).toContain('没有总管的项目不限设备');
     expect(widened(kept, c({ devices: ['d1', 'd3'] }), 'app')).toContain(
       '能用的设备不一样',
     );

@@ -50,7 +50,7 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
   await expect(taskGroup(page, '总管')).toHaveCount(0);
 
   await begin(page);
-  await expect(page.locator('.head')).toContainText('工作总管');
+  await expect(page.locator('.head')).toContainText('工作');
   await expect(
     page.getByRole('button', { name: '权限模式', exact: true }),
   ).toHaveCount(0);
@@ -120,7 +120,7 @@ test('in the web app work given away in a talk comes back to that talk', async (
   await expect(page.getByText('先看看登录').first()).toBeVisible();
 
   await page.getByRole('button', { name: '单独聊', exact: true }).click();
-  await expect(page.locator('.head')).toContainText('工作总管');
+  await expect(page.locator('.head')).toContainText('工作');
   await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
   await say(
     page,
@@ -196,7 +196,7 @@ test('there is one boss for all devices, and it can move', async () => {
   expect(old).toBeTruthy();
   // The device it lives on cannot be left out.
   await expect(
-    page.getByRole('switch', { name: 'desk（本机）能干工作的活' }),
+    page.getByRole('switch', { name: 'desk（本机）能干小北的活' }),
   ).toBeDisabled();
 
   await page.getByRole('button', { name: '换一个或换设备…' }).click();
@@ -264,10 +264,10 @@ test('work is kept to the devices picked for it, and leaves them only after a ye
   await openSettings(page, '总管');
   await give(page);
   await page
-    .getByRole('switch', { name: '以后新加的设备能干工作的活' })
+    .getByRole('switch', { name: '以后新加的设备能干小北的活' })
     .click();
   // The one device there is cannot be taken off again: that would mean any.
-  const here = page.getByRole('switch', { name: 'desk（本机）能干工作的活' });
+  const here = page.getByRole('switch', { name: 'desk（本机）能干小北的活' });
   await expect(here).toBeChecked();
   await expect(here).toBeDisabled();
 
@@ -284,15 +284,15 @@ test('work is kept to the devices picked for it, and leaves them only after a ye
   await expect(page.getByRole('alert')).toHaveCount(0);
 
   await page
-    .getByRole('radiogroup', { name: '分类' })
-    .getByRole('radio', { name: '个人' })
+    .getByRole('radiogroup', { name: '总管' })
+    .getByRole('radio', { name: '阿满' })
     .click();
   await page.getByRole('button', { name: '添加项目…' }).click();
   const add = page.getByRole('alertdialog', { name: '给阿满添加项目' });
   await expect(add).toContainText('现在归小北');
   await add.getByRole('button', { name: 'proj归阿满' }).click();
   const ask = page.getByRole('alertdialog', { name: '移过去？' });
-  await expect(ask).toContainText('「个人」不限设备');
+  await expect(ask).toContainText('阿满不限设备');
   await ask.getByRole('button', { name: '取消' }).click();
   const mine = page.getByRole('button', { name: '把proj移出阿满' });
   await expect(mine).toHaveCount(0);
@@ -321,4 +321,60 @@ test('a new folder becomes a project of the boss at once', async () => {
   await expect(
     page.getByRole('button', { name: '把site移出小北' }),
   ).toBeVisible();
+});
+
+test('a boss has a face and a line on what it is for, the same on all devices', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  const box = await rig.network!.addDevice('box');
+  type There = {
+    name: string;
+    ways: { name: string };
+    avatar: { text?: string; color?: string; image?: string };
+  };
+  const there = async (name: string) => {
+    const r = await riftdCall(box.socket, 'GET', '/v1/categories');
+    return (r.data as There[]).find((c) => c.ways.name === name);
+  };
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '新总管' }).click();
+  const form = page.getByRole('form', { name: '新总管' });
+  await form.getByLabel('新总管的名字').fill('小北');
+  await form.getByRole('button', { name: '建好' }).click();
+  await expect(form.getByRole('alert')).toContainText('已经有叫“小北”的总管了');
+  await form.getByLabel('新总管的名字').fill('小满');
+  await form.getByRole('button', { name: '建好' }).click();
+  await expect(page.getByRole('radio', { name: '小满' })).toBeChecked();
+
+  await page.getByRole('button', { name: '换头像…' }).click();
+  const ask = page.getByRole('alertdialog', { name: '给小满换头像' });
+  await ask.getByRole('radio', { name: '表情' }).click();
+  await ask.getByRole('radio', { name: '🐳' }).click();
+  await ask.getByRole('radio', { name: '蓝色' }).click();
+  await ask.getByRole('button', { name: '用这个' }).click();
+  await expect(ask).toHaveCount(0);
+  await page.getByLabel('负责什么').fill('家里的事');
+  await page.getByLabel('负责什么').press('Enter');
+  await expect
+    .poll(() => there('小满'), { timeout: 20_000 })
+    .toMatchObject({ name: '家里的事', avatar: { text: '🐳', color: 'blue' } });
+
+  // A picture is cut to a small square, whatever its size.
+  await page.getByRole('button', { name: '换头像…' }).click();
+  await ask.getByRole('radio', { name: '图片' }).click();
+  await ask
+    .getByLabel('头像图片')
+    .setInputFiles(path.join(__dirname, '../assets/icon.png'));
+  await expect(ask.getByLabel('放大图片')).toBeVisible();
+  await ask.getByRole('button', { name: '用这个' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(
+    page.getByRole('group', { name: '名字和头像' }).locator('img'),
+  ).toBeVisible();
+  await expect
+    .poll(async () => (await there('小满'))?.avatar.image?.length ?? 0, {
+      timeout: 20_000,
+    })
+    .toBeGreaterThan(500);
 });

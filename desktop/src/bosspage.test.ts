@@ -277,7 +277,7 @@ describe('the projects of all devices', () => {
     expect(by.d_box.note).toBe('小北住在这台 · 2 个项目');
     expect(by.d_box.fixed).toContain('先让它换到别的设备');
     // Not doing the work, it begins none either.
-    expect(by.d_home).toMatchObject({ on: false, note: '不做工作的事' });
+    expect(by.d_home).toMatchObject({ on: false, note: '不做小北的事' });
     expect(by.d_home.auto).toBeUndefined();
     expect(by.d_sold.name).toBe('一台已经不在的设备');
     const last = deviceRows({

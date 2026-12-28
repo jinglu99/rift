@@ -1,3 +1,4 @@
+import { faceOf } from '@shared/avatar';
 import { type Boss, bossesOf, bossNote } from '@shared/bosses';
 import { doingNow } from '@shared/board';
 import { ago } from '@shared/devices';
@@ -5,14 +6,16 @@ import { agentName } from '@shared/format';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
 import { rowNote } from '@shared/sessionlist';
 import { type DeviceTask, onlyBackground, taskOf } from '@shared/state';
-import type { MessageFrom } from '@shared/types';
+import type { Avatar, MessageFrom } from '@shared/types';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useColorScheme,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -29,7 +32,7 @@ import { Markdown } from '@/markdown/markdown';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useNow } from '@/rift/use-now';
-import { radius, shadow, space } from '@/theme/tokens';
+import { avatarTones, radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // How much of what a boss gave away shows on the first page; its own page has all of it.
@@ -51,31 +54,39 @@ export function useBosses(): Boss[] {
   );
 }
 
-// Face is a boss's sign: the last character of its name.
-export function Face(props: { name?: string; size: number }) {
+// Face is a boss's avatar: round, so that it is not taken for a project. Without a name it is a new agent.
+export function Face(props: { name?: string; avatar?: Avatar; size: number }) {
   const c = usePalette();
+  const dark = useColorScheme() === 'dark';
   const { size } = props;
+  const look = props.name ? faceOf(props.name, props.avatar) : undefined;
+  const box = { width: size, height: size, borderRadius: size / 2 };
+  if (look?.image)
+    return (
+      <Image
+        source={{ uri: look.image }}
+        style={box}
+        accessibilityIgnoresInvertColors
+      />
+    );
+  const tones = avatarTones[dark ? 'dark' : 'light'];
+  const color = look?.color ?? 'gray';
+  const back =
+    color === 'ink' ? c.cta : color === 'gray' ? c.fill : tones[color];
   return (
-    <View
-      style={[
-        styles.face,
-        {
-          width: size,
-          height: size,
-          borderRadius: Math.round(size * 0.28),
-          backgroundColor: props.name ? c.cta : c.fill,
-        },
-      ]}
-    >
-      {props.name ? (
+    <View style={[styles.face, box, { backgroundColor: back }]}>
+      {look ? (
         <Text
           allowFontScaling={false}
           style={[
             styles.letter,
-            { color: c.ctaText, fontSize: Math.round(size * 0.45) },
+            {
+              color: color === 'ink' ? c.ctaText : c.text,
+              fontSize: Math.round(size * (look.text.length > 2 ? 0.4 : 0.44)),
+            },
           ]}
         >
-          {[...props.name].at(-1)}
+          {look.text}
         </Text>
       ) : (
         <Icon name="plus" size={Math.round(size * 0.5)} color={c.text} />
@@ -125,7 +136,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                   pressed && { backgroundColor: c.selected },
                 ]}
               >
-                <Face name={b.name} size={40} />
+                <Face name={b.name} avatar={b.avatar} size={40} />
                 <View style={styles.words}>
                   <Text numberOfLines={1} style={styles.line}>
                     <Text
@@ -433,7 +444,7 @@ export function Whom(props: {
   const { deviceName } = useTaskStore();
   const { width } = useWindowDimensions();
   const { bosses } = props;
-  const one = (key: string, name: string, sub: string, face?: string) => {
+  const one = (key: string, name: string, sub: string, b?: Boss) => {
     const on = key === props.value;
     return (
       <Pressable
@@ -451,7 +462,7 @@ export function Whom(props: {
           },
         ]}
       >
-        <Face name={face} size={32} />
+        <Face name={b?.name} avatar={b?.avatar} size={32} />
         <View style={styles.shrink}>
           <Text numberOfLines={1} style={[styles.title, { color: c.text }]}>
             {name}
@@ -487,8 +498,8 @@ export function Whom(props: {
               : '',
           ]
             .filter(Boolean)
-            .join('，'),
-          b.name,
+            .join('，') || '接着上次说',
+          b,
         ),
       )}
       {one('', '新的 Agent', '直接做一件事')}

@@ -1,3 +1,4 @@
+import { avatarSide } from '@shared/avatar';
 import {
   isImageFile,
   MAX_IMAGE_BYTES,
@@ -120,6 +121,37 @@ export async function pickImages(limit: number): Promise<Picked> {
       orderedSelection: true,
     }),
   );
+}
+
+// pickAvatar is a square the user picked, small enough to be kept with a boss's settings, in base64; undefined when they
+// picked none.
+export async function pickAvatar(): Promise<string | undefined> {
+  const got = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: 'images',
+    allowsEditing: true,
+    aspect: [1, 1],
+  });
+  const a = got.canceled ? undefined : got.assets[0];
+  if (!a) return undefined;
+  const side = Math.min(a.width, a.height);
+  const image = await ImageManipulator.manipulate(a.uri)
+    // What the system let through may still not be a square.
+    .crop({
+      originX: Math.floor((a.width - side) / 2),
+      originY: Math.floor((a.height - side) / 2),
+      width: side,
+      height: side,
+    })
+    .resize({ width: avatarSide, height: avatarSide })
+    .renderAsync();
+  const out = await image.saveAsync({
+    base64: true,
+    compress: 0.85,
+    format: SaveFormat.JPEG,
+  });
+  dropFile(a.uri);
+  dropFile(out.uri);
+  return out.base64;
 }
 
 export async function pickFiles(): Promise<Picked> {

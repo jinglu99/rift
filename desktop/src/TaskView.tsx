@@ -5,6 +5,7 @@ import {
   inMarkdown,
   isHubTool,
 } from '../../shared/hub';
+import { Face } from './Face';
 import {
   Answer,
   Aside,
@@ -1933,6 +1934,13 @@ export function TaskView(props: {
               <main className="main">
                 <div className="head">
                   {props.lead}
+                  {isBoss && props.boss && (
+                    <Face
+                      name={props.boss.name}
+                      avatar={props.boss.avatar}
+                      size={24}
+                    />
+                  )}
                   {editingTitle ? (
                     <TitleEditor
                       className="title-input"
