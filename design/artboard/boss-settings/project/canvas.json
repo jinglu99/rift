@@ -29,7 +29,7 @@
       "y": 1530,
       "w": 1280,
       "h": 760,
-      "title": "第一次启动：只启动一次，选它的对话放在哪台"
+      "title": "第一次启动：推荐一直开着的服务器，只启动一次"
     },
     "move.dc.html": {
       "x": 1360,
@@ -51,6 +51,13 @@
       "w": 1280,
       "h": 820,
       "title": "升级后：以前各台各有一个，选一个留下"
+    },
+    "start-laptop.dc.html": {
+      "x": 0,
+      "y": 3350,
+      "w": 1280,
+      "h": 760,
+      "title": "第一次启动：选了会睡眠的电脑，提醒一句"
     }
   },
   "order": [
@@ -59,7 +66,8 @@
     "start.dc.html",
     "move.dc.html",
     "offline.dc.html",
-    "upgrade.dc.html"
+    "upgrade.dc.html",
+    "start-laptop.dc.html"
   ],
   "notes": {},
   "designSystems": []
