@@ -37,7 +37,7 @@ async function give(rig: WebRig, title: string, branch: string) {
   );
   await box.press('Enter');
   await expect(
-    page.getByRole('button', { name: `「${title}」做完了` }),
+    page.getByRole('button', { name: `「${title}」这一轮做完了` }),
   ).toBeVisible({ timeout: 20_000 });
   return (await tasks(rig)).find((t) => t.branch === branch)!;
 }
@@ -124,7 +124,7 @@ test('cleaning by itself is turned on with a look at what is there already', asy
   const { page } = rig;
   await loginWeb(page);
   await openSettings(page, '总管');
-  const auto = page.getByRole('switch', { name: '自动清理做完的任务' });
+  const auto = page.getByRole('switch', { name: '自动清理已结束的任务' });
   await expect(auto).not.toBeChecked();
   await auto.click();
   const box = page.getByRole('dialog', { name: '打开自动清理' });
@@ -136,7 +136,7 @@ test('cleaning by itself is turned on with a look at what is there already', asy
   await expect(box).toHaveCount(0);
   await expect(auto).toBeChecked();
   await page
-    .getByRole('radiogroup', { name: '没改代码的，做完多久后清' })
+    .getByRole('radiogroup', { name: '没改代码的，结束多久后清' })
     .getByRole('radio', { name: '3 天' })
     .click();
   await expect

@@ -1,4 +1,4 @@
-import { things } from '@shared/board';
+import { placeOf, things } from '@shared/board';
 import { relativeTime } from '@shared/format';
 import { isMuted } from '@shared/projectmenu';
 import { firstRows } from '@shared/recent';
@@ -173,11 +173,13 @@ function BoardEntry() {
   const { split } = usePanes();
   const tight = useTight();
   const all = things(boards);
-  const waiting = all.filter((t) => t.column === 'you').length;
-  const going = all.filter((t) => t.column === 'now').length;
+  const waiting = all.filter((t) => placeOf(t) === 'you').length;
+  const going = all.filter((t) => placeOf(t) === 'now').length;
+  const finished = all.filter((t) => placeOf(t) === 'finished').length;
   const says = [
     waiting && `${waiting} 件等你`,
     going && `${going} 件在做`,
+    !waiting && !going && finished && `${finished} 件已完成，等检查`,
   ].filter(Boolean);
   // Nothing has a board yet, or could.
   if (!Object.keys(boards).length) return null;

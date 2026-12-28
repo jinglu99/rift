@@ -182,7 +182,7 @@ func TestDoesNotGoOnForever(t *testing.T) {
 	x := b.next(t, b.app, "第零轮的事情", protocol.TodoChange{})
 	names := []string{"整理登录页的提示", "补上注册说明", "检查邮件模板"}
 	for i, name := range names {
-		eventuallyTrue(t, "it began", func() bool { return b.at(t, x.ID).Column == protocol.ColumnNow && b.at(t, x.ID).Result != "" })
+		eventuallyTrue(t, "it began", func() bool { return b.at(t, x.ID).Wait == protocol.WaitTest })
 		doer := b.at(t, x.ID).TaskID
 		if task, _ := b.m.Task(ctx, doer); task.ParentTaskID != b.boss.ID {
 			t.Fatalf("the boss is not in charge of it: %+v", task)

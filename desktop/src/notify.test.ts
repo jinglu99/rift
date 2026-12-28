@@ -54,7 +54,7 @@ describe('noteFor', () => {
 
   it.each([
     ['waiting', '等你处理'],
-    ['idle', '已完成'],
+    ['idle', '这一轮做完了'],
     ['error', '出错了'],
   ] as const)('notifies when a running task becomes %s', (status, body) => {
     expect(noteFor('running', task(status), ctx())).toEqual({
@@ -194,7 +194,7 @@ describe('StatusWatcher', () => {
     const w = new StatusWatcher(started);
     expect(w.see(notice('waiting', 3), ctx())).toBeNull();
     expect(w.see(notice('running', 4), ctx())).toBeNull();
-    expect(w.see(notice('idle', 5), ctx())?.body).toBe('已完成');
+    expect(w.see(notice('idle', 5), ctx())?.body).toBe('这一轮做完了');
   });
 
   it('treats a task created after the window started as starting from running', () => {
@@ -211,7 +211,7 @@ describe('StatusWatcher', () => {
     };
     expect(w.see(fork('idle', 5), ctx())).toBeNull();
     expect(w.see(fork('running', 6), ctx())).toBeNull();
-    expect(w.see(fork('idle', 7), ctx())?.body).toBe('已完成');
+    expect(w.see(fork('idle', 7), ctx())?.body).toBe('这一轮做完了');
   });
 
   it('ignores a replayed snapshot older than one already seen', () => {

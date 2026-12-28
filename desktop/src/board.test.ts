@@ -6,16 +6,22 @@ import {
   changeFor,
   columnsOf,
   doneDay,
+  endOf,
+  endsAs,
   headline,
   inTurn,
   kindOf,
   needsSetup,
   noteOf,
   originOf,
+  partsOf,
+  placeOf,
   startPrompt,
   tabsOf,
+  taskPlaces,
   type Thing,
   things,
+  uncheckedTasks,
   withTodo,
 } from '../../shared/board';
 import { EventCursor } from '../../shared/sse';
@@ -133,7 +139,7 @@ describe('the board at a glance', () => {
     expect(cols.done.map((t) => t.id)).toEqual(['y', 'x']);
     expect(headline(cols, '工作', now)).toEqual({
       title: '工作有 2 件事等你',
-      sub: '今天做完了 1 件',
+      sub: '今天结束了 1 件',
     });
     expect(headline(columnsOf([]), ALL, now).title).toBe('还没有事');
     expect(
@@ -148,10 +154,118 @@ describe('the board at a glance', () => {
     expect(says({ column: 'now', card: { blocked: '缺账号' } })).toBe(
       '卡住了：缺账号',
     );
-    expect(says({ column: 'now', result: '好了' })).toBe('做完了，等一起合并');
     expect(
       says({ column: 'later', note: '等定稿', remind_at: '2026-12-31' }),
     ).toBe('等定稿，12 月 31 日再问你');
+  });
+});
+
+describe('what is finished and not checked yet', () => {
+  const finished = {
+    column: 'now',
+    shows: 'finished',
+    state: 'doing',
+    task_id: 't',
+    result: '提交 a1b2c3，没合并',
+  } as const;
+
+  it('has a column of its own, and says that it cannot be used', () => {
+    const t = thing(finished);
+    const cols = columnsOf([t, thing({ id: 'n' })]);
+    expect([cols.finished, cols.now]).toEqual([[t], []]);
+    expect(noteOf(t, now)).toBe('还不能用，检查完叫你');
+    // What comes next gives way to it: one line has no room for both.
+    expect(headline(cols, ALL, now)).toEqual({
+      title: '没有要你处理的',
+      sub: '1 件已完成',
+    });
+    expect(actsOf(t).main.map((a) => a.act)).toEqual(['open']);
+    // What its agent wrote is not for the user yet.
+    expect(partsOf(t)).toEqual([]);
+    expect(
+      partsOf(thing({ ...finished, column: 'you', shows: 'you' })),
+    ).toEqual([['结果', '提交 a1b2c3，没合并']]);
+  });
+
+  it('is told from what a riftd from before says', () => {
+    const old = (over: Partial<Thing>) =>
+      placeOf(thing({ column: 'now', state: 'doing', ...over }));
+    expect(old({ result: '好了' })).toBe('finished');
+    expect(old({})).toBe('now');
+    expect(old({ result: '好了', card: { blocked: '缺账号' } })).toBe('now');
+    // What a riftd to come knows and this client does not.
+    expect(old({ shows: 'somewhere' as Thing['shows'] })).toBe('now');
+  });
+
+  it('is found by its task, which is not over before all it does is', () => {
+    const boards = {
+      '': {
+        todos: [
+          todo({ ...finished, id: 'a' }),
+          todo({ id: 'b', task_id: 't', column: 'done', state: 'done' }),
+          todo({ id: 'c', task_id: 'u', column: 'you', shows: 'you' }),
+        ],
+      },
+    };
+    expect(taskPlaces(boards).get('t')?.id).toBe('a');
+    expect([...uncheckedTasks(boards)]).toEqual(['t']);
+  });
+});
+
+describe('what stands still', () => {
+  it.each([
+    [{ why: 'error' }, '出错停下了'],
+    [{ why: 'user' }, '你停下的'],
+    [{ why: 'task', by: '小北' }, '小北停下的'],
+    [{ why: 'cut', cause: 'sleep' }, '上次没做完，电脑睡眠时断开'],
+    [undefined, '停下了'],
+  ] as const)('says why: %o', (halt, says) => {
+    const t = thing({ column: 'you', wait: 'stopped', halt });
+    expect(noteOf(t, now)).toBe(`${says}，11:00`);
+  });
+});
+
+describe('what is done in another way', () => {
+  const ask = thing({
+    column: 'next',
+    shows: 'you',
+    replace_ask: { id: 'todo_9', title: '放进右侧栏', why: '位置换了' },
+  });
+
+  it('asks the user, who ends it or keeps it', () => {
+    expect(noteOf(ask, now)).toMatch(
+      /^「放进右侧栏」接着做了，这件可以结束吗？/,
+    );
+    expect(partsOf(ask).at(-1)).toEqual(['为什么换', '位置换了']);
+    expect(actsOf(ask).main.map((a) => a.label)).toEqual(['结束这件', '留着']);
+    expect(changeFor(ask, 'agree')).toEqual({
+      version: 3,
+      state: 'dropped',
+      replaced_by: 'todo_9',
+    });
+    expect(changeFor(ask, 'keep')).toEqual({ version: 3, replaced_by: '' });
+  });
+
+  it('is over like what was dropped, and can be had back', () => {
+    const replaced = thing({
+      state: 'dropped',
+      column: 'done',
+      replaced_by: { id: 'todo_9', title: '放进右侧栏', why: '位置换了' },
+    });
+    const dropped = thing({ state: 'dropped', column: 'done', note: '用不上' });
+    const done = thing({ state: 'done', column: 'done', result: '好了' });
+    expect(
+      [replaced, dropped, done].map((t) => [endOf(t).tag, noteOf(t, now)]),
+    ).toEqual([
+      ['被取代', '改由「放进右侧栏」接着做：位置换了'],
+      ['不做了', '用不上'],
+      ['', '好了'],
+    ]);
+    expect(actsOf(dropped).main.map((a) => a.act)).toEqual(['next']);
+    expect(actsOf(done).main.map((a) => a.act)).toEqual(['back']);
+    const by = (which: 'all' | 'done' | 'not') =>
+      [replaced, dropped, done].filter((t) => endsAs(t, which)).length;
+    expect([by('all'), by('done'), by('not')]).toEqual([3, 1, 2]);
   });
 });
 
@@ -238,7 +352,7 @@ describe('a change of the board', () => {
     ).toBe(5);
     expect(
       withTodo(list, todo({ version: 4, state: 'dropped' }))?.todos,
-    ).toEqual([list.todos[0]]);
+    ).toEqual([list.todos[0], expect.objectContaining({ state: 'dropped' })]);
     expect(withTodo(list, todo({ id: 'new' }))?.todos).toHaveLength(3);
     expect(withTodo(undefined, back)).toBeUndefined();
   });

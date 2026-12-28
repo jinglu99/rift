@@ -29,7 +29,7 @@ export function ProjectMenu(props: { section: Section; onClose(): void }) {
   if (asking)
     return (
       <Confirm
-        title={`归档「${s.name}」里 ${all.tasks.length} 个已结束的任务？`}
+        title={`归档「${s.name}」里 ${all.tasks.length} 个没在运行的任务？`}
         body={`${all.left ? `不会归档的：${all.left}。` : ''}归档后可以在列表最下面的“已归档”里找回。`}
         action="归档"
         danger={false}

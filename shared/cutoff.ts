@@ -19,7 +19,8 @@ const whys: Record<CutCause, string> = {
 };
 
 // cutWhy says in a few words what cut it off; a cause from a newer riftd is not known here.
-export const cutWhy = (c: CutOff): string => whys[c.cause ?? ''] ?? whys[''];
+export const cutWhy = (c: Pick<CutOff, 'cause'>): string =>
+  whys[c.cause ?? ''] ?? whys[''];
 
 export const cutHead = (n: number): string => `${n} 个任务上次没做完`;
 

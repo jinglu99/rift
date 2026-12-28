@@ -737,10 +737,10 @@ func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// One that is only just being made, or is being deleted, is stored but cannot be asked for: clients hear of it by itself.
+	list = slices.DeleteFunc(list, func(x protocol.Task) bool { return m.tasks[x.ID] == nil })
 	for i := range list {
-		if t := m.tasks[list[i].ID]; t != nil {
-			list[i].BackgroundRunning = int(t.inBackground.Load())
-		}
+		list[i].BackgroundRunning = int(m.tasks[list[i].ID].inBackground.Load())
 		list[i].Hushed = m.hushed(list[i])
 	}
 	return list, nil

@@ -47,7 +47,12 @@ func (d *tidy) give(t *testing.T, branch, text string) protocol.Task {
 	t.Helper()
 	before, _ := d.m.Tasks(context.Background())
 	d.must(t, d.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Project: d.app, Branch: branch, Text: text, OffBoard: branch == ""})
-	return d.newest(t, before)
+	x := d.newest(t, before)
+	if branch != "" && !strings.HasPrefix(text, "[[") {
+		// It is looked into before the test changes anything there.
+		eventuallyTrue(t, "it is there to be looked at", func() bool { return d.thing(t, x.ID).Ready != "" })
+	}
+	return x
 }
 
 func (d *tidy) newest(t *testing.T, before []protocol.Task) protocol.Task {
@@ -208,7 +213,12 @@ func TestAutoCleanLeavesWhatIsNotOver(t *testing.T) {
 	x = d.give(t, "a/not-right", "没点没问题")
 	d.commit(t, x, "not-right.txt")
 	d.merge(t, x)
-	add("without a yes", "任务板上这件事还没结束", x)
+	add("without a yes", "你还没在任务板上点“没问题”", x)
+	x = d.give(t, "a/unchecked", "[[edit new.go package x]]")
+	d.git(t, x.Workdir, "add", "-A")
+	d.git(t, x.Workdir, "commit", "-qm", "加上 new.go")
+	d.merge(t, x)
+	add("not checked by the boss", "任务板上这件事还没结束", x)
 	x = d.over(t, "a/pinned")
 	if _, err := d.m.SetPinned(context.Background(), x.ID, true); err != nil {
 		t.Fatal(err)
@@ -261,7 +271,7 @@ func TestAutoCleanLeavesWhatIsNotOver(t *testing.T) {
 	if err != nil || len(list.Records) != 2 || slices.ContainsFunc(list.Items, func(i protocol.CleanItem) bool { return i.TaskID == own.ID }) {
 		t.Fatalf("%v %+v", err, list)
 	}
-	if evs := find(d.events(t, d.boss.ID), protocol.EventNotice); len(evs) != 1 || !strings.Contains(evs[0].Text, "自动清理了 2 个做完的任务") {
+	if evs := find(d.events(t, d.boss.ID), protocol.EventNotice); len(evs) != 1 || !strings.Contains(evs[0].Text, "自动清理了 2 个已结束的任务") {
 		t.Errorf("the boss's conversation says %+v", evs)
 	}
 }

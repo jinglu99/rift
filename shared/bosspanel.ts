@@ -1,18 +1,28 @@
 import { askTool, planTool } from './ask';
+import { unchecked } from './board';
 import type { Boss } from './bosses';
 import { bossy } from './bosses';
 import type { BossRow, BossWork } from './bosswork';
 import { cutWhy, isCut, notDone, waitingForNet } from './cutoff';
 import { ago } from './devices';
 import { type DeviceTask, onlyBackground } from './state';
-import type { Event } from './types';
+import { roundDone } from './notify';
+import type { Event, TodoColumn } from './types';
 
 // The page beside the conversation of a boss (decision 0228): the work it gave away, and the talks beside its own
 // conversation.
 export const bossPanelName = '任务和单独聊';
 
-// What a row looks like: it asks, failed, was cut off, goes on, is away, was stopped or is done.
-export type Look = 'asks' | 'bad' | 'cut' | 'goes' | 'away' | 'still' | 'done';
+// What a row looks like: it asks, failed, was cut off, goes on, is away, was stopped, is finished or is over.
+export type Look =
+  | 'asks'
+  | 'bad'
+  | 'cut'
+  | 'goes'
+  | 'away'
+  | 'still'
+  | 'finished'
+  | 'done';
 
 export type PanelRow = {
   task: DeviceTask;
@@ -66,6 +76,8 @@ export function panelRow(r: BossRow, p: About): PanelRow {
     return says('asks', r.ask ?? '', {
       act: { does: 'settle', label: '没问题' },
     });
+  if (r.stage === 'finished') return says('finished', unchecked);
+  if (r.stage === 'later') return says('still', '暂时不做');
   if (isCut(task)) {
     const { going, failed } = task.cut_off;
     if (going) return says('goes', waitingForNet);
@@ -95,8 +107,14 @@ export function panelRow(r: BossRow, p: About): PanelRow {
     case 'running':
       return says('goes', p.doing(task.id) || '正在做');
     case 'interrupted':
-      return says('still', `停下了，${ago(at(task), p.now)}`);
+      return says(
+        'still',
+        `${r.ask ?? '停下了'}，${ago(at(task), p.now)}`,
+        r.yours ? { act: { does: 'goOn', label: '继续' } } : {},
+      );
     default:
+      // The board asks something about it that is answered there.
+      if (r.yours && r.ask) return says('asks', r.ask);
       return onlyBackground(task)
         ? says('goes', '后台还有命令在运行')
         : says('done', ago(at(task), p.now));
@@ -106,6 +124,7 @@ export function panelRow(r: BossRow, p: About): PanelRow {
 // panelTasks is the work without the talks, which have a place of their own.
 export function panelTasks(w: BossWork): {
   open: BossRow[];
+  finished: BossRow[];
   done: BossRow[];
   note: string;
 } {
@@ -113,10 +132,12 @@ export function panelTasks(w: BossWork): {
   const yours = open.filter((r) => r.yours).length;
   return {
     open,
+    finished: w.unchecked,
     done: w.done.filter((r) => !bossy(r.task)),
-    note: [yours && `${yours} 件等你`, w.running && `${w.running} 件在做`]
-      .filter(Boolean)
-      .join('，'),
+    note:
+      [yours && `${yours} 件等你`, w.running && `${w.running} 件在做`]
+        .filter(Boolean)
+        .join('，') || (w.finished ? `${w.finished} 件已完成，等检查` : ''),
   };
 }
 
@@ -200,11 +221,19 @@ export const sentLine = (titles: string[]): string =>
 export function sentState(
   t: DeviceTask | undefined,
   online: (device: string) => boolean,
+  // Where the board has it.
+  place?: TodoColumn,
 ): string {
   if (!t) return '已删除';
   if (t.archived) return '已归档，能找回';
   if (!online(t.device) && t.status !== 'idle') return '设备离线';
   if (isCut(t)) return t.cut_off.going ? waitingForNet : notDone;
+  return stateWord(t, place);
+}
+
+// stateWord says how a task given away stands; what the board knows of it goes before what its conversation is at.
+export function stateWord(t: DeviceTask, place?: TodoColumn): string {
+  if (place === 'later') return '暂时不做';
   switch (t.status) {
     case 'running':
       return '在做';
@@ -215,6 +244,13 @@ export function sentState(
     case 'interrupted':
       return '停下了';
     default:
-      return onlyBackground(t) ? '后台运行中' : '做完了';
+      if (onlyBackground(t)) return '后台运行中';
+      return place === 'finished'
+        ? '已完成，还不能用'
+        : place === 'you'
+          ? '等你看'
+          : place === 'done'
+            ? '已结束'
+            : roundDone;
   }
 }

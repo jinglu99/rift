@@ -2138,27 +2138,27 @@
     },
     "todo-list.dc.html": {
       "x": 0,
-      "y": 25458,
+      "y": 26970,
       "w": 1280,
       "h": 800,
       "title": "任务板：列表。先说清要你决定什么，再给按钮；能就一件事接着聊",
-      "page": "desktop"
+      "page": "history"
     },
     "todo-cards.dc.html": {
       "x": 1360,
-      "y": 25458,
+      "y": 26970,
       "w": 1280,
       "h": 860,
       "title": "任务板：卡片。等你、正在做、接下来，下面是暂时不做",
-      "page": "desktop"
+      "page": "history"
     },
     "todo-done.dc.html": {
       "x": 2720,
-      "y": 25458,
+      "y": 26970,
       "w": 1280,
       "h": 860,
       "title": "做完了：按天排，能搜，有问题可以退回",
-      "page": "desktop"
+      "page": "history"
     },
     "device-tools.dc.html": {
       "x": 0,
@@ -2169,28 +2169,28 @@
       "page": "settings"
     },
     "todo-phone.dc.html": {
-      "x": 0,
-      "y": 10745,
+      "x": 4080,
+      "y": 26970,
       "w": 390,
       "h": 844,
       "title": "任务板：列表",
-      "page": "mobile"
+      "page": "history"
     },
     "todo-phone-thing.dc.html": {
-      "x": 470,
-      "y": 10745,
+      "x": 2330,
+      "y": 12961,
       "w": 390,
       "h": 844,
       "title": "一件事：能接着聊",
       "page": "mobile"
     },
     "todo-phone-cards.dc.html": {
-      "x": 940,
-      "y": 10745,
+      "x": 4550,
+      "y": 26970,
       "w": 390,
       "h": 844,
       "title": "任务板：卡片",
-      "page": "mobile"
+      "page": "history"
     },
     "s-agents-v1.dc.html": {
       "x": 5440,
@@ -2418,7 +2418,7 @@
     },
     "cut-phone.dc.html": {
       "x": 0,
-      "y": 11800,
+      "y": 10745,
       "w": 390,
       "h": 844,
       "title": "首页最上面：上次没做完",
@@ -2426,7 +2426,7 @@
     },
     "cut-phone-talk.dc.html": {
       "x": 470,
-      "y": 11800,
+      "y": 10745,
       "w": 390,
       "h": 844,
       "title": "会话里点继续",
@@ -2434,7 +2434,7 @@
     },
     "fold-phone-open.dc.html": {
       "x": 0,
-      "y": 12800,
+      "y": 11745,
       "w": 390,
       "h": 844,
       "title": "首页：每位总管右边一个按钮，单独折叠",
@@ -2442,7 +2442,7 @@
     },
     "fold-phone-shut.dc.html": {
       "x": 470,
-      "y": 12800,
+      "y": 11745,
       "w": 390,
       "h": 844,
       "title": "都收起：仍看得到几件在做、几件等你",
@@ -2450,7 +2450,7 @@
     },
     "fold-phone-more.dc.html": {
       "x": 940,
-      "y": 12800,
+      "y": 11745,
       "w": 390,
       "h": 1060,
       "title": "等你的都露出来，其余收成一行",
@@ -2510,6 +2510,70 @@
       "w": 390,
       "h": 844,
       "title": "点开：任务和单独聊，规则和电脑一样",
+      "page": "mobile"
+    },
+    "board-cards.dc.html": {
+      "x": 0,
+      "y": 25458,
+      "w": 1440,
+      "h": 860,
+      "title": "任务板：卡片。没检查的在「已完成」，还不能用；能试了才到「等你」",
+      "page": "desktop"
+    },
+    "board-cards-narrow.dc.html": {
+      "x": 1520,
+      "y": 25458,
+      "w": 1280,
+      "h": 860,
+      "title": "窗口窄一些：「已完成」排在「正在做」下面",
+      "page": "desktop"
+    },
+    "board-list.dc.html": {
+      "x": 2880,
+      "y": 25458,
+      "w": 1280,
+      "h": 900,
+      "title": "列表：点开「已完成」的事，写给总管的说明先收着",
+      "page": "desktop"
+    },
+    "board-ended.dc.html": {
+      "x": 4240,
+      "y": 25458,
+      "w": 1280,
+      "h": 860,
+      "title": "已结束：不做的和被取代的也在，写明原因",
+      "page": "desktop"
+    },
+    "board-phone.dc.html": {
+      "x": 0,
+      "y": 12961,
+      "w": 390,
+      "h": 1170,
+      "title": "任务板：列表",
+      "page": "mobile"
+    },
+    "board-phone-cards.dc.html": {
+      "x": 470,
+      "y": 12961,
+      "w": 390,
+      "h": 1790,
+      "title": "任务板：卡片（整页）",
+      "page": "mobile"
+    },
+    "board-phone-fold.dc.html": {
+      "x": 940,
+      "y": 12961,
+      "w": 840,
+      "h": 1170,
+      "title": "折叠屏展开",
+      "page": "mobile"
+    },
+    "board-phone-ended.dc.html": {
+      "x": 1860,
+      "y": 12961,
+      "w": 390,
+      "h": 860,
+      "title": "已结束",
       "page": "mobile"
     }
   },
@@ -2823,7 +2887,15 @@
     "beside-fold.dc.html",
     "beside-narrow.dc.html",
     "beside-phone.dc.html",
-    "beside-phone-open.dc.html"
+    "beside-phone-open.dc.html",
+    "board-cards.dc.html",
+    "board-cards-narrow.dc.html",
+    "board-list.dc.html",
+    "board-ended.dc.html",
+    "board-phone.dc.html",
+    "board-phone-cards.dc.html",
+    "board-phone-fold.dc.html",
+    "board-phone-ended.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -3413,9 +3485,9 @@
       "kind": "section",
       "x": -40,
       "y": 25418,
-      "w": 4080,
-      "h": 940,
-      "name": "任务板（决策 0206、0209）",
+      "w": 5600,
+      "h": 980,
+      "name": "任务板（决策 0206、0209、0229）",
       "page": "desktop"
     },
     "scope-settings": {
@@ -3426,15 +3498,6 @@
       "h": 780,
       "name": "设备的工具（决策 0208）",
       "page": "settings"
-    },
-    "todo-mobile": {
-      "kind": "section",
-      "x": -40,
-      "y": 10705,
-      "w": 1410,
-      "h": 924,
-      "name": "任务板（决策 0206）",
-      "page": "mobile"
     },
     "g-h-boss-old": {
       "kind": "section",
@@ -3493,7 +3556,7 @@
     "cut-m": {
       "kind": "section",
       "x": -40,
-      "y": 11760,
+      "y": 10705,
       "w": 940,
       "h": 924,
       "name": "上次没做完的任务（决策 0223）",
@@ -3502,7 +3565,7 @@
     "fold-m": {
       "kind": "section",
       "x": -40,
-      "y": 12760,
+      "y": 11705,
       "w": 1410,
       "h": 1140,
       "name": "首页的总管能折叠（决策 0227）",
@@ -3525,6 +3588,24 @@
       "h": 924,
       "name": "旧版总管对话：单独聊在右上角的菜单里，派出去的是大卡片（已被右侧栏取代，决策 0228）",
       "page": "history"
+    },
+    "g-h-board": {
+      "kind": "section",
+      "x": -40,
+      "y": 26930,
+      "w": 5020,
+      "h": 940,
+      "name": "旧版任务板：做好了还没检查的混在「正在做」里，最后一栏叫「做完了」（已被「已完成」「已结束」取代，决策 0229）",
+      "page": "history"
+    },
+    "todo-mobile": {
+      "kind": "section",
+      "x": -40,
+      "y": 12921,
+      "w": 2800,
+      "h": 1870,
+      "name": "任务板（决策 0206、0229）",
+      "page": "mobile"
     }
   },
   "designSystems": []

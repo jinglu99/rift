@@ -1,4 +1,5 @@
 import { faceOf } from '@shared/avatar';
+import { placeOf, taskPlaces } from '@shared/board';
 import { type Boss, bossesOf, bossNote } from '@shared/bosses';
 import { sentLine, sentState } from '@shared/bosspanel';
 import { bossFold, type BossRow, bossWork } from '@shared/bosswork';
@@ -284,8 +285,13 @@ export function BossRows({ listing }: { listing: TaskListing }) {
 // panel of the boss (decision 0228).
 export function Handed(props: { ids: string[]; device: string }) {
   const c = usePalette();
-  const { state, deviceOnline } = useTaskStore();
+  const { boards, state, deviceOnline } = useTaskStore();
   const [open, setOpen] = useState(false);
+  const places = open ? taskPlaces(boards) : undefined;
+  const place = (id: string) => {
+    const thing = places?.get(id);
+    return thing && placeOf(thing);
+  };
   const given = props.ids.map((id) => ({
     id,
     task: taskOf(state.tasks, props.device, id),
@@ -337,7 +343,7 @@ export function Handed(props: { ids: string[]; device: string }) {
               </Text>
               {t && (
                 <Text style={[styles.small, { color: c.textTertiary }]}>
-                  {sentState(t, deviceOnline)}
+                  {sentState(t, deviceOnline, place(t.id))}
                 </Text>
               )}
             </Pressable>

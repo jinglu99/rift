@@ -1,0 +1,2 @@
+:root { --color-bg: #121212; --color-surface: #1e1e1e; --color-fill: #2a2a2a; --color-code: #1a1a1a; --color-separator: #383838; --color-border-strong: #8a8a8a; --color-ink: #ededed; --color-ink-2: #bdbdbd; --color-ink-3: #999999; --color-on-ink: #121212; --color-diff-add: rgb(42 174 91 / 0.18); --color-diff-del: rgb(217 31 55 / 0.18); --color-av-green: #2f4429; --color-av-blue: #263a57; --color-av-orange: #553422; --color-av-yellow: #4d4117; --color-av-purple: #3e3150; --color-av-teal: #1d4541; }
+.bd-card.slim { background: transparent; }

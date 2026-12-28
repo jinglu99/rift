@@ -219,7 +219,7 @@ describe('folding the work of a boss', () => {
       tasks: [boss(), ...going(4), job('d1', '做完的', { status: 'idle' })],
     });
     expect(titles()).toEqual(['在做 0', '在做 1', '在做 2']);
-    await fireEvent.press(part().getByText('还有 1 件在做，刚做完 1 件'));
+    await fireEvent.press(part().getByText('还有 1 件在做，刚结束 1 件'));
     expect(titles()).toEqual([
       '在做 0',
       '在做 1',
@@ -270,9 +270,9 @@ describe('folding the work of a boss', () => {
       ],
     });
     expect(titles()).toEqual([]);
-    await fireEvent.press(part().getByText('刚做完 2 件'));
+    await fireEvent.press(part().getByText('刚结束 2 件'));
     expect([...titles()].sort()).toEqual(['做完一', '做完二']);
-    expect(part().getByText('收起刚做完的')).toBeTruthy();
+    expect(part().getByText('收起')).toBeTruthy();
   });
 
   it('has what is there to be looked at wait for the user', async () => {
@@ -287,7 +287,7 @@ describe('folding the work of a boss', () => {
       size: phone,
       tasks: [boss(), job('d1', '做好的', { status: 'idle' })],
       prep: (f) =>
-        f.reply('GET', '/v1/devices/nA/v1/todos?q=', { todos: [todo] }),
+        f.reply('GET', '/v1/devices/nA/v1/todos?q=&ended=1', { todos: [todo] }),
     });
     expect(titles()).toEqual(['做好的']);
     expect(part().getByText('做好了，你看一下')).toBeTruthy();
@@ -352,7 +352,7 @@ describe('the conversation of a boss', () => {
       }),
       ev(5, {
         type: 'user_message',
-        text: '【来自 Rift，不是用户说的】你派出的任务有结果了。\n\n## 「修好登录」（t_1）做完了\n改好了三处',
+        text: '【来自 Rift，不是用户说的】你派出的任务有结果了。\n\n## 「修好登录」（t_1）这一轮做完了\n改好了三处',
         from: [{ task_id: 't_1', title: '修好登录', kind: 'done' }],
       }),
     ]);
@@ -368,7 +368,7 @@ describe('the conversation of a boss', () => {
     expect(screen.getByText('「修好登录」的 Agent 直接回答')).toBeTruthy();
     expect(screen.queryByText(/改好了三处/)).toBeNull();
     await fireEvent.press(
-      screen.getByRole('button', { name: '「修好登录」做完了' }),
+      screen.getByRole('button', { name: '「修好登录」这一轮做完了' }),
     );
     expect(screen.getByText(/改好了三处/)).toBeTruthy();
     expect(screen.getByPlaceholderText('告诉小北要做什么')).toBeTruthy();
@@ -410,13 +410,15 @@ describe('the conversation of a boss', () => {
         f.history('nA', 'b1', [
           ev(1, {
             type: 'notice',
-            text: '「修好登录」做完了，在单独聊的「登录怎么改」里',
+            text: '「修好登录」这一轮做完了，在单独聊的「登录怎么改」里',
             from: [{ task_id: 't9', title: '登录怎么改', kind: 'done' }],
           }),
         ]),
     });
     await wait();
-    await fireEvent.press(screen.getByText(/^「修好登录」做完了，在单独聊的/));
+    await fireEvent.press(
+      screen.getByText(/^「修好登录」这一轮做完了，在单独聊的/),
+    );
     expect(screen).toHavePathname('/task/nA/t9');
     await fireEvent.press(screen.getByText('回主对话'));
     expect(screen).toHavePathname('/task/nA/b1');

@@ -55,11 +55,81 @@ test('something goes over the board: added, agreed to, done by a task, talked ab
     timeout: 20_000,
   });
   await you.getByRole('button', { name: '没问题', exact: true }).click();
-  await board.getByRole('button', { name: /^做完了/ }).click();
-  await board.getByLabel('搜索做完的事').fill('手机号');
+  await board.getByRole('button', { name: /^已结束/ }).click();
+  await board.getByLabel('搜索已结束的事').fill('手机号');
   await expect(
     board.getByRole('button', { name: /^登录改成手机号/ }),
   ).toContainText('还要验证码');
+});
+
+test('what a boss has to check is apart from what goes on, and what was not done is kept with its reason', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '展开没有总管的项目' }).click();
+  await page.getByRole('button', { name: 'proj归小北' }).click();
+  await page.getByRole('button', { name: '让小北开始工作' }).click();
+  const say = async (text: string) => {
+    const box = page.getByLabel('消息', { exact: true });
+    await box.fill(text);
+    await box.press('Enter');
+  };
+  // Its conversation is called what it was told, the thing on the board by its title.
+  const give = async (title: string, text: string) => {
+    await say(
+      `[[rift start_task ${JSON.stringify({ text, title, project: 'proj' })}]]`,
+    );
+    await expect(
+      page.getByRole('button', { name: `「${text}」这一轮做完了` }),
+    ).toBeVisible({ timeout: 20_000 });
+  };
+  await give('登录不再掉线', '[[edit login.go package x]]');
+  await give('比较三种登录方式', '查一下');
+
+  await page.getByRole('button', { name: /^任务板/ }).click();
+  const board = page.getByRole('main', { name: '任务板' });
+  // A plan is there to be read at once; code is not there to be used.
+  await expect(
+    board.getByRole('heading', { name: '有 1 件事等你' }),
+  ).toBeVisible();
+  const finished = board.getByRole('region', { name: '已完成' });
+  await expect(finished).toContainText('能试了会到「等你」');
+  await finished.getByRole('button', { name: /^登录不再掉线/ }).click();
+  await expect(board).toContainText('活干完了，等总管检查，现在还不能用');
+  await expect(board.getByText('已写入 login.go')).toBeHidden();
+  await board.getByText('交给总管的说明').click();
+  await expect(board.getByText('已写入 login.go')).toBeVisible();
+
+  // In a wide window it has a column of its own, in a narrow one it is below what goes on.
+  await board.getByRole('radio', { name: '卡片' }).click();
+  await expect(finished).toContainText('还不能用，检查完叫你');
+  const next = board.getByRole('region', { name: '接下来' });
+  const left = async (r: typeof next) => (await r.boundingBox())!.x;
+  const now = board.getByRole('region', { name: '正在做' });
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expect.poll(() => left(finished)).toBe(await left(now));
+  await page.setViewportSize({ width: 1500, height: 800 });
+  await expect
+    .poll(async () => (await left(finished)) > (await left(now)))
+    .toBe(true);
+  expect(await left(finished)).toBeLessThan(await left(next));
+
+  const you = board.getByRole('region', { name: '等你' });
+  await you.getByRole('button', { name: /^比较三种登录方式/ }).click();
+  await board.getByRole('button', { name: '更多' }).click();
+  await page.getByRole('menuitem', { name: '不做了' }).click();
+  await page.getByLabel('为什么不做（可以不写）').fill('先不换');
+  await page.getByRole('button', { name: '不做了' }).click();
+  await board.getByRole('button', { name: '关上' }).click();
+  await board.getByRole('button', { name: /^已结束/ }).click();
+  await board.getByRole('radio', { name: '没做的' }).click();
+  const row = board.getByRole('button', { name: /^比较三种登录方式/ });
+  await expect(row).toContainText('先不换');
+  await expect(row).toContainText('不做了');
+  await row.click();
+  await board.getByRole('button', { name: '拿回来' }).click();
+  await expect(you).toContainText('比较三种登录方式');
 });
 
 test('a category is told to begin by itself, and paused from the board', async () => {

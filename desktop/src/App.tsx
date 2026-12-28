@@ -84,15 +84,18 @@ import {
   changeFor,
   doingNow,
   GO_ON,
+  placeOf,
   startPrompt,
+  taskPlaces,
   type Thing,
   things,
+  uncheckedTasks,
 } from '../../shared/board';
 import { BoardPage } from './Board';
 import { useBoards } from './useboard';
 import { useBosses } from './categories';
 import { Cleanup } from './Cleanup';
-import { OtherTasks } from './Bosses';
+import { TaskFacts } from './Bosses';
 import { useTaskActions } from './taskactions';
 import { type ListedProject, projectNamer } from '../../shared/projects';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
@@ -482,9 +485,11 @@ export function App(props: { onAppearance: () => void }) {
     moved: state.boards,
   });
   const boardWaiting = useMemo(
-    () => things(boards).filter((t) => t.column === 'you').length,
+    () => things(boards).filter((t) => placeOf(t) === 'you').length,
     [boards],
   );
+  const unchecked = useMemo(() => uncheckedTasks(boards), [boards]);
+  const thingsBy = useMemo(() => taskPlaces(boards), [boards]);
   // settle says of what was done and is there to be looked at that it is fine.
   const settle = async (t: Thing) => {
     const req = changeFor(t, 'done');
@@ -524,7 +529,12 @@ export function App(props: { onAppearance: () => void }) {
     () =>
       living.map((b) => {
         const w = works.get(b.key)!;
-        return { ...b, waiting: w.waiting, running: w.running };
+        return {
+          ...b,
+          waiting: w.waiting,
+          running: w.running,
+          finished: w.finished,
+        };
       }),
     [living, works],
   );
@@ -533,6 +543,10 @@ export function App(props: { onAppearance: () => void }) {
       find: (device: string, id: string) => taskOf(state.tasks, device, id),
       deviceName,
       doing: (id: string) => doingNow(boards, id),
+      placeOf: (id: string) => {
+        const thing = thingsBy.get(id);
+        return thing && placeOf(thing);
+      },
       online: deviceOnline,
       open: (key: string) => {
         // A window of panels stays with its own conversation.
@@ -543,7 +557,7 @@ export function App(props: { onAppearance: () => void }) {
         setSettings(null);
       },
     }),
-    [state.tasks, deviceOnline, deviceName, boards, panelsFor],
+    [state.tasks, deviceOnline, deviceName, boards, thingsBy, panelsFor],
   );
   // A device that is gone from the list takes the filter with it.
   const only =
@@ -956,7 +970,7 @@ export function App(props: { onAppearance: () => void }) {
     return (
       <DiffViews.Provider value={diffViews}>
         <SendKeys.Provider value={sendKey}>
-          <OtherTasks.Provider value={otherTasks}>
+          <TaskFacts others={otherTasks} unchecked={unchecked}>
             <div className={`win panelwin${isWeb() ? '' : ' lights'}`}>
               {taskView ?? (
                 <main className="main">
@@ -973,7 +987,7 @@ export function App(props: { onAppearance: () => void }) {
                 </div>
               )}
             </div>
-          </OtherTasks.Provider>
+          </TaskFacts>
         </SendKeys.Provider>
       </DiffViews.Provider>
     );
@@ -981,7 +995,7 @@ export function App(props: { onAppearance: () => void }) {
   return (
     <DiffViews.Provider value={diffViews}>
       <SendKeys.Provider value={sendKey}>
-        <OtherTasks.Provider value={otherTasks}>
+        <TaskFacts others={otherTasks} unchecked={unchecked}>
           <div
             className={`win${inSettings ? ' set' : side.folded ? ' folded' : ''}${isWeb() ? '' : ' lights'}`}
             style={
@@ -1154,7 +1168,10 @@ export function App(props: { onAppearance: () => void }) {
               <SearchDialog
                 key={search.n}
                 scope={search.scope}
-                devices={order.map((id) => ({ id, online: deviceOnline(id) }))}
+                devices={order.map((id) => ({
+                  id,
+                  online: deviceOnline(id),
+                }))}
                 deviceName={deviceName}
                 projectName={projectNamer(listed)}
                 onClose={() => setSearch(null)}
@@ -1185,7 +1202,7 @@ export function App(props: { onAppearance: () => void }) {
               </div>
             )}
           </div>
-        </OtherTasks.Provider>
+        </TaskFacts>
       </SendKeys.Provider>
     </DiffViews.Provider>
   );

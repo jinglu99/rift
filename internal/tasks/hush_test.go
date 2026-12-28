@@ -55,6 +55,8 @@ func TestWhatDoesNotDisturbTheUser(t *testing.T) {
 		}
 	}
 	b.m.now = at("12:00")
+	// Its first turn has to be over: what is sent into it would begin another one just as the list is read.
+	b.wait(t, job.ID, protocol.TaskIdle)
 	ch, stop := b.m.Subscribe(64)
 	defer stop()
 	b.send(t, job.ID, "接着")

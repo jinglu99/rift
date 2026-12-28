@@ -22,6 +22,9 @@ const (
 	ColumnNext  TodoColumn = "next"
 	ColumnLater TodoColumn = "later"
 	ColumnDone  TodoColumn = "done"
+	// ColumnFinished has what an agent is through with while a boss has yet to check it (decision 0229). Only Shows says
+	// it: a client from before knows no such column.
+	ColumnFinished TodoColumn = "finished"
 )
 
 // TodoWait is why a thing waits for the user.
@@ -34,6 +37,32 @@ const (
 	WaitStopped TodoWait = "stopped"
 	WaitRemind  TodoWait = "remind"
 )
+
+// TodoRef names another thing on the same board, and Why it is done instead of this one.
+type TodoRef struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Why   string `json:"why,omitempty"`
+}
+
+// TodoHaltWhy is what stopped the task that does a thing.
+type TodoHaltWhy string
+
+const (
+	HaltError TodoHaltWhy = "error"
+	HaltUser  TodoHaltWhy = "user"
+	// HaltTask is a stop by the agent of another task, mostly a boss: By.
+	HaltTask TodoHaltWhy = "task"
+	// HaltCut is a sleep or a restart (decision 0223): Cause.
+	HaltCut TodoHaltWhy = "cut"
+)
+
+// TodoHalt says why a thing waits for the user as WaitStopped.
+type TodoHalt struct {
+	Why   TodoHaltWhy `json:"why"`
+	By    string      `json:"by,omitempty"`
+	Cause CutCause    `json:"cause,omitempty"`
+}
 
 // Todo is one thing to be done, kept by the device it was added on: with no task until someone does it, then with the
 // one that does (decision 0206).
@@ -60,6 +89,12 @@ type Todo struct {
 	Ready string `json:"ready,omitempty"`
 	// Result is what came of it.
 	Result string `json:"result,omitempty"`
+	// Rested means that its task is through with it, until that is at it again.
+	Rested bool `json:"rested,omitempty"`
+	// ReplacedBy is what is done instead of a dropped one. ReplaceAsk is what a boss says is done instead of one it may
+	// not end by itself: the user is asked.
+	ReplacedBy *TodoRef `json:"replaced_by,omitempty"`
+	ReplaceAsk *TodoRef `json:"replace_ask,omitempty"`
 	// Note is why it was put aside or dropped, RemindAt the day to ask about it again, as 2026-12-31.
 	Note      string `json:"note,omitempty"`
 	RemindAt  string `json:"remind_at,omitempty"`
@@ -72,6 +107,10 @@ type Todo struct {
 	CategoryID string     `json:"category_id,omitempty"`
 	Column     TodoColumn `json:"column"`
 	Wait       TodoWait   `json:"wait,omitempty"`
+	// Shows is Column for clients that know all columns there are (decision 0229).
+	Shows TodoColumn `json:"shows,omitempty"`
+	// Halt is set with WaitStopped, when it is known.
+	Halt *TodoHalt `json:"halt,omitempty"`
 	// Card is what the agent that does it says about its work.
 	Card *TaskCard `json:"card,omitempty"`
 	// Clash names the files another task is changing as well.
@@ -154,6 +193,9 @@ type TodoChange struct {
 	Result   *string    `json:"result,omitempty"`
 	Note     *string    `json:"note,omitempty"`
 	RemindAt *string    `json:"remind_at,omitempty"`
+	// ReplacedBy is the id of what is done instead. From the user it goes with State dropped, or is empty to keep the
+	// thing a boss would have ended.
+	ReplacedBy *string `json:"replaced_by,omitempty"`
 }
 
 // TodoText is what the user writes about a thing: what is still wrong with it (POST /v1/todos/{id}/back), or a question

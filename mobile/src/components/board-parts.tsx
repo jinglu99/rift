@@ -1,8 +1,10 @@
 import {
   type BoardAct,
   changeFor,
+  endOf,
   GO_ON,
   needsSetup,
+  placeOf,
   startPrompt,
   type Thing,
 } from '@shared/board';
@@ -28,22 +30,35 @@ import { usePalette } from '@/theme/use-palette';
 // Mark says at a glance how a thing stands.
 export function Mark({ t }: { t: Thing }) {
   const c = usePalette();
+  const place = placeOf(t);
   return (
     <View style={styles.mark}>
-      {t.column === 'you' ? (
+      {place === 'you' ? (
         <AwaitingDot />
-      ) : t.column === 'now' && !t.result ? (
+      ) : place === 'now' ? (
         <Spinner size={16} />
-      ) : t.column === 'next' ? (
+      ) : place === 'finished' ? (
+        <Icon name="check-ring" size={17} color={c.textSecondary} />
+      ) : place === 'next' ? (
         <View style={[styles.dash, { borderColor: c.borderStrong }]} />
-      ) : t.column === 'later' ? (
+      ) : place === 'later' ? (
         <View style={[styles.square, { backgroundColor: c.separator }]} />
       ) : (
-        <Icon name="check" size={16} color={c.textSecondary} />
+        <Icon
+          name={endIcons[endOf(t).how]}
+          size={16}
+          color={endOf(t).how === 'done' ? c.textDone : c.textTertiary}
+        />
       )}
     </View>
   );
 }
+
+const endIcons = {
+  done: 'check',
+  dropped: 'close',
+  replaced: 'forward',
+} as const;
 
 const inDays = (days: number) => {
   const d = new Date();
@@ -186,7 +201,7 @@ const dialogs = {
   },
   drop: {
     title: '不做了',
-    body: '从任务板上拿掉，以后 Agent 再提同样的事会被拦下。',
+    body: '放进「已结束」，能拿回来。以后 Agent 再提同样的事会被拦下。',
     label: '为什么不做（可以不写）',
     action: '不做了',
   },

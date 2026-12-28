@@ -204,7 +204,7 @@ func (w *Watcher) follow(ctx context.Context, device string) {
 
 var changeBodies = map[protocol.TaskStatus]string{
 	protocol.TaskWaiting: "等你处理",
-	protocol.TaskIdle:    "已完成",
+	protocol.TaskIdle:    "这一轮做完了",
 	protocol.TaskError:   "出错了",
 }
 

@@ -105,6 +105,7 @@ function BossPanel(props: {
   const ask = useAsk();
   const goOn = useGoOn();
   const openMenu = useTaskMenu();
+  const [allFinished, setAllFinished] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [allTalks, setAllTalks] = useState(false);
   const tasks = panelTasks(work);
@@ -196,14 +197,23 @@ function BossPanel(props: {
     <Sheet label={bossPanelName} onClose={props.onClose}>
       <View accessibilityLabel="任务">
         <Head title="任务" note={tasks.note} />
-        {tasks.open.length + tasks.done.length === 0 &&
+        {tasks.open.length + tasks.finished.length + tasks.done.length === 0 &&
           none(
             `没有派出去的事。告诉${boss.name}要做什么，派出去的会列在这里。`,
           )}
         {tasks.open.map(row)}
+        {tasks.finished.length > 0 && (
+          <Fold
+            label={`${tasks.finished.length} 件已完成`}
+            mark={<Icon name="check-ring" size={16} color={c.textTertiary} />}
+            open={allFinished}
+            onPress={() => setAllFinished(!allFinished)}
+          />
+        )}
+        {allFinished && tasks.finished.map(row)}
         {tasks.done.length > 0 && (
           <Fold
-            label={`刚做完 ${tasks.done.length} 件`}
+            label={`刚结束 ${tasks.done.length} 件`}
             mark={<Icon name="check" size={16} color={c.textDone} />}
             open={allDone}
             onPress={() => setAllDone(!allDone)}
@@ -319,7 +329,7 @@ function WorkRow(props: {
     setError(why);
     setBusy(false);
   };
-  const dim = look === 'away' || look === 'done' || look === 'still';
+  const dim = ['away', 'done', 'still', 'finished'].includes(look);
   return (
     <View style={[styles.work, { borderBottomColor: c.separator }]}>
       <Pressable
@@ -374,6 +384,8 @@ function LookMark({ look }: { look: Look }) {
       return <AwaitingDot />;
     case 'goes':
       return <Spinner />;
+    case 'finished':
+      return <Icon name="check-ring" size={16} color={c.textTertiary} />;
     case 'done':
       return <Icon name="check" size={16} color={c.textDone} />;
     case 'still':

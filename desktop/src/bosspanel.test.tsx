@@ -119,6 +119,36 @@ describe('the work in the page', () => {
     ]);
   });
 
+  it('has what the user stopped go on from here, and what is finished without a way to use it', () => {
+    const stopped = ready('s', {
+      wait: 'stopped',
+      halt: { why: 'user' },
+    });
+    expect(
+      rows([t('s', { status: 'interrupted', hours: 2 })], stopped),
+    ).toEqual([['s', 'still', '你停下的，2 小时前', '继续']]);
+    const { b, w } = see(
+      [t('f')],
+      ready('f', { column: 'now', shows: 'finished' }),
+    );
+    const tasks = panelTasks(w);
+    expect([tasks.open, tasks.note]).toEqual([[], '1 件已完成，等检查']);
+    expect(
+      panelRow(tasks.finished[0], {
+        boss: b,
+        online,
+        deviceName: () => '',
+        doing: () => '',
+        now,
+      }),
+    ).toEqual({
+      task: tasks.finished[0].task,
+      look: 'finished',
+      text: '还不能用，检查完叫你',
+    });
+    expect(bossNote({ ...b, ...w })).toBe('1 件已完成，等检查');
+  });
+
   it('says where it is done and which talk it is from', () => {
     expect(
       rows([
@@ -299,7 +329,16 @@ describe('the line about what was given away', () => {
       '上次没做完',
       '在做',
       '出错了',
-      '做完了',
+      '这一轮做完了',
+    ]);
+    // What the board knows of it says more than its conversation.
+    const at = (place: 'you' | 'finished' | 'later' | 'done') =>
+      sentState(t('x'), online, place);
+    expect([at('finished'), at('you'), at('done'), at('later')]).toEqual([
+      '已完成，还不能用',
+      '等你看',
+      '已结束',
+      '暂时不做',
     ]);
   });
 });
@@ -341,12 +380,12 @@ describe('BossPanel', () => {
     const out = draw([]);
     expect(out).toContain('告诉小北要做什么，派出去的会列在这里');
     expect(out).toContain('就在这里另开一段');
-    expect(out).not.toContain('刚做完');
+    expect(out).not.toContain('刚结束');
   });
 
   it('has what is done in one line, and marks the talk on screen', () => {
     const out = draw([t('d1'), t('d2', { hours: 2 }), talk('talk')]);
-    expect(out).toContain('<i>刚做完 2 件</i>d1、d2');
+    expect(out).toContain('<i>刚结束 2 件</i>d1、d2');
     expect(out).toMatch(/aria-current="true"[^>]*>.*talk/);
   });
 

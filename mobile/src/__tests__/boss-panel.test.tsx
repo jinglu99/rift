@@ -32,7 +32,7 @@ async function begin(tasks: Task[], todos: Todo[] = []) {
     devices: [dev('nA', 'mbp', true), dev('nOff', '客厅电脑', false)],
     url: '/task/nA/b1',
     prep: (f) => {
-      f.reply('GET', `${TODOS}?q=`, { todos });
+      f.reply('GET', `${TODOS}?q=&ended=1`, { todos });
       f.reply('GET', '/v1/devices/nA/v1/categories', [
         { id: 'work', name: '工作', ways: { name: '小北' } } as Category,
         { id: 'home', name: '个人', ways: { name: '阿满' } } as Category,
@@ -62,11 +62,11 @@ describe('the panel of a boss', () => {
     const done = { ...ready, version: 3, state: 'done', column: 'done' };
     f.reply('PATCH', `${TODOS}/l`, done);
     f.reply('PUT', `${TODOS}/l`, done);
-    f.reply('GET', `${TODOS}?q=`, { todos: [done] });
+    f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [done] });
     await press('没问题：任务 t1');
     expect(part('任务').getByText('1 件在做')).toBeOnTheScreen();
     expect(
-      screen.getByRole('button', { name: '刚做完 1 件' }),
+      screen.getByRole('button', { name: '刚结束 1 件' }),
     ).toBeOnTheScreen();
   });
 

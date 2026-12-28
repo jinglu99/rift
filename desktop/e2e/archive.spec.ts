@@ -104,7 +104,7 @@ test('archive all asks first with the count, then archives only finished tasks o
   await openMenu();
   await page.getByRole('menuitem', { name: '归档所有任务' }).click();
   const dialog = page.getByRole('alertdialog');
-  await expect(dialog).toContainText('归档「proj」里 2 个已结束的任务？');
+  await expect(dialog).toContainText('归档「proj」里 2 个没在运行的任务？');
   await expect(dialog).toContainText('不会归档的：1 个等待处理。');
   await expect(
     dialog.getByRole('button', { name: '归档 2 个任务' }),

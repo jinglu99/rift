@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
+import { unchecked } from '../../shared/board';
 import { relativeTime } from '../../shared/format';
 import {
   isPinned,
@@ -11,6 +12,9 @@ import { Icon } from './Icon';
 import { ProjectIcon } from './ProjectIcon';
 import { TitleEditor } from './TitleEditor';
 
+// Unchecked has the ids of the tasks whose work a boss has yet to check: they are at rest, but nothing is over.
+export const Unchecked = createContext<ReadonlySet<string>>(new Set());
+
 export function StatusIcon({
   task,
   offline,
@@ -20,6 +24,7 @@ export function StatusIcon({
 }) {
   // What it was doing when last seen is not news any more.
   const background = onlyBackground(task);
+  const finished = useContext(Unchecked).has(task.id);
   if (
     offline &&
     (task.status === 'running' || task.status === 'waiting' || background)
@@ -58,6 +63,15 @@ export function StatusIcon({
       return background ? (
         <span className="ic">
           <span className="spin" />
+        </span>
+      ) : finished ? (
+        <span
+          className="ic settled"
+          role="img"
+          aria-label={unchecked}
+          title={unchecked}
+        >
+          <Icon name="check-ring" />
         </span>
       ) : (
         <span className="ic done">

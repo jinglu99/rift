@@ -201,7 +201,9 @@ func (m *Manager) answeredTodo(ctx context.Context, id string) error {
 	case protocol.TodoLater:
 		a.Said, a.Note = protocol.SaidLater, t.Note
 	case protocol.TodoDropped:
-		a.Said, a.Note = protocol.SaidNo, t.Note
+		if a.Said, a.Note = protocol.SaidNo, t.Note; t.ReplacedBy != nil {
+			a.Said = protocol.SaidDone
+		}
 	case protocol.TodoDone:
 		a.Said = protocol.SaidDone
 	case protocol.TodoDoing:
@@ -396,7 +398,7 @@ func answerLine(a protocol.TodoAnswer) string {
 	case a.Said == protocol.SaidLater:
 		return "你没有批准「" + a.Title + "」，先放着"
 	case a.Said == protocol.SaidDone:
-		return "「" + a.Title + "」你说已经做完了"
+		return "「" + a.Title + "」你说不用再做，已结束"
 	}
 	return "你没有批准「" + a.Title + "」，不做了"
 }
@@ -418,7 +420,7 @@ func answerText(a protocol.TodoAnswer) string {
 	case a.Said == protocol.SaidLater:
 		return head + "用户没有批准，先放着。" + why + "不要再提，也不要换个说法另派；用户想做时会自己拿出来。"
 	case a.Said == protocol.SaidDone:
-		return head + "用户说已经做完了，不用再做。"
+		return head + "用户说不用再做，已经结束了。"
 	case a.Said == protocol.SaidDeleted:
 		return head + "用户没有批准，把它删掉了。不要再提，也不要换个说法另派。"
 	}

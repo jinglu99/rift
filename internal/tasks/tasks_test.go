@@ -1233,3 +1233,17 @@ func TestSendRejectsBadMessages(t *testing.T) {
 		t.Fatalf("%d user messages, want the prompt and one more", n)
 	}
 }
+
+// A task shows in the list no sooner than it can be asked for.
+func TestATaskInTheMakingIsNotListed(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	made := e.create(t, protocol.PermissionAuto, "hi")
+	if _, err := e.st.CreateTask(ctx, protocol.Task{ID: "t_half", Title: "一半", Workdir: e.workdir, Status: protocol.TaskIdle}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := e.m.Tasks(ctx)
+	if err != nil || len(list) != 1 || list[0].ID != made.ID {
+		t.Errorf("%+v %v", list, err)
+	}
+}

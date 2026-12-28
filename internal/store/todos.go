@@ -57,8 +57,16 @@ func (s *Store) OpenTodos(ctx context.Context) ([]protocol.Todo, error) {
 
 // OverTodos lists what is done, or dropped, the latest first; words has to be in it.
 func (s *Store) OverTodos(ctx context.Context, state protocol.TodoState, words string, limit int) ([]protocol.Todo, error) {
-	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(words) + "%"
-	return s.todos(ctx, `WHERE state=? AND data LIKE ? ESCAPE '\' ORDER BY done_at DESC, rowid DESC LIMIT ?`, string(state), like, limit)
+	return s.todos(ctx, `WHERE state=? AND data LIKE ? ESCAPE '\' ORDER BY done_at DESC, rowid DESC LIMIT ?`, string(state), likeWords(words), limit)
+}
+
+// EndedTodos is OverTodos for what is done and what is dropped together.
+func (s *Store) EndedTodos(ctx context.Context, words string, limit int) ([]protocol.Todo, error) {
+	return s.todos(ctx, `WHERE state IN ('done','dropped') AND data LIKE ? ESCAPE '\' ORDER BY done_at DESC, rowid DESC LIMIT ?`, likeWords(words), limit)
+}
+
+func likeWords(words string) string {
+	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(words) + "%"
 }
 
 // Todo is the one with id.
@@ -245,7 +253,7 @@ func freeTodos(ctx context.Context, tx *sql.Tx, task string) error {
 			}
 		}
 		if t.TaskID = ""; t.State == protocol.TodoDoing {
-			t.State = protocol.TodoNext
+			t.State, t.Rested = protocol.TodoNext, false
 		}
 		if t.State != protocol.TodoDone && t.State != protocol.TodoDropped {
 			t.Ready, t.Result = "", ""

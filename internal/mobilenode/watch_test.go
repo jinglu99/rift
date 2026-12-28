@@ -124,7 +124,7 @@ func TestWatchTellsOfChangesOnly(t *testing.T) {
 	s.task("b", protocol.TaskInterrupted, 11, before)
 	s.task("f", protocol.TaskRunning, 4, later, fork)
 	s.task("f", protocol.TaskIdle, 5, later, fork)
-	want := []string{"d1/b 任务 b：等你处理", "d1/b 任务 b：出错了", "d1/c 任务 c：已完成", "d1/f 任务 f：已完成"}
+	want := []string{"d1/b 任务 b：等你处理", "d1/b 任务 b：出错了", "d1/c 任务 c：这一轮做完了", "d1/f 任务 f：这一轮做完了"}
 	if got := s.heard(t); !slices.Equal(got, want) {
 		t.Fatalf("told %q, want %q", got, want)
 	}
@@ -186,7 +186,7 @@ func TestWatchKnowsWhatHappenedWhileItWasEnded(t *testing.T) {
 	s.task("a", protocol.TaskIdle, 9, before)
 	s.task("b", protocol.TaskIdle, 5, before)
 	s.task("old", protocol.TaskIdle, 5, before)
-	want := []string{"d1/a 任务 a：已完成"}
+	want := []string{"d1/a 任务 a：这一轮做完了"}
 	if got := s.heard(t); !slices.Equal(got, want) {
 		t.Fatalf("told %q, want %q", got, want)
 	}
@@ -199,7 +199,7 @@ func TestWatchConnectsAgain(t *testing.T) {
 	s.lines.Close()
 	s.connected(t)
 	s.task("a", protocol.TaskIdle, 2, before)
-	want := []string{"d1/a 任务 a：已完成"}
+	want := []string{"d1/a 任务 a：这一轮做完了"}
 	if got := s.heard(t); !slices.Equal(got, want) {
 		t.Fatalf("told %q, want %q", got, want)
 	}

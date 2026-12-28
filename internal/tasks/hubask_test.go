@@ -218,7 +218,7 @@ func TestTalkingWithTheBossAside(t *testing.T) {
 	job := got.From[0].TaskID
 	line := func() (n int) {
 		for _, ev := range b.events(t, b.boss.ID) {
-			if ev.Type == protocol.EventNotice && len(ev.From) == 1 && ev.From[0].TaskID == chat.ID && strings.Contains(ev.Text, "「改成手机号登录」做完了") {
+			if ev.Type == protocol.EventNotice && len(ev.From) == 1 && ev.From[0].TaskID == chat.ID && strings.Contains(ev.Text, "「改成手机号登录」这一轮做完了") {
 				n++
 			}
 		}
