@@ -323,7 +323,7 @@ func mcpCmd(v variant.Variant, args []string) error {
 		tools.Memory = agenttools.SocketMemory(*socket, tok)
 	}
 	if *hub != "" {
-		tools.Hub, tools.HubTools = agenttools.SocketHub(*socket, tok), *hub
+		tools.Hub, tools.HubTools, tools.View = agenttools.SocketHub(*socket, tok), *hub, agenttools.SocketViewer(*socket, tok)
 	}
 	if err := agenttools.Serve(ctx, os.Stdin, os.Stdout, tools); err != nil && !errors.Is(err, context.Canceled) {
 		return err

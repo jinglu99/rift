@@ -16,6 +16,9 @@ const (
 // SendImage is riftd's own MCP tool; it only publishes a file riftd itself checks, so no mode needs to ask.
 const SendImage = "mcp__rift__send_image"
 
+// ViewImage is riftd's own MCP tool as well; which images it opens riftd checks itself.
+const ViewImage = "mcp__rift__view_image"
+
 // ListEnv is riftd's own MCP tool too; it tells names, never values.
 const ListEnv = "mcp__rift__list_env"
 

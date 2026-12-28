@@ -163,6 +163,33 @@ describe('Markdown images', () => {
     expect(withImages('![图](rift-attachment://a_1)')).not.toContain('<img');
   });
 
+  it('says why an image that was handed over cannot be seen', () => {
+    const wrong: Record<string, string> = {
+      a_1: '图在「书房」上，现在连不上那台设备',
+      a_2: '',
+    };
+    const attachments: ImageLoader = {
+      peek: (id) => (id in wrong ? null : undefined),
+      load: async () => null,
+      why: (id) => wrong[id],
+    };
+    const render = (text: string) =>
+      renderToStaticMarkup(
+        <MdImages.Provider value={{ workdir: '/w', loader, attachments }}>
+          <Markdown text={text} open={() => {}} />
+        </MdImages.Provider>,
+      );
+    expect(render('![首页](rift-attachment://a_1)')).toContain(
+      '<span>首页（看不到这张图：图在「书房」上，现在连不上那台设备）</span>',
+    );
+    expect(render('![](rift-attachment://a_2)')).toContain(
+      '<span>图片（看不到这张图）</span>',
+    );
+    // Not while it is on its way, and not for images of the project.
+    expect(render('![首页](rift-attachment://a_3)')).not.toContain('看不到');
+    expect(render('![首页](none.png)')).not.toContain('看不到');
+  });
+
   it('keeps file links as text', () => {
     const out = withImages('[看](file:///w/out/a.png)');
     expect(out).not.toContain('href');

@@ -64,7 +64,7 @@ func Decide(mode protocol.PermissionMode, tool string, input map[string]any, all
 	if tool == AskUserQuestion || tool == ExitPlanMode {
 		return Ask, ""
 	}
-	if mode == protocol.PermissionAll || tool == SendImage || tool == ListEnv || MemoryTool(tool) {
+	if mode == protocol.PermissionAll || tool == SendImage || tool == ViewImage || tool == ListEnv || MemoryTool(tool) {
 		return Allow, ""
 	}
 	if tool == "Bash" {

@@ -22,6 +22,8 @@ type Peers interface {
 	// Call has a device do something; a *UserError is what it said no with, anything else means it was not reached.
 	Call(ctx context.Context, device string, c protocol.HubCall) (protocol.HubAnswer, error)
 	Report(ctx context.Context, device string, r protocol.HubReport) error
+	// Image reads an image of a task there; ErrImageGone when it has none by that id.
+	Image(ctx context.Context, device, task, id string) (name string, data []byte, err error)
 }
 
 const (
@@ -183,7 +185,14 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 			return "", err
 		}
 	}
-	return ans.Text, nil
+	if req.Action == protocol.HubRead {
+		text, missed := m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: id, DeviceID: d.Info.DeviceID}, ans.Text)
+		if missed != nil {
+			text += "\n\n里面有图没取到，不是没有图：" + missed.Error() + "。之后再读一次"
+		}
+		return text, nil
+	}
+	return ans.Text + leftBehind(d, len(req.Images), ans.Images), nil
 }
 
 // deviceCalled finds a device by what an agent calls it; here is whether it is this one.
@@ -303,7 +312,7 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 			log.Printf("drop %s, which is on another device now: %v", todo, err)
 		}
 	}
-	return ans.Text, nil
+	return ans.Text + leftBehind(d, len(req.Images), ans.Images), nil
 }
 
 // HubCall does for a task on another of the account's devices what its agent asked for. What that device says of the
@@ -371,6 +380,7 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		ans.Text, err = m.hubRead(ctx, me, req.TaskID)
 	case protocol.HubMessage:
 		ans.Text, err = m.hubWrite(ctx, from, me, c.Caller.Said, req)
+		ans.Images = m.taken(ctx, req.TaskID, req.Images)
 	case protocol.HubStop:
 		ans.Text, err = m.hubStop(ctx, from, me, req.TaskID)
 	case protocol.HubTodos:
@@ -406,6 +416,9 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		child, serr := m.startHere(ctx, from, me, dir, from.PermissionMode, c.Caller.Said, req)
 		if serr != nil {
 			return ans, serr
+		}
+		if ans.Images, err = m.opt.Store.AttachmentCount(ctx, child.ID); err != nil {
+			return ans, err
 		}
 		ans.TaskID, ans.Title, ans.Text = child.ID, child.Title, handedText(child, m.deviceName(m.self()))
 		if child.PermissionMode != c.Caller.Mode {

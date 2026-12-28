@@ -34,6 +34,14 @@ type lan struct {
 	// lose drops the answers to that many calls that were done.
 	lose  int
 	calls []string
+	// blind are those no image is got from, nil until a test has some; fake stands for any that is.
+	blind map[string]bool
+	fake  *fakeImage
+}
+
+type fakeImage struct {
+	name string
+	data []byte
 }
 
 type peerOf struct {
@@ -103,6 +111,23 @@ func (p peerOf) Report(ctx context.Context, device string, r protocol.HubReport)
 		return errors.New("no answer")
 	}
 	return m.TakeReport(ctx, "d_"+p.me, r)
+}
+
+func (p peerOf) Image(ctx context.Context, device, task, id string) (string, []byte, error) {
+	m, err := p.reach(device, "image "+task+" "+id)
+	if err != nil {
+		return "", nil, err
+	}
+	p.l.mu.Lock()
+	blind, fake := p.l.blind[strings.TrimPrefix(device, "d_")], p.l.fake
+	p.l.mu.Unlock()
+	switch {
+	case blind:
+		return "", nil, errors.New("cut off")
+	case fake != nil:
+		return fake.name, fake.data, nil
+	}
+	return m.nearImage(ctx, task, id)
 }
 
 func newLan(t *testing.T, names ...string) *lan {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,6 +64,31 @@ func TestPublishImageAPI(t *testing.T) {
 	info := func(*http.Request) protocol.Info { return protocol.Info{} }
 	local := Handler(info, Services{Tasks: m, Workdirs: wd, Heartbeat: time.Second})
 	remote := Handler(info, Services{Tasks: m, Workdirs: wd, Remote: true, Heartbeat: time.Second})
+	view := func(h http.Handler, auth, image string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/v1/agent/images?image="+url.QueryEscape(image), nil)
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	// Its agent looks at what is in the conversation, and at nothing by its path.
+	got, err := m.PublishImage(context.Background(), token, "shot.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := view(local, "Bearer "+token, got.URL); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" || !strings.HasPrefix(rec.Body.String(), "\x89PNG") {
+		t.Errorf("view = %d %s", rec.Code, rec.Body)
+	}
+	for what, rec := range map[string]*httptest.ResponseRecorder{
+		"no token": view(local, "", got.URL), "another token": view(local, "Bearer x", got.URL), "from another device": view(remote, "Bearer "+token, got.URL),
+		"a path": view(local, "Bearer "+token, filepath.Join(proj, "shot.png")), "nothing": view(local, "Bearer "+token, ""),
+	} {
+		if rec.Code/100 != 4 || strings.Contains(rec.Body.String(), "PNG\r") {
+			t.Errorf("%s: %d %s", what, rec.Code, rec.Body)
+		}
+	}
 	post := func(h http.Handler, auth, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", "/v1/agent/images", strings.NewReader(`{"path":"`+path+`"}`))
 		if auth != "" {

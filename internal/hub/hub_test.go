@@ -152,3 +152,37 @@ func TestCommandsAreLookedForWhereInstallersPutThem(t *testing.T) {
 		t.Errorf("%v", d)
 	}
 }
+
+func TestImageOfAnotherDevice(t *testing.T) {
+	asked := ""
+	reply := func(code int, disposition, body string) trip {
+		return func(r *http.Request) (*http.Response, error) {
+			asked = r.Method + " " + r.URL.String()
+			return &http.Response{StatusCode: code, Header: http.Header{"Content-Disposition": {disposition}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+		}
+	}
+	get := func(rt http.RoundTripper) (string, []byte, error) {
+		return (&Peers{Dial: func() http.RoundTripper { return rt }}).Image(context.Background(), "b", "t_1", "../x")
+	}
+	name, data, err := get(reply(200, "inline; filename*=utf-8''%E5%9B%BE.png", "image"))
+	if err != nil || name != "图.png" || string(data) != "image" {
+		t.Errorf("%q %q %v", name, data, err)
+	}
+	if !strings.HasPrefix(asked, "GET https://b:") || !strings.HasSuffix(asked, "/v1/tasks/t_1/attachments/..%2Fx?own=1") {
+		t.Errorf("asked %s", asked)
+	}
+	// Also what a Rift without images answers.
+	if _, _, err := get(reply(404, "", "404 page not found")); !errors.Is(err, tasks.ErrImageGone) {
+		t.Errorf("not there: %v", err)
+	}
+	for what, rt := range map[string]http.RoundTripper{
+		"refused": reply(403, "", ""), "off": trip(func(*http.Request) (*http.Response, error) { return nil, errors.New("off") }), "not connected": nil,
+	} {
+		if _, _, err := get(rt); err == nil || errors.Is(err, tasks.ErrImageGone) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if _, data, err := get(reply(200, "", strings.Repeat("x", int(tasks.MaxImageBytes)+9))); err != nil || int64(len(data)) != tasks.MaxImageBytes+1 {
+		t.Errorf("read %d: %v", len(data), err)
+	}
+}

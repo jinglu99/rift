@@ -43,12 +43,14 @@ type Tools struct {
 	// Hub reaches the user's other tasks with those of HubTools, separated by commas.
 	Hub      Hub
 	HubTools string
-	Only     string
+	// View reads an image, for an agent given ViewImageName among HubTools.
+	View Viewer
+	Only string
 }
 
 func (t Tools) has(name string) bool {
 	offered := t.Only == "" || slices.Contains(strings.Split(t.Only, ","), name)
-	return offered && (name == ToolName || (name == EnvToolName || name == RequestEnvName) && t.EnvRefs != nil || memoryActions[name] != "" && t.Memory != nil || t.hasHub(name))
+	return offered && (name == ToolName || (name == EnvToolName || name == RequestEnvName) && t.EnvRefs != nil || memoryActions[name] != "" && t.Memory != nil || t.hasHub(name) || t.views(name))
 }
 
 var imageTool = map[string]any{
@@ -72,6 +74,9 @@ func (t Tools) list(ctx context.Context) []map[string]any {
 	out := []map[string]any{}
 	if t.has(ToolName) {
 		out = append(out, imageTool)
+	}
+	if t.has(ViewImageName) {
+		out = append(out, viewTool)
 	}
 	if t.has(EnvToolName) {
 		desc := envToolDescription
@@ -213,11 +218,16 @@ func handle(ctx context.Context, line []byte, tools Tools) (response, bool) {
 			break
 		}
 		var args struct {
-			Path string `json:"path"`
-			Name string `json:"name"`
-			Alt  string `json:"alt"`
+			Path  string `json:"path"`
+			Name  string `json:"name"`
+			Alt   string `json:"alt"`
+			Image string `json:"image"`
 		}
 		_ = json.Unmarshal(p.Arguments, &args)
+		if p.Name == ViewImageName {
+			resp.Result = tools.callView(ctx, args.Image)
+			break
+		}
 		if p.Name == EnvToolName {
 			resp.Result = tools.callListEnv(ctx)
 			break

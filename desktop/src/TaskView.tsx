@@ -267,7 +267,10 @@ export function useTaskImages(
       ),
       attachments: cachedLoader((aid) =>
         fetchAttachment(task.device, task.id, deliveredImage(aid, '')).then(
-          (r) => (r.data?.kind === 'image' ? r.data.src : null),
+          (r) => {
+            if (r.error) throw new Error(r.error);
+            return r.data?.kind === 'image' ? r.data.src : null;
+          },
         ),
       ),
     }),

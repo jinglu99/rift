@@ -776,6 +776,8 @@ export type AgentHubRequest = {
   query?: string;
   project?: string;
   text?: string;
+  // The attachments of the calling task that go along with text.
+  images?: string[];
   agent?: AgentKind;
   model?: string;
   branch?: string;
@@ -849,6 +851,8 @@ export type HubAnswer = {
   why?: string;
   busy?: number;
   tools?: DeviceTools;
+  // How many of the images sent along were taken; an older Rift takes none and does not say so.
+  images?: number;
 };
 
 export type HubReport = {

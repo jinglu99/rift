@@ -24,6 +24,7 @@ import {
   attachmentId,
   type ImageLoader,
   projectImagePath,
+  unseenImage,
 } from '../../shared/mdimage';
 import {
   type ExistsLoader,
@@ -249,6 +250,8 @@ function MdImage(props: { src?: string; alt?: string; title?: string }) {
     };
   }, [key, loader, gen]);
   const preview = props.title === previewTitle;
+  if (url === null && aid && loader)
+    return <span>{unseenImage(props.alt ?? '', loader.why?.(aid) ?? '')}</span>;
   if (!url) return preview ? null : <span>{props.alt}</span>;
   const open = aid ? ctx?.openAttachment : undefined;
   return (

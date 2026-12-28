@@ -815,6 +815,7 @@ describe('toolLabel', () => {
       '发送图片 out/chart.png',
     ],
     ['mcp__rift__send_image', { path: '/w/out/a.png' }, '发送图片 out/a.png'],
+    ['mcp__rift__view_image', { image: 'rift-attachment://a_1' }, '查看图片'],
     [
       'Mystery',
       { n: 1, description: 'x'.repeat(100) },

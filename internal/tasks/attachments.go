@@ -251,6 +251,10 @@ func (m *Manager) saveForTask(ctx context.Context, id string, by Creator, filena
 // saveAttachment stores a file for a task, or in by's staging folder when taskID is empty. An agent's images come here
 // with the task locked, so nothing in it may take m.mu.
 func (m *Manager) saveAttachment(ctx context.Context, taskID string, by Creator, filename, hintedMIME string, src io.Reader) (protocol.AttachmentRef, error) {
+	return m.saveAttachmentAs(ctx, "a_"+randHex(8), taskID, by, filename, hintedMIME, src)
+}
+
+func (m *Manager) saveAttachmentAs(ctx context.Context, attID, taskID string, by Creator, filename, hintedMIME string, src io.Reader) (protocol.AttachmentRef, error) {
 	rootBase, err := m.attachmentsRoot()
 	if err != nil {
 		return protocol.AttachmentRef{}, err
@@ -294,7 +298,6 @@ func (m *Manager) saveAttachment(ctx context.Context, taskID string, by Creator,
 	}
 	defer r.Close()
 
-	attID := "a_" + randHex(8)
 	diskName := attID + "-" + safeName
 	tmpName := ".tmp-" + attID
 	f, err := r.OpenFile(tmpName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -687,6 +690,10 @@ func (m *Manager) cleanupUnreferencedAttachments(ctx context.Context, taskID str
 	for _, a := range atts {
 		used, err := m.opt.Store.AttachmentReferenced(ctx, taskID, a.ID)
 		if err != nil || used {
+			continue
+		}
+		// An image of another task is there once, however often this one was told of it.
+		if said, err := m.opt.Store.Mentions(ctx, taskID, protocol.AttachmentURLPrefix+a.ID); err != nil || len(said) > 0 {
 			continue
 		}
 		rec, err := m.opt.Store.Attachment(ctx, a.ID)

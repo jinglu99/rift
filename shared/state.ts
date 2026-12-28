@@ -1213,6 +1213,8 @@ export function relative(p: string, workdir: string): string {
 
 // sendImageTool is riftd's own tool for showing the user an image (decision 0066).
 export const sendImageTool = 'mcp__rift__send_image';
+// viewImageTool is the one for looking at an image another task handed over (decision 0225).
+const viewImageTool = 'mcp__rift__view_image';
 
 // toolLabel is the one-line description of a tool call in the conversation.
 export function toolLabel(
@@ -1246,6 +1248,8 @@ export function toolLabel(
       return `搜索网页 ${s('query')}`;
     case 'Skill':
       return `使用技能 ${s('skill')}`;
+    case viewImageTool:
+      return '查看图片';
     case sendImageTool:
       return `发送图片 ${relative(s('path'), workdir)}`;
     case requestEnvTool:

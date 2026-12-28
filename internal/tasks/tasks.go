@@ -224,6 +224,8 @@ type Manager struct {
 	// claims has, by project, the task whose turn it is at what the project has only one of.
 	claimMu sync.Mutex
 	claims  map[string]*claim
+	// takeMu is held while a copy of another task's image is saved: two at once would undo each other.
+	takeMu sync.Mutex
 	// handMu is held while a task gives work away, over the count of how much it has given already.
 	handMu sync.Mutex
 	// bossMu is held while a category gets its boss.
@@ -300,6 +302,8 @@ type task struct {
 	// said is what the user last wrote here; heard what others answered them here that the agent does not know of yet.
 	said  string
 	heard []string
+	// sent is what came with said.
+	sent []protocol.AttachmentRef
 	// stale has the agent start anew at the next message, to be told how it works now.
 	stale bool
 	// apiOK is set once the user let the agent call riftd's own interface for the rest of the task; only in memory too.
@@ -328,6 +332,8 @@ type stepRun struct {
 	notified    bool // got task_finished
 	ended       bool // its turn or process ended
 	memory      bool // a memory tool, whose text is not kept
+	// viewed is the attachment it looks at.
+	viewed string
 }
 
 func (s *stepRun) finished() bool {
@@ -1447,7 +1453,7 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	t.turnErr, t.byOthers = "", !byUser(from)
 	t.silent, t.leftover, t.told = true, false, false
 	if len(from) == 0 {
-		t.said = text
+		t.said, t.sent = text, refs
 	}
 	atts, err := m.agentAttachments(ctx, t.t.ID, refs)
 	if err != nil {
@@ -1464,7 +1470,11 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}
-	if err := t.sess.Send(ctx, agent.UserInput{ID: ev.AgentMsgID, Text: t.withHeard(text), Attachments: atts}); err != nil {
+	text = t.withHeard(text)
+	if t.kin.bossy() && len(from) == 0 {
+		text = withAddresses(text, refs)
+	}
+	if err := t.sess.Send(ctx, agent.UserInput{ID: ev.AgentMsgID, Text: text, Attachments: atts}); err != nil {
 		// A process that exited before this write reports its exit through the pump, which ends the turn;
 		// failing the send too would make the outcome depend on which happened first.
 		if !errors.Is(err, agent.ErrClosed) {
@@ -1571,12 +1581,18 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 	switch ev.Type {
 	case protocol.EventToolCall:
 		if ev.ToolUseID != "" {
-			t.step(ev.ToolUseID)
+			t.step(ev.ToolUseID).viewed = m.viewed(ctx, t.t.ID, ev)
 		}
 		return m.emit(ctx, t, ev)
 	case protocol.EventToolResult:
-		if s := t.steps[ev.ToolUseID]; s != nil {
+		s := t.steps[ev.ToolUseID]
+		if s != nil {
 			s.resulted = true
+		}
+		if s != nil && s.viewed != "" && len(ev.Images) > 0 {
+			if rec, err := m.opt.Store.Attachment(ctx, s.viewed); err == nil {
+				ev.Attachments, ev.Images = []protocol.AttachmentRef{rec.AttachmentRef}, nil
+			}
 		}
 		if len(ev.Images) > 0 {
 			ev.Attachments = m.saveResultImages(ctx, t, ev.Images)
