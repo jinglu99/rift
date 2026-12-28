@@ -323,6 +323,7 @@
 }
 .sqbox textarea {
   flex: 1;
+  align-self: center;
   min-width: 0;
   border: 0;
   outline: 0;
