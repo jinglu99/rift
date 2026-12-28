@@ -2391,6 +2391,30 @@
       "h": 844,
       "title": "重大的事在对话里批准",
       "page": "mobile"
+    },
+    "fold-phone-open.dc.html": {
+      "x": 0,
+      "y": 12800,
+      "w": 390,
+      "h": 844,
+      "title": "首页：每位总管右边一个按钮，单独折叠",
+      "page": "mobile"
+    },
+    "fold-phone-shut.dc.html": {
+      "x": 470,
+      "y": 12800,
+      "w": 390,
+      "h": 844,
+      "title": "都收起：仍看得到几件在做、几件等你",
+      "page": "mobile"
+    },
+    "fold-phone-more.dc.html": {
+      "x": 940,
+      "y": 12800,
+      "w": 390,
+      "h": 1060,
+      "title": "等你的都露出来，其余收成一行",
+      "page": "mobile"
     }
   },
   "order": [
@@ -2688,7 +2712,10 @@
     "boss-answered.dc.html",
     "boss-yes.dc.html",
     "boss-yes-done.dc.html",
-    "boss-phone-yes.dc.html"
+    "boss-phone-yes.dc.html",
+    "fold-phone-open.dc.html",
+    "fold-phone-shut.dc.html",
+    "fold-phone-more.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -3345,6 +3372,15 @@
       "h": 920,
       "name": "总管：在对话里批准重大的事（决策 0221）",
       "page": "desktop"
+    },
+    "fold-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 12760,
+      "w": 1410,
+      "h": 1140,
+      "name": "首页的总管能折叠（决策 0227）",
+      "page": "mobile"
     }
   },
   "designSystems": []
