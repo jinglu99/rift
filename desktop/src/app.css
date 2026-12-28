@@ -567,6 +567,7 @@ button.sec:hover {
 .ic.err {
   color: var(--color-error);
 }
+.ic.settled,
 .ic.muted {
   color: var(--color-ink-3);
 }

@@ -55,12 +55,14 @@ describe('bossWork', () => {
     expect(work([])).toEqual({
       waiting: 0,
       running: 0,
+      finished: 0,
       first: [],
       rest: [],
       open: [],
+      unchecked: [],
       done: [],
       more: '',
-      less: '收起刚做完的',
+      less: '收起',
     });
   });
 
@@ -112,7 +114,7 @@ describe('bossWork', () => {
     expect([w.waiting, ids(w.rest), w.more]).toEqual([
       1,
       ['done'],
-      '刚做完 1 件',
+      '刚结束 1 件',
     ]);
     // It is at it again, or the user has looked.
     const again = work([t('old', { status: 'running' })], ready('old'));
@@ -125,12 +127,12 @@ describe('bossWork', () => {
     const w = work([...going(4), t('d1'), t('d2'), t('stale', { hours: 30 })]);
     expect(ids(w.first)).toEqual(['g0', 'g1', 'g2']);
     expect(ids(w.rest)).toEqual(['g3', 'd1', 'd2']);
-    expect(w.more).toBe('还有 1 件在做，刚做完 2 件');
+    expect(w.more).toBe('还有 1 件在做，刚结束 2 件');
     const over = work([t('d1'), t('d2')]);
     expect([over.first, over.more, over.less]).toEqual([
       [],
-      '刚做完 2 件',
-      '收起刚做完的',
+      '刚结束 2 件',
+      '收起',
     ]);
   });
 
@@ -148,6 +150,50 @@ describe('bossWork', () => {
       2,
       '还有 1 件离线，1 件停下了',
     ]);
+  });
+
+  it('goes by the board about what is on it, so that all numbers are the same', () => {
+    const at = (
+      place: string,
+      over: Over = {},
+      thing: Partial<Todo> = {},
+    ): [DeviceTask[], Boards] => [
+      [t('x', over)],
+      ready('x', { column: 'now', shows: place, ...thing } as Partial<Todo>),
+    ];
+    const count = ([tasks, boards]: [DeviceTask[], Boards]) => {
+      const w = work(tasks, boards);
+      return [w.waiting, w.running, w.finished];
+    };
+    const halted = { status: 'interrupted', hours: 90 } as const;
+    // Stopped by the user or put off after a sleep, long ago: the board still has it wait.
+    expect(count(at('you', halted, { wait: 'stopped' }))).toEqual([1, 0, 0]);
+    const off = { id: 'c', break: 'x', at: ago(90), later: true };
+    expect(count(at('you', { ...halted, cut_off: off }))).toEqual([1, 0, 0]);
+    // It goes on as soon as there is a network.
+    const net = { ...off, later: false, going: true };
+    expect(count(at('now', { ...halted, cut_off: net, hours: 1 }))).toEqual([
+      0, 1, 0,
+    ]);
+    // Put aside, it waits for nobody, whatever its conversation is at.
+    expect(count(at('later', { ...halted, hours: 1 }))).toEqual([0, 0, 0]);
+    expect(count(at('later', { status: 'error' }))).toEqual([0, 0, 0]);
+    expect(count(at('finished', { hours: 90 }))).toEqual([0, 0, 1]);
+    // At it again before the board says so.
+    expect(count(at('finished', { status: 'running' }))).toEqual([0, 1, 0]);
+    expect(count(at('finished', { on: 'away' }))).toEqual([0, 0, 0]);
+  });
+
+  it('has what is finished in the line, apart from what is over', () => {
+    const boards = ready('f', { column: 'now', shows: 'finished' });
+    const w = work([...going(4), t('f', { hours: 40 }), t('d')], boards);
+    expect([ids(w.unchecked), ids(w.done)]).toEqual([['f'], ['d']]);
+    expect(w.more).toBe('还有 1 件在做，1 件已完成，刚结束 1 件');
+    expect(w.unchecked[0]).toMatchObject({
+      yours: false,
+      stage: 'finished',
+      ask: '还不能用，检查完叫你',
+    });
   });
 
   it('counts a question of the boss itself, which is no row', () => {

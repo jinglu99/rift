@@ -1181,8 +1181,24 @@ export type StartBossRequest = {
 };
 
 export type TodoState = 'next' | 'doing' | 'later' | 'done' | 'dropped';
-export type TodoColumn = 'you' | 'now' | 'next' | 'later' | 'done';
+// 'finished' only comes in Todo.shows: a client from before knows no such column (decision 0229).
+export type TodoColumn = 'you' | 'now' | 'finished' | 'next' | 'later' | 'done';
 export type TodoWait = 'major' | 'ask' | 'test' | 'stopped' | 'remind';
+
+export type TodoRef = {
+  id: string;
+  title: string;
+  why?: string;
+};
+
+export type TodoHaltWhy = 'error' | 'user' | 'task' | 'cut';
+
+// Why the task that does a thing stands still: by names the task whose agent stopped it.
+export type TodoHalt = {
+  why: TodoHaltWhy;
+  by?: string;
+  cause?: CutCause;
+};
 
 // One thing to be done, on the board of the device it was added on (decision 0206).
 export type Todo = {
@@ -1205,6 +1221,11 @@ export type Todo = {
   // How to try what was done; it then waits for the user.
   ready?: string;
   result?: string;
+  // Its task is through with it, until that is at it again.
+  rested?: boolean;
+  // What is done instead of one that was dropped, and what a boss asks the user to have done instead of this one.
+  replaced_by?: TodoRef;
+  replace_ask?: TodoRef;
   // Why it was put aside or dropped, and the day to ask about it again.
   note?: string;
   remind_at?: string;
@@ -1216,6 +1237,10 @@ export type Todo = {
   category_id?: string;
   column: TodoColumn;
   wait?: TodoWait;
+  // The column for clients that know all of them; missing from a riftd that knows fewer.
+  shows?: TodoColumn;
+  // With wait 'stopped', when it is known.
+  halt?: TodoHalt;
   card?: TaskCard;
   clash?: TodoClash[];
   // Where a boss asked for the user's yes; missing once that is over.
@@ -1278,6 +1303,8 @@ export type TodoChange = {
   result?: string;
   note?: string;
   remind_at?: string;
+  // With state 'dropped' the id in replace_ask, which the user agrees to; empty to keep the thing.
+  replaced_by?: string;
 };
 
 export type TodoText = {

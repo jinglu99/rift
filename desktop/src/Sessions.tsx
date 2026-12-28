@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { fullTime, relativeTime } from '../../shared/format';
 import type { SameProject } from '../../shared/sameproject';
+import { roundDone } from '../../shared/notify';
 import { isPinned } from '../../shared/sessionlist';
 import { activeAt, type DeviceTask, onlyBackground } from '../../shared/state';
 import type { Event } from '../../shared/types';
@@ -467,7 +468,7 @@ function Tick(props: {
 
 const statusText = (t: DeviceTask, mine: boolean) =>
   ({
-    idle: onlyBackground(t) ? '后台运行中' : '已完成',
+    idle: onlyBackground(t) ? '后台运行中' : roundDone,
     running: '运行中',
     waiting: mine ? '等你处理' : `等${t.created_by_name || '对方'}处理`,
     error: '出错',

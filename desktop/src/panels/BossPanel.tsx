@@ -60,6 +60,7 @@ export function BossPanel(props: {
   const { side, on } = props;
   const { boss, work } = side;
   const { deviceName, doing, online, open } = useContext(OtherTasks);
+  const [allFinished, setAllFinished] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [allTalks, setAllTalks] = useState(false);
   const [menu, setMenu] = useState<{
@@ -122,7 +123,31 @@ export function BossPanel(props: {
       </span>
     </button>
   );
-  const names = tasks.done.map((r) => r.task.title).join('、');
+  // What nobody has to do anything about takes one line.
+  const folded = (
+    look: Look,
+    label: string,
+    rows: BossRow[],
+    open: boolean,
+    setOpen: (open: boolean) => void,
+  ) =>
+    rows.length > 0 && (
+      <>
+        <button
+          className="rp-done"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <LookIcon look={look} />
+          <span className="grow">
+            <i>{label}</i>
+            {!open && rows.map((r) => r.task.title).join('、')}
+          </span>
+          <Chevron open={open} />
+        </button>
+        {open && rows.map(row)}
+      </>
+    );
   return (
     <div className="rp">
       <section className="rp-sec tasks" aria-label="任务">
@@ -130,7 +155,7 @@ export function BossPanel(props: {
           <h3>任务</h3>
           <small>{tasks.note}</small>
         </header>
-        {tasks.open.length + tasks.done.length === 0 ? (
+        {tasks.open.length + tasks.finished.length + tasks.done.length === 0 ? (
           <p className="rp-none">
             没有派出去的事。
             <br />
@@ -139,21 +164,20 @@ export function BossPanel(props: {
         ) : (
           <div className="rp-list">
             {tasks.open.map(row)}
-            {tasks.done.length > 0 && (
-              <button
-                className="rp-done"
-                aria-expanded={allDone}
-                onClick={() => setAllDone(!allDone)}
-              >
-                <LookIcon look="done" />
-                <span className="grow">
-                  <i>刚做完 {tasks.done.length} 件</i>
-                  {!allDone && names}
-                </span>
-                <Chevron open={allDone} />
-              </button>
+            {folded(
+              'finished',
+              `${tasks.finished.length} 件已完成`,
+              tasks.finished,
+              allFinished,
+              setAllFinished,
             )}
-            {allDone && tasks.done.map(row)}
+            {folded(
+              'done',
+              `刚结束 ${tasks.done.length} 件`,
+              tasks.done,
+              allDone,
+              setAllDone,
+            )}
           </div>
         )}
       </section>
@@ -287,6 +311,12 @@ function LookIcon({ look }: { look: Look }) {
       return (
         <span className="ic muted">
           <Icon name="square" size={12} />
+        </span>
+      );
+    case 'finished':
+      return (
+        <span className="ic settled">
+          <Icon name="check-ring" />
         </span>
       );
     case 'done':

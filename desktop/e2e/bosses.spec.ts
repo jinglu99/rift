@@ -75,7 +75,7 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
   const handed = page.getByRole('region', { name: '派出去的' });
   await expect(handed.getByRole('button')).toContainText('修好登录');
   // It is woken with the result; the whole of it is a click away.
-  const report = page.getByRole('button', { name: '「修好登录」做完了' });
+  const report = page.getByRole('button', { name: '「修好登录」这一轮做完了' });
   await expect(report).toBeVisible({ timeout: 20_000 });
   await report.click();
   await expect(
@@ -91,7 +91,7 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
 
   // What it gave away is one line, which says how it stands and leads there.
   await handed.getByRole('button').click();
-  await expect(handed).toContainText('做完了');
+  await expect(handed).toContainText('等你看');
   await handed.getByRole('button', { name: /^修好登录/ }).click();
   await expect(page.locator('.head .title')).toHaveText('修好登录');
   await expect(
@@ -223,7 +223,7 @@ test('in the web app work given away in a talk comes back to that talk', async (
     '[[rift start_task {"text":"改手机号登录","project":"proj"}]]',
   );
   await expect(
-    page.getByRole('button', { name: '「改手机号登录」做完了' }),
+    page.getByRole('button', { name: '「改手机号登录」这一轮做完了' }),
   ).toBeVisible({ timeout: 20_000 });
   // Below the boss there is the work, not the talk.
   const under = taskGroup(page, '总管').locator('.boss-under .item');
@@ -234,18 +234,18 @@ test('in the web app work given away in a talk comes back to that talk', async (
   await page.getByRole('button', { name: '回主对话' }).click();
   await expect(page.locator('.head .title')).toHaveText('小北');
   await expect(
-    page.getByRole('button', { name: '「改手机号登录」做完了' }),
+    page.getByRole('button', { name: '「改手机号登录」这一轮做完了' }),
   ).toHaveCount(0);
   const line = page.locator('.aside');
-  await expect(line).toContainText('「改手机号登录」做完了，在单独聊的');
+  await expect(line).toContainText('「改手机号登录」这一轮做完了，在单独聊的');
   await line.getByRole('button', { name: '过去看' }).click();
   await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
   await page.getByRole('button', { name: '回主对话' }).click();
   // The page beside it stayed open all the way, with the work of the talk and the talk itself.
   const work = page.getByRole('region', { name: '任务', exact: true });
   await expect(
-    work.getByRole('button', { name: /^刚做完 1 件/ }),
-  ).toContainText('改手机号登录');
+    work.getByRole('button', { name: /^改手机号登录/ }),
+  ).toContainText('做好了，你看一下');
   await page
     .getByRole('region', { name: '单独聊' })
     .locator('.rp-talk')
@@ -275,10 +275,18 @@ test('the page beside a boss says what waits, and does what the user clicks', as
   await page.setViewportSize({ width: 1440, height: 800 });
   await expect(beside).toContainText('没有派出去的事');
 
-  await say(page, '[[rift start_task {"text":"修好登录","project":"proj"}]]');
+  await say(
+    page,
+    '[[rift start_task {"text":"[[edit login.go package x]]","title":"修好登录","project":"proj"}]]',
+  );
+  await expect(page.getByRole('button', { name: /这一轮做完了$/ })).toBeVisible(
+    { timeout: 20_000 },
+  );
+  // It changed code, which the boss has yet to check: that is nothing for the user, and nothing goes on.
+  await expect(note).toHaveText('1 件已完成，等检查');
   await expect(
-    page.getByRole('button', { name: '「修好登录」做完了' }),
-  ).toBeVisible({ timeout: 20_000 });
+    beside.getByRole('button', { name: /^1 件已完成/ }),
+  ).toContainText('login.go');
   const { todos } = (await call('GET', '/v1/todos')).data as TodoList;
   const { id, task_id } = todos.find((t) => t.title.includes('修好登录'))!;
   const tell = (text: string) =>
@@ -292,15 +300,18 @@ test('the page beside a boss says what waits, and does what the user clicks', as
   await expect(note).toHaveText('1 件等你');
   await expect(beside).toContainText('出错停下了');
   await beside.getByRole('button', { name: /^继续：/ }).click();
-  await expect(note).toHaveText('没有在做的事');
+  await expect(note).toHaveText('1 件已完成，等检查');
 
   // It is there to be looked at: saying that it is fine moves it on the board as well.
-  await tell(`[[rift change_todo {"todo_id":"${id}","ready":"登录一次"}]]`);
+  await say(
+    page,
+    `[[rift change_todo {"todo_id":"${id}","ready":"登录一次"}]]`,
+  );
   await expect(beside).toContainText('做好了，你看一下');
   await expect(note).toHaveText('1 件等你');
   await beside.getByRole('button', { name: /^没问题：/ }).click();
   await expect(note).toHaveText('没有在做的事');
-  await expect(beside).toContainText('刚做完 1 件');
+  await expect(beside).toContainText('刚结束 1 件');
   await expect
     .poll(async () => {
       const r = (await call('GET', '/v1/todos')).data as TodoList;
@@ -605,14 +616,14 @@ test('two bosses look after one project, and work goes back to the one that gave
     '[[rift start_task {"text":"登录是怎么做的","project":"proj"}]]',
   );
   await expect(
-    page.getByRole('button', { name: '「登录是怎么做的」做完了' }),
+    page.getByRole('button', { name: '「登录是怎么做的」这一轮做完了' }),
   ).toBeVisible({ timeout: 20_000 });
   const bosses = taskGroup(page, '总管');
   await expect(bosses.locator('.boss-under .item')).toHaveCount(1);
   await bosses.locator('.boss-row .item').filter({ hasText: '小北' }).click();
   await expect(page.locator('.head .title')).toHaveText('小北');
   await expect(
-    page.getByRole('button', { name: '「登录是怎么做的」做完了' }),
+    page.getByRole('button', { name: '「登录是怎么做的」这一轮做完了' }),
   ).toHaveCount(0);
 });
 

@@ -191,7 +191,7 @@ export function Cleanup(props: {
                 label="看哪些"
                 value={tab}
                 options={[
-                  ['todo', '做完的'],
+                  ['todo', '已结束的'],
                   ['done', '清理记录'],
                 ]}
                 onPick={setTab}
@@ -219,7 +219,7 @@ export function Cleanup(props: {
             {got && tab === 'todo' && (
               <>
                 {rows.length === 0 && (
-                  <div className="clean-none">没有做完等着清的任务。</div>
+                  <div className="clean-none">没有已结束、等着清的任务。</div>
                 )}
                 {cleanGroups.map((g) => (
                   <Group

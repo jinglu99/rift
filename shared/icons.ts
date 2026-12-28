@@ -7,6 +7,9 @@ export const iconPaths = {
   board: 'M3 5h2v2H3zM9 6h12M3 11h2v2H3zM9 12h12M3 17h2v2H3zM9 18h12',
   minus: 'M5 12h14',
   check: 'M20 6 9 17l-5-5',
+  'check-ring':
+    'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2',
+  forward: 'M5 12h14M12 5l7 7-7 7',
   alert: 'M12 8v4M12 16h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   square: 'M5 5h14v14H5z',
   brain:

@@ -433,7 +433,7 @@ export const routes = {
       'GET',
       devicePath(
         s(device),
-        `/v1/todos?q=${enc(words)}${done ? `&done=${done}` : ''}`,
+        `/v1/todos?q=${enc(words)}${done ? `&done=${done}` : ''}&ended=1`,
       ),
     ),
   droppedTodos: (device: unknown) =>

@@ -5,7 +5,7 @@ import { sentLine, sentState } from '../../shared/bosspanel';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
-import type { MessageFrom } from '../../shared/types';
+import type { MessageFrom, TodoColumn } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { Icon } from './Icon';
@@ -15,7 +15,7 @@ import { DeviceTag, type RowContext, SessionRow } from './SessionList';
 // Bosses is the sidebar's way to each boss, with what goes on under it one level deep (decision 0204); the work is in
 // its project as well.
 export function Bosses(props: {
-  bosses: Boss[];
+  bosses: (Boss & { finished?: number })[];
   c: RowContext;
   folded: ReadonlySet<string>;
   onFold: (key: string) => void;
@@ -129,6 +129,8 @@ export const OtherTasks = createContext<{
   deviceName: (device: string) => string;
   // What the agent of a task says it is at.
   doing?: (id: string) => string;
+  // Where the board has what a task does.
+  placeOf?: (id: string) => TodoColumn | undefined;
   online: (device: string) => boolean;
   open: (key: string) => void;
 }>({
@@ -141,7 +143,7 @@ export const OtherTasks = createContext<{
 // Handed is the line about what a turn gave away, and how each stands on a click; what there is to do about them is on
 // the page beside the conversation (decision 0228).
 export function Handed(props: { ids: string[]; device: string }) {
-  const { find, online, open } = useContext(OtherTasks);
+  const { find, online, open, placeOf } = useContext(OtherTasks);
   const [all, setAll] = useState(false);
   const given = props.ids.map((id) => ({ id, task: find(props.device, id) }));
   return (
@@ -166,7 +168,7 @@ export function Handed(props: { ids: string[]; device: string }) {
           {given.map(({ id, task: t }) => (
             <button key={id} disabled={!t} onClick={() => t && open(t.key)}>
               <span className="grow">{t?.title ?? '这个任务已经删除'}</span>
-              {t && <small>{sentState(t, online)}</small>}
+              {t && <small>{sentState(t, online, placeOf?.(t.id))}</small>}
             </button>
           ))}
         </div>
@@ -383,7 +385,7 @@ export function BossHead(props: {
       {props.onClean && (
         <button
           className="hbtn"
-          title="清理做完的任务，也能找回清过的"
+          title="清理已结束的任务，也能找回清过的"
           onClick={props.onClean}
         >
           清理

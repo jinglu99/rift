@@ -454,7 +454,7 @@ export function BossSettings(props: {
               </Fold>
             </div>
           </Part>
-          <Part title="做完以后">
+          <Part title="结束以后">
             <div className="grp">
               {c.clean ? (
                 <>

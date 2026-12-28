@@ -138,7 +138,7 @@ describe('cleaning up', () => {
       }),
     };
     expect(rowMeta(row, true, now)).toBe(
-      'app · box · 2 小时前做完 · 约 1.5 GB',
+      'app · box · 2 小时前结束 · 约 1.5 GB',
     );
     expect(pickedText([row, row])).toBe('已选 2 个，能腾出约 3.0 GB');
     expect(pickedText([])).toBe('还没有勾选');

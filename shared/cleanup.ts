@@ -97,7 +97,7 @@ export const rowMeta = (r: CleanRow, several: boolean, now: Date): string =>
   [
     project(r.item.project),
     several && r.own.name,
-    r.item.finished_at && `${ago(r.item.finished_at, now)}做完`,
+    r.item.finished_at && `${ago(r.item.finished_at, now)}结束`,
     r.item.folder ? spaceText(r.item.bytes ?? 0) : '只有会话',
   ]
     .filter(Boolean)
@@ -160,14 +160,14 @@ export const recordMeta = (
     .join(' · ');
 
 export const autoCleanText = {
-  label: '自动清理做完的任务',
+  label: '自动清理已结束的任务',
   on: '改了代码的，合并好、你点过“没问题”就清；会丢东西的一律不清。',
   off: '现在都留着，要清得自己来。',
-  wait: '没改代码的，做完多久后清',
-  waitNote: '查资料、合并、检查这类。做完以后，你可能还想回来看。',
+  wait: '没改代码的，结束多久后清',
+  waitNote: '查资料、合并、检查这类。结束以后，你可能还想回来看。',
   now: '现在就清',
-  nowNote: '看看哪些做完了、能腾出多少空间，自己勾。清过的也在里面找回。',
-  tooOld: '这台设备的 Rift 版本旧了，更新后才能清理做完的任务。',
+  nowNote: '看看哪些已结束、能腾出多少空间，自己勾。清过的也在里面找回。',
+  tooOld: '这台设备的 Rift 版本旧了，更新后才能清理已结束的任务。',
 };
 
 export const cleanWaits: [string, string][] = [
@@ -181,5 +181,5 @@ export const waitOf = (c: AutoClean): string => String(c.after_hours);
 // cleanText is what the window says at its top.
 export const cleanText = (name: string, turnOn: boolean): string =>
   turnOn
-    ? `打开以后，${name}派出去的任务做完、合并好、你点过“没问题”，Rift 就自动清理。下面这些是以前做完的，不会自动清：勾上的现在一起清掉，不勾的留着；还没点“没问题”的，等你点了再按规则清。`
+    ? `打开以后，${name}派出去的任务合并好、你点过“没问题”，Rift 就自动清理。下面这些是以前结束的，不会自动清：勾上的现在一起清掉，不勾的留着；还没点“没问题”的，等你点了再按规则清。`
     : '清理后会话进“已归档”，随时能找回；它单独的文件夹和已经合并的分支会删掉。任务板上的记录不动。';

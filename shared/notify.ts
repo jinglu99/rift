@@ -8,6 +8,9 @@ import { hiddenKey } from './hidden';
 export const MUTED_KEY = 'rift.notify.muted';
 export const ENABLED_KEY = 'rift.notify.enabled';
 
+// What a conversation is at whose agent said all it had to: whether the thing it is about is over, the board tells.
+export const roundDone = '这一轮做完了';
+
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export type Note = { key: string; title: string; body: string };
@@ -22,7 +25,7 @@ export type Context = {
 
 const bodies: Partial<Record<TaskStatus, (t: DeviceTask) => string>> = {
   waiting: () => '等你处理',
-  idle: () => '已完成',
+  idle: () => roundDone,
   error: (t) => {
     const why = t.last_error.trim().split('\n')[0];
     return why ? `出错了：${why}` : '出错了';

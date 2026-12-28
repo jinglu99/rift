@@ -131,6 +131,7 @@
   color: var(--color-ink-3);
 }
 .rp-row.look-done b,
+.rp-row.look-finished b,
 .rp-row.look-still b {
   font-weight: 400;
   color: var(--color-ink-2);

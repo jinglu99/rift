@@ -663,7 +663,7 @@ test('a batch takes a worktree along only when asked to, and goes on after setti
     sheet.locator('tbody tr').filter({ hasText: title });
   const dialog = page.getByRole('alertdialog');
   const ask = async (title: string) => {
-    await expect(row(title)).toContainText('已完成');
+    await expect(row(title)).toContainText('这一轮做完了');
     await row(title).getByRole('checkbox').check();
     await sheet
       .getByRole('toolbar', { name: '对选中的操作' })

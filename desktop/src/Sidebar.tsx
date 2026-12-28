@@ -481,7 +481,7 @@ export function Sidebar(props: {
       )}
       {confirm && taking && (
         <ConfirmDialog
-          title={`归档「${confirm.name}」里 ${taking.tasks.length} 个已结束的任务？`}
+          title={`归档「${confirm.name}」里 ${taking.tasks.length} 个没在运行的任务？`}
           body={`${taking.left ? `不会归档的：${taking.left}。` : ''}归档后可以在左侧栏底部的“已归档”里找回。`}
           confirmLabel={`归档 ${taking.tasks.length} 个任务`}
           disabled={taking.tasks.length === 0}

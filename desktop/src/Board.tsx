@@ -8,26 +8,37 @@ import {
   useState,
 } from 'react';
 import {
-  ALL,
-  type BoardAct,
-  type Boards,
-  type BoardChoice,
   actsOf,
+  ALL,
+  autosOf,
+  type BoardAct,
+  type BoardChoice,
+  type Boards,
   changeFor,
+  columnNote,
   columns,
   columnsOf,
   doneDay,
+  type EndFilter,
+  endOf,
+  ends,
+  endsAs,
+  finishedText,
   GO_ON,
   headline,
   kindOf,
   needsSetup,
   noteOf,
+  openColumns,
   originOf,
+  partsOf,
+  placeOf,
   quickAsks,
   tabsOf,
   type Thing,
   things,
-  autosOf,
+  unchecked,
+  waitOf,
 } from '../../shared/board';
 import type { DeviceCategories } from '../../shared/bosses';
 import { relativeTime } from '../../shared/format';
@@ -108,7 +119,7 @@ export function BoardPage(props: {
   );
   const cols = useMemo(() => columnsOf(shown), [shown]);
   const head = headline(cols, at, now);
-  const first = cols.you[0] ?? cols.now[0] ?? cols.next[0];
+  const first = cols.you[0] ?? cols.now[0] ?? cols.finished[0] ?? cols.next[0];
   const current =
     all.find((t) => t.key === picked) ?? (view === 'list' ? first : undefined);
 
@@ -267,7 +278,7 @@ export function BoardPage(props: {
       <span className="ic done">
         <Icon name="check" />
       </span>
-      <b>做完了</b>
+      <b>{columns.done}</b>
       <span className="grow">
         {cols.done
           .slice(0, 2)
@@ -313,7 +324,7 @@ export function BoardPage(props: {
           <nav className="bd-side" aria-label="任务板上的事">
             {top}
             <div className="bd-rows">
-              {(['you', 'now', 'next', 'later'] as TodoColumn[]).map(
+              {openColumns.map(
                 (c) =>
                   cols[c].length > 0 && (
                     <section key={c} aria-label={columns[c]}>
@@ -321,6 +332,7 @@ export function BoardPage(props: {
                         <h2>
                           {columns[c]}
                           {c === 'later' && ` ${cols[c].length}`}
+                          {columnNote[c] && <em>{columnNote[c]}</em>}
                         </h2>
                       )}
                       {cols[c].map((t) => (
@@ -353,11 +365,12 @@ export function BoardPage(props: {
       ) : (
         <div className="bd-cards">
           <div className="bd-top">{top}</div>
-          <div className="bd-cols">
-            {(['you', 'now', 'next'] as TodoColumn[]).map((c) => (
-              <section key={c} aria-label={columns[c]}>
+          <div className={`bd-cols${cols.finished.length ? ' four' : ''}`}>
+            {inCards(cols).map((c) => (
+              <section key={c} className={`in-${c}`} aria-label={columns[c]}>
                 <h2>
                   {columns[c]} <small>{cols[c].length}</small>
+                  {columnNote[c] && <em>{columnNote[c]}</em>}
                 </h2>
                 {cols[c].map((t) => (
                   <Card
@@ -464,8 +477,20 @@ export function BoardPage(props: {
   );
 }
 
+// inCards are the columns of cards. What is finished has one only while there is something: most of the time there is not.
+const inCards = (cols: Record<TodoColumn, Thing[]>): TodoColumn[] =>
+  cols.finished.length
+    ? ['you', 'now', 'finished', 'next']
+    : ['you', 'now', 'next'];
+
+const endIcons = {
+  done: 'check',
+  dropped: 'close',
+  replaced: 'forward',
+} as const;
+
 function Mark({ t }: { t: Thing }) {
-  switch (t.column) {
+  switch (placeOf(t)) {
     case 'you':
       return (
         <span className="ic">
@@ -474,8 +499,14 @@ function Mark({ t }: { t: Thing }) {
       );
     case 'now':
       return (
-        <span className={`ic${t.result ? ' done' : ''}`}>
-          {t.result ? <Icon name="check" /> : <span className="spin" />}
+        <span className="ic">
+          <span className="spin" />
+        </span>
+      );
+    case 'finished':
+      return (
+        <span className="ic settled">
+          <Icon name="check-ring" />
         </span>
       );
     case 'next':
@@ -490,12 +521,14 @@ function Mark({ t }: { t: Thing }) {
           <i className="bd-sq" />
         </span>
       );
-    default:
+    default: {
+      const { how } = endOf(t);
       return (
-        <span className="ic done">
-          <Icon name="check" />
+        <span className={`ic ${how === 'done' ? 'done' : 'settled'}`}>
+          <Icon name={endIcons[how]} />
         </span>
       );
+    }
   }
 }
 
@@ -508,21 +541,36 @@ function Card(props: {
   onAct: (a: BoardAct) => void;
 }) {
   const { t, now } = props;
+  const place = placeOf(t);
+  const wait = place === 'you' ? waitOf(t) : undefined;
   const says =
-    t.column === 'you'
-      ? t.wait === 'major'
-        ? t.major
-        : t.ready && t.wait === 'test'
-          ? t.ready
-          : noteOf(t, now)
-      : noteOf(t, now);
+    wait === 'major'
+      ? t.major
+      : wait === 'test' && t.ready
+        ? t.ready
+        : noteOf(t, now);
+  const bad = wait === 'stopped' && t.halt?.why === 'error';
+  // Nothing is asked of the user about it, so it takes less room.
+  if (place === 'finished')
+    return (
+      <article className={`bd-card slim${props.on ? ' on' : ''}`}>
+        <button className="bd-card-open" onClick={props.onOpen}>
+          <b>{t.title}</b>
+          <small>
+            <Icon name="check-ring" size={13} />
+            {unchecked}
+            <time>{relativeTime(t.updated_at, now)}</time>
+          </small>
+        </button>
+      </article>
+    );
   return (
     <article className={`bd-card${props.on ? ' on' : ''}`}>
       <button className="bd-card-open" onClick={props.onOpen}>
         <b>{t.title}</b>
-        <span>{says}</span>
+        <span className={bad ? 'bad' : undefined}>{says}</span>
       </button>
-      {t.column !== 'now' && <Acts list={actsOf(t).main} onAct={props.onAct} />}
+      {place !== 'now' && <Acts list={actsOf(t).main} onAct={props.onAct} />}
       <footer>
         {[props.kind, originOf(t)].filter(Boolean).join(' · ')}
         <span className="grow" />
@@ -589,13 +637,7 @@ function ThingDetail(props: {
     setTalk((l) => [...l, r.data]);
   };
   const { main, more } = actsOf(t);
-  const parts: [string, string | undefined][] = [
-    ['为什么要做', t.why],
-    ['要你决定，是因为', t.wait === 'major' ? t.major : undefined],
-    ['怎么看', t.ready],
-    ['结果', t.result],
-    ['备注', t.note],
-  ];
+  const place = placeOf(t);
   return (
     <section className="bd-detail" aria-label={t.title}>
       {props.onClose && (
@@ -618,18 +660,16 @@ function ThingDetail(props: {
               <Markdown text={t.text} />
             </div>
           )}
-          {parts.map(
-            ([name, said]) =>
-              said && (
-                <div key={name} className="bd-part">
-                  <b>{name}</b>
-                  <div className="md">
-                    <Markdown text={said} />
-                  </div>
-                </div>
-              ),
-          )}
-          {t.column === 'now' && t.card && <Progress t={t} />}
+          {partsOf(t).map(([name, said]) => (
+            <div key={name} className="bd-part">
+              <b>{name}</b>
+              <div className="md">
+                <Markdown text={said} />
+              </div>
+            </div>
+          ))}
+          {place === 'now' && t.card && <Progress t={t} />}
+          {place === 'finished' && <Finished t={t} />}
           {t.clash?.map((c) => (
             <p key={c.file + c.task_id} className="bd-clash">
               <Icon name="alert" size={13} />
@@ -730,6 +770,41 @@ function ThingDetail(props: {
   );
 }
 
+// Finished says what was done and what comes next; the words of the agent about it are full of what only a boss asks for.
+function Finished({ t }: { t: Thing }) {
+  return (
+    <>
+      <ul className="bd-steps" aria-label="进展">
+        {t.card?.did?.map((d) => (
+          <li key={d} className="done">
+            <Icon name="check" size={13} />
+            {d}
+          </li>
+        ))}
+        <li className="on">
+          <Icon name="check-ring" size={13} />
+          {finishedText.now}
+        </li>
+        <li>
+          <i className="bd-dash" />
+          {finishedText.next}
+        </li>
+      </ul>
+      {t.result && (
+        <details className="bd-more">
+          <summary>
+            <Icon name="chevron" size={12} />
+            {finishedText.words}
+          </summary>
+          <div className="md">
+            <Markdown text={t.result} />
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
+
 // Progress is what the agent that does it says about its work.
 function Progress({ t }: { t: Thing }) {
   const { did = [], doing, next, blocked } = t.card ?? {};
@@ -784,7 +859,7 @@ export function AskThing(props: {
     },
     drop: {
       title: '不做了',
-      body: '从任务板上拿掉，以后 Agent 再提同样的事会被拦下。',
+      body: '放进「已结束」，能拿回来。以后 Agent 再提同样的事会被拦下。',
       label: '为什么不做（可以不写）',
       go: '不做了',
     },
@@ -966,6 +1041,8 @@ function History(props: {
   const [limit, setLimit] = useState(PAGE);
   const [list, setList] = useState<Thing[]>([]);
   const [more, setMore] = useState(false);
+  const [which, setWhich] = useState<EndFilter>('all');
+  const shown = list.filter((t) => props.keep(t) && endsAs(t, which));
   const names = devices.join();
   useEffect(() => {
     let live = true;
@@ -979,7 +1056,7 @@ function History(props: {
           .split(',')
           .map((d, i) => [d, got[i].ok ? got[i].data : undefined]),
       );
-      onError(got.every((r) => !r.ok) ? '没能读到做完的事' : '');
+      onError(got.every((r) => !r.ok) ? '没能读到已结束的事' : '');
       setMore(got.some((r) => r.ok && !!r.data.more_done));
       setList(columnsOf(things(boards)).done);
     }, 200);
@@ -995,32 +1072,49 @@ function History(props: {
         <Icon name="back" size={15} />
         任务板
       </button>
-      <h1>做完了</h1>
+      <h1>{columns.done}</h1>
       <input
         className="inp"
-        aria-label="搜索做完的事"
-        placeholder="搜索做完的事"
+        aria-label="搜索已结束的事"
+        placeholder="搜索已结束的事"
         value={words}
         onChange={(e) => setWords(e.target.value)}
       />
-      {list.filter(props.keep).map((t) => {
+      <div className="bd-ends" role="radiogroup" aria-label="看哪些">
+        {ends.map(([v, label]) => (
+          <button
+            key={v}
+            role="radio"
+            aria-checked={which === v}
+            onClick={() => setWhich(v)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {shown.map((t) => {
+        const { how, tag, text } = endOf(t);
         const d = doneDay(t.done_at ?? '', props.now);
         const head = d !== day && <h2>{d}</h2>;
         day = d;
         return (
           <div key={t.key}>
             {head}
-            <button className="bd-row" onClick={() => props.onPick(t)}>
+            <button
+              className={`bd-row${how === 'done' ? '' : ' undone'}`}
+              onClick={() => props.onPick(t)}
+            >
               <Mark t={t} />
               <span>
                 <b>{t.title}</b>
-                <small>{t.result || originOf(t)}</small>
+                <small>{text || originOf(t)}</small>
               </span>
+              {tag && <em>{tag}</em>}
             </button>
           </div>
         );
       })}
-      {list.length === 0 && <p className="bd-none">没有找到</p>}
+      {shown.length === 0 && <p className="bd-none">没有找到</p>}
       {more && (
         <button className="rest" onClick={() => setLimit(limit + PAGE)}>
           更早的

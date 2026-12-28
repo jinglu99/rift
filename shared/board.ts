@@ -1,4 +1,5 @@
 import type { DeviceCategories } from './bosses';
+import { cutWhy, notDone } from './cutoff';
 import { relativeTime } from './format';
 import { dirName } from './state';
 import type {
@@ -8,7 +9,9 @@ import type {
   TodoAnswer,
   TodoChange,
   TodoColumn,
+  TodoHalt,
   TodoList,
+  TodoWait,
 } from './types';
 
 // A thing on the board of a device ('' is this one).
@@ -28,12 +31,9 @@ export function withTodo(
 ): TodoList | undefined {
   const was = list?.todos.find((x) => x.id === t.id);
   if (!list || (was && was.version > t.version)) return list;
-  const todos =
-    t.state === 'dropped'
-      ? list.todos.filter((x) => x !== was)
-      : was
-        ? list.todos.map((x) => (x === was ? t : x))
-        : [...list.todos, t];
+  const todos = was
+    ? list.todos.map((x) => (x === was ? t : x))
+    : [...list.todos, t];
   return { ...list, todos };
 }
 
@@ -45,6 +45,14 @@ export function inTurn(): (device: string) => () => boolean {
     return () => last[device] === n;
   };
 }
+
+// uncheckedTasks are the tasks that are through with something a boss has yet to check.
+export const uncheckedTasks = (boards: Boards): Set<string> =>
+  new Set(
+    [...taskPlaces(boards)]
+      .filter(([, t]) => placeOf(t) === 'finished')
+      .map(([id]) => id),
+  );
 
 // doingNow is what the agent of a task says it is at, when the task does something on the board.
 export const doingNow = (boards: Boards, task: string): string =>
@@ -58,6 +66,29 @@ export const things = (boards: Boards): Thing[] =>
       key: thingKey(device, t.id),
     })),
   );
+
+// placeOf is the column a thing is in. A riftd from before has what is finished among what is being done.
+export function placeOf(t: Todo): TodoColumn {
+  if (t.state === 'dropped') return 'done';
+  if (t.shows && order.includes(t.shows)) return t.shows;
+  return t.column === 'now' && t.result && !t.card?.blocked
+    ? 'finished'
+    : t.column;
+}
+
+// waitOf is what a thing in the column 'you' waits for.
+export const waitOf = (t: Todo): TodoWait | 'replaced' =>
+  t.replace_ask && t.wait !== 'ask' ? 'replaced' : (t.wait ?? 'test');
+
+// taskPlaces says of the tasks that do something on the board where that is; what is not over goes before what is.
+export function taskPlaces(boards: Boards): Map<string, Thing> {
+  const out = new Map<string, Thing>();
+  for (const t of things(boards)) {
+    const was = t.task_id && out.get(t.task_id);
+    if (t.task_id && (!was || placeOf(was) === 'done')) out.set(t.task_id, t);
+  }
+  return out;
+}
 
 export const OTHERS = '没有总管的';
 export const ALL = '';
@@ -110,7 +141,7 @@ export function tabsOf(list: Thing[], categories: DeviceCategories): Tab[] {
     for (const { ways, off } of cats ?? [])
       if (!off && !names.includes(ways.name)) names.push(ways.name);
   names.push(OTHERS);
-  const count = (of: Thing[]) => of.filter((t) => t.column === 'you').length;
+  const count = (of: Thing[]) => of.filter((t) => placeOf(t) === 'you').length;
   const tabs = names
     .map((name) => ({
       name,
@@ -125,22 +156,32 @@ export function tabsOf(list: Thing[], categories: DeviceCategories): Tab[] {
 export const columns: Record<TodoColumn, string> = {
   you: '等你',
   now: '正在做',
+  finished: '已完成',
   next: '接下来',
   later: '暂时不做',
-  done: '做完了',
+  done: '已结束',
 };
 
-const order: TodoColumn[] = ['you', 'now', 'next', 'later', 'done'];
+// Next to the name of a column that is easily taken for another.
+export const columnNote: Partial<Record<TodoColumn, string>> = {
+  finished: '能试了会到「等你」',
+};
+
+const order: TodoColumn[] = ['you', 'now', 'finished', 'next', 'later', 'done'];
+
+// What is not over, in the order it is shown.
+export const openColumns = order.slice(0, -1);
 
 // columnsOf puts them where they belong: what waits for the user with the longest wait first, what is done the other way.
 export function columnsOf(list: Thing[]): Record<TodoColumn, Thing[]> {
   const out = Object.fromEntries(
     order.map((c) => [c, [] as Thing[]]),
   ) as Record<TodoColumn, Thing[]>;
-  for (const t of list) out[t.column].push(t);
+  for (const t of list) out[placeOf(t)].push(t);
   const at = (s?: string) => (s ? Date.parse(s) : 0);
   out.you.sort((a, b) => at(a.updated_at) - at(b.updated_at));
   out.now.sort((a, b) => at(b.updated_at) - at(a.updated_at));
+  out.finished.sort((a, b) => at(b.updated_at) - at(a.updated_at));
   out.done.sort((a, b) => at(b.done_at) - at(a.done_at));
   return out;
 }
@@ -158,13 +199,15 @@ export function headline(
   const today = cols.done.filter((t) => sameDay(t.done_at ?? '', now)).length;
   const rest = [
     cols.now.length && `${cols.now.length} 件正在做`,
-    cols.next.length && `${cols.next.length} 件接下来`,
-    today && `今天做完了 ${today} 件`,
+    cols.finished.length
+      ? `${cols.finished.length} 件已完成`
+      : cols.next.length && `${cols.next.length} 件接下来`,
+    today && `今天结束了 ${today} 件`,
   ].filter(Boolean);
   return {
     title: cols.you.length
       ? `${of}有 ${cols.you.length} 件事等你`
-      : cols.now.length
+      : cols.now.length + cols.finished.length
         ? '没有要你处理的'
         : rest.length
           ? '现在没有在做的'
@@ -173,17 +216,28 @@ export function headline(
   };
 }
 
+// What is over can be looked through by whether it was done.
+export type EndFilter = 'all' | 'done' | 'not';
+
+export const ends: [EndFilter, string][] = [
+  ['all', '全部'],
+  ['done', '做好的'],
+  ['not', '没做的'],
+];
+
+export const endsAs = (t: Thing, which: EndFilter): boolean =>
+  which === 'all' || (endOf(t).how === 'done') === (which === 'done');
+
 // noteOf is the line under a thing's title.
 export function noteOf(t: Thing, now: Date): string {
-  switch (t.column) {
+  switch (placeOf(t)) {
     case 'you':
-      return [waitsFor[t.wait ?? 'test'], relativeTime(t.updated_at, now)].join(
-        '，',
-      );
+      return [waitText(t), relativeTime(t.updated_at, now)].join('，');
     case 'now':
       if (t.card?.blocked) return `卡住了：${t.card.blocked}`;
-      if (t.result) return '做完了，等一起合并';
       return t.card?.doing || '正在做';
+    case 'finished':
+      return unchecked;
     case 'next':
       // It was tried and could not be begun.
       if (t.auto && t.note) return t.note;
@@ -193,8 +247,61 @@ export function noteOf(t: Thing, now: Date): string {
         .filter(Boolean)
         .join('，');
     case 'done':
-      return t.result || t.text || '';
+      return endOf(t).text;
   }
+}
+
+// What stands on everything that is finished, so that nobody takes it for ready to use.
+export const unchecked = '还不能用，检查完叫你';
+
+// What the page of a finished thing says besides what was done, and over what its agent wrote for the boss, which is not in
+// words for the user.
+export const finishedText = {
+  now: '活干完了，等总管检查，现在还不能用',
+  next: '能试了会到「等你」，并写清怎么试',
+  words: '交给总管的说明',
+};
+
+// partsOf is all there is to read about a thing below its text, by what it is.
+export function partsOf(t: Thing): [string, string][] {
+  const place = placeOf(t);
+  const wait = place === 'you' ? waitOf(t) : undefined;
+  const end = place === 'done' ? endOf(t) : undefined;
+  const all: [string, string | undefined][] = [
+    ['为什么要做', t.why],
+    ['要你决定，是因为', wait === 'major' ? t.major : undefined],
+    [
+      '现在怎样',
+      wait === 'stopped' || wait === 'replaced' ? waitText(t) : undefined,
+    ],
+    ['为什么换', wait === 'replaced' ? t.replace_ask?.why : undefined],
+    ['怎么看', t.ready],
+    ['结果', place === 'finished' ? undefined : t.result],
+    end && end.how !== 'done' ? [end.tag, end.text] : ['备注', t.note],
+  ];
+  return all.filter((p): p is [string, string] => !!p[1]);
+}
+
+export type End = {
+  // It was done, dropped, or something else is done instead.
+  how: 'done' | 'dropped' | 'replaced';
+  tag: string;
+  text: string;
+};
+
+// endOf says how a thing came to its end.
+export function endOf(t: Thing): End {
+  if (t.replaced_by)
+    return {
+      how: 'replaced',
+      tag: '被取代',
+      text: [`改由「${t.replaced_by.title}」接着做`, t.replaced_by.why]
+        .filter(Boolean)
+        .join('：'),
+    };
+  if (t.state === 'dropped')
+    return { how: 'dropped', tag: '不做了', text: t.note || t.text || '' };
+  return { how: 'done', tag: '', text: t.result || t.text || '' };
 }
 
 // dayName is 2026-01-05 as people write it.
@@ -210,7 +317,33 @@ export const waitsFor = {
   test: '做好了，你看一下',
   stopped: '停下了',
   remind: '到了你说的日子',
+  replaced: '有别的事接着做，问你能不能结束',
 };
+
+// haltText says why something stands still.
+export function haltText(h: TodoHalt | undefined): string {
+  switch (h?.why) {
+    case 'error':
+      return '出错停下了';
+    case 'user':
+      return '你停下的';
+    case 'task':
+      return h.by ? `${h.by}停下的` : waitsFor.stopped;
+    case 'cut':
+      return `${notDone}，${cutWhy({ cause: h.cause })}`;
+    default:
+      return waitsFor.stopped;
+  }
+}
+
+// waitText is what a thing waits for, in a few words.
+export function waitText(t: Todo): string {
+  const wait = waitOf(t);
+  if (wait === 'stopped') return haltText(t.halt);
+  if (wait === 'replaced')
+    return `「${t.replace_ask?.title}」接着做了，这件可以结束吗？`;
+  return waitsFor[wait];
+}
 
 // What the user can do about a thing.
 export type BoardAct =
@@ -219,6 +352,9 @@ export type BoardAct =
   // Leads to what its task asks.
   | 'open'
   | 'done'
+  // Agrees that something else is done instead, or not.
+  | 'agree'
+  | 'keep'
   // Asks what is still wrong.
   | 'back'
   // Has its task go on.
@@ -247,7 +383,17 @@ export function actsOf(t: Thing): {
   const open: BoardChoice[] = t.task_id
     ? [{ act: 'open', label: '打开会话' }]
     : [];
-  switch (t.wait) {
+  const end: BoardChoice = { act: 'done', label: '直接结束' };
+  const place = placeOf(t);
+  switch (place === 'you' ? waitOf(t) : undefined) {
+    case 'replaced':
+      return {
+        main: [
+          { act: 'agree', label: '结束这件' },
+          { act: 'keep', label: '留着' },
+        ],
+        more: [...open, later, drop],
+      };
     case 'major':
       return {
         main: [
@@ -275,7 +421,7 @@ export function actsOf(t: Thing): {
           { act: 'resume', label: '接着做' },
           { act: 'next', label: '放回“接下来”' },
         ],
-        more: [...open, { act: 'done', label: '算做完了' }, later, drop],
+        more: [...open, end, later, drop],
       };
     case 'remind':
       return {
@@ -286,16 +432,17 @@ export function actsOf(t: Thing): {
         more: [{ act: 'next', label: '放进“接下来”' }, setup, drop, remove],
       };
   }
-  switch (t.column) {
+  switch (place) {
     case 'now':
+    case 'finished':
       return {
         main: [{ act: 'open', label: '打开会话' }],
-        more: [{ act: 'done', label: '算做完了' }, later, drop],
+        more: [end, later, drop],
       };
     case 'next':
       return {
         main: [{ act: 'start', label: '开始做' }, later],
-        more: [setup, { act: 'done', label: '已经做完了' }, drop, remove],
+        more: [setup, end, drop, remove],
       };
     case 'later':
       return {
@@ -306,6 +453,11 @@ export function actsOf(t: Thing): {
         more: [drop, remove],
       };
     default:
+      if (t.state === 'dropped')
+        return {
+          main: [{ act: 'next', label: '拿回来' }],
+          more: [...open, remove],
+        };
       return {
         main: [{ act: 'back', label: '还有问题' }],
         more: [...open, remove],
@@ -321,6 +473,10 @@ export function changeFor(t: Thing, act: BoardAct): TodoChange | undefined {
       return { version, approved: true };
     case 'done':
       return { version, state: 'done' };
+    case 'agree':
+      return { version, state: 'dropped', replaced_by: t.replace_ask?.id };
+    case 'keep':
+      return { version, replaced_by: '' };
     case 'next':
       return { version, state: 'next', remind_at: '' };
     default:
@@ -361,6 +517,9 @@ export function originOf(t: Thing): string {
 
 // quickAsks are questions one tap away.
 export function quickAsks(t: Thing): string[] {
+  const place = placeOf(t);
+  if (place === 'finished')
+    return ['做成什么样了？', '还差什么？', '什么时候能试？'];
   switch (t.wait) {
     case 'major':
       return ['没看懂，换个说法', '不做会怎样？', '有别的办法吗？'];
@@ -369,7 +528,7 @@ export function quickAsks(t: Thing): string[] {
     case 'stopped':
       return ['为什么停下了？', '现在是什么状态？'];
   }
-  return t.column === 'now'
+  return place === 'now'
     ? ['做到哪了？', '还要多久？', '有没有拿不准的？']
     : ['没看懂，换个说法', '做完我会感觉到什么？'];
 }
@@ -447,7 +606,7 @@ export function settledText(a: TodoAnswer): { text: string; bad?: boolean } {
     case 'no':
       return { text: `你没有批准，不做了${why}` };
     case 'done':
-      return { text: '你说已经做完了' };
+      return { text: '你说不用再做，已结束' };
     default:
       return { text: '你把它删掉了' };
   }
