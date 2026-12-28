@@ -521,6 +521,79 @@ func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.
 	return "已改好，从现在起这样做：\n" + boss.Describe(m.whole(next)), nil
 }
 
+// hubMakeBoss makes a boss the user agreed to, on this device, with the model of the conversation they asked in.
+func (m *Manager) hubMakeBoss(ctx context.Context, from protocol.Task, byOthers bool, want *protocol.NewBoss) (string, error) {
+	there := m.Categories()
+	if want == nil || strings.TrimSpace(want.Name) == "" {
+		var b strings.Builder
+		b.WriteString("用户现有的总管：\n")
+		for _, c := range there {
+			state := "在工作"
+			if c.Off {
+				state = "停用了"
+			} else if c.BossTaskID == "" {
+				state = "还没开始工作"
+			}
+			fmt.Fprintf(&b, "- %s：负责%s，%s\n", c.Ways.Name, c.Name, state)
+		}
+		return b.String(), nil
+	}
+	if byOthers {
+		return "", &UserError{"这一轮不是用户说的话引起的，不能新建总管。觉得需要就向用户提议"}
+	}
+	name, duty := strings.TrimSpace(want.Name), strings.TrimSpace(want.Duty)
+	for _, c := range there {
+		if c.Ways.Name == name {
+			return "", &UserError{"已经有叫「" + name + "」的总管了，换个名字，或者请用户直接找它"}
+		}
+	}
+	mine, also := []string{}, []string{}
+	var shared []string
+	for _, p := range want.Projects {
+		path, err := m.findProject(p, m.opt.Workdirs.Projects())
+		if err != nil {
+			return "", &UserError{"这台设备上没有「" + p + "」这个项目。可以先不写项目，建好后再交给它"}
+		}
+		main := m.categoryOfProject(path)
+		if main == "" {
+			mine = append(mine, path)
+			continue
+		}
+		// It stays with the one that has it; the new one looks after it as well.
+		also = append(also, path)
+		if c, ok := m.opt.Bosses.Get(main); ok {
+			shared = append(shared, "「"+filepath.Base(path)+"」和"+c.Ways.Name+"一起负责")
+		}
+	}
+	if duty == "" {
+		duty = name
+	}
+	ch := protocol.CategoryChange{Name: &duty, Ways: &protocol.WaysChange{Name: &name}, Projects: &mine, Also: &also}
+	if err := m.fits("", ch); err != nil {
+		return "", err
+	}
+	c, err := m.MakeCategory(ch)
+	var bad *boss.ValidationError
+	if errors.As(err, &bad) {
+		return "", &UserError{bad.Msg}
+	}
+	if err != nil {
+		return "", err
+	}
+	req := protocol.StartBossRequest{}
+	if from.Agent == protocol.AgentClaudeCode {
+		req.ProviderID, req.Model, req.Effort = from.ProviderID, from.Model, from.Effort
+	}
+	out := "已建好总管「" + name + "」，负责" + c.Name + "。"
+	if len(shared) > 0 {
+		out += strings.Join(shared, "，") + "。"
+	}
+	if _, err := m.StartBoss(ctx, c.ID, req); err != nil {
+		return out + "但它还没开始工作：" + err.Error() + "。请用户到“设置 → 总管”里让它开始。", nil
+	}
+	return out + "它住在这台设备上，已经可以说话了：告诉用户在左边的“总管”里点它，或者新建时选它。头像、做法和管哪些项目在“设置 → 总管”里改。", nil
+}
+
 // changed names what a change is about.
 func changed(ch protocol.WaysChange) string {
 	var out []string

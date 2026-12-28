@@ -348,6 +348,21 @@ describe('what other tasks bring into a conversation', () => {
     );
     expect(text).toContain('同时最多做 6 件');
     expect(text).toContain('完全放行，都不用你批准');
+    expect(permissionTitle('mcp__rift__create_boss')).toBe(
+      '要新建这个总管吗？',
+    );
+    expect(
+      requestDetail(
+        ev({
+          type: 'permission_request',
+          tool: 'mcp__rift__create_boss',
+          input: { name: '小南', duty: '热点系列', projects: ['hot', 'api'] },
+        }),
+        '',
+      ),
+    ).toBe(
+      '名字：小南\n负责：热点系列\n管这些项目：hot、api\n建好后住在这台设备上，在左边的“总管”里和它说。',
+    );
     expect(waysText({ quiet: '' })).toBe('不再有免打扰时间');
     const say = (tool: string, input: Record<string, unknown>) =>
       requestDetail(ev({ type: 'permission_request', tool, input }), '');

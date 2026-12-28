@@ -86,6 +86,8 @@ const (
 	// HubAskBoss asks another boss for help; HubAnswerBoss sends back what came of it.
 	HubAskBoss    HubAction = "ask_boss"
 	HubAnswerBoss HubAction = "answer_boss"
+	// HubMakeBoss makes a boss the user asked for, or without a name lists those there are.
+	HubMakeBoss HubAction = "make_boss"
 )
 
 // AgentHubRequest is a call of such a tool (POST /v1/agent/hub); which fields apply depends on Action.
@@ -125,6 +127,15 @@ type AgentHubRequest struct {
 	Cannot bool   `json:"cannot,omitempty"`
 	// Ways is what a boss changes about itself; nil only reads.
 	Ways *WaysChange `json:"ways,omitempty"`
+	// Boss is the one to make.
+	Boss *NewBoss `json:"boss,omitempty"`
+}
+
+// NewBoss is a boss an agent makes for the user: what it is called, what it looks after in a line, and which projects.
+type NewBoss struct {
+	Name     string   `json:"name,omitempty"`
+	Duty     string   `json:"duty,omitempty"`
+	Projects []string `json:"projects,omitempty"`
 }
 
 // AgentHubResponse is what the agent reads.

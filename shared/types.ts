@@ -757,7 +757,8 @@ export type HubAction =
   | 'devices'
   | 'copy'
   | 'ask_boss'
-  | 'answer_boss';
+  | 'answer_boss'
+  | 'make_boss';
 
 // A call of a tool with which an agent sees and reaches other tasks.
 export type AgentHubRequest = {
@@ -786,7 +787,11 @@ export type AgentHubRequest = {
   to?: string;
   ask_id?: string;
   cannot?: boolean;
+  boss?: NewBoss;
 };
+
+// A boss an agent makes for the user.
+export type NewBoss = { name?: string; duty?: string; projects?: string[] };
 
 // What the user's devices ask of each other for the agent of a task (decision 0208).
 export type HubCaller = {

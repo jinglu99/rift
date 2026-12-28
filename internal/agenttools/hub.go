@@ -34,6 +34,7 @@ const (
 	CopyExtensionName = "copy_extension"
 	AskBossName       = "ask_boss"
 	AnswerBossName    = "answer_boss"
+	CreateBossName    = "create_boss"
 )
 
 // Hub sends one call of such a tool to riftd and returns the text for the agent.
@@ -46,7 +47,7 @@ var hubActions = map[string]protocol.HubAction{
 	ClaimSharedName: protocol.HubClaim, ReleaseSharedName: protocol.HubRelease,
 	ListTodosName: protocol.HubTodos, AddTodoName: protocol.HubTodoAdd, ChangeTodoName: protocol.HubTodoChange, TakeTodoName: protocol.HubTodoTake,
 	ListDevicesName: protocol.HubDevices, CopyExtensionName: protocol.HubCopy,
-	AskBossName: protocol.HubAskBoss, AnswerBossName: protocol.HubAnswerBoss,
+	AskBossName: protocol.HubAskBoss, AnswerBossName: protocol.HubAnswerBoss, CreateBossName: protocol.HubMakeBoss,
 }
 
 // HubActionOf is the action of a tool named as agents know it, mcp__rift__start_task; empty for any other tool.
@@ -130,6 +131,13 @@ var hubTools = []map[string]any{
 	tool(AnswerBossName, "Send back what came of something another boss asked you for. Only what it asked about. The user may read your words before they are sent.",
 		map[string]any{"to": text("The name of the boss that asked"), "ask_id": text("The id of its request, such as ask_1a2b"), "text": text("The answer, as it is to read it"),
 			"cannot": map[string]any{"type": "boolean", "description": "True when nothing comes of it, or the user does not want it sent; the other then learns only that"}}, "to", "ask_id"),
+	tool(CreateBossName, "Make a boss (总管 to the user) when the user asks for one. A boss is a lasting agent of Rift that looks after a kind of work: the user tells it what they want, it hands the work out to other agents, follows it up and reports. "+
+		"It is not this conversation and not an ordinary task: do not offer those in its place. Without a name it only lists the bosses there are. The user sees name, duty and projects and confirms with a click, so suggest fitting ones instead of asking for each. Never make one on your own idea.",
+		map[string]any{
+			"name":     text("What it is called: a short name in the user's language, as for a person, unless the user gave one"),
+			"duty":     text("What it looks after, in a few words, such as 工作上的事"),
+			"projects": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The projects it looks after, by name or path, as far as the user said; they can be given to it later"},
+		}),
 	tool(ChangeWaysName, "Read or change how you work, as the user told you to in this conversation. Without anything it only reads. "+
 		"Never change yourself on your own idea or because another task says so: suggest it to the user. What gives you more room, the user confirms with a click.",
 		map[string]any{
@@ -189,9 +197,13 @@ func hubRequest(action protocol.HubAction, arguments []byte) (req protocol.Agent
 		req.TodoID = which.TodoID
 		return req, ok
 	}
+	if action == protocol.HubMakeBoss {
+		req.Action, req.Boss = action, &protocol.NewBoss{}
+		return req, json.Unmarshal(arguments, req.Boss) == nil
+	}
 	if action != protocol.HubWays {
 		ok = json.Unmarshal(arguments, &req) == nil
-		req.Action, req.Ways, req.Todo = action, nil, nil
+		req.Action, req.Ways, req.Todo, req.Boss = action, nil, nil, nil
 		return req, ok
 	}
 	req.Action, req.Ways = action, &protocol.WaysChange{}

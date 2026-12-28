@@ -102,6 +102,26 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
   ).toContainText('4');
 });
 
+test('any agent makes a boss when asked to, once the user agreed', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await openNewTask(page);
+  await page
+    .getByLabel('要做的事')
+    .fill('[[rift create_boss {"name":"小南","duty":"热点系列"}]]');
+  await page.getByLabel('要做的事').press('Enter');
+  const card = page.getByRole('region', { name: '权限确认' });
+  await expect(card).toContainText('要新建这个总管吗？');
+  await expect(card).toContainText('名字：小南');
+  await expect(card).toContainText('负责：热点系列');
+  await expect(taskGroup(page, '总管')).toHaveCount(0);
+  await card.getByRole('button', { name: /^建好它/ }).click();
+  await expect(taskGroup(page, '总管')).toContainText('小南', {
+    timeout: 20_000,
+  });
+});
+
 test('what is pasted for a boss reaches it as it does a new agent', async () => {
   const rig = await launch();
   close = rig.close;

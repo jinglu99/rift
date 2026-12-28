@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -123,6 +124,9 @@ func (m *Manager) hubToolsOf(t *task) string {
 	}
 	names := []string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.MessageTaskName, agenttools.UpdateStatusName,
 		agenttools.ListTodosName, agenttools.AddTodoName, agenttools.ChangeTodoName, agenttools.ListDevicesName}
+	if m.opt.Bosses != nil && m.opt.DataDir != "" {
+		names = append(names, agenttools.CreateBossName)
+	}
 	if t.kin.bossy() {
 		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName, agenttools.AskBossName, agenttools.AnswerBossName)
 	} else {
@@ -159,6 +163,11 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 	case protocol.HubWays:
 		// Refused below, whatever the user would say: nobody but the user brings this up.
 		if t.byOthers || !m.loosens(t, req.Ways) {
+			return policy.Allow
+		}
+	case protocol.HubMakeBoss:
+		// Whatever the mode, the user says yes each time; what they did not bring up is refused below.
+		if t.byOthers || req.Boss == nil || strings.TrimSpace(req.Boss.Name) == "" {
 			return policy.Allow
 		}
 	case protocol.HubStart:
@@ -212,6 +221,9 @@ func hubKey(req protocol.AgentHubRequest) string {
 		return string(req.Action) + " " + req.TaskID
 	case protocol.HubWays:
 		return string(req.Action) + " " + waysKey(req.Ways)
+	case protocol.HubMakeBoss:
+		b, _ := json.Marshal(req.Boss)
+		return string(req.Action) + " " + string(b)
 	case protocol.HubCopy:
 		return string(req.Action) + " " + req.Extension + " " + req.Device
 	}
@@ -313,6 +325,8 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 			return "", &UserError{"这一轮不是用户说的话引起的，不能改你的做法。觉得该改就向用户提议"}
 		}
 		return m.hubWays(ctx, from, req.Ways)
+	case protocol.HubMakeBoss:
+		return m.hubMakeBoss(ctx, from, byOthers, req.Boss)
 	case protocol.HubAskBoss:
 		return m.hubAskBoss(ctx, from, me, req)
 	case protocol.HubAnswerBoss:

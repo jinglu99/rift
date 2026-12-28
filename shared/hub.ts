@@ -12,6 +12,7 @@ export const startTaskTool = hubTool('start_task');
 export const changeWaysTool = hubTool('change_my_ways');
 export const askBossTool = hubTool('ask_boss');
 export const answerBossTool = hubTool('answer_boss');
+export const createBossTool = hubTool('create_boss');
 const copyTool = hubTool('copy_extension');
 
 const hubTools: Record<string, { label: string; asks?: string }> = {
@@ -40,6 +41,7 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
   },
   [hubTool('claim_shared')]: { label: '占住合并和检查' },
   [hubTool('release_shared')]: { label: '放开合并和检查' },
+  [createBossTool]: { label: '新建总管', asks: '要新建这个总管吗？' },
   [changeWaysTool]: { label: '改自己的做法', asks: '要改它的做法吗？' },
 };
 
@@ -93,7 +95,7 @@ export function waysText(ch: WaysChange): string {
 
 // inMarkdown: what such an approval is about is written by an agent, not put together here.
 export const inMarkdown = (tool = ''): boolean =>
-  isHubTool(tool) && tool !== changeWaysTool;
+  isHubTool(tool) && tool !== changeWaysTool && tool !== createBossTool;
 
 // hubDetail is what the approval of such a tool is about.
 export function hubDetail(
@@ -102,6 +104,17 @@ export function hubDetail(
 ): string {
   if (tool === changeWaysTool) return waysText(input as WaysChange);
   const say = (k: string) => (typeof input[k] === 'string' ? input[k] : '');
+  if (tool === createBossTool)
+    return [
+      `名字：${say('name')}`,
+      say('duty') && `负责：${say('duty')}`,
+      Array.isArray(input.projects) &&
+        input.projects.length > 0 &&
+        `管这些项目：${input.projects.join('、')}`,
+      '建好后住在这台设备上，在左边的“总管”里和它说。',
+    ]
+      .filter(Boolean)
+      .join('\n');
   if (tool === copyTool) {
     const [kind, name = ''] = say('extension').split(/:(.*)/s);
     return [
@@ -129,13 +142,17 @@ export const betweenBosses = (tool = ''): boolean =>
 export const agreeText = (tool = ''): string =>
   tool === changeWaysTool
     ? '就这样改'
-    : tool === askBossTool
-      ? '发给它'
-      : tool === answerBossTool
-        ? '发回去'
-        : '批准';
+    : tool === createBossTool
+      ? '建好它'
+      : tool === askBossTool
+        ? '发给它'
+        : tool === answerBossTool
+          ? '发回去'
+          : '批准';
 export const declineText = (tool = ''): string =>
-  tool === changeWaysTool || betweenBosses(tool) ? '再改改' : '拒绝并说明…';
+  tool === changeWaysTool || tool === createBossTool || betweenBosses(tool)
+    ? '再改改'
+    : '拒绝并说明…';
 
 // handedOut is the task a call of start_task made, by its answer.
 export const handedOut = (result: string | undefined): string | undefined =>
