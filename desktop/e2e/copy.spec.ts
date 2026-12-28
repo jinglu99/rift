@@ -19,6 +19,10 @@ test('code, quotes and what a change comes to are copied from an answer with one
   });
   const got = () =>
     page.evaluate(() => (window as unknown as { got: string[] }).got.at(-1));
+  // Nothing can begin before it is known where.
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', rig.workdir, { timeout: 20_000 });
   // The fake agent says back what it was told.
   await page
     .getByLabel('要做的事')
