@@ -1,5 +1,8 @@
+import { useContext } from 'react';
 import type { ReviewFile } from '../../../shared/review';
+import { DiffViews } from '../diffview';
 import { Icon } from '../Icon';
+import { SideBySide, ViewSwitch } from '../SideBySide';
 
 const hunkName: Record<string, string> = {
   Write: '写入',
@@ -12,10 +15,16 @@ export function ReviewPanel(props: {
   open: ReadonlySet<string>;
   onToggle: (path: string) => void;
 }) {
+  const { view } = useContext(DiffViews);
   if (props.files.length === 0)
     return <div className="insp-empty">这个任务还没有改动文件</div>;
   return (
     <div className="pbody">
+      {props.open.size > 0 && (
+        <div className="rview">
+          <ViewSwitch className="hbtn" />
+        </div>
+      )}
       {props.files.map((f) => {
         const open = props.open.has(f.path);
         return (
@@ -39,17 +48,26 @@ export function ReviewPanel(props: {
                     {h.lines.length === 0 && (
                       <div className="hl">（没有内容）</div>
                     )}
-                    {h.lines.map((l, i) => (
-                      <div
-                        key={i}
-                        className={`hl${l.sign === '+' ? ' p' : l.sign === '-' ? ' m' : ''}`}
-                      >
-                        <span className={l.sign === '+' ? 'add' : 'del'}>
-                          {l.sign === '-' ? '−' : l.sign}
-                        </span>
-                        <span>{l.text}</span>
-                      </div>
-                    ))}
+                    {view === 'two' ? (
+                      <SideBySide
+                        lines={h.lines.map((l) => ({
+                          mark: l.sign,
+                          text: l.text,
+                        }))}
+                      />
+                    ) : (
+                      h.lines.map((l, i) => (
+                        <div
+                          key={i}
+                          className={`hl${l.sign === '+' ? ' p' : l.sign === '-' ? ' m' : ''}`}
+                        >
+                          <span className={l.sign === '+' ? 'add' : 'del'}>
+                            {l.sign === '-' ? '−' : l.sign}
+                          </span>
+                          <span>{l.text}</span>
+                        </div>
+                      ))
+                    )}
                   </div>
                 ))}
               </div>

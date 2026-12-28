@@ -1,4 +1,4 @@
-import { diffAfter, diffLines } from '@shared/diffblock';
+import { diffAfter, diffLines, otherView, viewSwitch } from '@shared/diffblock';
 import { attachmentId, projectImagePath } from '@shared/mdimage';
 import type { Kind, PathRef } from '@shared/pathlinks';
 import type { ImageSource } from 'expo-image';
@@ -6,8 +6,10 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { SideBySide } from '@/components/side-by-side';
 import { SideScroll } from '@/components/side-scroll';
 import { copy } from '@/components/toast';
+import { useDiffView } from '@/rift/diff-view';
 import { radius, space } from '@/theme/tokens';
 import { useSized } from '@/theme/look';
 import { usePalette } from '@/theme/use-palette';
@@ -211,52 +213,64 @@ function CopyButton(props: { label: string; text: string }) {
 function Code(props: { text: string; lang: string; cursor?: string }) {
   const c = usePalette();
   const sized = useSized();
+  const { view, setView } = useDiffView();
   const font = [styles.mono, sized(13, 20), { color: c.text }];
   const diff = diffLines(props.text, props.lang);
+  const act = (label: string, onPress: () => void) => (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.act, { opacity: pressed ? 0.5 : 1 }]}
+    >
+      <Text style={[styles.actText, { color: c.textSecondary }]}>{label}</Text>
+    </Pressable>
+  );
   return (
     <View style={[styles.code, { backgroundColor: c.code }]}>
-      <SideScroll contentContainerStyle={diff ? styles.diffIn : styles.codeIn}>
-        {diff ? (
-          <View style={styles.diff}>
-            {diff.map((l, i) => (
-              <Text
-                key={i}
-                selectable
-                style={[
-                  font,
-                  styles.diffLine,
-                  l.mark === '+' && { backgroundColor: c.diffAdd },
-                  l.mark === '-' && { backgroundColor: c.diffDel },
-                  l.mark === '@' && { color: c.textTertiary },
-                ]}
-              >
-                {l.mark === '@' ? '' : `${l.mark === '-' ? '−' : l.mark} `}
-                {l.text}
-                {i === diff.length - 1 ? props.cursor : ''}
-              </Text>
-            ))}
-          </View>
-        ) : (
-          <Text selectable style={font}>
-            {props.text}
-            {props.cursor}
-          </Text>
-        )}
-      </SideScroll>
+      {diff && view === 'two' ? (
+        // Clear of the button above it.
+        <View style={styles.two}>
+          <SideBySide lines={diff} font={font} />
+          {props.cursor ? <Text style={font}>{props.cursor}</Text> : null}
+        </View>
+      ) : (
+        <SideScroll
+          contentContainerStyle={diff ? styles.diffIn : styles.codeIn}
+        >
+          {diff ? (
+            <View style={styles.diff}>
+              {diff.map((l, i) => (
+                <Text
+                  key={i}
+                  selectable
+                  style={[
+                    font,
+                    styles.diffLine,
+                    l.mark === '+' && { backgroundColor: c.diffAdd },
+                    l.mark === '-' && { backgroundColor: c.diffDel },
+                    l.mark === '@' && { color: c.textTertiary },
+                  ]}
+                >
+                  {l.mark === '@' ? '' : `${l.mark === '-' ? '−' : l.mark} `}
+                  {l.text}
+                  {i === diff.length - 1 ? props.cursor : ''}
+                </Text>
+              ))}
+            </View>
+          ) : (
+            <Text selectable style={font}>
+              {props.text}
+              {props.cursor}
+            </Text>
+          )}
+        </SideScroll>
+      )}
       <CopyButton label="复制代码" text={props.text} />
       {diff && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void copy(diffAfter(diff))}
-          style={({ pressed }) => [
-            styles.after,
-            { borderTopColor: c.separator, opacity: pressed ? 0.5 : 1 },
-          ]}
-        >
-          <Text style={[styles.afterText, { color: c.textSecondary }]}>
-            复制改后的
-          </Text>
-        </Pressable>
+        <View style={[styles.acts, { borderTopColor: c.separator }]}>
+          {act(viewSwitch[view], () => setView(otherView(view)))}
+          {act('复制改后的', () => void copy(diffAfter(diff)))}
+        </View>
       )}
     </View>
   );
@@ -399,13 +413,15 @@ const styles = StyleSheet.create({
   diffIn: { paddingVertical: space.md, minWidth: '100%' },
   diff: { flexGrow: 1 },
   diffLine: { paddingHorizontal: space.md },
-  after: {
+  two: { paddingTop: 40, paddingBottom: space.md },
+  acts: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
+  act: {
+    flex: 1,
     minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  afterText: { fontSize: 13, lineHeight: 18 },
+  actText: { fontSize: 13, lineHeight: 18 },
   mono: { fontFamily: 'monospace' },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: space.xs },
   quote: { borderLeftWidth: 3, paddingLeft: space.md },

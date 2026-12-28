@@ -1,6 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import { DiffViewProvider } from '@/rift/diff-view';
+
 import { Markdown } from './markdown';
 
 it('opens web links and leaves other addresses as text', async () => {
@@ -43,6 +45,22 @@ describe('what can be copied', () => {
     expect(put).toHaveBeenLastCalledWith('  a\n- b\n+ c');
     await fireEvent.press(screen.getByRole('button', { name: '复制改后的' }));
     expect(put).toHaveBeenLastCalledWith('a\nc');
+    // Before and after next to each other, for every change on this phone.
+    const change = '```diff\n same\n-old\n+new\n```';
+    await render(
+      <DiffViewProvider>
+        <Markdown text={`${change}\n\n${change}`} />
+      </DiffViewProvider>,
+    );
+    expect(screen.getAllByText(/same/)).toHaveLength(2);
+    await fireEvent.press(
+      screen.getAllByRole('button', { name: '左右分开' })[0],
+    );
+    expect(screen.getAllByRole('button', { name: '合在一起' })).toHaveLength(2);
+    // What stays is on both sides.
+    expect(screen.getAllByText(/same/)).toHaveLength(4);
+    expect(screen.getAllByText('− old')).toHaveLength(2);
+    expect(screen.getAllByText('+ new')).toHaveLength(2);
     await render(<Markdown text={'```yaml\n- a\n- b\n```'} />);
     expect(screen.queryByRole('button', { name: '复制改后的' })).toBeNull();
   });

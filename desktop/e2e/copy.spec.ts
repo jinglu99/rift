@@ -37,6 +37,24 @@ test('code, quotes and what a change comes to are copied from an answer with one
   await answer.getByRole('button', { name: '复制代码' }).last().click();
   await expect.poll(got).toBe('ls -l');
 
+  // Before and after next to each other.
+  await answer.getByRole('button', { name: '左右分开' }).click();
+  const [was, is] = [
+    answer.locator('.half.d-del'),
+    answer.locator('.half.d-add'),
+  ];
+  await expect(was).toHaveText('− b');
+  const [l, r] = [await was.boundingBox(), await is.boundingBox()];
+  expect(l!.y).toBe(r!.y);
+  expect(r!.x).toBeGreaterThanOrEqual(l!.x + l!.width);
+  expect(
+    await page.evaluate(() => localStorage.getItem('rift.diff_view')),
+  ).toBe('two');
+  await answer.getByRole('button', { name: '复制改后的' }).click();
+  await expect.poll(got).toBe('a\nc');
+  await answer.getByRole('button', { name: '合在一起' }).click();
+  await expect(was).toHaveCount(0);
+
   // As in a page that did not come over https.
   await page.evaluate(() => {
     const w = window as unknown as { got: string[] };

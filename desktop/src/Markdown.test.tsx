@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { DiffViews } from './diffview';
 import { Markdown, MdImages, MdLink, MdLinks } from './Markdown';
 import type { ImageLoader } from '../../shared/mdimage';
 import type { ExistsLoader } from '../../shared/pathlinks';
@@ -66,6 +67,19 @@ describe('Markdown', () => {
     expect(out).toContain('<span class="d-add"><i>+</i>c\n</span>');
     expect(out).toContain('复制改后的');
     expect(html('```js\na - b\n```')).not.toContain('复制改后的');
+  });
+
+  it('shows a change side by side when that was chosen', () => {
+    const out = renderToStaticMarkup(
+      <DiffViews.Provider value={{ view: 'two', setView: () => {} }}>
+        <Markdown text={'```diff\n a\n-b\n+c\n```\n\n```\nx\n```'} />
+      </DiffViews.Provider>,
+    );
+    expect(out).toContain(
+      '<span class="half d-del"><i>−</i><span>b</span></span><span class="half d-add"><i>+</i><span>c</span></span>',
+    );
+    expect(out.match(/合在一起/g)).toHaveLength(1);
+    expect(html('```diff\n-b\n+c\n```')).toContain('左右分开');
   });
 
   it('renders tables', () => {

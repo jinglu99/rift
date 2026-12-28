@@ -142,6 +142,11 @@
   color: var(--color-ink-3);
 }
 
+.rview {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
 .rfile + .rfile {
   margin-top: 2px;
 }

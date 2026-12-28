@@ -41,3 +41,44 @@ export function diffAfter(lines: DiffLine[]): string {
 
 const shared = (lines: DiffLine[]): number =>
   Math.min(...lines.map((l) => l.text.length - l.text.trimStart().length));
+
+// A line of a change laid out side by side: what was there on the left, what is there now on the right.
+export type DiffRow = { left?: DiffLine; right?: DiffLine };
+
+// sideBySide puts what was taken away next to what came in its place; lines that stay, and notes, are on both sides.
+export function sideBySide(lines: DiffLine[]): DiffRow[] {
+  const rows: DiffRow[] = [];
+  let gone: DiffLine[] = [];
+  let come: DiffLine[] = [];
+  const flush = () => {
+    for (let i = 0; i < Math.max(gone.length, come.length); i++)
+      rows.push({ left: gone[i], right: come[i] });
+    gone = [];
+    come = [];
+  };
+  for (const l of lines) {
+    if (l.mark === '-') gone.push(l);
+    else if (l.mark === '+') come.push(l);
+    else {
+      flush();
+      rows.push({ left: l, right: l });
+    }
+  }
+  flush();
+  return rows;
+}
+
+// How changes are shown on this device: in one column, or before and after next to each other.
+export type DiffView = 'one' | 'two';
+
+export const asDiffView = (stored: unknown): DiffView =>
+  stored === 'two' ? 'two' : 'one';
+
+export const otherView = (v: DiffView): DiffView =>
+  v === 'one' ? 'two' : 'one';
+
+// What the button that changes it says.
+export const viewSwitch: Record<DiffView, string> = {
+  one: '左右分开',
+  two: '合在一起',
+};

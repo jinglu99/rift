@@ -14,9 +14,11 @@ import ReactMarkdown, {
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkGfm from 'remark-gfm';
 import { useCopied } from './Addresses';
+import { DiffViews } from './diffview';
 import { Icon } from './Icon';
 import { externalUrl, remarkTrimAddresses } from './links';
 import { type Element, quoteText } from './quotetext';
+import { SideBySide, ViewSwitch } from './SideBySide';
 import { diffAfter, diffLines } from '../../shared/diffblock';
 import {
   attachmentId,
@@ -106,6 +108,7 @@ function Copyable(props: {
       {props.children}
       {props.text.trim() !== '' && (
         <div className="md-acts">
+          {after !== undefined && <ViewSwitch />}
           {after && (
             <button
               type="button"
@@ -134,6 +137,7 @@ function Copyable(props: {
 // Code is a block of code; one that shows a change has what went and what came in its colors.
 function Code(props: { node?: Element; children?: ReactNode }) {
   const { node } = props;
+  const { view } = useContext(DiffViews);
   const text = node ? quoteText({ ...node, children: [node] }) : '';
   const code = node?.children[0];
   const names = code?.type === 'element' ? code.properties.className : [];
@@ -148,7 +152,11 @@ function Code(props: { node?: Element; children?: ReactNode }) {
       after={diff && diffAfter(diff)}
       className="of-code"
     >
-      {diff ? (
+      {diff && view === 'two' ? (
+        <div className="md-two">
+          <SideBySide lines={diff} />
+        </div>
+      ) : diff ? (
         <pre className="md-diff">
           <code>
             {diff.map((l, i) => (

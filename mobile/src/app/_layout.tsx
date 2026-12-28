@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 
 import { TaskMenuProvider } from '@/components/task-menu';
 import { RootStack } from '@/layout/root-stack';
+import { DiffViewProvider } from '@/rift/diff-view';
 import { loadLocal } from '@/rift/local';
 import { nativeNode } from '@/rift/node';
 import { RiftProvider } from '@/rift/session';
@@ -20,8 +21,10 @@ export default function RootLayout() {
     <RiftProvider node={node}>
       <TasksProvider>
         <TaskMenuProvider>
-          <StatusBar style="auto" />
-          <RootStack />
+          <DiffViewProvider>
+            <StatusBar style="auto" />
+            <RootStack />
+          </DiffViewProvider>
         </TaskMenuProvider>
       </TasksProvider>
     </RiftProvider>

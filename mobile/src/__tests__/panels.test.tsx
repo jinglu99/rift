@@ -103,6 +103,20 @@ describe('what was changed', () => {
     expect(f.client.readFile).toHaveBeenCalledWith('nA', 't1', 'src/a.ts');
   });
 
+  it('shows them side by side when asked to', async () => {
+    await open(edit('a.ts', 'same\nold', 'same\nnew'));
+    await tool('看改动');
+    await button(/^a.ts/);
+    expect(screen.getAllByText(/same/)).toHaveLength(1);
+    await button('左右分开');
+    // What stays is on both sides.
+    expect(screen.getAllByText(/same/)).toHaveLength(2);
+    expect(screen.getByText('− old')).toBeOnTheScreen();
+    expect(screen.getByText('+ new')).toBeOnTheScreen();
+    await button('合在一起');
+    expect(screen.getAllByText(/same/)).toHaveLength(1);
+  });
+
   it('draws a long one in parts', async () => {
     await open(
       edit(

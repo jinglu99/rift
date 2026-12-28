@@ -1,3 +1,4 @@
+import { otherView, viewSwitch } from '@shared/diffblock';
 import { type ReviewFile, reviewFiles } from '@shared/review';
 import { taskKey } from '@shared/state';
 import { useEffect, useMemo, useState } from 'react';
@@ -6,7 +7,9 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/icon';
 import { PanelPage } from '@/components/panel-page';
 import { useOpenPanel } from '@/components/panels';
+import { SideBySide } from '@/components/side-by-side';
 import { TextButton } from '@/components/text-button';
+import { useDiffView } from '@/rift/diff-view';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -143,6 +146,7 @@ export function ReviewPanel(props: {
 
 function Changed(props: { file: ReviewFile; open: boolean; onToggle(): void }) {
   const c = usePalette();
+  const { view, setView } = useDiffView();
   const { file, open } = props;
   const show = useOpenPanel();
   const [all, setAll] = useState(false);
@@ -203,19 +207,26 @@ function Changed(props: { file: ReviewFile; open: boolean; onToggle(): void }) {
                     （没有内容）
                   </Text>
                 )}
-                {shown.map((l, i) => (
-                  <Text
-                    key={i}
-                    style={[
-                      styles.mono,
-                      { color: c.text },
-                      l.sign === '+' && { backgroundColor: c.diffAdd },
-                      l.sign === '-' && { backgroundColor: c.diffDel },
-                    ]}
-                  >
-                    {l.sign === '-' ? '−' : l.sign} {l.text}
-                  </Text>
-                ))}
+                {view === 'two' ? (
+                  <SideBySide
+                    lines={shown.map((l) => ({ mark: l.sign, text: l.text }))}
+                    font={[styles.half, { color: c.text }]}
+                  />
+                ) : (
+                  shown.map((l, i) => (
+                    <Text
+                      key={i}
+                      style={[
+                        styles.mono,
+                        { color: c.text },
+                        l.sign === '+' && { backgroundColor: c.diffAdd },
+                        l.sign === '-' && { backgroundColor: c.diffDel },
+                      ]}
+                    >
+                      {l.sign === '-' ? '−' : l.sign} {l.text}
+                    </Text>
+                  ))
+                )}
               </View>
             );
           })}
@@ -227,6 +238,11 @@ function Changed(props: { file: ReviewFile; open: boolean; onToggle(): void }) {
                 onPress={() => setAll(true)}
               />
             )}
+            <TextButton
+              label={viewSwitch[view]}
+              quiet
+              onPress={() => setView(otherView(view))}
+            />
             <TextButton
               label="打开这个文件"
               quiet
@@ -268,6 +284,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: 6,
   },
+  half: { fontFamily: 'monospace', fontSize: 12, lineHeight: 19 },
   mono: {
     fontFamily: 'monospace',
     fontSize: 12,

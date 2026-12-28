@@ -31,6 +31,7 @@ import LoginScreen from '@/app/login';
 import NewTaskScreen from '@/app/new';
 import { TaskMenuProvider } from '@/components/task-menu';
 import { RootStack } from '@/layout/root-stack';
+import { DiffViewProvider } from '@/rift/diff-view';
 import { TasksProvider } from '@/rift/tasks';
 
 const pages = {
@@ -89,9 +90,11 @@ export async function openPages(
   const Layout = () => (
     <Around>
       <TasksProvider>
-        <TaskMenuProvider>
-          <RootStack />
-        </TaskMenuProvider>
+        <DiffViewProvider>
+          <TaskMenuProvider>
+            <RootStack />
+          </TaskMenuProvider>
+        </DiffViewProvider>
       </TasksProvider>
     </Around>
   );

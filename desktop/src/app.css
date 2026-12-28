@@ -1119,6 +1119,52 @@ button.sec:hover {
 .md-diff .d-at {
   color: var(--color-ink-3);
 }
+.md-two {
+  padding: 34px 0 10px;
+  border-radius: 8px;
+  background: var(--color-code);
+  font: 400 calc(var(--chat-size, 14px) - 1.5px) / 1.44 var(--font-mono);
+}
+.sbs .row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.sbs .half {
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr);
+  padding: 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sbs .half + .half {
+  border-left: 0.5px solid var(--color-separator);
+}
+.sbs .half i {
+  font-style: normal;
+  color: var(--color-ink-3);
+  user-select: none;
+}
+.sbs .d-add {
+  background: var(--color-diff-add);
+}
+.sbs .d-del {
+  background: var(--color-diff-del);
+}
+.sbs .d-add i {
+  color: var(--color-done);
+}
+.sbs .d-del i {
+  color: var(--color-error);
+}
+.sbs .none {
+  background: var(--color-fill);
+}
+.sbs .sbs-at {
+  padding: 0 8px;
+  color: var(--color-ink-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .md blockquote {
   padding-left: 12px;
   border-left: 3px solid var(--color-separator);
