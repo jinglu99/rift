@@ -791,7 +791,11 @@ export type AgentHubRequest = {
 };
 
 // A boss an agent makes for the user.
-export type NewBoss = { name?: string; duty?: string; projects?: string[] };
+export type NewBoss = {
+  name?: string;
+  duty?: string;
+  projects?: string[];
+};
 
 // What the user's devices ask of each other for the agent of a task (decision 0208).
 export type HubCaller = {
