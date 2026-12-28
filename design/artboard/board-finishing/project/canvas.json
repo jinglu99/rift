@@ -1,0 +1,191 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-28T15:09:50Z"
+ },
+ "title": "任务板：做好了还不能试的，单独放一栏",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "title": "推荐 · 电脑卡片，窗口够宽：单独一栏"
+  },
+  "cards-default.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1280,
+   "h": 860,
+   "title": "推荐 · 电脑卡片，刚打开时的窗口：排在「正在做」下面，不挤"
+  },
+  "list.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "推荐 · 电脑列表"
+  },
+  "cards-none.dc.html": {
+   "x": 4240,
+   "y": 0,
+   "w": 1280,
+   "h": 860,
+   "title": "没有收尾中的事：这一栏不出现，和现在一样"
+  },
+  "cards-dark.dc.html": {
+   "x": 0,
+   "y": 5190,
+   "w": 1440,
+   "h": 860,
+   "title": "深色 · 电脑卡片"
+  },
+  "list-dark.dc.html": {
+   "x": 1520,
+   "y": 5190,
+   "w": 1280,
+   "h": 900,
+   "title": "深色 · 电脑列表"
+  },
+  "phone-list.dc.html": {
+   "x": 0,
+   "y": 1400,
+   "w": 390,
+   "h": 1170,
+   "title": "推荐 · 手机列表（整页）"
+  },
+  "phone-cards.dc.html": {
+   "x": 470,
+   "y": 1400,
+   "w": 390,
+   "h": 1790,
+   "title": "推荐 · 手机卡片（整页）"
+  },
+  "phone-list-dark.dc.html": {
+   "x": 2880,
+   "y": 5190,
+   "w": 390,
+   "h": 1170,
+   "title": "深色 · 手机列表"
+  },
+  "phone-cards-dark.dc.html": {
+   "x": 3350,
+   "y": 5190,
+   "w": 390,
+   "h": 1790,
+   "title": "深色 · 手机卡片"
+  },
+  "fold-list.dc.html": {
+   "x": 940,
+   "y": 1400,
+   "w": 840,
+   "h": 1170,
+   "title": "折叠屏展开 · 列表"
+  },
+  "fold-cards-dark.dc.html": {
+   "x": 3820,
+   "y": 5190,
+   "w": 840,
+   "h": 1790,
+   "title": "折叠屏展开 · 卡片，深色"
+  },
+  "flow.dc.html": {
+   "x": 1860,
+   "y": 1400,
+   "w": 1120,
+   "h": 420,
+   "title": "一件事怎么走"
+  },
+  "counts.dc.html": {
+   "x": 1860,
+   "y": 1940,
+   "w": 1120,
+   "h": 590,
+   "title": "左侧栏、右侧栏、手机首页的说法"
+  },
+  "names.dc.html": {
+   "x": 2300,
+   "y": 3690,
+   "w": 1120,
+   "h": 340,
+   "title": "名字：首选和三个备选"
+  },
+  "now-phone.dc.html": {
+   "x": 0,
+   "y": 3690,
+   "w": 390,
+   "h": 1170,
+   "title": "现在的样子（手机列表）"
+  },
+  "rename-phone.dc.html": {
+   "x": 470,
+   "y": 3690,
+   "w": 390,
+   "h": 1170,
+   "title": "对比 · 只改名，不加栏（手机）"
+  },
+  "rename.dc.html": {
+   "x": 940,
+   "y": 3690,
+   "w": 1280,
+   "h": 1000,
+   "title": "对比 · 只改名，不加栏（电脑卡片）"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "cards-default.dc.html",
+  "list.dc.html",
+  "cards-none.dc.html",
+  "cards-dark.dc.html",
+  "list-dark.dc.html",
+  "phone-list.dc.html",
+  "phone-cards.dc.html",
+  "phone-list-dark.dc.html",
+  "phone-cards-dark.dc.html",
+  "fold-list.dc.html",
+  "fold-cards-dark.dc.html",
+  "flow.dc.html",
+  "counts.dc.html",
+  "names.dc.html",
+  "now-phone.dc.html",
+  "rename-phone.dc.html",
+  "rename.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -240,
+   "text": "推荐：多一栏「收尾中」",
+   "kind": "title1",
+   "maxW": 1840
+  },
+  "t2": {
+   "x": 0,
+   "y": 1160,
+   "text": "手机、折叠屏，和别处的说法",
+   "kind": "title1",
+   "maxW": 1840
+  },
+  "t3": {
+   "x": 0,
+   "y": 3450,
+   "text": "对比：现在、只改名，以及名字",
+   "kind": "title1",
+   "maxW": 1840
+  },
+  "t4": {
+   "x": 0,
+   "y": 4950,
+   "text": "深色",
+   "kind": "title1",
+   "maxW": 1840
+  }
+ },
+ "designSystems": []
+}

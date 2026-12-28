@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>名字：首选和三个备选</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/side.css">
+<link rel="stylesheet" href="./css/new.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1120px; height: 340px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div class="exp" style="width:1120px;height:340px"><h3>叫什么</h3><p>名字下面都会跟一行“做好了，检查完再请你看”，栏名旁边写“还不用你做什么”。</p><div class="cols" style="grid-template-columns:repeat(4,1fr)"><div class="nm best"><p class="lab">首选</p><div class="frame"><div class="big">收尾中<small>3</small></div><div class="one">还不用你做什么</div></div><div class="pro"><b>好处</b><span>一看就知道快好了、还没轮到你；方案和查资料也说得通。</span></div><div class="con"><b>不足</b><span>单看名字像是“还在做”，要靠下面那行“做好了”补上。</span></div></div><div class="nm"><p class="lab">备选</p><div class="frame"><div class="big">做好了<small>3</small></div><div class="one">还不用你做什么</div></div><div class="pro"><b>好处</b><span>最直接，活干完了。</span></div><div class="con"><b>不足</b><span>和「做完了」只差一个字，也容易以为现在就能试。</span></div></div><div class="nm"><p class="lab">备选</p><div class="frame"><div class="big">检查中<small>3</small></div><div class="one">还不用你做什么</div></div><div class="pro"><b>好处</b><span>说清了在等什么。</span></div><div class="con"><b>不足</b><span>还没轮到检查时不准；也可能让你以为要你来检查。</span></div></div><div class="nm"><p class="lab">备选</p><div class="frame"><div class="big">快能试了<small>3</small></div><div class="one">还不用你做什么</div></div><div class="pro"><b>好处</b><span>最像人说的话，知道下一步是试。</span></div><div class="con"><b>不足</b><span>像是在保证很快，其实可能要等一两天；方案没有东西可试。</span></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1120,"height":340}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
