@@ -128,10 +128,42 @@ test('something short that is new does not take the reader along once more comes
   // All of it is in sight, at the very end.
   await expect.poll(t.gap).toBeLessThanOrEqual(1);
   await expect(t.latest).toHaveCount(0);
+  // A scroll can be told of before the feed knows that it is smaller; here it always is.
+  await t.feed.evaluate((el) =>
+    window.addEventListener('resize', () =>
+      el.dispatchEvent(new Event('scroll')),
+    ),
+  );
+  await t.page.setViewportSize({ width: 1280, height: 600 });
+  await expect.poll(t.gap).toBeLessThanOrEqual(1);
   const held = await t.top();
   await t.say('[[stream]]');
   await expect(t.latest).toBeVisible();
   expect(await t.top()).toBe(held);
+});
+
+test('it stays at its end as well when that came to be the end without a scroll', async () => {
+  const t = await start();
+  await t.talk();
+  await t.leave();
+  await t.say('[[slow 400]]');
+  await t.ends();
+  const pad = (px: number) =>
+    t.page.evaluate((px) => {
+      const style =
+        document.querySelector('#pad') ?? document.createElement('style');
+      style.id = 'pad';
+      style.textContent = `.feed .col { padding-bottom: ${px}px !important }`;
+      document.head.append(style);
+    }, px);
+  await pad(700);
+  await t.row.click();
+  await expect(t.latest).toBeVisible();
+  // What is below gets shorter, until next to nothing is left of it.
+  await pad(700 - (await t.gap()) + 20);
+  await expect.poll(t.gap).toBeLessThanOrEqual(21);
+  await t.page.setViewportSize({ width: 1280, height: 600 });
+  await expect.poll(t.gap).toBeLessThanOrEqual(1);
 });
 
 test('the conversation stays at its end while the window changes', async () => {
@@ -220,6 +252,117 @@ test('a new card for something major is not left out of sight at the end of a bo
   await row.click();
   await expect(t.latest).toBeVisible();
   await expect(card).not.toBeInViewport();
+});
+
+// words is an answer that takes a few lines, more of them the narrower the window.
+const words = (n: string) =>
+  `${n}：${'这一段很长，窗口变窄以后会多占几行。'.repeat(12)}`;
+
+test('left before all of it was read, it opens where the reader stopped, also after going back and forth', async () => {
+  const t = await start();
+  await t.leave();
+  for (const n of ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛']) {
+    await t.say(words(n));
+    await t.ends();
+  }
+  const answer = (n: string) => t.feed.getByText(`收到：${words(n)}`);
+  const below = async (n: string) =>
+    (await answer(n).boundingBox())!.y - (await t.feed.boundingBox())!.y;
+  await t.row.click();
+  await expect(answer('甲')).toBeInViewport();
+  expect(await below('甲')).toBeLessThan(160);
+  // Down to where two more were in sight as a whole.
+  await t.feed.hover();
+  const to = (await below('丁')) - 300;
+  await t.page.mouse.wheel(0, to);
+  await expect.poll(() => below('丁')).toBeLessThan(320);
+  const next = await t.feed.evaluate((el) => {
+    const end = el.getBoundingClientRect().bottom;
+    return [...el.querySelectorAll('.say')]
+      .find((x) => x.getBoundingClientRect().bottom > end + 1)!
+      .textContent!.slice(3, 4);
+  });
+  await t.leave();
+  await t.row.click();
+  await expect(answer(next)).toBeInViewport();
+  expect(await below(next)).toBeLessThan(160);
+  // Once they were at the end there is nothing left to go on with.
+  await t.latest.click();
+  await expect.poll(t.gap).toBeLessThanOrEqual(1);
+  await t.leave();
+  await t.row.click();
+  await expect.poll(t.gap).toBeLessThanOrEqual(1);
+  await expect(t.latest).toHaveCount(0);
+});
+
+test('a reader further up keeps their place while the window changes', async () => {
+  const t = await start();
+  for (const n of ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛']) {
+    await t.say(words(n));
+    await t.ends();
+  }
+  await expect.poll(t.gap).toBeLessThanOrEqual(1);
+  await t.feed.hover();
+  await t.page.mouse.wheel(0, -500);
+  await expect(t.latest).toBeVisible();
+  // What is at the top of the screen, and how far from it.
+  const first = () =>
+    t.feed.evaluate((el) => {
+      const top = el.getBoundingClientRect().top;
+      const x = [...el.querySelectorAll('.say')].find(
+        (x) => x.getBoundingClientRect().bottom > top,
+      )!;
+      return {
+        text: x.textContent!.slice(0, 4),
+        y: Math.round(x.getBoundingClientRect().top - top),
+      };
+    });
+  const before = await first();
+  for (const [width, height] of [
+    [760, 800],
+    [1400, 800],
+    [900, 500],
+    [1280, 800],
+  ]) {
+    await t.page.setViewportSize({ width, height });
+    await t.page.waitForTimeout(150);
+    const now = await first();
+    expect(now.text).toBe(before.text);
+  }
+  expect(Math.abs((await first()).y - before.y)).toBeLessThan(80);
+});
+
+test('it does not show its end first', async () => {
+  const t = await start();
+  await t.leave();
+  await t.talk();
+  await t.page.reload();
+  await t.row.waitFor({ timeout: 30_000 });
+  // The end of it comes in live before the rest is loaded.
+  await t.say('[[stream]]');
+  await t.page.waitForTimeout(1000);
+  await t.page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const look = () => {
+      const el = document.querySelector<HTMLElement>('.feed');
+      if (el && el.style.visibility !== 'hidden' && el.querySelector('.say'))
+        seen.push(
+          el.scrollHeight - el.scrollTop - el.clientHeight <= 48
+            ? 'end'
+            : 'above',
+        );
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await t.row.click();
+  await expect(t.latest).toBeVisible();
+  const seen = await t.page.evaluate(
+    () => (window as unknown as { seen: string[] }).seen,
+  );
+  expect(seen).toContain('above');
+  expect(seen).not.toContain('end');
 });
 
 test('older pages are loaded until the first new message is there', async () => {

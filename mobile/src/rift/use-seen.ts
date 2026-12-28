@@ -18,8 +18,8 @@ const parse = (raw: string | null): unknown => {
 export type SeenStore = {
   // undefined until it is read; nothing is unseen before.
   seen: Seen | undefined;
-  // The task is before the user now.
-  see(t: DeviceTask): void;
+  // The task is before the user now, who read up to to when that is not all of it.
+  see(t: DeviceTask, to?: number): void;
   // These need no looking at.
   dismiss(tasks: DeviceTask[]): void;
   // The user is about to change it from outside of it, which is no news to them.
@@ -57,7 +57,8 @@ export function useSeen(user: string | undefined): SeenStore {
     AsyncStorage.setItem(KEY, JSON.stringify(current.current)).catch(() => {});
   }, []);
   const see = useCallback(
-    (t: DeviceTask) => change((s) => mark(s, [t], Date.now())),
+    (t: DeviceTask, to?: number) =>
+      change((s) => mark(s, [t], Date.now(), { to })),
     [change],
   );
   const dismiss = useCallback(

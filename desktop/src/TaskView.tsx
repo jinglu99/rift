@@ -90,7 +90,14 @@ import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
 import { atBottom, useFollow } from './follow';
 import { jumpTarget } from '../../shared/search';
-import { asksNew, firstUnseen, unseenIndex } from '../../shared/unseen';
+import { blockEl, showBlock, topOf } from './locate';
+import {
+  asksNew,
+  firstUnseen,
+  readOn,
+  unseenIndex,
+  watched,
+} from '../../shared/unseen';
 import { Markdown, MdImages, MdLinks } from './Markdown';
 import {
   cachedLoader,
@@ -1319,23 +1326,15 @@ export function EarlierRow(props: { state: EarlierFeed }) {
   return null;
 }
 
-// Focus is where a task that is opened is to be read: at the message a search found, by its event, or at what it asks
-// of the user, if anything. n changes for every jump, even to the same place.
-export type Focus = { at: number | 'asked'; n: number };
-
-// Visit is what the user knew of the task when they opened it, and how far leading them on from there is.
+// Visit is what the user knew of the task when they opened it, how far leading them on from there is, and how far they
+// have read by now.
 type Visit = {
   key: string;
   until: number;
+  read: number;
   began: number;
   state: 'new' | 'looking' | 'over';
 };
-
-const blockEl = (feed: HTMLElement | null, key: string) =>
-  feed?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) ?? null;
-
-// How much of what came before stays in sight above what the reader is led to.
-const ABOVE = 80;
 
 export function TaskView(props: {
   task: DeviceTask;
@@ -1359,7 +1358,12 @@ export function TaskView(props: {
   onAct: (action: TaskAction) => void;
   // onForked opens the task a fork just made.
   onForked: (t: Task) => void;
-  focus?: Focus;
+  // A search hit to scroll to; n changes for every jump, even to the same message.
+  focus?: { seq: number; n: number };
+  // Other than 0 when the user comes for what the task asks of them, if anything; another one each time.
+  asked?: number;
+  // How far the user read, by the task's key, for as long as that is not all of it; the page keeps it.
+  read?: Map<string, number>;
   // Up to when the user knows what happened in it (seenUntil), before they opened it; undefined while not known.
   seenUntil?: number;
   // Shown at the start of the head.
@@ -1707,7 +1711,14 @@ export function TaskView(props: {
     reset: task.key,
   });
   const jumped = useRef(0);
-  const asked = task.status === 'waiting';
+  // What they come for is at the end.
+  const toAsk = !!props.asked && task.status === 'waiting';
+  const asked = useRef(0);
+  useEffect(() => {
+    if (toAsk && asked.current !== props.asked) toBottom();
+    // Once: a task that asks later on moves nobody.
+    asked.current = props.asked ?? 0;
+  }, [props.asked, toAsk, toBottom]);
 
   // A waiting task whose approval request is on an older page keeps loading until it is found.
   useEffect(() => {
@@ -1726,9 +1737,8 @@ export function TaskView(props: {
   // A search hit on an older page loads pages until the message it names is in view.
   useEffect(() => {
     const f = props.focus;
-    if (!f || f.at === 'asked') return;
-    if (!historyReady || complete || events.length === 0) return;
-    if (events[0].seq > f.at)
+    if (!f || !historyReady || complete || events.length === 0) return;
+    if (events[0].seq > f.seq)
       props.history.ensureEarlier(events[0].seq, complete);
   }, [props.focus, historyReady, complete, events, props.history]);
 
@@ -1740,30 +1750,37 @@ export function TaskView(props: {
   useEffect(() => {
     const f = props.focus;
     if (!f || jumped.current === f.n || !historyReady) return;
-    if (f.at === 'asked') {
-      jumped.current = f.n;
-      if (asked) toBottom();
-      return;
-    }
-    const key = jumpTarget(items, f.at);
+    const key = jumpTarget(items, f.seq);
     const el = key === null ? null : blockEl(feedRef.current, key);
     if (!el) return;
     jumped.current = f.n;
     stay();
-    el.scrollIntoView({ block: 'center' });
-    el.classList.add('msg-flash');
-    setTimeout(() => el.classList.remove('msg-flash'), 1600);
-  }, [props.focus, items, stay, historyReady, asked, toBottom]);
+    showBlock(el);
+  }, [props.focus, items, stay, historyReady]);
 
   // Opened with something in it the user has not seen, it starts there, and nothing that comes in moves it on.
-  const opened = useRef<Visit>({ key: '', until: 0, began: 0, state: 'over' });
+  const opened = useRef<Visit>({
+    key: '',
+    until: 0,
+    read: 0,
+    began: 0,
+    state: 'over',
+  });
   if (opened.current.key !== task.key && props.seenUntil !== undefined)
     opened.current = {
       key: task.key,
       until: props.seenUntil,
+      read: props.seenUntil,
       began: Date.now(),
       state: 'new',
     };
+  // What came in before the history shows only once it is known where to start.
+  const unplaced =
+    opened.current.state !== 'over' &&
+    online &&
+    !historyReady &&
+    !props.history.error &&
+    !watched(events, opened.current.until, task.created_at);
   useLayoutEffect(() => {
     const v = opened.current;
     const feed = feedRef.current;
@@ -1771,7 +1788,7 @@ export function TaskView(props: {
       return;
     const over = () => void (v.state = 'over');
     // Where they were led, or went by themselves meanwhile, goes before it.
-    if (props.focus && (props.focus.at !== 'asked' || asked)) return over();
+    if (props.focus || toAsk) return over();
     if (v.state === 'looking' && !led()) return over();
     const first = firstUnseen(visible, v.until, complete, task.created_at);
     if (!first) return over();
@@ -1787,17 +1804,42 @@ export function TaskView(props: {
       .slice(unseenIndex(items, first.seq))
       .map((b) => blockEl(feed, b.key))
       .find((e) => e !== null);
-    if (!el) return toBottom();
-    const top = el.getBoundingClientRect().top;
-    lead(feed.scrollTop + top - feed.getBoundingClientRect().top - ABOVE);
+    if (el) lead(topOf(feed, el));
+    else toBottom();
   });
   // The board can come later than the conversation.
   useLayoutEffect(() => {
     const { until, began, state } = opened.current;
     const feed = feedRef.current;
     if (!feed || state !== 'over' || !led() || atBottom(feed)) return;
-    if (asksNew(props.asks, until, began)) toBottom();
+    if (!props.focus && asksNew(props.asks, until, began)) toBottom();
   });
+  const { read } = props;
+  const noteRead = () => {
+    const v = opened.current;
+    const feed = feedRef.current;
+    if (!read || !feed?.clientHeight || v.key !== task.key) return;
+    if (v.state === 'over') {
+      const { bottom } = feed.getBoundingClientRect();
+      v.read = readOn(visible, items, v.read, atBottom(feed), (key) => {
+        const el = blockEl(feed, key);
+        return !el || el.getBoundingClientRect().bottom <= bottom + 1;
+      });
+    }
+    const last = Date.parse(visible[visible.length - 1]?.ts ?? '');
+    if (v.read === Infinity || v.read >= last) read.delete(task.key);
+    else read.set(task.key, v.read);
+  };
+  const noteReadNow = useRef(noteRead);
+  noteReadNow.current = noteRead;
+  useLayoutEffect(() => noteReadNow.current());
+  useEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    const onScroll = () => noteReadNow.current();
+    feed.addEventListener('scroll', onScroll, { passive: true });
+    return () => feed.removeEventListener('scroll', onScroll);
+  }, []);
 
   const run = async (
     fn: () => Promise<{ ok: boolean; error?: string } | null>,
@@ -2256,7 +2298,11 @@ export function TaskView(props: {
                     </button>
                   </div>
                 )}
-                <div className={`feed${online ? '' : ' dim'}`} ref={feedRef}>
+                <div
+                  className={`feed${online ? '' : ' dim'}`}
+                  ref={feedRef}
+                  style={unplaced ? { visibility: 'hidden' } : undefined}
+                >
                   <div className="col">
                     <EarlierRow state={earlier} />
                     <Detail.Provider value={detail}>

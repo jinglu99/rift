@@ -33,7 +33,7 @@ import {
 } from '../../shared/state';
 import { checkTitle } from './rename';
 import { projectsToLoad } from './remoteprojects';
-import { type Focus, TaskView } from './TaskView';
+import { TaskView } from './TaskView';
 import { panelTask } from './panels/command';
 import { isWeb } from './platform';
 import {
@@ -131,6 +131,9 @@ const typing = (e: KeyboardEvent) =>
     ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) &&
   e.target.checkVisibility();
 
+// The same each time: another empty list would look like something new in the conversation.
+const noThings: Thing[] = [];
+
 export function App(props: { onAppearance: () => void }) {
   const [state, dispatch] = useReducer(reduce, initialState);
   // Set in a window that only holds this task's right-hand panels.
@@ -210,14 +213,18 @@ export function App(props: { onAppearance: () => void }) {
     n: number;
     scope: SearchScope | null;
   } | null>(null);
-  // Where the task that is opened is to be read; its page finds that out by itself when nothing is said.
-  const [focus, setFocus] = useState<Focus>();
-  const focuses = useRef(0);
-  const lookAt = useCallback(
-    (at?: Focus['at']) =>
-      setFocus(at === undefined ? undefined : { at, n: ++focuses.current }),
-    [],
-  );
+  // Where the task that is opened is to be read: at a message, or at what it asks. Its page finds that out by itself when
+  // neither is said.
+  const [focus, setFocus] = useState<{ seq: number; n: number }>();
+  const [toAsk, setToAsk] = useState(0);
+  const looks = useRef(0);
+  // How far the user has read in the tasks they did not read to the end, by key.
+  const [read] = useState(() => new Map<string, number>());
+  const lookAt = useCallback((at?: number | 'asked') => {
+    const n = ++looks.current;
+    setFocus(typeof at === 'number' ? { seq: at, n } : undefined);
+    setToAsk(at === 'asked' ? n : 0);
+  }, []);
   // The one device the sidebar shows; every start begins with all of them.
   const [onlyDevice, setOnlyDevice] = useState<string>();
   const [account, setAccount] = useState<LocalAccount | null>(null);
@@ -376,7 +383,7 @@ export function App(props: { onAppearance: () => void }) {
     return () => window.removeEventListener('focus', again);
   });
 
-  const select = (id: string | null, at?: Focus['at']) => {
+  const select = (id: string | null, at?: number | 'asked') => {
     setSelected(id);
     setBoard(false);
     setSettings(null);
@@ -433,6 +440,7 @@ export function App(props: { onAppearance: () => void }) {
     viewing && panelsFor === null ? state.tasks[viewing] : undefined,
     looked,
     viewing ? state.events[viewing] : undefined,
+    read,
   );
   const lastNames = useLastSeen({
     user,
@@ -875,7 +883,7 @@ export function App(props: { onAppearance: () => void }) {
   );
 
   const bossAsks = useMemo(
-    () => (task && bossy(task) ? asksIn(boards, task, self) : []),
+    () => (task && bossy(task) ? asksIn(boards, task, self) : noThings),
     [boards, task, self],
   );
   const boss = task && bossy(task) ? bossFor(bosses, task) : undefined;
@@ -896,6 +904,8 @@ export function App(props: { onAppearance: () => void }) {
       onAct={(action) => actions.act(task, action)}
       onForked={(t) => select(taskKey(task.device, t.id))}
       focus={focus}
+      asked={toAsk}
+      read={read}
       seenUntil={seenUntil(task, me, looked.seen)}
       lead={lead}
       leftWidth={leftWidth}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freshSeen, see } from '../../shared/seen';
+import { freshSeen, isUnseen, see } from '../../shared/seen';
 import { conversation, type DeviceTask } from '../../shared/state';
 import type { Event } from '../../shared/types';
 import type { Thing } from '../../shared/board';
@@ -7,6 +7,7 @@ import {
   asksNew,
   asOf,
   firstUnseen,
+  readOn,
   seenUntil,
   unseenIndex,
 } from '../../shared/unseen';
@@ -125,6 +126,37 @@ describe('seenUntil', () => {
     expect(seenUntil(t(), 'me', seen)).toBe(ms(-60));
   });
 
+  it('is how far they read when they left before the end', () => {
+    const here = see(seen, [t({ updated_at: at(9) })], ms(10), { to: ms(4) });
+    expect(seenUntil(t(), 'me', here)).toBe(ms(4));
+    // What this client told the device about it changes nothing.
+    const told = t({ seen_at: at(9), opened_at: at(10) });
+    expect(seenUntil(told, 'me', here)).toBe(ms(4));
+    // It is no news any more all the same.
+    expect(isUnseen(t(), 'me', here)).toBe(false);
+  });
+
+  it('is all of it once they looked elsewhere since, or said so', () => {
+    const here = see(seen, [t({ updated_at: at(5) })], ms(6), { to: ms(4) });
+    expect(seenUntil(t({ opened_at: at(8) }), 'me', here)).toBe(ms(8));
+    expect(seenUntil(t({ seen_at: at(9) }), 'me', here)).toBe(ms(9));
+    const dismissed = see(here, [t()], ms(10), { opened: false });
+    expect(seenUntil(t(), 'me', dismissed)).toBe(ms(9));
+    // Renaming it is not reading it.
+    const renamed = see(here, [t()], ms(6), { opened: false, own: 60_000 });
+    expect(seenUntil(t(), 'me', renamed)).toBe(ms(4));
+    const again = see(here, [t()], ms(10));
+    expect(seenUntil(t(), 'me', again)).toBe(ms(9));
+  });
+
+  it('is all of an old task nothing is kept of, and the start of one made since', () => {
+    expect(seenUntil(t({ created_at: at(-90) }), 'me', seen)).toBe(Infinity);
+    expect(seenUntil(t({ created_at: at(-30) }), 'me', seen)).toBe(ms(-60));
+    // As versions before kept it.
+    const old = { ...seen, at: { '/t': { up: ms(3), on: ms(3) } } };
+    expect(seenUntil(t({ created_at: at(-90) }), 'me', old)).toBe(ms(3));
+  });
+
   it('is not known before the record is read, and all for what others made', () => {
     expect(seenUntil(t(), 'me', undefined)).toBeUndefined();
     expect(seenUntil(t({ created_by: 'you' }), 'me', seen)).toBe(Infinity);
@@ -181,5 +213,30 @@ describe('unseenIndex', () => {
     ];
     const first = firstUnseen(events, ms(2), true)!;
     expect(unseenIndex(conversation(events), first.seq)).toBe(1);
+  });
+});
+
+describe('readOn', () => {
+  const events = [asks(0), says(1), says(3), says(5), says(7)];
+  const blocks = conversation(events);
+  const upTo = (n: number) => (key: string) =>
+    blocks.findIndex((b) => b.key === key) < n;
+
+  it('is up to the first one that was not in sight as a whole', () => {
+    const read = readOn(events, blocks, ms(2), false, upTo(3));
+    expect(firstUnseen(events, read, true)?.seq).toBe(events[3].seq);
+    // Going up again takes nothing back.
+    expect(readOn(events, blocks, read, false, upTo(0))).toBe(read);
+  });
+
+  it('is all of it at the end, or once everything was in sight', () => {
+    expect(readOn(events, blocks, ms(2), true, upTo(0))).toBe(ms(7));
+    expect(readOn(events, blocks, ms(2), false, upTo(9))).toBe(ms(7));
+    expect(readOn(events, blocks, Infinity, false, upTo(0))).toBe(Infinity);
+  });
+
+  it('stays at the start of an answer longer than the screen', () => {
+    const read = readOn(events, blocks, ms(2), false, upTo(2));
+    expect(firstUnseen(events, read, true)?.seq).toBe(events[2].seq);
   });
 });

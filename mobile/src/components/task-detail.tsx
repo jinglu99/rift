@@ -38,7 +38,14 @@ import type {
   Task,
 } from '@shared/types';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useLayoutEffect,
+} from 'react';
 import {
   KeyboardAvoidingView,
   ScrollView,
@@ -71,8 +78,7 @@ import { TextButton } from '@/components/text-button';
 import { ToLatest } from '@/components/to-latest';
 import { useFollow } from '@/components/use-follow';
 import { useTail } from '@/components/use-tail';
-import { useSeeing } from '@/components/use-seeing';
-import { useUnseen } from '@/components/use-unseen';
+import { ABOVE, useUnseen } from '@/components/use-unseen';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
 import { useKept } from '@/rift/kept';
@@ -230,19 +236,19 @@ export function TaskDetail(props: {
     deviceOnline(device),
     useMemo(() => fileGeneration(events ?? []), [events]),
   );
-  const { stay, lead: leadTo, ref: feed } = follow;
+  const { stay, ref: feed } = follow;
   const asked = props.at === 'asked';
   const found = asked ? undefined : props.at;
-  const looking = useSeeing(task, events);
   const unseen = useUnseen({
     task,
-    looking,
+    events,
+    visible,
+    items,
     ready: historyReady && !!state.loaded[key],
     complete,
-    events: visible,
-    items,
+    failed: offline || loading.error !== '' || earlierLoading.error !== '',
     led: !!found || (asked && task?.status === 'waiting'),
-    away: follow.away,
+    follow,
     loadEarlier,
   });
   const hit = useMemo(
@@ -276,21 +282,12 @@ export function TaskDetail(props: {
     },
     [found, stay, feed],
   );
-  const ledTo = useRef(0);
-  const unseenAt = unseen.target?.n;
-  const leadUnseen = useCallback(
-    (y: number) => {
-      if (unseenAt === undefined || ledTo.current === unseenAt) return;
-      ledTo.current = unseenAt;
-      leadTo(Math.max(0, y - ABOVE));
-    },
-    [unseenAt, leadTo],
-  );
   // The board can come later than the conversation.
-  const toEnd = follow.away && follow.led() && unseen.waits(asks);
+  const toEnd =
+    !!unseen.target && follow.away && follow.led() && unseen.waits(asks);
   const { latest } = follow;
   const { clear } = unseen;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!toEnd) return;
     clear();
     latest(false);
@@ -484,10 +481,11 @@ export function TaskDetail(props: {
                 onScroll={(e) => {
                   follow.props.onScroll(e);
                   tail.onScroll(e);
+                  unseen.noteRead();
                 }}
                 // What is added above moves nothing under the reader.
                 maintainVisibleContentPosition={keepPlace}
-                style={styles.root}
+                style={[styles.root, unseen.unplaced && styles.unplaced]}
                 contentContainerStyle={styles.feed}
               >
                 {items.length === 0 && !loading.loading && !loading.error && (
@@ -556,9 +554,10 @@ export function TaskDetail(props: {
                   }}
                   fork={isBoss ? undefined : { why: forkWhy, go: setForkAt }}
                   memory={memory}
+                  onPlace={unseen.place}
                   target={
                     unseen.target
-                      ? { ...unseen.target, quiet: true, found: leadUnseen }
+                      ? { ...unseen.target, quiet: true, found: unseen.found }
                       : hit
                         ? { key: hit, found: lead }
                         : undefined
@@ -774,11 +773,10 @@ const column = {
 
 const noEvents: Event[] = [];
 const none: ReadonlySet<string> = new Set();
-// How much of what came before stays in sight above what the reader is led to.
-const ABOVE = 80;
 const keepPlace = { minIndexForVisible: 1 };
 
 const styles = StyleSheet.create({
+  unplaced: { opacity: 0 },
   root: { flex: 1 },
   notes: { ...column, gap: 2 },
   note: { fontSize: 13, lineHeight: 18 },

@@ -117,6 +117,8 @@ type Ctx = {
     old(): void;
   };
   // The block to lead the reader to, by its key, and where it turned out to be.
+  // Told of where each block of the conversation is.
+  onPlace?(key: string, y: number, height: number): void;
   // n is another one each time; quiet leaves out that it stands out for a moment.
   target?: {
     key: string;
@@ -171,17 +173,14 @@ export function Blocks(props: Ctx & { items: Block[] }) {
     const end = ctx.ends?.get(b.key);
     return (
       <Fragment key={b.key}>
-        {ctx.target?.key === b.key ? (
-          <Target
-            key={ctx.target.n}
-            quiet={ctx.target.quiet}
-            found={ctx.target.found}
-          >
-            <BlockRow block={b} newest={i === items.length - 1} ctx={ctx} />
-          </Target>
-        ) : (
+        <Place
+          key={ctx.target?.key === b.key ? `to ${ctx.target.n}` : ''}
+          k={b.key}
+          target={ctx.target?.key === b.key ? ctx.target : undefined}
+          onPlace={ctx.onPlace}
+        >
           <BlockRow block={b} newest={i === items.length - 1} ctx={ctx} />
-        )}
+        </Place>
         {end && <TurnFoot end={end} ctx={ctx} />}
       </Fragment>
     );
@@ -190,24 +189,31 @@ export function Blocks(props: Ctx & { items: Block[] }) {
 
 const MARKED = 1800;
 
-// Target tells where it is and stands out for a moment.
-function Target(props: {
-  quiet?: boolean;
-  found(y: number): void;
+// Place tells where a block is. The one that is led to stands out for a moment, unless that is to be quiet.
+function Place(props: {
+  k: string;
+  target?: Ctx['target'];
+  onPlace?: Ctx['onPlace'];
   children: ReactNode;
 }) {
+  const { k, target, onPlace } = props;
   const c = usePalette();
-  const [marked, setMarked] = useState(!props.quiet);
+  const [marked, setMarked] = useState(!!target && !target.quiet);
   useEffect(() => {
+    if (!marked) return;
     const timer = setTimeout(() => setMarked(false), MARKED);
     return () => clearTimeout(timer);
-  }, []);
+  }, [marked]);
+  if (!target && !onPlace) return props.children;
   return (
     <View
-      testID="target"
+      testID={target && 'target'}
       collapsable={false}
-      onLayout={(e) => props.found(e.nativeEvent.layout.y)}
-      style={[styles.target, marked && { backgroundColor: c.ring }]}
+      onLayout={({ nativeEvent: { layout } }) => {
+        onPlace?.(k, layout.y, layout.height);
+        target?.found(layout.y);
+      }}
+      style={target && [styles.target, marked && { backgroundColor: c.ring }]}
     >
       {props.children}
     </View>
