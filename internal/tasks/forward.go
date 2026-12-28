@@ -51,23 +51,24 @@ func copyID(to, id string) string {
 
 // bring gives conversation to its own copies of the images in text, which came to it from another task, and returns text
 // with their addresses (decision 0223). One that cannot be had now keeps its address: it is asked for again when it is
-// looked at. No lock may be held: images may come from another device.
-func (m *Manager) bring(ctx context.Context, to string, from protocol.MessageFrom, text string) string {
+// looked at, and missed says why it cannot. No lock may be held: images may come from another device.
+func (m *Manager) bring(ctx context.Context, to string, from protocol.MessageFrom, text string) (out string, missed error) {
 	ids := imagesIn(text)
 	if len(ids) == 0 || m.opt.DataDir == "" {
-		return text
+		return text, nil
 	}
 	if k, ok := m.kinship(to); !ok || !k.owner {
-		return text
+		return text, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, bringWait)
 	defer cancel()
 	for _, id := range ids[:min(len(ids), maxBrought)] {
 		if err := m.take(ctx, to, from, id); err != nil && !errors.Is(err, ErrImageGone) {
 			log.Printf("task %s: image %s of %s: %v", to, id, from.TaskID, err)
+			missed = err
 		}
 	}
-	return m.pointed(context.WithoutCancel(ctx), to, text)
+	return m.pointed(context.WithoutCancel(ctx), to, text), missed
 }
 
 // pointed is text with the addresses of conversation to's own copies, where it has some.
@@ -107,19 +108,10 @@ func (m *Manager) take(ctx context.Context, to string, from protocol.MessageFrom
 	if _, err := m.opt.Store.Attachment(ctx, own); !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	var name string
-	var data []byte
-	var err error
-	if from.DeviceID != "" && from.DeviceID != m.self() {
-		name, data, err = m.farImage(ctx, to, from, id)
-	} else {
-		name, data, err = m.nearImage(ctx, from.TaskID, id)
-	}
+	k, _ := m.kinship(to)
+	name, data, err := m.fetch(ctx, m.categoryOf(k), from, id)
 	if err != nil {
 		return err
-	}
-	if int64(len(data)) > MaxImageBytes || !isImage(name, data) {
-		return ErrImageGone
 	}
 	m.takeMu.Lock()
 	defer m.takeMu.Unlock()
@@ -128,6 +120,19 @@ func (m *Manager) take(ctx context.Context, to string, from protocol.MessageFrom
 	}
 	_, err = m.saveAttachmentAs(ctx, own, to, Creator{}, name, "", bytes.NewReader(data))
 	return err
+}
+
+// fetch reads an image of the task from, for work of a category.
+func (m *Manager) fetch(ctx context.Context, category string, from protocol.MessageFrom, id string) (name string, data []byte, err error) {
+	if from.DeviceID != "" && from.DeviceID != m.self() {
+		name, data, err = m.farImage(ctx, category, from, id)
+	} else {
+		name, data, err = m.nearImage(ctx, from.TaskID, id)
+	}
+	if err == nil && (int64(len(data)) > MaxImageBytes || !isImage(name, data)) {
+		err = ErrImageGone
+	}
+	return name, data, err
 }
 
 func (m *Manager) nearImage(ctx context.Context, taskID, id string) (string, []byte, error) {
@@ -146,9 +151,8 @@ func (m *Manager) nearImage(ctx context.Context, taskID, id string) (string, []b
 	return ref.Name, data, err
 }
 
-func (m *Manager) farImage(ctx context.Context, to string, from protocol.MessageFrom, id string) (string, []byte, error) {
-	k, _ := m.kinship(to)
-	if in := m.devicesOf(m.categoryOf(k)); m.opt.Peers == nil || len(in) > 0 && !slices.Contains(in, from.DeviceID) {
+func (m *Manager) farImage(ctx context.Context, category string, from protocol.MessageFrom, id string) (string, []byte, error) {
+	if in := m.devicesOf(category); m.opt.Peers == nil || len(in) > 0 && !slices.Contains(in, from.DeviceID) {
 		return "", nil, ErrImageGone
 	}
 	where := "图在「" + m.deviceName(from.DeviceID) + "」上，"

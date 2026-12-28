@@ -30,3 +30,12 @@ func (s *Store) Mentions(ctx context.Context, taskID, text string) ([]protocol.E
 	}
 	return out, rows.Err()
 }
+
+// AttachmentCount is how many files a task has been given.
+func (s *Store) AttachmentCount(ctx context.Context, taskID string) (int, error) {
+	n := 0
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM attachments WHERE task_id=?`, taskID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count attachments: %w", err)
+	}
+	return n, nil
+}

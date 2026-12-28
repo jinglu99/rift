@@ -99,9 +99,11 @@ type AgentHubRequest struct {
 	Query   string `json:"query,omitempty"`
 	Project string `json:"project,omitempty"`
 	// Text is the message, what the new task is to do, or what the turn is for.
-	Text  string    `json:"text,omitempty"`
-	Agent AgentKind `json:"agent,omitempty"`
-	Model string    `json:"model,omitempty"`
+	Text string `json:"text,omitempty"`
+	// Images are the attachments of the calling task that go along with Text: riftd says which, never the agent.
+	Images []string  `json:"images,omitempty"`
+	Agent  AgentKind `json:"agent,omitempty"`
+	Model  string    `json:"model,omitempty"`
 	// Branch has the new task work on a new branch in a worktree of its own, started from Base.
 	Branch string `json:"branch,omitempty"`
 	Base   string `json:"base,omitempty"`
@@ -193,6 +195,8 @@ type HubAnswer struct {
 	Busy int    `json:"busy,omitempty"`
 	// Tools is what the device has, for what is about devices.
 	Tools *DeviceTools `json:"tools,omitempty"`
+	// Images is how many of the request's images were taken along; a Rift from before takes none and does not say so.
+	Images int `json:"images,omitempty"`
 }
 
 // HubReport is word on work done for a task of another device (POST /v1/hub/reports), sent until it is taken.

@@ -2,13 +2,17 @@ package integration
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -127,5 +131,86 @@ func TestBossPassesOnAnImageOfAnotherDevice(t *testing.T) {
 	// Whoever looks from a third device gets it from the boss's.
 	if code, body := a.rack.imageOn(a.id[a.desk], boss.ID, id); code != 200 || !bytes.Equal(body, pngBytes) {
 		t.Fatalf("from rack = %d %q", code, body)
+	}
+}
+
+// tells has the user write to a conversation with an image.
+func (r *riftd) tells(task, text string) {
+	r.t.Helper()
+	req, err := http.NewRequest("POST", "http://riftd/v1/tasks/"+task+"/attachments", bytes.NewReader(integrationPNG))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "image/png")
+	req.Header.Set("X-Filename", "bug.png")
+	resp, err := r.client.Do(req)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var ref protocol.AttachmentRef
+	if err := json.NewDecoder(resp.Body).Decode(&ref); err != nil || resp.StatusCode != 200 {
+		r.t.Fatalf("upload: %d %v", resp.StatusCode, err)
+	}
+	if code := r.do("POST", "/v1/tasks/"+task+"/messages", protocol.SendMessageRequest{Text: text, ClientMsgID: fmt.Sprint(time.Now().UnixNano()), AttachmentIDs: []string{ref.ID}}, nil); code/100 != 2 {
+		r.t.Fatalf("say: %d", code)
+	}
+}
+
+// says waits until the agent of a task has said all of these in one of its replies.
+func (r *riftd) says(task, what string, words ...string) {
+	r.t.Helper()
+	eventually(r.t, what, func() bool {
+		return slices.ContainsFunc(r.events(task), func(e protocol.Event) bool {
+			return e.Type == protocol.EventAssistantText && !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(e.Text, w) })
+		})
+	})
+}
+
+// The boss looks at what its work brought, and what the user shows it reaches whoever does the work, here and on another
+// device: the agents themselves get to see the images.
+func TestBossSeesImagesAndHandsThemOver(t *testing.T) {
+	a := newEnvAccount(t)
+	a.desk.picture(a.project(a.desk).proj, "plan.png")
+	a.box.picture(a.project(a.box).proj, "plan.png")
+	repo, _, _ := strings.Cut(strings.TrimPrefix(appScope, "repo:"), "#")
+	if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Repos: &[]string{repo}}, nil); code != 200 {
+		t.Fatalf("sort the project = %d", code)
+	}
+	eventually(t, "box knows whose project it is", func() bool {
+		var cs []protocol.Category
+		a.box.do("GET", "/v1/categories", nil, &cs)
+		return slices.ContainsFunc(cs, func(c protocol.Category) bool { return c.ID == "work" && len(c.Matched) == 1 })
+	})
+	var boss protocol.Task
+	if code := a.desk.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss = %d", code)
+	}
+	for on, r := range map[string]*riftd{"desk": a.desk, "box": a.box} {
+		drawn := fmt.Sprintf("[image:image/png:%dB]", len(pngBytes))
+		sent := fmt.Sprintf("[image:image/png:%dB]", len(integrationPNG))
+		a.desk.say(boss.ID, `[[rift start_task {"text":"[[send_image plan.png]]","project":"proj","device":"`+on+`"}]]`)
+		url := "rift-attachment://" + a.desk.passedOn(boss.ID)
+		a.desk.wait(boss.ID, protocol.TaskIdle)
+		a.desk.say(boss.ID, `[[rift view_image {"image":"`+url+`"}]]`)
+		a.desk.says(boss.ID, "the boss sees the image from "+on, drawn)
+		a.desk.wait(boss.ID, protocol.TaskIdle)
+
+		a.desk.tells(boss.ID, `[[rift start_task {"text":"fix-on-`+on+`","project":"proj","device":"`+on+`"}]]`)
+		var job protocol.Task
+		eventually(t, "the work starts on "+on, func() bool {
+			var all []protocol.Task
+			r.do("GET", "/v1/tasks", nil, &all)
+			i := slices.IndexFunc(all, func(x protocol.Task) bool { return strings.HasPrefix(x.Title, "fix-on-"+on) })
+			if i >= 0 {
+				job = all[i]
+			}
+			return i >= 0
+		})
+		r.says(job.ID, "whoever does it sees the user's image on "+on, "fix-on-"+on, sent)
+		a.desk.wait(boss.ID, protocol.TaskIdle)
+		a.desk.tells(boss.ID, `[[rift message_task {"task_id":"`+job.ID+`","text":"look-again"}]]`)
+		r.says(job.ID, "and the one that comes later on "+on, "look-again", sent)
+		a.desk.wait(boss.ID, protocol.TaskIdle)
 	}
 }

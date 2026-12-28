@@ -225,7 +225,7 @@ func TestAddressesOpenNothingElse(t *testing.T) {
 		t.Errorf("%d copies were made", n)
 	}
 	// Named in what it is told by a task the image is not of.
-	if got := b.m.bring(ctx, b.boss.ID, protocol.MessageFrom{TaskID: mine.ID}, show(protocol.AttachmentURLPrefix+apart)); imageIn(t, got) != apart || b.copies(t, b.boss.ID) != 0 {
+	if got, _ := b.m.bring(ctx, b.boss.ID, protocol.MessageFrom{TaskID: mine.ID}, show(protocol.AttachmentURLPrefix+apart)); imageIn(t, got) != apart || b.copies(t, b.boss.ID) != 0 {
 		t.Errorf("brought along: %s", got)
 	}
 }
@@ -248,7 +248,7 @@ func TestASharedUsersConversationOpensOnlyItsOwn(t *testing.T) {
 	if err := b.seen(amy.ID, id); !errors.Is(err, ErrAttachmentNotFound) {
 		t.Errorf("a shared user sees it: %v", err)
 	}
-	if got := b.m.bring(context.Background(), amy.ID, protocol.MessageFrom{TaskID: mine.ID}, show(protocol.AttachmentURLPrefix+id)); imageIn(t, got) != id {
+	if got, _ := b.m.bring(context.Background(), amy.ID, protocol.MessageFrom{TaskID: mine.ID}, show(protocol.AttachmentURLPrefix+id)); imageIn(t, got) != id {
 		t.Errorf("brought along: %s", got)
 	}
 }

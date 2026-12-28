@@ -692,6 +692,10 @@ func (m *Manager) cleanupUnreferencedAttachments(ctx context.Context, taskID str
 		if err != nil || used {
 			continue
 		}
+		// An image of another task is there once, however often this one was told of it.
+		if said, err := m.opt.Store.Mentions(ctx, taskID, protocol.AttachmentURLPrefix+a.ID); err != nil || len(said) > 0 {
+			continue
+		}
 		rec, err := m.opt.Store.Attachment(ctx, a.ID)
 		if err != nil || rec.TaskID != taskID {
 			continue

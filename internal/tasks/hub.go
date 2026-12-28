@@ -127,6 +127,9 @@ func (m *Manager) hubToolsOf(t *task) string {
 	if m.opt.Bosses != nil && m.opt.DataDir != "" {
 		names = append(names, agenttools.CreateBossName)
 	}
+	if m.opt.DataDir != "" && t.t.Agent == protocol.AgentClaudeCode {
+		names = append(names, agenttools.ViewImageName)
+	}
 	if t.kin.bossy() {
 		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName, agenttools.AskBossName, agenttools.AnswerBossName)
 	} else {
@@ -247,7 +250,7 @@ func (m *Manager) approveHub(t *task, tool string, input map[string]any) {
 }
 
 // AgentHub answers a tool that reaches other tasks, for the token's task: the owner's own, its agent here and running.
-func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.AgentHubRequest) (string, error) {
+func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.AgentHubRequest) (out string, err error) {
 	t := m.taskByToken(token)
 	if token == "" || t == nil {
 		return "", ErrAgentToken
@@ -275,10 +278,21 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		}
 	}
 	from, me, byOthers, said := t.t, t.kin, t.byOthers, ""
+	var sent []protocol.AttachmentRef
 	if me.bossy() && !byOthers {
-		said = t.said
+		said, sent = t.said, t.sent
 	}
 	t.mu.Unlock()
+	req.Images = nil
+	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage {
+		var short string
+		req.Text, req.Images, short = m.gather(ctx, from.ID, sent, req.Text)
+		defer func() {
+			if err == nil {
+				out += short
+			}
+		}()
+	}
 	switch req.Action {
 	case protocol.HubRead, protocol.HubMessage, protocol.HubAsk, protocol.HubStop:
 		if _, here := m.kinship(req.TaskID); !here && m.opt.Peers != nil {
@@ -298,7 +312,8 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		return m.hubList(ctx, from, me, req)
 	case protocol.HubRead:
 		text, err := m.hubRead(ctx, me, req.TaskID)
-		return m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: req.TaskID}, text), err
+		text, _ = m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: req.TaskID}, text)
+		return text, err
 	case protocol.HubStart:
 		return m.hubStart(ctx, from, me, said, req)
 	case protocol.HubMessage:
@@ -698,8 +713,9 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 		}
 		text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)
 	}
-	cr := protocol.CreateTaskRequest{Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
-		Prompt: text + theirWords(said) + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
+	text, shown, images := m.stage(ctx, m.categoryOf(me), protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text, req.Images)
+	cr := protocol.CreateTaskRequest{AttachmentIDs: images, Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
+		Prompt: text + theirWords(said) + shown + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
 	if cr.Agent == "" || cr.Agent == from.Agent {
 		cr.Agent, cr.ProviderID, cr.Effort = from.Agent, from.ProviderID, from.Effort
 		if cr.Model == "" {
@@ -778,7 +794,7 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 	if _, err := m.ownersTask(ctx, me, req.TaskID); err != nil {
 		return "", err
 	}
-	text = m.bring(ctx, req.TaskID, protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text)
+	text, images := m.receive(ctx, req.TaskID, protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text, req.Images)
 	o, err := m.lock(req.TaskID)
 	if err != nil {
 		return "", err
@@ -793,13 +809,13 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 		}
 	}
 	body := fmt.Sprintf("【来自 Rift 里的任务「%s」（%s），不是用户直接说的】\n\n%s", from.Title, from.ID, quoted(said, text))
-	return m.pass(ctx, o, protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}, body)
+	return m.pass(ctx, o, protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}, body, images...)
 }
 
 // pass puts a message the user did not write in o's queue, has o start on it if it can, and says which it was. Caller
 // holds o.mu.
-func (m *Manager) pass(ctx context.Context, o *task, from protocol.MessageFrom, body string) (string, error) {
-	if _, err := m.opt.Store.EnqueueFrom(ctx, o.t.ID, "q_"+randHex(8), body, []protocol.MessageFrom{from}); err != nil {
+func (m *Manager) pass(ctx context.Context, o *task, from protocol.MessageFrom, body string, images ...protocol.AttachmentRef) (string, error) {
+	if _, err := m.opt.Store.EnqueueFrom(ctx, o.t.ID, "q_"+randHex(8), body, []protocol.MessageFrom{from}, images...); err != nil {
 		return "", err
 	}
 	if err := m.emitQueue(ctx, o); err != nil {

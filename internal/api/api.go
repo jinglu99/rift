@@ -2,6 +2,7 @@
 package api
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -209,6 +210,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		if !svc.Remote {
 			// Agents' MCP servers call back here; the tailnet never gets this route.
 			mux.HandleFunc("POST /v1/agent/images", svc.publishImage)
+			mux.HandleFunc("GET /v1/agent/images", svc.viewImage)
 			mux.HandleFunc("POST /v1/agent/env", svc.agentEnv)
 			mux.HandleFunc("PUT /v1/agent/env", svc.agentEnvSave)
 			mux.HandleFunc("GET /v1/agent/env", svc.agentEnvList)
@@ -1006,6 +1008,10 @@ func (s Services) readAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rc.Close()
+	sendAttachment(w, ref, rc)
+}
+
+func sendAttachment(w http.ResponseWriter, ref protocol.AttachmentRef, r io.Reader) {
 	w.Header().Set("Content-Type", ref.MIME)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
@@ -1015,7 +1021,21 @@ func (s Services) readAttachment(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", disp)
 	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, rc)
+	_, _ = io.Copy(w, r)
+}
+
+// viewImage gives an agent an image its conversation shows.
+func (s Services) viewImage(w http.ResponseWriter, r *http.Request) {
+	ref, data, err := s.Tasks.ViewImage(r.Context(), bearerToken(r), r.URL.Query().Get("image"))
+	if errors.Is(err, tasks.ErrAgentToken) {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	sendAttachment(w, ref, bytes.NewReader(data))
 }
 
 func (s Services) publishImage(w http.ResponseWriter, r *http.Request) {
