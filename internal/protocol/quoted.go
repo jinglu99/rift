@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Quote is something said before that the user quotes in a message (decision 0230). shared/quote.ts writes them.
+// Quote is something said before that the user quotes in a message (decision 0232). shared/quote.ts writes them.
 type Quote struct {
 	By, At, Chat, Kind, Text string
 }

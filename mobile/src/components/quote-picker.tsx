@@ -105,7 +105,7 @@ async function bringImages(
   };
 }
 
-// QuotePicker chooses what to quote: from this conversation or any other of the user's (decision 0230).
+// QuotePicker chooses what to quote: from this conversation or any other of the user's (decision 0232).
 export function QuotePicker(props: {
   here: DeviceTask;
   // How many the message quotes already.

@@ -70,7 +70,7 @@ export function linesOf(
   );
 }
 
-// QuotePicker chooses what to quote: from this conversation or any other of the user's (decision 0230).
+// QuotePicker chooses what to quote: from this conversation or any other of the user's (decision 0232).
 export function QuotePicker(props: {
   here: DeviceTask;
   chats: ChatsToQuote;

@@ -3,7 +3,7 @@ import type { Block } from './state';
 import type { TurnEnd } from './turns';
 import { fromBody } from './hub';
 
-// Something said before that the user quotes in a message (decision 0230). It goes along whole, in the text of the
+// Something said before that the user quotes in a message (decision 0232). It goes along whole, in the text of the
 // message, so that any agent gets it, also one that no longer remembers it. internal/protocol/quoted.go reads the same
 // form.
 export type Quote = {

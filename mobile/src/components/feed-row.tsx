@@ -326,14 +326,28 @@ function BlockRow({
             onLongPress={hold(plainMessage(b.text))}
             style={styles.mine}
           >
-            <QuoteCards
-              quotes={said.quotes}
-              home={{ device: ctx.device ?? '', id: ctx.taskId ?? '' }}
-              onOpen={quoting && ((q) => quoting.open(q, Number(b.key)))}
-            />
             {own.length > 0 && <Attached list={own} own />}
             <PastedCards pastes={said.pastes} />
-            {said.text !== '' && (
+            {!!said.quotes && (
+              <View
+                style={[styles.me, styles.quoting, { backgroundColor: c.fill }]}
+              >
+                <QuoteCards
+                  quotes={said.quotes}
+                  home={{ device: ctx.device ?? '', id: ctx.taskId ?? '' }}
+                  onOpen={quoting && ((q) => quoting.open(q, Number(b.key)))}
+                />
+                {said.text !== '' && (
+                  <Text
+                    onLongPress={hold(plainMessage(b.text))}
+                    style={[sized(16, 24), { color: c.text }]}
+                  >
+                    {said.text}
+                  </Text>
+                )}
+              </View>
+            )}
+            {said.text !== '' && !said.quotes && (
               <Text
                 onLongPress={hold(plainMessage(b.text))}
                 style={[
@@ -1143,6 +1157,8 @@ const styles = StyleSheet.create({
   },
   mine: { gap: space.sm },
   sent: { fontSize: 12, lineHeight: 16 },
+  // What is quoted is in the same bubble, above the words about it.
+  quoting: { gap: space.sm, paddingHorizontal: space.md },
   sentRow: {
     alignSelf: 'flex-end',
     flexDirection: 'row',
