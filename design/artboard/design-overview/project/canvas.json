@@ -2082,22 +2082,22 @@
     },
     "boss-main.dc.html": {
       "x": 0,
-      "y": 24518,
+      "y": 25970,
       "w": 1280,
       "h": 800,
-      "title": "总管的会话：派出去的列在下面，也在项目里带总管的名字；问细节由做这件事的 Agent 直接回答",
-      "page": "desktop"
+      "title": "旧版 · 总管的会话：派出去的列在下面，也在项目里带总管的名字；问细节由做这件事的 Agent 直接回答",
+      "page": "history"
     },
     "boss-talk.dc.html": {
       "x": 1360,
-      "y": 24518,
+      "y": 25970,
       "w": 1280,
       "h": 800,
-      "title": "单独聊：直接派活，做完的结果也回到这段；左侧只列派出去的活",
-      "page": "desktop"
+      "title": "旧版 · 单独聊：直接派活，做完的结果也回到这段；左侧只列派出去的活",
+      "page": "history"
     },
     "boss-new.dc.html": {
-      "x": 2720,
+      "x": 0,
       "y": 24518,
       "w": 1280,
       "h": 800,
@@ -2113,12 +2113,12 @@
       "page": "settings"
     },
     "boss-phone.dc.html": {
-      "x": 0,
-      "y": 9761,
+      "x": 2720,
+      "y": 25970,
       "w": 390,
       "h": 844,
-      "title": "总管的会话",
-      "page": "mobile"
+      "title": "旧版 · 总管的会话",
+      "page": "history"
     },
     "boss-phone-talk.dc.html": {
       "x": 470,
@@ -2455,6 +2455,62 @@
       "h": 1060,
       "title": "等你的都露出来，其余收成一行",
       "page": "mobile"
+    },
+    "beside-main.dc.html": {
+      "x": 0,
+      "y": 29520,
+      "w": 1440,
+      "h": 800,
+      "title": "对话右边：上面是它派出去的任务，下面是和它的单独聊；够宽时默认开着",
+      "page": "desktop"
+    },
+    "beside-full.dc.html": {
+      "x": 1520,
+      "y": 29520,
+      "w": 1440,
+      "h": 800,
+      "title": "都很多：任务自己滚动，单独聊固定在下面，最多露 5 段",
+      "page": "desktop"
+    },
+    "beside-talk.dc.html": {
+      "x": 3040,
+      "y": 29520,
+      "w": 1440,
+      "h": 800,
+      "title": "打开一段单独聊：右边不变，标出正在看哪段",
+      "page": "desktop"
+    },
+    "beside-fold.dc.html": {
+      "x": 0,
+      "y": 30420,
+      "w": 1440,
+      "h": 800,
+      "title": "收起：右上角写着几件等你",
+      "page": "desktop"
+    },
+    "beside-narrow.dc.html": {
+      "x": 1520,
+      "y": 30420,
+      "w": 900,
+      "h": 800,
+      "title": "窄窗口：盖在对话上面，点别处就收回",
+      "page": "desktop"
+    },
+    "beside-phone.dc.html": {
+      "x": 0,
+      "y": 9761,
+      "w": 390,
+      "h": 844,
+      "title": "总管的会话：右上角写着几件等你",
+      "page": "mobile"
+    },
+    "beside-phone-open.dc.html": {
+      "x": 2820,
+      "y": 9761,
+      "w": 390,
+      "h": 844,
+      "title": "点开：任务和单独聊，规则和电脑一样",
+      "page": "mobile"
     }
   },
   "order": [
@@ -2760,7 +2816,14 @@
     "cut-phone-talk.dc.html",
     "fold-phone-open.dc.html",
     "fold-phone-shut.dc.html",
-    "fold-phone-more.dc.html"
+    "fold-phone-more.dc.html",
+    "beside-main.dc.html",
+    "beside-full.dc.html",
+    "beside-talk.dc.html",
+    "beside-fold.dc.html",
+    "beside-narrow.dc.html",
+    "beside-phone.dc.html",
+    "beside-phone-open.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -3323,7 +3386,7 @@
       "kind": "section",
       "x": -40,
       "y": 24478,
-      "w": 4080,
+      "w": 1360,
       "h": 880,
       "name": "总管（决策 0204、0213、0214）",
       "page": "desktop"
@@ -3341,9 +3404,9 @@
       "kind": "section",
       "x": -40,
       "y": 9721,
-      "w": 2820,
+      "w": 3290,
       "h": 924,
-      "name": "总管（决策 0204、0213、0214、0221）",
+      "name": "总管（决策 0204、0213、0214、0221、0228）",
       "page": "mobile"
     },
     "todo-desktop": {
@@ -3444,6 +3507,24 @@
       "h": 1140,
       "name": "首页的总管能折叠（决策 0227）",
       "page": "mobile"
+    },
+    "beside-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 29480,
+      "w": 4560,
+      "h": 1780,
+      "name": "总管对话的右侧栏：任务和单独聊（决策 0228）",
+      "page": "desktop"
+    },
+    "g-h-beside": {
+      "kind": "section",
+      "x": -40,
+      "y": 25930,
+      "w": 3190,
+      "h": 924,
+      "name": "旧版总管对话：单独聊在右上角的菜单里，派出去的是大卡片（已被右侧栏取代，决策 0228）",
+      "page": "history"
     }
   },
   "designSystems": []
