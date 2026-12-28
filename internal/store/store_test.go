@@ -717,6 +717,10 @@ func TestAClosedStoreReportsErrors(t *testing.T) {
 		"claim message":        func() error { _, err := s.ClaimClientMsg(ctx, "t_1", "m_1"); return err },
 		"release message":      func() error { return s.ReleaseClientMsg(ctx, "t_1", "m_1") },
 		"enqueue":              func() error { _, err := s.Enqueue(ctx, "t_1", "q_1", "hi"); return err },
+		"note a stop":          func() error { return s.SetStop(ctx, "t_1", Stop{}) },
+		"forget a stop":        func() error { return s.ClearStop(ctx, "t_1") },
+		"list stops":           func() error { _, err := s.Stops(ctx); return err },
+		"queue shown paused":   func() error { _, err := s.QueueShownPaused(ctx, "t_1"); return err },
 		"list queue":           func() error { _, err := s.Queue(ctx, "t_1"); return err },
 		"read queued":          func() error { _, err := s.Queued(ctx, "t_1", "q_1"); return err },
 		"edit queued":          func() error { return s.EditQueued(ctx, "t_1", "q_1", "x") },
@@ -934,5 +938,46 @@ func TestOpenKeepsToAFolderWithOddCharacters(t *testing.T) {
 	}
 	if es, _ := os.ReadDir(root); len(es) != 1 {
 		t.Fatalf("something was written beside the folder: %v", es)
+	}
+}
+
+func TestCutOffIsKept(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "riftd.db")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTask(ctx, protocol.Task{ID: "t_1", Status: protocol.TaskRunning}); err != nil {
+		t.Fatal(err)
+	}
+	task, _ := s.Task(ctx, "t_1")
+	if task.CutOff != nil {
+		t.Fatalf("a new task was cut off: %+v", task.CutOff)
+	}
+	want := protocol.CutOff{ID: "cut_1", Cause: protocol.CutSleep, At: "2026-12-28T00:00:00Z", Break: "b", HeldQueue: true}
+	task.Status, task.CutOff = protocol.TaskInterrupted, &want
+	task, err = s.UpdateTask(ctx, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want.Later = true
+	got, err := s.SetCutOff(ctx, "t_1", &want)
+	if err != nil || got.CutOff == nil || *got.CutOff != want || got.UpdatedAt != task.UpdatedAt {
+		t.Fatalf("%+v %v", got, err)
+	}
+	s.Close()
+	if s, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if all, err := s.Tasks(ctx); err != nil || len(all) != 1 || all[0].CutOff == nil || *all[0].CutOff != want {
+		t.Fatalf("read again: %+v %v", all, err)
+	}
+	if got, err := s.SetCutOff(ctx, "t_1", nil); err != nil || got.CutOff != nil {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := s.SetCutOff(ctx, "t_2", nil); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
 	}
 }

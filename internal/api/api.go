@@ -2,6 +2,7 @@
 package api
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -159,6 +160,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.Tasks != nil {
 		svc.mountCategories(mux)
+		svc.mountCleanup(mux)
 		svc.mountHub(mux)
 		svc.mountTodos(mux)
 	}
@@ -209,6 +211,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		if !svc.Remote {
 			// Agents' MCP servers call back here; the tailnet never gets this route.
 			mux.HandleFunc("POST /v1/agent/images", svc.publishImage)
+			mux.HandleFunc("GET /v1/agent/images", svc.viewImage)
 			mux.HandleFunc("POST /v1/agent/env", svc.agentEnv)
 			mux.HandleFunc("PUT /v1/agent/env", svc.agentEnvSave)
 			mux.HandleFunc("GET /v1/agent/env", svc.agentEnvList)
@@ -454,6 +457,18 @@ func (s Services) mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/tasks/{id}/queue/resume", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.ResumeQueue(r.Context(), r.PathValue("id")))
 	}))
+	for path, do := range map[string]func(ctx context.Context, task, cut string) (protocol.Task, error){
+		"POST /v1/tasks/{id}/continue": s.Tasks.Continue, "POST /v1/tasks/{id}/continue/later": s.Tasks.ContinueLater,
+	} {
+		mux.HandleFunc(path, s.task(true, func(w http.ResponseWriter, r *http.Request) {
+			var req protocol.ContinueTaskRequest
+			if !decode(w, r, &req) {
+				return
+			}
+			t, err := do(r.Context(), r.PathValue("id"), req.CutOffID)
+			reply(w, http.StatusOK, t, err)
+		}))
+	}
 	mux.HandleFunc("POST /v1/tasks/{id}/permissions/{rid}", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.PermissionDecisionRequest
 		if !decode(w, r, &req) {
@@ -647,7 +662,7 @@ func (s Services) mount(mux *http.ServeMux) {
 		reply(w, http.StatusOK, st, err)
 	}))
 	mux.HandleFunc("POST /v1/tasks/{id}/unarchive", s.task(false, func(w http.ResponseWriter, r *http.Request) {
-		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), false, false)
+		t, err := s.Tasks.Unarchive(r.Context(), r.PathValue("id"))
 		reply(w, http.StatusOK, t, err)
 	}))
 	mux.Handle("POST /v1/tasks/archive", ownerGuard("只有设备主人能一次归档整个项目的任务", func(w http.ResponseWriter, r *http.Request) {
@@ -996,12 +1011,20 @@ func (s Services) uploadAttachment(w http.ResponseWriter, r *http.Request, taskI
 }
 
 func (s Services) readAttachment(w http.ResponseWriter, r *http.Request) {
-	ref, rc, err := s.Tasks.OpenAttachment(r.Context(), r.PathValue("id"), r.PathValue("aid"))
+	open := s.Tasks.OpenShown
+	if r.URL.Query().Get("own") != "" {
+		open = s.Tasks.OpenAttachment
+	}
+	ref, rc, err := open(r.Context(), r.PathValue("id"), r.PathValue("aid"))
 	if err != nil {
 		reply(w, 0, nil, err)
 		return
 	}
 	defer rc.Close()
+	sendAttachment(w, ref, rc)
+}
+
+func sendAttachment(w http.ResponseWriter, ref protocol.AttachmentRef, r io.Reader) {
 	w.Header().Set("Content-Type", ref.MIME)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
@@ -1011,7 +1034,21 @@ func (s Services) readAttachment(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", disp)
 	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, rc)
+	_, _ = io.Copy(w, r)
+}
+
+// viewImage gives an agent an image its conversation shows.
+func (s Services) viewImage(w http.ResponseWriter, r *http.Request) {
+	ref, data, err := s.Tasks.ViewImage(r.Context(), bearerToken(r), r.URL.Query().Get("image"))
+	if errors.Is(err, tasks.ErrAgentToken) {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	sendAttachment(w, ref, bytes.NewReader(data))
 }
 
 func (s Services) publishImage(w http.ResponseWriter, r *http.Request) {
@@ -1086,7 +1123,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		log.Printf("api: %v", err)
 		writeError(w, http.StatusInternalServerError, folder.Error())
 	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, store.ErrNoTodo), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject),
-		errors.Is(err, tasks.ErrFileNotFound), errors.Is(err, tasks.ErrAttachmentNotFound), errors.Is(err, tasks.ErrChatFolderGone):
+		errors.Is(err, tasks.ErrFileNotFound), errors.Is(err, tasks.ErrAttachmentNotFound), errors.Is(err, tasks.ErrImageGone), errors.Is(err, tasks.ErrChatFolderGone):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
 		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished), errors.Is(err, tasks.ErrNoProcess),

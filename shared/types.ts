@@ -632,6 +632,12 @@ export type Info = {
   // This riftd takes work from tasks on the account's other devices (decision 0208).
   // Bosses on it can be asked for help by others.
   boss_asks?: boolean;
+  // Bosses on it can be told what the user said of something major that another device keeps.
+  todo_asks?: boolean;
+  // It cleans up what a boss's tasks are done with.
+  cleans?: boolean;
+  // It takes word of work that was cut off.
+  cut_notes?: boolean;
   hub?: boolean;
 };
 
@@ -639,6 +645,31 @@ export type Info = {
 export type TaskRepo = {
   name: string;
   base?: string;
+};
+
+export type CutCause = 'sleep' | 'restart' | '';
+
+// Something other than the user cut the task's last turn off (decision 0223).
+export type CutOff = {
+  // Names this one, so that of several clients only the first has the task go on.
+  id: string;
+  cause?: CutCause;
+  at: string;
+  // The same for all tasks one sleep or restart cut off.
+  break: string;
+  // The user does not want to be reminded.
+  later?: boolean;
+  // It goes on as soon as the network is back.
+  going?: boolean;
+  // Why it could not go on when the user last wanted it to.
+  failed?: string;
+  held_queue?: boolean;
+  noted?: boolean;
+};
+
+export type ContinueTaskRequest = {
+  // The one the user looked at.
+  cut_off_id: string;
 };
 
 export type Task = {
@@ -702,6 +733,8 @@ export type Task = {
   category_id?: string;
   // What the task has just come to is no reason to notify the user.
   hushed?: boolean;
+  // Set while status is interrupted because something other than the user cut the turn off.
+  cut_off?: CutOff;
 };
 
 export type TaskRole = 'boss' | 'boss_chat';
@@ -712,11 +745,14 @@ export type MessageKind =
   | 'failed'
   | 'stopped'
   | 'gone'
+  | 'cut'
   | 'answer'
   | 'agreed'
   | 'asked'
   | 'helped'
-  | 'unhelped';
+  | 'unhelped'
+  | 'approved'
+  | 'declined';
 
 // The task a message comes from, on messages the user did not write.
 export type MessageFrom = {
@@ -728,6 +764,8 @@ export type MessageFrom = {
   // The request for help it is about, and what the boss it comes from looks after.
   ask_id?: string;
   category_id?: string;
+  // What the user said, with approved and declined.
+  answer?: TodoAnswer;
 };
 
 // What a task's agent says about its work; riftd does not check it.
@@ -758,7 +796,8 @@ export type HubAction =
   | 'copy'
   | 'ask_boss'
   | 'answer_boss'
-  | 'make_boss';
+  | 'make_boss'
+  | 'clean';
 
 // A call of a tool with which an agent sees and reaches other tasks.
 export type AgentHubRequest = {
@@ -767,6 +806,8 @@ export type AgentHubRequest = {
   query?: string;
   project?: string;
   text?: string;
+  // The attachments of the calling task that go along with text.
+  images?: string[];
   agent?: AgentKind;
   model?: string;
   branch?: string;
@@ -788,6 +829,10 @@ export type AgentHubRequest = {
   ask_id?: string;
   cannot?: boolean;
   boss?: NewBoss;
+  // Clean up what may go, all of it or only these; asked is for riftd to say.
+  clean?: boolean;
+  task_ids?: string[];
+  asked?: boolean;
 };
 
 // A boss an agent makes for the user.
@@ -835,7 +880,10 @@ export type HubAnswer = {
   title?: string;
   why?: string;
   busy?: number;
+  held?: boolean;
   tools?: DeviceTools;
+  // How many of the images sent along were taken; an older Rift takes none and does not say so.
+  images?: number;
 };
 
 export type HubReport = {
@@ -952,6 +1000,8 @@ export type Category = {
   // How its boss may ask others for help, by their category; without a word on one the user is asked, unless both can use
   // the same devices. An older riftd sends none.
   reach?: Record<string, BossReach>;
+  // Whether what its tasks are done with is put away by itself; missing from a riftd that cannot.
+  clean?: AutoClean;
   // Two devices changed those at the same time; the stricter is in force until the user has looked.
   clash?: boolean;
 };
@@ -972,6 +1022,94 @@ export type CategoryChange = {
   // Does without the boss, or has it back to be started anew.
   off?: boolean;
   reach?: Record<string, ReachMode>;
+  clean?: CleanChange;
+};
+
+// Rift puts away by itself what is done; what changed no code stays that many hours. since is when it was turned on: what
+// was done before is left for the user (decision 0222).
+export type AutoClean = {
+  on: boolean;
+  after_hours: number;
+  since?: string;
+};
+
+export type CleanRule = {
+  n: number;
+  how: AutoClean;
+};
+
+export type CleanChange = {
+  on?: boolean;
+  after_hours?: number;
+};
+
+// ready loses nothing; open loses nothing either, but the user may not be done with it; careful has what is not merged or
+// would be gone for good; busy cannot be cleaned now.
+export type CleanState = 'ready' | 'open' | 'careful' | 'busy';
+
+// One finished task of a boss.
+export type CleanItem = {
+  task_id: string;
+  title: string;
+  project?: string;
+  branch?: string;
+  finished_at: string;
+  state: CleanState;
+  // What keeps it from being ready; what would be gone for good; and what is not merged, whose branch stays.
+  why: string[];
+  loses: string[];
+  unmerged: string[];
+  // The folder that goes with it and about how much that holds.
+  folder?: string;
+  bytes?: number;
+  // Stands for what is shown of it; cleaning what loses something takes this back.
+  seen: string;
+};
+
+export type CleanList = {
+  items: CleanItem[];
+  records: CleanRecord[];
+};
+
+export type CleanPick = {
+  task_id: string;
+  // The user's word that what seen stands for may go.
+  lose?: boolean;
+  seen?: string;
+};
+
+export type CleanRequest = {
+  tasks: CleanPick[];
+};
+
+export type CleanOutcome = {
+  task_id: string;
+  title: string;
+  done: boolean;
+  why?: string;
+  bytes?: number;
+};
+
+export type CleanResponse = {
+  outcomes: CleanOutcome[];
+};
+
+export type CleanedBy = 'rift' | 'boss' | 'user';
+
+export type CleanRecord = {
+  id: string;
+  task_id: string;
+  category_id: string;
+  title: string;
+  project?: string;
+  folder?: string;
+  branch?: string;
+  branch_kept?: boolean;
+  at: string;
+  by: CleanedBy;
+  bytes?: number;
+  lost?: string[];
+  restored_at?: string;
 };
 
 // A device begins what is next on the board, one thing at a time, while it has nothing to do.
@@ -1007,6 +1145,7 @@ export type BossRule = {
   avatar?: AvatarRule;
   off?: OffRule;
   reach?: ReachRule;
+  clean?: CleanRule;
 };
 
 // What happens before a boss writes to another: the user reads it, it is sent, or it is not.
@@ -1079,6 +1218,40 @@ export type Todo = {
   wait?: TodoWait;
   card?: TaskCard;
   clash?: TodoClash[];
+  // Where a boss asked for the user's yes; missing once that is over.
+  ask?: TodoAsk;
+};
+
+// How a boss brought something major to the user: its card shows in that conversation too (decision 0221).
+export type TodoAsk = {
+  task_id: string;
+  // Set when the conversation is on another device than the one that keeps the thing.
+  device_id?: string;
+  // The user has said what is to become of it, and Rift is at it.
+  answered?: boolean;
+  // The work that begins, in the words of the boss, once the user agrees.
+  start?: KeptStart;
+};
+
+export type KeptStart = {
+  caller: HubCaller;
+  request: AgentHubRequest;
+  tried?: boolean;
+};
+
+export type TodoSaid = 'yes' | 'later' | 'no' | 'done' | 'deleted';
+
+// What the user said when asked about something major, and what came of it.
+export type TodoAnswer = {
+  id: string;
+  title: string;
+  said: TodoSaid;
+  // Their reason, or why it could not begin.
+  note?: string;
+  failed?: boolean;
+  // The task that does it, on another device when device_id is set.
+  task_id?: string;
+  device_id?: string;
 };
 
 export type TodoClash = {
@@ -1109,6 +1282,11 @@ export type TodoChange = {
 
 export type TodoText = {
   text: string;
+};
+
+export type TodoStart = {
+  // The one the user looked at.
+  version?: number;
 };
 
 export type TodoTalk = {
@@ -1184,6 +1362,10 @@ export type Event = {
   from?: MessageFrom[];
   // On answer events.
   question?: string;
+  // On the status event of a turn that was cut off.
+  cut?: boolean;
+  // On the user_message that has a cut off task go on: the user pressed a button and wrote nothing.
+  resumed?: boolean;
 };
 
 export type AttachmentKind = 'image' | 'file';

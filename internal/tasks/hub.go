@@ -127,8 +127,14 @@ func (m *Manager) hubToolsOf(t *task) string {
 	if m.opt.Bosses != nil && m.opt.DataDir != "" {
 		names = append(names, agenttools.CreateBossName)
 	}
+	if m.opt.DataDir != "" && t.t.Agent == protocol.AgentClaudeCode {
+		names = append(names, agenttools.ViewImageName)
+	}
 	if t.kin.bossy() {
 		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName, agenttools.AskBossName, agenttools.AnswerBossName)
+		if m.cleans != nil {
+			names = append(names, agenttools.CleanFinishedName)
+		}
 	} else {
 		names = append(names, agenttools.ClaimSharedName, agenttools.ReleaseSharedName, agenttools.TakeTodoName)
 	}
@@ -147,7 +153,9 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 	isBoss := t.kin.bossy()
 	switch req.Action {
 	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubAsk, protocol.HubClaim, protocol.HubRelease,
-		protocol.HubTodos, protocol.HubTodoAdd, protocol.HubTodoChange, protocol.HubTodoTake, protocol.HubDevices:
+		protocol.HubTodos, protocol.HubTodoAdd, protocol.HubTodoChange, protocol.HubTodoTake, protocol.HubDevices,
+		// It cleans only what loses nothing, and says no by itself where the user has to.
+		protocol.HubClean:
 		return policy.Allow
 	case protocol.HubAskBoss, protocol.HubAnswerBoss:
 		if m.reachMode(t.kin.category, req) != protocol.ReachAsk {
@@ -247,7 +255,7 @@ func (m *Manager) approveHub(t *task, tool string, input map[string]any) {
 }
 
 // AgentHub answers a tool that reaches other tasks, for the token's task: the owner's own, its agent here and running.
-func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.AgentHubRequest) (string, error) {
+func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.AgentHubRequest) (out string, err error) {
 	t := m.taskByToken(token)
 	if token == "" || t == nil {
 		return "", ErrAgentToken
@@ -275,10 +283,21 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		}
 	}
 	from, me, byOthers, said := t.t, t.kin, t.byOthers, ""
+	var sent []protocol.AttachmentRef
 	if me.bossy() && !byOthers {
-		said = t.said
+		said, sent = t.said, t.sent
 	}
 	t.mu.Unlock()
+	req.Images = nil
+	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage {
+		var short string
+		req.Text, req.Images, short = m.gather(ctx, from.ID, sent, req.Text)
+		defer func() {
+			if err == nil {
+				out += short
+			}
+		}()
+	}
 	switch req.Action {
 	case protocol.HubRead, protocol.HubMessage, protocol.HubAsk, protocol.HubStop:
 		if _, here := m.kinship(req.TaskID); !here && m.opt.Peers != nil {
@@ -297,11 +316,14 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	case protocol.HubList:
 		return m.hubList(ctx, from, me, req)
 	case protocol.HubRead:
-		return m.hubRead(ctx, me, req.TaskID)
+		text, err := m.hubRead(ctx, me, req.TaskID)
+		text, _ = m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: req.TaskID}, text)
+		return text, err
 	case protocol.HubStart:
 		return m.hubStart(ctx, from, me, said, req)
 	case protocol.HubMessage:
-		return m.hubWrite(ctx, from, me, said, req)
+		out, _, err := m.hubWrite(ctx, from, me, said, req)
+		return out, err
 	case protocol.HubAsk:
 		return m.hubAsk(ctx, from, me, req)
 	case protocol.HubStop:
@@ -327,6 +349,8 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		return m.hubWays(ctx, from, req.Ways)
 	case protocol.HubMakeBoss:
 		return m.hubMakeBoss(ctx, from, byOthers, req.Boss)
+	case protocol.HubClean:
+		return m.hubClean(ctx, from, me, !byOthers, req)
 	case protocol.HubAskBoss:
 		return m.hubAskBoss(ctx, from, me, req)
 	case protocol.HubAnswerBoss:
@@ -344,6 +368,9 @@ func statusWord(t protocol.Task) string {
 	case protocol.TaskError:
 		return "出错了"
 	case protocol.TaskInterrupted:
+		if t.CutOff != nil {
+			return "被打断了，等用户决定要不要继续，不要另派一份"
+		}
 		return "停下了"
 	}
 	return "这一轮做完了"
@@ -483,6 +510,7 @@ func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error
 	if t.LastError != "" {
 		fmt.Fprintf(&b, "原因：%s\n", t.LastError)
 	}
+	b.WriteString(m.heldNote(ctx, id))
 	if p := m.projectOf(kinOf(t).place); p != "" {
 		fmt.Fprintf(&b, "项目：%s\n文件夹：%s\n", p, t.Workdir)
 	}
@@ -498,7 +526,7 @@ func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error
 		b.WriteString("\n## 最近一次说的\n" + clipped(asked[len(asked)-1], hubRead/8) + "\n")
 	}
 	if answer != "" {
-		b.WriteString("\n## 最近的回答\n" + clipped(answer, hubRead/2) + "\n")
+		b.WriteString("\n## 最近的回答\n" + clippedShowing(answer, hubRead/2) + "\n")
 	}
 	return b.String() + "\n" + notOrders, nil
 }
@@ -583,6 +611,18 @@ func known(names []string) string {
 }
 
 func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (string, error) {
+	out, err := m.giveAway(ctx, from, me, said, req, false)
+	var kept *keptError
+	if errors.As(err, &kept) {
+		// It went as it should: nothing for the agent to put right.
+		return kept.Msg, nil
+	}
+	return out, err
+}
+
+// giveAway has a new task do what from asks for. With agreed the user has just said yes to this very thing: it then does
+// not wait for others to be done.
+func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest, agreed bool) (string, error) {
 	if !m.mayStart(me) {
 		return "", &UserError{"你是被派来做这件事的，不能再派给别人。需要帮手时告诉派你来的任务"}
 	}
@@ -602,6 +642,22 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 		}
 		return "", &UserError{"请用 project 说明在哪个项目里做。" + known(names)}
 	}
+	if me.bossy() && req.TodoID == "" {
+		if err := m.notAround(ctx, me, req.Title); err != nil {
+			return "", err
+		}
+	} else if me.bossy() && !agreed {
+		todo, err := m.visibleTodo(ctx, me, req.TodoID)
+		if err == nil && (dir == "" || req.Project == "" || todo.Project == "" || todo.Project == dir) {
+			mode := from.PermissionMode
+			if c, ok := m.bossOf(me); ok {
+				mode = c.Ways.WorkerMode
+			}
+			if err := m.waitForYes(ctx, from, me, said, dir, mode, todo, req); err != nil {
+				return "", err
+			}
+		}
+	}
 	// One at a time, so that two calls at once cannot both take the last place.
 	m.handMu.Lock()
 	defer m.handMu.Unlock()
@@ -619,7 +675,7 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 	if err != nil {
 		return "", err
 	}
-	if busy >= limit {
+	if busy >= limit && !agreed {
 		return "", &UserError{fmt.Sprintf("你派出的任务已经有 %d 个在做，最多同时 %d 个。等有的做完再派", busy, limit)}
 	}
 	// only is the device it has to be, if that is settled; here, that it has to be this one.
@@ -685,20 +741,27 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 
 // startHere makes the task that does what from gives away, in the project at dir.
 func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir string, mode protocol.PermissionMode, said string, req protocol.AgentHubRequest) (protocol.Task, error) {
-	text := strings.TrimSpace(req.Text)
+	text, title := strings.TrimSpace(req.Text), ""
 	placed := func(string) {}
 	if req.TodoID != "" {
 		todo, err := m.visibleTodo(ctx, me, req.TodoID)
 		if err != nil {
 			return protocol.Task{}, err
 		}
+		if me.bossy() {
+			if err := m.waitForYes(ctx, from, me, said, dir, mode, todo, req); err != nil {
+				return protocol.Task{}, err
+			}
+		}
 		if todo, placed, err = m.holdTodo(ctx, req.TodoID, false); err != nil {
 			return protocol.Task{}, err
 		}
 		text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)
+		title = todo.Title
 	}
-	cr := protocol.CreateTaskRequest{Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
-		Prompt: text + theirWords(said) + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
+	text, shown, images := m.stage(ctx, m.categoryOf(me), protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text, req.Images)
+	cr := protocol.CreateTaskRequest{AttachmentIDs: images, Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
+		Prompt: text + theirWords(said) + shown + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
 	if cr.Agent == "" || cr.Agent == from.Agent {
 		cr.Agent, cr.ProviderID, cr.Effort = from.Agent, from.ProviderID, from.Effort
 		if cr.Model == "" {
@@ -708,7 +771,7 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	if req.Branch != "" {
 		cr.Worktree = &protocol.NewWorktree{Branch: req.Branch, Base: req.Base}
 	}
-	born := lineage{category: m.categoryOf(me), parent: from.ID, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
+	born := lineage{category: m.categoryOf(me), parent: from.ID, title: title, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
 	if me.device != "" {
 		born.device = me.device
 	}
@@ -764,52 +827,36 @@ func (m *Manager) hands(ctx context.Context, id string, me kin) (int, error) {
 	return n, nil
 }
 
-func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (string, error) {
+// hubWrite says how it stands with the message; held means that nothing comes of it before the user has the task go on.
+func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (answer string, held bool, err error) {
 	text := strings.TrimSpace(req.Text)
 	switch {
 	case text == "":
-		return "", &UserError{"消息不能为空"}
+		return "", false, &UserError{"消息不能为空"}
 	case utf8.RuneCountInString(text) > hubMessage:
-		return "", &UserError{fmt.Sprintf("消息太长，最多 %d 字", hubMessage)}
+		return "", false, &UserError{fmt.Sprintf("消息太长，最多 %d 字", hubMessage)}
 	case req.TaskID == from.ID:
-		return "", &UserError{"不能给自己发消息"}
+		return "", false, &UserError{"不能给自己发消息"}
 	}
 	if _, err := m.ownersTask(ctx, me, req.TaskID); err != nil {
-		return "", err
+		return "", false, err
 	}
+	text, images := m.receive(ctx, req.TaskID, protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text, req.Images)
 	o, err := m.lock(req.TaskID)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer o.mu.Unlock()
 	if o.t.Archived {
-		return "", &UserError{"这个任务已经归档，用户恢复它之后才能发消息"}
+		return "", false, &UserError{"这个任务已经归档，用户恢复它之后才能发消息"}
 	}
 	if m.gave(from.ID, me, o.kin) {
 		if err := m.opt.Store.SetOwed(ctx, o.t.ID); err != nil {
-			return "", err
+			return "", false, err
 		}
 	}
 	body := fmt.Sprintf("【来自 Rift 里的任务「%s」（%s），不是用户直接说的】\n\n%s", from.Title, from.ID, quoted(said, text))
-	return m.pass(ctx, o, protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}, body)
-}
-
-// pass puts a message the user did not write in o's queue, has o start on it if it can, and says which it was. Caller
-// holds o.mu.
-func (m *Manager) pass(ctx context.Context, o *task, from protocol.MessageFrom, body string) (string, error) {
-	if _, err := m.opt.Store.EnqueueFrom(ctx, o.t.ID, "q_"+randHex(8), body, []protocol.MessageFrom{from}); err != nil {
-		return "", err
-	}
-	if err := m.emitQueue(ctx, o); err != nil {
-		return "", err
-	}
-	if o.t.Status != protocol.TaskIdle || o.paused || o.firstPending {
-		return "已经排队，它这一轮结束后就会看到。", nil
-	}
-	if !m.wake(ctx, o) {
-		return "已经排队。它连续自动处理了很多次，要等用户说话才会继续。", nil
-	}
-	return "已送到，它开始处理了。", m.advance(ctx, o)
+	return m.pass(ctx, o, m.stopBy(from, me), protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}, body, images...)
 }
 
 func (m *Manager) hubStop(ctx context.Context, from protocol.Task, me kin, id string) (string, error) {
@@ -819,18 +866,10 @@ func (m *Manager) hubStop(ctx context.Context, from protocol.Task, me kin, id st
 	if _, err := m.ownersTask(ctx, me, id); err != nil {
 		return "", err
 	}
-	o, err := m.lock(id)
-	if err != nil {
+	if err := m.interrupt(ctx, id, m.stopBy(from, me)); err != nil {
 		return "", err
 	}
-	if active(o) {
-		o.interruptWhy = "由任务「" + from.Title + "」停下"
-	}
-	o.mu.Unlock()
-	if err := m.Interrupt(ctx, id); err != nil {
-		return "", err
-	}
-	return "已让它停下。", nil
+	return "已让它停下。要它换个做法，直接用 message_task 发新的要求，它会接着做。", nil
 }
 
 func (m *Manager) hubStatus(ctx context.Context, id string, req protocol.AgentHubRequest) (string, error) {

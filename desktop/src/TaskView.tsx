@@ -66,6 +66,7 @@ import {
 } from '../../shared/turns';
 import { AskCard, AskStepBody } from './AskCard';
 import { BackgroundBar } from './BackgroundBar';
+import { CutOffDock } from './CutOff';
 import { ContextMeter } from './ContextMeter';
 import {
   AttachmentLightbox,
@@ -82,6 +83,8 @@ import {
 import { EnvOnCard, EnvRequestCard } from './EnvVars';
 import { MemoryLine } from './Memory';
 import { asksForEnvVar } from '../../shared/envvars';
+import { passedOver, type Thing } from '../../shared/board';
+import { Answered, Asks } from './Consent';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
 import { useFollow } from './follow';
@@ -178,6 +181,7 @@ import type {
   ProvidersView,
   SendMode,
   Task,
+  Todo,
 } from '../../shared/types';
 
 const modeIcon = {
@@ -264,7 +268,10 @@ export function useTaskImages(
       ),
       attachments: cachedLoader((aid) =>
         fetchAttachment(task.device, task.id, deliveredImage(aid, '')).then(
-          (r) => (r.data?.kind === 'image' ? r.data.src : null),
+          (r) => {
+            if (r.error) throw new Error(r.error);
+            return r.data?.kind === 'image' ? r.data.src : null;
+          },
         ),
       ),
     }),
@@ -1080,6 +1087,10 @@ function BlockView({
         </div>
       );
     case 'note':
+      if (b.from?.answer)
+        return (
+          <Answered key={b.key} answer={b.from.answer} device={device ?? ''} />
+        );
       if (b.from)
         return (
           <Aside
@@ -1345,7 +1356,12 @@ export function TaskView(props: {
   // All bosses as the task's device knows them, and what each device is called.
   bosses?: Category[];
   nameOfDevice: (id: string) => string;
+  // What the boss asks the user's yes for here, and the devices that keep such things.
+  asks: Thing[];
+  boardOn: { name: (d: string) => string; online: (d: string) => boolean };
+  onTodo: (device: string, t: Todo) => void;
   onBossSettings: () => void;
+  onClean?: () => void;
   onTalkAside: () => void;
   // onNewTask opens a new task with a model this one cannot switch to, carrying what was typed.
   onNewTask: (pick: ModelPick, prompt: string) => void;
@@ -1537,7 +1553,7 @@ export function TaskView(props: {
     () => retryNotice(events, task.status),
     [events, task.status],
   );
-  const retryInit = firstPending && !active;
+  const retryInit = firstPending && !active && !task.cut_off;
 
   useEffect(() => {
     setText('');
@@ -1628,7 +1644,9 @@ export function TaskView(props: {
   const waitingReply = awaitingReply(items, task.status);
   const thinking = waitingReply || thinkingIn(last);
 
-  const follow = useFollow(feedRef, items, task.id, items[0]?.key);
+  // What is asked at the end is to be seen as well.
+  const shownNow = useMemo(() => [items, props.asks], [items, props.asks]);
+  const follow = useFollow(feedRef, shownNow, task.id, items[0]?.key);
   const { stay } = follow;
   const earlier = useEarlierFeed({
     history: props.history,
@@ -1817,6 +1835,10 @@ export function TaskView(props: {
       return;
     await respond('allow');
   };
+  const goOn = () =>
+    run(() =>
+      window.rift.continueTask(task.device, task.id, task.cut_off?.id ?? ''),
+    );
   const rerunInit = () =>
     run(() => window.rift.retryInitScript(task.device, task.id));
 
@@ -1987,6 +2009,7 @@ export function TaskView(props: {
                       task={task}
                       boss={props.boss}
                       disabled={disabled}
+                      onClean={props.onClean}
                       onSettings={props.onBossSettings}
                       onTalkAside={props.onTalkAside}
                     />
@@ -2177,6 +2200,13 @@ export function TaskView(props: {
                       />
                     </Detail.Provider>
                     {waitingReply && <Thinking />}
+                    <Asks
+                      list={props.asks}
+                      passed={(t) => passedOver(t, events)}
+                      online={(d) => props.connected && props.boardOn.online(d)}
+                      deviceName={props.boardOn.name}
+                      onTodo={props.onTodo}
+                    />
                   </div>
                   {follow.away && (
                     <ToLatest
@@ -2231,6 +2261,11 @@ export function TaskView(props: {
                           </button>
                         </div>
                       )}
+                      <CutOffDock
+                        task={task}
+                        disabled={disabled}
+                        onContinue={() => void goOn()}
+                      />
                       <BackgroundBar
                         entries={background}
                         disabled={!online}

@@ -24,6 +24,8 @@ const (
 	MessageFailed  MessageKind = "failed"
 	MessageStopped MessageKind = "stopped"
 	MessageGone    MessageKind = "gone"
+	// MessageCut is that work was cut off and waits for the user; more will come of it.
+	MessageCut MessageKind = "cut"
 	// MessageAnswer is a task's own answer to the user, on an answer event.
 	MessageAnswer MessageKind = "answer"
 	// MessageAgreed is no longer sent: what a conversation beside a boss's own passed on to it before it gave work away
@@ -33,6 +35,9 @@ const (
 	MessageAsked    MessageKind = "asked"
 	MessageHelped   MessageKind = "helped"
 	MessageUnhelped MessageKind = "unhelped"
+	// MessageApproved and MessageDeclined are what the user said of something major a boss had brought up.
+	MessageApproved MessageKind = "approved"
+	MessageDeclined MessageKind = "declined"
 )
 
 // MessageFrom is the task a message comes from, on messages the user did not write.
@@ -45,6 +50,8 @@ type MessageFrom struct {
 	// AskID is the request for help it is about, and CategoryID that of the boss it comes from.
 	AskID      string `json:"ask_id,omitempty"`
 	CategoryID string `json:"category_id,omitempty"`
+	// Answer is what the user said, on MessageApproved and MessageDeclined.
+	Answer *TodoAnswer `json:"answer,omitempty"`
 }
 
 // TaskCard is what a task's agent says about its work, for the user and for other agents. riftd does not check it.
@@ -88,6 +95,8 @@ const (
 	HubAnswerBoss HubAction = "answer_boss"
 	// HubMakeBoss makes a boss the user asked for, or without a name lists those there are.
 	HubMakeBoss HubAction = "make_boss"
+	// HubClean looks at what a boss's tasks are done with, and cleans up what loses nothing.
+	HubClean HubAction = "clean"
 )
 
 // AgentHubRequest is a call of such a tool (POST /v1/agent/hub); which fields apply depends on Action.
@@ -99,9 +108,11 @@ type AgentHubRequest struct {
 	Query   string `json:"query,omitempty"`
 	Project string `json:"project,omitempty"`
 	// Text is the message, what the new task is to do, or what the turn is for.
-	Text  string    `json:"text,omitempty"`
-	Agent AgentKind `json:"agent,omitempty"`
-	Model string    `json:"model,omitempty"`
+	Text string `json:"text,omitempty"`
+	// Images are the attachments of the calling task that go along with Text: riftd says which, never the agent.
+	Images []string  `json:"images,omitempty"`
+	Agent  AgentKind `json:"agent,omitempty"`
+	Model  string    `json:"model,omitempty"`
 	// Branch has the new task work on a new branch in a worktree of its own, started from Base.
 	Branch string `json:"branch,omitempty"`
 	Base   string `json:"base,omitempty"`
@@ -129,6 +140,11 @@ type AgentHubRequest struct {
 	Ways *WaysChange `json:"ways,omitempty"`
 	// Boss is the one to make.
 	Boss *NewBoss `json:"boss,omitempty"`
+	// Clean cleans up, all that may go or only TaskIDs; without it nothing changes. Asked means the user's own words led
+	// to it: riftd says so, never the agent.
+	Clean   bool     `json:"clean,omitempty"`
+	TaskIDs []string `json:"task_ids,omitempty"`
+	Asked   bool     `json:"asked,omitempty"`
 }
 
 // NewBoss is a boss an agent makes for the user: what it is called, what it looks after in a line, and which projects.
@@ -191,8 +207,12 @@ type HubAnswer struct {
 	// at work there.
 	Why  string `json:"why,omitempty"`
 	Busy int    `json:"busy,omitempty"`
+	// Held means that a message waits there for the user to have the task go on.
+	Held bool `json:"held,omitempty"`
 	// Tools is what the device has, for what is about devices.
 	Tools *DeviceTools `json:"tools,omitempty"`
+	// Images is how many of the request's images were taken along; a Rift from before takes none and does not say so.
+	Images int `json:"images,omitempty"`
 }
 
 // HubReport is word on work done for a task of another device (POST /v1/hub/reports), sent until it is taken.

@@ -5,7 +5,7 @@ import {
   otherView,
   viewSwitch,
 } from '@shared/diffblock';
-import { attachmentId, projectImagePath } from '@shared/mdimage';
+import { attachmentId, projectImagePath, unseenImage } from '@shared/mdimage';
 import type { Kind, PathRef } from '@shared/pathlinks';
 import type { ImageSource } from 'expo-image';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -101,7 +101,11 @@ function Picture(props: { url: string; alt: string; mentioned?: boolean }) {
   const source: ImageSource | undefined = data ? { uri: data } : undefined;
   if (!source || failed)
     return props.mentioned ? null : (
-      <Text style={[sized(16, 26), { color: c.text }]}>{props.alt}</Text>
+      <Text style={[sized(16, 26), { color: c.text }]}>
+        {aid && from && (failed || data === null)
+          ? unseenImage(props.alt, from.why?.(aid) ?? '')
+          : props.alt}
+      </Text>
     );
   const name = props.alt || rel || '图片';
   return (

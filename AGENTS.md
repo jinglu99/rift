@@ -40,10 +40,11 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/netproxy` | 按模型供应商和 Agent 账号选的代理：解析地址、经代理发请求，以及给登录的 Agent 用的本机代理入口（决策 0202） |
 | `internal/devicesettings` | 本机的设备设置（是否加载宿主机的技能和 MCP、按供应商是否替其他设备转发、是否允许从其他设备打开终端和本机网页、按供应商和 Agent 账号的代理），存 `device-settings.json`，修改只改发来的字段（决策 0116） |
 | `internal/keepawake` | 插着电源时不让这台 Mac 自动睡眠，由设备设置里的开关控制（决策 0211） |
+| `internal/wake` | 看出这台电脑睡过、网络有没有恢复，给被打断的任务用（决策 0223） |
 | `internal/localsettings` | 没登录时代替服务端账号：本机的模型供应商和模型偏好，登录后加入账号（决策 0187） |
 | `internal/envvars` | 环境变量：名字规则、本机保存的值、按勾选的设备在设备之间送达；不保密的“普通”变量送到自己的所有电脑和服务器（决策 0180、0188） |
 | `internal/envrun` | `rift-env`：按需取值运行一条命令并给输出打码，也用来保存已有的凭证（决策 0180） |
-| `internal/boss` | 分类和总管：每个分类管哪些项目、总管的名字和做法、交给总管的说明（决策 0204）；每个分类能在哪些设备上做，在自己的设备之间核对（决策 0207） |
+| `internal/boss` | 分类和总管：每个分类管哪些项目、总管的名字和做法、交给总管的说明（决策 0204）；每个分类能在哪些设备上做，在自己的设备之间核对（决策 0207）；是否自动清理做完的任务（决策 0222，核对和清理在 `internal/tasks`） |
 | `internal/hub` | 跨设备派活：调用自己的其他电脑和服务器、列出本机有什么工具（决策 0208）；选设备和把关在 `internal/tasks` |
 | `internal/memory` | 记忆：归属范围、存取、凭证检查、交给 Agent 的规则和目录、导入 Claude Code 以前的记忆、在勾选的设备之间合并和交接（决策 0185） |
 | `internal/deviceaddr` | 设备上报的自己的地址：tailnet 地址在前，然后是各网卡和 VPN 的 IPv4 地址（决策 0121） |
@@ -108,7 +109,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make icons` | 按 `scripts/icons.cjs` 里的设计重新生成桌面端（`desktop/assets/`）和手机端（`mobile/assets/images/`）的全部图标，仅 macOS |
 | `make dev-riftd` | 启动本机 riftd（本地 socket `~/.rift/riftd.sock` + 调试端口 `127.0.0.1:17443`） |
 | `make mobile-native` | 用 gomobile 把手机节点打成 AAR（需要 Android SDK/NDK、JDK 17；不进 check 和 CI，下载不通时设 `GOPROXY`） |
-| `make mobile-apk` | 打出签名的 Android release 安装包 `bin/rift-<版本>-android-arm64.apk`；签名配置由 `RIFT_ANDROID_SIGNING` 指定（本地和 `release.yml` 共用，正式版 CI 用 `ANDROID_RELEASE_*` Secrets，决策 0026、0117），不进 check；`RIFT_APP_VARIANT=test` 时打包名独立的测试版 `bin/rift-<版本>-test-android-arm64.apk`（`dev-build.yml` 强制用 `ANDROID_TEST_*` 专用测试密钥签名，本地不传 `RIFT_ANDROID_SIGNING` 时才退回调试密钥，决策 0075、0117） |
+| `make mobile-apk` | 打出签名的 Android release 安装包 `bin/rift-<版本>-android-arm64.apk`；签名配置由 `RIFT_ANDROID_SIGNING` 指定（本地和 `release.yml` 共用，正式版 CI 用 `ANDROID_RELEASE_*` Secrets，决策 0026、0117），不进 check；正式版的证书和 `mobile/release-cert.sha256` 登记的不一致就报错，公开前还会和上一个正式版再比一次（决策 0224）；`RIFT_APP_VARIANT=test` 时打包名独立的测试版 `bin/rift-<版本>-test-android-arm64.apk`（`dev-build.yml` 强制用 `ANDROID_TEST_*` 专用测试密钥签名，本地不传 `RIFT_ANDROID_SIGNING` 时才退回调试密钥，决策 0075、0117） |
 | `make dev-desktop` / `make dev-mobile` | 启动桌面端 / Expo 开发服务器 |
 
 ## 开工前

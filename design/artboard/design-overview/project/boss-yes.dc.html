@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>小北有事等你批准</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/together/base.css">
+<link rel="stylesheet" href="./pages/together/boss.css">
+<link rel="stylesheet" href="./pages/together/talk.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body, .swin { height: 800px; min-height: 0; } .swin { width: 1280px; }
+.yes { margin: 0 0 10px; border-radius: 14px; background: var(--color-surface); box-shadow: 0 0 0 0.5px var(--color-separator), 0 0 0 3px color-mix(in srgb, var(--color-awaiting) 18%, transparent); font: 400 14px/22px var(--font-sans); }
+.yh { display: flex; gap: 10px; padding: 12px 16px; } .yh > div { flex: 1; min-width: 0; } .yh b, .st b { display: block; font: 600 14px/20px var(--font-sans); } .yh small, .st small, .nn { font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.yh > i { flex: none; width: 9px; height: 9px; margin: 6px 3px 0 0; border-radius: 50%; background: var(--color-awaiting); }
+.yb { padding: 0 16px 14px 38px; } .yb p { margin: 0; color: var(--color-ink-2); } .yb .risk { margin: 10px 0; padding: 8px 12px 10px; border-radius: 8px; background: color-mix(in srgb, var(--color-attention) 10%, transparent); } .yb small { display: block; font: 600 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.nn { margin: 0 0 8px; } .lk { margin-top: 10px; font: 500 12px/20px var(--font-sans); color: var(--color-ink-2); }
+.st { display: flex; gap: 10px; margin: 0 0 16px; padding: 12px 16px; border-radius: 10px; background: var(--color-code); } .st > div { flex: 1; } .st > span { font: 500 12px/20px var(--font-sans); color: var(--color-ink-2); } .st > em { font-style: normal; color: var(--color-done); } .st > em.x { color: var(--color-ink-3); }
+</style>
+</helmet>
+<div class="swin app"><div class="sb"><div class="traffic" style="padding:2px 8px 6px"><i></i><i></i><i></i></div><h4>总管</h4><div class="r on"><span class="av">北</span><div><b>小北<u>工作</u></b><small>没有在做的事</small></div></div><h4>项目</h4><div class="r"><div><b>web-app</b></div></div></div><div class="ch"><div class="hd"><span class="av s">北</span><b>小北</b><span class="dv">工作</span><span style="flex:1"></span><button class="btn txt">单独聊</button><button class="btn txt">做法</button></div><div class="bd"><div class="me">旧的登录方式还有人用吗？没有的话就删掉</div><p>还有 12 个人在用。删掉收不回来，要你点一下批准。数据库搬家也一起问你。</p><div class="nn">有 2 件事等你批准，互不影响</div><div class="yes"><div class="yh"><i></i><div><b>删掉旧的账号密码登录</b><small>你批准后马上开工</small></div><small>⌄</small></div><div class="yb"><p>以后只能用手机号登录。最近 30 天还有 12 个人用旧方式，他们下次打开要重新登录一次。</p><div class="risk"><small>为什么要你批准</small>旧密码删掉就找不回来。删之前会先备份，备份留 30 天。</div><small>为什么要做</small>登录页少一半选项，也不用再维护两套登录。<div class="lk">看交给 Agent 的完整要求</div><div class="acts"><button class="btn go">批准</button><button class="btn">不批准</button></div></div></div><div class="yes"><div class="yh"><i></i><div><b>把数据库搬到新机器</b><small>等你批准</small></div><small>›</small></div></div></div><div class="ipt">告诉小北要做什么，或者问任何一件事</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

@@ -172,6 +172,13 @@ func forwardable(method, path string) bool {
 		if what == "" {
 			return id != "" && method == http.MethodPut
 		}
+		if what == "cleanup" {
+			// What its tasks are done with, to clean up (decision 0222).
+			return id != "" && (method == http.MethodGet || method == http.MethodPost)
+		}
+		if part := strings.Split(what, "/"); len(part) == 3 && part[0] == "cleanup" && part[2] == "restore" {
+			return id != "" && part[1] != "" && method == http.MethodPost
+		}
 		return id != "" && method == http.MethodPost && (what == "undo" || what == "boss" || what == "chats")
 	case path == "/v1/todos":
 		// The board there; the peer lets only its owner through (decision 0206).

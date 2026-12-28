@@ -72,6 +72,7 @@ import type {
   UpdateProjectRequest,
   UpdateStatus,
   CategoryChange,
+  CleanPick,
   StartBossRequest,
   TodoChange,
 } from '../../shared/types';
@@ -749,6 +750,16 @@ app.whenReady().then(() => {
     (_e, device: string, id: string, toolUseId: string, action: string) =>
       call(routes.stepAction(device, id, toolUseId, action)),
   );
+  ipcMain.handle(
+    'riftd:continue',
+    (_e, device: string, id: string, cut: string) =>
+      call(routes.continueTask(device, id, cut)),
+  );
+  ipcMain.handle(
+    'riftd:continue-later',
+    (_e, device: string, id: string, cut: string) =>
+      call(routes.continueLater(device, id, cut)),
+  );
   ipcMain.handle('riftd:retry-init-script', (_e, device: string, id: string) =>
     call(routes.retryInitScript(device, id)),
   );
@@ -826,8 +837,10 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:delete-todo', (_e, device: string, id: string) =>
     call(routes.deleteTodo(device, id)),
   );
-  ipcMain.handle('riftd:start-todo', (_e, device: string, id: string) =>
-    call(routes.startTodo(device, id)),
+  ipcMain.handle(
+    'riftd:start-todo',
+    (_e, device: string, id: string, version: number) =>
+      call(routes.startTodo(device, id, version)),
   );
   ipcMain.handle(
     'riftd:todo-back',
@@ -865,6 +878,19 @@ app.whenReady().then(() => {
     'riftd:start-boss',
     (_e, device: string, id: string, req: StartBossRequest) =>
       call(routes.startBoss(device, id, req)),
+  );
+  ipcMain.handle('riftd:cleanable', (_e, device: string, id: string) =>
+    call(routes.cleanable(device, id)),
+  );
+  ipcMain.handle(
+    'riftd:clean-tasks',
+    (_e, device: string, id: string, tasks: CleanPick[]) =>
+      call(routes.cleanTasks(device, id, tasks)),
+  );
+  ipcMain.handle(
+    'riftd:restore-cleaned',
+    (_e, device: string, id: string, record: string) =>
+      call(routes.restoreCleaned(device, id, record)),
   );
   ipcMain.handle('riftd:start-boss-chat', (_e, device: string, id: string) =>
     call(routes.startBossChat(device, id)),

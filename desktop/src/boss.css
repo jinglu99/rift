@@ -736,3 +736,126 @@ button.handed-row:hover {
   margin: 0;
   accent-color: var(--color-ink);
 }
+
+/* What is done with, to clean up (decision 0222). */
+.dialog.clean {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(720px, calc(100vh - 48px));
+  padding: 0;
+  overflow: hidden;
+  outline: none;
+}
+.clean-h {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 16px 16px 12px 20px;
+}
+.clean-b {
+  flex: 1;
+  min-height: 0;
+  padding: 0 20px 16px;
+  overflow-y: auto;
+}
+.clean-p {
+  margin: 0;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.clean-none {
+  padding: 36px 0;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-3);
+  text-align: center;
+}
+.clean-b .gh {
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.clean-b .gh small {
+  flex: none;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.clean-all {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 500 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.clean-all:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+.clean-r {
+  align-items: flex-start;
+}
+.clean-r label {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.clean-r input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 3px 0 0;
+  accent-color: var(--color-ink);
+}
+.clean-r label > span {
+  min-width: 0;
+}
+.clean-r b,
+.clean-r small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.clean-r b {
+  font: 500 14px/20px var(--font-sans);
+}
+.clean-r small {
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.clean-r small.why {
+  color: var(--color-ink-2);
+}
+.clean-r small.lost {
+  color: var(--color-error);
+}
+.clean-r .btn {
+  flex: none;
+}
+.clean-came {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-code);
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.clean-came ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--color-ink-2);
+}
+.clean-f {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 0.5px solid var(--color-separator);
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}

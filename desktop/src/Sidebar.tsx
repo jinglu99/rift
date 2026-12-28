@@ -17,6 +17,7 @@ import type { Device } from '../../shared/types';
 import { Bosses } from './Bosses';
 import { UpdateBanner } from './AppUpdate';
 import { ConfirmDialog } from './ConfirmDialog';
+import { type CutActions, CutOffCard } from './CutOff';
 import { DeviceFilter } from './DeviceFilter';
 import { Icon } from './Icon';
 import {
@@ -67,6 +68,7 @@ export function Sidebar(props: {
   // What each task that waits for the user asks, by key.
   asked: ReadonlyMap<string, Asked>;
   onDecide: Decide;
+  cutActions: CutActions;
   // What the user has looked at, undefined until known.
   seen: Seen | undefined;
   recentHours: number;
@@ -402,6 +404,7 @@ export function Sidebar(props: {
           c={c}
           onDecide={props.onDecide}
         />
+        <CutOffCard rows={list.cut} c={c} actions={props.cutActions} />
         {!archived && (
           <Bosses
             bosses={props.bosses.filter(

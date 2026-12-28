@@ -1,3 +1,4 @@
+import { remindsOf } from './cutoff';
 import { type DeviceTask, onlyBackground } from './state';
 import type { Avatar, Category, Task } from './types';
 
@@ -92,7 +93,7 @@ export function bossesOf(p: {
         .sort((a, b) => at(b) - at(a));
       const work = here.filter((t) => !bossy(t) && given(t, task));
       const waits = (t: DeviceTask) =>
-        p.online(t.device) && t.status === 'waiting';
+        p.online(t.device) && (t.status === 'waiting' || remindsOf(t));
       const goes = (t: DeviceTask) => p.online(t.device) && atWork(t);
       return {
         key: task.key,

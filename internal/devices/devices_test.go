@@ -676,6 +676,14 @@ func TestForwardableCategoryRoutes(t *testing.T) {
 		{http.MethodPost, "/v1/categories//boss", false},
 		{http.MethodPost, "/v1/categories/work/other", false},
 		{http.MethodPost, "/v1/categories/work/boss/x", false},
+		{http.MethodGet, "/v1/categories/work/cleanup", true},
+		{http.MethodPost, "/v1/categories/work/cleanup", true},
+		{http.MethodDelete, "/v1/categories/work/cleanup", false},
+		{http.MethodGet, "/v1/categories//cleanup", false},
+		{http.MethodPost, "/v1/categories/work/cleanup/clean_1/restore", true},
+		{http.MethodGet, "/v1/categories/work/cleanup/clean_1/restore", false},
+		{http.MethodPost, "/v1/categories/work/cleanup//restore", false},
+		{http.MethodPost, "/v1/categories/work/cleanup/clean_1", false},
 		{http.MethodPost, "/v1/agent/hub", false},
 	} {
 		if got := forwardable(tc.method, tc.path); got != tc.want {

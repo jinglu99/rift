@@ -4,6 +4,7 @@ import type {
   AddReposRequest,
   AgentKind,
   CategoryChange,
+  CleanPick,
   CreateTaskRequest,
   DeviceAgentEnv,
   DeviceSettings,
@@ -388,6 +389,11 @@ export const routes = {
       'POST',
       `${taskPath(device, id)}/steps/${enc(toolUseId)}/${action === 'background' ? 'background' : 'stop'}`,
     ),
+  // cut is the id of what the user saw; a task somebody else had go on meanwhile comes back as it is.
+  continueTask: (device: unknown, id: unknown, cut: unknown) =>
+    r('POST', `${taskPath(device, id)}/continue`, { cut_off_id: s(cut) }),
+  continueLater: (device: unknown, id: unknown, cut: unknown) =>
+    r('POST', `${taskPath(device, id)}/continue/later`, { cut_off_id: s(cut) }),
   retryInitScript: (device: unknown, id: unknown) =>
     r('POST', `${taskPath(device, id)}/init-script/retry`),
   stepOutput: (device: unknown, id: unknown, toolUseId: unknown) =>
@@ -439,8 +445,9 @@ export const routes = {
   deleteTodo: (device: unknown, id: unknown) => r('DELETE', todo(device, id)),
   todoBack: (device: unknown, id: unknown, text: unknown) =>
     r('POST', todo(device, id, '/back'), { text: s(text) }),
-  startTodo: (device: unknown, id: unknown) =>
-    r('POST', todo(device, id, '/start')),
+  // version is the one the user looked at.
+  startTodo: (device: unknown, id: unknown, version?: number) =>
+    r('POST', todo(device, id, '/start'), version ? { version } : undefined),
   todoTalk: (device: unknown, id: unknown) =>
     r('GET', todo(device, id, '/talk')),
   askTodo: (device: unknown, id: unknown, text: unknown) =>
@@ -459,6 +466,12 @@ export const routes = {
     r('POST', category(device, id, '/boss'), req),
   startBossChat: (device: unknown, id: unknown) =>
     r('POST', category(device, id, '/chats')),
+  cleanable: (device: unknown, id: unknown) =>
+    r('GET', category(device, id, '/cleanup')),
+  cleanTasks: (device: unknown, id: unknown, tasks: CleanPick[]) =>
+    r('POST', category(device, id, '/cleanup'), { tasks }),
+  restoreCleaned: (device: unknown, id: unknown, record: unknown) =>
+    r('POST', category(device, id, `/cleanup/${enc(record)}/restore`)),
   setTitle: (device: unknown, id: unknown, title: unknown) =>
     r('PUT', `${taskPath(device, id)}/title`, { title }),
   setModel: (device: unknown, id: unknown, model: unknown) =>

@@ -137,6 +137,13 @@ func (m *Manager) Running() int {
 	return len(m.m)
 }
 
+// Open is whether the task has a terminal with a program running in it.
+func (m *Manager) Open(taskID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.m[taskID] != nil
+}
+
 // CloseTask ends the task's terminal, if any; it returns once the shell has been told to hang up.
 func (m *Manager) CloseTask(taskID string) {
 	m.mu.Lock()

@@ -2367,6 +2367,70 @@
       "h": 720,
       "title": "小北拿到结果接着派活",
       "page": "desktop"
+    },
+    "boss-yes.dc.html": {
+      "x": 0,
+      "y": 27438,
+      "w": 1280,
+      "h": 800,
+      "title": "重大的事在对话里就能批准：和任务板是同一件，不挡着继续说话",
+      "page": "desktop"
+    },
+    "boss-yes-done.dc.html": {
+      "x": 1360,
+      "y": 27438,
+      "w": 1280,
+      "h": 800,
+      "title": "处理后留下结果，不再能点",
+      "page": "desktop"
+    },
+    "boss-phone-yes.dc.html": {
+      "x": 2350,
+      "y": 9761,
+      "w": 390,
+      "h": 844,
+      "title": "重大的事在对话里批准",
+      "page": "mobile"
+    },
+    "cut-list.dc.html": {
+      "x": 0,
+      "y": 28540,
+      "w": 1180,
+      "h": 760,
+      "title": "醒来后：几个任务上次没做完",
+      "page": "desktop"
+    },
+    "cut-talk.dc.html": {
+      "x": 1260,
+      "y": 28540,
+      "w": 1180,
+      "h": 760,
+      "title": "会话里：写明原因，点了才继续",
+      "page": "desktop"
+    },
+    "cut-boss.dc.html": {
+      "x": 2520,
+      "y": 28540,
+      "w": 1180,
+      "h": 760,
+      "title": "总管的对话里只留一行，可以从这里继续",
+      "page": "desktop"
+    },
+    "cut-phone.dc.html": {
+      "x": 0,
+      "y": 11800,
+      "w": 390,
+      "h": 844,
+      "title": "首页最上面：上次没做完",
+      "page": "mobile"
+    },
+    "cut-phone-talk.dc.html": {
+      "x": 470,
+      "y": 11800,
+      "w": 390,
+      "h": 844,
+      "title": "会话里点继续",
+      "page": "mobile"
     }
   },
   "order": [
@@ -2661,7 +2725,15 @@
     "boss-stop.dc.html",
     "boss-ask.dc.html",
     "boss-reply.dc.html",
-    "boss-answered.dc.html"
+    "boss-answered.dc.html",
+    "boss-yes.dc.html",
+    "boss-yes-done.dc.html",
+    "boss-phone-yes.dc.html",
+    "cut-list.dc.html",
+    "cut-talk.dc.html",
+    "cut-boss.dc.html",
+    "cut-phone.dc.html",
+    "cut-phone-talk.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -3242,9 +3314,9 @@
       "kind": "section",
       "x": -40,
       "y": 9721,
-      "w": 2350,
+      "w": 2820,
       "h": 924,
-      "name": "总管（决策 0204、0213、0214）",
+      "name": "总管（决策 0204、0213、0214、0221）",
       "page": "mobile"
     },
     "todo-desktop": {
@@ -3309,6 +3381,33 @@
       "h": 840,
       "name": "总管互相帮忙（决策 0214）",
       "page": "desktop"
+    },
+    "boss-yes-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 27398,
+      "w": 2720,
+      "h": 920,
+      "name": "总管：在对话里批准重大的事（决策 0221）",
+      "page": "desktop"
+    },
+    "cut-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 28500,
+      "w": 3780,
+      "h": 880,
+      "name": "上次没做完的任务（决策 0223）",
+      "page": "desktop"
+    },
+    "cut-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 11760,
+      "w": 940,
+      "h": 924,
+      "name": "上次没做完的任务（决策 0223）",
+      "page": "mobile"
     }
   },
   "designSystems": []

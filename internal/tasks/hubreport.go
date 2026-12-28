@@ -30,6 +30,7 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	if m.closing.Load() {
 		return
 	}
+	m.bringReported(m.cloneCtx, id)
 	t, err := m.lock(id)
 	if err != nil {
 		return
@@ -47,8 +48,12 @@ func (m *Manager) settle(ctx context.Context, id string) {
 		err = m.tell(ctx, t)
 	}
 	boss := t.kin.bossy()
+	cut := t.t.CutOff != nil && !active(t)
+	if cut && err == nil {
+		err = m.owesCut(ctx, t)
+	}
 	t.mu.Unlock()
-	if done {
+	if done || cut {
 		m.letGo(ctx, id)
 	}
 	if done && boss {
@@ -61,6 +66,7 @@ func (m *Manager) settle(ctx context.Context, id string) {
 		return
 	}
 	m.aside(ctx, parent, word)
+	m.bringReported(m.cloneCtx, parent)
 	p, err := m.lock(parent)
 	if err != nil {
 		return
@@ -74,7 +80,8 @@ func (m *Manager) settle(ctx context.Context, id string) {
 // finished is whether t is really done with what it was at, with nothing going on in the background and nothing left to
 // start on. Caller holds t.mu.
 func (m *Manager) finished(ctx context.Context, t *task) (bool, error) {
-	if active(t) || t.firstPending && t.t.Status == protocol.TaskIdle || t.backgroundRunning() {
+	// What was cut off is not done: the user decides whether it goes on.
+	if active(t) || t.t.CutOff != nil || t.firstPending && t.t.Status == protocol.TaskIdle || t.backgroundRunning() {
 		return false, nil
 	}
 	if t.t.Status == protocol.TaskIdle && !t.paused {
@@ -106,14 +113,14 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 	}
 	device, to := m.hears(t.kin)
 	if device != "" {
-		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), device, to, from, clipped(text, reportLen))
+		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), device, to, from, clippedShowing(text, reportLen))
 		t.told = t.told || ok
 		if ok && err == nil {
 			m.pumps.Go(func() { m.sendOut(context.Background()) })
 		}
 		return "", from, err
 	}
-	ok, err := m.opt.Store.Report(ctx, to, from, clipped(text, reportLen))
+	ok, err := m.opt.Store.Report(ctx, to, from, clippedShowing(text, reportLen))
 	t.told = t.told || ok
 	if !ok || err != nil {
 		return "", from, err
@@ -130,12 +137,13 @@ func orElse(s, other string) string {
 
 var kindWords = map[protocol.MessageKind]string{
 	protocol.MessageDone: "做完了", protocol.MessageFailed: "出错了", protocol.MessageStopped: "被停下了", protocol.MessageGone: "被删除了",
+	protocol.MessageCut: "被打断了，等用户决定",
 }
 
 // tell wakes t with the reports waiting for it, all in one message. While it works, waits for the user or was stopped
 // by them, they wait: the next time it comes to rest looks again. Caller holds t.mu.
 func (m *Manager) tell(ctx context.Context, t *task) error {
-	if t.t.Status != protocol.TaskIdle || t.paused || t.firstPending || t.t.Archived {
+	if t.t.Status != protocol.TaskIdle || t.paused || t.userStopped() || t.firstPending || t.t.Archived {
 		return nil
 	}
 	all, err := m.opt.Store.Reports(ctx, t.t.ID)
@@ -148,19 +156,22 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 	if bossWord(all[0].From.Kind) {
 		return m.tellOfBoss(ctx, t, all[0])
 	}
+	if all[0].From.Answer != nil {
+		return m.tellOfAnswers(ctx, t, all)
+	}
 	var b strings.Builder
 	b.WriteString("【来自 Rift，不是用户说的】你派出的任务有结果了。\n")
 	var from []protocol.MessageFrom
 	last, used := int64(0), 0
 	for _, r := range all {
-		if used += len([]rune(r.Text)); used > reportsLen && len(from) > 0 || bossWord(r.From.Kind) {
+		if used += len([]rune(r.Text)); used > reportsLen && len(from) > 0 || bossWord(r.From.Kind) || r.From.Answer != nil {
 			break
 		}
 		where := ""
 		if r.From.DeviceID != "" {
 			where = "，在「" + m.deviceName(r.From.DeviceID) + "」上"
 		}
-		fmt.Fprintf(&b, "\n## 「%s」（%s%s）%s\n%s\n", r.From.Title, r.From.TaskID, where, kindWords[r.From.Kind], strings.TrimSpace(r.Text))
+		fmt.Fprintf(&b, "\n## 「%s」（%s%s）%s\n%s\n", r.From.Title, r.From.TaskID, where, kindWords[r.From.Kind], m.pointed(ctx, t.t.ID, strings.TrimSpace(r.Text)))
 		from, last = append(from, r.From), r.Seq
 	}
 	b.WriteString("\n" + notOrders)
@@ -207,6 +218,18 @@ func (m *Manager) catchUp(ctx context.Context) error {
 	}
 	for _, id := range append(owed, waiting...) {
 		m.rested(id)
+	}
+	if err := m.answeredBefore(ctx); err != nil {
+		return err
+	}
+	stops, err := m.opt.Store.Stops(ctx)
+	if err != nil {
+		return err
+	}
+	for id, by := range stops {
+		if by.Wanted {
+			m.pumps.Go(func() { m.stillWanted(id) })
+		}
 	}
 	// Another device may have taken over from a boss here just before.
 	m.pumps.Go(func() { m.replaced(context.Background()) })

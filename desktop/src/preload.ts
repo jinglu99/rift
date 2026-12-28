@@ -193,6 +193,10 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:queue-resume', device, id),
   stepAction: (device, id, toolUseId, action) =>
     ipcRenderer.invoke('riftd:step', device, id, toolUseId, action),
+  continueTask: (device, id, cut) =>
+    ipcRenderer.invoke('riftd:continue', device, id, cut),
+  continueLater: (device, id, cut) =>
+    ipcRenderer.invoke('riftd:continue-later', device, id, cut),
   retryInitScript: (device, id) =>
     ipcRenderer.invoke('riftd:retry-init-script', device, id),
   stepOutput: (device, id, toolUseId) =>
@@ -225,7 +229,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:change-todo', device, id, req),
   deleteTodo: (device, id) =>
     ipcRenderer.invoke('riftd:delete-todo', device, id),
-  startTodo: (device, id) => ipcRenderer.invoke('riftd:start-todo', device, id),
+  startTodo: (device, id, version) =>
+    ipcRenderer.invoke('riftd:start-todo', device, id, version),
   todoBack: (device, id, text) =>
     ipcRenderer.invoke('riftd:todo-back', device, id, text),
   todoTalk: (device, id) => ipcRenderer.invoke('riftd:todo-talk', device, id),
@@ -241,6 +246,11 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:undo-category', device, id),
   startBoss: (device, id, req) =>
     ipcRenderer.invoke('riftd:start-boss', device, id, req),
+  cleanable: (device, id) => ipcRenderer.invoke('riftd:cleanable', device, id),
+  cleanTasks: (device, id, tasks) =>
+    ipcRenderer.invoke('riftd:clean-tasks', device, id, tasks),
+  restoreCleaned: (device, id, record) =>
+    ipcRenderer.invoke('riftd:restore-cleaned', device, id, record),
   startBossChat: (device, id) =>
     ipcRenderer.invoke('riftd:start-boss-chat', device, id),
   setTitle: (device, id, title) =>

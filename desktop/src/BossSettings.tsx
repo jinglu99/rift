@@ -21,8 +21,9 @@ import {
   withDevice,
   withText,
 } from '../../shared/bosspage';
+import { autoCleanText, cleanWaits, waitOf } from '../../shared/cleanup';
 import { modeName } from '../../shared/format';
-import { autoText, styles, workerModes } from '../../shared/hub';
+import { autoText, styles, workerNote } from '../../shared/hub';
 import type { ListedProject } from '../../shared/projects';
 import type { SameProject } from '../../shared/sameproject';
 import { categoryDesc } from '../../shared/settingsnav';
@@ -52,7 +53,9 @@ import type {
 } from '../../shared/types';
 import { AvatarDialog } from './AvatarDialog';
 import { BossHome } from './BossHome';
+import { Cleanup } from './Cleanup';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Switch } from './DeviceDetail';
 import { Face } from './Face';
 import { FolderPicker } from './FolderPicker';
 import { Icon } from './Icon';
@@ -147,6 +150,7 @@ export function BossSettings(props: {
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<Move>();
   const [stopping, setStopping] = useState(false);
+  const [cleaning, setCleaning] = useState<'' | 'on' | 'now'>('');
   const online = own
     .filter((o) => o.online)
     .map((o) => o.at)
@@ -409,7 +413,7 @@ export function BossSettings(props: {
             <div className="grp boss-more">
               <SettingRow
                 label="派出去的权限"
-                desc={workerModes[c.ways.worker_mode]}
+                desc={workerNote(c.ways.worker_mode)}
               >
                 <Segmented
                   label="派出去的权限"
@@ -450,6 +454,72 @@ export function BossSettings(props: {
               </Fold>
             </div>
           </Part>
+          <Part title="做完以后">
+            <div className="grp">
+              {c.clean ? (
+                <>
+                  <SettingRow
+                    label={autoCleanText.label}
+                    desc={c.clean.on ? autoCleanText.on : autoCleanText.off}
+                  >
+                    <Switch
+                      label={autoCleanText.label}
+                      checked={c.clean.on}
+                      onChange={(on) =>
+                        on
+                          ? setCleaning('on')
+                          : void change({ clean: { on: false } })
+                      }
+                    />
+                  </SettingRow>
+                  {c.clean.on && (
+                    <SettingRow
+                      label={autoCleanText.wait}
+                      desc={autoCleanText.waitNote}
+                    >
+                      <Segmented
+                        label={autoCleanText.wait}
+                        value={waitOf(c.clean)}
+                        options={cleanWaits}
+                        onPick={(h) =>
+                          void change({ clean: { after_hours: Number(h) } })
+                        }
+                      />
+                    </SettingRow>
+                  )}
+                  <SettingRow
+                    label={autoCleanText.now}
+                    desc={autoCleanText.nowNote}
+                  >
+                    <button
+                      className="btn secondary"
+                      onClick={() => setCleaning('now')}
+                    >
+                      清理…
+                    </button>
+                  </SettingRow>
+                </>
+              ) : (
+                <div className="gr meta">{autoCleanText.tooOld}</div>
+              )}
+            </div>
+          </Part>
+          {cleaning && (
+            <Cleanup
+              id={c.id}
+              name={c.ways.name}
+              own={own}
+              categories={categories}
+              now={props.now}
+              onTurnOn={
+                cleaning === 'on'
+                  ? () => change({ clean: { on: true } })
+                  : undefined
+              }
+              onOpenTask={props.onOpenTask}
+              onClose={() => setCleaning('')}
+            />
+          )}
           <Part title="停用">
             <div className="grp">
               <SettingRow label={`不用${c.ways.name}了`} desc={pageText.stop}>

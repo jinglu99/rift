@@ -63,6 +63,19 @@ func key(id string, out bool) string {
 	return id + "<"
 }
 
+// Tell keeps word for task parent that nobody owed it.
+func (s *Store) Tell(ctx context.Context, parent string, from protocol.MessageFrom, text string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("tell a task: %w", err)
+	}
+	defer tx.Rollback()
+	if err := s.tellIn(ctx, tx, parent, from, text); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Store) tellIn(ctx context.Context, tx *sql.Tx, parent string, from protocol.MessageFrom, text string) error {
 	sender, err := json.Marshal(from)
 	if err != nil {

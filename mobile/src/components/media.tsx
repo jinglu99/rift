@@ -59,9 +59,10 @@ export function TaskMedia(props: {
           : null;
       }),
       attached: cachedLoader(async (aid) => {
-        const f = await ask?.readAttachment(device, id, aid);
-        const got = f && decodeAttachmentPreview('', f.mime, f.bytes);
-        return got?.kind === 'image' ? got.src : null;
+        if (!ask) throw new Error('设备不在线');
+        const f = await ask.readAttachment(device, id, aid);
+        const got = decodeAttachmentPreview('', f.mime, f.bytes);
+        return got.kind === 'image' ? got.src : null;
       }),
       exists: existsLoader(
         async (rel) =>

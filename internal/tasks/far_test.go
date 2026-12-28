@@ -22,7 +22,11 @@ type lan struct {
 	mu   sync.Mutex
 	off  map[string]bool
 	old  map[string]bool
-	gone map[string]bool
+	// capped are those of 0.1.6, which let nothing from another device do more than auto and do not say so.
+	capped map[string]bool
+	gone   map[string]bool
+	// hub are those among the old that take work all the same.
+	hub map[string]bool
 	// deaf are those no result gets through to.
 	deaf map[string]bool
 	// slow holds up the first result on its way until it is closed; begun is closed once that is so.
@@ -30,6 +34,14 @@ type lan struct {
 	// lose drops the answers to that many calls that were done.
 	lose  int
 	calls []string
+	// blind are those no image is got from, nil until a test has some; fake stands for any that is.
+	blind map[string]bool
+	fake  *fakeImage
+}
+
+type fakeImage struct {
+	name string
+	data []byte
 }
 
 type peerOf struct {
@@ -43,7 +55,7 @@ func (p peerOf) List() []protocol.Device {
 	var out []protocol.Device
 	for _, n := range []string{"desk", "box", "rack"} {
 		if n != p.me && p.l.devs[n] != nil && !p.l.gone[n] {
-			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n], BossAsks: !p.l.old[n]}})
+			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n]}})
 		}
 	}
 	return out
@@ -65,6 +77,12 @@ func (p peerOf) Call(ctx context.Context, device string, c protocol.HubCall) (pr
 	m, err := p.reach(device, c)
 	if err != nil {
 		return protocol.HubAnswer{}, err
+	}
+	p.l.mu.Lock()
+	capped := p.l.capped[strings.TrimPrefix(device, "d_")]
+	p.l.mu.Unlock()
+	if capped && c.Caller.Mode == protocol.PermissionAll {
+		c.Caller.Mode = protocol.PermissionAuto
 	}
 	ans, err := m.HubCall(ctx, "d_"+p.me, c)
 	p.l.mu.Lock()
@@ -95,12 +113,33 @@ func (p peerOf) Report(ctx context.Context, device string, r protocol.HubReport)
 	return m.TakeReport(ctx, "d_"+p.me, r)
 }
 
+func (p peerOf) Image(ctx context.Context, device, task, id string) (string, []byte, error) {
+	m, err := p.reach(device, "image "+task+" "+id)
+	if err != nil {
+		return "", nil, err
+	}
+	p.l.mu.Lock()
+	blind, fake := p.l.blind[strings.TrimPrefix(device, "d_")], p.l.fake
+	p.l.mu.Unlock()
+	switch {
+	case blind:
+		return "", nil, errors.New("cut off")
+	case fake != nil:
+		return fake.name, fake.data, nil
+	}
+	return m.nearImage(ctx, task, id)
+}
+
 func newLan(t *testing.T, names ...string) *lan {
 	t.Helper()
-	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, gone: map[string]bool{}, deaf: map[string]bool{}}
+	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, capped: map[string]bool{}, gone: map[string]bool{}, hub: map[string]bool{}, deaf: map[string]bool{}}
 	for _, n := range names {
 		b := newBossed(t)
+		// Nothing may still read what is set below.
+		b.m.Close()
 		repoWith(t, b.app, "https://code.example.com/team/app.git")
+		// What still runs reads what is set here.
+		b.m.Close()
 		b.opt.SelfDeviceID = func() string { return "d_" + n }
 		b.cats.Self = b.opt.SelfDeviceID
 		b.opt.DeviceName = func(id string) string { return strings.TrimPrefix(id, "d_") }
@@ -304,17 +343,144 @@ func TestOtherDevicesKeepToTheirRules(t *testing.T) {
 	}
 }
 
-func TestAllowedHereIsNotAllowedThere(t *testing.T) {
+// workerMode sets what the boss's tasks may do as one device knows it.
+func (l *lan) workerMode(n string, mode protocol.PermissionMode) {
+	l.t.Helper()
+	if _, err := l.devs[n].m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: &mode}}); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func TestWorkElsewhereMayDoWhatTheUserSet(t *testing.T) {
+	const all, auto, ask = protocol.PermissionAll, protocol.PermissionAuto, protocol.PermissionAsk
+	l := one(t, "desk", "box")
+	l.has("box", docs)
+	// The boss is woken by each result, and finds its conversation in the home of its own device.
+	t.Setenv("HOME", l.devs["desk"].opt.DataDir)
+	start := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}}
+	l.workerMode("desk", all)
+	l.agree("desk", "box")
+	seen := map[string]bool{}
+	for _, c := range []struct{ desk, box, want protocol.PermissionMode }{
+		{all, all, all},
+		// They have not told each other yet: the stricter counts, whichever it is.
+		{all, auto, auto},
+		{all, ask, ask},
+		{auto, ask, ask},
+		{auto, all, auto},
+	} {
+		l.workerMode("desk", c.desk)
+		l.workerMode("box", c.box)
+		out, err := l.boss("desk", start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range l.children("box", "desk") {
+			if seen[x.ID] {
+				continue
+			}
+			seen[x.ID] = true
+			if x.PermissionMode != c.want {
+				t.Errorf("desk says %s, box %s: it got %s", c.desk, c.box, x.PermissionMode)
+			}
+			l.devs["box"].wait(t, x.ID, protocol.TaskIdle)
+		}
+		eventuallyTrue(t, "the boss hears of it", func() bool { return strings.Count(l.told("desk"), "d_box done") == len(seen) })
+		l.devs["desk"].wait(t, l.devs["desk"].boss.ID, protocol.TaskIdle)
+		if told := strings.Contains(out, "比这里设的严"); told != (c.want != c.desk) {
+			t.Errorf("desk says %s, box %s: the boss reads %q", c.desk, c.box, out)
+		}
+	}
+	if len(seen) != 5 {
+		t.Errorf("%d tasks", len(seen))
+	}
+}
+
+// The setting goes for work here as before, and work for a device with an older Rift gets there, with no more than auto.
+func TestTheSettingHereAndOnAnOlderRift(t *testing.T) {
+	l := one(t, "desk", "box")
+	l.has("box", docs)
+	l.workerMode("desk", protocol.PermissionAll)
+	l.agree("desk", "box")
+	l.set(l.capped, "box", true)
+	start := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app"}
+	for on, want := range map[string]protocol.PermissionMode{"desk": protocol.PermissionAll, "box": protocol.PermissionAuto} {
+		start.Device = on
+		if out, err := l.boss("desk", start); err != nil {
+			t.Fatalf("%s: %q %v", on, out, err)
+		}
+		if got := l.children(on, "desk"); len(got) != 1 || got[0].PermissionMode != want {
+			t.Errorf("on %s: %+v", on, got)
+		}
+	}
+}
+
+// A device that has not heard of the boss over there does not take its word for it, whatever its own boss may do.
+func TestABossNotHeardOfAllowsNothing(t *testing.T) {
 	l := newLan(t, "desk", "box")
 	l.has("box", docs)
-	if _, err := l.devs["desk"].m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: ptr(protocol.PermissionAll)}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
-		t.Fatal(err)
+	l.workerMode("desk", protocol.PermissionAll)
+	l.workerMode("box", protocol.PermissionAll)
+	out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: []string{"mcp:docs"}})
+	if err != nil || !strings.Contains(out, "比这里设的严") {
+		t.Fatalf("%q %v", out, err)
 	}
 	if got := l.children("box", "desk"); len(got) != 1 || got[0].PermissionMode != protocol.PermissionAuto {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// Only what the boss gives away goes by its setting: what the user allowed one task here is not for another device.
+func TestAllowedHereIsNotAllowedThere(t *testing.T) {
+	l := one(t, "desk", "box")
+	l.has("box", docs)
+	l.workerMode("desk", protocol.PermissionAll)
+	l.agree("desk", "box")
+	d := l.devs["desk"]
+	d.workdir = d.app
+	own := d.create(t, protocol.PermissionAll, "我自己的事")
+	d.wait(t, own.ID, protocol.TaskIdle)
+	if out, err := d.call(own.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "帮个忙", Needs: []string{"mcp:docs"}}); err != nil || strings.Contains(out, "比这里设的严") {
+		t.Fatalf("%q %v", out, err)
+	}
+	all, err := l.devs["box"].m.Tasks(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(all, func(x protocol.Task) bool { return x.ParentTaskID == own.ID })
+	if i < 0 || all[i].PermissionMode != protocol.PermissionAuto {
+		t.Fatalf("%d of %+v", i, all)
+	}
+}
+
+// Whoever calls itself the boss without being it, as far as this device knows, does not get what the user allowed the boss.
+func TestOnlyTheBossMayAllowEverything(t *testing.T) {
+	l := one(t, "desk", "box")
+	l.workerMode("desk", protocol.PermissionAll)
+	l.agree("desk", "box")
+	box, boss := l.devs["box"].m, l.devs["desk"].boss.ID
+	for i, c := range []struct {
+		device, task string
+		role         protocol.TaskRole
+		want         protocol.PermissionMode
+	}{
+		{"d_desk", boss, protocol.RoleBoss, protocol.PermissionAll},
+		{"d_desk", "t_beside", protocol.RoleBossChat, protocol.PermissionAll},
+		{"d_desk", "t_x", protocol.RoleBoss, protocol.PermissionAuto},
+		{"d_desk", boss, "", protocol.PermissionAuto},
+		{"d_rack", boss, protocol.RoleBoss, protocol.PermissionAuto},
+		{"d_rack", "t_beside", protocol.RoleBossChat, protocol.PermissionAuto},
+	} {
+		ans, err := box.HubCall(context.Background(), c.device, protocol.HubCall{ID: fmt.Sprint("c", i),
+			Caller:  protocol.HubCaller{TaskID: c.task, Title: "x", Role: c.role, CategoryID: "work", Agent: protocol.AgentClaudeCode, Mode: protocol.PermissionAll},
+			Place:   &protocol.HubPlace{Repo: "code.example.com/team/app"},
+			Request: protocol.AgentHubRequest{Action: protocol.HubStart, Text: "x"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if x, err := box.Task(context.Background(), ans.TaskID); err != nil || x.PermissionMode != c.want {
+			t.Errorf("%s of %s as %q: %s %v", c.task, c.device, c.role, x.PermissionMode, err)
+		}
 	}
 }
 

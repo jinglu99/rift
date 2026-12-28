@@ -358,7 +358,7 @@ func (s *session) read(stdout io.Reader) {
 		s.events <- protocol.Event{Type: protocol.EventPermissionResolved, RequestID: id, Decision: protocol.DecisionDeny, Reason: protocol.ResolvedByExpiry}
 	}
 	if !closed {
-		s.events <- protocol.Event{Type: protocol.EventError, Text: exitText(err)}
+		s.events <- protocol.Event{Type: protocol.EventError, Text: exitText(err), Broke: protocol.BrokeExit}
 	}
 	close(s.events)
 	close(s.done)

@@ -453,7 +453,7 @@ func (c *Controller) pollLoop() {
 				return
 			}
 			if consecutiveErrs >= 5 {
-				c.events <- protocol.Event{Type: protocol.EventError, Text: "与 Agent 设备的连接已断开：" + err.Error()}
+				c.events <- protocol.Event{Type: protocol.EventError, Text: "与 Agent 设备的连接已断开：" + err.Error(), Broke: protocol.BrokeLink}
 				return
 			}
 			select {
@@ -500,7 +500,7 @@ func (c *Controller) refused(err error) protocol.Event {
 			return protocol.Event{Type: protocol.EventError, Text: revokedReason, Status: protocol.TaskInterrupted}
 		}
 	}
-	return protocol.Event{Type: protocol.EventError, Text: "Agent 设备上的会话已结束：" + err.Error()}
+	return protocol.Event{Type: protocol.EventError, Text: "Agent 设备上的会话已结束：" + err.Error(), Broke: protocol.BrokeLink}
 }
 
 func (c *Controller) Close() error {

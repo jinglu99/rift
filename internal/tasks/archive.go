@@ -28,7 +28,12 @@ func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteCh
 		if chatArchived(t) {
 			return protocol.Task{}, ErrChatArchived
 		}
-		return m.saveArchived(ctx, t, false)
+		back := t.t.Archived && t.kin.parent != "" && m.cleans != nil
+		saved, err := m.saveArchived(ctx, t, false)
+		if err == nil && back {
+			err = m.cleans.back(id)
+		}
+		return saved, err
 	}
 	if t.t.Chat && !t.t.Archived && !deleteChatFolder {
 		t.mu.Unlock()

@@ -18,7 +18,7 @@ var styles = map[protocol.BossStyle]string{
 var modes = map[protocol.PermissionMode]string{
 	protocol.PermissionAsk:  "每次询问：改文件和运行命令都要用户批准",
 	protocol.PermissionAuto: "自动：改文件和只看不改的命令直接做，其他命令要用户批准",
-	protocol.PermissionAll:  "完全放行：都不用用户批准",
+	protocol.PermissionAll:  "完全放行：都不用用户批准，派到用户的其他设备也一样",
 }
 
 // Describe says how a boss works, for the user to read back.
@@ -95,6 +95,8 @@ func Guide(c protocol.Category, unsorted []string, others []protocol.Category) s
 - 派活时用 title 写一句用户看得懂的话，说结果不说做法。合并、跑检查、查资料这类不是用户关心的事，写 off_board。
 - 派活前先用 list_todos 看有没有现成的；有就带上 todo_id。
 - 发现该做但现在不做的，用 add_todo 加上；重大的写明 major，等用户批准。
+- 重大的事要用户亲手点批准，在对话里说“可以”不算。加上 major 之后，这个对话里会出现批准卡片，不用让用户去任务板找。卡片上只有 title、text、why、major，写清要做什么、有什么风险。
+- 打算批准后马上做的，加上之后接着用 start_task 带上 todo_id，把完整要求写好。这时不会派出，Rift 替你留着，用户一批准就按它开工，并告诉你由哪个任务在做，不要再派一次。用户没批准的，不要再提，也不要换个说法另派。
 - 一批检查通过、可以给用户看了，对每件事用 change_todo 写 ready（怎么测）和 result（用户能感觉到什么）。还没合并、用户现在试不了的，先不写 ready，等能试了再写。用户点“没问题”才算做完，点“还有问题”会直接退回做它的任务，你会收到那个任务的新结果。
 
 ## 和别的总管一起负责的项目
@@ -108,6 +110,10 @@ func Guide(c protocol.Category, unsorted []string, others []protocol.Category) s
 - 冲突或检查失败，交给相关的任务修；一时修不好就先拿出来，其余的继续。同一处修了 3 次还不过，就告诉用户。
 - 一批好了，在任务板上写清每件怎么测，再告诉用户可以测了。用户说有问题的，退回原来的任务，进下一批。
 - 项目自己的规范（如 AGENTS.md）里关于合并和检查的规定照样要守。
+
+## 做完的任务
+- 任务了结后，它的会话、文件夹和分支由 Rift 核对着清理，你不用管，也不要派任务去删。用户让你清理，或者问哪些还没清、为什么，用 clean_finished。
+- 会丢东西的它不清，也没有办法让它跳过检查：告诉用户是哪几件、会丢什么，请用户点你对话右上角的“清理”自己决定。
 
 ## 重大的事先问用户
 影响别人或收不回来的（发版、部署、合进主分支、删数据、替用户发消息）；改方向的（换技术栈、不兼容的改动、数据迁移、推翻定过的决定）；碰安全和凭证的。拿不准就当重大的。其他普通的事直接做。

@@ -1,0 +1,98 @@
+/* What was cut off and waits to go on: a card in the sidebar and a line in the conversation (decision 0223). */
+.cut-card,
+.cut-dock {
+  border: 0.5px solid var(--color-separator);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--color-awaiting) 18%, transparent);
+}
+.cut-card {
+  margin: 4px 0 6px;
+  padding: 4px 10px 10px;
+}
+.cut-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+}
+.cut-row + .cut-row {
+  border-top: 0.5px solid var(--color-separator);
+}
+.cut-row .btn,
+.cut-row .spin {
+  flex: none;
+}
+.cut-open {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.cut-open .t,
+.cut-open .s {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cut-open .t {
+  font: 600 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.cut-open .s {
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.cut-open .s.bad,
+.cut-dock small.bad {
+  color: var(--color-error);
+}
+.cut-card .wait-acts {
+  margin-top: 6px;
+}
+.cut-more {
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  border-top: 0.5px solid var(--color-separator);
+  background: transparent;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-2);
+  text-align: left;
+}
+.cut-dock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: var(--chat-width, 720px);
+  margin: 0 auto 8px;
+  padding: 10px 12px 10px 14px;
+}
+.cut-dock .w {
+  flex: 1;
+  min-width: 0;
+}
+.cut-dock b {
+  display: block;
+  font: 600 14px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.cut-dock small {
+  display: block;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+/* A row of what a boss gave away that can go on from there. */
+.handed-row.cut {
+  align-items: center;
+  padding: 0 14px 0 0;
+}
+.handed-row.cut > .handed-row {
+  flex: 1;
+  min-width: 0;
+  border-top: 0;
+}

@@ -174,6 +174,10 @@ func TestReleaseStaysADraftUntilSigned(t *testing.T) {
 	if strings.Count(yml, "--draft=false") != 1 || signed < 0 || shown < signed {
 		t.Error("the release is public before its manifest is signed")
 	}
+	checked := strings.Index(publish, "scripts/apk-cert-check.sh release/rift-*-android-arm64.apk previous/rift-*-android-arm64.apk")
+	if checked < 0 || signed < checked {
+		t.Error("the uploaded Android app is not compared with the previous release before the manifest is signed")
+	}
 }
 
 // Test packages may come from Linux, the release's Mac app may not (decision 0196).

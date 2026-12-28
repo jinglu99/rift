@@ -59,6 +59,9 @@ import {
   setMuted,
   StatusWatcher,
 } from '../../shared/notify';
+import { asksToGoOn } from '../../shared/sessionlist';
+import { CutNews } from '../../shared/cutoff';
+import type { CutActions } from './CutOff';
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { useHistories } from './history';
@@ -69,15 +72,23 @@ import { Icon } from './Icon';
 import { departed, unlisted } from '../../shared/lastseen';
 import { useLastSeen } from './lastseen';
 import { useBulk } from './bulkrun';
-import { doingNow, startPrompt, type Thing, things } from '../../shared/board';
+import {
+  asksIn,
+  doingNow,
+  startPrompt,
+  type Thing,
+  things,
+} from '../../shared/board';
 import { BoardPage } from './Board';
 import { useBoards } from './useboard';
 import { useBosses } from './categories';
+import { Cleanup } from './Cleanup';
 import { OtherTasks } from './Bosses';
 import { useTaskActions } from './taskactions';
 import { type ListedProject, projectNamer } from '../../shared/projects';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
 import { bossFor, bossy } from '../../shared/bosses';
+import { ownDevices } from '../../shared/bosspage';
 import { needsYou } from '../../shared/sessionlist';
 import { agentHosts, taskAgentHost } from '../../shared/agentchoice';
 import type { ModelPick } from '../../shared/agentpick';
@@ -182,6 +193,8 @@ export function App(props: { onAppearance: () => void }) {
   }>({});
   // The board shows instead of a task or the new-task page.
   const [board, setBoard] = useState(false);
+  // The boss whose finished tasks the user is cleaning up, by its category.
+  const [cleaning, setCleaning] = useState('');
   // n remounts the dialog so each opening starts empty with its own scope.
   const [search, setSearch] = useState<{
     n: number;
@@ -217,6 +230,7 @@ export function App(props: { onAppearance: () => void }) {
   });
   notifyCtx.current = { enabled: notifyOn, muted, viewing };
   const [watcher] = useState(() => new StatusWatcher(Date.now()));
+  const [cutNews] = useState(() => new CutNews(window.localStorage));
 
   useEffect(() => {
     const off = window.rift.onService(setService);
@@ -229,15 +243,16 @@ export function App(props: { onAppearance: () => void }) {
     return window.rift.subscribe(
       (notice) => {
         dispatch({ type: 'notice', notice });
-        const note = watcher.see(notice, {
+        const ctx = {
           ...notifyCtx.current,
           focused: document.hasFocus(),
-        });
+        };
+        const note = watcher.see(notice, ctx, cutNews);
         if (note && panelsFor === null) void window.rift.notify(note);
       },
       (connection) => dispatch({ type: 'connection', connection }),
     );
-  }, [ready, watcher, panelsFor]);
+  }, [ready, watcher, cutNews, panelsFor]);
 
   useEffect(() => {
     if (panelsFor === null) return window.rift.panelWindows?.onOpen(setPopped);
@@ -493,6 +508,14 @@ export function App(props: { onAppearance: () => void }) {
         setBoard(false);
         setSettings(null);
       },
+      goOn: async (t: DeviceTask) => {
+        const r = await window.rift.continueTask(
+          t.device,
+          t.id,
+          t.cut_off?.id ?? '',
+        );
+        if (!r.ok) setNotice(`没能继续：${r.error}`);
+      },
     }),
     [state.tasks, deviceOnline, deviceName, boards],
   );
@@ -694,6 +717,16 @@ export function App(props: { onAppearance: () => void }) {
     return r.status === 409 && won?.decision ? resolvedText(won) : r.error;
   };
 
+  // The stream brings what became of it.
+  const cutActions = useMemo<CutActions>(() => {
+    const act =
+      (what: 'continueTask' | 'continueLater') => async (t: DeviceTask) => {
+        const r = await window.rift[what](t.device, t.id, t.cut_off?.id ?? '');
+        return r.ok ? null : r.error;
+      };
+    return { goOn: act('continueTask'), later: act('continueLater') };
+  }, []);
+
   const talkAside = async (t: DeviceTask) => {
     const r = await window.rift.startBossChat(t.device, t.category_id ?? '');
     if (r.ok) select(taskKey(t.device, r.data.id));
@@ -738,6 +771,7 @@ export function App(props: { onAppearance: () => void }) {
       deleting={actions.deleting}
       asked={asked}
       onDecide={decide}
+      cutActions={cutActions}
       seen={looked.seen}
       recentHours={recentHours}
       onDismiss={looked.dismiss}
@@ -766,18 +800,20 @@ export function App(props: { onAppearance: () => void }) {
   );
 
   // What the page's head starts with while the sidebar is folded away.
+  const calls =
+    waiting + tasks.filter((t) => asksToGoOn(t, me, deviceOnline)).length;
   const lead = side.folded && !inSettings && (
     <>
       <button
         className="hbtn icon plain"
         aria-label={
-          waiting > 0 ? `展开左侧栏，${waiting} 个等你处理` : '展开左侧栏'
+          calls > 0 ? `展开左侧栏，${calls} 个等你处理` : '展开左侧栏'
         }
         title="展开左侧栏（⌘B）"
         onClick={() => changeSide({ ...side, folded: false })}
       >
         <Icon name="sidebar" size={16} />
-        {waiting > 0 && <i className="lead-dot" />}
+        {calls > 0 && <i className="lead-dot" />}
       </button>
       <button
         className="hbtn icon plain"
@@ -790,6 +826,10 @@ export function App(props: { onAppearance: () => void }) {
     </>
   );
 
+  const bossAsks = useMemo(
+    () => (task && bossy(task) ? asksIn(boards, task, self) : []),
+    [boards, task, self],
+  );
   const taskView = task && (
     <TaskView
       task={task}
@@ -822,7 +862,16 @@ export function App(props: { onAppearance: () => void }) {
         devices.find((d) => d.info.device_id === id)?.info.name ??
         '一台已经不在的设备'
       }
+      asks={bossAsks}
+      boardOn={{ name: deviceName, online: deviceOnline }}
+      onTodo={putTodo}
       onBossSettings={() => openSettings({ cat: 'bosses' })}
+      onClean={
+        task.role === 'boss' &&
+        Object.values(categories).some((l) => l?.some((c) => c.clean))
+          ? () => setCleaning(task.category_id ?? '')
+          : undefined
+      }
       onTalkAside={() => void talkAside(task)}
       onLegacyMemory={() =>
         openSettings({ cat: 'memory', on: task.device, legacy: true })
@@ -1024,6 +1073,23 @@ export function App(props: { onAppearance: () => void }) {
                   }
                 />
               </div>
+            )}
+            {cleaning && (
+              <Cleanup
+                id={cleaning}
+                name={
+                  bosses.find((b) => b.task.category_id === cleaning)?.name ??
+                  '总管'
+                }
+                own={ownDevices(devices, '')}
+                categories={categories}
+                now={now}
+                onOpenTask={(device, id) => {
+                  setCleaning('');
+                  select(taskKey(device, id));
+                }}
+                onClose={() => setCleaning('')}
+              />
             )}
             {search && (
               <SearchDialog

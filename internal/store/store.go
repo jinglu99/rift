@@ -123,6 +123,10 @@ var migrations = []string{
 	`CREATE TABLE boss_asks (
 		id TEXT PRIMARY KEY, out INTEGER NOT NULL, category TEXT NOT NULL, other TEXT NOT NULL, task_id TEXT NOT NULL,
 		device_id TEXT NOT NULL, title TEXT NOT NULL, open INTEGER NOT NULL, created_at TEXT NOT NULL);`,
+	`ALTER TABLE tasks ADD COLUMN cut_off TEXT NOT NULL DEFAULT '';`,
+	`CREATE TABLE task_stops (
+		task_id TEXT PRIMARY KEY REFERENCES tasks (id) ON DELETE CASCADE, by_task TEXT NOT NULL, title TEXT NOT NULL,
+		category TEXT NOT NULL, wanted INTEGER NOT NULL);`,
 }
 
 const (
@@ -200,7 +204,7 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at, seen_at, opened_at, parent_task_id, role, category_id, parent_device_id, parent_role`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at, seen_at, opened_at, parent_task_id, role, category_id, parent_device_id, parent_role, cut_off`
 
 // taskFields are t's fields in taskCols order, for scanning and inserting.
 func taskFields(t *protocol.Task) []any {
@@ -209,7 +213,7 @@ func taskFields(t *protocol.Task) []any {
 		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ForkedFromTaskID, &t.ForkedFromSeq, &t.WorktreeOf, &t.Branch,
 		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome, &t.PinnedAt,
 		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}, &t.ActiveAt, &t.SeenAt, &t.OpenedAt, &t.ParentTaskID, &t.Role, &t.CategoryID,
-		&t.ParentDeviceID, &t.ParentRole}
+		&t.ParentDeviceID, &t.ParentRole, &cutOff{&t.CutOff}}
 }
 
 // taskRepos stores a task's repositories as JSON in one column, empty when it has none.
@@ -232,6 +236,29 @@ func (r *taskRepos) Scan(v any) error {
 		return nil
 	}
 	return json.Unmarshal([]byte(s), r.list)
+}
+
+// cutOff stores a task's CutOff as JSON in one column, empty when it has none.
+type cutOff struct{ c **protocol.CutOff }
+
+func (r cutOff) Value() (driver.Value, error) {
+	if *r.c == nil {
+		return "", nil
+	}
+	b, err := json.Marshal(*r.c)
+	return string(b), err
+}
+
+func (r *cutOff) Scan(v any) error {
+	s, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("cut_off is a %T", v)
+	}
+	*r.c = nil
+	if s == "" {
+		return nil
+	}
+	return json.Unmarshal([]byte(s), r.c)
 }
 
 func scanTask(row interface{ Scan(...any) error }) (protocol.Task, error) {
@@ -281,8 +308,8 @@ func (s *Store) SetContext(ctx context.Context, id string, tokens, max int64) (p
 
 // UpdateTask writes the mutable fields; id, timestamps of creation and last_seq are owned by the store.
 func (s *Store) UpdateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, provider_id=?, effort=?, last_error=?, archived=?, plan_mode=?, agent_session_id=?, agent_home=?, updated_at=? WHERE id=?`,
-		t.Title, t.PermissionMode, t.Status, t.Model, t.ProviderID, t.Effort, t.LastError, t.Archived, t.PlanMode, t.AgentSessionID, t.AgentHome, s.stamp(), t.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, provider_id=?, effort=?, last_error=?, archived=?, plan_mode=?, agent_session_id=?, agent_home=?, cut_off=?, updated_at=? WHERE id=?`,
+		t.Title, t.PermissionMode, t.Status, t.Model, t.ProviderID, t.Effort, t.LastError, t.Archived, t.PlanMode, t.AgentSessionID, t.AgentHome, cutOff{&t.CutOff}, s.stamp(), t.ID)
 	if err != nil {
 		return protocol.Task{}, fmt.Errorf("update task: %w", err)
 	}
@@ -297,6 +324,18 @@ func (s *Store) SetTitle(ctx context.Context, id, title string) (protocol.Task, 
 	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=? WHERE id=?`, title, id)
 	if err != nil {
 		return protocol.Task{}, fmt.Errorf("set title: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return protocol.Task{}, ErrNotFound
+	}
+	return s.Task(ctx, id)
+}
+
+// SetCutOff changes only what a task was cut off by, leaving updated_at alone: what the user does about it is no news.
+func (s *Store) SetCutOff(ctx context.Context, id string, c *protocol.CutOff) (protocol.Task, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET cut_off=? WHERE id=?`, cutOff{&c}, id)
+	if err != nil {
+		return protocol.Task{}, fmt.Errorf("set cut off: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return protocol.Task{}, ErrNotFound
@@ -407,6 +446,24 @@ func (s *Store) Renamed(ctx context.Context, taskID string) (bool, error) {
 		return false, fmt.Errorf("look for a rename: %w", err)
 	}
 	return yes, nil
+}
+
+// ToolsUsed names the tools a task's agent called, each once.
+func (s *Store) ToolsUsed(ctx context.Context, taskID string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT coalesce(json_extract(data, '$.tool'), '') FROM events WHERE task_id=? AND json_extract(data, '$.type') = 'tool_call'`, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("list tools: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("list tools: %w", err)
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
 }
 
 // ClientEvents is Events without what no client needs: raw agent output (decision 0093) and the pieces of a reply or

@@ -450,7 +450,8 @@ func (m *Manager) decideBoss(t *task, tool string, input map[string]any) (policy
 	if p, ok := policy.ToolPath(tool, input); ok && policy.ReadOnly(tool) {
 		roots := []string{t.t.Workdir}
 		roots = append(roots, m.projectsOf(t.kin.category)...)
-		if p == "" || workdirs.Within(p, t.t.Workdir, roots) {
+		// What the user sent it that is no image reaches it as a path.
+		if p == "" || workdirs.Within(p, t.t.Workdir, roots) || m.allowedTaskAttachment(t.t.ID, p, t.t.Workdir) {
 			return policy.Allow, ""
 		}
 		if inByName(p, t.t.Workdir, roots) {
@@ -461,7 +462,7 @@ func (m *Manager) decideBoss(t *task, tool string, input map[string]any) (policy
 	switch {
 	case tool == policy.AskUserQuestion, tool == policy.ExitPlanMode, tool == "WebFetch", tool == "WebSearch", strings.HasPrefix(tool, "mcp__") && !strings.HasPrefix(tool, "mcp__rift__"):
 		return policy.Ask, ""
-	case tool == policy.SendImage, tool == policy.ListEnv, policy.MemoryTool(tool), tool == "TodoWrite":
+	case tool == policy.SendImage, tool == policy.ViewImage, tool == policy.ListEnv, policy.MemoryTool(tool), tool == "TodoWrite":
 		return policy.Allow, ""
 	}
 	return policy.Deny, "总管不自己动手。把这件事用 start_task 派给一个任务去做"

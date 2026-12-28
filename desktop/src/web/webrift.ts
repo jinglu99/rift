@@ -440,6 +440,10 @@ export function createWebRift(d: WebDeps): Rift {
     resumeQueue: (device, id) => call(routes.resumeQueue(device, id)),
     stepAction: (device, id, toolUseId, action) =>
       call(routes.stepAction(device, id, toolUseId, action)),
+    continueTask: (device, id, cut) =>
+      call(routes.continueTask(device, id, cut)),
+    continueLater: (device, id, cut) =>
+      call(routes.continueLater(device, id, cut)),
     retryInitScript: (device, id) => call(routes.retryInitScript(device, id)),
     stepOutput: (device, id, toolUseId) =>
       call(routes.stepOutput(device, id, toolUseId)),
@@ -463,7 +467,8 @@ export function createWebRift(d: WebDeps): Rift {
     addTodo: (device, req) => call(routes.addTodo(device, req)),
     changeTodo: (device, id, req) => call(routes.changeTodo(device, id, req)),
     deleteTodo: (device, id) => call(routes.deleteTodo(device, id)),
-    startTodo: (device, id) => call(routes.startTodo(device, id)),
+    startTodo: (device, id, version) =>
+      call(routes.startTodo(device, id, version)),
     todoBack: (device, id, text) => call(routes.todoBack(device, id, text)),
     todoTalk: (device, id) => call(routes.todoTalk(device, id)),
     askTodo: (device, id, text) => call(routes.askTodo(device, id, text)),
@@ -474,6 +479,11 @@ export function createWebRift(d: WebDeps): Rift {
     capabilities: (device) => call(routes.capabilities(device)),
     undoCategory: (device, id) => call(routes.undoCategory(device, id)),
     startBoss: (device, id, req) => call(routes.startBoss(device, id, req)),
+    cleanable: (device, id) => call(routes.cleanable(device, id)),
+    cleanTasks: (device, id, tasks) =>
+      call(routes.cleanTasks(device, id, tasks)),
+    restoreCleaned: (device, id, record) =>
+      call(routes.restoreCleaned(device, id, record)),
     startBossChat: (device, id) => call(routes.startBossChat(device, id)),
     setTitle: (device, id, title) => call(routes.setTitle(device, id, title)),
     setModel: (device, id, model) => call(routes.setModel(device, id, model)),

@@ -864,6 +864,20 @@ button.sec:hover {
   background: var(--color-surface);
   font: 500 13px/18px var(--font-sans);
   color: var(--color-ink-2);
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .head {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .head > .chip,
+  .head > .boss-ways > svg {
+    display: none;
+  }
+  .head > .hbtn {
+    padding: 0 7px;
+  }
 }
 .hbtn.on {
   background: var(--color-fill);
@@ -6178,6 +6192,18 @@ input.pv-fi:focus,
 }
 .gr > .pv-seg {
   flex: none;
+}
+/* On a phone the choices would leave the words beside them a column one or two characters wide. */
+@media (max-width: 560px) {
+  .gr:has(> .gr-l + .grow + .pv-seg) {
+    flex-wrap: wrap;
+  }
+  .gr:has(> .gr-l + .grow + .pv-seg) > .gr-l {
+    flex: 1 0 100%;
+  }
+  .gr:has(> .gr-l + .grow + .pv-seg) > .grow {
+    display: none;
+  }
 }
 .stepper {
   display: inline-flex;

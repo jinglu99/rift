@@ -23,6 +23,7 @@ import {
 
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { BossRows } from '@/components/bosses';
+import { CutOffCard } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import { ArchiveLink, Line, NoTasks, Waiting } from '@/components/list-parts';
@@ -110,6 +111,7 @@ export function Overview(props: {
             <BoardEntry />
             <Waiting listing={listing} />
             {split && rows('等你处理', list.waiting, <AwaitingDot />)}
+            <CutOffCard listing={listing} />
             <BossRows listing={listing} />
             {split
               ? rows('最近', first, undefined, actions)

@@ -88,6 +88,9 @@ import type {
   WorktreeStatus,
   Category,
   CategoryChange,
+  CleanList,
+  CleanPick,
+  CleanResponse,
   StartBossRequest,
   Todo,
   TodoChange,
@@ -376,6 +379,9 @@ export type Rift = {
     toolUseId: string,
     action: 'stop' | 'background',
   ): Promise<Reply<unknown>>;
+  // Has a task that was cut off go on, or only no longer be brought up; cut is the id of what the user saw.
+  continueTask(device: string, id: string, cut: string): Promise<Reply<Task>>;
+  continueLater(device: string, id: string, cut: string): Promise<Reply<Task>>;
   retryInitScript(device: string, id: string): Promise<Reply<unknown>>;
   // stepOutput is the latest output of a background command, read through the agent.
   stepOutput(
@@ -435,7 +441,7 @@ export type Rift = {
   deleteTodo(device: string, id: string): Promise<Reply<unknown>>;
   // Has the task that did it go on with what is still wrong.
   // Has a new task do it at once.
-  startTodo(device: string, id: string): Promise<Reply<Todo>>;
+  startTodo(device: string, id: string, version: number): Promise<Reply<Todo>>;
   todoBack(device: string, id: string, text: string): Promise<Reply<Todo>>;
   todoTalk(device: string, id: string): Promise<Reply<TodoTalk[]>>;
   // Asks about it; the answer is in the talk once the board changes.
@@ -459,6 +465,18 @@ export type Rift = {
   ): Promise<Reply<Task>>;
   // A conversation with the boss about one thing, beside its own.
   startBossChat(device: string, id: string): Promise<Reply<Task>>;
+  // What a boss's tasks on a device are done with, to clean up or bring back (decision 0222).
+  cleanable(device: string, id: string): Promise<Reply<CleanList>>;
+  cleanTasks(
+    device: string,
+    id: string,
+    tasks: CleanPick[],
+  ): Promise<Reply<CleanResponse>>;
+  restoreCleaned(
+    device: string,
+    id: string,
+    record: string,
+  ): Promise<Reply<Task>>;
   // Switches the model, also while the agent is running.
   setModel(device: string, id: string, model: string): Promise<Reply<Task>>;
   // '' puts the agent's default reasoning effort back.

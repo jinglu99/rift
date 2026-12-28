@@ -204,3 +204,35 @@ func TestWatchConnectsAgain(t *testing.T) {
 		t.Fatalf("told %q, want %q", got, want)
 	}
 }
+
+func TestOneSleepIsToldOfOnce(t *testing.T) {
+	cut := func(brk string, edit ...func(*protocol.CutOff)) func(*protocol.Task) {
+		return func(t *protocol.Task) {
+			t.CutOff = &protocol.CutOff{ID: "c", Cause: protocol.CutSleep, Break: brk}
+			for _, f := range edit {
+				f(t.CutOff)
+			}
+		}
+	}
+	file := filepath.Join(t.TempDir(), "watched.json")
+	s := watch(t, file, WatchSettings{Enabled: true, Viewing: "d1/looked", Muted: []string{"dir:d1:/muted"}})
+	// Also when it is first seen like this: it may have happened while nobody watched.
+	s.task("a", protocol.TaskInterrupted, 1, before, cut("night"))
+	s.task("b", protocol.TaskInterrupted, 1, before, cut("night"))
+	s.task("stopped", protocol.TaskInterrupted, 1, before)
+	s.task("off", protocol.TaskInterrupted, 1, before, cut("two", func(c *protocol.CutOff) { c.Later = true }))
+	s.task("quiet", protocol.TaskInterrupted, 1, before, cut("three"), func(t *protocol.Task) { t.Workdir = "/muted" })
+	s.task("looked", protocol.TaskInterrupted, 1, before, cut("four"))
+	s.task("c", protocol.TaskInterrupted, 1, before, cut("four"))
+	s.task("d", protocol.TaskInterrupted, 1, before, cut("five", func(c *protocol.CutOff) { c.Cause = protocol.CutRestart }))
+	want := []string{"d1/a 有任务上次没做完：电脑睡眠时断开：任务 a", "d1/d 有任务上次没做完：重启时断开：任务 d"}
+	if got := s.heard(t); !slices.Equal(got, want) {
+		t.Fatalf("told %q, want %q", got, want)
+	}
+	s.stop()
+	s = watch(t, file, WatchSettings{Enabled: true})
+	s.task("e", protocol.TaskInterrupted, 1, before, cut("night"))
+	if got := s.heard(t); len(got) != 0 {
+		t.Fatalf("told again after a restart: %q", got)
+	}
+}

@@ -1,6 +1,6 @@
 # 0208 跨设备派活：先看本机能不能做，再逐台问；目标设备自己把关，结果存着直到送到
 
-> 日期：2026-12-26 ｜ 状态：生效 ｜ 级别：重要（负责人 2026-12-25 确认跨设备是核心，细节自定）｜ 来源：[神经中枢方案](../plans/agent-hub.md) AH-4 至 AH-8、AH-11，[第 5 步](../plans/agent-hub-step5.md)；依赖 [0207](0207-where-each-category-runs.md)
+> 日期：2026-12-26 ｜ 状态：生效（第 5 条已被 [0219](0219-boss-setting-goes-along.md) 取代） ｜ 级别：重要（负责人 2026-12-25 确认跨设备是核心，细节自定）｜ 来源：[神经中枢方案](../plans/agent-hub.md) AH-4 至 AH-8、AH-11，[第 5 步](../plans/agent-hub-step5.md)；依赖 [0207](0207-where-each-category-runs.md)
 
 ## 背景
 

@@ -75,7 +75,10 @@ func TestUserKeepsTheBoard(t *testing.T) {
 		t.Errorf("changed from an old look at it: %v", err)
 	}
 	yes := true
-	if x, _ = h.m.ChangeTodo(ctx, x.ID, protocol.TodoChange{Approved: &yes}); x.Column != protocol.ColumnNext {
+	if _, err := h.m.ChangeTodo(ctx, x.ID, protocol.TodoChange{Approved: &yes}); !isUserError(err) {
+		t.Errorf("approved without having looked: %v", err)
+	}
+	if x, _ = h.m.ChangeTodo(ctx, x.ID, protocol.TodoChange{Version: x.Version, Approved: &yes}); x.Column != protocol.ColumnNext {
 		t.Errorf("approved: %+v", x)
 	}
 	day := h.m.now().Format(time.DateOnly)

@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -167,7 +168,25 @@ func toProvider(r *http.Request, client *http.Client, p protocol.ProviderConfig,
 		}
 	}
 	carryKey(req.Header, p.KeyHeader, key)
-	return client.Do(req)
+	resp, err := client.Do(req)
+	if err == nil && resp.StatusCode >= 300 {
+		hideKey(resp, key)
+	}
+	return resp, err
+}
+
+// minHidden is the shortest key worth hiding: a shorter one, as local gateways take, turns up in ordinary words.
+const minHidden = 8
+
+// hideKey takes key out of what the provider says about a request it turned down. The agent shows those words in the
+// conversation, and some providers quote the key they were sent (decision 0220).
+func hideKey(resp *http.Response, key string) {
+	if len(key) < minHidden || key == localPlaceholderKey {
+		return
+	}
+	said := bytes.ReplaceAll(trouble(resp), []byte(key), []byte("***"))
+	resp.Body = io.NopCloser(bytes.NewReader(said))
+	resp.ContentLength = int64(len(said))
 }
 
 // answer passes a model's answer on as it comes, with only the headers the agent needs.

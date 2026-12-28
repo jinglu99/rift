@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"rift/internal/boss"
 	"rift/internal/protocol"
 	"rift/internal/store"
 )
@@ -21,6 +22,8 @@ type Peers interface {
 	// Call has a device do something; a *UserError is what it said no with, anything else means it was not reached.
 	Call(ctx context.Context, device string, c protocol.HubCall) (protocol.HubAnswer, error)
 	Report(ctx context.Context, device string, r protocol.HubReport) error
+	// Image reads an image of a task there; ErrImageGone when it has none by that id.
+	Image(ctx context.Context, device, task, id string) (name string, data []byte, err error)
 }
 
 const (
@@ -177,12 +180,22 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 	if err != nil {
 		return "", m.unreached(d, err)
 	}
-	if req.Action == protocol.HubMessage {
+	if req.Action == protocol.HubMessage && ans.Text == oldQueued {
+		ans.Text += "不过「" + d.Info.Name + "」上的 Rift 是旧版，分不清它是在做还是已经停下：停下的话它不会自己接着做。先用 read_task 看看；停着就请用户在那个任务里说一句“继续”，或者更新那台设备上的 Rift。"
+	}
+	if req.Action == protocol.HubMessage && !ans.Held {
 		if err := m.opt.Store.AwayBusy(ctx, id); err != nil {
 			return "", err
 		}
 	}
-	return ans.Text, nil
+	if req.Action == protocol.HubRead {
+		text, missed := m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: id, DeviceID: d.Info.DeviceID}, ans.Text)
+		if missed != nil {
+			text += "\n\n里面有图没取到，不是没有图：" + missed.Error() + "。之后再读一次"
+		}
+		return text, nil
+	}
+	return ans.Text + leftBehind(d, len(req.Images), ans.Images), nil
 }
 
 // deviceCalled finds a device by what an agent calls it; here is whether it is this one.
@@ -226,9 +239,9 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 			closed = nil
 		}
 	}
-	// What the user allowed here is not for another device.
-	if mode == protocol.PermissionAll {
-		mode = protocol.PermissionAuto
+	// How a boss has its work done goes for all devices; what the user allowed one task is for this one only.
+	if !me.bossy() {
+		mode = boss.Stricter(mode, protocol.PermissionAuto)
 	}
 	from.PermissionMode = mode
 	req.Device, req.Project = "", ""
@@ -302,7 +315,7 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 			log.Printf("drop %s, which is on another device now: %v", todo, err)
 		}
 	}
-	return ans.Text, nil
+	return ans.Text + leftBehind(d, len(req.Images), ans.Images), nil
 }
 
 // HubCall does for a task on another of the account's devices what its agent asked for. What that device says of the
@@ -369,7 +382,8 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 	case protocol.HubRead:
 		ans.Text, err = m.hubRead(ctx, me, req.TaskID)
 	case protocol.HubMessage:
-		ans.Text, err = m.hubWrite(ctx, from, me, c.Caller.Said, req)
+		ans.Text, ans.Held, err = m.hubWrite(ctx, from, me, c.Caller.Said, req)
+		ans.Images = m.taken(ctx, req.TaskID, req.Images)
 	case protocol.HubStop:
 		ans.Text, err = m.hubStop(ctx, from, me, req.TaskID)
 	case protocol.HubTodos:
@@ -379,6 +393,8 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 	case protocol.HubDevices:
 		tools := m.tools(ctx)
 		ans.Tools, ans.Text = &tools, m.describeHere(ctx, me, req.Query)
+	case protocol.HubClean:
+		ans.Text, err = m.hubCleanHere(ctx, me, req)
 	case protocol.HubCopy:
 		ans.Text, err = m.copyHere(ctx, c.FromDeviceID, c.ExtensionID)
 	case protocol.HubAsk:
@@ -399,18 +415,38 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		if why := m.refuses(ctx, from, me, req); why != "" {
 			return ans, &UserError{why}
 		}
-		if from.PermissionMode == protocol.PermissionAll {
-			from.PermissionMode = protocol.PermissionAuto
-		}
+		from.PermissionMode = m.farMode(c.Caller, me)
 		child, serr := m.startHere(ctx, from, me, dir, from.PermissionMode, c.Caller.Said, req)
 		if serr != nil {
 			return ans, serr
 		}
+		if ans.Images, err = m.opt.Store.AttachmentCount(ctx, child.ID); err != nil {
+			return ans, err
+		}
 		ans.TaskID, ans.Title, ans.Text = child.ID, child.Title, handedText(child, m.deviceName(m.self()))
+		if child.PermissionMode != c.Caller.Mode {
+			ans.Text += "它的权限是「" + modeNames[child.PermissionMode] + "」，比这里设的严：那台设备上存的设置更严，或者还没核对到你是这里的总管。要批准的会照常问用户。"
+		}
 	default:
 		return ans, &UserError{"这件事不能跨设备做"}
 	}
 	return ans, err
+}
+
+var modeNames = map[protocol.PermissionMode]string{protocol.PermissionAsk: "每次询问", protocol.PermissionAuto: "自动"}
+
+// farMode is what work from another device may do here without asking: what its boss was set to, unless the setting is
+// stricter here. Anyone but the boss this device knows to be over there gets no more than auto (decision 0219).
+func (m *Manager) farMode(w protocol.HubCaller, me kin) protocol.PermissionMode {
+	if me.bossy() && m.opt.Bosses != nil {
+		c, ok := m.opt.Bosses.Get(w.CategoryID)
+		if ok && slices.ContainsFunc(c.Bosses, func(b protocol.BossAt) bool {
+			return b.DeviceID == me.device && (w.Role == protocol.RoleBossChat || b.TaskID == w.TaskID)
+		}) {
+			return boss.Stricter(w.Mode, c.Ways.WorkerMode)
+		}
+	}
+	return boss.Stricter(w.Mode, protocol.PermissionAuto)
 }
 
 // placeFor is the project here that a start from another device is for: that of the thing on the board, or the one it
@@ -547,6 +583,9 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 		r.From.DeviceID = orElse(r.From.DeviceID, device)
 		return m.takeBossWord(ctx, r)
 	}
+	if r.From.Answer != nil {
+		return m.takeAnswer(ctx, device, r)
+	}
 	if device == "" || r.ID == "" || r.From.TaskID == "" || kindWords[r.From.Kind] == "" {
 		return &UserError{"请求格式不对"}
 	}
@@ -559,6 +598,13 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 		}
 		m.pumps.Go(func() { m.sendOut(context.Background()) })
 		return nil
+	}
+	if r.From.Kind == protocol.MessageCut {
+		parent, err := m.opt.Store.TakeCut(ctx, r.ID, giver, r.From)
+		if err == nil && parent != "" {
+			m.noteCut(ctx, parent, r.From)
+		}
+		return err
 	}
 	parent, err := m.opt.Store.Take(ctx, r.ID, giver, r.From, clipped(r.Text, reportLen))
 	if err != nil {
@@ -626,13 +672,21 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		log.Printf("reports for other devices: %v", err)
 		return
 	}
-	online := map[string]bool{}
+	online, deaf := map[string]bool{}, map[string]bool{}
 	if len(out) > 0 {
 		for _, d := range m.opt.Peers.List() {
-			online[d.Info.DeviceID] = d.Online
+			online[d.Info.DeviceID], deaf[d.Info.DeviceID] = d.Online, d.Online && !d.Info.TodoAsks
 		}
 	}
 	for _, o := range out {
+		if o.From.Answer != nil && deaf[o.DeviceID] {
+			// A Rift from before would turn it down for good; its boss sees on the board how things are.
+			if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
+				log.Print(err)
+				return
+			}
+			continue
+		}
 		if o.From.Kind == protocol.MessageAsked {
 			device, here, err := m.whereAsked(ctx, o)
 			if err != nil {
@@ -647,6 +701,14 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		if k, ok := m.kinship(o.From.TaskID); ok && k.parentRole == protocol.RoleBoss {
 			// It may have moved while this waited.
 			device, task := m.bossNow(m.categoryOf(k), o.DeviceID, o.ParentTaskID)
+			if device == "" && o.From.Kind == protocol.MessageCut {
+				if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
+					log.Print(err)
+					return
+				}
+				m.noteCut(ctx, task, o.From)
+				continue
+			}
 			if device == "" {
 				if err := m.opt.Store.Home(ctx, o.ID, task); err != nil {
 					log.Print(err)

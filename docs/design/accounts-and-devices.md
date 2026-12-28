@@ -240,6 +240,7 @@ tailnet 加入密钥按设备类型签：电脑和服务器 `tag:rift-device`，
 - 邀请、登录码一次性、短期；凭证可撤销。
 - riftd 对外接口继续全部经过 `auth.Remote`，新接口默认拒绝。
 - 跨设备执行时 Agent 凭证留在 Agent 所在设备。
+- 模型供应商的真实密钥只由 riftd 在发往供应商时加上，Agent 和它的命令只拿到本任务的令牌；供应商报错里写出的密钥先遮掉。Agent 仍能读到这台设备上的密钥文件，见决策 [0220](../decisions/0220-provider-keys-stay-out-of-conversations.md)。
 
 ## 10. 现有数据和协议
 

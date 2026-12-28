@@ -133,6 +133,8 @@ var fakeModels = []map[string]any{
 }
 
 type fake struct {
+	// mcpImages are those in the last answer of an MCP server.
+	mcpImages  []map[string]any
 	mu         sync.Mutex
 	out        *json.Encoder
 	session    string
@@ -1208,9 +1210,13 @@ func (f *fake) turn(text string) {
 		f.toolResult(outer, "入口在 cmd/riftd，main 函数没确认", false)
 		f.reply("梳理完了")
 	case strings.HasPrefix(text, "[[send_image "):
-		f.sendImage(strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, "[[send_image "), "]]")))
+		// What comes after it is ignored: work given away has a few words of riftd's at its end.
+		path, _, _ := strings.Cut(strings.TrimPrefix(text, "[[send_image "), "]]")
+		f.sendImage(strings.TrimSpace(path))
 	case strings.HasPrefix(text, "[[rift "):
-		tool, raw, _ := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(text, "[[rift "), "]]"), " ")
+		// Images that came with it follow; what the tool is given may have such brackets of its own.
+		text, _ = strings.CutPrefix(text[:max(strings.LastIndex(text, "]]"), 0)], "[[rift ")
+		tool, raw, _ := strings.Cut(text, " ")
 		var input map[string]any
 		_ = json.Unmarshal([]byte(raw), &input)
 		f.riftTool(tool, input)
@@ -1827,12 +1833,26 @@ func (f *fake) riftTool(tool string, input map[string]any) {
 		return
 	}
 	out, isErr := f.callMCP("rift", tool, input)
-	f.toolResult(id, out, isErr)
+	if len(f.mcpImages) == 0 {
+		f.toolResult(id, out, isErr)
+		f.reply("工具结果：" + out)
+		return
+	}
+	// Claude Code hands an image of an MCP server to the model as one of its own, and the reply says what came.
+	f.emit(map[string]any{"type": "user", "session_id": f.session, "parent_tool_use_id": nil,
+		"message": map[string]any{"role": "user", "content": []map[string]any{{"type": "tool_result", "tool_use_id": id, "is_error": isErr,
+			"content": append([]map[string]any{{"type": "text", "text": out}}, f.mcpImages...)}}}})
+	for _, img := range f.mcpImages {
+		src := img["source"].(map[string]any)
+		data, _ := base64.StdEncoding.DecodeString(fmt.Sprint(src["data"]))
+		out += fmt.Sprintf(" [image:%s:%dB]", src["media_type"], len(data))
+	}
 	f.reply("工具结果：" + out)
 }
 
 // callMCP starts the named server from --mcp-config, initializes it and calls one tool, as Claude Code does.
 func (f *fake) callMCP(server, tool string, args map[string]any) (string, bool) {
+	f.mcpImages = nil
 	if f.mcpConfig == "" {
 		return "No such tool available: mcp__" + server + "__" + tool, true
 	}
@@ -1884,7 +1904,9 @@ func (f *fake) callMCP(server, tool string, args map[string]any) (string, bool) 
 	content, _ := res["content"].([]any)
 	var texts []string
 	for _, c := range content {
-		if m, ok := c.(map[string]any); ok {
+		if m, ok := c.(map[string]any); ok && m["type"] == "image" {
+			f.mcpImages = append(f.mcpImages, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": m["mimeType"], "data": m["data"]}})
+		} else if ok {
 			texts = append(texts, fmt.Sprint(m["text"]))
 		}
 	}
