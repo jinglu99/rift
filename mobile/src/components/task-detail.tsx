@@ -78,6 +78,7 @@ import { useFollow } from '@/components/use-follow';
 import { useTail } from '@/components/use-tail';
 import { useSeeing } from '@/components/use-seeing';
 import { useUnseen } from '@/components/use-unseen';
+import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
 import { useKept } from '@/rift/kept';
@@ -700,12 +701,12 @@ export function TaskDetail(props: {
                 label={
                   left !== null
                     ? '回到刚才的位置'
-                    : props.back && router.canGoBack()
+                    : props.back
                       ? `回到${props.back}的对话`
                       : ''
                 }
                 onPress={() => {
-                  if (left === null) return router.back();
+                  if (left === null) return goBack();
                   setLeft(null);
                   jumpTo(left);
                 }}

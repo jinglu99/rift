@@ -133,6 +133,55 @@ describe('quoting in the conversation', () => {
     expect(screen.queryByText('回到刚才的位置')).toBeNull();
   });
 
+  it('loads the beginning of a long answer before it quotes all of it', async () => {
+    const steps = Array.from({ length: 130 }, (_, i) =>
+      ev({
+        type: 'tool_call',
+        tool: 'Bash',
+        tool_use_id: `u${i}`,
+        input: { command: 'ls' },
+      }),
+    );
+    const start = [
+      ev({ text: '做吧' }),
+      ev({ type: 'assistant_text', text: '先看一下。' }),
+    ];
+    const rest = [
+      ...steps.map((e) => ({ ...e, seq: ++seq })),
+      ev({ type: 'status', status: 'running' }),
+      ev({ type: 'assistant_text', text: '做好了。' }),
+      ev({ type: 'turn_done' }),
+    ];
+    const f = await open([...start, ...rest]);
+    await press('引用这次回复');
+    await wait();
+    await type('好');
+    await press('发送');
+    expect(sent(f).quotes).toMatchObject([{ text: '先看一下。\n\n做好了。' }]);
+  });
+
+  it('unfolds what was gone back on to show what is quoted of it', async () => {
+    const quoted = joinMessage({
+      text: '还是按这个',
+      pastes: [],
+      quotes: [{ by: 'Claude Code', seq: 2, text: '第一种' }],
+    });
+    const gone = turn('t1', '怎么做？', '第一种做法');
+    await open([
+      ...gone,
+      ev({
+        type: 'rewound',
+        text: '怎么做？',
+        rewind: { to_seq: 1, conversation: true, turns: 1 },
+      }),
+      ...turn('t1', quoted, '好'),
+    ]);
+    expect(screen.queryByText('第一种做法')).toBeNull();
+    await press('引用，Claude Code：第一种');
+    await wait();
+    expect(screen.getByTestId('target')).toHaveTextContent(/第一种做法/);
+  });
+
   it('shows what was kept when the other conversation is gone', async () => {
     const quoted = joinMessage({
       text: '按这个写',
@@ -218,6 +267,36 @@ describe('quoting from another conversation', () => {
       },
     ]);
     expect(got.ids).toEqual(['a_new']);
+  });
+
+  it('leads there from a quote of it, and back', async () => {
+    const f = await both();
+    const quoted = joinMessage({
+      text: '按那边说的',
+      pastes: [],
+      quotes: [
+        {
+          by: 'Claude Code',
+          chat: '会员怎么收费',
+          task: 't2',
+          seq: 5,
+          text: '默认按年',
+        },
+      ],
+    });
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ task_id: 't1', text: quoted }),
+      }),
+    );
+    await press('引用，来自「会员怎么收费」 · Claude Code：默认按年');
+    await wait();
+    expect(screen).toHavePathname('/task/nB/t2');
+    expect(screen.getByTestId('target')).toHaveTextContent(/默认按年/);
+    await fireEvent.press(screen.getByText('回到任务 t1的对话'));
+    await wait();
+    expect(screen).toHavePathname('/task/nA/t1');
   });
 
   it('cannot open one on a device that is away', async () => {
