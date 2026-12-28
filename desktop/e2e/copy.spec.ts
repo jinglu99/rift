@@ -32,6 +32,8 @@ test('code, quotes and what a change comes to are copied from an answer with one
   await expect(answer.getByRole('button', { name: '已复制' })).toBeVisible();
   await answer.getByRole('button', { name: '复制改后的' }).click();
   await expect.poll(got).toBe('a\nc');
+  await answer.getByRole('button', { name: '复制改前的' }).click();
+  await expect.poll(got).toBe('a\nb');
   await answer.getByRole('button', { name: '复制代码' }).first().click();
   await expect.poll(got).toBe('  a\n- b\n+ c');
   await answer.getByRole('button', { name: '复制代码' }).last().click();

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { lineDiff } from '../../../shared/review';
+import { hunkSide, lineDiff } from '../../../shared/review';
 import type { DiffView } from '../../../shared/diffblock';
 import { DiffViews } from '../diffview';
 import { ReviewPanel } from './ReviewPanel';
@@ -27,6 +27,13 @@ describe('the files a task changed', () => {
     expect(html('two')).toContain(
       '<span>old</span></span><span class="half d-add"><i>+</i><span>new</span>',
     );
+  });
+
+  it('have what each edit found and what it left to copy', () => {
+    expect(hunkSide(file.hunks[0], 'before')).toBe('x\nold');
+    expect(hunkSide(file.hunks[0], 'after')).toBe('x\nnew');
+    expect(html('one')).toContain('复制改前的');
+    expect(html('one')).toContain('复制改后的');
   });
 
   it('offer no choice while none is open', () => {

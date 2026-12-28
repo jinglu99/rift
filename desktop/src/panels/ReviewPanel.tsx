@@ -1,8 +1,8 @@
 import { useContext } from 'react';
-import type { ReviewFile } from '../../../shared/review';
+import { hunkSide, type ReviewFile } from '../../../shared/review';
 import { DiffViews } from '../diffview';
 import { Icon } from '../Icon';
-import { SideBySide, ViewSwitch } from '../SideBySide';
+import { SideBySide, SideCopies, ViewSwitch } from '../SideBySide';
 
 const hunkName: Record<string, string> = {
   Write: '写入',
@@ -44,7 +44,10 @@ export function ReviewPanel(props: {
               <div className="diff" aria-label={`${f.path} 的差异`}>
                 {f.hunks.map((h) => (
                   <div key={h.key} className="hunk">
-                    <div className="hh">{hunkName[h.tool] ?? '编辑'}</div>
+                    <div className="hh">
+                      <span>{hunkName[h.tool] ?? '编辑'}</span>
+                      <SideCopies text={(side) => hunkSide(h, side)} />
+                    </div>
                     {h.lines.length === 0 && (
                       <div className="hl">（没有内容）</div>
                     )}

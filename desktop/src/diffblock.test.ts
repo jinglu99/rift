@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffAfter, diffLines, sideBySide } from '../../shared/diffblock';
+import { diffLines, diffSide, sideBySide } from '../../shared/diffblock';
 import { loadDiffView, saveDiffView } from './diffview';
 
 describe('a block of code that shows a change', () => {
@@ -27,12 +27,19 @@ describe('a block of code that shows a change', () => {
     expect(diffLines('')).toBeUndefined();
   });
 
+  it('can be copied as it was before the change', () => {
+    expect(diffSide(diffLines(change)!, 'before')).toBe(
+      '"trigger": true,\n"write": true,\n"v2": true,',
+    );
+    expect(diffSide(diffLines('+a\n+b', 'diff')!, 'before')).toBe('');
+  });
+
   it('can be copied as it is after the change', () => {
-    expect(diffAfter(diffLines(change)!)).toBe(
+    expect(diffSide(diffLines(change)!, 'after')).toBe(
       '"trigger": true,\n"write": false,\n"v2": true,',
     );
     expect(
-      diffAfter(diffLines('@@ -1 @@\n if x:\n-  a\n+  b\n', 'diff')!),
+      diffSide(diffLines('@@ -1 @@\n if x:\n-  a\n+  b\n', 'diff')!, 'after'),
     ).toBe('if x:\n  b');
   });
 });

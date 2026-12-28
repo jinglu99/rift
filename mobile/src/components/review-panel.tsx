@@ -1,5 +1,5 @@
-import { otherView, viewSwitch } from '@shared/diffblock';
-import { type ReviewFile, reviewFiles } from '@shared/review';
+import { copySide, otherView, viewSwitch } from '@shared/diffblock';
+import { hunkSide, type ReviewFile, reviewFiles } from '@shared/review';
 import { taskKey } from '@shared/state';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -9,6 +9,7 @@ import { PanelPage } from '@/components/panel-page';
 import { useOpenPanel } from '@/components/panels';
 import { SideBySide } from '@/components/side-by-side';
 import { TextButton } from '@/components/text-button';
+import { copy } from '@/components/toast';
 import { useDiffView } from '@/rift/diff-view';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, space } from '@/theme/tokens';
@@ -199,9 +200,29 @@ function Changed(props: { file: ReviewFile; open: boolean; onToggle(): void }) {
                 key={h.key}
                 style={[styles.hunk, { borderColor: c.separator }]}
               >
-                <Text style={[styles.what, { color: c.textTertiary }]}>
-                  {names[h.tool] ?? '编辑'}
-                </Text>
+                <View style={styles.hunkHead}>
+                  <Text style={[styles.what, { color: c.textTertiary }]}>
+                    {names[h.tool] ?? '编辑'}
+                  </Text>
+                  {copySide.map(([side, label]) => {
+                    const text = hunkSide(h, side);
+                    return text.trim() ? (
+                      <Pressable
+                        key={side}
+                        accessibilityRole="button"
+                        hitSlop={{ top: 8, bottom: 8 }}
+                        onPress={() => void copy(text)}
+                        style={({ pressed }) => ({
+                          opacity: pressed ? 0.5 : 1,
+                        })}
+                      >
+                        <Text style={[styles.side, { color: c.textSecondary }]}>
+                          {label}
+                        </Text>
+                      </Pressable>
+                    ) : null;
+                  })}
+                </View>
                 {h.lines.length === 0 && (
                   <Text style={[styles.mono, { color: c.textTertiary }]}>
                     （没有内容）
@@ -278,7 +299,10 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.control,
   },
+  hunkHead: { flexDirection: 'row', alignItems: 'center' },
+  side: { fontSize: 12, lineHeight: 17, padding: 6, paddingRight: space.md },
   what: {
+    flex: 1,
     fontSize: 12,
     lineHeight: 17,
     paddingHorizontal: space.md,

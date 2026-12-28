@@ -1,4 +1,10 @@
-import { diffAfter, diffLines, otherView, viewSwitch } from '@shared/diffblock';
+import {
+  copySide,
+  diffLines,
+  diffSide,
+  otherView,
+  viewSwitch,
+} from '@shared/diffblock';
 import { attachmentId, projectImagePath } from '@shared/mdimage';
 import type { Kind, PathRef } from '@shared/pathlinks';
 import type { ImageSource } from 'expo-image';
@@ -218,6 +224,7 @@ function Code(props: { text: string; lang: string; cursor?: string }) {
   const diff = diffLines(props.text, props.lang);
   const act = (label: string, onPress: () => void) => (
     <Pressable
+      key={label}
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [styles.act, { opacity: pressed ? 0.5 : 1 }]}
@@ -269,7 +276,10 @@ function Code(props: { text: string; lang: string; cursor?: string }) {
       {diff && (
         <View style={[styles.acts, { borderTopColor: c.separator }]}>
           {act(viewSwitch[view], () => setView(otherView(view)))}
-          {act('复制改后的', () => void copy(diffAfter(diff)))}
+          {copySide.map(([side, label]) => {
+            const text = diffSide(diff, side);
+            return text.trim() ? act(label, () => void copy(text)) : null;
+          })}
         </View>
       )}
     </View>

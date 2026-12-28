@@ -18,8 +18,8 @@ import { DiffViews } from './diffview';
 import { Icon } from './Icon';
 import { externalUrl, remarkTrimAddresses } from './links';
 import { type Element, quoteText } from './quotetext';
-import { SideBySide, ViewSwitch } from './SideBySide';
-import { diffAfter, diffLines } from '../../shared/diffblock';
+import { SideBySide, SideCopies, ViewSwitch } from './SideBySide';
+import { type DiffLine, diffLines, diffSide } from '../../shared/diffblock';
 import {
   attachmentId,
   type ImageLoader,
@@ -96,28 +96,20 @@ function Copyable(props: {
   what: string;
   text: string;
   className: string;
-  // The same once a change it shows is made.
-  after?: string;
+  // The change it shows.
+  diff?: DiffLine[];
   children: ReactNode;
 }) {
   const [copied, copy] = useCopied();
   const done = copied === props.text && props.text !== '';
-  const { after } = props;
   return (
     <div className={`md-copy ${props.className}`}>
       {props.children}
       {props.text.trim() !== '' && (
         <div className="md-acts">
-          {after !== undefined && <ViewSwitch />}
-          {after && (
-            <button
-              type="button"
-              className={copied === after ? 'done' : ''}
-              title="不带加减号，只要改完以后的"
-              onClick={() => copy(after)}
-            >
-              {copied === after ? '已复制' : '复制改后的'}
-            </button>
+          {props.diff && <ViewSwitch />}
+          {props.diff && (
+            <SideCopies text={(side) => diffSide(props.diff!, side)} />
           )}
           <button
             type="button"
@@ -146,12 +138,7 @@ function Code(props: { node?: Element; children?: ReactNode }) {
     : undefined;
   const diff = diffLines(text, lang?.slice('language-'.length));
   return (
-    <Copyable
-      what="代码"
-      text={text}
-      after={diff && diffAfter(diff)}
-      className="of-code"
-    >
+    <Copyable what="代码" text={text} diff={diff} className="of-code">
       {diff && view === 'two' ? (
         <div className="md-two">
           <SideBySide lines={diff} />

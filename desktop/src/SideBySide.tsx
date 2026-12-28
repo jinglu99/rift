@@ -1,6 +1,9 @@
 import { useContext } from 'react';
+import { useCopied } from './Addresses';
 import {
+  copySide,
   type DiffLine,
+  type DiffSide,
   otherView,
   sideBySide,
   viewSwitch,
@@ -51,4 +54,25 @@ export function ViewSwitch(props: { className?: string }) {
       {viewSwitch[view]}
     </button>
   );
+}
+
+// SideCopies copies what a change found, or what it leaves, without the marks; a side with nothing on it has no button.
+export function SideCopies(props: { text: (side: DiffSide) => string }) {
+  const [copied, copy] = useCopied();
+  return copySide.map(([side, label]) => {
+    const text = props.text(side);
+    if (!text.trim()) return null;
+    const done = copied === text;
+    return (
+      <button
+        key={side}
+        type="button"
+        className={done ? 'done' : ''}
+        title="不带加减号"
+        onClick={() => copy(text)}
+      >
+        {done ? '已复制' : label}
+      </button>
+    );
+  });
 }

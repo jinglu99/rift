@@ -1,3 +1,4 @@
+import type { DiffSide } from './diffblock';
 import { type DiffLine, relative } from './state';
 import type { Event } from './types';
 
@@ -9,6 +10,13 @@ export type ReviewFile = {
   removed: number;
   hunks: Hunk[];
 };
+
+// hunkSide is the text one edit found, or left behind.
+export const hunkSide = (h: Hunk, side: DiffSide): string =>
+  h.lines
+    .filter((l) => l.sign !== (side === 'before' ? '+' : '-'))
+    .map((l) => l.text)
+    .join('\n');
 
 const editTools = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 // Above this many line pairs the diff is shown as all removed then all added, to keep it fast.

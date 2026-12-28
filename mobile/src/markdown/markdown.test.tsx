@@ -45,6 +45,8 @@ describe('what can be copied', () => {
     expect(put).toHaveBeenLastCalledWith('  a\n- b\n+ c');
     await fireEvent.press(screen.getByRole('button', { name: '复制改后的' }));
     expect(put).toHaveBeenLastCalledWith('a\nc');
+    await fireEvent.press(screen.getByRole('button', { name: '复制改前的' }));
+    expect(put).toHaveBeenLastCalledWith('a\nb');
     // Before and after next to each other, for every change on this phone.
     const change = '```diff\n same\n-old\n+new\n```';
     await render(

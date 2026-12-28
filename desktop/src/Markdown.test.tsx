@@ -65,7 +65,10 @@ describe('Markdown', () => {
     const out = html('```diff\n a\n-b\n+c\n```');
     expect(out).toContain('<span class="d-del"><i>−</i>b\n</span>');
     expect(out).toContain('<span class="d-add"><i>+</i>c\n</span>');
+    expect(out).toContain('复制改前的');
     expect(out).toContain('复制改后的');
+    // Nothing was there before.
+    expect(html('```diff\n+c\n```')).not.toContain('复制改前的');
     expect(html('```js\na - b\n```')).not.toContain('复制改后的');
   });
 

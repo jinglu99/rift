@@ -165,6 +165,28 @@
   background: var(--color-code);
   font: 500 11px/18px var(--font-sans);
   color: var(--color-ink-3);
+  display: flex;
+  gap: 12px;
+  /* Stays in sight while long lines are scrolled. */
+  position: sticky;
+  left: 0;
+}
+.hunk .hh span {
+  flex: 1;
+}
+.hunk .hh button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.hunk .hh button:hover {
+  color: var(--color-ink);
+}
+.hunk .hh button.done {
+  color: var(--color-done);
 }
 .hunk .hl {
   display: grid;

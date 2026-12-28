@@ -108,6 +108,10 @@ describe('what was changed', () => {
     await tool('看改动');
     await button(/^a.ts/);
     expect(screen.getAllByText(/same/)).toHaveLength(1);
+    await button('复制改前的');
+    expect(mockCopied).toHaveBeenLastCalledWith('same\nold');
+    await button('复制改后的');
+    expect(mockCopied).toHaveBeenLastCalledWith('same\nnew');
     await button('左右分开');
     // What stays is on both sides.
     expect(screen.getAllByText(/same/)).toHaveLength(2);

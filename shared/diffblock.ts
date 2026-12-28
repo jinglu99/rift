@@ -29,9 +29,18 @@ export function diffLines(code: string, lang = ''): DiffLine[] | undefined {
     : undefined;
 }
 
-// diffAfter is what the changed part says once the change is made.
-export function diffAfter(lines: DiffLine[]): string {
-  const kept = lines.filter((l) => l.mark === '+' || l.mark === ' ');
+export type DiffSide = 'before' | 'after';
+
+// What the buttons that copy one side of a change say.
+export const copySide: [DiffSide, string][] = [
+  ['before', '复制改前的'],
+  ['after', '复制改后的'],
+];
+
+// diffSide is what the changed part said before the change, or says once it is made.
+export function diffSide(lines: DiffLine[], side: DiffSide): string {
+  const mark = side === 'before' ? '-' : '+';
+  const kept = lines.filter((l) => l.mark === mark || l.mark === ' ');
   // Often one more space keeps the marks apart from the text; it belongs to neither.
   const apart = kept.every((l) => l.text === '' || l.text[0] === ' ');
   const all = lines.filter((l) => l.mark !== '@' && l.text !== '');
