@@ -24,3 +24,13 @@
 .pask .risk { margin: 10px 16px 0; padding: 8px 12px 10px; border-radius: 10px; background: var(--fill); font-size: 14px; line-height: 21px; color: var(--t2); } .pask .risk small { font-weight: 600; }
 .pask .a { display: flex; gap: 8px; padding: 12px 16px 16px; } .pask .a button { flex: 1; height: 44px; border-radius: 14px; background: var(--fill); font-size: 15px; font-weight: 600; } .pask .a .go { flex: 1.6; background: var(--cta); color: var(--ctat); }
 .prec { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 20px; } .prec span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 方案 C 在手机上：名字下面那一行就是入口，点开是从底部升起的面板 */
+.ptop .en { display: flex; align-items: center; gap: 8px; } .ptop .en small { flex: none; } .ptop .en .aw { width: 7px; height: 7px; margin-left: 3px; box-shadow: 0 0 0 3px var(--ring); } .ptop .en svg { color: var(--t3); }
+.ptop .tb { flex: none; font-size: 15px; font-weight: 600; }
+.pshade { position: absolute; inset: 0; background: rgb(0 0 0 / .32); }
+.psheet { position: absolute; right: 0; bottom: 0; left: 0; padding: 8px 4px 28px; border-radius: 26px 26px 0 0; background: var(--surface); }
+.psheet > i { display: block; width: 36px; height: 5px; margin: 0 auto 6px; border-radius: 3px; background: var(--sep); }
+.psheet h3 { margin: 0; padding: 8px 16px 10px; font-size: 19px; line-height: 26px; font-weight: 700; }
+.psheet .w { flex: 1; min-width: 0; } .psheet b, .psheet small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.psheet .m { display: grid; flex: none; place-items: center; width: 16px; } .psheet .chev { color: var(--t3); }
+.psheet .all { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 14px 0 44px; border-top: 1px solid var(--sep); font-size: 15px; font-weight: 600; }

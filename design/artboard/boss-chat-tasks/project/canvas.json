@@ -12,126 +12,166 @@
   "boards": {
     "now.dc.html": {
       "x": 0,
-      "y": 0,
+      "y": 4880,
       "w": 1180,
       "h": 800,
       "title": "现在：卡片留在派活的那条消息里，聊几句就滚上去了，只好再问一遍"
+    },
+    "a.dc.html": {
+      "x": 1260,
+      "y": 4880,
+      "w": 1180,
+      "h": 800,
+      "title": "没选：方案 A，固定在对话顶上"
+    },
+    "low.dc.html": {
+      "x": 2520,
+      "y": 4880,
+      "w": 1180,
+      "h": 800,
+      "title": "没选：方案 B，放在输入框上面"
+    },
+    "states.dc.html": {
+      "x": 0,
+      "y": 3920,
+      "w": 1180,
+      "h": 790,
+      "title": "每种情况怎么显示（几种方案都一样，沿用上一稿）"
     },
     "Main.dc.html": {
       "x": 1260,
       "y": 0,
       "w": 1180,
       "h": 800,
-      "title": "方案 A（推荐）：固定在对话顶上，等你的排最前，正在做的写着做到哪一步"
+      "title": "方案 C（推荐）：点开名字旁边的小入口，看完点别处就收起"
     },
-    "fold.dc.html": {
+    "c-fold.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 800,
+      "title": "方案 C 平时：只在标题栏名字旁边占一小块，聊天区一点不少"
+    },
+    "c-ask.dc.html": {
       "x": 2520,
       "y": 0,
       "w": 1180,
       "h": 800,
-      "title": "方案 A 收起：只剩一行，先说几件等你，再说最要紧的那件"
+      "title": "方案 C 和批准卡片同时出现"
     },
-    "low.dc.html": {
+    "c-head.dc.html": {
       "x": 0,
-      "y": 920,
+      "y": 960,
+      "w": 1180,
+      "h": 470,
+      "title": "方案 C：入口在各种情况下的样子"
+    },
+    "c-dark.dc.html": {
+      "x": 3780,
+      "y": 0,
       "w": 1180,
       "h": 800,
-      "title": "方案 B（对比）：放在输入框上面，和批准卡片、排队的消息挤在一起"
+      "title": "方案 C 深色"
     },
-    "ask.dc.html": {
-      "x": 1260,
-      "y": 920,
-      "w": 1180,
-      "h": 800,
-      "title": "方案 A 和批准卡片同时出现：上面是已经派出去的，下面是还没开工、等你批准的"
-    },
-    "one.dc.html": {
+    "d1.dc.html": {
       "x": 0,
-      "y": 1840,
+      "y": 2000,
       "w": 1180,
       "h": 800,
-      "title": "只有 1 件在做"
+      "title": "方案 D1：左侧栏里，总管下面直接是任务卡片，写着做到哪一步"
     },
-    "none.dc.html": {
+    "d1-fold.dc.html": {
       "x": 1260,
-      "y": 1840,
+      "y": 2000,
       "w": 1180,
       "h": 800,
-      "title": "没有任务：什么都不显示，和现在一样"
+      "title": "方案 D1 收起：只剩名字下面那一行，和现在一样"
     },
-    "states.dc.html": {
+    "d1-ask.dc.html": {
       "x": 2520,
-      "y": 1840,
-      "w": 1180,
-      "h": 790,
-      "title": "每种情况怎么显示"
-    },
-    "cut.dc.html": {
-      "x": 2520,
-      "y": 920,
+      "y": 2000,
       "w": 1180,
       "h": 800,
-      "title": "被打断：原来画在消息里的「继续」移到上面，下面只留一行说明"
+      "title": "方案 D1 最挤的时候：上次没做完、等你、任务卡片和对话里的批准卡片都在"
     },
-    "dark.dc.html": {
+    "d2.dc.html": {
       "x": 0,
-      "y": 2820,
+      "y": 2960,
+      "w": 1440,
+      "h": 800,
+      "title": "方案 D2：对话旁边单独一栏，用现有的右侧栏；窗口够宽时对话不变窄"
+    },
+    "d2-fold.dc.html": {
+      "x": 1520,
+      "y": 2960,
+      "w": 1440,
+      "h": 800,
+      "title": "方案 D2 收起：右上角的按钮带上几件等你"
+    },
+    "d2-ask.dc.html": {
+      "x": 3040,
+      "y": 2960,
       "w": 1180,
       "h": 800,
-      "title": "深色：展开"
+      "title": "方案 D2，普通宽度的窗口：对话变窄，和批准卡片同时出现"
     },
-    "dark-ask.dc.html": {
+    "d2-narrow.dc.html": {
+      "x": 4300,
+      "y": 2960,
+      "w": 900,
+      "h": 800,
+      "title": "方案 D2，窗口不够宽：平时收起，点开时盖在对话上面，点别处收回"
+    },
+    "c-phone.dc.html": {
       "x": 1260,
-      "y": 2820,
-      "w": 1180,
-      "h": 800,
-      "title": "深色：和批准卡片同时出现"
-    },
-    "phone.dc.html": {
-      "x": 2520,
-      "y": 2820,
+      "y": 960,
       "w": 390,
       "h": 844,
-      "title": "手机：默认收起，只占一行"
+      "title": "方案 C 手机：名字下面那一行就是入口，不占聊天"
     },
-    "phone-open.dc.html": {
-      "x": 2990,
-      "y": 2820,
+    "c-phone-open.dc.html": {
+      "x": 1730,
+      "y": 960,
       "w": 390,
       "h": 844,
-      "title": "手机：点开"
+      "title": "方案 C 手机：点一下，从底部升起任务列表"
     },
-    "phone-ask.dc.html": {
-      "x": 3460,
-      "y": 2820,
+    "c-phone-ask.dc.html": {
+      "x": 2200,
+      "y": 960,
       "w": 390,
       "h": 844,
-      "title": "手机：和批准卡片同时出现"
+      "title": "方案 C 手机：和批准卡片同时出现"
     },
-    "phone-dark.dc.html": {
-      "x": 3930,
-      "y": 2820,
+    "c-phone-dark.dc.html": {
+      "x": 2670,
+      "y": 960,
       "w": 390,
       "h": 844,
-      "title": "手机：深色"
+      "title": "方案 C 手机：深色"
     }
   },
   "order": [
     "now.dc.html",
-    "Main.dc.html",
-    "fold.dc.html",
+    "a.dc.html",
     "low.dc.html",
-    "ask.dc.html",
-    "one.dc.html",
-    "none.dc.html",
     "states.dc.html",
-    "cut.dc.html",
-    "dark.dc.html",
-    "dark-ask.dc.html",
-    "phone.dc.html",
-    "phone-open.dc.html",
-    "phone-ask.dc.html",
-    "phone-dark.dc.html"
+    "Main.dc.html",
+    "c-fold.dc.html",
+    "c-ask.dc.html",
+    "c-head.dc.html",
+    "c-dark.dc.html",
+    "d1.dc.html",
+    "d1-fold.dc.html",
+    "d1-ask.dc.html",
+    "d2.dc.html",
+    "d2-fold.dc.html",
+    "d2-ask.dc.html",
+    "d2-narrow.dc.html",
+    "c-phone.dc.html",
+    "c-phone-open.dc.html",
+    "c-phone-ask.dc.html",
+    "c-phone-dark.dc.html"
   ],
   "notes": {},
   "designSystems": []

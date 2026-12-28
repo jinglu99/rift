@@ -48,3 +48,42 @@
 .sheet .st > p b { display: block; font: 600 14px/20px var(--font-sans); color: var(--color-ink); }
 .sheet .st > div.none { padding: 14px; border-style: dashed; background: none; color: var(--color-ink-3); }
 .sheet .fromcard { margin: 0; }
+
+/* 方案 C：标题旁边的小入口，点开是一块浮层 */
+.main { position: relative; }
+.tk { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 10px; border: 0; border-radius: 8px; background: none; font: 500 13px/18px var(--font-sans); color: var(--color-ink-2); white-space: nowrap; }
+.tk.on { background: var(--color-fill); color: var(--color-ink); }
+.tk .ic { width: 14px; } .tk .chev { display: grid; color: var(--color-ink-3); transform: rotate(90deg); }
+.tk-pop { position: absolute; top: 48px; left: 24px; z-index: 5; width: 400px; overflow: hidden; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); box-shadow: 0 8px 28px rgb(0 0 0 / 0.14); }
+.tk-pop .bt-row:first-child { border-top: 0; }
+.tk-all { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 36px; padding: 0 12px 0 14px; border: 0; border-top: 0.5px solid var(--color-separator); background: none; font: 500 12px/18px var(--font-sans); color: var(--color-ink-2); }
+
+/* 方案 D1：左侧栏里，总管下面的任务卡片 */
+.sb-card { margin: 4px 0 8px; overflow: hidden; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); }
+.sb-row { display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 8px 10px; }
+.sb-row + .sb-row, .sb-row + .sb-done, .sb-up { border-top: 0.5px solid var(--color-separator); }
+.sb-row .ic { flex: none; }
+.sb-row .w { flex: 1; min-width: 0; }
+.sb-row b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px/18px var(--font-sans); }
+.sb-row small { display: block; font: 400 12px/16px var(--font-sans); color: var(--color-ink-3); }
+.sb-row small.bad { color: var(--color-error); } .sb-row small.say { color: var(--color-ink-2); }
+.sb-row .btn { flex: none; align-self: center; height: 26px; padding: 0 9px; }
+.sb-done, .sb-up { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 10px; font: 400 12px/16px var(--font-sans); color: var(--color-ink-3); }
+.sb-done span.w { flex: 1; }
+.sb-up { padding-left: 34px; border-top: 0; border-bottom: 0.5px solid var(--color-separator); height: 28px; }
+
+/* 方案 D2：现有右侧栏里的一页 */
+.insp .bt-row { padding-right: 14px; align-items: flex-start; padding-top: 9px; padding-bottom: 9px; }
+.insp .bt-row:first-child { border-top: 0; }
+.insp .bt-row small { white-space: normal; }
+.insp .bt-row .btn { align-self: center; } .insp .bt-row > .go { align-self: center; }
+.insp .bt-done { border-bottom: 0.5px solid var(--color-separator); }
+.pn-n { display: inline-flex; align-items: center; gap: 7px; }
+.shade { position: absolute; inset: 0; z-index: 6; background: rgb(0 0 0 / 0.16); }
+.insp.over { position: absolute; top: 0; right: 0; bottom: 0; z-index: 7; width: 320px; box-shadow: -8px 0 28px rgb(0 0 0 / 0.14); }
+.hd-line { display: grid; grid-template-columns: 1fr 250px; gap: 24px; align-items: center; margin-bottom: 14px; }
+.hd-line .head { border: 0.5px solid var(--color-separator); border-radius: 12px; }
+.hd-line p { margin: 0; color: var(--color-ink-2); } .hd-line p b { display: block; font: 600 14px/20px var(--font-sans); color: var(--color-ink); }
+/* 窄窗口的标题栏，和 integrate/boss-batch-1 里的规则一样 */
+.head.slim { gap: 6px; padding: 0 10px; } .head.slim > .hbtn:not(.icon) { padding: 0 7px; } .head.slim > .hbtn:not(.icon) > svg { display: none; } .head.slim .title { flex: none; }
+.head > .hbtn { flex: none; }
