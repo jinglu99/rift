@@ -1,3 +1,4 @@
+import { copyText } from './copy';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../index.css';
@@ -26,7 +27,7 @@ window.rift = createWebRift({
       close: () => w.close(),
     };
   },
-  copy: (text) => navigator.clipboard.writeText(text),
+  copy: (text) => copyText(text),
   pickFiles: () => pickFiles(document),
   notifier: browserNotifier(
     window.Notification as unknown as NotificationCtor,

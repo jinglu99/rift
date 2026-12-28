@@ -13,7 +13,11 @@ import ReactMarkdown, {
 } from 'react-markdown';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkGfm from 'remark-gfm';
+import { useCopied } from './Addresses';
+import { Icon } from './Icon';
 import { externalUrl, remarkTrimAddresses } from './links';
+import { type Element, quoteText } from './quotetext';
+import { diffAfter, diffLines } from '../../shared/diffblock';
 import {
   attachmentId,
   type ImageLoader,
@@ -81,6 +85,107 @@ export const MdLinks = createContext<{
   openPath: (ref: PathRef & { kind: Kind }) => void;
   openUrl: Open;
 } | null>(null);
+
+// Within a quote, what it quotes in turn is copied with it.
+const InQuote = createContext(false);
+
+// Copyable puts a button on a block of an answer that copies all of it.
+function Copyable(props: {
+  what: string;
+  text: string;
+  className: string;
+  // The same once a change it shows is made.
+  after?: string;
+  children: ReactNode;
+}) {
+  const [copied, copy] = useCopied();
+  const done = copied === props.text && props.text !== '';
+  const { after } = props;
+  return (
+    <div className={`md-copy ${props.className}`}>
+      {props.children}
+      {props.text.trim() !== '' && (
+        <div className="md-acts">
+          {after && (
+            <button
+              type="button"
+              className={copied === after ? 'done' : ''}
+              title="不带加减号，只要改完以后的"
+              onClick={() => copy(after)}
+            >
+              {copied === after ? '已复制' : '复制改后的'}
+            </button>
+          )}
+          <button
+            type="button"
+            className={done ? 'done' : ''}
+            aria-label={done ? '已复制' : `复制${props.what}`}
+            title={done ? '已复制' : `复制${props.what}`}
+            onClick={() => copy(props.text)}
+          >
+            <Icon name={done ? 'check' : 'copy'} size={13} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Code is a block of code; one that shows a change has what went and what came in its colors.
+function Code(props: { node?: Element; children?: ReactNode }) {
+  const { node } = props;
+  const text = node ? quoteText({ ...node, children: [node] }) : '';
+  const code = node?.children[0];
+  const names = code?.type === 'element' ? code.properties.className : [];
+  const lang = Array.isArray(names)
+    ? names.map(String).find((n) => n.startsWith('language-'))
+    : undefined;
+  const diff = diffLines(text, lang?.slice('language-'.length));
+  return (
+    <Copyable
+      what="代码"
+      text={text}
+      after={diff && diffAfter(diff)}
+      className="of-code"
+    >
+      {diff ? (
+        <pre className="md-diff">
+          <code>
+            {diff.map((l, i) => (
+              <span key={i} className={lineClass[l.mark]}>
+                <i>{l.mark === '-' ? '−' : l.mark === '@' ? '' : l.mark}</i>
+                {l.text}
+                {'\n'}
+              </span>
+            ))}
+          </code>
+        </pre>
+      ) : (
+        <pre>{props.children}</pre>
+      )}
+    </Copyable>
+  );
+}
+
+const lineClass = {
+  '+': 'd-add',
+  '-': 'd-del',
+  ' ': '',
+  '@': 'd-at',
+} as const;
+
+function Quote(props: { text: string; children?: ReactNode }) {
+  const inside = useContext(InQuote);
+  const quote = <blockquote>{props.children}</blockquote>;
+  if (inside) return quote;
+  return (
+    <InQuote.Provider value={true}>
+      <Copyable what="引用" text={props.text} className="of-quote">
+        {quote}
+      </Copyable>
+    </InQuote.Provider>
+  );
+}
 
 function PathLink(props: { href?: string; children?: ReactNode }) {
   const ctx = useContext(MdLinks);
@@ -202,6 +307,10 @@ export function Markdown(props: { text: string; open?: Open }) {
         ) : (
           <PathLink href={href}>{children}</PathLink>
         ),
+      pre: ({ node, children }) => <Code node={node}>{children}</Code>,
+      blockquote: ({ node, children }) => (
+        <Quote text={node ? quoteText(node) : ''}>{children}</Quote>
+      ),
       img: ({ src, alt, title }) => (
         <MdImage
           src={typeof src === 'string' ? src : undefined}

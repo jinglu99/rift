@@ -50,6 +50,24 @@ describe('Markdown', () => {
     expect(written).toContain('>文档</a>');
   });
 
+  it('has a button to copy code and quotes, once each', () => {
+    const out = html('```sh\nls\n```\n\n> 引用\n>\n> > 里面的\n\n正文 `x`');
+    expect(out.match(/aria-label="复制代码"/g)).toHaveLength(1);
+    // What a quote quotes in turn goes along with it.
+    expect(out.match(/aria-label="复制引用"/g)).toHaveLength(1);
+    expect(html('正文 `x`')).not.toContain('<button');
+    // Nothing there yet while the answer is still being written.
+    expect(html('```sh')).not.toContain('<button');
+  });
+
+  it('shows what a change takes away and adds, and copies what it comes to', () => {
+    const out = html('```diff\n a\n-b\n+c\n```');
+    expect(out).toContain('<span class="d-del"><i>−</i>b\n</span>');
+    expect(out).toContain('<span class="d-add"><i>+</i>c\n</span>');
+    expect(out).toContain('复制改后的');
+    expect(html('```js\na - b\n```')).not.toContain('复制改后的');
+  });
+
   it('renders tables', () => {
     const out = html('| a | b |\n|---|---|\n| 1 | 2 |');
     expect(out).toContain('<table>');

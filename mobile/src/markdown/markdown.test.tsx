@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { Markdown } from './markdown';
@@ -20,4 +21,29 @@ it('renders headings, lists and the streaming cursor', async () => {
   expect(screen.getByRole('header')).toHaveTextContent('结果');
   expect(screen.getByText('一')).toBeOnTheScreen();
   expect(screen.getByText(/二 ▍/)).toBeOnTheScreen();
+});
+
+describe('what can be copied', () => {
+  const put = jest.spyOn(Clipboard, 'setStringAsync').mockResolvedValue(true);
+  beforeEach(() => put.mockClear());
+
+  it('is a quote as it reads, with what it quotes in turn', async () => {
+    await render(
+      <Markdown text={'> 把 **rift** 更新到 `dev`\n>\n> 1. 甲\n> 2. 乙'} />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: '复制引用' }));
+    expect(put).toHaveBeenLastCalledWith('把 rift 更新到 dev\n\n1. 甲\n2. 乙');
+    await render(<Markdown text={'> 外\n>\n> > 里'} />);
+    expect(screen.getAllByRole('button', { name: '复制引用' })).toHaveLength(1);
+  });
+
+  it('is a change as it is, or what it comes to', async () => {
+    await render(<Markdown text={'```diff\n  a\n- b\n+ c\n```'} />);
+    await fireEvent.press(screen.getByRole('button', { name: '复制代码' }));
+    expect(put).toHaveBeenLastCalledWith('  a\n- b\n+ c');
+    await fireEvent.press(screen.getByRole('button', { name: '复制改后的' }));
+    expect(put).toHaveBeenLastCalledWith('a\nc');
+    await render(<Markdown text={'```yaml\n- a\n- b\n```'} />);
+    expect(screen.queryByRole('button', { name: '复制改后的' })).toBeNull();
+  });
 });

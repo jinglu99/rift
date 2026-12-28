@@ -1,3 +1,4 @@
+import { diffAfter, diffLines } from '@shared/diffblock';
 import { attachmentId, projectImagePath } from '@shared/mdimage';
 import type { Kind, PathRef } from '@shared/pathlinks';
 import type { ImageSource } from 'expo-image';
@@ -15,6 +16,7 @@ import { useFound, useMedia } from './context';
 import { TaskImage } from './task-image';
 import { type Block, type Inline, parse } from './parse';
 import { withPaths } from './paths';
+import { plain } from './plain';
 
 type Open = (url: string) => void;
 
@@ -186,12 +188,88 @@ function Spans({ nodes, open }: { nodes: Inline[]; open: Open }): ReactNode {
   });
 }
 
+function CopyButton(props: { label: string; text: string }) {
+  const c = usePalette();
+  if (!props.text.trim()) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      hitSlop={8}
+      onPress={() => void copy(props.text)}
+      style={({ pressed }) => [
+        styles.copy,
+        { backgroundColor: c.code, opacity: pressed ? 0.5 : 1 },
+      ]}
+    >
+      <Icon name="copy" size={16} color={c.textTertiary} />
+    </Pressable>
+  );
+}
+
+// Code is a block of code; one that shows a change has what went and what came in its colors.
+function Code(props: { text: string; lang: string; cursor?: string }) {
+  const c = usePalette();
+  const sized = useSized();
+  const font = [styles.mono, sized(13, 20), { color: c.text }];
+  const diff = diffLines(props.text, props.lang);
+  return (
+    <View style={[styles.code, { backgroundColor: c.code }]}>
+      <SideScroll contentContainerStyle={diff ? styles.diffIn : styles.codeIn}>
+        {diff ? (
+          <View style={styles.diff}>
+            {diff.map((l, i) => (
+              <Text
+                key={i}
+                selectable
+                style={[
+                  font,
+                  styles.diffLine,
+                  l.mark === '+' && { backgroundColor: c.diffAdd },
+                  l.mark === '-' && { backgroundColor: c.diffDel },
+                  l.mark === '@' && { color: c.textTertiary },
+                ]}
+              >
+                {l.mark === '@' ? '' : `${l.mark === '-' ? '−' : l.mark} `}
+                {l.text}
+                {i === diff.length - 1 ? props.cursor : ''}
+              </Text>
+            ))}
+          </View>
+        ) : (
+          <Text selectable style={font}>
+            {props.text}
+            {props.cursor}
+          </Text>
+        )}
+      </SideScroll>
+      <CopyButton label="复制代码" text={props.text} />
+      {diff && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void copy(diffAfter(diff))}
+          style={({ pressed }) => [
+            styles.after,
+            { borderTopColor: c.separator, opacity: pressed ? 0.5 : 1 },
+          ]}
+        >
+          <Text style={[styles.afterText, { color: c.textSecondary }]}>
+            复制改后的
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 const headingSize = [22, 20, 18, 17, 16, 16];
 
 function BlockView(props: {
   block: Block;
   open: Open;
   cursor?: string;
+  // It stands in a quote.
+  quoted?: boolean;
 }): ReactNode {
   const c = usePalette();
   const { block: b, open } = props;
@@ -221,31 +299,7 @@ function BlockView(props: {
         </Text>
       );
     case 'code':
-      return (
-        <View style={[styles.code, { backgroundColor: c.code }]}>
-          <SideScroll contentContainerStyle={styles.codeIn}>
-            <Text
-              selectable
-              style={[styles.mono, sized(13, 20), { color: c.text }]}
-            >
-              {b.text}
-              {props.cursor}
-            </Text>
-          </SideScroll>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="复制代码"
-            hitSlop={8}
-            onPress={() => void copy(b.text)}
-            style={({ pressed }) => [
-              styles.copy,
-              { backgroundColor: c.code, opacity: pressed ? 0.5 : 1 },
-            ]}
-          >
-            <Icon name="copy" size={16} color={c.textTertiary} />
-          </Pressable>
-        </View>
-      );
+      return <Code text={b.text} lang={b.lang} cursor={props.cursor} />;
     case 'image':
       return <Picture {...b} />;
     case 'hr':
@@ -253,9 +307,15 @@ function BlockView(props: {
     case 'quote':
       return (
         <View style={[styles.quote, { borderLeftColor: c.separator }]}>
-          {b.blocks.map((x, i) => (
-            <BlockView key={i} block={x} open={open} />
-          ))}
+          <View style={styles.quoted}>
+            {b.blocks.map((x, i) => (
+              <BlockView key={i} block={x} open={open} quoted />
+            ))}
+          </View>
+          {/* What it quotes in turn is copied with it. */}
+          {!props.quoted && (
+            <CopyButton label="复制引用" text={plain(b.blocks)} />
+          )}
         </View>
       );
     case 'list':
@@ -336,9 +396,21 @@ const styles = StyleSheet.create({
     borderRadius: radius.small,
   },
   codeIn: { padding: space.md },
+  diffIn: { paddingVertical: space.md, minWidth: '100%' },
+  diff: { flexGrow: 1 },
+  diffLine: { paddingHorizontal: space.md },
+  after: {
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  afterText: { fontSize: 13, lineHeight: 18 },
   mono: { fontFamily: 'monospace' },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: space.xs },
-  quote: { borderLeftWidth: 3, paddingLeft: space.md, gap: space.sm },
+  quote: { borderLeftWidth: 3, paddingLeft: space.md },
+  // Beside the button, not under it.
+  quoted: { gap: space.sm, paddingRight: 32 },
   list: { gap: space.xs },
   item: { flexDirection: 'row', gap: space.sm },
   marker: { minWidth: 16 },

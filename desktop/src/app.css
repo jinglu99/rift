@@ -1037,6 +1037,88 @@ button.sec:hover {
   text-underline-offset: 2px;
   cursor: pointer;
 }
+.md-copy {
+  position: relative;
+}
+.md-copy > pre,
+.md-copy > blockquote {
+  margin: 0;
+}
+.md-copy.of-quote > blockquote {
+  padding-right: 34px;
+}
+.md-copy.of-code > pre {
+  padding-right: 40px;
+}
+.md-acts {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: flex;
+  gap: 2px;
+  border-radius: 6px;
+}
+.md-copy.of-code .md-acts {
+  right: 0;
+  padding-right: 5px;
+  background: var(--color-code);
+}
+.md-copy.of-quote .md-acts {
+  top: -2px;
+}
+.md-acts button {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.md-acts button:hover {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.md-acts button.done {
+  color: var(--color-done);
+}
+.md pre.md-diff {
+  padding: 34px 0 10px;
+}
+.md pre.md-diff code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+.md-diff span {
+  display: block;
+  padding-inline: 12px;
+}
+.md-diff i {
+  display: inline-block;
+  width: 1.6em;
+  font-style: normal;
+  color: var(--color-ink-3);
+  user-select: none;
+}
+.md-diff .d-add {
+  background: var(--color-diff-add);
+}
+.md-diff .d-del {
+  background: var(--color-diff-del);
+}
+.md-diff .d-add i {
+  color: var(--color-done);
+}
+.md-diff .d-del i {
+  color: var(--color-error);
+}
+.md-diff .d-at {
+  color: var(--color-ink-3);
+}
 .md blockquote {
   padding-left: 12px;
   border-left: 3px solid var(--color-separator);
