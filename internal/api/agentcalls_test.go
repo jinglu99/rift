@@ -33,6 +33,7 @@ func TestWhatOnlyTheUserMayDo(t *testing.T) {
 		{"GET", "/v1/categories", false},
 		{"PATCH", "/v1/todos/todo_1", true},
 		{"POST", "/v1/todos/todo_1/back", true},
+		{"POST", "/v1/todos/todo_1/start", true},
 		{"GET", "/v1/todos", false},
 	} {
 		if got := usersAlone(c.method, c.path); got != c.want {

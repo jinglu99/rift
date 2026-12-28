@@ -826,6 +826,9 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:delete-todo', (_e, device: string, id: string) =>
     call(routes.deleteTodo(device, id)),
   );
+  ipcMain.handle('riftd:start-todo', (_e, device: string, id: string) =>
+    call(routes.startTodo(device, id)),
+  );
   ipcMain.handle(
     'riftd:todo-back',
     (_e, device: string, id: string, text: string) =>

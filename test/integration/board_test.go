@@ -46,6 +46,12 @@ func TestBoardFromAnAgentToDone(t *testing.T) {
 	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: dir, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAuto, Prompt: "做", ClientMsgID: "b1", TodoID: x.ID}, &task); code/100 != 2 {
 		t.Fatalf("have a task do it: %d", code)
 	}
+	if code := r.do("POST", path+"/start", nil, nil); code != 400 {
+		t.Errorf("begun while another does it: %d", code)
+	}
+	if code := r.do("POST", "/v1/todos/todo_nope/start", nil, nil); code != 404 {
+		t.Errorf("begin what is not there: %d", code)
+	}
 	r.wait(task.ID, protocol.TaskIdle)
 	eventually(t, "it waits for the user to look", func() bool { l := board().Todos; return l[0].Wait == protocol.WaitTest && l[0].TaskID == task.ID })
 	if code := r.do("POST", path+"/talk", protocol.TodoText{Text: "改了什么"}, nil); code != 200 {

@@ -2,6 +2,7 @@
 package tasks
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -725,6 +726,8 @@ type lineage struct {
 	from   []protocol.MessageFrom
 	// category is that of the boss it works for, when that is not the one the project belongs to.
 	category string
+	// title is what it is about, when the prompt does not begin with it.
+	title string
 }
 
 func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTaskRequest, born lineage) (protocol.Task, error) {
@@ -818,7 +821,7 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 		return protocol.Task{}, errors.Join(err, m.opt.Store.ReleaseClientMsg(ctx, "", req.ClientMsgID))
 	}
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
-		ID: "t_" + randHex(12), Title: taskTitle(prompt, staged), Agent: req.Agent, Workdir: req.Workdir,
+		ID: "t_" + randHex(12), Title: cmp.Or(title(born.title), taskTitle(prompt, staged)), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice, ProviderID: providerID,
 		Effort: req.Effort, ParentTaskID: born.parent, ParentDeviceID: born.device, ParentRole: born.giver, Role: born.role, CategoryID: works.category,

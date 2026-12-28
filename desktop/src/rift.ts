@@ -434,6 +434,8 @@ export type Rift = {
   changeTodo(device: string, id: string, req: TodoChange): Promise<Reply<Todo>>;
   deleteTodo(device: string, id: string): Promise<Reply<unknown>>;
   // Has the task that did it go on with what is still wrong.
+  // Has a new task do it at once.
+  startTodo(device: string, id: string): Promise<Reply<Todo>>;
   todoBack(device: string, id: string, text: string): Promise<Reply<Todo>>;
   todoTalk(device: string, id: string): Promise<Reply<TodoTalk[]>>;
   // Asks about it; the answer is in the talk once the board changes.

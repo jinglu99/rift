@@ -9,6 +9,7 @@ import {
   headline,
   inTurn,
   kindOf,
+  needsSetup,
   noteOf,
   originOf,
   startPrompt,
@@ -190,6 +191,16 @@ describe('what there is to do about a thing', () => {
     });
     for (const a of ['later', 'drop', 'back', 'delete', 'open'] as const)
       expect(changeFor(thing(), a)).toBeUndefined();
+  });
+
+  it('begins at once, and leaves it to the user to pick where and how', () => {
+    expect(acts({ column: 'next' })[1][0]).toBe('setup');
+    expect(acts({ column: 'you', wait: 'major' })[1]).toContain('setup');
+    expect(needsSetup(thing({ project: '/w/app' }))).toBe(false);
+    // Nobody knows where, or the device is too old to begin it.
+    expect(needsSetup(thing())).toBe(true);
+    expect(needsSetup(thing({ project: '/w/app' }), 404)).toBe(true);
+    expect(needsSetup(thing({ project: '/w/app' }), 400)).toBe(false);
   });
 
   it('tells a new task all that is known', () => {

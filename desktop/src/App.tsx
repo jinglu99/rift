@@ -461,7 +461,7 @@ export function App(props: { onAppearance: () => void }) {
     () => things(boards).filter((t) => t.column === 'you').length,
     [boards],
   );
-  const startThing = (t: Thing) => {
+  const setupThing = (t: Thing) => {
     setDraft({
       device: t.device,
       workdir: t.project,
@@ -973,7 +973,7 @@ export function App(props: { onAppearance: () => void }) {
                 now={now}
                 lead={lead}
                 onOpenTask={(device, id) => select(taskKey(device, id))}
-                onStart={startThing}
+                onSetup={setupThing}
                 onCategories={putCategories}
                 onSettings={() => openSettings({ cat: 'bosses' })}
               />

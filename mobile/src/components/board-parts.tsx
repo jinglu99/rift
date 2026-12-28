@@ -2,13 +2,14 @@ import {
   type BoardAct,
   changeFor,
   GO_ON,
+  needsSetup,
   startPrompt,
   type Thing,
 } from '@shared/board';
 import { routes } from '@shared/routes';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
@@ -72,6 +73,30 @@ export function useBoardActs(onGone?: () => void) {
     },
     [ask, putTodo],
   );
+  // setup opens the new-task page to have a task do it as the user picks.
+  const setup = (t: Thing) => {
+    keep(FORM, {
+      ...blank,
+      prompt: startPrompt(t),
+      device: t.device,
+      workdir: t.project ?? '',
+      touched: !!t.project,
+      whom: '',
+      todo: { id: t.id, device: t.device },
+    } satisfies Form);
+    router.push('/new');
+  };
+  const starting = useRef(new Set<string>());
+  const start = async (t: Thing) => {
+    if (needsSetup(t)) return setup(t);
+    if (starting.current.has(t.key)) return;
+    starting.current.add(t.key);
+    const r = await ask<Todo>(routes.startTodo(t.device, t.id));
+    starting.current.delete(t.key);
+    if (!r.ok && needsSetup(t, r.status)) return setup(t);
+    setError(r.ok ? '' : r.error);
+    if (r.ok) putTodo(t.device, r.data);
+  };
   const act = (t: Thing, a: BoardAct) => {
     setError('');
     const req = changeFor(t, a);
@@ -80,16 +105,9 @@ export function useBoardActs(onGone?: () => void) {
       case 'open':
         return t.task_id && router.push(taskHref(t.device, t.task_id));
       case 'start':
-        keep(FORM, {
-          ...blank,
-          prompt: startPrompt(t),
-          device: t.device,
-          workdir: t.project ?? '',
-          touched: !!t.project,
-          whom: '',
-          todo: { id: t.id, device: t.device },
-        } satisfies Form);
-        return router.push('/new');
+        return void start(t);
+      case 'setup':
+        return setup(t);
       case 'resume':
         return void run(t.device, routes.todoBack(t.device, t.id, GO_ON));
       case 'later':

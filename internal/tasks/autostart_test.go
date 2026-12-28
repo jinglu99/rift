@@ -216,3 +216,70 @@ func TestDoesNotGoOnForever(t *testing.T) {
 		t.Errorf("told by the user: %d", g)
 	}
 }
+
+func TestBeginsWhenTheUserSaysSo(t *testing.T) {
+	ctx := context.Background()
+	b := newAuto(t, false, 5)
+	first := func(id string) (protocol.Task, string) {
+		t.Helper()
+		task, err := b.m.Task(ctx, b.at(t, id).TaskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		evs, _ := b.opt.Store.Events(ctx, task.ID, 0, 0)
+		return task, evs[0].Text
+	}
+	// To say so is to agree, and it is the work of the boss that is there, in the way the user set for its tasks.
+	if _, err := b.m.UpdateCategory(ctx, "work", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: ptr(protocol.PermissionAsk)}}); err != nil {
+		t.Fatal(err)
+	}
+	x := b.next(t, b.app, "[[slow 600]] 登录改成手机号", protocol.TodoChange{Major: ptr("动到登录")})
+	got, err := b.m.StartTodo(ctx, x.ID)
+	if err != nil || got.Column != protocol.ColumnNow || got.TaskID == "" || got.Auto || !got.Approved {
+		t.Fatalf("%+v %v", got, err)
+	}
+	task, said := first(x.ID)
+	if task.ParentTaskID != b.boss.ID || task.Title != "[[slow 600]] 登录改成手机号" || task.PermissionMode != protocol.PermissionAsk || !strings.Contains(said, "登录改成手机号") {
+		t.Errorf("%+v %q", task, said)
+	}
+	if _, err := b.m.StartTodo(ctx, x.ID); !isUserError(err) {
+		t.Errorf("begun twice: %v", err)
+	}
+	// Without a boss it goes on as the user last worked there.
+	b.in(t, b.blog, "随便做点什么")
+	y := b.next(t, b.blog, "写一篇介绍", protocol.TodoChange{State: ptr(protocol.TodoLater)})
+	if _, err := b.m.StartTodo(ctx, y.ID); err != nil {
+		t.Fatal(err)
+	}
+	if task, _ := first(y.ID); task.ParentTaskID != "" || task.PermissionMode != protocol.PermissionAuto {
+		t.Errorf("%+v", task)
+	}
+	b.waitDone(t, b.at(t, y.ID).TaskID)
+	b.waitDone(t, b.at(t, x.ID).TaskID)
+}
+
+func TestSaysWhyItCannotBegin(t *testing.T) {
+	ctx := context.Background()
+	b := newAuto(t, false, 5)
+	loose := b.next(t, "", "不知道是哪的事", protocol.TodoChange{})
+	if _, err := b.m.StartTodo(ctx, loose.ID); !isUserError(err) || !strings.Contains(err.Error(), "项目") {
+		t.Errorf("without a project: %v", err)
+	}
+	if _, err := b.m.StartTodo(ctx, "todo_nope"); err == nil {
+		t.Error("nothing was begun")
+	}
+	// What may not be done here is as it was, still to be agreed to.
+	b.opt.SelfDeviceID = func() string { return "d_1" }
+	b.m.Close()
+	b.m = b.newManager(t)
+	if _, err := b.m.UpdateCategory(ctx, "personal", protocol.CategoryChange{Devices: &[]string{"d_2"}}); err != nil {
+		t.Fatal(err)
+	}
+	x := b.next(t, b.blog, "写一篇介绍", protocol.TodoChange{Major: ptr("发出去就收不回")})
+	if _, err := b.m.StartTodo(ctx, x.ID); err == nil {
+		t.Fatal("it began where it may not be done")
+	}
+	if got := b.at(t, x.ID); got.State != protocol.TodoNext || got.TaskID != "" || got.Approved || got.Note != "" {
+		t.Errorf("%+v", got)
+	}
+}

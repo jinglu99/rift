@@ -439,6 +439,8 @@ export const routes = {
   deleteTodo: (device: unknown, id: unknown) => r('DELETE', todo(device, id)),
   todoBack: (device: unknown, id: unknown, text: unknown) =>
     r('POST', todo(device, id, '/back'), { text: s(text) }),
+  startTodo: (device: unknown, id: unknown) =>
+    r('POST', todo(device, id, '/start')),
   todoTalk: (device: unknown, id: unknown) =>
     r('GET', todo(device, id, '/talk')),
   askTodo: (device: unknown, id: unknown, text: unknown) =>

@@ -225,6 +225,7 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:change-todo', device, id, req),
   deleteTodo: (device, id) =>
     ipcRenderer.invoke('riftd:delete-todo', device, id),
+  startTodo: (device, id) => ipcRenderer.invoke('riftd:start-todo', device, id),
   todoBack: (device, id, text) =>
     ipcRenderer.invoke('riftd:todo-back', device, id, text),
   todoTalk: (device, id) => ipcRenderer.invoke('riftd:todo-talk', device, id),

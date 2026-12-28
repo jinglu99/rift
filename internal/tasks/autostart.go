@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -110,29 +111,11 @@ func (m *Manager) autoStart(ctx context.Context, t protocol.Todo, c protocol.Cat
 		placed("")
 		return err
 	}
-	mode := c.Ways.WorkerMode
-	if mode == protocol.PermissionAll {
-		mode = protocol.PermissionAuto
+	if c.Ways.WorkerMode == protocol.PermissionAll {
+		c.Ways.WorkerMode = protocol.PermissionAuto
 	}
-	req := protocol.CreateTaskRequest{Workdir: t.Project, Agent: c.Ways.Worker, PermissionMode: mode, ClientMsgID: "auto_" + randHex(12),
-		Prompt: "做任务板上的这件事：\n" + todoText1(held) + m.settledTalk(ctx, t.ID) +
-			"\n动手前先看一遍：其实是重大的（发版、部署、推主分支、删数据、改方向、碰安全和凭证），或者说得不够清楚，就不要做，写清要用户决定什么，然后停下。做完只跑和改动相关的测试，不合并、不推送；最后写出结论：用户能感觉到什么变化，怎么试。" +
-			"\n\n（这件事由 Rift 里的任务「任务板」派给你。用 update_status 说明进展。）"}
-	if like, err := m.lastLike(ctx, t.Project, req.Agent); err == nil {
-		req.Model, req.ProviderID, req.Effort = like.Model, like.ProviderID, like.Effort
-	}
-	// In a folder of its own it gets in nobody's way.
-	if o, err := m.WorktreeOptions(ctx, Creator{}, t.Project); err == nil && o.OK {
-		req.Worktree = &protocol.NewWorktree{Branch: o.DefaultBranch}
-	}
-	born := lineage{from: []protocol.MessageFrom{{Title: "任务板", Kind: protocol.MessageNote}}}
-	// Where there is a boss, it is its work: it hears what came of it, and sees to the rest.
-	if c.BossTaskID != "" && c.HomeDeviceID != m.self() {
-		born.parent, born.device, born.giver = c.BossTaskID, c.HomeDeviceID, protocol.RoleBoss
-	} else if b, err := m.Task(ctx, c.BossTaskID); err == nil && !b.Archived {
-		born.parent = b.ID
-	}
-	task, err := m.create(ctx, Creator{}, req, born)
+	task, err := m.begin(ctx, held, c, "auto_",
+		"动手前先看一遍：其实是重大的（发版、部署、推主分支、删数据、改方向、碰安全和凭证），或者说得不够清楚，就不要做，写清要用户决定什么，然后停下。")
 	placed(task.ID)
 	if err != nil {
 		why := "没能自动开始：" + clipped(err.Error(), 200)
@@ -145,12 +128,73 @@ func (m *Manager) autoStart(ctx context.Context, t protocol.Todo, c protocol.Cat
 	return nil
 }
 
-// lastLike is the latest task of the owner in a project with a kind of agent, for what the user chose there.
+// StartTodo has a new task do something at once, in the way of the boss that looks after it: the user said so.
+func (m *Manager) StartTodo(ctx context.Context, id string) (protocol.Todo, error) {
+	t, err := m.opt.Store.Todo(ctx, id)
+	if err != nil {
+		return protocol.Todo{}, err
+	}
+	if t.Project == "" {
+		return protocol.Todo{}, &UserError{"这件事还没有选项目，先选一个再开始"}
+	}
+	var c protocol.Category
+	if m.opt.Bosses != nil {
+		in := m.categoryOfProject(t.Project)
+		// Another boss that looks after the project as well put it there: that one hears of it.
+		if t.CategoryID != "" && m.looksAfter(t.CategoryID, t.Project) {
+			in = t.CategoryID
+		}
+		c, _ = m.opt.Bosses.Get(in)
+	}
+	if c.ID == "" {
+		like, err := m.lastLike(ctx, t.Project, "")
+		if err != nil {
+			return protocol.Todo{}, err
+		}
+		c.Ways.Worker, c.Ways.WorkerMode = cmp.Or(like.Agent, protocol.AgentClaudeCode), protocol.PermissionAuto
+	}
+	held, placed, err := m.holdTodo(ctx, id, true)
+	if err != nil {
+		return protocol.Todo{}, err
+	}
+	task, err := m.begin(ctx, held, c, "start_", "动手前先看一遍：说得不够清楚，就先问用户，不要猜。")
+	placed(task.ID)
+	if err != nil {
+		return protocol.Todo{}, err
+	}
+	now, err := m.opt.Store.Todo(ctx, id)
+	return m.oneShown(ctx, now, err)
+}
+
+// begin makes the task that does t, which is held for it, as c has its work done.
+func (m *Manager) begin(ctx context.Context, t protocol.Todo, c protocol.Category, kind, first string) (protocol.Task, error) {
+	req := protocol.CreateTaskRequest{Workdir: t.Project, Agent: c.Ways.Worker, PermissionMode: c.Ways.WorkerMode, ClientMsgID: kind + randHex(12),
+		Prompt: "做任务板上的这件事：\n" + todoText1(t) + m.settledTalk(ctx, t.ID) + "\n" + first +
+			"做完只跑和改动相关的测试，不合并、不推送；最后写出结论：用户能感觉到什么变化，怎么试。" +
+			"\n\n（这件事由 Rift 里的任务「任务板」派给你。用 update_status 说明进展。）"}
+	if like, err := m.lastLike(ctx, t.Project, req.Agent); err == nil {
+		req.Model, req.ProviderID, req.Effort = like.Model, like.ProviderID, like.Effort
+	}
+	// In a folder of its own it gets in nobody's way.
+	if o, err := m.WorktreeOptions(ctx, Creator{}, t.Project); err == nil && o.OK {
+		req.Worktree = &protocol.NewWorktree{Branch: o.DefaultBranch}
+	}
+	born := lineage{category: c.ID, title: t.Title, from: []protocol.MessageFrom{{Title: "任务板", Kind: protocol.MessageNote}}}
+	// Where there is a boss, it is its work: it hears what came of it, and sees to the rest.
+	if c.BossTaskID != "" && c.HomeDeviceID != m.self() {
+		born.parent, born.device, born.giver = c.BossTaskID, c.HomeDeviceID, protocol.RoleBoss
+	} else if b, err := m.Task(ctx, c.BossTaskID); err == nil && !b.Archived {
+		born.parent = b.ID
+	}
+	return m.create(ctx, Creator{}, req, born)
+}
+
+// lastLike is the latest task of the owner in a project with a kind of agent, or with any, for what the user chose there.
 func (m *Manager) lastLike(ctx context.Context, project string, kind protocol.AgentKind) (protocol.Task, error) {
 	like := protocol.Task{Agent: kind}
 	all, err := m.opt.Store.Tasks(ctx)
 	for _, x := range all {
-		if k := kinOf(x); k.owner && x.Agent == kind && x.AgentDeviceID == "" && !k.bossy() && m.projectOf(k.place) == project && x.CreatedAt > like.CreatedAt {
+		if k := kinOf(x); k.owner && (kind == "" || x.Agent == kind) && x.AgentDeviceID == "" && !k.bossy() && m.projectOf(k.place) == project && x.CreatedAt > like.CreatedAt {
 			like = x
 		}
 	}

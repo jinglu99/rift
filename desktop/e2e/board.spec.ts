@@ -35,8 +35,10 @@ test('something goes over the board: added, agreed to, done by a task, talked ab
 
   await board.getByRole('button', { name: '同意', exact: true }).click();
   await board.getByRole('button', { name: '开始做', exact: true }).click();
-  await expect(page.getByLabel('要做的事')).toHaveValue('登录改成手机号');
-  await page.getByRole('button', { name: '开始', exact: true }).click();
+  // It begins at once, and the user stays on the board.
+  await expect(
+    board.getByRole('heading', { name: '有 1 件事等你' }),
+  ).toBeVisible({ timeout: 20_000 });
   await expect(taskGroup(page, 'proj').locator('.ic.done')).toHaveCount(1, {
     timeout: 20_000,
   });

@@ -214,8 +214,10 @@ export type BoardAct =
   | 'back'
   // Has its task go on.
   | 'resume'
-  // Has a new task do it.
+  // Has a new task do it at once.
   | 'start'
+  // Has one do it as the user picks: where, and with which model.
+  | 'setup'
   // Takes it off its task, or up again.
   | 'next'
   | 'later'
@@ -232,6 +234,7 @@ export function actsOf(t: Thing): {
   const later: BoardChoice = { act: 'later', label: '暂时不做' };
   const drop: BoardChoice = { act: 'drop', label: '不做了' };
   const remove: BoardChoice = { act: 'delete', label: '删除' };
+  const setup: BoardChoice = { act: 'setup', label: '自己选设备和模型再开始' };
   const open: BoardChoice[] = t.task_id
     ? [{ act: 'open', label: '打开会话' }]
     : [];
@@ -242,7 +245,7 @@ export function actsOf(t: Thing): {
           { act: 'approve', label: '同意' },
           { act: 'later', label: '先不做' },
         ],
-        more: [{ act: 'start', label: '现在就做' }, drop, remove],
+        more: [{ act: 'start', label: '现在就做' }, setup, drop, remove],
       };
     case 'ask':
       return {
@@ -271,7 +274,7 @@ export function actsOf(t: Thing): {
           { act: 'start', label: '现在做' },
           { act: 'later', label: '再等等' },
         ],
-        more: [{ act: 'next', label: '放进“接下来”' }, drop, remove],
+        more: [{ act: 'next', label: '放进“接下来”' }, setup, drop, remove],
       };
   }
   switch (t.column) {
@@ -283,7 +286,7 @@ export function actsOf(t: Thing): {
     case 'next':
       return {
         main: [{ act: 'start', label: '开始做' }, later],
-        more: [{ act: 'done', label: '已经做完了' }, drop, remove],
+        more: [setup, { act: 'done', label: '已经做完了' }, drop, remove],
       };
     case 'later':
       return {
@@ -318,6 +321,11 @@ export function changeFor(t: Thing, act: BoardAct): TodoChange | undefined {
 
 // The words that send a task on that was stopped.
 export const GO_ON = '接着做。';
+
+// needsSetup is whether the user has to say more before something can begin: nobody knows where it is to be done, or
+// the device is too old to begin it, as its answer says.
+export const needsSetup = (t: Thing, status = 0): boolean =>
+  !t.project || status === 404;
 
 // startPrompt is what a new task is told to do about a thing.
 export function startPrompt(t: Thing): string {

@@ -20,6 +20,7 @@ import {
   GO_ON,
   headline,
   kindOf,
+  needsSetup,
   noteOf,
   originOf,
   quickAsks,
@@ -85,8 +86,8 @@ export function BoardPage(props: {
   onCategories: (device: string, list: Category[]) => void;
   // Opens the settings of the bosses, where a category is told to begin by itself.
   onSettings: () => void;
-  // Opens the new-task page to have a task do it.
-  onStart: (t: Thing) => void;
+  // Opens the new-task page to have a task do it as the user picks.
+  onSetup: (t: Thing) => void;
 }) {
   const { boards, categories, now } = props;
   const all = useMemo(() => things(boards), [boards]);
@@ -153,6 +154,16 @@ export function BoardPage(props: {
     },
     [took],
   );
+  const starting = useRef(new Set<string>());
+  const start = async (t: Thing) => {
+    if (needsSetup(t)) return props.onSetup(t);
+    if (starting.current.has(t.key)) return;
+    starting.current.add(t.key);
+    const r = await window.rift.startTodo(t.device, t.id);
+    starting.current.delete(t.key);
+    if (!r.ok && needsSetup(t, r.status)) return props.onSetup(t);
+    setError(took(t.device, r));
+  };
   const act = (t: Thing, a: BoardAct) => {
     setError('');
     const req = changeFor(t, a);
@@ -160,8 +171,10 @@ export function BoardPage(props: {
     switch (a) {
       case 'open':
         return t.task_id && props.onOpenTask(t.device, t.task_id);
+      case 'setup':
+        return props.onSetup(t);
       case 'start':
-        return props.onStart(t);
+        return void start(t);
       case 'resume':
         return void window.rift
           .todoBack(t.device, t.id, GO_ON)

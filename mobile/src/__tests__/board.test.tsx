@@ -2,6 +2,7 @@ import type { Category, Todo, TodoList, TodoTalk } from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
 import { local } from '@/rift/local';
+import { RiftError } from '@/rift/client';
 import { dev, task } from '@/test-utils/fixtures';
 import { openApp, wait } from '@/test-utils/open-app';
 import { foldable, phone, tablet } from '@/test-utils/pages';
@@ -296,7 +297,35 @@ describe('one thing', () => {
     ]);
   });
 
-  it('is given to a new task, which says what it does', async () => {
+  it('begins at once', async () => {
+    const thing = todo('n', '整理相册', { project: '/w' });
+    const f = await open(thing);
+    const begun = {
+      ...thing,
+      version: 9,
+      state: 'doing',
+      column: 'now',
+      task_id: 't9',
+    };
+    f.reply('POST', `${TODOS}/n/start`, begun);
+    f.reply('GET', `${TODOS}?q=`, { todos: [begun] });
+    await press('开始做');
+    expect(f.client.createTask).not.toHaveBeenCalled();
+    expect(screen).toHavePathname('/thing/nA/n');
+    expect(screen.queryByText('开始做')).toBeNull();
+    expect(screen.getByText('打开会话')).toBeTruthy();
+  });
+
+  it('says why it cannot begin', async () => {
+    const f = await open(todo('n', '整理相册', { project: '/w' }));
+    f.client.run.mockRejectedValueOnce(
+      new RiftError(400, '已经有任务在做这件事了'),
+    );
+    await press('开始做');
+    expect(screen.getByText('已经有任务在做这件事了')).toBeTruthy();
+  });
+
+  it('is given to a new task as the user picks, which says what it does', async () => {
     const f = await open(
       todo('n', '整理相册', { text: '按年份', project: '/w' }),
       [],
@@ -306,7 +335,8 @@ describe('one thing', () => {
         ]);
       },
     );
-    await press('开始做');
+    await press('更多');
+    await fireEvent.press(screen.getByText('自己选设备和模型再开始'));
     expect(screen.getByLabelText('要做的事').props.value).toBe(
       '整理相册\n\n按年份',
     );
