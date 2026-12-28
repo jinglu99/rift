@@ -1,0 +1,220 @@
+import { askTool, planTool } from './ask';
+import type { Boss } from './bosses';
+import { bossy } from './bosses';
+import type { BossRow, BossWork } from './bosswork';
+import { cutWhy, isCut, notDone, waitingForNet } from './cutoff';
+import { ago } from './devices';
+import { type DeviceTask, onlyBackground } from './state';
+import type { Event } from './types';
+
+// The page beside the conversation of a boss (decision 0228): the work it gave away, and the talks beside its own
+// conversation.
+export const bossPanelName = '任务和单独聊';
+
+// What a row looks like: it asks, failed, was cut off, goes on, is away, was stopped or is done.
+export type Look = 'asks' | 'bad' | 'cut' | 'goes' | 'away' | 'still' | 'done';
+
+export type PanelRow = {
+  task: DeviceTask;
+  look: Look;
+  text: string;
+  bad?: boolean;
+  // What the user can do about it from the list; what it asks is answered in its conversation.
+  act?: { does: 'settle' | 'goOn' | 'open'; label: string };
+};
+
+type About = {
+  boss: Boss;
+  online: (device: string) => boolean;
+  deviceName: (device: string) => string;
+  // What the agent of a task says it is at.
+  doing: (id: string) => string;
+  // What a task waits for, once that is known.
+  asks?: (t: DeviceTask) => Event | undefined;
+  now: Date;
+};
+
+const at = (t: DeviceTask) => t.active_at || t.updated_at;
+
+const asking = (ask: Event | undefined): string =>
+  ask?.tool === askTool
+    ? '有问题想问你'
+    : ask?.tool === planTool
+      ? '计划写好了，等你确认'
+      : '有一步要你批准';
+
+// panelRow says of a piece of work how it stands, for someone who does not read code.
+export function panelRow(r: BossRow, p: About): PanelRow {
+  const { task } = r;
+  const here = task.device === p.boss.device;
+  const name = p.deviceName(task.device);
+  const talk = p.boss.talks.find((t) => t.id === task.parent_task_id);
+  const place = [!here && `在「${name}」上`, talk && `「${talk.title}」里派的`];
+  const says = (look: Look, text: string, more: Partial<PanelRow> = {}) => ({
+    task,
+    look,
+    text: [...place, text].filter(Boolean).join(' · '),
+    ...more,
+  });
+  if (!p.online(task.device) && task.status !== 'idle')
+    return {
+      task,
+      look: 'away',
+      text: `在「${name}」上，离线了，连上后自动更新`,
+    };
+  if (r.thing)
+    return says('asks', r.ask ?? '', {
+      act: { does: 'settle', label: '没问题' },
+    });
+  if (isCut(task)) {
+    const { going, failed } = task.cut_off;
+    if (going) return says('goes', waitingForNet);
+    if (failed)
+      return says('bad', `没能继续：${failed}`, {
+        bad: true,
+        act: { does: 'goOn', label: '再试一次' },
+      });
+    return says(
+      'cut',
+      r.yours
+        ? `${cutWhy(task.cut_off)}，等你决定要不要继续`
+        : `${notDone}，先放着`,
+      { act: { does: 'goOn', label: '继续' } },
+    );
+  }
+  switch (task.status) {
+    case 'waiting':
+      return says('asks', asking(p.asks?.(task)), {
+        act: { does: 'open', label: '去看看' },
+      });
+    case 'error':
+      return says('bad', `出错停下了，${ago(at(task), p.now)}`, {
+        bad: true,
+        act: { does: 'goOn', label: '继续' },
+      });
+    case 'running':
+      return says('goes', p.doing(task.id) || '正在做');
+    case 'interrupted':
+      return says('still', `停下了，${ago(at(task), p.now)}`);
+    default:
+      return onlyBackground(task)
+        ? says('goes', '后台还有命令在运行')
+        : says('done', ago(at(task), p.now));
+  }
+}
+
+// panelTasks is the work without the talks, which have a place of their own.
+export function panelTasks(w: BossWork): {
+  open: BossRow[];
+  done: BossRow[];
+  note: string;
+} {
+  const open = w.open.filter((r) => !bossy(r.task));
+  const yours = open.filter((r) => r.yours).length;
+  return {
+    open,
+    done: w.done.filter((r) => !bossy(r.task)),
+    note: [yours && `${yours} 件等你`, w.running && `${w.running} 件在做`]
+      .filter(Boolean)
+      .join('，'),
+  };
+}
+
+// How many talks show, and for how long after the last word in them.
+const TALKS = 5;
+const KEEP = 7 * 24 * 60 * 60 * 1000;
+
+export type TalkRow = {
+  task: DeviceTask;
+  look: 'asks' | 'goes' | 'new' | 'seen' | 'away';
+  // When it was last at it, or what is up with it.
+  time: string;
+};
+
+// panelTalks are the talks with a boss: those that wait for the user first, and those of long ago behind a line. What is
+// new, goes on or is on screen is never behind it.
+export function panelTalks(
+  b: Boss,
+  p: {
+    online: (device: string) => boolean;
+    unseen: (t: DeviceTask) => boolean;
+    now: Date;
+    // The key of the conversation on screen.
+    on?: string;
+  },
+): { first: TalkRow[]; rest: TalkRow[]; note: string } {
+  const asks = new Set(b.asking);
+  const row = (t: DeviceTask): TalkRow => {
+    const time = ago(at(t), p.now);
+    if (!p.online(t.device)) return { task: t, look: 'away', time: '离线' };
+    if (asks.has(t))
+      return {
+        task: t,
+        look: 'asks',
+        time: isCut(t) ? notDone : '等你回答',
+      };
+    if (t.status === 'running')
+      return { task: t, look: 'goes', time: '在回答' };
+    if (p.unseen(t) && t.key !== p.on) return { task: t, look: 'new', time };
+    return {
+      task: t,
+      look: 'seen',
+      time: t.status === 'error' ? '出错了' : time,
+    };
+  };
+  const rows = b.talks.map(row);
+  const waiting = rows.filter((r) => r.look === 'asks');
+  const all = [...waiting, ...rows.filter((r) => r.look !== 'asks')];
+  const stays = (r: TalkRow) =>
+    r.task.key === p.on || ['asks', 'goes', 'new'].includes(r.look);
+  let room = TALKS - all.filter(stays).length;
+  const first = all.filter(
+    (r) =>
+      stays(r) ||
+      (p.now.getTime() - Date.parse(at(r.task)) < KEEP && room-- > 0),
+  );
+  return {
+    first,
+    rest: all.filter((r) => !first.includes(r)),
+    note: waiting.length ? `${waiting.length} 段等你` : '',
+  };
+}
+
+// panelCall is what the button that opens the page says while it is closed: how much waits for the user, or else that
+// there is a new answer in a talk.
+export function panelCall(
+  w: BossWork,
+  talks: { first: TalkRow[] },
+): { text: string; waits: number } | null {
+  if (w.waiting) return { text: `${w.waiting} 件等你`, waits: w.waiting };
+  if (talks.first.some((r) => r.look === 'new'))
+    return { text: '新回复', waits: 0 };
+  return null;
+}
+
+// sentLine is the one line in the conversation about what was given away in a turn.
+export const sentLine = (titles: string[]): string =>
+  `派出去 ${titles.length} 件${titles.some(Boolean) ? `：${titles.filter(Boolean).join('、')}` : ''}`;
+
+// sentState is how one of them stands now, in a word; the page beside the conversation says the rest.
+export function sentState(
+  t: DeviceTask | undefined,
+  online: (device: string) => boolean,
+): string {
+  if (!t) return '已删除';
+  if (t.archived) return '已归档，能找回';
+  if (!online(t.device) && t.status !== 'idle') return '设备离线';
+  if (isCut(t)) return t.cut_off.going ? waitingForNet : notDone;
+  switch (t.status) {
+    case 'running':
+      return '在做';
+    case 'waiting':
+      return '等你';
+    case 'error':
+      return '出错了';
+    case 'interrupted':
+      return '停下了';
+    default:
+      return onlyBackground(t) ? '后台运行中' : '做完了';
+  }
+}

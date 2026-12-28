@@ -14,7 +14,6 @@ import {
 import { conversation, type DeviceTask } from '../../shared/state';
 import type { CutOff, Event, Task } from '../../shared/types';
 import { turnTimes } from '../../shared/turns';
-import { Handed, OtherTasks } from './Bosses';
 import { CutOffCard, CutOffDock } from './CutOff';
 import type { RowContext } from './SessionList';
 import { aTask } from './testtask';
@@ -219,25 +218,6 @@ describe('a boss', () => {
     expect(
       bossNote(of(task('t', { parent_task_id: 'b' }, { later: true }))),
     ).toBe('没有在做的事');
-  });
-  it('lets it go on from its own conversation', () => {
-    const draw = (t: DeviceTask) =>
-      renderToStaticMarkup(
-        <OtherTasks.Provider
-          value={{
-            find: () => t,
-            deviceName: () => '本机',
-            online: () => true,
-            open: none,
-            goOn: async () => {},
-          }}
-        >
-          <Handed ids={['t']} device="" />
-        </OtherTasks.Provider>,
-      );
-    expect(words(draw(work))).toContain('上次没做完，等你决定');
-    expect(draw(work)).toContain('>继续<');
-    expect(draw(task('t', {}, null))).not.toContain('>继续<');
   });
 });
 

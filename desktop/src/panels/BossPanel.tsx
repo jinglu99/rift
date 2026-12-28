@@ -1,0 +1,321 @@
+import { useContext, useState } from 'react';
+import type { Thing } from '../../../shared/board';
+import type { Boss } from '../../../shared/bosses';
+import {
+  type Look,
+  panelCall,
+  type PanelRow,
+  panelRow,
+  panelTalks,
+  panelTasks,
+  type TalkRow,
+} from '../../../shared/bosspanel';
+import type { BossRow, BossWork } from '../../../shared/bosswork';
+import type { DeviceTask } from '../../../shared/state';
+import type { Event } from '../../../shared/types';
+import { OtherTasks } from '../Bosses';
+import { Icon } from '../Icon';
+import { Menu } from '../Menu';
+import { type TaskAction, taskMenu } from '../taskmenu';
+import './bosspanel.css';
+
+// What the page beside the conversation of a boss shows and can do.
+export type BossSide = {
+  boss: Boss;
+  work: BossWork;
+  me: string;
+  now: Date;
+  unseen: (t: DeviceTask) => boolean;
+  // What a task waits for, once that is known.
+  asks: (t: DeviceTask) => Event | undefined;
+  onAct: (t: DeviceTask, a: TaskAction) => void;
+  // Each resolves with why it was not done, or null.
+  settle: (t: Thing) => Promise<string | null>;
+  goOn: (t: DeviceTask) => Promise<string | null>;
+};
+
+// bossCall is what the button that opens the page says while it is closed.
+export const bossCall = (
+  side: BossSide,
+  on: string,
+  online: (device: string) => boolean,
+) =>
+  panelCall(
+    side.work,
+    panelTalks(side.boss, { online, unseen: side.unseen, now: side.now, on }),
+  );
+
+// BossPanel is the page beside the conversation of a boss: the work it gave away, and the talks beside it (decision
+// 0228).
+export function BossPanel(props: {
+  side: BossSide;
+  // The key of the conversation on screen.
+  on: string;
+  // Why no other talk can begin now, or ''.
+  blocked: string;
+  onTalkAside: () => void;
+  // Called when the user goes to another conversation from here.
+  onLeave: () => void;
+}) {
+  const { side, on } = props;
+  const { boss, work } = side;
+  const { deviceName, doing, online, open } = useContext(OtherTasks);
+  const [allDone, setAllDone] = useState(false);
+  const [allTalks, setAllTalks] = useState(false);
+  const [menu, setMenu] = useState<{
+    task: DeviceTask;
+    x: number;
+    y: number;
+  } | null>(null);
+  const tasks = panelTasks(work);
+  const talks = panelTalks(boss, {
+    online,
+    unseen: side.unseen,
+    now: side.now,
+    on,
+  });
+  const go = (t: DeviceTask) => {
+    props.onLeave();
+    open(t.key);
+  };
+  const row = (r: BossRow) => {
+    const p = panelRow(r, {
+      boss,
+      online,
+      deviceName,
+      doing: (id) => doing?.(id) ?? '',
+      asks: side.asks,
+      now: side.now,
+    });
+    return (
+      <WorkRow
+        // What was asked of it is over once it has changed.
+        key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
+        row={p}
+        onOpen={() => go(r.task)}
+        act={() =>
+          r.thing && p.act?.does === 'settle'
+            ? side.settle(r.thing)
+            : side.goOn(r.task)
+        }
+      />
+    );
+  };
+  const talk = (r: TalkRow) => (
+    <button
+      key={r.task.key}
+      className={`rp-talk look-${r.look}${r.task.key === on ? ' on' : ''}`}
+      aria-current={r.task.key === on || undefined}
+      onClick={() => go(r.task)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenu({ task: r.task, x: e.clientX, y: e.clientY });
+      }}
+    >
+      <TalkIcon look={r.look} />
+      <b title={r.task.title}>{r.task.title}</b>
+      <span className="time">
+        {r.look === 'new' && (
+          <i className="unseen" role="img" aria-label="有新回复" />
+        )}
+        {r.time}
+      </span>
+    </button>
+  );
+  const names = tasks.done.map((r) => r.task.title).join('、');
+  return (
+    <div className="rp">
+      <section className="rp-sec tasks" aria-label="任务">
+        <header>
+          <h3>任务</h3>
+          <small>{tasks.note}</small>
+        </header>
+        {tasks.open.length + tasks.done.length === 0 ? (
+          <p className="rp-none">
+            没有派出去的事。
+            <br />
+            告诉{boss.name}要做什么，派出去的会列在这里。
+          </p>
+        ) : (
+          <div className="rp-list">
+            {tasks.open.map(row)}
+            {tasks.done.length > 0 && (
+              <button
+                className="rp-done"
+                aria-expanded={allDone}
+                onClick={() => setAllDone(!allDone)}
+              >
+                <LookIcon look="done" />
+                <span className="grow">
+                  <i>刚做完 {tasks.done.length} 件</i>
+                  {!allDone && names}
+                </span>
+                <Chevron open={allDone} />
+              </button>
+            )}
+            {allDone && tasks.done.map(row)}
+          </div>
+        )}
+      </section>
+      <section className="rp-sec talks" aria-label="单独聊">
+        <header>
+          <h3>单独聊</h3>
+          <small>{talks.note}</small>
+          <button
+            className="rp-plus"
+            disabled={!!props.blocked}
+            title={
+              props.blocked || '另开一段对话，只聊一件事，别的进展不会进来'
+            }
+            onClick={() => {
+              props.onLeave();
+              props.onTalkAside();
+            }}
+          >
+            <Icon name="plus" size={13} />
+            另开一段
+          </button>
+        </header>
+        <div className="rp-talks">
+          {boss.talks.length === 0 && (
+            <p className="rp-none">
+              想避开别的进展，细聊一件事，就在这里另开一段。
+            </p>
+          )}
+          {talks.first.map(talk)}
+          {talks.rest.length > 0 && (
+            <button
+              className="rp-old"
+              aria-expanded={allTalks}
+              onClick={() => setAllTalks(!allTalks)}
+            >
+              <span className="grow">
+                {allTalks ? '收起更早的' : `更早的 ${talks.rest.length} 段`}
+              </span>
+              <Chevron open={allTalks} />
+            </button>
+          )}
+          {allTalks && talks.rest.map(talk)}
+        </div>
+      </section>
+      {menu && (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          label={menu.task.title}
+          items={taskMenu(menu.task, {
+            me: side.me,
+            online: online(menu.task.device),
+            onAct: (a) => side.onAct(menu.task, a),
+          })}
+          onClose={() => setMenu(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function WorkRow(props: {
+  row: PanelRow;
+  onOpen: () => void;
+  act: () => Promise<string | null>;
+}) {
+  const { task: t, look, text, bad, act } = props.row;
+  // It stays off once it was done, until what comes of it is here.
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async () => {
+    setBusy(true);
+    setError('');
+    const why = await props.act();
+    if (why === null) return;
+    setError(why);
+    setBusy(false);
+  };
+  const line = error || text;
+  return (
+    <div className={`rp-row look-${look}`}>
+      <button className="rp-open" title={t.title} onClick={props.onOpen}>
+        <LookIcon look={look} />
+        <span className="grow">
+          <b>{t.title}</b>
+          <small
+            className={bad || error ? 'bad' : undefined}
+            role={error ? 'alert' : undefined}
+            title={error || (look === 'bad' && t.last_error) || line}
+          >
+            {line}
+          </small>
+        </span>
+        {!act && <Icon name="chevron" />}
+      </button>
+      {act && (
+        <button
+          className="btn sm secondary"
+          aria-label={`${act.label}：${t.title}`}
+          disabled={busy}
+          onClick={act.does === 'open' ? props.onOpen : () => void run()}
+        >
+          {act.label}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function LookIcon({ look }: { look: Look }) {
+  switch (look) {
+    case 'asks':
+      return (
+        <span className="ic">
+          <i className="aw" />
+        </span>
+      );
+    case 'goes':
+      return (
+        <span className="ic">
+          <span className="spin" />
+        </span>
+      );
+    case 'away':
+      return (
+        <span className="ic muted">
+          <i className="nd hollow" />
+        </span>
+      );
+    case 'still':
+      return (
+        <span className="ic muted">
+          <Icon name="square" size={12} />
+        </span>
+      );
+    case 'done':
+      return (
+        <span className="ic done">
+          <Icon name="check" />
+        </span>
+      );
+    default:
+      return (
+        <span className={`ic ${look === 'bad' ? 'err' : 'muted'}`}>
+          <Icon name="alert" />
+        </span>
+      );
+  }
+}
+
+function TalkIcon({ look }: { look: TalkRow['look'] }) {
+  return look === 'asks' || look === 'goes' ? (
+    <LookIcon look={look} />
+  ) : (
+    <span className="ic muted">
+      <Icon name="message" size={13} />
+    </span>
+  );
+}
+
+const Chevron = ({ open }: { open: boolean }) => (
+  <span className={`chev${open ? ' open' : ''}`}>
+    <Icon name="chevron" size={12} />
+  </span>
+);

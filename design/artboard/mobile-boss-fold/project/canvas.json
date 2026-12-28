@@ -1,0 +1,154 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-28T13:40:00Z"
+  },
+  "title": "手机首页的总管折叠",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "两位都展开（推荐）"
+    },
+    "one.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "一位收起，一位展开"
+    },
+    "shut.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "都收起"
+    },
+    "new.dc.html": {
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "收起时来了等你的事：不自动展开"
+    },
+    "none.dc.html": {
+      "x": 1880,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "一位只有刚做完的，一位没有任务"
+    },
+    "now.dc.html": {
+      "x": 2350,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "现在：不能收起，第 4 件看不到"
+    },
+    "more.dc.html": {
+      "x": 0,
+      "y": 974,
+      "w": 390,
+      "h": 1060,
+      "title": "超过 3 条：等你的排最前，其余收成一行"
+    },
+    "all.dc.html": {
+      "x": 470,
+      "y": 974,
+      "w": 390,
+      "h": 1210,
+      "title": "点了“还有几件”：就地展开"
+    },
+    "sleep.dc.html": {
+      "x": 940,
+      "y": 974,
+      "w": 390,
+      "h": 980,
+      "title": "和“上次没做完”的提示放在一起"
+    },
+    "b.dc.html": {
+      "x": 1410,
+      "y": 974,
+      "w": 390,
+      "h": 844,
+      "title": "另一种：名字下面一整条，点它折叠"
+    },
+    "rules.dc.html": {
+      "x": 1880,
+      "y": 974,
+      "w": 980,
+      "h": 1010,
+      "title": "点哪里、什么规则"
+    },
+    "main-dark.dc.html": {
+      "x": 0,
+      "y": 2314,
+      "w": 390,
+      "h": 844,
+      "title": "深色：两位都展开"
+    },
+    "one-dark.dc.html": {
+      "x": 470,
+      "y": 2314,
+      "w": 390,
+      "h": 844,
+      "title": "深色：一位收起，一位展开"
+    },
+    "shut-dark.dc.html": {
+      "x": 940,
+      "y": 2314,
+      "w": 390,
+      "h": 844,
+      "title": "深色：都收起"
+    },
+    "none-dark.dc.html": {
+      "x": 1410,
+      "y": 2314,
+      "w": 390,
+      "h": 844,
+      "title": "深色：没有任务"
+    },
+    "more-dark.dc.html": {
+      "x": 1880,
+      "y": 2314,
+      "w": 390,
+      "h": 1060,
+      "title": "深色：超过 3 条"
+    },
+    "b-dark.dc.html": {
+      "x": 2350,
+      "y": 2314,
+      "w": 390,
+      "h": 844,
+      "title": "深色：另一种"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "one.dc.html",
+    "shut.dc.html",
+    "new.dc.html",
+    "none.dc.html",
+    "now.dc.html",
+    "more.dc.html",
+    "all.dc.html",
+    "sleep.dc.html",
+    "b.dc.html",
+    "rules.dc.html",
+    "main-dark.dc.html",
+    "one-dark.dc.html",
+    "shut-dark.dc.html",
+    "none-dark.dc.html",
+    "more-dark.dc.html",
+    "b-dark.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}

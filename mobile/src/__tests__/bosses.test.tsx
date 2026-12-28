@@ -1,4 +1,12 @@
-import type { BossWays, Category, Device, Event, Task } from '@shared/types';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type {
+  BossWays,
+  Category,
+  Device,
+  Event,
+  Task,
+  Todo,
+} from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
 import { pickAvatar } from '@/rift/files';
@@ -127,6 +135,194 @@ describe('bosses on the first page', () => {
   });
 });
 
+describe('folding the work of a boss', () => {
+  const part = () => within(screen.getByLabelText('总管'));
+  const knob = (name = '小北') =>
+    part().queryByRole('button', { name: new RegExp(`^(收起|展开)${name}`) });
+  const titles = () =>
+    part()
+      .queryAllByRole('link')
+      .map((l) => l.props.children);
+  const going = (n: number, from = 'b1') =>
+    Array.from({ length: n }, (_, i) =>
+      job(`${from}-g${i}`, `在做 ${i}`, {
+        parent_task_id: from,
+        active_at: new Date(Date.now() - i * 1000).toISOString(),
+      }),
+    );
+  const home = category({
+    id: 'home',
+    name: '个人',
+    boss_task_id: 'b2',
+    bosses: [living('b2', 'nA')],
+    ways: { ...theWays, name: '阿满' },
+  });
+  const two = () => [
+    boss(),
+    task('b2', 'idle', { title: '阿满', role: 'boss', category_id: 'home' }),
+    job('t1', '修好登录'),
+    job('t2', '整理照片', { parent_task_id: 'b2' }),
+  ];
+
+  it.each([
+    ['a phone', phone],
+    ['an unfolded phone', foldable],
+  ])('folds one boss at a time on %s and leads nowhere', async (_, size) => {
+    await begin({ size, list: [category(), home], tasks: two() });
+    expect(titles()).toEqual(['修好登录', '整理照片']);
+    expect(knob()).toHaveProp('accessibilityState', { expanded: true });
+    await fireEvent.press(knob()!);
+    expect(titles()).toEqual(['整理照片']);
+    expect(knob()).toHaveProp('accessibilityState', { expanded: false });
+    expect(part().getAllByText('1 件在做')).toHaveLength(2);
+    expect(screen).toHavePathname('/');
+    await fireEvent.press(knob()!);
+    expect(titles()).toEqual(['修好登录', '整理照片']);
+  });
+
+  it('leads to the conversation from the name, and folds nothing', async () => {
+    await begin({ size: phone, tasks: two(), list: [category(), home] });
+    await wait();
+    await fireEvent.press(
+      part().getByRole('button', { name: '小北，工作，1 件在做' }),
+    );
+    expect(screen).toHavePathname('/task/nA/b1');
+    expect(await AsyncStorage.getItem('rift.tasklist.folded')).toBeNull();
+  });
+
+  it('is remembered on this phone, for each boss', async () => {
+    await begin({ size: phone, list: [category(), home], tasks: two() });
+    await fireEvent.press(knob('阿满')!);
+    expect(await AsyncStorage.getItem('rift.tasklist.folded')).toBe(
+      '["boss:home"]',
+    );
+    await screen.unmount();
+    // The boss lives in another conversation by now.
+    await begin({
+      size: phone,
+      list: [category(), home],
+      tasks: two().map((t) =>
+        t.id === 'b2'
+          ? { ...t, id: 'b3' }
+          : t.parent_task_id === 'b2'
+            ? { ...t, parent_task_id: 'b3' }
+            : t,
+      ),
+    });
+    expect(titles()).toEqual(['修好登录']);
+    expect(knob('阿满')).toHaveProp('accessibilityState', { expanded: false });
+  });
+
+  it('says how many more there are and shows them on a tap', async () => {
+    await begin({
+      size: phone,
+      tasks: [boss(), ...going(4), job('d1', '做完的', { status: 'idle' })],
+    });
+    expect(titles()).toEqual(['在做 0', '在做 1', '在做 2']);
+    await fireEvent.press(part().getByText('还有 1 件在做，刚做完 1 件'));
+    expect(titles()).toEqual([
+      '在做 0',
+      '在做 1',
+      '在做 2',
+      '在做 3',
+      '做完的',
+    ]);
+    await fireEvent.press(part().getByText('收起多出的 2 件'));
+    expect(titles()).toHaveLength(3);
+  });
+
+  it('shows all that wait for the user, and what failed', async () => {
+    await begin({
+      size: phone,
+      tasks: [
+        boss(),
+        ...going(1),
+        ...[1, 2, 3, 4].map((i) =>
+          job(`w${i}`, `等你 ${i}`, {
+            status: 'waiting',
+            active_at: new Date(Date.now() - i * 1000).toISOString(),
+          }),
+        ),
+        job('bad', '出错的', { status: 'error', last_error: '额度用完了' }),
+      ],
+    });
+    expect(titles()).toEqual([
+      '等你 1',
+      '等你 2',
+      '等你 3',
+      '等你 4',
+      '出错的',
+    ]);
+    expect(part().getByText('额度用完了')).toBeTruthy();
+    expect(part().getByText('还有 1 件在做')).toBeTruthy();
+    expect(
+      part().getByRole('button', { name: '小北，工作，5 件等你，1 件在做' }),
+    ).toBeTruthy();
+  });
+
+  it('puts what is done in one line', async () => {
+    await begin({
+      size: phone,
+      tasks: [
+        boss(),
+        job('d1', '做完一', { status: 'idle' }),
+        job('d2', '做完二', { status: 'idle' }),
+      ],
+    });
+    expect(titles()).toEqual([]);
+    await fireEvent.press(part().getByText('刚做完 2 件'));
+    expect([...titles()].sort()).toEqual(['做完一', '做完二']);
+    expect(part().getByText('收起刚做完的')).toBeTruthy();
+  });
+
+  it('has what is there to be looked at wait for the user', async () => {
+    const todo = {
+      id: 'x',
+      title: 'x',
+      task_id: 'd1',
+      column: 'you',
+      wait: 'test',
+    } as Todo;
+    await begin({
+      size: phone,
+      tasks: [boss(), job('d1', '做好的', { status: 'idle' })],
+      prep: (f) =>
+        f.reply('GET', '/v1/devices/nA/v1/todos?q=', { todos: [todo] }),
+    });
+    expect(titles()).toEqual(['做好的']);
+    expect(part().getByText('做好了，你看一下')).toBeTruthy();
+    expect(
+      part().getByRole('button', { name: '小北，工作，1 件等你' }),
+    ).toBeTruthy();
+  });
+
+  it('stays folded when something new waits, and says so', async () => {
+    const f = await begin({ size: phone, tasks: [boss(), ...going(2)] });
+    await fireEvent.press(knob()!);
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'task',
+        task: job('b1-g0', '在做 0', { status: 'waiting' }),
+      }),
+    );
+    expect(titles()).toEqual([]);
+    expect(knob()).toHaveProp('accessibilityState', { expanded: false });
+    expect(
+      part().getByRole('button', { name: '小北，工作，1 件等你，1 件在做' }),
+    ).toBeTruthy();
+    // It can be answered right there all the same.
+    expect(screen.getByText('1 件事等你')).toBeTruthy();
+  });
+
+  it('has nothing to fold without work', async () => {
+    await begin({ size: phone, tasks: [boss()] });
+    expect(knob()).toBeNull();
+    expect(
+      part().getByRole('button', { name: '小北，工作，没有在做的事' }),
+    ).toBeTruthy();
+  });
+});
+
 describe('the conversation of a boss', () => {
   const open = (events: Event[], over: Partial<Task> = {}) =>
     begin({
@@ -160,10 +356,14 @@ describe('the conversation of a boss', () => {
         from: [{ task_id: 't_1', title: '修好登录', kind: 'done' }],
       }),
     ]);
+    const given = within(screen.getByLabelText('派出去的'));
+    expect(given.queryByText('在做')).toBeNull();
+    await fireEvent.press(
+      given.getByRole('button', { name: '派出去 1 件：修好登录' }),
+    );
+    expect(given.getByText('在做')).toBeTruthy();
     expect(
-      within(screen.getByLabelText('派出去的')).getByRole('button', {
-        name: '打开「修好登录」',
-      }),
+      given.getByRole('button', { name: '打开「修好登录」' }),
     ).toBeTruthy();
     expect(screen.getByText('「修好登录」的 Agent 直接回答')).toBeTruthy();
     expect(screen.queryByText(/改好了三处/)).toBeNull();
@@ -176,14 +376,20 @@ describe('the conversation of a boss', () => {
 
   it('leads to a talk aside, and says when that cannot be', async () => {
     const f = await open([]);
-    await fireEvent.press(screen.getByText('单独聊'));
+    const another = async () => {
+      await fireEvent.press(
+        screen.getByRole('button', { name: /^任务和单独聊/ }),
+      );
+      await fireEvent.press(screen.getByRole('button', { name: '另开一段' }));
+    };
+    await another();
     expect(screen.getByText(/^没能另开一段：/)).toBeTruthy();
     f.reply(
       'POST',
       `${CATEGORIES}/work/chats`,
       task('t9', 'idle', { title: '和小北聊', role: 'boss_chat' }),
     );
-    await fireEvent.press(screen.getByText('单独聊'));
+    await another();
     expect(asked(f).at(-1)?.[0]).not.toBe('GET /v1/categories');
     expect(screen).toHavePathname('/task/nA/t9');
   });
@@ -214,9 +420,11 @@ describe('the conversation of a boss', () => {
     expect(screen).toHavePathname('/task/nA/t9');
     await fireEvent.press(screen.getByText('回主对话'));
     expect(screen).toHavePathname('/task/nA/b1');
-    await fireEvent.press(screen.getAllByText('单独聊').at(-1)!);
     await fireEvent.press(
-      within(screen.getByLabelText('单独聊过的')).getByText('登录怎么改'),
+      screen.getAllByRole('button', { name: /^任务和单独聊/ }).at(-1)!,
+    );
+    await fireEvent.press(
+      within(screen.getByLabelText('单独聊')).getByText('登录怎么改'),
     );
     expect(screen).toHavePathname('/task/nA/t9');
     expect(asked(f).some(([r]) => String(r).startsWith('POST'))).toBe(false);

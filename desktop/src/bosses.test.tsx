@@ -429,15 +429,12 @@ describe('the pieces of a conversation', () => {
       </OtherTasks.Provider>,
     );
 
-  it('show the work given away as it stands, also what is gone', () => {
+  it('have one line about the work given away, also when some is gone', () => {
     const out = draw(<Handed ids={['t_1', 't_2']} device="" />);
-    expect(out).toContain('2 件');
-    expect(out).toContain('Claude Code · fix · 在做');
-    expect(out).toContain('这个任务已经删除');
-    expect(out).not.toContain('开发机');
-    const far = draw(<Handed ids={['t_3']} device="" />);
-    expect(far).toContain('开发机 · Claude Code · 在做');
-    expect(far).toContain('正在跑第二遍');
+    // One line; the page beside the conversation says how they stand.
+    expect(out).toContain('派出去 2 件：修登录<');
+    expect(out).toContain('aria-expanded="false"');
+    expect(out).not.toContain('fix');
   });
 
   it('show an answer with the way to where it is from, if that is still there', () => {

@@ -1,0 +1,140 @@
+/* What a boss asks the user's yes for, in its conversation: the approval card of the dock, among the messages. */
+.asks {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 16px;
+}
+.asks-n {
+  margin: 0;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ask {
+  min-width: 0;
+  /* Opened by a click, its buttons stay clear of the way back to the latest. */
+  scroll-margin-bottom: 76px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 14px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--color-awaiting) 18%, transparent);
+}
+.ask-h,
+.answered {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--color-ink);
+}
+.ask-h .ic,
+.answered .ic,
+.answered .spin {
+  flex: none;
+  margin-top: 3px;
+}
+.ask-h .grow,
+.answered .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ask-h b,
+.answered b {
+  display: block;
+  font: 600 14px/20px var(--font-sans);
+}
+.ask-h small,
+.answered small {
+  display: block;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ask-h .chev {
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 20px;
+  color: var(--color-ink-3);
+}
+.ask-h .chev.open {
+  transform: rotate(90deg);
+}
+.ask-b {
+  padding: 0 16px 14px 42px;
+}
+.ask-b > .md {
+  color: var(--color-ink-2);
+}
+.ask-part {
+  margin-top: 10px;
+}
+.ask-part > b {
+  font: 600 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ask-part.risk {
+  padding: 8px 12px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-attention) 10%, transparent);
+}
+.ask-part.risk > b {
+  color: var(--color-ink-2);
+}
+.ask-new {
+  margin: 0 0 8px;
+  font: 500 12px/18px var(--font-sans);
+  color: var(--color-attention);
+}
+.ask-brief {
+  margin-top: 10px;
+}
+.ask-brief > button,
+.answered > button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 500 12px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.ask-brief > button:hover,
+.answered > button:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+.ask-brief > .md {
+  max-height: 260px;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--color-code);
+}
+.ask-b .form-err {
+  margin: 10px 0 0;
+}
+.ask-b .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.answered {
+  margin: 4px 0 16px;
+  border-radius: 10px;
+  background: var(--color-code);
+}
+.asks .answered {
+  margin: 0;
+}
+.answered > button {
+  flex: none;
+}
+@media (max-width: 860px) {
+  .ask-b {
+    padding-left: 16px;
+  }
+}

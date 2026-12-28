@@ -20,18 +20,22 @@ export function taskMenu(
   p: {
     me: string;
     online: boolean;
-    onRename: () => void;
+    // Missing where the title cannot be changed in place.
+    onRename?: () => void;
     onAct: (a: TaskAction) => void;
   },
 ): MenuEntry[] {
-  const items = taskChoices(t, p.me, p.online).map(
+  const choices = taskChoices(t, p.me, p.online).filter(
+    (c) => p.onRename || c.act !== 'rename',
+  );
+  const items = choices.map(
     ({ act, label, off }): MenuEntry => ({
       label,
       icon: icons[act],
       danger: act === 'delete',
       disabled: off !== undefined,
       hint: p.online ? off : undefined,
-      onPick: () => (act === 'rename' ? p.onRename() : p.onAct(act)),
+      onPick: () => (act === 'rename' ? p.onRename?.() : p.onAct(act)),
     }),
   );
   return p.online ? items : [{ note: '设备离线，现在不能操作' }, ...items];

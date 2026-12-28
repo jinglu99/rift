@@ -4,6 +4,7 @@ import { type DeviceTask, onlyBackground } from '@shared/state';
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AwaitingDot } from '@/components/awaiting-dot';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import { UnseenDot } from '@/components/unseen-dot';
@@ -17,6 +18,8 @@ type Props = {
   me: string;
   // What it waits for the user to answer, said instead of its state.
   ask?: string;
+  // It is among others that do not wait for the user, and says so.
+  yours?: boolean;
   // Why that is not known, or ''.
   problem: string;
   // It is open beside the list.
@@ -34,6 +37,7 @@ export const TaskRow = memo(function TaskRow({
   row,
   me,
   ask,
+  yours = false,
   problem,
   selected,
   unseen,
@@ -107,7 +111,9 @@ export const TaskRow = memo(function TaskRow({
         {isPinned(task, me) && (
           <Icon name="pin" size={14} color={c.textTertiary} />
         )}
-        {running || (onlyBackground(task) && !offline) ? (
+        {yours ? (
+          <AwaitingDot />
+        ) : running || (onlyBackground(task) && !offline) ? (
           <Spinner />
         ) : (
           <Text style={[styles.meta, { color: c.textTertiary }]}>

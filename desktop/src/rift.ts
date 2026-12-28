@@ -133,6 +133,8 @@ export type Rift = {
     // Opens the task's window, or brings it to the front, and has it carry out the command.
     show(taskKey: string, cmd: PanelCommand | null): Promise<void>;
     close(taskKey: string): Promise<void>;
+    // In such a window: shows a conversation in the main one.
+    openTask(taskKey: string): Promise<void>;
     // Tells which tasks have one, now and on every change; returns an unsubscribe.
     onOpen(cb: (taskKeys: string[]) => void): () => void;
     // In such a window: what it should open, starting with what was asked for before it was ready.
