@@ -119,12 +119,13 @@ cd android
 
 apk=app/build/outputs/apk/release/app-release.apk
 apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-certs=$("$apksigner" verify --print-certs "$apk")
+certs=$("$apksigner" verify --print-certs "$apk") || fail "安装包没有有效签名：$certs"
 if [ -n "$sign" ]; then
   case "$certs" in
     *"CN=Android Debug"*) fail "安装包是用调试密钥签的，签名配置没有生效" ;;
   esac
 fi
+[ "$variant" = test ] || "$root/scripts/apk-cert-check.sh" "$apk"
 if [ "$variant" = test ]; then
   out="$root/bin/rift-$version-test-android-arm64.apk"
 else

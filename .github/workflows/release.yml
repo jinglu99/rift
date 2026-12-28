@@ -123,6 +123,11 @@ jobs:
         with:
           go-version-file: go.mod
       - run: gh release download "$GITHUB_REF_NAME" --dir release
+      # What was uploaded, not what was built: this is the file people get (decision 0224).
+      - name: The Android app is signed like the previous release
+        run: |
+          gh release download --dir previous --pattern 'rift-*-android-arm64.apk'
+          scripts/apk-cert-check.sh release/rift-*-android-arm64.apk previous/rift-*-android-arm64.apk
       - run: go run ./cmd/rift-release manifest --version "$(cat VERSION)" --dir release
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}

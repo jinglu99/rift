@@ -1,10 +1,11 @@
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const MOBILE_APK_SCRIPT = path.join(REPO_ROOT, 'scripts/mobile-apk.sh');
+const CERT_CHECK_SCRIPT = path.join(REPO_ROOT, 'scripts/apk-cert-check.sh');
 const CI_SIGNING_SCRIPT = path.join(REPO_ROOT, 'scripts/ci-android-signing.sh');
 
 const DEBUG_CERT =
@@ -13,6 +14,8 @@ const DEBUG_CERT =
 const RELEASE_CERT =
   'Signer #1 certificate DN: CN=Rift\n' +
   'Signer #1 certificate SHA-256 digest: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n';
+
+const OTHER_CERT = RELEASE_CERT.replace(/a{64}/, 'b'.repeat(64));
 
 const tempDirs = [];
 
@@ -52,6 +55,11 @@ function createFixture() {
   fs.mkdirSync(path.join(repo, 'scripts'), { recursive: true });
   fs.copyFileSync(MOBILE_APK_SCRIPT, path.join(repo, 'scripts/mobile-apk.sh'));
   fs.chmodSync(path.join(repo, 'scripts/mobile-apk.sh'), 0o755);
+  fs.copyFileSync(
+    CERT_CHECK_SCRIPT,
+    path.join(repo, 'scripts/apk-cert-check.sh'),
+  );
+  fs.chmodSync(path.join(repo, 'scripts/apk-cert-check.sh'), 0o755);
   fs.writeFileSync(path.join(repo, 'VERSION'), '0.1.1\n');
 
   const aarPath = path.join(
@@ -60,6 +68,10 @@ function createFixture() {
   );
   fs.mkdirSync(path.dirname(aarPath), { recursive: true });
   fs.writeFileSync(aarPath, 'fake-aar');
+  fs.writeFileSync(
+    path.join(repo, 'mobile/release-cert.sha256'),
+    `${'a'.repeat(64)}\n`,
+  );
 
   writeExecutable(
     path.join(repo, 'mobile/android/gradlew'),
@@ -68,7 +80,13 @@ function createFixture() {
   writeExecutable(path.join(fakeBin, 'npx'), '#!/bin/sh\nexit 0\n');
   writeExecutable(
     path.join(androidHome, 'build-tools/35.0.0/apksigner'),
-    '#!/bin/sh\nset -eu\nprintf "%s" "${FAKE_APKSIGNER_CERT:-}"\n',
+    `#!/bin/sh
+set -eu
+for apk; do :; done
+[ -s "$apk.cert" ] && exec cat "$apk.cert"
+[ -n "\${FAKE_APKSIGNER_CERT:-}" ] || { echo "DOES NOT VERIFY"; exit 1; }
+printf "%s" "$FAKE_APKSIGNER_CERT"
+`,
   );
 
   fs.mkdirSync(signingDir, { recursive: true });
@@ -202,6 +220,33 @@ describe('scripts/mobile-apk.sh', () => {
     expect(res.stderr).toMatch(/调试密钥/);
   });
 
+  it.each([
+    ['an unsigned', '', /没有有效签名/],
+    ['another key’s', OTHER_CERT, /不一致/],
+    ['a twice signed', RELEASE_CERT + OTHER_CERT, /不一致/],
+  ])('leaves no release APK behind for %s build', (_, cert, why) => {
+    const fx = createFixture();
+    const res = fx.runApk({
+      RIFT_ANDROID_SIGNING: fx.signingProps,
+      FAKE_APKSIGNER_CERT: cert,
+    });
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(why);
+    expect(
+      fs.existsSync(path.join(fx.repo, 'bin/rift-0.1.1-android-arm64.apk')),
+    ).toBe(false);
+  });
+
+  it('does not hold test APKs to the release certificate', () => {
+    const fx = createFixture();
+    const res = fx.runApk({
+      RIFT_APP_VARIANT: 'test',
+      RIFT_ANDROID_SIGNING: fx.signingProps,
+      FAKE_APKSIGNER_CERT: OTHER_CERT,
+    });
+    expect(res.status).toBe(0);
+  });
+
   it('allows local unsigned test APK fallback to debug key when RIFT_ANDROID_SIGNING is unset', () => {
     const fx = createFixture();
     const res = fx.runApk({
@@ -321,6 +366,70 @@ describe('scripts/mobile-apk.sh', () => {
       expect(res.status).not.toBe(0);
       expect(res.stderr).toMatch(/storeFile/);
     }
+  });
+});
+
+describe('scripts/apk-cert-check.sh', () => {
+  // Each APK is given by the certificates apksigner finds in it; '' is an unsigned one, null a missing one.
+  function check(certs, pin) {
+    const fx = createFixture();
+    if (pin !== undefined)
+      fs.writeFileSync(path.join(fx.repo, 'mobile/release-cert.sha256'), pin);
+    const apks = certs.map((cert, i) => {
+      const apk = path.join(fx.root, `${i}.apk`);
+      if (cert === null) return apk;
+      fs.writeFileSync(apk, 'fake-apk');
+      fs.writeFileSync(`${apk}.cert`, cert);
+      return apk;
+    });
+    const res = spawnSync(
+      path.join(fx.repo, 'scripts/apk-cert-check.sh'),
+      apks,
+      {
+        env: { ...cleanBaseEnv(), ANDROID_HOME: fx.androidHome },
+        encoding: 'utf8',
+      },
+    );
+    return { status: res.status, stderr: res.stderr };
+  }
+
+  it('passes an update signed like the previous release', () => {
+    expect(check([RELEASE_CERT, RELEASE_CERT])).toEqual({
+      status: 0,
+      stderr: '',
+    });
+  });
+
+  it('reads the wording of newer build tools', () => {
+    const cert = `V2 Signer: certificate SHA-256 digest: ${'a'.repeat(64)}\n`;
+    expect(check([cert]).status).toBe(0);
+  });
+
+  it.each([
+    ['unsigned', ['', RELEASE_CERT], /^安装包没有有效签名/],
+    ['signed with another key', [OTHER_CERT, RELEASE_CERT], /^安装包.*不一致/],
+    [
+      'unlike the previous release',
+      [RELEASE_CERT, OTHER_CERT],
+      /^上一个正式版的安装包.*不一致/,
+    ],
+    ['missing', [null, RELEASE_CERT], /^找不到安装包/],
+    [
+      'without a previous release',
+      [RELEASE_CERT, null],
+      /^找不到上一个正式版的安装包/,
+    ],
+    ['one of several', [RELEASE_CERT, RELEASE_CERT, RELEASE_CERT], /用法/],
+  ])('refuses one that is %s', (_, certs, why) => {
+    const res = check(certs);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(why);
+  });
+
+  it('refuses to run without a certificate to compare with', () => {
+    const res = check([RELEASE_CERT], '\n');
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/release-cert\.sha256/);
   });
 });
 

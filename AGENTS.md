@@ -108,7 +108,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make icons` | 按 `scripts/icons.cjs` 里的设计重新生成桌面端（`desktop/assets/`）和手机端（`mobile/assets/images/`）的全部图标，仅 macOS |
 | `make dev-riftd` | 启动本机 riftd（本地 socket `~/.rift/riftd.sock` + 调试端口 `127.0.0.1:17443`） |
 | `make mobile-native` | 用 gomobile 把手机节点打成 AAR（需要 Android SDK/NDK、JDK 17；不进 check 和 CI，下载不通时设 `GOPROXY`） |
-| `make mobile-apk` | 打出签名的 Android release 安装包 `bin/rift-<版本>-android-arm64.apk`；签名配置由 `RIFT_ANDROID_SIGNING` 指定（本地和 `release.yml` 共用，正式版 CI 用 `ANDROID_RELEASE_*` Secrets，决策 0026、0117），不进 check；`RIFT_APP_VARIANT=test` 时打包名独立的测试版 `bin/rift-<版本>-test-android-arm64.apk`（`dev-build.yml` 强制用 `ANDROID_TEST_*` 专用测试密钥签名，本地不传 `RIFT_ANDROID_SIGNING` 时才退回调试密钥，决策 0075、0117） |
+| `make mobile-apk` | 打出签名的 Android release 安装包 `bin/rift-<版本>-android-arm64.apk`；签名配置由 `RIFT_ANDROID_SIGNING` 指定（本地和 `release.yml` 共用，正式版 CI 用 `ANDROID_RELEASE_*` Secrets，决策 0026、0117），不进 check；正式版的证书和 `mobile/release-cert.sha256` 登记的不一致就报错，公开前还会和上一个正式版再比一次（决策 0224）；`RIFT_APP_VARIANT=test` 时打包名独立的测试版 `bin/rift-<版本>-test-android-arm64.apk`（`dev-build.yml` 强制用 `ANDROID_TEST_*` 专用测试密钥签名，本地不传 `RIFT_ANDROID_SIGNING` 时才退回调试密钥，决策 0075、0117） |
 | `make dev-desktop` / `make dev-mobile` | 启动桌面端 / Expo 开发服务器 |
 
 ## 开工前
