@@ -548,6 +548,14 @@ func Apply(w protocol.BossWays, ch protocol.WaysChange) (protocol.BossWays, erro
 // freer has the permission modes from the strictest on.
 var freer = []protocol.PermissionMode{protocol.PermissionAsk, protocol.PermissionAuto, protocol.PermissionAll}
 
+// Stricter is whichever of two permission modes lets a task do less without asking.
+func Stricter(a, b protocol.PermissionMode) protocol.PermissionMode {
+	if slices.Index(freer, a) < slices.Index(freer, b) {
+		return a
+	}
+	return b
+}
+
 // Loosens is whether ch lets the boss do more without asking, spend more, reach more or disturb the user more: only the
 // user may say so, with a click.
 func Loosens(c protocol.Category, ch protocol.WaysChange) bool {

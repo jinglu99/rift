@@ -18,7 +18,7 @@ import {
   withText,
 } from '@shared/bosspage';
 import { modeName } from '@shared/format';
-import { styles as ways, workerModes } from '@shared/hub';
+import { styles as ways, workerModes, workerNote } from '@shared/hub';
 import { type Route, routes } from '@shared/routes';
 import type {
   BossStyle,
@@ -310,7 +310,7 @@ export function BossesPage() {
           <Group title="细节">
             <Pick
               label="派出去的权限"
-              note={workerModes[c.ways.worker_mode]}
+              note={workerNote(c.ways.worker_mode)}
               value={c.ways.worker_mode}
               options={(Object.keys(modeName) as PermissionMode[]).map((m) => ({
                 value: m,

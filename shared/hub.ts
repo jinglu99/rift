@@ -68,8 +68,12 @@ export const autoText = { most: '每天最多几件' };
 export const workerModes: Record<PermissionMode, string> = {
   ask: '改文件和运行命令都要你批准',
   auto: '改文件和只看不改的命令直接做，其他命令要你批准',
-  all: '都不用你批准，包括运行命令',
+  all: '都不用你批准，包括运行命令，派到你的其他设备也一样',
 };
+
+// workerNote goes with the setting itself: from when on it counts, and where.
+export const workerNote = (mode: PermissionMode): string =>
+  `${workerModes[mode]}。只管之后新派的任务；两台设备的设置不一样时，用更严的。`;
 
 // waysText says what a change of a boss's ways comes to, one line each.
 export function waysText(ch: WaysChange): string {

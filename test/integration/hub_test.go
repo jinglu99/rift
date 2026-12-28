@@ -26,6 +26,10 @@ func TestWorkGoesToAnotherDevice(t *testing.T) {
 	if code := a.box.do("PUT", "/v1/device-settings", protocol.DeviceSettings{Tools: &[]protocol.OwnTool{{Name: "真机", Note: "安卓手机"}}}, nil); code != 200 {
 		t.Fatalf("say what box has = %d", code)
 	}
+	all := protocol.PermissionAll
+	if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: &all}}, nil); code != 200 {
+		t.Fatalf("let its tasks do everything = %d", code)
+	}
 	var boss protocol.Task
 	if code := a.desk.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
 		t.Fatalf("start the boss = %d", code)
@@ -36,6 +40,11 @@ func TestWorkGoesToAnotherDevice(t *testing.T) {
 	}) {
 		t.Error("the boss does not find what box has")
 	}
+	eventually(t, "box knows the boss and what its tasks may do", func() bool {
+		var cs []protocol.Category
+		a.box.do("GET", "/v1/categories", nil, &cs)
+		return slices.ContainsFunc(cs, func(c protocol.Category) bool { return c.BossTaskID == boss.ID && c.Ways.WorkerMode == all })
+	})
 	const words = "check-it-on-the-real-phone"
 	a.desk.say(boss.ID, `[[rift start_task {"text":"`+words+`","project":"proj","needs":["other:真机"],"title":"在真机上看一遍"}]]`)
 	var child protocol.Task
@@ -50,6 +59,9 @@ func TestWorkGoesToAnotherDevice(t *testing.T) {
 	})
 	if child.ParentDeviceID != a.id[a.desk] || child.ParentRole != protocol.RoleBoss {
 		t.Errorf("it does not say from where it is: %+v", child)
+	}
+	if child.PermissionMode != all {
+		t.Errorf("the user let it do everything; it may do %s", child.PermissionMode)
 	}
 	heard := func(n int) bool {
 		got := 0
