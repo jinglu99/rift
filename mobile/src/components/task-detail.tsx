@@ -77,6 +77,7 @@ import { useQuotes, useQuoting } from '@/rift/use-quoting';
 import { useFollow } from '@/components/use-follow';
 import { useTail } from '@/components/use-tail';
 import { useSeeing } from '@/components/use-seeing';
+import { useUnseen } from '@/components/use-unseen';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
 import { useKept } from '@/rift/kept';
@@ -91,7 +92,7 @@ import { usePalette } from '@/theme/use-palette';
 export function TaskDetail(props: {
   device: string;
   id: string;
-  // The event a search found, whose message is to be shown.
+  // The event a search found, whose message is to be shown, or 'asked' for what the task asks of the user, if anything.
   at?: string;
   // The conversation a quote led here from, by its title.
   back?: string;
@@ -236,14 +237,34 @@ export function TaskDetail(props: {
     deviceOnline(device),
     useMemo(() => fileGeneration(events ?? []), [events]),
   );
-  const { stay, ref: feed } = follow;
+  const { stay, lead: leadTo, ref: feed } = follow;
   // A quote leads elsewhere in the same conversation, also twice to the same place.
   const [jump, setJump] = useState<{ seq: number; n: number }>();
-  const found = jump ? String(jump.seq) : props.at;
-  const target = useMemo(
-    () => (found ? jumpTarget(items, Number(found)) : null),
-    [items, found],
+  const asked = !jump && props.at === 'asked';
+  const found = jump ? String(jump.seq) : asked ? undefined : props.at;
+  const looking = useSeeing(task, events);
+  const unseen = useUnseen({
+    task,
+    looking,
+    ready: historyReady && !!state.loaded[key],
+    complete,
+    events: visible,
+    items,
+    led: !!found || (asked && task?.status === 'waiting'),
+    away: follow.away,
+    loadEarlier,
+  });
+  const hit = useMemo(
+    () =>
+      // One that was gone back on is being unfolded.
+      found &&
+      (!hidden.has(Number(found)) ||
+        visible.some((e) => e.seq === Number(found)))
+        ? jumpTarget(items, Number(found))
+        : null,
+    [items, found, hidden, visible],
   );
+  const target = unseen.target?.key ?? hit;
   const tail = useTail(
     items.length,
     follow.away,
@@ -267,10 +288,29 @@ export function TaskDetail(props: {
       if (led.current === leading) return;
       led.current = leading;
       stay();
-      feed.current?.scrollTo({ y: Math.max(0, y - 80), animated: false });
+      feed.current?.scrollTo({ y: Math.max(0, y - ABOVE), animated: false });
     },
     [leading, stay, feed],
   );
+  const ledTo = useRef(0);
+  const unseenAt = unseen.target?.n;
+  const leadUnseen = useCallback(
+    (y: number) => {
+      if (unseenAt === undefined || ledTo.current === unseenAt) return;
+      ledTo.current = unseenAt;
+      leadTo(Math.max(0, y - ABOVE));
+    },
+    [unseenAt, leadTo],
+  );
+  // The board can come later than the conversation.
+  const toEnd = follow.away && follow.led() && unseen.waits(asks);
+  const { latest } = follow;
+  const { clear } = unseen;
+  useEffect(() => {
+    if (!toEnd) return;
+    clear();
+    latest(false);
+  }, [toEnd, clear, latest]);
   const agentIs = task ? agentCalled(task, bosses) : '';
   const quoting = useQuoting({
     key,
@@ -299,7 +339,10 @@ export function TaskDetail(props: {
   }, [wantedSeq, hidden, events]);
   // Where to go back to after a quote led somewhere else in this conversation.
   const [left, setLeft] = useState<number | null>(null);
-  const jumpTo = (seq: number) => setJump((j) => ({ seq, n: (j?.n ?? 0) + 1 }));
+  const jumpTo = (seq: number) => {
+    clear();
+    setJump((j) => ({ seq, n: (j?.n ?? 0) + 1 }));
+  };
   const openQuote = (q: Quote, from: number) => {
     if (q.kind === 'approval' || q.seq === undefined) return setQuoted({ q });
     if (!q.task) {
@@ -323,7 +366,7 @@ export function TaskDetail(props: {
       params: { ...href.params, back: task?.title ?? '' },
     });
   };
-  const looking =
+  const seeking =
     !!found &&
     !complete &&
     historyReady &&
@@ -349,8 +392,6 @@ export function TaskDetail(props: {
     setRestore((r) => ({ n: r.n + 1, refs: ownFiles(refs, quotes) }));
   };
   const editing = events?.find((e) => e.seq === editAt);
-
-  useSeeing(task);
 
   const active = task?.status === 'running' || task?.status === 'waiting';
   const blocked = offline ? '设备离线' : null;
@@ -479,7 +520,7 @@ export function TaskDetail(props: {
                   {retry}
                 </Text>
               )}
-              {loading.loading && (
+              {(loading.loading || unseen.searching) && (
                 <Text accessibilityRole="summary" style={[styles.note, quiet]}>
                   正在加载对话记录…
                 </Text>
@@ -513,6 +554,10 @@ export function TaskDetail(props: {
                 {...follow.props}
                 keyboardShouldPersistTaps="handled"
                 testID="feed"
+                onScrollBeginDrag={(e) => {
+                  follow.props.onScrollBeginDrag(e);
+                  unseen.drop();
+                }}
                 onScroll={(e) => {
                   follow.props.onScroll(e);
                   tail.onScroll(e);
@@ -600,9 +645,11 @@ export function TaskDetail(props: {
                   fork={isBoss ? undefined : { why: forkWhy, go: setForkAt }}
                   memory={memory}
                   target={
-                    target
-                      ? { key: target, n: jump?.n, found: lead }
-                      : undefined
+                    unseen.target
+                      ? { ...unseen.target, quiet: true, found: leadUnseen }
+                      : hit
+                        ? { key: hit, n: jump?.n, found: lead }
+                        : undefined
                   }
                 />
                 {ask?.tool === planTool && (
@@ -649,7 +696,7 @@ export function TaskDetail(props: {
               </ScrollView>
               <WayBack
                 raised={follow.away}
-                looking={looking}
+                looking={seeking}
                 label={
                   left !== null
                     ? '回到刚才的位置'
@@ -666,7 +713,10 @@ export function TaskDetail(props: {
               <ToLatest
                 away={follow.away}
                 unread={follow.unread}
-                onPress={follow.latest}
+                onPress={() => {
+                  unseen.clear();
+                  follow.latest();
+                }}
               />
             </View>
             <BackgroundBar
@@ -840,6 +890,8 @@ const column = {
 
 const noEvents: Event[] = [];
 const none: ReadonlySet<string> = new Set();
+// How much of what came before stays in sight above what the reader is led to.
+const ABOVE = 80;
 const keepPlace = { minIndexForVisible: 1 };
 
 const styles = StyleSheet.create({

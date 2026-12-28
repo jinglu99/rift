@@ -64,7 +64,8 @@ object Watch {
     channels(ctx)
     SharedNode.get(ctx).watch(object : Listener {
       override fun onChange(device: String, task: String, title: String, body: String) {
-        val path = "task/${Uri.encode(device)}/${Uri.encode(task)}"
+        // It opens at what the task asks of the user, if anything (taskHref).
+        val path = "task/${Uri.encode(device)}/${Uri.encode(task)}?at=asked"
         val n = Notification.Builder(ctx, TASKS)
           .setSmallIcon(R.drawable.rift_notify)
           .setContentTitle(title.ifEmpty { "未命名任务" })

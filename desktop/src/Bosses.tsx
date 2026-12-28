@@ -130,7 +130,8 @@ export const OtherTasks = createContext<{
   // What the agent of a task says it is at.
   doing?: (id: string) => string;
   online: (device: string) => boolean;
-  open: (key: string) => void;
+  // asked leads to what the task waits for, when it does.
+  open: (key: string, at?: 'asked') => void;
 }>({
   find: () => undefined,
   deviceName: () => '',
@@ -337,6 +338,7 @@ export function bossHint(task: DeviceTask, boss?: Boss): string {
 
 // Aside is a line about what came back to a talk beside this conversation, with the way there (decision 0213).
 export function Aside(props: {
+  k?: string;
   text: string;
   from: MessageFrom;
   device: string;
@@ -344,7 +346,7 @@ export function Aside(props: {
   const { find, open } = useContext(OtherTasks);
   const there = find(props.device, props.from.task_id);
   return (
-    <div className="note aside">
+    <div className="note aside" data-key={props.k}>
       {props.text}
       {there && (
         <>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { asSeen, isUnseen, type Seen, see as mark } from '../../shared/seen';
 import type { DeviceTask } from '../../shared/state';
+import type { Event } from '../../shared/types';
+import { asOf } from '../../shared/unseen';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -127,15 +129,20 @@ function useFocused(): boolean {
   return focused;
 }
 
-// useSeeing marks the task on screen as looked at when it comes to its end there, and when the user leaves it.
-export function useSeeing(task: DeviceTask | undefined, store: SeenStore) {
+// useSeeing marks the task on screen as looked at when it comes to its end there, and when the user leaves it, with
+// all of events seen.
+export function useSeeing(
+  task: DeviceTask | undefined,
+  store: SeenStore,
+  events?: Event[],
+) {
   const { seen, see } = store;
   const focused = useFocused();
   const looking = task && seen && focused ? task.key : '';
   // Set with the commit, so that while the cleanup below runs it is still the task the user leaves.
   const latest = useRef(task);
   useEffect(() => {
-    latest.current = task;
+    latest.current = task && asOf(task, events);
   });
   // While it runs there is a change with every step, and none of them is its end.
   const end =

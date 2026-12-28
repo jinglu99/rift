@@ -74,9 +74,9 @@ export function BossPanel(props: {
     now: side.now,
     on,
   });
-  const go = (t: DeviceTask) => {
+  const go = (t: DeviceTask, at?: 'asked') => {
     props.onLeave();
-    open(t.key);
+    open(t.key, at);
   };
   const row = (r: BossRow) => {
     const p = panelRow(r, {
@@ -92,7 +92,7 @@ export function BossPanel(props: {
         // What was asked of it is over once it has changed.
         key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
         row={p}
-        onOpen={() => go(r.task)}
+        onOpen={() => go(r.task, 'asked')}
         act={() =>
           r.thing && p.act?.does === 'settle'
             ? side.settle(r.thing)

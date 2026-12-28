@@ -40,7 +40,7 @@ export default function TaskScreen() {
     {
       device: string;
       id: string;
-      // The message to show, by its event: where a search found something.
+      // The message to show, by its event: where a search found something; or 'asked' (taskHref).
       at?: string;
       // The conversation a quote led here from.
       back?: string;

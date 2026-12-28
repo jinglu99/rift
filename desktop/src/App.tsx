@@ -33,7 +33,7 @@ import {
 } from '../../shared/state';
 import { checkTitle } from './rename';
 import { projectsToLoad } from './remoteprojects';
-import { TaskView } from './TaskView';
+import { type Focus, TaskView } from './TaskView';
 import { panelTask } from './panels/command';
 import { isWeb } from './platform';
 import {
@@ -74,6 +74,7 @@ import type { ServiceState } from './rift';
 import { useHistories } from './history';
 import { useSeeing, useSeen } from './seen';
 import { isUnseen, seenTeller } from '../../shared/seen';
+import { seenUntil } from '../../shared/unseen';
 import type { Asked, Decide } from './Waiting';
 import { Icon } from './Icon';
 import { departed, unlisted } from '../../shared/lastseen';
@@ -211,7 +212,14 @@ export function App(props: { onAppearance: () => void }) {
     n: number;
     scope: SearchScope | null;
   } | null>(null);
-  const [focus, setFocus] = useState<{ seq: number; n: number }>();
+  // Where the task that is opened is to be read; its page finds that out by itself when nothing is said.
+  const [focus, setFocus] = useState<Focus>();
+  const focuses = useRef(0);
+  const lookAt = useCallback(
+    (at?: Focus['at']) =>
+      setFocus(at === undefined ? undefined : { at, n: ++focuses.current }),
+    [],
+  );
   // Where a quote led the reader away from: the message at seq in the conversation from, now that at is open.
   const [left, setLeft] = useState<{ at: string; from: string; seq: number }>();
   // The conversation the user is choosing something to quote from.
@@ -279,8 +287,9 @@ export function App(props: { onAppearance: () => void }) {
         setSelected(key);
         setBoard(false);
         setSettings(null);
+        lookAt('asked');
       }),
-    [],
+    [lookAt],
   );
 
   const loadInfo = () =>
@@ -373,11 +382,12 @@ export function App(props: { onAppearance: () => void }) {
     return () => window.removeEventListener('focus', again);
   });
 
-  const select = (id: string | null) => {
+  const select = (id: string | null, at?: Focus['at']) => {
     setLeft(undefined);
     setSelected(id);
     setBoard(false);
     setSettings(null);
+    lookAt(at);
   };
 
   const hide = (places: ProjectRef[], h: boolean) =>
@@ -429,6 +439,7 @@ export function App(props: { onAppearance: () => void }) {
   useSeeing(
     viewing && panelsFor === null ? state.tasks[viewing] : undefined,
     looked,
+    viewing ? state.events[viewing] : undefined,
   );
   const lastNames = useLastSeen({
     user,
@@ -541,16 +552,17 @@ export function App(props: { onAppearance: () => void }) {
       deviceName,
       doing: (id: string) => doingNow(boards, id),
       online: deviceOnline,
-      open: (key: string) => {
+      open: (key: string, at?: 'asked') => {
         // A window of panels stays with its own conversation.
         if (panelsFor !== null)
           return void window.rift.panelWindows?.openTask(key);
         setSelected(key);
         setBoard(false);
         setSettings(null);
+        lookAt(at);
       },
     }),
-    [state.tasks, deviceOnline, deviceName, boards, panelsFor],
+    [state.tasks, deviceOnline, deviceName, boards, panelsFor, lookAt],
   );
   // A device that is gone from the list takes the filter with it.
   const only =
@@ -720,17 +732,13 @@ export function App(props: { onAppearance: () => void }) {
     (key) => !!state.loaded[key],
   );
   const history = histories(task?.key);
-  const goTo = (key: string, seq: number) => {
-    select(key);
-    setFocus((f) => ({ seq, n: (f?.n ?? 0) + 1 }));
-  };
   const follow = (q: Quote, from: number): string => {
     if (!task || q.seq === undefined) return '';
     const there = q.task ? tasks.find((t) => t.id === q.task) : task;
     if (!there) return '原来的对话已经删除，这里是引用时留下的内容。';
     if (!deviceOnline(there.device))
       return `这段对话在「${deviceName(there.device)}」上，它现在离线。这里是引用时留下的内容。`;
-    goTo(there.key, q.seq);
+    select(there.key, q.seq);
     setLeft({ at: there.key, from: task.key, seq: from });
     return '';
   };
@@ -909,6 +917,7 @@ export function App(props: { onAppearance: () => void }) {
       onAct={(action) => actions.act(task, action)}
       onForked={(t) => select(taskKey(task.device, t.id))}
       focus={focus}
+      seenUntil={seenUntil(task, me, looked.seen)}
       lead={lead}
       leftWidth={leftWidth}
       panelsOnly={panelsFor !== null}
@@ -963,7 +972,7 @@ export function App(props: { onAppearance: () => void }) {
       }}
       onQuoted={follow}
       onStopLooking={() => {
-        setFocus(undefined);
+        lookAt();
         setLeft(undefined);
       }}
       back={
@@ -973,7 +982,7 @@ export function App(props: { onAppearance: () => void }) {
                 left.from === left.at
                   ? '回到刚才的位置'
                   : `回到${tasks.find((t) => t.key === left.from)?.title ?? '刚才'}的对话`,
-              go: () => goTo(left.from, left.seq),
+              go: () => select(left.from, left.seq),
             }
           : undefined
       }
@@ -1133,7 +1142,9 @@ export function App(props: { onAppearance: () => void }) {
                 onTodo={putTodo}
                 now={now}
                 lead={lead}
-                onOpenTask={(device, id) => select(taskKey(device, id))}
+                onOpenTask={(device, id) =>
+                  select(taskKey(device, id), 'asked')
+                }
                 onSetup={setupThing}
                 onCategories={putCategories}
                 onSettings={() => openSettings({ cat: 'bosses' })}
@@ -1213,10 +1224,7 @@ export function App(props: { onAppearance: () => void }) {
                 onClose={() => setSearch(null)}
                 onOpen={(key, seq) => {
                   setSearch(null);
-                  select(key);
-                  setFocus((f) =>
-                    seq ? { seq, n: (f?.n ?? 0) + 1 } : undefined,
-                  );
+                  select(key, seq || undefined);
                 }}
               />
             )}
