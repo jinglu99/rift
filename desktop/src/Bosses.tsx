@@ -1,5 +1,11 @@
 import './boss.css';
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import {
+  type ContextType,
+  createContext,
+  type ReactNode,
+  useContext,
+  useState,
+} from 'react';
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
 import { sentLine, sentState } from '../../shared/bosspanel';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
@@ -10,7 +16,12 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
-import { DeviceTag, type RowContext, SessionRow } from './SessionList';
+import {
+  DeviceTag,
+  type RowContext,
+  SessionRow,
+  Unchecked,
+} from './SessionList';
 
 // Bosses is the sidebar's way to each boss, with what goes on under it one level deep (decision 0204); the work is in
 // its project as well.
@@ -139,6 +150,19 @@ export const OtherTasks = createContext<{
   online: () => false,
   open: () => {},
 });
+
+// TaskFacts gives a window what its lists and conversations say about tasks other than their own.
+export const TaskFacts = (props: {
+  others: ContextType<typeof OtherTasks>;
+  unchecked: ReadonlySet<string>;
+  children: ReactNode;
+}) => (
+  <OtherTasks.Provider value={props.others}>
+    <Unchecked.Provider value={props.unchecked}>
+      {props.children}
+    </Unchecked.Provider>
+  </OtherTasks.Provider>
+);
 
 // Handed is the line about what a turn gave away, and how each stands on a click; what there is to do about them is on
 // the page beside the conversation (decision 0228).
