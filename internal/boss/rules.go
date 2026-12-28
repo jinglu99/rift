@@ -199,7 +199,7 @@ func (s *Store) Merge(in protocol.CategorySync) (protocol.CategorySync, error) {
 	defer s.mu.Unlock()
 	before := s.said()
 	if len(in.Rules) > maxSynced {
-		return before, &ValidationError{"分类太多"}
+		return before, &ValidationError{"总管太多"}
 	}
 	next, changed, bosses := slices.Clone(s.list), false, false
 	for _, raw := range in.Rules {

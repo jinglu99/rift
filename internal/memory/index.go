@@ -37,7 +37,7 @@ const Guide = `# Rift 记忆
 // categoryGuide goes with Guide where there is a category.
 const categoryGuide = `
 
-这个任务属于「%s」这一类，scope 还可以用 category：整个分类怎么安排、谁负责什么、几个项目共同的规矩。只有这一类的任务和总管看得到。拿不准是不是所有事都适用时用 category，不要用 user：user 的记忆别的分类和别的设备也看得到。`
+这个任务归总管「%s」管，scope 还可以用 category：这个总管管的事怎么安排、谁负责什么、几个项目共同的规矩。只有这个总管和它管的任务看得到。拿不准是不是所有事都适用时用 category，不要用 user：user 的记忆别的总管和别的设备也看得到。`
 
 // section is the memories of one scope under their heading.
 type section struct {
@@ -122,7 +122,7 @@ func (s *Service) Brief(ctx context.Context, r Reach, category string) (string, 
 		if len(r.Others) > 0 {
 			guide += "\n你是总管，不在任何项目里：scope 用 project 时，另用 project 写明是哪个项目。"
 		}
-		if err := add("「"+category+"」这一类的记忆", r.Category); err != nil {
+		if err := add("「"+category+"」的记忆", r.Category); err != nil {
 			return "", err
 		}
 	}

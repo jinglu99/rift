@@ -50,13 +50,30 @@ type WaysChange struct {
 	AddProject string `json:"add_project,omitempty"`
 }
 
-// Category is one kind of business the user keeps apart from others, such as work: its projects on this device and how
-// its boss works.
+// Avatar is how a boss looks: a picture, else a character or two or an emoji on a color. With none of them it is the last
+// character of its name.
+type Avatar struct {
+	Text  string `json:"text,omitempty"`
+	Color string `json:"color,omitempty"`
+	// Image is a square JPEG; a PNG will do in a change.
+	Image []byte `json:"image,omitempty"`
+}
+
+// AvatarRule is what the user's devices tell each other of it; the one with the higher N counts.
+type AvatarRule struct {
+	N    int64  `json:"n"`
+	Look Avatar `json:"look"`
+}
+
+// Category is what one boss looks after and keeps apart from the others: its projects on this device and how it works.
+// Users know it only by the boss (decision 0214).
 type Category struct {
-	ID       string   `json:"id"`
+	ID string `json:"id"`
+	// Name is what the boss is in charge of, in the user's words; the same as its own name when they said nothing.
 	Name     string   `json:"name"`
 	Projects []string `json:"projects"`
 	Ways     BossWays `json:"ways"`
+	Avatar   Avatar   `json:"avatar"`
 	// BossTaskID is the boss's own conversation and HomeDeviceID the device that is on; empty until there is one. While
 	// there are several, these are of the one on this device, if any.
 	BossTaskID   string `json:"boss_task_id,omitempty"`
@@ -114,6 +131,8 @@ type BossRule struct {
 	Ways   BossWays `json:"ways"`
 	Living []BossAt `json:"living"`
 	Gone   []string `json:"gone"`
+	// Avatar is missing until the user picked one.
+	Avatar *AvatarRule `json:"avatar,omitempty"`
 }
 
 // CategorySync is what one device knows of the categories (POST /v1/category-sync); the answer is what the other knew.
@@ -129,6 +148,8 @@ type CategoryChange struct {
 	Name     *string     `json:"name,omitempty"`
 	Projects *[]string   `json:"projects,omitempty"`
 	Ways     *WaysChange `json:"ways,omitempty"`
+	// Avatar replaces the one there is.
+	Avatar *Avatar `json:"avatar,omitempty"`
 	// Repos, Devices and Extensions replace what there is.
 	Repos      *[]string `json:"repos,omitempty"`
 	Devices    *[]string `json:"devices,omitempty"`

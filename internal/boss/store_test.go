@@ -155,7 +155,7 @@ func TestWhatNeedsTheUsersClick(t *testing.T) {
 func TestGuideSaysWhatHolds(t *testing.T) {
 	c := protocol.Category{Name: "工作", Projects: []string{"/w/app"}, Ways: protocol.BossWays{Name: "小北", Style: protocol.StyleQuiet, Talk: "简短", WorkerMode: protocol.PermissionAll, Hands: 3, Wishes: []string{"周五不要合并"}}}
 	g := Guide(c, []string{"/w/new"})
-	for _, want := range []string{"小北", "工作总管", "少打扰", "周五不要合并", "/w/app", "/w/new", "3 件", "完全放行：", "不替用户批准"} {
+	for _, want := range []string{"小北", "，负责：工作", "少打扰", "周五不要合并", "/w/app", "/w/new", "3 件", "完全放行：", "不替用户批准"} {
 		if !strings.Contains(g, want) {
 			t.Errorf("lacks %q", want)
 		}

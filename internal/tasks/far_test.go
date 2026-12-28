@@ -283,7 +283,7 @@ func TestOtherDevicesKeepToTheirRules(t *testing.T) {
 	call.Caller.CategoryID = "personal"
 	call.ID = "2"
 	_, err = l.devs["box"].m.HubCall(ctx, "d_desk", call)
-	refused(t, "work called personal", err, "没把它归到同一个分类")
+	refused(t, "work called personal", err, "没把它归给同一个总管")
 	call.Caller.CategoryID = "c_000000000000"
 	_, err = l.devs["box"].m.HubCall(ctx, "d_desk", call)
 	refused(t, "a category it has not heard of", err, "还没有核对好")

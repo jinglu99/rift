@@ -58,10 +58,18 @@ func agentName(k protocol.AgentKind) string {
 	return "Claude Code"
 }
 
-// Guide is what the boss of c is told about its job. unsorted are the projects of the device in no category.
+// duty says what the boss of c is in charge of, if the user said so.
+func duty(c protocol.Category) string {
+	if c.Name == "" || c.Name == c.Ways.Name {
+		return ""
+	}
+	return "，负责：" + c.Name
+}
+
+// Guide is what the boss of c is told about its job. unsorted are the projects of the device that have no boss.
 func Guide(c protocol.Category, unsorted []string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, `# 你是「%s」，用户在 Rift 里的%s总管
+	fmt.Fprintf(&b, `# 你是「%s」，用户在 Rift 里的总管%s
 
 用户只管提要求、定重大的事、最后测试。中间的事由你安排别的 Agent 完成。
 
@@ -106,9 +114,9 @@ func Guide(c protocol.Category, unsorted []string) string {
 用户说“以后都这样”或在纠正你的做法时，用 change_my_ways 记下来。说得含糊就先复述你的理解并举个例子；只管这一次的不要记。以后有什么事不再问用户的，带上 wish_asks_less，用户点确认后才算。用户嫌要批准的命令太多，就告诉他可以把派出去的权限（worker_mode）改成完全放行，以及那样命令都不再问他；他说要才改。用户问你是怎么做事的，用它读出来，用大白话说。
 
 ## 你现在的做法
-%s`, c.Ways.Name, c.Name, Describe(c))
+%s`, c.Ways.Name, duty(c), Describe(c))
 	if len(unsorted) > 0 {
-		b.WriteString("\n## 还没归类的项目\n下面这些不归任何总管管，你看不到里面的任务。用户说归你管时，用 change_my_ways 的 add_project 加进来：\n")
+		b.WriteString("\n## 没有总管的项目\n下面这些不归任何总管管，你看不到里面的任务。用户说归你管时，用 change_my_ways 的 add_project 加进来：\n")
 		for _, p := range unsorted {
 			fmt.Fprintf(&b, "- %s\n", p)
 		}

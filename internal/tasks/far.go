@@ -323,7 +323,7 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		}
 		switch {
 		case !ok:
-			return none, &UserError{"两台设备的分类还没有核对好，稍后再试"}
+			return none, &UserError{"两台设备的总管设置还没有核对好，稍后再试"}
 		case len(cat.Devices) > 0 && !slices.Contains(cat.Devices, device):
 			return none, &UserError{"那台设备不能接触「" + cat.Name + "」的事"}
 		}
@@ -518,7 +518,7 @@ func (m *Manager) hubCopy(ctx context.Context, from protocol.Task, me kin, req p
 	}
 	i := slices.IndexFunc(open, func(d protocol.Device) bool { return d.Info.DeviceID == to })
 	if i < 0 {
-		return "", &UserError{"现在连不上「" + m.deviceName(to) + "」，或者它不能做你这个分类的事"}
+		return "", &UserError{"现在连不上「" + m.deviceName(to) + "」，或者它不能做你这个总管的事"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, startWait)
 	defer cancel()

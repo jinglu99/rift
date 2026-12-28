@@ -65,7 +65,7 @@ func (m *Manager) lacks(ctx context.Context, category string, agent protocol.Age
 		case hit == nil:
 			out = append(out, "没有 "+need)
 		case m.others(*hit, category):
-			out = append(out, need+" 只给别的分类用")
+			out = append(out, need+" 只给别的总管用")
 		case hit.Off:
 			out = append(out, need+" 装了但没打开，要用户到设置里打开")
 		case !usable(*hit, agent):
@@ -117,7 +117,7 @@ func (m *Manager) placeHere(me kin, p protocol.HubPlace) (string, error) {
 	}
 	for _, x := range m.opt.Workdirs.Projects() {
 		if m.repoAt(x.Path).remote == p.Repo {
-			return "", &UserError{"有这个项目，但那里没把它归到同一个分类"}
+			return "", &UserError{"有这个项目，但那里没把它归给同一个总管"}
 		}
 	}
 	return "", &UserError{"没有这个项目"}
@@ -136,7 +136,7 @@ func (m *Manager) describeHere(ctx context.Context, me kin, query string) string
 	category := m.categoryOf(me)
 	var b strings.Builder
 	if m.outside(category, "", "") != nil {
-		return "不能做你这个分类的事\n"
+		return "不能做你这个总管的事\n"
 	}
 	if n, err := m.atWork(ctx); err == nil {
 		fmt.Fprintf(&b, "正在跑 %d 个任务\n", n)

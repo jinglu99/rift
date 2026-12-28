@@ -180,7 +180,7 @@ func (m *Manager) MemoryScopes(ctx context.Context) ([]protocol.MemoryScopeView,
 		p, into := folderProject(projects, scope)
 		if id, ok := memory.CategoryOf(scope); ok && m.opt.Bosses != nil {
 			if c, ok := m.opt.Bosses.Get(id); ok {
-				p.Name = "「" + c.Name + "」这一类"
+				p.Name = c.Ways.Name + "的记忆"
 			}
 		}
 		if err := add(scope, p.Project); err != nil {
@@ -309,7 +309,7 @@ func (m *Manager) memoryReach(t *task) func(context.Context) (memory.Reach, stri
 		var c protocol.Category
 		if id := m.categoryOf(me); id != "" {
 			c, _ = m.opt.Bosses.Get(id)
-			r.Category, name = memory.CategoryScope(id), c.Name
+			r.Category, name = memory.CategoryScope(id), c.Ways.Name
 		}
 		if !me.bossy() {
 			r.Project, err = m.memoryScope(ctx, dir)

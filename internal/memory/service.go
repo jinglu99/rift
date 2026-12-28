@@ -86,7 +86,7 @@ func (r Reach) place(req protocol.AgentMemoryRequest) (string, error) {
 		return UserScope, nil
 	case protocol.MemoryScopeCategory:
 		if r.Category == "" {
-			return bad("这个任务不属于任何分类，scope 用 project 或 user")
+			return bad("这个任务没有总管，scope 用 project 或 user")
 		}
 		return r.Category, nil
 	case protocol.MemoryScopeProject:

@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	categoriesOwnerOnly = "只有设备主人能查看和设置分类与总管"
-	categorySyncOnly    = "只有同账号的电脑和服务器能核对分类"
+	categoriesOwnerOnly = "只有设备主人能查看和设置总管"
+	categorySyncOnly    = "只有同账号的电脑和服务器能核对总管"
 )
 
 // CategorySync has the account's devices agree on the categories (boss.Syncer in production).

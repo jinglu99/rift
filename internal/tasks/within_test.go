@@ -57,7 +57,7 @@ func TestWorkStaysOnItsDevices(t *testing.T) {
 	}
 
 	only("dev_b")
-	const why = "「工作」的事只能在 那台 上做"
+	const why = "「小北」的事只能在 那台 上做"
 	_, err = r.createAs(Creator{}, protocol.CreateTaskRequest{})
 	refused(t, "create", err, why)
 	_, err = r.createAs(Creator{UserID: "u_2", Name: "x"}, protocol.CreateTaskRequest{})
@@ -213,7 +213,7 @@ func TestExtensionsOfOneCategory(t *testing.T) {
 	if got := loads(b.blog); got != "mcp:maps skill:docs" {
 		t.Errorf("personal loads %s", got)
 	}
-	refused(t, "copying", b.m.MayCopy(protocol.ExtensionMCP, "docs", "dev_b"), "只给「工作」用")
+	refused(t, "copying", b.m.MayCopy(protocol.ExtensionMCP, "docs", "dev_b"), "只给「小北」用")
 	if err := b.m.MayCopy(protocol.ExtensionMCP, "docs", "dev_a"); err != nil {
 		t.Error(err)
 	}

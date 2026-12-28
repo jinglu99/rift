@@ -114,7 +114,7 @@ func (m *Manager) outside(category, agentDevice, via string) error {
 	for _, id := range in {
 		names = append(names, m.deviceName(id))
 	}
-	only := "「" + c.Name + "」的事只能在 " + strings.Join(names, "、") + " 上做"
+	only := "「" + c.Ways.Name + "」的事只能在 " + strings.Join(names, "、") + " 上做"
 	switch self := m.self(); {
 	case self == "":
 		return &UserError{only + "。这台设备还没有登录，认不出是不是其中一台，登录后再试"}
@@ -185,7 +185,7 @@ func (m *Manager) keptFor(key string) []protocol.Category {
 func (m *Manager) MayCopy(kind protocol.ExtensionKind, name, device string) error {
 	for _, c := range m.keptFor(extensionKey(kind, name)) {
 		if len(c.Devices) > 0 && !slices.Contains(c.Devices, device) {
-			return &UserError{name + " 只给「" + c.Name + "」用，那台设备不在「" + c.Name + "」能用的设备里，不能复制过去"}
+			return &UserError{name + " 只给「" + c.Ways.Name + "」用，那台设备不在「" + c.Ways.Name + "」能用的设备里，不能复制过去"}
 		}
 	}
 	return nil

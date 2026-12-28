@@ -82,7 +82,7 @@ func TestWhereAMemoryMayGo(t *testing.T) {
 		proj  string
 		says  string
 	}{
-		{"a category without one", Reach{Project: projA}, "category", "", "不属于任何分类"},
+		{"a category without one", Reach{Project: projA}, "category", "", "没有总管"},
 		{"a boss without the project's name", boss, "project", "", "app、api"},
 		{"a boss for a project not its own", boss, "project", "blog", "app、api"},
 		{"no such scope", inApp, "team", "", "category"},
@@ -105,11 +105,11 @@ func TestBriefOfABoss(t *testing.T) {
 	keep(t, s, boss, "project", "api", "接口文档在哪")
 	keep(t, s, other, "category", "", "博客每月一篇")
 	keep(t, s, boss, "user", "", "喜欢简短")
-	text, err := s.Brief(context.Background(), boss, "工作")
+	text, err := s.Brief(context.Background(), boss, "小北")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"周五不合并", "接口文档在哪", "喜欢简短", "项目 api 的记忆", "「工作」这一类的记忆", "你是总管"} {
+	for _, want := range []string{"周五不合并", "接口文档在哪", "喜欢简短", "项目 api 的记忆", "「小北」的记忆", "你是总管"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("lacks %q", want)
 		}

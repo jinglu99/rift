@@ -110,7 +110,7 @@ var callThings = []struct{ prefix, name string }{
 	{"/v1/tasks", "任务"}, {"/v1/providers", "模型供应商"}, {"/v1/env-var", "环境变量"}, {"/v1/memor", "记忆"},
 	{"/v1/legacy-memories", "记忆"}, {"/v1/extensions", "技能和 MCP"}, {"/v1/device-settings", "设备设置"},
 	{"/v1/workdirs", "项目"}, {"/v1/project", "项目"}, {"/v1/devices", "设备"}, {"/v1/account", "账号"},
-	{"/v1/categories", "分类和总管"}, {"/v1/todos", "任务板"}, {"/v1/login", "登录"}, {"/v1/logout", "登录"}, {"/v1/update", "Rift 的更新"}, {"/v1/port", "本机网页的开放设置"},
+	{"/v1/categories", "总管"}, {"/v1/todos", "任务板"}, {"/v1/login", "登录"}, {"/v1/logout", "登录"}, {"/v1/update", "Rift 的更新"}, {"/v1/port", "本机网页的开放设置"},
 }
 
 // whatCall says in the user's words what a call is about.

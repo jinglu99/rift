@@ -885,12 +885,28 @@ export type WaysChange = {
   add_project?: string;
 };
 
-// One kind of business the user keeps apart: its projects on this device and how its boss works.
+// How a boss looks: a picture, a square JPEG in base64, else a character or two or an emoji on a color; with none of them
+// the last character of its name.
+export type Avatar = {
+  text?: string;
+  color?: string;
+  image?: string;
+};
+
+export type AvatarRule = {
+  n: number;
+  look: Avatar;
+};
+
+// What one boss looks after and keeps apart from the others: its projects on this device and how it works. name is what
+// it is in charge of, in the user's words, or its own name when they said nothing (decision 0214).
 export type Category = {
   id: string;
   name: string;
   projects: string[];
   ways: BossWays;
+  // Missing from an older riftd.
+  avatar?: Avatar;
   // The boss's own conversation and the device that is on; the one on the asked device while there are several.
   boss_task_id?: string;
   home_device_id?: string;
@@ -915,6 +931,7 @@ export type CategoryChange = {
   name?: string;
   projects?: string[];
   ways?: WaysChange;
+  avatar?: Avatar;
   repos?: string[];
   devices?: string[];
   extensions?: string[];
@@ -954,6 +971,7 @@ export type BossRule = {
   ways: BossWays;
   living: BossAt[];
   gone: string[];
+  avatar?: AvatarRule;
 };
 
 export type CategorySync = {

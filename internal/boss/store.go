@@ -3,6 +3,7 @@
 package boss
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -35,7 +36,7 @@ const (
 )
 
 // ErrNotFound means there is no such category.
-var ErrNotFound = errors.New("没有这个分类")
+var ErrNotFound = errors.New("没有这个总管")
 
 // ValidationError is a user-facing reason a change was refused.
 type ValidationError struct{ Msg string }
@@ -56,6 +57,8 @@ type kept struct {
 	B      int64             `json:"b,omitempty"`
 	Living []protocol.BossAt `json:"living,omitempty"`
 	Gone   []string          `json:"gone,omitempty"`
+	// AvatarN counts the changes of Avatar.
+	AvatarN int64 `json:"avatar_n,omitempty"`
 }
 
 // Store holds the categories in categories.json.
@@ -176,16 +179,27 @@ func (s *Store) Make(ch protocol.CategoryChange) (protocol.Category, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.list) >= maxCategories {
-		return protocol.Category{}, &ValidationError{fmt.Sprintf("分类最多 %d 个", maxCategories)}
+		return protocol.Category{}, &ValidationError{fmt.Sprintf("总管最多 %d 个", maxCategories)}
 	}
-	if ch.Name == nil {
-		return protocol.Category{}, &ValidationError{"请给分类起个名字"}
+	// An older client names what the boss is for and may leave its own name to us.
+	var name string
+	switch {
+	case ch.Ways != nil && ch.Ways.Name != nil:
+		name = strings.TrimSpace(*ch.Ways.Name)
+	case ch.Name != nil:
+		name = strings.TrimSpace(*ch.Name) + "总管"
+	default:
+		return protocol.Category{}, &ValidationError{"请给总管起个名字"}
 	}
 	var b [6]byte
 	_, _ = rand.Read(b[:])
-	k := kept{Category: protocol.Category{ID: "c_" + hex.EncodeToString(b[:]), Projects: []string{}, Ways: steady(strings.TrimSpace(*ch.Name) + "总管")}}
+	k := kept{Category: protocol.Category{ID: "c_" + hex.EncodeToString(b[:]), Name: name, Projects: []string{}, Ways: steady(name)}, N: 1, B: 1}
 	next := append(slices.Clone(s.list), k)
-	return s.change(next, len(next)-1, ch)
+	c, err := s.change(next, len(next)-1, ch)
+	if err == nil {
+		s.nudge()
+	}
+	return c, err
 }
 
 // Update changes the category; what it was can be brought back with Undo.
@@ -220,6 +234,9 @@ func (s *Store) Undo(id string) (protocol.Category, error) {
 	was := rule(next[i])
 	next[i].Name, next[i].Projects = old.Name, old.Projects
 	if s.setWays(&next[i], old.Ways) {
+		defer s.nudge()
+	}
+	if next[i].setAvatar(old.Avatar) {
 		defer s.nudge()
 	}
 	next[i].Repos, next[i].Devices, next[i].Extensions, next[i].Auto = old.Repos, old.Devices, old.Extensions, old.Auto
@@ -292,8 +309,14 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 	}
 	c := s.view(next[i])
 	if ch.Name != nil {
-		c.Name = strings.TrimSpace(*ch.Name)
-		if err := named(c.Name, "分类的名字"); err != nil {
+		c.Name = cmp.Or(strings.TrimSpace(*ch.Name), c.Ways.Name)
+		if err := named(c.Name, "负责什么"); err != nil {
+			return protocol.Category{}, err
+		}
+	}
+	if ch.Avatar != nil {
+		var err error
+		if c.Avatar, err = pickAvatar(*ch.Avatar); err != nil {
 			return protocol.Category{}, err
 		}
 	}
@@ -305,8 +328,12 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 			c.Projects = append(c.Projects, p)
 		}
 		var err error
+		silent := c.Name == c.Ways.Name
 		if c.Ways, err = Apply(c.Ways, *ch.Ways); err != nil {
 			return protocol.Category{}, err
+		}
+		if silent {
+			c.Name = c.Ways.Name
 		}
 	}
 	if ch.Auto != nil {
@@ -330,20 +357,20 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 			continue
 		}
 		// Two devices may each have made one of the same name; that must not keep the user from changing anything else.
-		if ch.Name != nil && next[j].Name == c.Name {
-			return protocol.Category{}, &ValidationError{"已经有叫“" + c.Name + "”的分类了"}
-		}
-		if s.waysOf(next[j]).Name == c.Ways.Name && (ch.Name != nil || ch.Ways != nil && ch.Ways.Name != nil) {
+		if s.waysOf(next[j]).Name == c.Ways.Name && ch.Ways != nil && ch.Ways.Name != nil {
 			return protocol.Category{}, &ValidationError{"已经有叫“" + c.Ways.Name + "”的总管了"}
 		}
-		// A project belongs to one category only: it leaves the one it was in.
+		// A project belongs to one boss only: it leaves the one it was with.
 		next[j].Projects = slices.DeleteFunc(slices.Clone(next[j].Projects), func(p string) bool { return slices.Contains(c.Projects, p) })
 	}
 	was := rule(next[i])
-	ways := c.Ways
-	c.Ways, c.BossTaskID, c.HomeDeviceID, c.Bosses = next[i].Ways, "", "", nil
+	ways, avatar := c.Ways, c.Avatar
+	c.Ways, c.Avatar, c.BossTaskID, c.HomeDeviceID, c.Bosses = next[i].Ways, next[i].Avatar, "", "", nil
 	next[i].Category = c
 	if s.setWays(&next[i], ways) {
+		defer s.nudge()
+	}
+	if next[i].setAvatar(avatar) {
 		defer s.nudge()
 	}
 	if ch.Settled || !same(was, rule(next[i])) {

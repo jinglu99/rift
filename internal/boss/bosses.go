@@ -159,7 +159,7 @@ func (s *Store) HandedOver(id, task string) bool {
 func (s *Store) said() protocol.CategorySync {
 	out := protocol.CategorySync{Rules: s.rules(), Bosses: []protocol.BossRule{}}
 	for _, k := range s.list {
-		if k.B > 0 || len(k.Living)+len(k.Gone) > 0 {
+		if k.B > 0 || k.AvatarN > 0 || len(k.Living)+len(k.Gone) > 0 {
 			out.Bosses = append(out.Bosses, s.bossRule(k))
 		}
 	}
@@ -171,7 +171,7 @@ func (s *Store) bossRule(k kept) protocol.BossRule {
 	w := k.Ways
 	w.Wishes = append([]string{}, w.Wishes...)
 	w.WorkerMode = cmp.Or(w.WorkerMode, protocol.PermissionAuto)
-	return protocol.BossRule{ID: k.ID, N: k.B, Ways: w, Living: s.living(k), Gone: append([]string{}, k.Gone...)}
+	return protocol.BossRule{ID: k.ID, N: k.B, Ways: w, Living: s.living(k), Gone: append([]string{}, k.Gone...), Avatar: k.avatarRule()}
 }
 
 // waysAhead orders two ways of one boss like ahead: the later change first, then what lets it do less.
@@ -209,6 +209,7 @@ func (s *Store) meetBoss(k *kept, r protocol.BossRule) bool {
 	if waysAhead(r.N, r.Ways, mine.N, mine.Ways) < 0 {
 		k.Ways, k.B = r.Ways, r.N
 	}
+	k.meetAvatar(r.Avatar)
 	if written(s.bossRule(*k)) == written(mine) {
 		*k = was
 		return false
@@ -233,6 +234,9 @@ func soundWays(w protocol.BossWays) (protocol.BossWays, bool) {
 func soundBoss(r protocol.BossRule) (protocol.BossRule, bool) {
 	id := func(s string) bool { return s != "" && len(s) <= maxID }
 	if !categoryIDs.MatchString(r.ID) || r.N < 0 || r.N > maxN || len(r.Living) > maxBosses || len(r.Gone) > maxGone || slices.ContainsFunc(r.Gone, func(s string) bool { return !id(s) }) {
+		return r, false
+	}
+	if !soundAvatar(r.Avatar) {
 		return r, false
 	}
 	var ok bool
