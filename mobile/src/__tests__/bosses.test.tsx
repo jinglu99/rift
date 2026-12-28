@@ -356,10 +356,14 @@ describe('the conversation of a boss', () => {
         from: [{ task_id: 't_1', title: '修好登录', kind: 'done' }],
       }),
     ]);
+    const given = within(screen.getByLabelText('派出去的'));
+    expect(given.queryByText('在做')).toBeNull();
+    await fireEvent.press(
+      given.getByRole('button', { name: '派出去 1 件：修好登录' }),
+    );
+    expect(given.getByText('在做')).toBeTruthy();
     expect(
-      within(screen.getByLabelText('派出去的')).getByRole('button', {
-        name: '打开「修好登录」',
-      }),
+      given.getByRole('button', { name: '打开「修好登录」' }),
     ).toBeTruthy();
     expect(screen.getByText('「修好登录」的 Agent 直接回答')).toBeTruthy();
     expect(screen.queryByText(/改好了三处/)).toBeNull();
@@ -372,14 +376,20 @@ describe('the conversation of a boss', () => {
 
   it('leads to a talk aside, and says when that cannot be', async () => {
     const f = await open([]);
-    await fireEvent.press(screen.getByText('单独聊'));
+    const another = async () => {
+      await fireEvent.press(
+        screen.getByRole('button', { name: /^任务和单独聊/ }),
+      );
+      await fireEvent.press(screen.getByRole('button', { name: '另开一段' }));
+    };
+    await another();
     expect(screen.getByText(/^没能另开一段：/)).toBeTruthy();
     f.reply(
       'POST',
       `${CATEGORIES}/work/chats`,
       task('t9', 'idle', { title: '和小北聊', role: 'boss_chat' }),
     );
-    await fireEvent.press(screen.getByText('单独聊'));
+    await another();
     expect(asked(f).at(-1)?.[0]).not.toBe('GET /v1/categories');
     expect(screen).toHavePathname('/task/nA/t9');
   });
@@ -410,9 +420,11 @@ describe('the conversation of a boss', () => {
     expect(screen).toHavePathname('/task/nA/t9');
     await fireEvent.press(screen.getByText('回主对话'));
     expect(screen).toHavePathname('/task/nA/b1');
-    await fireEvent.press(screen.getAllByText('单独聊').at(-1)!);
     await fireEvent.press(
-      within(screen.getByLabelText('单独聊过的')).getByText('登录怎么改'),
+      screen.getAllByRole('button', { name: /^任务和单独聊/ }).at(-1)!,
+    );
+    await fireEvent.press(
+      within(screen.getByLabelText('单独聊')).getByText('登录怎么改'),
     );
     expect(screen).toHavePathname('/task/nA/t9');
     expect(asked(f).some(([r]) => String(r).startsWith('POST'))).toBe(false);

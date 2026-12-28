@@ -1,14 +1,10 @@
 import { faceOf } from '@shared/avatar';
 import { type Boss, bossesOf, bossNote } from '@shared/bosses';
-import { doingNow } from '@shared/board';
-import { isCut, notDone, waitingForNet } from '@shared/cutoff';
+import { sentLine, sentState } from '@shared/bosspanel';
 import { bossFold, type BossRow, bossWork } from '@shared/bosswork';
-import { ago } from '@shared/devices';
-import { agentName } from '@shared/format';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
 import { isUnseen } from '@shared/seen';
-import { rowNote } from '@shared/sessionlist';
-import { type DeviceTask, onlyBackground, taskOf } from '@shared/state';
+import { taskOf } from '@shared/state';
 import type { Avatar, MessageFrom } from '@shared/types';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -24,11 +20,9 @@ import {
 } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
-import { Small, useGoOn } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import { Line } from '@/components/list-parts';
-import { Sheet, SheetItem } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { TaskRow } from '@/components/task-row';
 import { UnseenDot } from '@/components/unseen-dot';
@@ -272,123 +266,72 @@ export function BossRows({ listing }: { listing: TaskListing }) {
   );
 }
 
-// Handed lists what a turn gave away, as it stands now.
+// Handed is the line about what a turn gave away, and how each stands on a tap; what there is to do about them is in the
+// panel of the boss (decision 0228).
 export function Handed(props: { ids: string[]; device: string }) {
   const c = usePalette();
-  const { state, boards, deviceName, deviceOnline } = useTaskStore();
-  const goOn = useGoOn();
-  // The one that is being told to go on, and why another could not.
-  const [busy, setBusy] = useState('');
-  const [failed, setFailed] = useState({ id: '', why: '' });
+  const { state, deviceOnline } = useTaskStore();
+  const [open, setOpen] = useState(false);
+  const given = props.ids.map((id) => ({
+    id,
+    task: taskOf(state.tasks, props.device, id),
+  }));
+  const line = sentLine(given.map((g) => g.task?.title ?? ''));
   return (
     <View
       accessibilityLabel="派出去的"
-      style={[
-        styles.handed,
-        { borderColor: c.separator, backgroundColor: c.surface },
-      ]}
+      style={[styles.from, { backgroundColor: c.fill }]}
     >
-      {props.ids.map((id, i) => {
-        const t = taskOf(state.tasks, props.device, id);
-        const offline = !!t && !deviceOnline(t.device);
-        const at =
-          !!t && !offline && t.status === 'running' && doingNow(boards, t.id);
-        return (
-          <View
-            key={id}
-            style={
-              i > 0 && {
-                borderTopWidth: StyleSheet.hairlineWidth,
-                borderTopColor: c.separator,
-              }
-            }
-          >
-            {t ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`打开「${t.title}」`}
-                onPress={() => router.push(taskHref(t.device, t.id))}
-                style={({ pressed }) => [
-                  styles.job,
-                  { opacity: pressed ? 0.6 : 1 },
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={line}
+        onPress={() => setOpen(!open)}
+        style={styles.fromHead}
+      >
+        <Icon name="message" size={16} color={c.textSecondary} />
+        <Text
+          numberOfLines={open ? undefined : 1}
+          style={[styles.title, styles.words, { color: c.text }]}
+        >
+          {line}
+        </Text>
+        <View style={open && styles.turned}>
+          <Icon name="chevron" size={16} color={c.textTertiary} />
+        </View>
+      </Pressable>
+      {open && (
+        <View style={styles.fromBody}>
+          {given.map(({ id, task: t }) => (
+            <Pressable
+              key={id}
+              accessibilityRole="button"
+              accessibilityLabel={t ? `打开「${t.title}」` : undefined}
+              disabled={!t}
+              onPress={() => t && router.push(taskHref(t.device, t.id))}
+              style={styles.sent}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.goText,
+                  styles.words,
+                  { color: t ? c.text : c.textTertiary },
                 ]}
               >
-                <View style={styles.words}>
-                  <Text
-                    numberOfLines={2}
-                    style={[styles.title, { color: c.text }]}
-                  >
-                    {t.title}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    style={[styles.small, { color: c.textTertiary }]}
-                  >
-                    {[
-                      t.device !== props.device && deviceName(t.device),
-                      agentName[t.agent],
-                      t.branch,
-                      stand(t, offline),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Text>
-                  {failed.id === id && !!failed.why && (
-                    <Text
-                      accessibilityRole="alert"
-                      style={[styles.small, { color: c.textError }]}
-                    >
-                      {`没能继续：${failed.why}`}
-                    </Text>
-                  )}
-                  {!!at && (
-                    <Text
-                      numberOfLines={2}
-                      style={[styles.small, { color: c.textSecondary }]}
-                    >
-                      {at}
-                    </Text>
-                  )}
-                </View>
-                {!offline && t.status === 'waiting' ? (
-                  <AwaitingDot />
-                ) : !offline &&
-                  (t.status === 'running' || onlyBackground(t)) ? (
-                  <Spinner />
-                ) : !offline && isCut(t) && !t.cut_off.going ? (
-                  <Small
-                    label={t.cut_off.failed ? '再试一次' : '继续'}
-                    hint={t.title}
-                    disabled={busy === id}
-                    onPress={() => {
-                      setBusy(id);
-                      void goOn(t).then((why) => {
-                        setBusy('');
-                        setFailed({ id, why: why ?? '' });
-                      });
-                    }}
-                  />
-                ) : (
-                  <Icon name="chevron" size={16} color={c.textTertiary} />
-                )}
-              </Pressable>
-            ) : (
-              <Text style={[styles.gone, { color: c.textTertiary }]}>
-                这个任务已经删除
+                {t?.title ?? '这个任务已经删除'}
               </Text>
-            )}
-          </View>
-        );
-      })}
+              {t && (
+                <Text style={[styles.small, { color: c.textTertiary }]}>
+                  {sentState(t, deviceOnline)}
+                </Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
+      )}
     </View>
   );
-}
-
-function stand(t: DeviceTask, offline: boolean): string {
-  if (offline) return '设备离线';
-  if (t.status === 'running') return '在做';
-  if (isCut(t)) return t.cut_off.going ? waitingForNet : `${notDone}，等你决定`;
-  return rowNote(t, '', false) || (t.status === 'idle' ? '做完了' : '');
 }
 
 // Answer is another task's own answer to the user.
@@ -509,41 +452,6 @@ export function Aside(props: {
         {there && <Text style={{ color: c.textSecondary }}> · 过去看</Text>}
       </Text>
     </Pressable>
-  );
-}
-
-// Talks leads to the talks beside a boss's own conversation, and begins another one.
-export function Talks(props: {
-  boss: Boss;
-  onAnother(): void;
-  onClose(): void;
-}) {
-  const now = useNow();
-  return (
-    <Sheet
-      label="单独聊过的"
-      title={`和${props.boss.name}单独聊过的`}
-      onClose={props.onClose}
-    >
-      <SheetItem label="另开一段" icon="plus" onPress={props.onAnother} />
-      {props.boss.talks.map((t) => (
-        <SheetItem
-          key={t.key}
-          label={t.title}
-          note={
-            t.status === 'waiting'
-              ? '等你'
-              : t.status === 'running'
-                ? '在说'
-                : ago(t.active_at || t.updated_at, now)
-          }
-          onPress={() => {
-            props.onClose();
-            router.push(taskHref(t.device, t.id));
-          }}
-        />
-      ))}
-    </Sheet>
   );
 }
 
@@ -684,21 +592,7 @@ const styles = StyleSheet.create({
     paddingLeft: 32,
     borderLeftWidth: 1,
   },
-  handed: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  job: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    minHeight: 60,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
-  },
   title: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
-  gone: { fontSize: 14, lineHeight: 20, padding: space.lg },
   answer: { gap: space.xs },
   origin: { flexDirection: 'row', gap: space.md },
   from: { borderRadius: radius.control },
@@ -713,6 +607,12 @@ const styles = StyleSheet.create({
   turned: { transform: [{ rotate: '90deg' }] },
   fromBody: { paddingHorizontal: space.md, paddingBottom: space.md },
   go: { minHeight: 44, justifyContent: 'center' },
+  sent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 44,
+  },
   goText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   strip: { flexGrow: 0 },
   choices: {
