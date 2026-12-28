@@ -84,7 +84,7 @@ describe('steps while the agent works', () => {
     const out = show([...run(7), ev('turn_done')]);
     expect(rows(out)).toEqual([]);
     expect(out).not.toContain('tl-head');
-    expect(out).toContain('<details class="tool tool-group">');
+    expect(out).toContain('<details class="tool tool-group"');
     expect(out).toContain('运行了 7 条命令');
   });
 });

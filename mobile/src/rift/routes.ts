@@ -1,5 +1,6 @@
-// at is the event of the message to show, when it is not the newest.
-export function taskHref(device: string, id: string, at?: number) {
+// at is the event of the message to show, or 'asked' for what the task asks of the user, if anything; without it the page
+// opens where the user has not read on yet.
+export function taskHref(device: string, id: string, at?: number | 'asked') {
   return {
     pathname: '/task/[device]/[id]' as const,
     params: { device, id, ...(at ? { at: String(at) } : {}) },

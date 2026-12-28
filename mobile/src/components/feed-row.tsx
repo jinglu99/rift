@@ -117,7 +117,13 @@ type Ctx = {
     old(): void;
   };
   // The block to lead the reader to, by its key, and where it turned out to be.
-  target?: { key: string; found(y: number): void };
+  // n is another one each time; quiet leaves out that it stands out for a moment.
+  target?: {
+    key: string;
+    n?: number;
+    quiet?: boolean;
+    found(y: number): void;
+  };
 };
 
 const toolIcon = (tool: string): IconName => {
@@ -166,7 +172,11 @@ export function Blocks(props: Ctx & { items: Block[] }) {
     return (
       <Fragment key={b.key}>
         {ctx.target?.key === b.key ? (
-          <Target found={ctx.target.found}>
+          <Target
+            key={ctx.target.n}
+            quiet={ctx.target.quiet}
+            found={ctx.target.found}
+          >
             <BlockRow block={b} newest={i === items.length - 1} ctx={ctx} />
           </Target>
         ) : (
@@ -181,9 +191,13 @@ export function Blocks(props: Ctx & { items: Block[] }) {
 const MARKED = 1800;
 
 // Target tells where it is and stands out for a moment.
-function Target(props: { found(y: number): void; children: ReactNode }) {
+function Target(props: {
+  quiet?: boolean;
+  found(y: number): void;
+  children: ReactNode;
+}) {
   const c = usePalette();
-  const [marked, setMarked] = useState(true);
+  const [marked, setMarked] = useState(!props.quiet);
   useEffect(() => {
     const timer = setTimeout(() => setMarked(false), MARKED);
     return () => clearTimeout(timer);

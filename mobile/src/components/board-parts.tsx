@@ -103,7 +103,7 @@ export function useBoardActs(onGone?: () => void) {
     if (req) return void run(t.device, routes.changeTodo(t.device, t.id, req));
     switch (a) {
       case 'open':
-        return t.task_id && router.push(taskHref(t.device, t.task_id));
+        return t.task_id && router.push(taskHref(t.device, t.task_id, 'asked'));
       case 'start':
         return void start(t);
       case 'setup':

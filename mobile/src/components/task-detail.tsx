@@ -72,6 +72,7 @@ import { ToLatest } from '@/components/to-latest';
 import { useFollow } from '@/components/use-follow';
 import { useTail } from '@/components/use-tail';
 import { useSeeing } from '@/components/use-seeing';
+import { useUnseen } from '@/components/use-unseen';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
 import { useKept } from '@/rift/kept';
@@ -86,7 +87,7 @@ import { usePalette } from '@/theme/use-palette';
 export function TaskDetail(props: {
   device: string;
   id: string;
-  // The event a search found, whose message is to be shown.
+  // The event a search found, whose message is to be shown, or 'asked' for what the task asks of the user, if anything.
   at?: string;
   // There is a panel to its right.
   beside: boolean;
@@ -229,11 +230,26 @@ export function TaskDetail(props: {
     deviceOnline(device),
     useMemo(() => fileGeneration(events ?? []), [events]),
   );
-  const { stay, ref: feed } = follow;
-  const target = useMemo(
-    () => (props.at ? jumpTarget(items, Number(props.at)) : null),
-    [items, props.at],
+  const { stay, lead: leadTo, ref: feed } = follow;
+  const asked = props.at === 'asked';
+  const found = asked ? undefined : props.at;
+  const looking = useSeeing(task, events);
+  const unseen = useUnseen({
+    task,
+    looking,
+    ready: historyReady && !!state.loaded[key],
+    complete,
+    events: visible,
+    items,
+    led: !!found || (asked && task?.status === 'waiting'),
+    away: follow.away,
+    loadEarlier,
+  });
+  const hit = useMemo(
+    () => (found ? jumpTarget(items, Number(found)) : null),
+    [items, found],
   );
+  const target = unseen.target?.key ?? hit;
   const tail = useTail(
     items.length,
     follow.away,
@@ -242,24 +258,43 @@ export function TaskDetail(props: {
   );
   // A search hit or notification on an older page loads pages until its message is in view.
   useEffect(() => {
-    if (!props.at || !task || offline || !historyReady || complete) return;
+    if (!found || !task || offline || !historyReady || complete) return;
     const evs = events ?? [];
     if (evs.length === 0) return;
-    const wanted = Number(props.at);
+    const wanted = Number(found);
     if (!Number.isFinite(wanted)) return;
     if (evs[0].seq > wanted) loadEarlier();
-  }, [props.at, task, offline, historyReady, complete, events, loadEarlier]);
+  }, [found, task, offline, historyReady, complete, events, loadEarlier]);
   const led = useRef<string>(undefined);
   // Once: what comes in after that moves nothing.
   const lead = useCallback(
     (y: number) => {
-      if (led.current === props.at) return;
-      led.current = props.at;
+      if (led.current === found) return;
+      led.current = found;
       stay();
-      feed.current?.scrollTo({ y: Math.max(0, y - 80), animated: false });
+      feed.current?.scrollTo({ y: Math.max(0, y - ABOVE), animated: false });
     },
-    [props.at, stay, feed],
+    [found, stay, feed],
   );
+  const ledTo = useRef(0);
+  const unseenAt = unseen.target?.n;
+  const leadUnseen = useCallback(
+    (y: number) => {
+      if (unseenAt === undefined || ledTo.current === unseenAt) return;
+      ledTo.current = unseenAt;
+      leadTo(Math.max(0, y - ABOVE));
+    },
+    [unseenAt, leadTo],
+  );
+  // The board can come later than the conversation.
+  const toEnd = follow.away && follow.led() && unseen.waits(asks);
+  const { latest } = follow;
+  const { clear } = unseen;
+  useEffect(() => {
+    if (!toEnd) return;
+    clear();
+    latest(false);
+  }, [toEnd, clear, latest]);
   const [held, setHeld] = useState<Held | null>(null);
   const [tools, setTools] = useState(false);
   const [rewindAt, setRewindAt] = useState<number | null>(null);
@@ -280,8 +315,6 @@ export function TaskDetail(props: {
     setRestore((r) => ({ n: r.n + 1, refs }));
   };
   const editing = events?.find((e) => e.seq === editAt);
-
-  useSeeing(task);
 
   const active = task?.status === 'running' || task?.status === 'waiting';
   const blocked = offline ? '设备离线' : null;
@@ -410,7 +443,7 @@ export function TaskDetail(props: {
                   {retry}
                 </Text>
               )}
-              {loading.loading && (
+              {(loading.loading || unseen.searching) && (
                 <Text accessibilityRole="summary" style={[styles.note, quiet]}>
                   正在加载对话记录…
                 </Text>
@@ -444,6 +477,10 @@ export function TaskDetail(props: {
                 {...follow.props}
                 keyboardShouldPersistTaps="handled"
                 testID="feed"
+                onScrollBeginDrag={(e) => {
+                  follow.props.onScrollBeginDrag(e);
+                  unseen.drop();
+                }}
                 onScroll={(e) => {
                   follow.props.onScroll(e);
                   tail.onScroll(e);
@@ -519,7 +556,13 @@ export function TaskDetail(props: {
                   }}
                   fork={isBoss ? undefined : { why: forkWhy, go: setForkAt }}
                   memory={memory}
-                  target={target ? { key: target, found: lead } : undefined}
+                  target={
+                    unseen.target
+                      ? { ...unseen.target, quiet: true, found: leadUnseen }
+                      : hit
+                        ? { key: hit, found: lead }
+                        : undefined
+                  }
                 />
                 {ask?.tool === planTool && (
                   <View accessibilityLabel="计划">
@@ -562,7 +605,10 @@ export function TaskDetail(props: {
               <ToLatest
                 away={follow.away}
                 unread={follow.unread}
-                onPress={follow.latest}
+                onPress={() => {
+                  unseen.clear();
+                  follow.latest();
+                }}
               />
             </View>
             <BackgroundBar
@@ -728,6 +774,8 @@ const column = {
 
 const noEvents: Event[] = [];
 const none: ReadonlySet<string> = new Set();
+// How much of what came before stays in sight above what the reader is led to.
+const ABOVE = 80;
 const keepPlace = { minIndexForVisible: 1 };
 
 const styles = StyleSheet.create({

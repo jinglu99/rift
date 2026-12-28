@@ -37,9 +37,9 @@ export function useTaskList(p: {
   const openMenu = useTaskMenu();
   const { split, task: shown } = usePanes();
   const openTask = useCallback(
-    (t: DeviceTask) => {
+    (t: DeviceTask, at?: 'asked') => {
       if (t.key !== shown || !split)
-        open(taskHref(t.device, t.id), split && shown !== undefined);
+        open(taskHref(t.device, t.id, at), split && shown !== undefined);
     },
     [split, shown],
   );

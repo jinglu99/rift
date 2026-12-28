@@ -88,8 +88,9 @@ import { passedOver, type Thing } from '../../shared/board';
 import { Answered, Asks } from './Consent';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
-import { useFollow } from './follow';
+import { atBottom, useFollow } from './follow';
 import { jumpTarget } from '../../shared/search';
+import { asksNew, firstUnseen, unseenIndex } from '../../shared/unseen';
 import { Markdown, MdImages, MdLinks } from './Markdown';
 import {
   cachedLoader,
@@ -491,7 +492,7 @@ function StepsRow({
   const shown = lined && !all ? rows.filter((r) => near(r.key)) : rows;
   const hidden = lined ? rows.filter((r) => !near(r.key)).length : 0;
   return (
-    <div className="step-rows">
+    <div className="step-rows" data-key={group.key}>
       {lined && (
         <button
           key="head"
@@ -564,7 +565,7 @@ function FoldedSteps({
   const live = steps.filter((s) => isLive(s.state)).length;
   const lone = loneStep(group);
   return (
-    <details className="tool tool-group" ref={ref}>
+    <details className="tool tool-group" ref={ref} data-key={group.key}>
       <summary>
         <Icon name={thinkingIn(group) ? 'brain' : groupIcon(group)} />
         <span className={`n grow${thinkingIn(group) ? ' on' : ''}`}>
@@ -621,7 +622,7 @@ function AgentRow({
 }) {
   const d = useContext(Detail);
   return (
-    <div className="agent">
+    <div className="agent" data-key={card.key}>
       <button className="open" onClick={() => onOpen(card.key)}>
         <Icon name="tool" />
         <span className="n grow">
@@ -1084,7 +1085,7 @@ function BlockView({
       );
     case 'error':
       return (
-        <div key={b.key} className="err-line" role="alert">
+        <div key={b.key} className="err-line" role="alert" data-key={b.key}>
           <Icon name="alert" />
           {b.text}
         </div>
@@ -1098,13 +1099,14 @@ function BlockView({
         return (
           <Aside
             key={b.key}
+            k={b.key}
             text={b.text}
             from={b.from}
             device={device ?? ''}
           />
         );
       return (
-        <div key={b.key} className="note">
+        <div key={b.key} className="note" data-key={b.key}>
           {b.text}
         </div>
       );
@@ -1317,6 +1319,24 @@ export function EarlierRow(props: { state: EarlierFeed }) {
   return null;
 }
 
+// Focus is where a task that is opened is to be read: at the message a search found, by its event, or at what it asks
+// of the user, if anything. n changes for every jump, even to the same place.
+export type Focus = { at: number | 'asked'; n: number };
+
+// Visit is what the user knew of the task when they opened it, and how far leading them on from there is.
+type Visit = {
+  key: string;
+  until: number;
+  began: number;
+  state: 'new' | 'looking' | 'over';
+};
+
+const blockEl = (feed: HTMLElement | null, key: string) =>
+  feed?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) ?? null;
+
+// How much of what came before stays in sight above what the reader is led to.
+const ABOVE = 80;
+
 export function TaskView(props: {
   task: DeviceTask;
   // Name of the device running the task; '本机' for this one.
@@ -1339,8 +1359,9 @@ export function TaskView(props: {
   onAct: (action: TaskAction) => void;
   // onForked opens the task a fork just made.
   onForked: (t: Task) => void;
-  // A search hit to scroll to; n changes for every jump, even to the same message.
-  focus?: { seq: number; n: number };
+  focus?: Focus;
+  // Up to when the user knows what happened in it (seenUntil), before they opened it; undefined while not known.
+  seenUntil?: number;
   // Shown at the start of the head.
   lead?: React.ReactNode;
   // How wide the left sidebar is.
@@ -1677,14 +1698,7 @@ export function TaskView(props: {
   // What is asked at the end is to be seen as well.
   const shownNow = useMemo(() => [items, props.asks], [items, props.asks]);
   const follow = useFollow(feedRef, shownNow, task.id, items[0]?.key);
-  const { stay } = follow;
-  // The panels make the conversation wrap elsewhere, which is not the reader leaving its end.
-  const { away, toBottom } = follow;
-  const wasAway = useRef(away);
-  wasAway.current = away;
-  useLayoutEffect(() => {
-    if (!wasAway.current) toBottom();
-  }, [panels.open, toBottom]);
+  const { stay, lead, led, toBottom } = follow;
   const earlier = useEarlierFeed({
     history: props.history,
     events,
@@ -1693,6 +1707,7 @@ export function TaskView(props: {
     reset: task.key,
   });
   const jumped = useRef(0);
+  const asked = task.status === 'waiting';
 
   // A waiting task whose approval request is on an older page keeps loading until it is found.
   useEffect(() => {
@@ -1711,8 +1726,9 @@ export function TaskView(props: {
   // A search hit on an older page loads pages until the message it names is in view.
   useEffect(() => {
     const f = props.focus;
-    if (!f || !historyReady || complete || events.length === 0) return;
-    if (events[0].seq > f.seq)
+    if (!f || f.at === 'asked') return;
+    if (!historyReady || complete || events.length === 0) return;
+    if (events[0].seq > f.at)
       props.history.ensureEarlier(events[0].seq, complete);
   }, [props.focus, historyReady, complete, events, props.history]);
 
@@ -1724,20 +1740,64 @@ export function TaskView(props: {
   useEffect(() => {
     const f = props.focus;
     if (!f || jumped.current === f.n || !historyReady) return;
-    const key = jumpTarget(items, f.seq);
-    const el =
-      key === null
-        ? null
-        : feedRef.current?.querySelector<HTMLElement>(
-            `[data-key="${CSS.escape(key)}"]`,
-          );
+    if (f.at === 'asked') {
+      jumped.current = f.n;
+      if (asked) toBottom();
+      return;
+    }
+    const key = jumpTarget(items, f.at);
+    const el = key === null ? null : blockEl(feedRef.current, key);
     if (!el) return;
     jumped.current = f.n;
     stay();
     el.scrollIntoView({ block: 'center' });
     el.classList.add('msg-flash');
     setTimeout(() => el.classList.remove('msg-flash'), 1600);
-  }, [props.focus, items, stay, historyReady]);
+  }, [props.focus, items, stay, historyReady, asked, toBottom]);
+
+  // Opened with something in it the user has not seen, it starts there, and nothing that comes in moves it on.
+  const opened = useRef<Visit>({ key: '', until: 0, began: 0, state: 'over' });
+  if (opened.current.key !== task.key && props.seenUntil !== undefined)
+    opened.current = {
+      key: task.key,
+      until: props.seenUntil,
+      began: Date.now(),
+      state: 'new',
+    };
+  useLayoutEffect(() => {
+    const v = opened.current;
+    const feed = feedRef.current;
+    if (!feed || v.key !== task.key || v.state === 'over' || !historyReady)
+      return;
+    const over = () => void (v.state = 'over');
+    // Where they were led, or went by themselves meanwhile, goes before it.
+    if (props.focus && (props.focus.at !== 'asked' || asked)) return over();
+    if (v.state === 'looking' && !led()) return over();
+    const first = firstUnseen(visible, v.until, complete, task.created_at);
+    if (!first) return over();
+    if (first.more) {
+      // It says up there that older messages are loading, or why they could not.
+      v.state = 'looking';
+      lead(0);
+      props.history.ensureEarlier(events[0].seq, complete);
+      return;
+    }
+    over();
+    const el = items
+      .slice(unseenIndex(items, first.seq))
+      .map((b) => blockEl(feed, b.key))
+      .find((e) => e !== null);
+    if (!el) return toBottom();
+    const top = el.getBoundingClientRect().top;
+    lead(feed.scrollTop + top - feed.getBoundingClientRect().top - ABOVE);
+  });
+  // The board can come later than the conversation.
+  useLayoutEffect(() => {
+    const { until, began, state } = opened.current;
+    const feed = feedRef.current;
+    if (!feed || state !== 'over' || !led() || atBottom(feed)) return;
+    if (asksNew(props.asks, until, began)) toBottom();
+  });
 
   const run = async (
     fn: () => Promise<{ ok: boolean; error?: string } | null>,

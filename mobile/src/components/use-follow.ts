@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import type {
+  LayoutChangeEvent,
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
@@ -26,7 +27,16 @@ export function useFollow(
   const [first] = useState(from);
   const [away, setAway] = useState(false);
   const [unread, setUnread] = useState(false);
-  const [state] = useState(() => ({ follow: first === 'end' }));
+  // led is that the reader was taken to a place and has not moved since: even at the end, what comes in does not take
+  // them along.
+  const [state] = useState(() => ({
+    follow: first === 'end',
+    led: false,
+    // Its size, and that of what is in it.
+    width: 0,
+    height: 0,
+    tall: 0,
+  }));
   const props = useMemo(() => {
     // Under a finger nothing else moves it.
     let held = false;
@@ -47,6 +57,7 @@ export function useFollow(
     return {
       onScrollBeginDrag: ({ nativeEvent: e }: Scroll) => {
         held = true;
+        state.led = false;
         last = e.contentOffset.y;
       },
       onScrollEndDrag: () => {
@@ -54,18 +65,31 @@ export function useFollow(
       },
       onScroll: ({ nativeEvent: e }: Scroll) => {
         const { y } = e.contentOffset;
-        const up = y < last - 1;
+        const view = e.layoutMeasurement;
+        const end = y + view.height >= e.contentSize.height - 48;
+        // Folding the device out wraps the text elsewhere, which can move it up without the reader.
+        const same =
+          held || (view.width === state.width && view.height === state.height);
+        const up = y < last - 1 && same;
         last = y;
-        if (y + e.layoutMeasurement.height >= e.contentSize.height - 48)
-          keep(true);
+        state.width = view.width;
+        state.height = view.height;
+        if (state.led) setAway(!end);
+        else if (end) keep(true);
         else if (up) keep(false);
         else toEnd();
       },
       scrollEventThrottle: 100,
-      onContentSizeChange: settle,
+      onContentSizeChange: (_?: number, tall?: number) => {
+        settle();
+        if (!tall) return;
+        state.tall = tall;
+        if (state.led) setAway(last + state.height < tall - 48);
+      },
       // The keyboard takes room from it, which iOS reports no scroll for; it slides in for a quarter of a second, and a
       // scroll asked for meanwhile can stop short.
-      onLayout: () => {
+      onLayout: (e?: LayoutChangeEvent) => {
+        if (e?.nativeEvent) state.height = e.nativeEvent.layout.height;
         settle();
         setTimeout(toEnd, 300);
       },
@@ -82,18 +106,45 @@ export function useFollow(
     if (seen.current === news) return;
     seen.current = news;
     if (prepended) return;
-    if (away) setUnread(true);
-  }, [news, away, head]);
-  const latest = useCallback(() => {
-    state.follow = true;
-    setAway(false);
-    setUnread(false);
-    ref.current?.scrollToEnd({ animated: true });
-  }, [state]);
+    if (away || state.led) setUnread(true);
+  }, [news, away, head, state]);
+  const latest = useCallback(
+    (animated = true) => {
+      state.follow = true;
+      state.led = false;
+      setAway(false);
+      setUnread(false);
+      ref.current?.scrollToEnd({ animated });
+    },
+    [state],
+  );
   // stay keeps it from being taken away from what it was led to.
   const stay = useCallback(() => {
     state.follow = false;
+    state.led = false;
     setAway(true);
   }, [state]);
-  return { props: { ref, ...props }, ref, away, unread, latest, stay };
+  // lead takes them to y, where they stay until they move on their own.
+  const lead = useCallback(
+    (y: number) => {
+      state.follow = false;
+      state.led = true;
+      setAway(!state.tall || y + state.height < state.tall - 48);
+      setUnread(true);
+      ref.current?.scrollTo({ y, animated: false });
+    },
+    [state],
+  );
+  // led is whether they still are there.
+  const led = useCallback(() => state.led, [state]);
+  return {
+    props: { ref, ...props },
+    ref,
+    away,
+    unread,
+    latest,
+    stay,
+    lead,
+    led,
+  };
 }

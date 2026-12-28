@@ -33,7 +33,7 @@ import {
 } from '../../shared/state';
 import { checkTitle } from './rename';
 import { projectsToLoad } from './remoteprojects';
-import { TaskView } from './TaskView';
+import { type Focus, TaskView } from './TaskView';
 import { panelTask } from './panels/command';
 import { isWeb } from './platform';
 import {
@@ -74,6 +74,7 @@ import type { ServiceState } from './rift';
 import { useHistories } from './history';
 import { useSeeing, useSeen } from './seen';
 import { isUnseen, seenTeller } from '../../shared/seen';
+import { seenUntil } from '../../shared/unseen';
 import type { Asked, Decide } from './Waiting';
 import { Icon } from './Icon';
 import { departed, unlisted } from '../../shared/lastseen';
@@ -209,7 +210,14 @@ export function App(props: { onAppearance: () => void }) {
     n: number;
     scope: SearchScope | null;
   } | null>(null);
-  const [focus, setFocus] = useState<{ seq: number; n: number }>();
+  // Where the task that is opened is to be read; its page finds that out by itself when nothing is said.
+  const [focus, setFocus] = useState<Focus>();
+  const focuses = useRef(0);
+  const lookAt = useCallback(
+    (at?: Focus['at']) =>
+      setFocus(at === undefined ? undefined : { at, n: ++focuses.current }),
+    [],
+  );
   // The one device the sidebar shows; every start begins with all of them.
   const [onlyDevice, setOnlyDevice] = useState<string>();
   const [account, setAccount] = useState<LocalAccount | null>(null);
@@ -273,8 +281,9 @@ export function App(props: { onAppearance: () => void }) {
         setSelected(key);
         setBoard(false);
         setSettings(null);
+        lookAt('asked');
       }),
-    [],
+    [lookAt],
   );
 
   const loadInfo = () =>
@@ -367,10 +376,11 @@ export function App(props: { onAppearance: () => void }) {
     return () => window.removeEventListener('focus', again);
   });
 
-  const select = (id: string | null) => {
+  const select = (id: string | null, at?: Focus['at']) => {
     setSelected(id);
     setBoard(false);
     setSettings(null);
+    lookAt(at);
   };
 
   const hide = (places: ProjectRef[], h: boolean) =>
@@ -422,6 +432,7 @@ export function App(props: { onAppearance: () => void }) {
   useSeeing(
     viewing && panelsFor === null ? state.tasks[viewing] : undefined,
     looked,
+    viewing ? state.events[viewing] : undefined,
   );
   const lastNames = useLastSeen({
     user,
@@ -534,16 +545,17 @@ export function App(props: { onAppearance: () => void }) {
       deviceName,
       doing: (id: string) => doingNow(boards, id),
       online: deviceOnline,
-      open: (key: string) => {
+      open: (key: string, at?: 'asked') => {
         // A window of panels stays with its own conversation.
         if (panelsFor !== null)
           return void window.rift.panelWindows?.openTask(key);
         setSelected(key);
         setBoard(false);
         setSettings(null);
+        lookAt(at);
       },
     }),
-    [state.tasks, deviceOnline, deviceName, boards, panelsFor],
+    [state.tasks, deviceOnline, deviceName, boards, panelsFor, lookAt],
   );
   // A device that is gone from the list takes the filter with it.
   const only =
@@ -884,6 +896,7 @@ export function App(props: { onAppearance: () => void }) {
       onAct={(action) => actions.act(task, action)}
       onForked={(t) => select(taskKey(task.device, t.id))}
       focus={focus}
+      seenUntil={seenUntil(task, me, looked.seen)}
       lead={lead}
       leftWidth={leftWidth}
       panelsOnly={panelsFor !== null}
@@ -1080,7 +1093,9 @@ export function App(props: { onAppearance: () => void }) {
                 onTodo={putTodo}
                 now={now}
                 lead={lead}
-                onOpenTask={(device, id) => select(taskKey(device, id))}
+                onOpenTask={(device, id) =>
+                  select(taskKey(device, id), 'asked')
+                }
                 onSetup={setupThing}
                 onCategories={putCategories}
                 onSettings={() => openSettings({ cat: 'bosses' })}
@@ -1160,10 +1175,7 @@ export function App(props: { onAppearance: () => void }) {
                 onClose={() => setSearch(null)}
                 onOpen={(key, seq) => {
                   setSearch(null);
-                  select(key);
-                  setFocus((f) =>
-                    seq ? { seq, n: (f?.n ?? 0) + 1 } : undefined,
-                  );
+                  select(key, seq || undefined);
                 }}
               />
             )}
