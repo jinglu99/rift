@@ -35,6 +35,7 @@ const (
 	AskBossName       = "ask_boss"
 	AnswerBossName    = "answer_boss"
 	CreateBossName    = "create_boss"
+	CleanFinishedName = "clean_finished"
 )
 
 // Hub sends one call of such a tool to riftd and returns the text for the agent.
@@ -48,6 +49,7 @@ var hubActions = map[string]protocol.HubAction{
 	ListTodosName: protocol.HubTodos, AddTodoName: protocol.HubTodoAdd, ChangeTodoName: protocol.HubTodoChange, TakeTodoName: protocol.HubTodoTake,
 	ListDevicesName: protocol.HubDevices, CopyExtensionName: protocol.HubCopy,
 	AskBossName: protocol.HubAskBoss, AnswerBossName: protocol.HubAnswerBoss, CreateBossName: protocol.HubMakeBoss,
+	CleanFinishedName: protocol.HubClean,
 }
 
 // HubActionOf is the action of a tool named as agents know it, mcp__rift__start_task; empty for any other tool.
@@ -131,6 +133,13 @@ var hubTools = []map[string]any{
 	tool(AnswerBossName, "Send back what came of something another boss asked you for. Only what it asked about. The user may read your words before they are sent.",
 		map[string]any{"to": text("The name of the boss that asked"), "ask_id": text("The id of its request, such as ask_1a2b"), "text": text("The answer, as it is to read it"),
 			"cannot": map[string]any{"type": "boolean", "description": "True when nothing comes of it, or the user does not want it sent; the other then learns only that"}}, "to", "ask_id"),
+	tool(CleanFinishedName, "See which of the tasks you gave work to are done with and can be cleaned up, and why the others cannot yet; with clean, clean up those that can. "+
+		"Cleaning puts the conversation away, where the user can bring it back, and removes the task's own folder and its merged branch. Rift checks each one itself and leaves alone whatever would lose something: only the user can clean that, in the window 清理 beside your name. "+
+		"Clean when the user asks you to; you never need to for tidiness.",
+		map[string]any{
+			"clean":    map[string]any{"type": "boolean", "description": "True to clean up; without it you only see how things stand"},
+			"task_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only these tasks; without it, all that can be"},
+		}),
 	tool(CreateBossName, "Make a boss (总管 to the user) when the user asks for one. A boss is a lasting agent of Rift that looks after a kind of work: the user tells it what they want, it hands the work out to other agents, follows it up and reports. "+
 		"It is not this conversation and not an ordinary task: do not offer those in its place. Without a name it only lists the bosses there are. The user sees name, duty and projects and confirms with a click, so suggest fitting ones instead of asking for each. Never make one on your own idea.",
 		map[string]any{
@@ -203,7 +212,7 @@ func hubRequest(action protocol.HubAction, arguments []byte) (req protocol.Agent
 	}
 	if action != protocol.HubWays {
 		ok = json.Unmarshal(arguments, &req) == nil
-		req.Action, req.Ways, req.Todo, req.Boss = action, nil, nil, nil
+		req.Action, req.Ways, req.Todo, req.Boss, req.Asked = action, nil, nil, nil, false
 		return req, ok
 	}
 	req.Action, req.Ways = action, &protocol.WaysChange{}

@@ -4,6 +4,7 @@ import type {
   AddReposRequest,
   AgentKind,
   CategoryChange,
+  CleanPick,
   CreateTaskRequest,
   DeviceAgentEnv,
   DeviceSettings,
@@ -460,6 +461,12 @@ export const routes = {
     r('POST', category(device, id, '/boss'), req),
   startBossChat: (device: unknown, id: unknown) =>
     r('POST', category(device, id, '/chats')),
+  cleanable: (device: unknown, id: unknown) =>
+    r('GET', category(device, id, '/cleanup')),
+  cleanTasks: (device: unknown, id: unknown, tasks: CleanPick[]) =>
+    r('POST', category(device, id, '/cleanup'), { tasks }),
+  restoreCleaned: (device: unknown, id: unknown, record: unknown) =>
+    r('POST', category(device, id, `/cleanup/${enc(record)}/restore`)),
   setTitle: (device: unknown, id: unknown, title: unknown) =>
     r('PUT', `${taskPath(device, id)}/title`, { title }),
   setModel: (device: unknown, id: unknown, model: unknown) =>

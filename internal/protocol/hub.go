@@ -93,6 +93,8 @@ const (
 	HubAnswerBoss HubAction = "answer_boss"
 	// HubMakeBoss makes a boss the user asked for, or without a name lists those there are.
 	HubMakeBoss HubAction = "make_boss"
+	// HubClean looks at what a boss's tasks are done with, and cleans up what loses nothing.
+	HubClean HubAction = "clean"
 )
 
 // AgentHubRequest is a call of such a tool (POST /v1/agent/hub); which fields apply depends on Action.
@@ -134,6 +136,11 @@ type AgentHubRequest struct {
 	Ways *WaysChange `json:"ways,omitempty"`
 	// Boss is the one to make.
 	Boss *NewBoss `json:"boss,omitempty"`
+	// Clean cleans up, all that may go or only TaskIDs; without it nothing changes. Asked means the user's own words led
+	// to it: riftd says so, never the agent.
+	Clean   bool     `json:"clean,omitempty"`
+	TaskIDs []string `json:"task_ids,omitempty"`
+	Asked   bool     `json:"asked,omitempty"`
 }
 
 // NewBoss is a boss an agent makes for the user: what it is called, what it looks after in a line, and which projects.

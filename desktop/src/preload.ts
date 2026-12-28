@@ -242,6 +242,11 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:undo-category', device, id),
   startBoss: (device, id, req) =>
     ipcRenderer.invoke('riftd:start-boss', device, id, req),
+  cleanable: (device, id) => ipcRenderer.invoke('riftd:cleanable', device, id),
+  cleanTasks: (device, id, tasks) =>
+    ipcRenderer.invoke('riftd:clean-tasks', device, id, tasks),
+  restoreCleaned: (device, id, record) =>
+    ipcRenderer.invoke('riftd:restore-cleaned', device, id, record),
   startBossChat: (device, id) =>
     ipcRenderer.invoke('riftd:start-boss-chat', device, id),
   setTitle: (device, id, title) =>

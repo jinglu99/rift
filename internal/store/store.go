@@ -409,6 +409,24 @@ func (s *Store) Renamed(ctx context.Context, taskID string) (bool, error) {
 	return yes, nil
 }
 
+// ToolsUsed names the tools a task's agent called, each once.
+func (s *Store) ToolsUsed(ctx context.Context, taskID string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT coalesce(json_extract(data, '$.tool'), '') FROM events WHERE task_id=? AND json_extract(data, '$.type') = 'tool_call'`, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("list tools: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("list tools: %w", err)
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
 // ClientEvents is Events without what no client needs: raw agent output (decision 0093) and the pieces of a reply or
 // thought whose whole text follows (decision 0135). limit counts what is left.
 func (s *Store) ClientEvents(ctx context.Context, taskID string, since int64, limit int) ([]protocol.Event, error) {

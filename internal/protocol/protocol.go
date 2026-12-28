@@ -30,6 +30,8 @@ type Info struct {
 	BossAsks bool `json:"boss_asks,omitempty"`
 	// TodoAsks means that bosses on it can be told what the user said of something major that another device keeps.
 	TodoAsks bool `json:"todo_asks,omitempty"`
+	// Cleans means that it cleans up what a boss's tasks are done with.
+	Cleans bool `json:"cleans,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

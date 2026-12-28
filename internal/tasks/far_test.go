@@ -25,6 +25,8 @@ type lan struct {
 	// capped are those of 0.1.6, which let nothing from another device do more than auto and do not say so.
 	capped map[string]bool
 	gone   map[string]bool
+	// hub are those among the old that take work all the same.
+	hub map[string]bool
 	// deaf are those no result gets through to.
 	deaf map[string]bool
 	// slow holds up the first result on its way until it is closed; begun is closed once that is so.
@@ -45,7 +47,7 @@ func (p peerOf) List() []protocol.Device {
 	var out []protocol.Device
 	for _, n := range []string{"desk", "box", "rack"} {
 		if n != p.me && p.l.devs[n] != nil && !p.l.gone[n] {
-			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n]}})
+			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n]}})
 		}
 	}
 	return out
@@ -105,7 +107,7 @@ func (p peerOf) Report(ctx context.Context, device string, r protocol.HubReport)
 
 func newLan(t *testing.T, names ...string) *lan {
 	t.Helper()
-	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, capped: map[string]bool{}, gone: map[string]bool{}, deaf: map[string]bool{}}
+	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, capped: map[string]bool{}, gone: map[string]bool{}, hub: map[string]bool{}, deaf: map[string]bool{}}
 	for _, n := range names {
 		b := newBossed(t)
 		// Nothing may still read what is set below.

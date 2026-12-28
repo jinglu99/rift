@@ -159,6 +159,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.Tasks != nil {
 		svc.mountCategories(mux)
+		svc.mountCleanup(mux)
 		svc.mountHub(mux)
 		svc.mountTodos(mux)
 	}
@@ -647,7 +648,7 @@ func (s Services) mount(mux *http.ServeMux) {
 		reply(w, http.StatusOK, st, err)
 	}))
 	mux.HandleFunc("POST /v1/tasks/{id}/unarchive", s.task(false, func(w http.ResponseWriter, r *http.Request) {
-		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), false, false)
+		t, err := s.Tasks.Unarchive(r.Context(), r.PathValue("id"))
 		reply(w, http.StatusOK, t, err)
 	}))
 	mux.Handle("POST /v1/tasks/archive", ownerGuard("只有设备主人能一次归档整个项目的任务", func(w http.ResponseWriter, r *http.Request) {

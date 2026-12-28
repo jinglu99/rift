@@ -1357,6 +1357,7 @@ export function TaskView(props: {
   boardOn: { name: (d: string) => string; online: (d: string) => boolean };
   onTodo: (device: string, t: Todo) => void;
   onBossSettings: () => void;
+  onClean?: () => void;
   onTalkAside: () => void;
   // onNewTask opens a new task with a model this one cannot switch to, carrying what was typed.
   onNewTask: (pick: ModelPick, prompt: string) => void;
@@ -2000,6 +2001,7 @@ export function TaskView(props: {
                       task={task}
                       boss={props.boss}
                       disabled={disabled}
+                      onClean={props.onClean}
                       onSettings={props.onBossSettings}
                       onTalkAside={props.onTalkAside}
                     />
