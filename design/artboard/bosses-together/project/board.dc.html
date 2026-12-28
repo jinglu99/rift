@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>任务板和记忆</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/base.css">
+<link rel="stylesheet" href="./css/boss.css">
+<link rel="stylesheet" href="./css/talk.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body, .swin { height: 520px; min-height: 0; } .swin { width: 1280px; }
+
+</style>
+</helmet>
+<div class="swin" style="display:block;padding:32px 40px"><div style="display:flex;gap:40px"><section style="flex:1"><h2 style="margin-top:0">任务板：按总管分</h2><span class="seg"><span class="on">小北 2</span><span class="">阿满 1</span><span class="">没有总管的</span><span class="">全部</span></span><div class="card" style="margin-top:14px"><div class="rw "><div class="m"><b>列表能拖动排序</b><span class="d">小北在安排，正在做</span></div></div><div class="rw "><div class="m"><b>登录改成手机号</b><span class="d">做完了，等你看</span></div><button class="btn ">没问题</button></div></div></section>
+<section style="flex:1"><h2 style="margin-top:0">记忆：总管各有一份</h2><div class="card"><div class="rw "><div class="m"><b>通用</b><span class="d">所有总管和任务都看得到</span></div><span class="d">12 条</span></div><div class="rw "><div class="m"><b>小北的记忆</b><span class="d">只有小北和它派的任务看得到，在“办公 Mac”和“开发机”上</span></div><span class="d">8 条</span></div><div class="rw "><div class="m"><b>阿满的记忆</b><span class="d">只有阿满和它派的任务看得到</span></div><span class="d">5 条</span></div><div class="rw "><div class="m"><b>web-app</b><span class="d">项目的记忆，小北也看得到</span></div><span class="d">21 条</span></div></div></section></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":520}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

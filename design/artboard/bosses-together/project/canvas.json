@@ -1,0 +1,98 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-28T06:20:00Z"
+  },
+  "title": "只有总管，没有分类；总管互相帮忙；头像",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1240,
+      "title": "设置：没有“分类”了，直接选总管；名字和“负责什么”各一行"
+    },
+    "new.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 620,
+      "title": "新建：只起一个名字；停用的总管也在这里请回来"
+    },
+    "ask.dc.html": {
+      "x": 0,
+      "y": 1360,
+      "w": 1280,
+      "h": 720,
+      "title": "一、小北请阿满帮忙：先给你看原文，你点了才发"
+    },
+    "reply.dc.html": {
+      "x": 1360,
+      "y": 1360,
+      "w": 1280,
+      "h": 720,
+      "title": "二、阿满用自己的项目和设备去做，结果发回前也给你看"
+    },
+    "done.dc.html": {
+      "x": 2720,
+      "y": 1360,
+      "w": 1280,
+      "h": 720,
+      "title": "三、小北拿到结果接着派活；它始终没有打开过 blog"
+    },
+    "board.dc.html": {
+      "x": 0,
+      "y": 2200,
+      "w": 1280,
+      "h": 520,
+      "title": "任务板、记忆里的“工作 / 个人”都换成总管的名字"
+    },
+    "stop.dc.html": {
+      "x": 1360,
+      "y": 2200,
+      "w": 1280,
+      "h": 720,
+      "title": "停用一个总管：什么都不删，设备限制照旧"
+    },
+    "avatar.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 720,
+      "title": "换头像：一个字、一个表情，或者选一张图片"
+    },
+    "phone.dc.html": {
+      "x": 2720,
+      "y": 2200,
+      "w": 390,
+      "h": 844,
+      "title": "手机：同样先看原文"
+    },
+    "phone-set.dc.html": {
+      "x": 3190,
+      "y": 2200,
+      "w": 390,
+      "h": 844,
+      "title": "手机：设置"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "new.dc.html",
+    "avatar.dc.html",
+    "ask.dc.html",
+    "reply.dc.html",
+    "done.dc.html",
+    "board.dc.html",
+    "stop.dc.html",
+    "phone.dc.html",
+    "phone-set.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}
