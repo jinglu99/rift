@@ -723,6 +723,8 @@ type lineage struct {
 	device string
 	giver  protocol.TaskRole
 	from   []protocol.MessageFrom
+	// category is that of the boss it works for, when that is not the one the project belongs to.
+	category string
 }
 
 func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTaskRequest, born lineage) (protocol.Task, error) {
@@ -765,7 +767,14 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	if !req.Chat {
 		category = m.categoryOfProject(m.projectOf(req.Workdir))
 	}
-	if err := m.outside(category, agentDevice, ""); err != nil {
+	works := kin{place: req.Workdir}
+	if born.category != "" && born.category != category && m.looksAfter(born.category, m.projectOf(req.Workdir)) {
+		category, works.category = born.category, born.category
+	}
+	if req.Chat {
+		works.place = ""
+	}
+	if err := m.beyond(works, agentDevice, ""); err != nil {
 		return protocol.Task{}, err
 	}
 	providerID := strings.TrimSpace(req.ProviderID)
@@ -812,7 +821,7 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 		ID: "t_" + randHex(12), Title: taskTitle(prompt, staged), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice, ProviderID: providerID,
-		Effort: req.Effort, ParentTaskID: born.parent, ParentDeviceID: born.device, ParentRole: born.giver, Role: born.role,
+		Effort: req.Effort, ParentTaskID: born.parent, ParentDeviceID: born.device, ParentRole: born.giver, Role: born.role, CategoryID: works.category,
 	}, firstFrom: born.from}
 	if req.Chat {
 		dir, err := m.makeChatDir(t.t.ID)
@@ -1157,7 +1166,7 @@ func (m *Manager) routedSpec(ctx context.Context, t *task, resume bool) (agent.S
 	if err != nil {
 		return spec, nothing, err
 	}
-	if err := m.outside(m.categoryOf(t.kin), "", route.ViaDeviceID); err != nil {
+	if err := m.beyond(t.kin, "", route.ViaDeviceID); err != nil {
 		if route.Release != nil {
 			route.Release()
 		}

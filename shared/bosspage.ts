@@ -224,8 +224,10 @@ export function living(
 export type HeldProject = {
   own: OwnDevice;
   path: string;
-  // The category it is in on its device; undefined for none.
+  // What it belongs to on its device, also a boss the user does without, whose limits still hold; undefined for none.
   category?: Category;
+  // Whose bosses look after it as well.
+  also: Category[];
 };
 
 export type ProjectRow = {
@@ -234,6 +236,8 @@ export type ProjectRow = {
   places: HeldProject[];
   // Only the address of its repository puts it here, on every device it is on.
   auto: boolean;
+  // The bosses that look after it besides the one it belongs to.
+  with: string[];
   // A device it is on is offline, so where it belongs cannot be changed there.
   away: boolean;
 };
@@ -245,7 +249,8 @@ export function projectRows(p: {
   categories: DeviceCategories;
   projects: Record<string, ListedProject[] | undefined>;
   same: Map<string, SameProject>;
-  pick: (c: Category | undefined) => boolean;
+  // The boss it belongs to, if any, and those that look after it as well.
+  pick: (c: Category | undefined, also: Category[]) => boolean;
 }): ProjectRow[] {
   const rows = new Map<string, ProjectRow>();
   for (const own of p.own) {
@@ -254,18 +259,24 @@ export function projectRows(p: {
     if (!list) continue;
     for (const project of p.projects[own.at] ?? []) {
       const category = list.find((c) => belongs(c, project.path));
-      if (!p.pick(category)) continue;
+      const boss = category?.off ? undefined : category;
+      const also = list.filter(
+        (c) => !c.off && c !== category && c.also?.includes(project.path),
+      );
+      if (!p.pick(boss, also)) continue;
       const same = p.same.get(placeKey(own.at, project.path));
-      const key = `${same?.key ?? placeKey(own.at, project.path)}\n${category?.id ?? ''}`;
+      const key = `${same?.key ?? placeKey(own.at, project.path)}\n${boss?.id ?? ''}`;
       const row = rows.get(key) ?? {
         key,
         name: same?.name ?? project.name,
         places: [],
         auto: true,
+        with: [],
         away: false,
       };
-      row.places.push({ own, path: project.path, category });
-      row.auto &&= !!category && byAddress(category, project.path);
+      row.places.push({ own, path: project.path, category, also });
+      row.with = [...new Set([...row.with, ...also.map((c) => c.ways.name)])];
+      row.auto &&= !!boss && byAddress(boss, project.path);
       row.away ||= !own.online;
       rows.set(key, row);
     }
@@ -273,6 +284,27 @@ export function projectRows(p: {
   return [...rows.values()].sort(
     (a, b) => a.name.localeCompare(b.name) || (a.key < b.key ? -1 : 1),
   );
+}
+
+// held is whether the boss of c looks after a project, belonging to it or not.
+export const held =
+  (c: Category) =>
+  (boss: Category | undefined, also: Category[]): boolean =>
+    boss?.id === c.id || also.some((x) => x.id === c.id);
+
+// joint is whether c only looks after a row of its own list as well.
+export const joint = (r: ProjectRow, c: Category): boolean =>
+  r.places[0]?.category?.id !== c.id;
+
+// withText says who else looks after a project in the list of c.
+export function withText(r: ProjectRow, c: Category): string {
+  const main = r.places[0]?.category;
+  const rest = r.with.filter((n) => n !== c.ways.name);
+  if (!joint(r, c)) return rest.length ? `和${rest.join('、')}一起负责` : '';
+  return [
+    main && !main.off ? `主要归${main.ways.name}` : '没有主要负责的',
+    rest.length ? `和${rest.join('、')}一起负责` : '一起负责',
+  ].join('，');
 }
 
 // unseen names the devices whose projects are not known, for being offline.
@@ -359,7 +391,45 @@ export function withDevice(
   return on ? [...new Set([...now, id])] : now.filter((x) => x !== id);
 }
 
+// stopText is what doing without a boss comes to; rows are its projects.
+export function stopText(
+  c: Category,
+  own: OwnDevice[],
+  rows: ProjectRow[],
+): { title: string; body: string; keeps: { title: string; note: string }[] } {
+  const name = c.ways.name;
+  const only = (c.devices ?? []).map(
+    (id) => own.find((o) => o.id === id)?.name ?? '一台已经不在的设备',
+  );
+  return {
+    title: `不用${name}了？`,
+    body: `${name}和单独聊过的都归档，不再出现在左侧和“新建”里，“空闲时自己找活干”也关掉。已经派出去的照常做完，结果直接告诉你。`,
+    keeps: [
+      ...(rows.length
+        ? [
+            {
+              title: `${rows.length} 个项目变成没有总管`,
+              note: '可以再归给别的总管',
+            },
+          ]
+        : []),
+      ...(only.length
+        ? [
+            {
+              title: `“只能在 ${only.join('、')} 上做”仍然算数`,
+              note: '这些项目不会因此能在别的设备上做',
+            },
+          ]
+        : []),
+      { title: '记忆、做法、你的要求都留着', note: '以后可以再请它回来' },
+    ],
+  };
+}
+
 export const pageText = {
+  stop: '对话归档，它不再出现。项目、记忆和“只能在哪些设备上做”都留着，以后能再请回来',
+  tooOld: '更新这台设备上的 Rift 后才能停用总管',
+  joinTooOld: '更新这台设备上的 Rift 后，才能让几个总管一起负责',
   lead: '每个总管管一摊事，你的电脑和服务器共用。在哪台上改，其他的都跟着变。',
   devices: (c: Category) =>
     `不在这里面的设备，Agent 不做${c.ways.name}的事，模型请求和记忆也不经过它`,

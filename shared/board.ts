@@ -57,10 +57,8 @@ export const ALL = '';
 // The board is sorted by what kind of business it is about. Each device has categories of its own; those that are called
 // the same are one here.
 export function kindOf(t: Thing, categories: DeviceCategories): string {
-  return (
-    categories[t.device]?.find((c) => c.id === t.category_id)?.ways.name ??
-    OTHERS
-  );
+  const c = categories[t.device]?.find((c) => c.id === t.category_id);
+  return c && !c.off ? c.ways.name : OTHERS;
 }
 
 export type Autos = {
@@ -101,8 +99,8 @@ export type Tab = { name: string; label: string; waiting: number };
 export function tabsOf(list: Thing[], categories: DeviceCategories): Tab[] {
   const names: string[] = [];
   for (const cats of Object.values(categories))
-    for (const { ways } of cats ?? [])
-      if (!names.includes(ways.name)) names.push(ways.name);
+    for (const { ways, off } of cats ?? [])
+      if (!off && !names.includes(ways.name)) names.push(ways.name);
   names.push(OTHERS);
   const count = (of: Thing[]) => of.filter((t) => t.column === 'you').length;
   const tabs = names

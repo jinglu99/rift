@@ -48,7 +48,7 @@ func TestAProjectIsInOneCategoryOnly(t *testing.T) {
 	if _, err := s.Update("work", protocol.CategoryChange{Projects: &[]string{"/w/app", "/w/api"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Update("personal", protocol.CategoryChange{Ways: &protocol.WaysChange{AddProject: "/w/app"}}); err != nil {
+	if _, err := s.Update("personal", protocol.CategoryChange{Projects: &[]string{"/w/app"}}); err != nil {
 		t.Fatal(err)
 	}
 	if s.Of("/w/app") != "personal" || s.Of("/w/api") != "work" {

@@ -64,7 +64,12 @@ func (m *Manager) autoNext(ctx context.Context) error {
 		return nil
 	}
 	for _, t := range todos {
-		c, ok := open[m.categoryOfProject(t.Project)]
+		main := m.categoryOfProject(t.Project)
+		c, ok := open[main]
+		// What another boss put there is for that one to give away.
+		if ok && t.CategoryID != "" && t.CategoryID != main && m.looksAfter(t.CategoryID, t.Project) {
+			continue
+		}
 		if !ok || t.State != protocol.TodoNext || t.Project == "" || t.Major != "" && !t.Approved || t.Auto {
 			continue
 		}

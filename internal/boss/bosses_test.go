@@ -273,3 +273,55 @@ func TestBossesOfOthersAreChecked(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 }
+
+func TestDoingWithoutABoss(t *testing.T) {
+	d := devices(t, 2)
+	off, on := true, false
+	set(t, d[0], "work", protocol.CategoryChange{Projects: &[]string{"/a"}, Devices: &[]string{"d0"}, Auto: &protocol.AutoStart{On: true, PerDay: 3}, Ways: &protocol.WaysChange{AddWish: "先看稿子"}})
+	set(t, d[1], "work", protocol.CategoryChange{Auto: &protocol.AutoStart{On: true, PerDay: 3}})
+	if err := d[0].SetBoss("work", "t_1"); err != nil {
+		t.Fatal(err)
+	}
+	talk(t, d[0], d[1])
+	set(t, d[1], "work", protocol.CategoryChange{Off: &off})
+	talk(t, d[0], d[1])
+	for i, s := range d {
+		c := work(t, s)
+		if !c.Off || len(c.Bosses) != 0 || c.Auto.On || !s.HandedOver("work", "t_1") {
+			t.Errorf("device %d: %+v", i, c)
+		}
+		// What keeps its work to some devices is still in force, and the rest is there for later.
+		if !slices.Equal(c.Devices, []string{"d0"}) || len(c.Ways.Wishes) != 1 {
+			t.Errorf("device %d lost %+v", i, c)
+		}
+	}
+	if d[0].Of("/a") != "work" {
+		t.Error("its project may be worked on anywhere now")
+	}
+	// One started before it was known elsewhere does not bring it back.
+	late := protocol.BossRule{ID: "work", N: 1, Ways: steady("小北"), Living: []protocol.BossAt{{TaskID: "t_2", DeviceID: "d9", N: 1, Ways: steady("小北")}}, Gone: []string{}}
+	if _, err := d[0].Merge(protocol.CategorySync{Bosses: []protocol.BossRule{late}}); err != nil {
+		t.Fatal(err)
+	}
+	if c := work(t, d[0]); len(c.Bosses) != 0 || !d[0].HandedOver("work", "t_2") {
+		t.Errorf("it is back: %+v", c.Bosses)
+	}
+	set(t, d[0], "work", protocol.CategoryChange{Off: &on})
+	talk(t, d[0], d[1])
+	if err := d[1].SetBoss("work", "t_3"); err != nil {
+		t.Fatal(err)
+	}
+	talk(t, d[0], d[1])
+	if c := work(t, d[0]); c.Off || c.BossTaskID != "t_3" || len(c.Ways.Wishes) != 1 {
+		t.Errorf("back again: %+v", c)
+	}
+	// Starting one is having it back as well.
+	set(t, d[0], "work", protocol.CategoryChange{Off: &off})
+	if err := d[0].SetBoss("work", "t_4"); err != nil {
+		t.Fatal(err)
+	}
+	talk(t, d[0], d[1])
+	if c := work(t, d[1]); c.Off || c.BossTaskID != "t_4" {
+		t.Errorf("started: %+v", c)
+	}
+}

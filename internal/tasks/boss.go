@@ -23,6 +23,8 @@ type Bosses interface {
 	Get(id string) (protocol.Category, bool)
 	// Of is the category a project belongs to; empty when it is in none.
 	Of(project string) string
+	// AlsoOf are those whose bosses look after it as well.
+	AlsoOf(project string) []string
 	Make(ch protocol.CategoryChange) (protocol.Category, error)
 	Update(id string, ch protocol.CategoryChange) (protocol.Category, error)
 	Undo(id string) (protocol.Category, error)
@@ -53,12 +55,20 @@ func (m *Manager) categoryOf(k kin) string {
 	if m.opt.Bosses == nil {
 		return ""
 	}
-	return m.categoryOfProject(m.projectOf(k.place))
+	project := m.projectOf(k.place)
+	if k.category != "" && m.looksAfter(k.category, project) {
+		return k.category
+	}
+	return m.categoryOfProject(project)
 }
 
 // sees is whether the agent of a task may know of another: what is kept apart must not meet through an agent.
 func (m *Manager) sees(viewer, other kin) bool {
-	return other.owner && (m.opt.Bosses == nil || m.categoryOf(viewer) == m.categoryOf(other))
+	if !other.owner || m.opt.Bosses == nil {
+		return other.owner
+	}
+	mine := m.categoryOf(viewer)
+	return mine == m.categoryOf(other) || !other.bossy() && other.device == "" && m.looksAfter(mine, m.projectOf(other.place))
 }
 
 // gave is whether the work of o came from task id, or from a boss whose place id has taken.
@@ -212,10 +222,14 @@ func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.S
 }
 
 // handOver puts away a boss here that another has taken over from, once it is done with what it is at, and passes on
-// what it has not been told yet.
+// what it has not been told yet. So it goes with one the user does without.
 func (m *Manager) handOver(ctx context.Context, id string) {
 	k, ok := m.kinship(id)
-	if !ok || k.role != protocol.RoleBoss || m.opt.Bosses == nil || !m.opt.Bosses.HandedOver(k.category, id) {
+	if !ok || !k.bossy() || k.archived || m.opt.Bosses == nil {
+		return
+	}
+	// A talk beside a boss goes with it when the user does without that.
+	if k.role == protocol.RoleBoss && !m.opt.Bosses.HandedOver(k.category, id) || k.role == protocol.RoleBossChat && !m.off(k.category) {
 		return
 	}
 	t, err := m.lock(id)
@@ -310,11 +324,67 @@ func (m *Manager) bossesHere() []string {
 	defer m.kinMu.Unlock()
 	var out []string
 	for id, k := range m.kins {
-		if k.role == protocol.RoleBoss {
+		if k.bossy() && !k.archived {
 			out = append(out, id)
 		}
 	}
 	return out
+}
+
+// off is whether the user does without the boss of a category.
+func (m *Manager) off(category string) bool {
+	if m.opt.Bosses == nil {
+		return false
+	}
+	c, ok := m.opt.Bosses.Get(category)
+	return ok && c.Off
+}
+
+// leaderless is whether a boss gave k its work and there is none any more: what came of it is for the user to hear.
+func (m *Manager) leaderless(k kin) bool {
+	if role, given := m.givenBy(k); !given || !role.Bossy() || m.opt.Bosses == nil {
+		return false
+	}
+	if _, boss := m.theBoss(m.categoryOf(k), ""); boss != "" {
+		return false
+	}
+	// The talk beside it that gave the work may go on.
+	p, ok := m.kinship(k.parent)
+	return k.parentDevice != "" || !ok || p.archived
+}
+
+// forTheUser has the user look at what was done for bosses they do without: nobody else would tell them.
+func (m *Manager) forTheUser(ctx context.Context) error {
+	if m.opt.Bosses == nil || !slices.ContainsFunc(m.opt.Bosses.List(), func(c protocol.Category) bool { return c.Off }) {
+		return nil
+	}
+	todos, err := m.opt.Store.OpenTodos(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range todos {
+		if t.State != protocol.TodoDoing || t.Ready != "" || t.Result == "" {
+			continue
+		}
+		category := m.categoryOfProject(t.Project)
+		if k, ok := m.kinship(t.TaskID); ok {
+			category = m.categoryOf(k)
+		}
+		if !m.off(category) {
+			continue
+		}
+		now, err := m.opt.Store.ChangeTodo(ctx, t.ID, 0, func(t *protocol.Todo) error {
+			if t.State == protocol.TodoDoing && t.Result != "" && t.Ready == "" {
+				t.Ready = lookAndSay
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		m.boardChanged(now)
+	}
+	return nil
 }
 
 // forgetBosses drops the bosses said to be here whose conversation is no more: one deleted by a riftd that did not note
@@ -342,6 +412,9 @@ func (m *Manager) replaced(ctx context.Context) {
 	}
 	// What waits for another device may be for another one now.
 	m.sendOut(ctx)
+	if err := m.forTheUser(ctx); err != nil {
+		log.Printf("show what bosses that are gone had done: %v", err)
+	}
 }
 
 // guide is what t's agent is told about its place among the others; empty for most tasks. Caller holds t.mu or owns t.
@@ -477,10 +550,13 @@ func (m *Manager) Categories() []protocol.Category {
 
 // knownProjects refuses a change that names a folder which is no project here.
 func (m *Manager) knownProjects(ch protocol.CategoryChange) error {
-	if ch.Projects == nil {
-		return nil
+	var all []string
+	for _, l := range []*[]string{ch.Projects, ch.Also} {
+		if l != nil {
+			all = append(all, *l...)
+		}
 	}
-	for _, p := range *ch.Projects {
+	for _, p := range all {
 		if !slices.ContainsFunc(m.opt.Workdirs.Projects(), func(x protocol.Project) bool { return x.Path == p }) {
 			return &UserError{"没有这个项目：" + p}
 		}
@@ -505,6 +581,9 @@ func (m *Manager) UpdateCategory(ctx context.Context, id string, ch protocol.Cat
 		return protocol.Category{}, errNoBosses
 	}
 	if err := m.knownProjects(ch); err != nil {
+		return protocol.Category{}, err
+	}
+	if err := m.fits(id, ch); err != nil {
 		return protocol.Category{}, err
 	}
 	c, err := m.opt.Bosses.Update(id, ch)

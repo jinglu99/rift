@@ -46,7 +46,7 @@ type WaysChange struct {
 	// WishAsksLess means that with AddWish the boss will no longer ask about something it asks about now.
 	WishAsksLess bool   `json:"wish_asks_less,omitempty"`
 	DropWish     string `json:"drop_wish,omitempty"`
-	// AddProject puts a project, by its path, into the category.
+	// AddProject has the boss look after a project, by its path: as well, when that belongs to another.
 	AddProject string `json:"add_project,omitempty"`
 }
 
@@ -72,8 +72,10 @@ type Category struct {
 	// Name is what the boss is in charge of, in the user's words; the same as its own name when they said nothing.
 	Name     string   `json:"name"`
 	Projects []string `json:"projects"`
-	Ways     BossWays `json:"ways"`
-	Avatar   Avatar   `json:"avatar"`
+	// Also are the projects here that belong to another boss, which this one looks after as well.
+	Also   []string `json:"also"`
+	Ways   BossWays `json:"ways"`
+	Avatar Avatar   `json:"avatar"`
 	// BossTaskID is the boss's own conversation and HomeDeviceID the device that is on; empty until there is one. While
 	// there are several, these are of the one on this device, if any.
 	BossTaskID   string `json:"boss_task_id,omitempty"`
@@ -92,6 +94,9 @@ type Category struct {
 	Extensions []string `json:"extensions"`
 	// Auto is whether this device begins what is next for it by itself.
 	Auto AutoStart `json:"auto"`
+	// Off means the user does without this boss: there is none at work, and its projects count as nobody's. What it knew,
+	// its ways and Devices stay in force.
+	Off bool `json:"off,omitempty"`
 	// Clash means two devices changed those at the same time and the stricter is in force until the user has looked.
 	Clash bool `json:"clash,omitempty"`
 }
@@ -133,6 +138,14 @@ type BossRule struct {
 	Gone   []string `json:"gone"`
 	// Avatar is missing until the user picked one.
 	Avatar *AvatarRule `json:"avatar,omitempty"`
+	// Off is missing until the user once did without it.
+	Off *OffRule `json:"off,omitempty"`
+}
+
+// OffRule says whether the user does without a boss; the one with the higher N counts.
+type OffRule struct {
+	N  int64 `json:"n"`
+	On bool  `json:"on"`
 }
 
 // CategorySync is what one device knows of the categories (POST /v1/category-sync); the answer is what the other knew.
@@ -145,9 +158,11 @@ type CategorySync struct {
 // CategoryChange changes a category (PUT /v1/categories/{id}) or makes one (POST /v1/categories); Projects, when set,
 // replaces the list.
 type CategoryChange struct {
-	Name     *string     `json:"name,omitempty"`
-	Projects *[]string   `json:"projects,omitempty"`
-	Ways     *WaysChange `json:"ways,omitempty"`
+	Name     *string   `json:"name,omitempty"`
+	Projects *[]string `json:"projects,omitempty"`
+	// Also replaces what it looks after as well.
+	Also *[]string   `json:"also,omitempty"`
+	Ways *WaysChange `json:"ways,omitempty"`
 	// Avatar replaces the one there is.
 	Avatar *Avatar `json:"avatar,omitempty"`
 	// Repos, Devices and Extensions replace what there is.
@@ -160,6 +175,8 @@ type CategoryChange struct {
 	Settled bool `json:"settled,omitempty"`
 	// KeepBoss is the conversation of the boss to keep where there are several; the others hand over to it.
 	KeepBoss string `json:"keep_boss,omitempty"`
+	// Off does without the boss, or with false has it back, to be started anew.
+	Off *bool `json:"off,omitempty"`
 }
 
 // StartBossRequest opens the conversation of a category's boss (POST /v1/categories/{id}/boss). Fresh has a new one

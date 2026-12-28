@@ -177,3 +177,77 @@ func TestWaysChangedElsewhereReachTheBoss(t *testing.T) {
 		}
 	})
 }
+
+func TestDoingWithoutTheBoss(t *testing.T) {
+	l := one(t, "desk", "box")
+	desk, ctx := l.devs["desk"], context.Background()
+	desk.workdir = desk.app
+	talk, err := desk.m.StartBossChat(ctx, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier := desk.begin(t, protocol.PermissionAuto, "hi", lineage{parent: desk.boss.ID, giver: protocol.RoleBoss})
+	desk.wait(t, earlier.ID, protocol.TaskIdle)
+	child := desk.begin(t, protocol.PermissionAuto, "[[slow 1500]]", lineage{parent: desk.boss.ID, giver: protocol.RoleBoss})
+	// What was done before waits for its word.
+	add := func(title string) protocol.Todo {
+		t.Helper()
+		x, err := desk.m.AddTodo(ctx, protocol.TodoChange{Title: &title, Project: &desk.app})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	before, during := add("做好的"), add("在做的")
+	for id, by := range map[string]string{before.ID: earlier.ID, during.ID: child.ID} {
+		if _, err := desk.m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {
+			x.State, x.TaskID = protocol.TodoDoing, by
+			if by == earlier.ID {
+				x.Result = "好了"
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := desk.m.loadBoard(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Told on box, where the boss is not.
+	off := true
+	if _, err := l.devs["box"].m.UpdateCategory(ctx, "work", protocol.CategoryChange{Off: &off}); err != nil {
+		t.Fatal(err)
+	}
+	l.agree("desk", "box")
+	eventuallyTrue(t, "the boss is put away", func() bool { return l.archived("desk", desk.boss.ID) })
+	eventuallyTrue(t, "and the talk beside it", func() bool { return l.archived("desk", talk.ID) })
+	ready := func(id string) bool {
+		x, err := desk.m.opt.Store.Todo(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x.Ready != ""
+	}
+	eventuallyTrue(t, "what was done is for the user", func() bool { return ready(before.ID) })
+	if ready(during.ID) {
+		t.Error("what goes on is said to be done")
+	}
+	desk.wait(t, child.ID, protocol.TaskIdle)
+	eventuallyTrue(t, "so is what came of the rest", func() bool { return ready(during.ID) })
+	if done, _ := desk.m.Task(ctx, child.ID); desk.m.hushed(done) {
+		t.Error("nobody tells the user that it is done")
+	}
+	if c := desk.m.Categories()[0]; !c.Off || c.BossTaskID != "" {
+		t.Errorf("%+v", c)
+	}
+	next, err := desk.m.StartBoss(ctx, "work", protocol.StartBossRequest{})
+	if err != nil || next.ID == desk.boss.ID {
+		t.Fatalf("back again: %+v %v", next, err)
+	}
+	if c := desk.m.Categories()[0]; c.Off || c.BossTaskID != next.ID {
+		t.Errorf("%+v", c)
+	}
+	if done, _ := desk.m.Task(ctx, child.ID); !desk.m.hushed(done) {
+		t.Error("its boss is there again to tell of it")
+	}
+}

@@ -378,3 +378,63 @@ test('a boss has a face and a line on what it is for, the same on all devices', 
     })
     .toBeGreaterThan(500);
 });
+
+test('the user does without a boss, and has it back as it was', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await begin(page);
+  await openSettings(page, '总管');
+  await page.getByRole('radio', { name: /^紧跟/ }).click();
+  await page.getByRole('button', { name: '不用它了…' }).click();
+  const ask = page.getByRole('alertdialog', { name: '不用小北了？' });
+  await expect(ask).toContainText('1 个项目变成没有总管');
+  await ask.getByRole('button', { name: '不用它了' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: '小北' })).toHaveCount(0);
+  await openNewTask(page);
+  await expect(taskGroup(page, '总管')).toHaveCount(0);
+  await expect(page.getByRole('radiogroup', { name: '和谁聊' })).toHaveCount(0);
+
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '再请小北回来' }).click();
+  await expect(page.getByText('小北还没开始工作')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^紧跟/ })).toBeChecked();
+  await expect(
+    page.getByRole('button', { name: '把proj移出小北' }),
+  ).toBeVisible();
+});
+
+test('two bosses look after one project, and work goes back to the one that gave it', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await begin(page);
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '新总管' }).click();
+  const form = page.getByRole('form', { name: '新总管' });
+  await form.getByLabel('新总管的名字').fill('小答');
+  await form.getByLabel('新总管负责什么').fill('答疑');
+  await form.getByRole('button', { name: '建好' }).click();
+  await page.getByRole('button', { name: '添加项目…' }).click();
+  await page.getByRole('button', { name: '小答也负责proj' }).click();
+  await expect(page.getByRole('group', { name: 'proj' })).toContainText(
+    '主要归小北，一起负责',
+  );
+  await page.getByRole('button', { name: '让小答开始工作' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小答');
+  await say(
+    page,
+    '[[rift start_task {"text":"登录是怎么做的","project":"proj"}]]',
+  );
+  await expect(
+    page.getByRole('button', { name: '「登录是怎么做的」做完了' }),
+  ).toBeVisible({ timeout: 20_000 });
+  const bosses = taskGroup(page, '总管');
+  await expect(bosses.locator('.boss-under .item')).toHaveCount(1);
+  await bosses.locator('.boss-row .item').filter({ hasText: '小北' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  await expect(
+    page.getByRole('button', { name: '「登录是怎么做的」做完了' }),
+  ).toHaveCount(0);
+});

@@ -108,6 +108,13 @@ describe('the kinds of business on the board', () => {
     ]);
   });
 
+  it("are nobody's when the user does without the boss", () => {
+    const off = { '': [{ ...cat('work', '工作'), off: true }] };
+    const list = [thing({ category_id: 'work', column: 'you' })];
+    expect(kindOf(list[0], off)).toBe('没有总管的');
+    expect(tabsOf([...list, thing({ id: 'b' })], off)).toEqual([]);
+  });
+
   it('are no choice when there is one', () => {
     expect(tabsOf([thing()], categories)).toEqual([]);
   });

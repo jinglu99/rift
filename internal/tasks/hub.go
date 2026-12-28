@@ -41,7 +41,8 @@ type kin struct {
 	// place is the folder that says which project the task is in; empty for a chat and for a boss.
 	place string
 	owner bool
-	// category is set for a boss and for a task of another device only: everyone else's follows from the project.
+	// category is set for a boss, for a task of another device, and for one that works for another boss than the one its
+	// project belongs to; everyone else's follows from the project.
 	category string
 	// parentDevice is the device the parent is on when it is another one, and parentRole then what it is for.
 	parentDevice string
@@ -503,7 +504,7 @@ func (m *Manager) reach(me kin) []protocol.Project {
 		return all
 	}
 	c := m.categoryOf(me)
-	return slices.DeleteFunc(slices.Clone(all), func(p protocol.Project) bool { return m.categoryOfProject(p.Path) != c })
+	return slices.DeleteFunc(slices.Clone(all), func(p protocol.Project) bool { return !m.looksAfter(c, p.Path) })
 }
 
 // findProject finds one of the projects in list by its path or its name.
@@ -673,7 +674,7 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	if req.Branch != "" {
 		cr.Worktree = &protocol.NewWorktree{Branch: req.Branch, Base: req.Base}
 	}
-	born := lineage{parent: from.ID, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
+	born := lineage{category: m.categoryOf(me), parent: from.ID, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
 	if me.device != "" {
 		born.device = me.device
 	}

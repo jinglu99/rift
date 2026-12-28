@@ -84,7 +84,8 @@ type Task struct {
 	ParentDeviceID string   `json:"parent_device_id,omitempty"`
 	ParentRole     TaskRole `json:"parent_role,omitempty"`
 	Role           TaskRole `json:"role,omitempty"`
-	// CategoryID is the category a boss looks after; empty for any other task, whose project says it.
+	// CategoryID is the category a boss looks after. A task has it when it works for another boss than the one its project
+	// belongs to; for any other the project says it.
 	CategoryID string `json:"category_id,omitempty"`
 	// Hushed means that what the task has just come to is no reason to notify the user (decision 0204).
 	Hushed bool `json:"hushed,omitempty"`

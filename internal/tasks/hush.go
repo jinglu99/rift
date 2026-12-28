@@ -11,7 +11,9 @@ import (
 func (m *Manager) hushed(t protocol.Task) bool {
 	given := false
 	if t.ParentTaskID != "" {
-		_, given = m.givenBy(kinOf(t))
+		k := kinOf(t)
+		_, given = m.givenBy(k)
+		given = given && !m.leaderless(k)
 	}
 	switch t.Status {
 	case protocol.TaskIdle:

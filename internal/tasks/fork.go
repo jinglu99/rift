@@ -104,7 +104,7 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 		return protocol.Task{}, err
 	}
 	if k, ok := m.kinship(src.ID); ok {
-		if err := m.outside(m.categoryOf(k), src.AgentDeviceID, ""); err != nil {
+		if err := m.beyond(k, src.AgentDeviceID, ""); err != nil {
 			return protocol.Task{}, err
 		}
 	}

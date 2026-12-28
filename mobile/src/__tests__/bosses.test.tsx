@@ -383,6 +383,48 @@ describe('the settings of bosses', () => {
     expect(puts(f)).toEqual([{ avatar: { image: 'QUJD' } }]);
   });
 
+  it('looks after a project of another as well, or gives that up', async () => {
+    const other = category({
+      id: 'help',
+      name: '答疑',
+      ...idle,
+      also: [],
+      ways: { ...theWays, name: '小答' },
+    });
+    const mine = category({ projects: ['/w'], also: [] });
+    const f = await page([mine, other]);
+    await fireEvent.press(screen.getByRole('radio', { name: '小答' }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: /^别的总管的项目/ }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: '加进来' }));
+    f.reply('PUT', `${CATEGORIES}/help`, { ...other, also: ['/w'] });
+    f.reply('GET', CATEGORIES, [mine, { ...other, also: ['/w'] }]);
+    await fireEvent.press(screen.getByRole('button', { name: /^一起负责/ }));
+    expect(puts(f)).toEqual([{ also: ['/w'] }]);
+    expect(screen.getByText('mbp · 主要归小北，一起负责')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '退出' }));
+    expect(puts(f).at(-1)).toEqual({ also: [] });
+    await fireEvent.press(screen.getByRole('radio', { name: '小北' }));
+    expect(screen.getByText('mbp · 手动选的 · 和小答一起负责')).toBeTruthy();
+  });
+
+  it('is done without after a yes, and asked back', async () => {
+    const f = await page([category({ projects: ['/w'], devices: ['nA'] })]);
+    await fireEvent.press(screen.getByRole('button', { name: '不用小北了' }));
+    expect(screen.getByText(/“只能在 mbp 上做”仍然算数/)).toBeTruthy();
+    f.reply('PUT', `${CATEGORIES}/work`, category({ ...idle, off: true }));
+    f.reply('GET', CATEGORIES, [category({ ...idle, off: true })]);
+    await fireEvent.press(screen.getByRole('button', { name: '不用它了' }));
+    expect(puts(f)).toEqual([{ off: true }]);
+    expect(screen.queryByText('哪些设备能干活')).toBeNull();
+    expect(screen.getByText('工作 · 对话在已归档里')).toBeTruthy();
+    f.reply('GET', CATEGORIES, [category(idle)]);
+    await fireEvent.press(screen.getByRole('button', { name: '再请它回来' }));
+    expect(puts(f).at(-1)).toEqual({ off: false });
+    expect(screen.getByText('小北还没开始工作')).toBeTruthy();
+  });
+
   it('has another one made with nothing but a name', async () => {
     const f = await page([category()]);
     f.reply('POST', CATEGORIES, category({ id: 'c_1' }));
@@ -436,8 +478,13 @@ describe('the settings of bosses', () => {
     await fireEvent.press(screen.getByText('没问题，就这样'));
     // Work that could then be done anywhere moves only after a yes.
     await fireEvent.press(screen.getByRole('radio', { name: '阿满' }));
-    await fireEvent.press(screen.getByRole('button', { name: /^从别的总管/ }));
-    await fireEvent.press(screen.getByRole('button', { name: '归阿满' }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: /^别的总管的项目/ }),
+    );
+    await fireEvent.press(
+      screen.getAllByRole('button', { name: '加进来' }).at(-1)!,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: /^改归阿满/ }));
     expect(puts(f)).toEqual([{ settled: true }]);
     expect(screen.getByText(/阿满不限设备/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '移过去' }));

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   deviceRows,
+  held,
   homes,
+  joint,
   living,
   ownDevices,
   projectRows,
@@ -9,8 +11,10 @@ import {
   standing,
   standingText,
   startRequest,
+  stopText,
   unseen,
   withDevice,
+  withText,
 } from '../../shared/bosspage';
 import type { ListedProject } from '../../shared/projects';
 import { placesOf, sameProjects } from '../../shared/sameproject';
@@ -239,6 +243,61 @@ describe('the projects of all devices', () => {
     ]);
     expect(rows((c) => c?.id === 'own')).toEqual([['blog', ['d_box'], false]]);
     expect(rows((c) => !c)).toEqual([['loose', ['d_mac'], false]]);
+  });
+
+  it('can be looked after by several bosses', () => {
+    const help = (also: string[]) =>
+      cat({ id: 'help', ways: { ...ways, name: '小答' }, also });
+    const all = {
+      '': [
+        cat({ projects: ['/docs'], matched: ['/web'] }),
+        help(['/docs', '/web']),
+      ],
+      d_box: [cat({ matched: ['/web'] }), help(['/web'])],
+    };
+    const rows = (c: Category) =>
+      projectRows({ own, categories: all, projects, same, pick: held(c) });
+    const [first, second] = all[''];
+    expect(rows(first).map((r) => [r.name, withText(r, first)])).toEqual([
+      ['docs', '和小答一起负责'],
+      ['web', '和小答一起负责'],
+    ]);
+    const theirs = rows(second);
+    expect(theirs.map((r) => [r.name, withText(r, second)])).toEqual([
+      ['docs', '主要归小北，一起负责'],
+      ['web', '主要归小北，一起负责'],
+    ]);
+    expect(theirs.every((r) => joint(r, second))).toBe(true);
+    expect(theirs[1].places).toHaveLength(2);
+    expect(joint(rows(first)[0], first)).toBe(false);
+  });
+
+  it("count as nobody's once the user does without their boss, whose limits stay", () => {
+    const off = { off: true, devices: ['d_mac'] };
+    const gone = {
+      ...categories,
+      '': [cat({ ...off, matched: ['/web'], projects: ['/docs'] })],
+      d_box: [cat({ ...off, matched: ['/web'] })],
+    };
+    const free = projectRows({
+      own,
+      categories: gone,
+      projects,
+      same,
+      pick: (c) => !c,
+    });
+    const web = free.find((r) => r.name === 'web')!;
+    // Its address no longer puts it with anyone, so it can be given to another.
+    expect(web.auto).toBe(false);
+    expect(web.places).toHaveLength(2);
+    expect(web.places[0].category?.devices).toEqual(['d_mac']);
+    const text = stopText(cat({ devices: ['d_mac'] }), own, free);
+    expect(text.keeps.map((k) => k.title)).toEqual([
+      `${free.length} 个项目变成没有总管`,
+      '“只能在 办公 Mac 上做”仍然算数',
+      '记忆、做法、你的要求都留着',
+    ]);
+    expect(stopText(cat(), own, []).keeps).toHaveLength(1);
   });
 
   it('are not guessed at for a device that was never asked', () => {

@@ -29,6 +29,77 @@ func (m *Manager) categoryOfProject(path string) string {
 	return found
 }
 
+// looksAfter is whether the boss of category has a say in the project at path: it belongs to it, or it looks after it as
+// well (decision 0215). That ends while it could do the work on devices the project must not get to.
+func (m *Manager) looksAfter(category, path string) bool {
+	main := m.categoryOfProject(path)
+	if category == main || m.opt.Bosses == nil {
+		return category == main
+	}
+	return path != "" && slices.Contains(m.opt.Bosses.AlsoOf(path), category) && m.wider(category, main) == nil
+}
+
+// wider says why the boss of category may not look after what belongs to main; nil when it may.
+func (m *Manager) wider(category, main string) error {
+	in, mine := m.devicesOf(main), m.devicesOf(category)
+	if len(in) == 0 {
+		return nil
+	}
+	c, _ := m.opt.Bosses.Get(category)
+	of, _ := m.opt.Bosses.Get(main)
+	what := "这个项目归「" + of.Ways.Name + "」，只能在 " + m.deviceNames(in) + " 上做"
+	if len(mine) == 0 {
+		return &UserError{what + "，而「" + c.Ways.Name + "」不限设备。先给它限定设备，再一起负责"}
+	}
+	if more := slices.DeleteFunc(slices.Clone(mine), func(id string) bool { return slices.Contains(in, id) }); len(more) > 0 {
+		return &UserError{what + "，而「" + c.Ways.Name + "」还能用 " + m.deviceNames(more) + "。先给它限定设备，再一起负责"}
+	}
+	return nil
+}
+
+// fits refuses projects a boss is to look after as well where its devices are too many.
+func (m *Manager) fits(id string, ch protocol.CategoryChange) error {
+	now, _ := m.opt.Bosses.Get(id)
+	var more []string
+	if ch.Also != nil {
+		more = *ch.Also
+	}
+	// Named by the boss itself, one of another's becomes one of both.
+	if ch.Ways != nil && ch.Ways.AddProject != "" && !slices.Contains(now.Projects, ch.Ways.AddProject) {
+		more = append(slices.Clone(more), ch.Ways.AddProject)
+	}
+	for _, p := range more {
+		if slices.Contains(now.Also, p) || m.categoryOfProject(p) == id {
+			continue
+		}
+		if err := m.wider(id, m.categoryOfProject(p)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Manager) deviceNames(ids []string) string {
+	var names []string
+	for _, id := range ids {
+		names = append(names, m.deviceName(id))
+	}
+	return strings.Join(names, "、")
+}
+
+// beyond is outside for a task of kin k, which has to keep to the limits of the boss it works for and of the one its
+// project belongs to.
+func (m *Manager) beyond(k kin, agentDevice, via string) error {
+	works := m.categoryOf(k)
+	if err := m.outside(works, agentDevice, via); err != nil || k.bossy() || k.device != "" {
+		return err
+	}
+	if main := m.categoryOfProject(m.projectOf(k.place)); main != works {
+		return m.outside(main, agentDevice, via)
+	}
+	return nil
+}
+
 // reposOf are the addresses of the repositories of the project at path, as last read; it waits for git only the first
 // time.
 func (m *Manager) reposOf(path string) []string {
@@ -65,7 +136,7 @@ func (m *Manager) repoAt(path string) projectRepo {
 func (m *Manager) projectsOf(category string) []string {
 	out := []string{}
 	for _, p := range m.opt.Workdirs.Projects() {
-		if m.categoryOfProject(p.Path) == category {
+		if m.looksAfter(category, p.Path) {
 			out = append(out, p.Path)
 		}
 	}
@@ -74,7 +145,11 @@ func (m *Manager) projectsOf(category string) []string {
 
 // whole is c with the projects its addresses find here.
 func (m *Manager) whole(c protocol.Category) protocol.Category {
-	c.Matched = slices.DeleteFunc(m.projectsOf(c.ID), func(p string) bool { return slices.Contains(c.Projects, p) })
+	c.Matched = slices.DeleteFunc(m.projectsOf(c.ID), func(p string) bool {
+		return slices.Contains(c.Projects, p) || m.categoryOfProject(p) != c.ID
+	})
+	// Its address may have made one its own since.
+	c.Also = slices.DeleteFunc(append([]string{}, c.Also...), func(p string) bool { return m.categoryOfProject(p) == c.ID })
 	return c
 }
 
@@ -110,11 +185,7 @@ func (m *Manager) outside(category, agentDevice, via string) error {
 		return nil
 	}
 	c, _ := m.opt.Bosses.Get(category)
-	var names []string
-	for _, id := range in {
-		names = append(names, m.deviceName(id))
-	}
-	only := "「" + c.Ways.Name + "」的事只能在 " + strings.Join(names, "、") + " 上做"
+	only := "「" + c.Ways.Name + "」的事只能在 " + m.deviceNames(in) + " 上做"
 	switch self := m.self(); {
 	case self == "":
 		return &UserError{only + "。这台设备还没有登录，认不出是不是其中一台，登录后再试"}
@@ -130,7 +201,7 @@ func (m *Manager) outside(category, agentDevice, via string) error {
 
 // stays is outside for task t as it is now.
 func (m *Manager) stays(t *task) error {
-	return m.outside(m.categoryOf(t.kin), t.t.AgentDeviceID, "")
+	return m.beyond(t.kin, t.t.AgentDeviceID, "")
 }
 
 // MayRelay says why the model requests of a task may not go through device now; the rule may have changed since its
@@ -140,7 +211,7 @@ func (m *Manager) MayRelay(taskID, device string) error {
 	if !ok {
 		return nil
 	}
-	return m.outside(m.categoryOf(k), "", device)
+	return m.beyond(k, "", device)
 }
 
 // MayRemember is whether device may have the memories of a scope.

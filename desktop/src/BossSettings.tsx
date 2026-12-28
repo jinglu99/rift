@@ -4,15 +4,19 @@ import { type DeviceCategories, dutyOf } from '../../shared/bosses';
 import {
   type DeviceRow,
   deviceRows,
+  held,
   type HeldProject,
+  joint,
   type OwnDevice,
   ownDevices,
   pageText,
   type ProjectRow,
   projectRows,
   readFrom,
+  stopText,
   unseen,
   withDevice,
+  withText,
 } from '../../shared/bosspage';
 import { modeName } from '../../shared/format';
 import { autoText, styles, workerModes } from '../../shared/hub';
@@ -138,6 +142,7 @@ export function BossSettings(props: {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<Move>();
+  const [stopping, setStopping] = useState(false);
   const online = own
     .filter((o) => o.online)
     .map((o) => o.at)
@@ -164,7 +169,9 @@ export function BossSettings(props: {
     return () => clearInterval(t);
   }, [any, load]);
 
-  const list = read && categories[read.at];
+  const all = read && categories[read.at];
+  const list = all?.filter((x) => !x.off);
+  const stopped = all?.filter((x) => x.off) ?? [];
   const c = list?.find((x) => x.id === at) ?? list?.[0];
   const change = async (
     req: CategoryChange,
@@ -178,7 +185,7 @@ export function BossSettings(props: {
     return r.ok ? '' : r.error;
   };
   const ways = (w: WaysChange) => void change({ ways: w });
-  const rowsOf = (pick: (x: Category | undefined) => boolean) =>
+  const rowsOf = (pick: Parameters<typeof projectRows>[0]['pick']) =>
     projectRows({
       own,
       categories,
@@ -204,8 +211,29 @@ export function BossSettings(props: {
     }
     setError('');
   };
-  const move = (row: Pick<ProjectRow, 'name' | 'places'>, to?: Category) => {
-    const say = widened(row.places[0]?.category, to, row.name);
+  // join has the boss look after projects of another as well, or no longer.
+  const join = async (places: HeldProject[], on: boolean) => {
+    for (const p of places) {
+      const there = categories[p.own.at]?.find((x) => x.id === c?.id);
+      if (!there) continue;
+      const r = await window.rift.updateCategory(p.own.at, there.id, {
+        also: toggled(there.also ?? [], p.path, on),
+      });
+      if (!r.ok) return setError(`${p.own.name}：${r.error}`);
+      // An older riftd leaves it as it was without a word.
+      if (!r.data.also)
+        return setError(`${p.own.name}：${pageText.joinTooOld}`);
+      await load(p.own.at);
+    }
+    setError('');
+  };
+  const move = (row: ProjectRow, to?: Category) => {
+    const say = [
+      !to && row.with[0] && `移出后，“${row.name}”主要归${row.with[0]}。`,
+      widened(row.places[0]?.category, to, row.name),
+    ]
+      .filter(Boolean)
+      .join('');
     if (say) setMoving({ places: row.places, to, say });
     else void put(row.places, to);
   };
@@ -292,16 +320,19 @@ export function BossSettings(props: {
           <Projects
             category={c}
             own={own}
-            mine={rowsOf((x) => x?.id === c.id)}
-            free={rowsOf((x) => !x)}
-            others={rowsOf((x) => !!x && x.id !== c.id)}
+            mine={rowsOf(held(c))}
+            free={rowsOf((x, also) => !x && !also.length)}
+            others={rowsOf(
+              (x, also) => (!!x || also.length > 0) && !held(c)(x, also),
+            )}
             unseen={unseen(own, categories)}
             onMove={move}
+            onJoin={(r, on) => void join(r.places, on)}
             onAdd={async (o, path) => {
               await props.onProjects(o.at);
               const there = categories[o.at]?.find((x) => x.id === c.id);
               if (there && belongs(there, path)) return;
-              await put([{ own: o, path }], c);
+              await put([{ own: o, path, also: [] }], c);
             }}
             onRepos={(repos) => change({ repos })}
           />
@@ -314,7 +345,7 @@ export function BossSettings(props: {
                 c,
                 own,
                 categories,
-                rows: rowsOf((x) => x?.id === c.id),
+                rows: rowsOf(held(c)),
               })}
               onChange={(req, on) => void change(req, on)}
             />
@@ -383,6 +414,35 @@ export function BossSettings(props: {
               </Fold>
             </div>
           </Part>
+          <Part title="停用">
+            <div className="grp">
+              <SettingRow label={`不用${c.ways.name}了`} desc={pageText.stop}>
+                <button
+                  className="btn secondary"
+                  onClick={() => setStopping(true)}
+                >
+                  不用它了…
+                </button>
+              </SettingRow>
+            </div>
+          </Part>
+          {stopping && (
+            <Stop
+              text={stopText(c, own, rowsOf(held(c)))}
+              onStop={async () => {
+                const r = await window.rift.updateCategory(read.at, c.id, {
+                  off: true,
+                });
+                if (!r.ok) return r.error;
+                // An older riftd leaves it as it was without a word.
+                if (!r.data.off) return pageText.tooOld;
+                setStopping(false);
+                await load();
+                return '';
+              }}
+              onClose={() => setStopping(false)}
+            />
+          )}
           <div className="gh-note">{pageText.end}</div>
           {c.can_undo && (
             <button
@@ -398,7 +458,74 @@ export function BossSettings(props: {
           )}
         </div>
       )}
+      {read && stopped.length > 0 && (
+        <Part title="不用的总管">
+          <div className="grp">
+            {stopped.map((x) => (
+              <div
+                key={x.id}
+                className="gr"
+                role="group"
+                aria-label={x.ways.name}
+              >
+                <Face name={x.ways.name} avatar={x.avatar} size={28} gone />
+                <div className="gr-l grow">
+                  {x.ways.name}
+                  <div className="gr-d">
+                    {[dutyOf(x), '对话在已归档里'].filter(Boolean).join(' · ')}
+                  </div>
+                </div>
+                <button
+                  className="btn secondary"
+                  aria-label={`再请${x.ways.name}回来`}
+                  onClick={async () => {
+                    const r = await window.rift.updateCategory(read.at, x.id, {
+                      off: false,
+                    });
+                    setError(r.ok ? '' : r.error);
+                    if (!r.ok) return;
+                    await load();
+                    setAdding(false);
+                    setAt(x.id);
+                  }}
+                >
+                  再请它回来
+                </button>
+              </div>
+            ))}
+          </div>
+        </Part>
+      )}
     </>
+  );
+}
+
+// Stop asks before the user does without a boss, and says what stays.
+function Stop(props: {
+  text: ReturnType<typeof stopText>;
+  // Resolves with why it did not work, or ''.
+  onStop: () => Promise<string>;
+  onClose: () => void;
+}) {
+  const { text } = props;
+  const [error, setError] = useState('');
+  return (
+    <ConfirmDialog
+      title={text.title}
+      body={text.body}
+      confirmLabel="不用它了"
+      error={error}
+      onConfirm={() => void props.onStop().then(setError)}
+      onCancel={props.onClose}
+    >
+      <div className="grp boss-pick">
+        {text.keeps.map((k) => (
+          <SettingRow key={k.title} label={k.title} desc={k.note}>
+            {null}
+          </SettingRow>
+        ))}
+      </div>
+    </ConfirmDialog>
   );
 }
 
@@ -443,6 +570,8 @@ function Projects(props: {
   others: ProjectRow[];
   unseen: string[];
   onMove: (row: ProjectRow, to?: Category) => void;
+  // Has it look after a project of another as well, or no longer.
+  onJoin: (row: ProjectRow, on: boolean) => void;
   // A folder has become a project of that device.
   onAdd: (own: OwnDevice, path: string) => Promise<void>;
   onRepos: (repos: string[]) => Promise<string>;
@@ -466,9 +595,20 @@ function Projects(props: {
         )}
         {mine.map((r) => (
           <div key={r.key} className="gr" role="group" aria-label={r.name}>
-            <span className="boss-p">{r.name}</span>
+            <span className="boss-p">
+              {r.name}
+              {withText(r, c) && <small>{withText(r, c)}</small>}
+            </span>
             <Places row={r} />
-            {r.auto ? (
+            {joint(r, c) && !r.away ? (
+              <button
+                className="btn ghost sm"
+                aria-label={`${name}不再一起负责${r.name}`}
+                onClick={() => props.onJoin(r, false)}
+              >
+                退出
+              </button>
+            ) : r.auto ? (
               <span className="boss-how">自动归类</span>
             ) : r.away ? (
               <span className="boss-how">离线</span>
@@ -524,6 +664,10 @@ function Projects(props: {
             setAdding(false);
             props.onMove(r, c);
           }}
+          onJoin={(r) => {
+            setAdding(false);
+            props.onJoin(r, true);
+          }}
           onAdd={props.onAdd}
           onClose={() => setAdding(false)}
         />
@@ -540,16 +684,31 @@ const Places = ({ row }: { row: ProjectRow }) => (
   </span>
 );
 
-function Give(props: { row: ProjectRow; name: string; onGive: () => void }) {
+function Give(props: {
+  row: ProjectRow;
+  name: string;
+  onGive: () => void;
+  // Offered for what belongs to another boss.
+  onJoin?: () => void;
+}) {
   const { row } = props;
   const other = row.places[0]?.category;
   return (
     <div className="gr" role="group" aria-label={row.name}>
       <span className="boss-p">
         {row.name}
-        {other && <small>现在归{other.ways.name}</small>}
+        {other && !other.off && <small>现在归{other.ways.name}</small>}
       </span>
       <Places row={row} />
+      {props.onJoin && other && !other.off && !row.away && (
+        <button
+          className="btn secondary sm"
+          aria-label={`${props.name}也负责${row.name}`}
+          onClick={props.onJoin}
+        >
+          一起负责
+        </button>
+      )}
       {row.auto ? (
         <span className="boss-how">自动归类</span>
       ) : row.away ? (
@@ -573,6 +732,7 @@ function AddProject(props: {
   own: OwnDevice[];
   rows: ProjectRow[];
   onGive: (r: ProjectRow) => void;
+  onJoin: (r: ProjectRow) => void;
   onAdd: (own: OwnDevice, path: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -618,6 +778,7 @@ function AddProject(props: {
               row={r}
               name={props.name}
               onGive={() => props.onGive(r)}
+              onJoin={() => props.onJoin(r)}
             />
           ))}
         </div>

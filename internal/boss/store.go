@@ -59,6 +59,8 @@ type kept struct {
 	Gone   []string          `json:"gone,omitempty"`
 	// AvatarN counts the changes of Avatar.
 	AvatarN int64 `json:"avatar_n,omitempty"`
+	// OffN counts the changes of Off.
+	OffN int64 `json:"off_n,omitempty"`
 }
 
 // Store holds the categories in categories.json.
@@ -117,7 +119,7 @@ func (s *Store) view(k kept) protocol.Category {
 	c.Ways = s.waysOf(k)
 	c.Bosses = s.living(k)
 	c.BossTaskID, c.HomeDeviceID = s.main(k)
-	c.Projects, c.Ways.Wishes = append([]string{}, c.Projects...), append([]string{}, c.Ways.Wishes...)
+	c.Projects, c.Also, c.Ways.Wishes = append([]string{}, c.Projects...), append([]string{}, c.Also...), append([]string{}, c.Ways.Wishes...)
 	c.Repos, c.Devices, c.Extensions = append([]string{}, c.Repos...), append([]string{}, c.Devices...), append([]string{}, c.Extensions...)
 	c.Matched = []string{}
 	if c.Auto.PerDay == 0 {
@@ -202,6 +204,19 @@ func (s *Store) Make(ch protocol.CategoryChange) (protocol.Category, error) {
 	return c, err
 }
 
+// AlsoOf are the categories whose bosses look after a project that belongs to another.
+func (s *Store) AlsoOf(project string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, k := range s.list {
+		if !k.Off && slices.Contains(k.Also, project) {
+			out = append(out, k.ID)
+		}
+	}
+	return out
+}
+
 // Update changes the category; what it was can be brought back with Undo.
 func (s *Store) Update(id string, ch protocol.CategoryChange) (protocol.Category, error) {
 	s.mu.Lock()
@@ -232,7 +247,7 @@ func (s *Store) Undo(id string) (protocol.Category, error) {
 	}
 	old := next[i].Before[n-1]
 	was := rule(next[i])
-	next[i].Name, next[i].Projects = old.Name, old.Projects
+	next[i].Name, next[i].Projects, next[i].Also = old.Name, old.Projects, old.Also
 	if s.setWays(&next[i], old.Ways) {
 		defer s.nudge()
 	}
@@ -293,6 +308,7 @@ func (s *Store) SetBoss(id, task string) error {
 	ways := s.waysOf(next[i])
 	s.leave(&next[i], "")
 	next[i].Living = []protocol.BossAt{{TaskID: task, DeviceID: s.self(), N: 1, Ways: ways}}
+	s.turnOff(&next[i], false)
 	if err := s.save(next); err != nil {
 		return err
 	}
@@ -305,6 +321,11 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 		if err := s.keep(&next[i], ch.KeepBoss); err != nil {
 			return protocol.Category{}, err
 		}
+		defer func() { s.nudge(); s.changed() }()
+	}
+	if ch.Off != nil && s.turnOff(&next[i], *ch.Off) {
+		// Undo is for how a boss works, not for whether there is one.
+		next[i].Before = nil
 		defer func() { s.nudge(); s.changed() }()
 	}
 	c := s.view(next[i])
@@ -323,9 +344,16 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 	if ch.Projects != nil {
 		c.Projects = append([]string{}, *ch.Projects...)
 	}
+	if ch.Also != nil {
+		c.Also = append([]string{}, *ch.Also...)
+	}
 	if ch.Ways != nil {
-		if p := ch.Ways.AddProject; p != "" && !slices.Contains(c.Projects, p) {
-			c.Projects = append(c.Projects, p)
+		if p := ch.Ways.AddProject; p != "" && !slices.Contains(c.Projects, p) && !slices.Contains(c.Also, p) {
+			if slices.ContainsFunc(next, func(k kept) bool { return k.ID != c.ID && !k.Off && slices.Contains(k.Projects, p) }) {
+				c.Also = append(c.Also, p)
+			} else {
+				c.Projects = append(c.Projects, p)
+			}
 		}
 		var err error
 		silent := c.Name == c.Ways.Name
@@ -363,6 +391,8 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 		// A project belongs to one boss only: it leaves the one it was with.
 		next[j].Projects = slices.DeleteFunc(slices.Clone(next[j].Projects), func(p string) bool { return slices.Contains(c.Projects, p) })
 	}
+	c.Also = slices.DeleteFunc(slices.Clone(c.Also), func(p string) bool { return slices.Contains(c.Projects, p) })
+	inherit(next, i, slices.DeleteFunc(slices.Clone(next[i].Projects), func(p string) bool { return slices.Contains(c.Projects, p) }))
 	was := rule(next[i])
 	ways, avatar := c.Ways, c.Avatar
 	c.Ways, c.Avatar, c.BossTaskID, c.HomeDeviceID, c.Bosses = next[i].Ways, next[i].Avatar, "", "", nil
@@ -381,6 +411,19 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 		return protocol.Category{}, err
 	}
 	return s.view(s.list[i]), nil
+}
+
+// inherit gives projects that i no longer has to the first boss that looks after them as well, so that they do not end up
+// with none that they belong to.
+func inherit(next []kept, i int, left []string) {
+	for _, p := range left {
+		j := slices.IndexFunc(next, func(k kept) bool { return slices.Contains(k.Also, p) })
+		if j < 0 || j == i || slices.ContainsFunc(next, func(k kept) bool { return k.ID != next[i].ID && slices.Contains(k.Projects, p) }) {
+			continue
+		}
+		next[j].Projects = append(slices.Clone(next[j].Projects), p)
+		next[j].Also = slices.DeleteFunc(slices.Clone(next[j].Also), func(x string) bool { return x == p })
+	}
 }
 
 func (s *Store) save(next []kept) error {

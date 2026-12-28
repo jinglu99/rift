@@ -78,12 +78,7 @@ func (b *bossed) in(t *testing.T, dir, prompt string) protocol.Task {
 
 func (b *bossed) lockBoss(t *testing.T, do func(*task)) {
 	t.Helper()
-	x, err := b.m.lock(b.boss.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer x.mu.Unlock()
-	do(x)
+	b.lockTask(t, b.boss.ID, do)
 }
 
 func TestBossIsKeptAndNamed(t *testing.T) {

@@ -307,7 +307,7 @@ func (m *Manager) memoryReach(t *task) func(context.Context) (memory.Reach, stri
 	me, dir := t.kin, m.projectDir(t)
 	return func(ctx context.Context) (r memory.Reach, name string, err error) {
 		var c protocol.Category
-		if id := m.categoryOf(me); id != "" {
+		if id := m.categoryOf(me); id != "" && !m.off(id) {
 			c, _ = m.opt.Bosses.Get(id)
 			r.Category, name = memory.CategoryScope(id), c.Ways.Name
 		}

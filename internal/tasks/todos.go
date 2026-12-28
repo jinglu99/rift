@@ -87,8 +87,14 @@ func putBack(t *protocol.Todo) error {
 
 // shown works out where t stands from what its task is at.
 func (m *Manager) shown(ctx context.Context, t protocol.Todo, tasks map[string]protocol.Task) (protocol.Todo, error) {
-	t.CategoryID = m.categoryOfProject(t.Project)
 	task, there := tasks[t.TaskID]
+	if there && task.CategoryID != "" {
+		t.CategoryID = task.CategoryID
+	}
+	// Kept is only what another boss than the one of the project added.
+	if t.CategoryID == "" || !m.looksAfter(t.CategoryID, t.Project) {
+		t.CategoryID = m.categoryOfProject(t.Project)
+	}
 	if there {
 		if t.Title == "" {
 			t.Title = task.Title
@@ -458,6 +464,7 @@ func (m *Manager) todoRests(ctx context.Context, t *task) error {
 	}
 	said := lastAnswer(talk)
 	giver, given := m.givenBy(t.kin)
+	given = given && !m.leaderless(t.kin)
 	now, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {
 		if x.State != protocol.TodoDoing || x.TaskID != t.t.ID {
 			return nil
@@ -491,7 +498,7 @@ func (m *Manager) boardWork(ctx context.Context, from protocol.Task, me kin, chi
 	if title = strings.TrimSpace(title); title != "" && written(protocol.TodoChange{Title: &title}) == nil {
 		ch.Title = &title
 	}
-	t := protocol.Todo{ID: "todo_" + randHex(8), Project: project, State: protocol.TodoDoing, TaskID: child.ID, AddedBy: &protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}
+	t := protocol.Todo{ID: "todo_" + randHex(8), Project: project, CategoryID: m.categoryOf(me), State: protocol.TodoDoing, TaskID: child.ID, AddedBy: &protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}
 	fill(&t, ch)
 	added, err := m.opt.Store.AddTodo(ctx, t)
 	if err != nil {
@@ -545,7 +552,7 @@ func pairs(s string) map[string]bool {
 // visibleTodo is the one with id, if the agent of a task of kind me may know of it.
 func (m *Manager) visibleTodo(ctx context.Context, me kin, id string) (protocol.Todo, error) {
 	t, err := m.opt.Store.Todo(ctx, id)
-	if errors.Is(err, store.ErrNoTodo) || err == nil && m.categoryOfProject(t.Project) != m.categoryOf(me) {
+	if errors.Is(err, store.ErrNoTodo) || err == nil && !m.looksAfter(m.categoryOf(me), t.Project) {
 		return t, &UserError{"任务板上没有这件事"}
 	}
 	return t, err
@@ -584,7 +591,7 @@ func (m *Manager) hubTodosHere(ctx context.Context, me kin, req protocol.AgentHu
 	}{{protocol.ColumnYou, "等用户"}, {protocol.ColumnNow, "正在做"}, {protocol.ColumnNext, "接下来"}, {protocol.ColumnLater, "暂时不做"}, {protocol.ColumnDone, "最近做完的"}} {
 		first := true
 		for _, t := range list.Todos {
-			if t.Column != col.is || t.CategoryID != cat || want != "" && t.Project != want {
+			if t.Column != col.is || !m.looksAfter(cat, t.Project) || want != "" && t.Project != want {
 				continue
 			}
 			if first {
@@ -646,7 +653,7 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 			return "", err
 		}
 	}
-	if m.categoryOfProject(project) != m.categoryOf(me) {
+	if !m.looksAfter(m.categoryOf(me), project) {
 		return "", &UserError{"请用 project 说明是哪个项目的事"}
 	}
 	// Not two at once: each would miss the other.
@@ -662,7 +669,7 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 	}
 	mine := 0
 	for _, t := range append(open, dropped...) {
-		if m.categoryOfProject(t.Project) != m.categoryOf(me) {
+		if !m.looksAfter(m.categoryOf(me), t.Project) {
 			continue
 		}
 		over := t.State == protocol.TodoDropped
@@ -680,7 +687,7 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 	if mine >= maxAdded {
 		return "", &UserError{fmt.Sprintf("你加的事已经有 %d 件没做完，先不要再加", mine)}
 	}
-	t := protocol.Todo{ID: "todo_" + randHex(8), Project: project, State: protocol.TodoNext, AddedBy: &protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote}}
+	t := protocol.Todo{ID: "todo_" + randHex(8), Project: project, CategoryID: m.categoryOf(me), State: protocol.TodoNext, AddedBy: &protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote}}
 	if ch.State != nil && *ch.State == protocol.TodoLater {
 		if ch.Note == nil || strings.TrimSpace(*ch.Note) == "" {
 			return "", &UserError{"放进暂时不做要在 note 里写原因"}

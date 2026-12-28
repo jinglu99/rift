@@ -23,4 +23,5 @@
 ## 影响
 
 - `Category.avatar`、`BossRule.avatar`；`internal/boss/avatar.go`，`shared/avatar.ts`；`protocol.Version` 不变，不改 SQLite。
-- 停用和互相帮忙分两步随后加入。
+- `Category.off`、`BossRule.off`、`CategoryChange.off`：停用单独计次，和头像一样。
+- 互相帮忙随后加入。

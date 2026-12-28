@@ -46,7 +46,7 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	if err == nil {
 		err = m.tell(ctx, t)
 	}
-	boss := t.kin.role == protocol.RoleBoss
+	boss := t.kin.bossy()
 	t.mu.Unlock()
 	if done {
 		m.letGo(ctx, id)

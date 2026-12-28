@@ -1,14 +1,18 @@
 import { type DeviceCategories, dutyOf } from '@shared/bosses';
 import {
   deviceRows,
+  held,
   type HeldProject,
+  joint,
   type OwnDevice,
   ownDevices,
   pageText,
   type ProjectRow,
   projectRows,
   readFrom,
+  stopText,
   unseen,
+  withText,
 } from '@shared/bosspage';
 import { modeName } from '@shared/format';
 import { styles as ways, workerModes } from '@shared/hub';
@@ -28,6 +32,7 @@ import { Face } from '@/components/bosses';
 import { Button } from '@/components/button';
 import { AvatarSheet } from '@/components/settings/avatar-sheet';
 import { BossHome } from '@/components/settings/boss-home';
+import { Confirm } from '@/components/settings/confirm';
 import { Pick } from '@/components/settings/pick';
 import {
   Entry,
@@ -37,7 +42,7 @@ import {
   Problem,
   SettingPage,
 } from '@/components/setting-page';
-import { Choice, Segments, Sheet } from '@/components/sheet';
+import { Choice, Segments, Sheet, SheetItem } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import { TextPrompt } from '@/components/text-prompt';
 import { useTaskStore } from '@/rift/tasks';
@@ -64,6 +69,7 @@ export function BossesPage() {
   const [typing, setTyping] = useState<Typing>('');
   const [moving, setMoving] = useState<Move>();
   const [looking, setLooking] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const ask = useAsk();
   const online = own
     .filter((o) => o.online)
@@ -89,7 +95,9 @@ export function BossesPage() {
     return () => clearInterval(t);
   }, [load]);
 
-  const list = read && categories[read.at];
+  const all = read && categories[read.at];
+  const list = all?.filter((x) => !x.off);
+  const stopped = all?.filter((x) => x.off) ?? [];
   const c = list?.find((x) => x.id === at) ?? list?.[0];
   const run = async (
     route: Route,
@@ -125,8 +133,31 @@ export function BossesPage() {
       if (e) return setError(`${p.own.name}：${e}`);
     }
   };
+  // join has the boss look after projects of another as well, or no longer.
+  const join = async (row: ProjectRow, yes: boolean) => {
+    for (const p of row.places) {
+      const there = categories[p.own.at]?.find((x) => x.id === c?.id);
+      if (!there) continue;
+      let known = true;
+      const e = await run(
+        routes.updateCategory(p.own.at, there.id, {
+          also: toggled(there.also ?? [], p.path, yes),
+        }),
+        p.own.at,
+        // An older riftd leaves it as it was without a word.
+        (now) => (known = !!now.also),
+      );
+      if (e || !known)
+        return setError(`${p.own.name}：${e ?? pageText.joinTooOld}`);
+    }
+  };
   const move = (row: ProjectRow, to?: Category) => {
-    const say = widened(row.places[0]?.category, to, row.name);
+    const say = [
+      !to && row.with[0] && `移出后，“${row.name}”主要归${row.with[0]}。`,
+      widened(row.places[0]?.category, to, row.name),
+    ]
+      .filter(Boolean)
+      .join('');
     if (say) setMoving({ places: row.places, to, say });
     else void put(row.places, to);
   };
@@ -156,6 +187,14 @@ export function BossesPage() {
       <Note>{pageText.lead}</Note>
       {devices !== null && !read && <Note>你的电脑和服务器都不在线。</Note>}
       <Problem>{error}</Problem>
+      {read && all && !c && (
+        <Entry
+          label="新总管"
+          icon="plus"
+          end={null}
+          onPress={() => setTyping('new boss')}
+        />
+      )}
       {list && c && read && (
         <View key={c.id}>
           <Group>
@@ -201,7 +240,13 @@ export function BossesPage() {
               onClose={() => setLooking(false)}
             />
           )}
-          <Holds category={c} own={own} categories={categories} onMove={move} />
+          <Holds
+            category={c}
+            own={own}
+            categories={categories}
+            onMove={move}
+            onJoin={(r, yes) => void join(r, yes)}
+          />
           {ruled(c) ? (
             <>
               {c.clash && (
@@ -307,6 +352,27 @@ export function BossesPage() {
             />
           )}
           <Entry
+            label={`不用${c.ways.name}了`}
+            note={pageText.stop}
+            icon="close"
+            end={null}
+            onPress={() => setStopping(true)}
+          />
+          {stopping && (
+            <Stopping
+              category={c}
+              own={own}
+              categories={categories}
+              onStop={() =>
+                run(
+                  routes.updateCategory(read.at, c.id, { off: true }),
+                  read.at,
+                )
+              }
+              onClose={() => setStopping(false)}
+            />
+          )}
+          <Entry
             label="新总管"
             icon="plus"
             end={null}
@@ -355,18 +421,75 @@ export function BossesPage() {
               />
             </Sheet>
           )}
-          {typing === 'new boss' &&
-            prompt('新总管的名字', '', (name) =>
-              // An older riftd needs both.
-              run(
-                routes.makeCategory(read.at, { name, ways: { name } }),
-                read.at,
-                (made) => setAt(made.id),
-              ),
-            )}
         </View>
       )}
+      {read &&
+        typing === 'new boss' &&
+        prompt('新总管的名字', '', (name) =>
+          // An older riftd needs both.
+          run(
+            routes.makeCategory(read.at, { name, ways: { name } }),
+            read.at,
+            (made) => setAt(made.id),
+          ),
+        )}
+      {read && stopped.length > 0 && (
+        <Group title="不用的总管">
+          {stopped.map((x) => (
+            <Entry
+              key={x.id}
+              label={x.ways.name}
+              note={[dutyOf(x), '对话在已归档里'].filter(Boolean).join(' · ')}
+              mark={<Face name={x.ways.name} avatar={x.avatar} size={28} />}
+              end={
+                <TextButton
+                  label="再请它回来"
+                  quiet
+                  onPress={() =>
+                    void run(
+                      routes.updateCategory(read.at, x.id, { off: false }),
+                      read.at,
+                      () => setAt(x.id),
+                    )
+                  }
+                />
+              }
+            />
+          ))}
+        </Group>
+      )}
     </SettingPage>
+  );
+}
+
+// Stopping asks before the user does without a boss, and says what stays.
+function Stopping(props: {
+  category: Category;
+  own: OwnDevice[];
+  categories: DeviceCategories;
+  onStop(): Promise<string | null>;
+  onClose(): void;
+}) {
+  const { category: c } = props;
+  const { projects, same } = useTaskStore();
+  const text = stopText(
+    c,
+    props.own,
+    projectRows({ ...props, projects, same, pick: held(c) }),
+  );
+  return (
+    <Confirm
+      title={text.title}
+      body={text.body}
+      action="不用它了"
+      danger={false}
+      onYes={props.onStop}
+      onClose={props.onClose}
+    >
+      {text.keeps.map((k) => (
+        <Note key={k.title}>{`${k.title}。${k.note}。`}</Note>
+      ))}
+    </Confirm>
   );
 }
 
@@ -379,37 +502,65 @@ function Holds(props: {
   own: OwnDevice[];
   categories: DeviceCategories;
   onMove(row: ProjectRow, to?: Category): void;
+  onJoin(row: ProjectRow, yes: boolean): void;
 }) {
   const { category: c } = props;
   const { projects, same } = useTaskStore();
   const [open, setOpen] = useState(false);
-  const rows = (pick: (x: Category | undefined) => boolean) =>
+  // One of another boss, on its way to this one.
+  const [taking, setTaking] = useState<ProjectRow>();
+  const rows = (pick: Parameters<typeof projectRows>[0]['pick']) =>
     projectRows({ ...props, projects, same, pick });
-  const mine = rows((x) => x?.id === c.id);
-  const free = rows((x) => !x);
-  const others = rows((x) => !!x && x.id !== c.id);
+  const mine = rows(held(c));
+  const free = rows((x, also) => !x && !also.length);
+  const others = rows(
+    (x, also) => (!!x || also.length > 0) && !held(c)(x, also),
+  );
   const away = unseen(props.own, props.categories);
   const line = (r: ProjectRow) => {
-    const here = r.places[0]?.category?.id === c.id;
-    const boss = r.places[0]?.category?.ways.name;
-    const how = r.auto
-      ? '自动归类'
-      : r.away
-        ? '离线'
-        : here
-          ? '手动选的'
-          : boss && `现在归${boss}`;
+    const main = r.places[0]?.category;
+    const mineToo = mine.includes(r);
+    const here = mineToo && !joint(r, c);
+    const boss = main?.off ? undefined : main?.ways.name;
+    const how =
+      joint(r, c) && mineToo
+        ? withText(r, c)
+        : r.auto
+          ? '自动归类'
+          : r.away
+            ? '离线'
+            : here
+              ? '手动选的'
+              : boss && `现在归${boss}`;
     return (
       <Entry
         key={r.key}
         label={r.name}
-        note={[places(r), how].filter(Boolean).join(' · ')}
+        note={[places(r), how, here && withText(r, c)]
+          .filter(Boolean)
+          .join(' · ')}
         end={
-          r.auto || r.away ? null : (
+          r.away || (r.auto && here) ? null : (
             <TextButton
-              label={here ? '移出' : `归${c.ways.name}`}
+              label={
+                here
+                  ? '移出'
+                  : mineToo
+                    ? '退出'
+                    : boss
+                      ? '加进来'
+                      : `归${c.ways.name}`
+              }
               quiet
-              onPress={() => props.onMove(r, here ? undefined : c)}
+              onPress={() =>
+                here
+                  ? props.onMove(r)
+                  : mineToo
+                    ? props.onJoin(r, false)
+                    : boss
+                      ? setTaking(r)
+                      : props.onMove(r, c)
+              }
             />
           )
         }
@@ -432,9 +583,7 @@ function Holds(props: {
       {mine.length === 0 && <Note>还没有项目。</Note>}
       {free.length + others.length > 0 && (
         <Entry
-          label={
-            free.length ? pageText.free(free.length) : '从别的总管那里移过来'
-          }
+          label={free.length ? pageText.free(free.length) : '别的总管的项目'}
           note={free.length ? pageText.freeNote : ''}
           value={open ? '收起' : '展开'}
           end={null}
@@ -442,6 +591,32 @@ function Holds(props: {
         />
       )}
       {open && [...free, ...others].map(line)}
+      {taking && (
+        <Sheet
+          label={`“${taking.name}”怎么加进来`}
+          title={`“${taking.name}”怎么加进来`}
+          onClose={() => setTaking(undefined)}
+        >
+          <SheetItem
+            label="一起负责"
+            note={`主要还是归${taking.places[0]?.category?.ways.name}，${c.ways.name}也能看进展、派活`}
+            onPress={() => {
+              setTaking(undefined);
+              props.onJoin(taking, true);
+            }}
+          />
+          {!taking.auto && (
+            <SheetItem
+              label={`改归${c.ways.name}`}
+              note={`${taking.places[0]?.category?.ways.name}不再管它`}
+              onPress={() => {
+                setTaking(undefined);
+                props.onMove(taking, c);
+              }}
+            />
+          )}
+        </Sheet>
+      )}
     </Group>
   );
 }

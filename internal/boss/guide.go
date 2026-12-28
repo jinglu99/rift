@@ -40,12 +40,15 @@ func Describe(c protocol.Category) string {
 			fmt.Fprintf(&b, "  - %s\n", x)
 		}
 	}
-	if all := append(slices.Clone(c.Projects), c.Matched...); len(all) == 0 {
+	if all := append(slices.Clone(c.Projects), c.Matched...); len(all)+len(c.Also) == 0 {
 		b.WriteString("- 管的项目：还没有\n")
 	} else {
 		b.WriteString("- 管的项目：\n")
 		for _, p := range all {
 			fmt.Fprintf(&b, "  - %s（%s）\n", filepath.Base(p), p)
+		}
+		for _, p := range c.Also {
+			fmt.Fprintf(&b, "  - %s（%s），主要归别的总管，你一起负责\n", filepath.Base(p), p)
 		}
 	}
 	return b.String()
@@ -93,6 +96,11 @@ func Guide(c protocol.Category, unsorted []string) string {
 - 派活前先用 list_todos 看有没有现成的；有就带上 todo_id。
 - 发现该做但现在不做的，用 add_todo 加上；重大的写明 major，等用户批准。
 - 一批检查通过、可以给用户看了，对每件事用 change_todo 写 ready（怎么测）和 result（用户能感觉到什么）。还没合并、用户现在试不了的，先不写 ready，等能试了再写。用户点“没问题”才算做完，点“还有问题”会直接退回做它的任务，你会收到那个任务的新结果。
+
+## 和别的总管一起负责的项目
+- 有的项目不只你一个总管。你看得到那里所有的任务，别人派的也看得到，用 list_tasks 和 read_task 就能回答进展。
+- 派活前先看有没有人在改同一处；别的总管派的任务，你要发消息或叫停得先经过用户。
+- 用户让你也负责别的总管的项目时，用 change_my_ways 的 add_project 写那个项目的名字，它仍主要归原来的总管。
 
 ## 一起合并
 - 每个任务做完只跑和改动相关的测试，不各自跑完整检查，不各自合并。

@@ -904,6 +904,8 @@ export type Category = {
   id: string;
   name: string;
   projects: string[];
+  // Those of another boss that this one looks after as well; missing from an older riftd.
+  also?: string[];
   ways: BossWays;
   // Missing from an older riftd.
   avatar?: Avatar;
@@ -923,6 +925,8 @@ export type Category = {
   extensions?: string[];
   // Whether this device begins what is next for it by itself.
   auto?: AutoStart;
+  // The user does without this boss: its projects count as nobody's, and devices stays in force.
+  off?: boolean;
   // Two devices changed those at the same time; the stricter is in force until the user has looked.
   clash?: boolean;
 };
@@ -930,6 +934,7 @@ export type Category = {
 export type CategoryChange = {
   name?: string;
   projects?: string[];
+  also?: string[];
   ways?: WaysChange;
   avatar?: Avatar;
   repos?: string[];
@@ -939,6 +944,8 @@ export type CategoryChange = {
   settled?: boolean;
   // The conversation of the boss to keep where there are several.
   keep_boss?: string;
+  // Does without the boss, or has it back to be started anew.
+  off?: boolean;
 };
 
 // A device begins what is next on the board, one thing at a time, while it has nothing to do.
@@ -972,6 +979,12 @@ export type BossRule = {
   living: BossAt[];
   gone: string[];
   avatar?: AvatarRule;
+  off?: OffRule;
+};
+
+export type OffRule = {
+  n: number;
+  on: boolean;
 };
 
 export type CategorySync = {

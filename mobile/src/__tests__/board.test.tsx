@@ -131,7 +131,7 @@ describe('the board', () => {
         name: '登录不再掉线，正在改',
       }),
     ).toBeTruthy();
-    await fireEvent.press(screen.getByRole('tab', { name: /^工作/ }));
+    await fireEvent.press(screen.getByRole('tab', { name: /^小北/ }));
     expect(screen.queryByText('整理相册')).toBeNull();
     expect(
       screen.getByRole('header', { name: '小北有 1 件事等你' }),

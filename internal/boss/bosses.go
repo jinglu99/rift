@@ -122,6 +122,29 @@ func (s *Store) keep(k *kept, task string) error {
 	return nil
 }
 
+func (k *kept) offRule() *protocol.OffRule {
+	if k.OffN == 0 {
+		return nil
+	}
+	return &protocol.OffRule{N: k.OffN, On: k.Off}
+}
+
+// turnOff has the user do without the boss, or have it back, and says whether that is a change. What limits where its
+// work may be done stays.
+func (s *Store) turnOff(k *kept, off bool) bool {
+	if k.Off == off {
+		return false
+	}
+	if off {
+		k.Ways = s.waysOf(*k)
+		k.B++
+		s.leave(k, "")
+		k.Auto.On = false
+	}
+	k.Off, k.OffN = off, k.OffN+1
+	return true
+}
+
 // Lose notes that a boss's conversation is no more, without another having taken over.
 func (s *Store) Lose(id, task string) error {
 	s.mu.Lock()
@@ -159,7 +182,7 @@ func (s *Store) HandedOver(id, task string) bool {
 func (s *Store) said() protocol.CategorySync {
 	out := protocol.CategorySync{Rules: s.rules(), Bosses: []protocol.BossRule{}}
 	for _, k := range s.list {
-		if k.B > 0 || k.AvatarN > 0 || len(k.Living)+len(k.Gone) > 0 {
+		if k.B > 0 || k.AvatarN > 0 || k.OffN > 0 || len(k.Living)+len(k.Gone) > 0 {
 			out.Bosses = append(out.Bosses, s.bossRule(k))
 		}
 	}
@@ -171,7 +194,7 @@ func (s *Store) bossRule(k kept) protocol.BossRule {
 	w := k.Ways
 	w.Wishes = append([]string{}, w.Wishes...)
 	w.WorkerMode = cmp.Or(w.WorkerMode, protocol.PermissionAuto)
-	return protocol.BossRule{ID: k.ID, N: k.B, Ways: w, Living: s.living(k), Gone: append([]string{}, k.Gone...), Avatar: k.avatarRule()}
+	return protocol.BossRule{ID: k.ID, N: k.B, Ways: w, Living: s.living(k), Gone: append([]string{}, k.Gone...), Avatar: k.avatarRule(), Off: k.offRule()}
 }
 
 // waysAhead orders two ways of one boss like ahead: the later change first, then what lets it do less.
@@ -210,6 +233,13 @@ func (s *Store) meetBoss(k *kept, r protocol.BossRule) bool {
 		k.Ways, k.B = r.Ways, r.N
 	}
 	k.meetAvatar(r.Avatar)
+	if r.Off != nil && (r.Off.N > k.OffN || r.Off.N == k.OffN && r.Off.On && !k.Off) {
+		k.Off, k.OffN = r.Off.On, r.Off.N
+	}
+	if k.Off {
+		s.leave(k, "")
+		k.Auto.On = false
+	}
 	if written(s.bossRule(*k)) == written(mine) {
 		*k = was
 		return false
@@ -236,7 +266,7 @@ func soundBoss(r protocol.BossRule) (protocol.BossRule, bool) {
 	if !categoryIDs.MatchString(r.ID) || r.N < 0 || r.N > maxN || len(r.Living) > maxBosses || len(r.Gone) > maxGone || slices.ContainsFunc(r.Gone, func(s string) bool { return !id(s) }) {
 		return r, false
 	}
-	if !soundAvatar(r.Avatar) {
+	if !soundAvatar(r.Avatar) || r.Off != nil && (r.Off.N < 1 || r.Off.N > maxN) {
 		return r, false
 	}
 	var ok bool
