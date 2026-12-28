@@ -103,6 +103,29 @@ func TestBossIsKeptAndNamed(t *testing.T) {
 	}
 }
 
+// A link in a project that leads out of it is no way to other files, and is said to be that: the project is the boss's.
+func TestBossIsToldThatALinkLeadsOut(t *testing.T) {
+	b := newBossed(t)
+	out := t.TempDir()
+	if err := os.Symlink(out, filepath.Join(b.app, "out")); err != nil {
+		t.Fatal(err)
+	}
+	b.lockBoss(t, func(x *task) {
+		for path, want := range map[string]string{
+			filepath.Join(b.app, "out"):         "快捷方式",
+			filepath.Join(b.app, "out", "a.md"): "快捷方式",
+			filepath.Join(b.blog, "a.md"):       "不归你管",
+			out:                                 "不归你管",
+			b.app + "/../blog/a.md":             "不归你管",
+		} {
+			got, why := b.m.decide(x, "Read", map[string]any{"file_path": path})
+			if got != policy.Deny || !strings.Contains(why, want) {
+				t.Errorf("%s: %s %q, want it to say %s", path, got, why, want)
+			}
+		}
+	})
+}
+
 func TestBossDoesNotDoTheWorkItself(t *testing.T) {
 	b := newBossed(t)
 	b.lockBoss(t, func(x *task) {

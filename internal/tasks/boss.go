@@ -374,6 +374,9 @@ func (m *Manager) decideBoss(t *task, tool string, input map[string]any) (policy
 		if p == "" || workdirs.Within(p, t.t.Workdir, roots) {
 			return policy.Allow, ""
 		}
+		if inByName(p, t.t.Workdir, roots) {
+			return policy.Deny, "这是个快捷方式，指向项目外面，看不到：" + p
+		}
 		return policy.Deny, "这里不归你管，看不到：" + p
 	}
 	switch {
@@ -383,6 +386,17 @@ func (m *Manager) decideBoss(t *task, tool string, input map[string]any) (policy
 		return policy.Allow, ""
 	}
 	return policy.Deny, "总管不自己动手。把这件事用 start_task 派给一个任务去做"
+}
+
+// inByName is whether p is inside one of roots going by its name alone, wherever links lead.
+func inByName(p, base string, roots []string) bool {
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(base, p)
+	}
+	p = filepath.Clean(p)
+	return slices.ContainsFunc(roots, func(r string) bool {
+		return p == r || strings.HasPrefix(p, r+string(filepath.Separator))
+	})
 }
 
 // loosens is whether ch lets boss t do more than it may now. Caller holds t.mu.
