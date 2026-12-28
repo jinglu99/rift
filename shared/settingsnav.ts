@@ -1,3 +1,4 @@
+import { keepAwakeText } from './devices';
 import { envVarsLead } from './envvars';
 import { memoryLead, type MemoryAt } from './memory';
 import type { AgentKind } from './types';
@@ -117,6 +118,8 @@ export function firstSettings(): SettingsAt {
   return { cat: 'general' };
 }
 
+const keepAwakeWords = '唤醒 睡眠 休眠 睡着 电源 在线 不睡 省电';
+
 // Each setting with the words people may type for it.
 const entries: {
   cat: SettingsCategory;
@@ -206,6 +209,12 @@ const entries: {
     on: ['desktop'],
   },
   {
+    cat: 'general',
+    label: keepAwakeText.label,
+    words: keepAwakeWords,
+    on: ['desktop'],
+  },
+  {
     cat: 'projects',
     label: '添加项目',
     words: '项目 目录 文件夹 工作目录 添加 新增',
@@ -240,8 +249,9 @@ const entries: {
   },
   {
     cat: 'devices',
-    label: '插着电源时保持唤醒',
-    words: '唤醒 睡眠 休眠 睡着 电源 在线 不睡 省电',
+    label: keepAwakeText.label,
+    words: keepAwakeWords,
+    on: ['web', 'phone'],
   },
   { cat: 'devices', label: '分享设备', words: '分享 共享 家人 目录 撤销' },
   { cat: 'devices', label: '移除设备', words: '移除 删除 踢出 设备' },

@@ -152,15 +152,17 @@ describe('searchSettings', () => {
     },
   );
 
-  it.each(['desktop', 'web', 'phone'] as const)(
-    'finds keeping a computer awake on %s',
-    (client) => {
-      for (const q of ['唤醒', '睡眠', '休眠'])
-        expect(searchSettings(q, { ...ctx, client }).map((r) => r.at)).toEqual([
-          { cat: 'devices' },
-        ]);
-    },
-  );
+  // The desktop app has it for its own computer in 通用; the others are no computer themselves.
+  it.each([
+    ['desktop', 'general'],
+    ['web', 'devices'],
+    ['phone', 'devices'],
+  ] as const)('finds keeping a computer awake on %s in %s', (client, cat) => {
+    for (const q of ['唤醒', '睡眠', '休眠'])
+      expect(searchSettings(q, { ...ctx, client }).map((r) => r.at)).toEqual([
+        { cat },
+      ]);
+  });
 
   it('finds user management only for admins', () => {
     expect(searchSettings('邀请', ctx).map((r) => r.label)).toEqual([]);

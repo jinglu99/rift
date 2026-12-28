@@ -486,6 +486,12 @@ test('a device says what is new, how it updates, and asks before an update cuts 
   await form.getByLabel('登录名').fill('jinglu');
   await form.getByLabel('密码').fill(fakePassword);
   await form.getByRole('button', { name: '登录' }).click();
+  // Offered only by a device that can.
+  const awake = page.getByRole('switch', { name: '插着电源时保持唤醒' });
+  await openSettings(page, '通用');
+  const own = page.getByRole('region', { name: '本机后台服务' });
+  await expect(own).toBeVisible();
+  await expect(awake).toHaveCount(0);
   await openSettings(page, '设备');
   await page.getByRole('button', { name: '打开 desk' }).click();
 
@@ -498,8 +504,6 @@ test('a device says what is new, how it updates, and asks before an update cuts 
   await way.selectOption('手动更新');
   await expect.poll(() => fake.settings.auto_update).toBe(false);
 
-  // Offered only by a device that can.
-  const awake = page.getByRole('switch', { name: '插着电源时保持唤醒' });
   await expect(awake).toHaveCount(0);
   fake.settings.keep_awake = false;
   await page.getByRole('button', { name: '返回设备' }).click();
@@ -508,6 +512,14 @@ test('a device says what is new, how it updates, and asks before an update cuts 
   await awake.click();
   await expect(awake).toBeChecked();
   expect(fake.settings.keep_awake).toBe(true);
+  // This computer's own is in 通用 too.
+  await openSettings(page, '通用');
+  await expect(own.getByRole('switch')).toBeChecked();
+  await own.getByRole('switch').click();
+  await expect(own.getByRole('switch')).not.toBeChecked();
+  expect(fake.settings.keep_awake).toBe(false);
+  await openSettings(page, '设备');
+  await page.getByRole('button', { name: '打开 desk' }).click();
 
   // Asked with what the device is doing now, not when the page last looked.
   fake.update = { ...fake.update, busy: { tasks: 2, terminals: 1 } };

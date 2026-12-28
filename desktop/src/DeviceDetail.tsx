@@ -59,7 +59,7 @@ function Block(props: {
   );
 }
 
-function Switch(props: {
+export function Switch(props: {
   label: string;
   checked: boolean;
   disabled?: boolean;

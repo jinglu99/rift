@@ -8,7 +8,7 @@ import {
 } from './AccountViews';
 import { accountDeviceFor } from '../../shared/account';
 import { AgentSettingsPage } from './AgentSettings';
-import { DeviceDetail } from './DeviceDetail';
+import { DeviceDetail, Switch } from './DeviceDetail';
 import { DevicesSection } from './Devices';
 import type { Appearance } from './appearance';
 import { AppearanceSection } from './AppearanceSection';
@@ -43,12 +43,13 @@ import {
 } from '../../shared/sessionlist';
 import type { ServiceState } from './rift';
 import type { Reply } from './riftd';
-import { sortDevices } from '../../shared/devices';
+import { keepAwakeText, sortDevices } from '../../shared/devices';
 import { type ListedProject, projectLabels } from '../../shared/projects';
 import { taskKey } from '../../shared/state';
 import type {
   Category,
   Device,
+  DeviceSettings,
   Info,
   LocalAccount,
   MemoryScopeView,
@@ -66,6 +67,16 @@ function ServiceSection({
   service: ServiceState;
 }) {
   const managed = service.state === 'ready' && service.managed;
+  // Absent where this computer cannot be kept awake.
+  const [awake, setAwake] = useState<boolean>();
+  const [error, setError] = useState('');
+  const apply = (r: Reply<DeviceSettings>) => {
+    if (r.ok) setAwake(r.data.keep_awake);
+    setError(r.ok ? '' : r.error);
+  };
+  useEffect(() => {
+    if (online) void window.rift.deviceSettings('').then(apply);
+  }, [online]);
   return (
     <section aria-label="本机后台服务">
       <div className="gh">本机后台服务</div>
@@ -81,7 +92,26 @@ function ServiceSection({
           开机自动启动
           <span className="v">{managed ? '已开启' : '未开启'}</span>
         </div>
+        {awake !== undefined && (
+          <SettingRow label={keepAwakeText.label} desc={keepAwakeText.note}>
+            <Switch
+              label={keepAwakeText.label}
+              checked={awake}
+              disabled={!online}
+              onChange={(on) =>
+                void window.rift
+                  .setDeviceSettings('', { keep_awake: on })
+                  .then(apply)
+              }
+            />
+          </SettingRow>
+        )}
       </div>
+      {error && (
+        <div className="form-err" role="alert">
+          {error}
+        </div>
+      )}
       <div className="gh-note">
         关掉 Rift
         窗口后，后台服务照常运行，任务不会停，手机和其他设备也能继续用这台电脑。
