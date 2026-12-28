@@ -1,0 +1,50 @@
+/* 从现在的 app.css 补回来的两处（导出时丢了简写） */
+.spin { border: 2px solid var(--color-separator); border-top-color: var(--color-ink-3); }
+.item .time { font: 400 11px/18px var(--font-sans); color: var(--color-ink-3); }
+@media (max-width: 1240px) { .head > .hbtn { white-space: nowrap; } }
+
+/* 新增：总管派出的任务，固定在标题栏下面（方案 A）；.low 是放在输入框上面（方案 B） */
+.bt { position: relative; z-index: 1; flex: none; padding: 12px 32px 0; }
+.bt:not(.low)::after { content: ''; position: absolute; inset: 100% 0 auto; height: 20px; background: linear-gradient(var(--color-bg), transparent); pointer-events: none; }
+.bt.low { padding: 0; margin: 0 0 8px; }
+.bt-card { display: flex; flex-direction: column; max-width: var(--chat-width, 720px); margin: 0 auto; overflow: hidden; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); }
+.bt-h { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px 0 14px; }
+.bt-h .ic, .bt-row .ic, .bt-done .ic { flex: none; }
+.bt-h b { flex: none; font: 600 13px/18px var(--font-sans); }
+.bt-h .first { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.bt-h .chev, .bt-done .chev { display: grid; flex: none; place-items: center; color: var(--color-ink-3); }
+.bt-h .chev.open, .bt-done .chev.open { transform: rotate(90deg); }
+.bt-link { flex: none; padding: 0; border: 0; background: none; font: 500 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.bt-list { min-height: 0; overflow-y: auto; }
+.bt-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 5px 12px 5px 14px; border-top: 0.5px solid var(--color-separator); }
+.bt-row .grow { flex: 1; min-width: 0; }
+.bt-row b, .bt-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bt-row b { font: 500 14px/20px var(--font-sans); }
+.bt-row small { font: 400 12px/17px var(--font-sans); color: var(--color-ink-3); }
+.bt-row small.say { color: var(--color-ink-2); }
+.bt-row small.bad { color: var(--color-error); }
+.bt-row.gone b { font-weight: 400; color: var(--color-ink-3); }
+.bt-row.old b { font-weight: 400; color: var(--color-ink-2); }
+.bt-row .btn { flex: none; }
+.bt-row > .go { display: grid; flex: none; color: var(--color-ink-3); }
+.bt-done { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px 0 14px; border-top: 0.5px solid var(--color-separator); font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.bt-card > .bt-done:first-child { border-top: 0; }
+.bt-done .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bt-done .grow i { font-style: normal; color: var(--color-ink-2); }
+
+/* 消息里的“派出去的”改成一行记录，点开看每件现在怎样 */
+.sent-b { padding: 0 14px 8px 38px; }
+.sent-b div { display: flex; gap: 12px; padding: 4px 0; font: 400 13px/20px var(--font-sans); }
+.sent-b div span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sent-b div span:last-child { flex: none; color: var(--color-ink-3); }
+
+/* 说明用的画板 */
+.sheet { box-sizing: border-box; height: 100%; padding: 32px 40px; background: var(--color-bg); font: 400 14px/20px var(--font-sans); }
+.sheet h1 { margin: 0 0 20px; font: 600 20px/28px var(--font-sans); }
+.sheet .st { display: grid; grid-template-columns: 560px 1fr; gap: 0 32px; align-items: center; margin-bottom: 10px; }
+.sheet .st > div { overflow: hidden; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); }
+.sheet .st .bt-row, .sheet .st .bt-done { border-top: 0; }
+.sheet .st > p { margin: 0; color: var(--color-ink-2); }
+.sheet .st > p b { display: block; font: 600 14px/20px var(--font-sans); color: var(--color-ink); }
+.sheet .st > div.none { padding: 14px; border-style: dashed; background: none; color: var(--color-ink-3); }
+.sheet .fromcard { margin: 0; }

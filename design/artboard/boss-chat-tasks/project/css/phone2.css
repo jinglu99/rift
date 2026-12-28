@@ -1,0 +1,26 @@
+/* 手机上的任务列表和批准卡片 */
+.ph { display: flex; flex-direction: column; }
+.ph .ptop { flex: none; }
+.ph .pf { flex: 1; min-height: 0; margin: 0 -8px; padding-right: 8px; padding-left: 8px; padding-bottom: 96px; }
+.ph .me { border-radius: 20px 20px 6px 20px; font: 400 16px/24px inherit; white-space: normal; background: var(--fill); }
+.ph .spin { width: 14px; height: 14px; border-color: var(--sep); border-top-color: var(--t3); }
+.ph .aw { width: 8px; height: 8px; box-shadow: 0 0 0 4px var(--ring); }
+.pt { flex: none; margin: 4px -4px 4px; overflow: hidden; border-radius: 16px; background: var(--surface); box-shadow: var(--sh); }
+.pt-h { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 7px 14px 7px 16px; }
+.pt .w { flex: 1; min-width: 0; }
+.pt b, .pt small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-h b { font-size: 15px; line-height: 21px; font-weight: 600; }
+.pt .m { display: grid; flex: none; place-items: center; width: 16px; }
+.pt .m svg { display: block; }
+.pt .chev { color: var(--t3); }
+.pt-r { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px 8px 16px; border-top: 1px solid var(--sep); }
+.pt-r b { font-size: 15px; line-height: 21px; font-weight: 600; }
+.pt-r small.bad { color: #d91f37; } .ph.dark .pt-r small.bad { color: #ff7a88; }
+.pt-r button { flex: none; height: 36px; padding: 0 14px; border-radius: 12px; background: var(--fill); font-size: 14px; font-weight: 600; }
+.pt-d { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px 0 16px; border-top: 1px solid var(--sep); font-size: 13px; color: var(--t3); }
+.pask { flex: none; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 3px var(--ring), var(--sh); }
+.pask .h { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px 8px; } .pask .h .aw { margin-top: 7px; } .pask .h > span { flex: 1; min-width: 0; } .pask b, .pask small { display: block; } .pask b { font-size: 16px; line-height: 23px; font-weight: 600; }
+.pask p { margin: 0; padding: 0 16px; font-size: 15px; line-height: 23px; color: var(--t2); }
+.pask .risk { margin: 10px 16px 0; padding: 8px 12px 10px; border-radius: 10px; background: var(--fill); font-size: 14px; line-height: 21px; color: var(--t2); } .pask .risk small { font-weight: 600; }
+.pask .a { display: flex; gap: 8px; padding: 12px 16px 16px; } .pask .a button { flex: 1; height: 44px; border-radius: 14px; background: var(--fill); font-size: 15px; font-weight: 600; } .pask .a .go { flex: 1.6; background: var(--cta); color: var(--ctat); }
+.prec { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 20px; } .prec span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
