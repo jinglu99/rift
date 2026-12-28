@@ -361,9 +361,11 @@ function BlockRow({
             )}
             {(!!sent || quote) && (
               <View style={styles.sentRow}>
-                <Text style={[styles.sent, { color: c.textTertiary }]}>
-                  {sent}
-                </Text>
+                {!!sent && (
+                  <Text style={[styles.sent, { color: c.textTertiary }]}>
+                    {sent}
+                  </Text>
+                )}
                 {quote && (
                   <QuoteButton label="引用这条消息" onPress={() => quote()} />
                 )}
