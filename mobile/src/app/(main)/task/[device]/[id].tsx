@@ -25,15 +25,27 @@ import { usePalette } from '@/theme/use-palette';
 // its own: a conversation is slow to draw again, and folding the device must not start it over.
 export default function TaskScreen() {
   const c = usePalette();
-  const { device, id, agent, think, panel, dir, file, line, at } =
-    useLocalSearchParams<
-      {
-        device: string;
-        id: string;
-        // The message to show, by its event: where a search found something.
-        at?: string;
-      } & PanelParams
-    >();
+  const {
+    device,
+    id,
+    agent,
+    think,
+    panel,
+    dir,
+    file,
+    line,
+    at,
+    back: from,
+  } = useLocalSearchParams<
+    {
+      device: string;
+      id: string;
+      // The message to show, by its event: where a search found something.
+      at?: string;
+      // The conversation a quote led here from.
+      back?: string;
+    } & PanelParams
+  >();
   const { size, split, list } = usePanes();
   const path = (agent ?? '').split(',').filter(Boolean);
   const open = useCallback<OpenPanel>(
@@ -110,6 +122,7 @@ export default function TaskScreen() {
               device={device}
               id={id}
               at={at}
+              back={from}
               beside={covered && split}
               agent={path[0]}
               onOpenAgent={(k) => open({ agent: k })}

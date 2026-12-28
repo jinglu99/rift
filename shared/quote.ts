@@ -137,6 +137,55 @@ const plain = (line: string) =>
     .replace(/\*\*|__|`/g, '')
     .trim();
 
+// readable is an answer without the marks it is written with, for where it is listed.
+export const readable = (text: string) =>
+  text
+    .split('\n')
+    .filter((l) => !/^\s*(```|~~~|\|[\s:|-]+\|\s*$)/.test(l))
+    .map(plain)
+    .join('\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+
+// partsOf are the pieces of an answer one can point at: its paragraphs, each item of a list, whole tables and code.
+export function partsOf(text: string): string[] {
+  const out: string[][] = [];
+  let kind = '';
+  let fence = '';
+  for (const line of text.split('\n')) {
+    const mark = /^\s*(```+|~~~+)/.exec(line)?.[1];
+    if (fence) {
+      out[out.length - 1].push(line);
+      if (mark?.startsWith(fence)) fence = kind = '';
+      continue;
+    }
+    if (mark) {
+      fence = mark;
+      out.push([line]);
+      continue;
+    }
+    if (!line.trim()) {
+      kind = '';
+      continue;
+    }
+    const now = /^\s*\|/.test(line)
+      ? 'table'
+      : /^\s*([-*+]|\d+[.)])\s/.test(line)
+        ? 'item'
+        : /^#{1,6}\s/.test(line)
+          ? 'head'
+          : 'words';
+    const goesOn =
+      kind !== '' &&
+      kind !== 'head' &&
+      (now === 'words' ? kind !== 'table' : now === 'table' && kind === now);
+    if (goesOn) out[out.length - 1].push(line);
+    else out.push([line]);
+    kind = goesOn ? kind : now;
+  }
+  return out.map((p) => p.join('\n').trim());
+}
+
 const LONG = 200;
 
 // quoteLook is what the one or two lines of a quote say.
@@ -291,3 +340,10 @@ export const pictures = (text: string): { images?: string[] } => {
   const images = imagesIn(text);
   return images.length ? { images } : {};
 };
+
+// thingQuote is something that waits for the user's yes. Quoting it approves nothing.
+export const thingQuote = (t: { title: string; text?: string }): Quote => ({
+  by: '等用户批准的事',
+  kind: 'approval',
+  text: [t.title, t.text].filter(Boolean).join('\n'),
+});

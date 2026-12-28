@@ -1,7 +1,10 @@
+import { MAX_ATTACHMENTS } from '@shared/attachments';
+import { joinMessage, messageProblem } from '@shared/pasted';
+import { quoteFrom } from '@shared/quote';
 import type { DeviceTask } from '@shared/state';
 import type { AttachmentRef, SendMode } from '@shared/types';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Dock, DockError } from '@/components/dock';
@@ -10,10 +13,13 @@ import { DraftStrip } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
 import { EnterSends } from '@/components/input-view';
 import { drafting, PastedStrip } from '@/components/pasted';
+import { QuotePicker } from '@/components/quote-picker';
+import { QuoteStrip } from '@/components/quotes';
 import { Planning, TaskOptions } from '@/components/task-options';
 import { useKept } from '@/rift/kept';
 import { useAttachments } from '@/rift/use-attachments';
 import { useCommands } from '@/rift/use-commands';
+import { useQuotes } from '@/rift/use-quoting';
 import { radius, space } from '@/theme/tokens';
 import { useSized } from '@/theme/look';
 import { usePalette } from '@/theme/use-palette';
@@ -64,6 +70,7 @@ export function Composer({
   const sized = useSized();
   const [text, setText] = useKept(`draft:${task.key}`, () => '');
   const [pastes, setPastes] = useKept<string[]>(`pastes:${task.key}`, () => []);
+  const quoting = useQuotes(task.key);
   const draft = drafting({ text, pastes }, (to) => {
     setText(to.text);
     setPastes(to.pastes);
@@ -84,6 +91,7 @@ export function Composer({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [picking, setPicking] = useState(false);
 
   const run = async (fn: () => Promise<string | null>) => {
     setBusy(true);
@@ -95,21 +103,30 @@ export function Composer({
   };
 
   const send = async (mode?: SendMode) => {
-    const t = draft.message;
     if (draft.problem) return setError(draft.problem);
     if (!hasText || files.uploading || busy || blocked) return;
+    const { quotes } = quoting;
+    const whole = joinMessage({ text, pastes, quotes });
+    const problem = messageProblem(whole);
+    if (problem) return setError(problem);
+    const pictures = quotes.flatMap((q) => q.images ?? []);
+    if (new Set(pictures).size + files.drafts.length > MAX_ATTACHMENTS)
+      return setError(
+        `一条消息最多带 ${MAX_ATTACHMENTS} 个附件，引用里的图也算，先去掉一些`,
+      );
     let ids: string[] = [];
     const sent = await run(async () => {
       const got = await files.ids();
       if (!got) return '附件没有传上去，先重试或移除它';
       ids = got;
-      return onSend(t, mode, ids);
+      return onSend(whole, mode, [...new Set([...ids, ...pictures])]);
     });
     if (!sent) return;
     // More may have been written while it was on its way.
     setText((now) => (now.trim() === text.trim() ? '' : now));
     setPastes((now) => now.filter((p) => !pastes.includes(p)));
     files.sent(ids);
+    quoting.sent(quotes);
   };
 
   // A file alone is a message too.
@@ -120,6 +137,11 @@ export function Composer({
     !files.uploading &&
     !busy &&
     !blocked;
+  const quoteNote =
+    quoting.problem ||
+    (quoting.quotes.some((q) => q.kind === 'approval')
+      ? '引用不算批准。要批准，请点卡片里的「批准」'
+      : '');
   return (
     <Dock>
       <DockError>{error || files.error}</DockError>
@@ -128,6 +150,19 @@ export function Composer({
         onPick={(x) => setText(commands.complete(x))}
       />
       <Planning task={task} disabled={!!blocked} />
+      <QuoteStrip
+        quotes={quoting.quotes}
+        home={{ device, id: taskId }}
+        onRemove={quoting.remove}
+      />
+      {!!quoteNote && (
+        <Text
+          accessibilityRole="summary"
+          style={[styles.note, { color: c.textSecondary }]}
+        >
+          {quoteNote}
+        </Text>
+      )}
       <DraftStrip files={files} device={device} taskId={taskId} />
       <PastedStrip
         pastes={pastes}
@@ -157,10 +192,16 @@ export function Composer({
           task={task}
           files={files}
           disabled={!!blocked}
+          onQuote={() => setPicking(true)}
           takeDraft={() => {
             setText('');
             setPastes([]);
-            return { text, pastes };
+            quoting.set([]);
+            // Another conversation has not what is quoted to look back at, so it goes along as text.
+            const quoted = quoting.quotes.map(
+              (q) => `${quoteFrom(q)}：\n${q.text}`,
+            );
+            return { text, pastes: [...quoted, ...pastes] };
           }}
         />
         <View style={styles.space} />
@@ -210,6 +251,17 @@ export function Composer({
           />
         )}
       </View>
+      {picking && (
+        <QuotePicker
+          here={task}
+          had={quoting.quotes.length}
+          onQuote={(list) => {
+            setPicking(false);
+            quoting.add(list);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </Dock>
   );
 }
@@ -223,6 +275,7 @@ const styles = StyleSheet.create({
     margin: -space.xs,
   },
   space: { flex: 1 },
+  note: { fontSize: 13, lineHeight: 18 },
   text: {
     maxHeight: 168,
     paddingVertical: 10,

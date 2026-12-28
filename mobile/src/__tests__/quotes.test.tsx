@@ -1,0 +1,232 @@
+import { joinMessage, splitMessage } from '@shared/pasted';
+import type { Event } from '@shared/types';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
+
+import { copyOf } from '@/rift/files';
+import { dev, task } from '@/test-utils/fixtures';
+import { openApp, openInW, wait } from '@/test-utils/open-app';
+
+jest.mock('@/rift/files', () => ({
+  ...jest.requireActual('@/rift/files'),
+  copyOf: jest.fn((name: string, mime: string, bytes: Uint8Array) => ({
+    uri: 'file:///cache/x',
+    name,
+    mime,
+    size: bytes.length,
+  })),
+  dropFile: jest.fn(),
+}));
+
+let seq = 0;
+const ev = (over: Partial<Event>): Event => ({
+  task_id: 't1',
+  seq: ++seq,
+  ts: `2026-12-28T06:${String(seq).padStart(2, '0')}:00Z`,
+  type: 'user_message',
+  ...over,
+});
+const turn = (task_id: string, asked: string, said: string): Event[] => [
+  ev({ task_id, text: asked }),
+  ev({ task_id, type: 'assistant_text', text: said }),
+  ev({ task_id, type: 'turn_done' }),
+];
+beforeEach(() => {
+  seq = 0;
+  jest.useFakeTimers();
+});
+afterEach(() => void jest.useRealTimers());
+
+const THREE =
+  '有三件事：\n\n1. 登录修好了\n2. 会员页叫「星光会员」行不行？\n3. 短信月底到期';
+
+const open = async (events = turn('t1', '今天怎么样？', THREE)) => {
+  const f = await openInW({
+    url: '/task/nA/t1',
+    prep: (f) => f.history('nA', 't1', events),
+  });
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+  );
+  return f;
+};
+const press = (name: string) => fireEvent.press(screen.getByLabelText(name));
+const type = (text: string) =>
+  fireEvent.changeText(screen.getByLabelText('消息'), text);
+const sent = (f: Awaited<ReturnType<typeof open>>) => {
+  const [, , req] = f.client.send.mock.lastCall as unknown as [
+    string,
+    string,
+    { text: string; attachment_ids?: string[] },
+  ];
+  return { ...splitMessage(req.text), ids: req.attachment_ids };
+};
+
+describe('quoting in the conversation', () => {
+  it('takes a whole answer from the line with its time, and sends it with the words', async () => {
+    const f = await open();
+    await press('引用这次回复');
+    expect(screen.getByLabelText('要发送的引用')).toBeOnTheScreen();
+    // A quote alone says nothing.
+    expect(screen.queryByLabelText('发送')).toBeNull();
+    await type('都行');
+    await press('发送');
+    expect(sent(f)).toMatchObject({
+      text: '都行',
+      quotes: [{ by: 'Claude Code', seq: 2, text: THREE }],
+    });
+    expect(screen.queryByLabelText('要发送的引用')).toBeNull();
+  });
+
+  it('takes what the user said themselves, and can be left out again', async () => {
+    const f = await open();
+    await press('引用这条消息');
+    await press('引用这次回复');
+    await fireEvent.press(screen.getAllByLabelText('取消引用')[1]);
+    await type('接着这个说');
+    await press('发送');
+    expect(sent(f).quotes).toMatchObject([
+      { by: '用户', text: '今天怎么样？' },
+    ]);
+  });
+
+  it('takes one part of an answer that is held', async () => {
+    const f = await open();
+    await fireEvent(screen.getByText(/登录修好了/), 'longPress');
+    await fireEvent.press(screen.getByText('选一段引用'));
+    await fireEvent.press(
+      screen.getByLabelText('2. 会员页叫「星光会员」行不行？'),
+    );
+    await fireEvent.press(screen.getByText('引用这一段'));
+    await type('换个名字');
+    await press('发送');
+    expect(sent(f).quotes).toMatchObject([
+      { text: '2. 会员页叫「星光会员」行不行？' },
+    ]);
+  });
+
+  it('takes three at most', async () => {
+    await open([...turn('t1', '一', '甲'), ...turn('t1', '二', '乙')]);
+    const own = screen.getAllByLabelText('引用这条消息');
+    const answers = screen.getAllByLabelText('引用这次回复');
+    for (const b of [own[0], own[1], answers[0], answers[1]])
+      await fireEvent.press(b);
+    expect(screen.getAllByLabelText('取消引用')).toHaveLength(3);
+    expect(screen.getByText(/最多引用 3 条/)).toBeOnTheScreen();
+  });
+
+  it('leads from a quote to where it was said, and back', async () => {
+    const quoted = joinMessage({
+      text: '换个名字',
+      pastes: [],
+      quotes: [{ by: 'Claude Code', seq: 2, text: '会员页叫「星光会员」' }],
+    });
+    await open([
+      ...turn('t1', '今天怎么样？', THREE),
+      ...turn('t1', quoted, '好'),
+    ]);
+    // The tags are for the agent.
+    expect(screen.queryByText(/quoted_message/)).toBeNull();
+    await press('引用，Claude Code：会员页叫「星光会员」');
+    expect(screen.getByTestId('target')).toHaveTextContent(/登录修好了/);
+    await fireEvent.press(screen.getByText('回到刚才的位置'));
+    expect(screen.getByTestId('target')).toHaveTextContent(/换个名字/);
+    expect(screen.queryByText('回到刚才的位置')).toBeNull();
+  });
+
+  it('shows what was kept when the other conversation is gone', async () => {
+    const quoted = joinMessage({
+      text: '按这个写',
+      pastes: [],
+      quotes: [
+        {
+          by: '小北',
+          chat: '会员怎么收费',
+          task: 't_gone',
+          seq: 9,
+          text: '每月 18 元',
+        },
+      ],
+    });
+    await open(turn('t1', quoted, '好'));
+    await press('引用，来自「会员怎么收费」 · 小北：每月 18 元');
+    expect(screen.getByText(/原来的对话已经删除/)).toBeOnTheScreen();
+  });
+});
+
+describe('quoting from another conversation', () => {
+  const both = async () => {
+    const f = await openApp({
+      devices: [dev('nA', 'Mac', true), dev('nB', '客厅电脑', true)],
+      prep: (f) => {
+        f.history('nA', 't1', turn('t1', '加一段收费说明', '按月还是按年？'));
+        f.history(
+          'nB',
+          't2',
+          turn('t2', '怎么收费？', '默认按年 ![价目](rift-attachment://a_1)'),
+        );
+        Object.assign(f.client, {
+          readAttachment: jest.fn(async () => ({
+            mime: 'image/png',
+            bytes: new Uint8Array([1]),
+          })),
+          upload: jest.fn(async () => ({
+            id: 'a_new',
+            name: 'x.png',
+            mime: 'image/png',
+            size: 1,
+            kind: 'image',
+          })),
+        });
+      },
+      url: '/task/nA/t1',
+    });
+    await act(async () => {
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') });
+      f.emit('nB', {
+        kind: 'task',
+        task: task('t2', 'idle', { title: '会员怎么收费' }),
+      });
+    });
+    await wait();
+    return f;
+  };
+  const pick = async () => {
+    await press('附件和设置');
+    await fireEvent.press(screen.getByText('引用'));
+    await wait();
+  };
+
+  it('chooses messages there, takes their pictures along and says where they are from', async () => {
+    const f = await both();
+    await pick();
+    await fireEvent.press(screen.getByText('会员怎么收费'));
+    await wait();
+    await press('Claude Code：默认按年 图片：价目');
+    await fireEvent.press(screen.getByText('引用 1 条'));
+    await wait();
+    await type('按这个写');
+    await press('发送');
+    expect(copyOf).toHaveBeenCalled();
+    const got = sent(f);
+    expect(got.quotes).toMatchObject([
+      {
+        by: 'Claude Code',
+        chat: '会员怎么收费',
+        task: 't2',
+        images: ['a_new'],
+        text: '默认按年 ![价目](rift-attachment://a_new)',
+      },
+    ]);
+    expect(got.ids).toEqual(['a_new']);
+  });
+
+  it('cannot open one on a device that is away', async () => {
+    const f = await both();
+    await f.setDevices([dev('nA', 'Mac', true), dev('nB', '客厅电脑', false)]);
+    await pick();
+    expect(screen.getByText('现在打不开')).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('会员怎么收费，「客厅电脑」离线'),
+    ).toBeDisabled();
+  });
+});

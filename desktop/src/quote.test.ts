@@ -9,6 +9,7 @@ import {
   imagesIn,
   localTime,
   moveImages,
+  partsOf,
   type Quote,
   quoteFrom,
   quoteLook,
@@ -96,6 +97,22 @@ describe('the lines of a quote', () => {
   ])('%s', (_, text, line, more, shape) => {
     const q = quote({ text, ...(shape === 'image' ? { images: ['a_1'] } : {}) });
     expect(quoteLook(q)).toEqual({ line, more, shape });
+  });
+
+  it('can be taken apart into what one can point at', () => {
+    expect(
+      partsOf(
+        '有三件事：\n1. 甲\n   接着甲\n2. 乙\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```\nx\n\ny\n```\n## 完\n好了',
+      ),
+    ).toEqual([
+      '有三件事：',
+      '1. 甲\n   接着甲',
+      '2. 乙',
+      '| a | b |\n|---|---|\n| 1 | 2 |',
+      '```\nx\n\ny\n```',
+      '## 完',
+      '好了',
+    ]);
   });
 
   it('says how long a long one is, and keeps all of it', () => {

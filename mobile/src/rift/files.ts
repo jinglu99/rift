@@ -5,7 +5,7 @@ import {
   validateFileInput,
 } from '@shared/attachments';
 import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
@@ -33,6 +33,20 @@ export function dropFile(uri: string) {
   } catch {
     // Already gone, or the system's to clean up.
   }
+}
+
+let copies = 0;
+
+// copyOf keeps bytes as a file of the phone for a moment, to be sent on; dropFile takes it away again.
+export function copyOf(
+  name: string,
+  mime: string,
+  bytes: Uint8Array,
+): LocalFile {
+  const file = new File(Paths.cache, `quoted-${Date.now()}-${++copies}`);
+  file.create();
+  file.write(bytes);
+  return { uri: file.uri, name, mime, size: bytes.length };
 }
 
 // A camera makes pictures larger than a message takes, and more detailed than a model looks at.

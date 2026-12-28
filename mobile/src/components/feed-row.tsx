@@ -1,6 +1,8 @@
 import { clockTime, duration } from '@shared/format';
 import { memoryChangeText } from '@shared/memory';
+import { ownFiles } from '@shared/attachments';
 import { plainMessage, splitMessage } from '@shared/pasted';
+import type { Quote } from '@shared/quote';
 import type { TurnEnd } from '@shared/turns';
 import type { MemoryNote } from '@shared/types';
 import {
@@ -53,6 +55,7 @@ import { RightClick } from '@/components/input-view';
 import { Attached } from '@/components/media';
 import type { Held } from '@/components/message-menu';
 import { PastedCards } from '@/components/pasted';
+import { QuoteButton, QuoteCards } from '@/components/quotes';
 import { Spinner } from '@/components/spinner';
 import { Markdown } from '@/markdown/markdown';
 import type { StepAction } from '@/rift/client';
@@ -80,6 +83,7 @@ type Ctx = {
   workdir: string;
   // The device the task is on, for the way to others there.
   device?: string;
+  taskId?: string;
   // Opens the sub-agent card with this key, one level below the current conversation.
   onOpenAgent(key: string): void;
   onStep: OnStep;
@@ -98,6 +102,14 @@ type Ctx = {
   times?: ReadonlyMap<string, string>;
   ends?: ReadonlyMap<string, TurnEnd>;
   onHold?(h: Held): void;
+  // Has the message being written quote a message or the answer of a turn, and leads from a quote to where it was said.
+  quoting?: {
+    has(endSeq: number): boolean;
+    loading: number | null;
+    turn(endSeq: number): void;
+    block(b: Block, part?: string): void;
+    open(q: Quote, from: number): void;
+  };
   rewind?: {
     // The messages that can be gone back to; none that were gone back on already.
     to: ReadonlySet<string>;
@@ -117,7 +129,8 @@ type Ctx = {
     old(): void;
   };
   // The block to lead the reader to, by its key, and where it turned out to be.
-  target?: { key: string; found(y: number): void };
+  // n is another one each time.
+  target?: { key: string; n?: number; found(y: number): void };
 };
 
 const toolIcon = (tool: string): IconName => {
@@ -166,7 +179,7 @@ export function Blocks(props: Ctx & { items: Block[] }) {
     return (
       <Fragment key={b.key}>
         {ctx.target?.key === b.key ? (
-          <Target found={ctx.target.found}>
+          <Target key={ctx.target.n} found={ctx.target.found}>
             <BlockRow block={b} newest={i === items.length - 1} ctx={ctx} />
           </Target>
         ) : (
@@ -209,12 +222,21 @@ function TurnFoot({ end, ctx }: { end: TurnEnd; ctx: Ctx }) {
   ].filter(Boolean);
   const fork = ctx.fork && end.fork;
   const gone = ctx.rewind?.hidden.has(end.endSeq);
-  if (!says.length && !fork) return null;
+  const { quoting } = ctx;
+  const quotes = quoting?.has(end.endSeq);
+  if (!says.length && !fork && !quotes) return null;
   return (
     <View style={styles.foot}>
       <Text style={[styles.meta, { color: c.textTertiary }]}>
         {says.join('，')}
       </Text>
+      {quotes && (
+        <QuoteButton
+          label="引用这次回复"
+          disabled={quoting!.loading !== null}
+          onPress={() => quoting!.turn(end.endSeq)}
+        />
+      )}
       {fork && fork.ok && !gone && !ctx.fork!.why && (
         <Pressable
           accessibilityRole="button"
@@ -266,16 +288,24 @@ function BlockRow({
         ...(ctx.rewind.why ? { why: ctx.rewind.why } : {}),
       }
     : undefined;
+  const { quoting } = ctx;
+  const quote = quoting && ((part?: string) => quoting.block(b, part));
   const hold = (text: string) =>
-    ctx.onHold && (() => ctx.onHold!({ text, rewind: back }));
+    ctx.onHold && (() => ctx.onHold!({ text, rewind: back, quote }));
   const sent = clockTime(ctx.times?.get(b.key) ?? '', new Date());
   switch (b.kind) {
     case 'user': {
       if (b.from)
         return (
-          <FromOthers from={b.from} text={b.text} device={ctx.device ?? ''} />
+          <FromOthers
+            from={b.from}
+            text={b.text}
+            device={ctx.device ?? ''}
+            onQuote={quote}
+          />
         );
       const said = splitMessage(b.text);
+      const own = ownFiles(b.attachments, said.quotes);
       return (
         <RightClick onMenu={hold(plainMessage(b.text)) || undefined}>
           <Pressable
@@ -283,7 +313,12 @@ function BlockRow({
             onLongPress={hold(plainMessage(b.text))}
             style={styles.mine}
           >
-            {!!b.attachments?.length && <Attached list={b.attachments} own />}
+            <QuoteCards
+              quotes={said.quotes}
+              home={{ device: ctx.device ?? '', id: ctx.taskId ?? '' }}
+              onOpen={quoting && ((q) => quoting.open(q, Number(b.key)))}
+            />
+            {own.length > 0 && <Attached list={own} own />}
             <PastedCards pastes={said.pastes} />
             {said.text !== '' && (
               <Text
@@ -297,10 +332,15 @@ function BlockRow({
                 {said.text}
               </Text>
             )}
-            {!!sent && (
-              <Text style={[styles.sent, { color: c.textTertiary }]}>
-                {sent}
-              </Text>
+            {(!!sent || quote) && (
+              <View style={styles.sentRow}>
+                <Text style={[styles.sent, { color: c.textTertiary }]}>
+                  {sent}
+                </Text>
+                {quote && (
+                  <QuoteButton label="引用这条消息" onPress={() => quote()} />
+                )}
+              </View>
             )}
           </Pressable>
         </RightClick>
@@ -313,6 +353,7 @@ function BlockRow({
           text={b.text}
           isError={b.isError}
           device={ctx.device ?? ''}
+          onQuote={b.isError ? undefined : quote}
         />
       );
     case 'handed':
@@ -320,12 +361,12 @@ function BlockRow({
     case 'say':
       return (
         <RightClick
-          onMenu={ctx.onHold && (() => ctx.onHold!({ text: b.text }))}
+          onMenu={ctx.onHold && (() => ctx.onHold!({ text: b.text, quote }))}
         >
           <Pressable
             accessible={false}
             disabled={!ctx.onHold}
-            onLongPress={() => ctx.onHold?.({ text: b.text })}
+            onLongPress={() => ctx.onHold?.({ text: b.text, quote })}
           >
             <Markdown text={b.text} cursor={b.streaming ? ' ▍' : undefined} />
           </Pressable>
@@ -1088,7 +1129,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.control,
   },
   mine: { gap: space.sm },
-  sent: { alignSelf: 'flex-end', fontSize: 12, lineHeight: 16, marginTop: -2 },
+  sent: { fontSize: 12, lineHeight: 16 },
+  sentRow: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: -2,
+    marginRight: -space.sm,
+  },
   foot: {
     flexDirection: 'row',
     alignItems: 'center',

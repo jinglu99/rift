@@ -5,7 +5,6 @@ import {
   useMemo,
   useState,
 } from 'react';
-import type { Thing } from '../../shared/board';
 import { plainMessage } from '../../shared/pasted';
 import {
   pictures,
@@ -24,13 +23,6 @@ import type { TurnEnd } from '../../shared/turns';
 // The messages a piece can be selected of to quote it.
 export const quotableBlocks =
   '.me[data-key], .say[data-key], .answer[data-key], .fromcard[data-key]';
-
-// thingQuote is something that waits for the user's yes. Quoting it approves nothing (decision 0230).
-export const thingQuote = (t: Thing): Quote => ({
-  by: '等用户批准的事',
-  kind: 'approval',
-  text: [t.title, t.text].filter(Boolean).join('\n'),
-});
 
 // useQuoting keeps what the message being written quotes, and turns what the user points at into quotes.
 export function useQuoting(p: {

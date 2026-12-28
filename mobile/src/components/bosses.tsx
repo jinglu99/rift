@@ -21,6 +21,7 @@ import {
 
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { Icon } from '@/components/icon';
+import { QuoteButton } from '@/components/quotes';
 import { RightClick } from '@/components/input-view';
 import { Line } from '@/components/list-parts';
 import { Spinner } from '@/components/spinner';
@@ -340,6 +341,7 @@ export function Answer(props: {
   text: string;
   isError: boolean;
   device: string;
+  onQuote?(): void;
 }) {
   const c = usePalette();
   const { state } = useTaskStore();
@@ -364,6 +366,9 @@ export function Answer(props: {
             </Text>
           </Pressable>
         )}
+        {props.onQuote && (
+          <QuoteButton label="引用这个回答" onPress={props.onQuote} />
+        )}
       </View>
       <Markdown text={props.text} />
     </View>
@@ -375,6 +380,7 @@ export function FromOthers(props: {
   from: MessageFrom[];
   text: string;
   device: string;
+  onQuote?(): void;
 }) {
   const c = usePalette();
   const { state } = useTaskStore();
@@ -408,6 +414,15 @@ export function FromOthers(props: {
       {open && (
         <View style={styles.fromBody}>
           <Markdown text={fromBody(text)} />
+          {props.onQuote && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => props.onQuote!()}
+              style={styles.go}
+            >
+              <Text style={[styles.goText, { color: c.text }]}>引用</Text>
+            </Pressable>
+          )}
           {from.map((f) => {
             const there = taskOf(state.tasks, props.device, f.task_id);
             return (

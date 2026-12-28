@@ -125,9 +125,10 @@ export function QueueList({ queue, disabled, onOp, onResume }: Props) {
           // The pasted texts stay as they are.
           initial={splitMessage(shown.text).text}
           onSave={(typed) => {
-            const { pastes } = splitMessage(shown.text);
-            const t = joinMessage({ text: typed, pastes });
-            return t || shown.files.length
+            // What it quotes stays as well.
+            const { pastes, quotes } = splitMessage(shown.text);
+            const t = joinMessage({ text: typed, pastes, quotes });
+            return typed.trim() || pastes.length || shown.files.length
               ? onOp(shown.id, { edit: t })
               : Promise.resolve('消息不能为空');
           }}
