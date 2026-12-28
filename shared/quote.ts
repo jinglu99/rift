@@ -121,8 +121,12 @@ export const moveImages = (text: string, to: Record<string, string>) =>
       : `（图片：${alt || '没有名字'}，没有带过来）`,
   );
 
+// picturesNamed says in words what pictures a text shows, for where they do not show.
+export const picturesNamed = (text: string) =>
+  text.replace(image, (_, alt: string) => `图片：${alt || '没有名字'}`);
+
 export type QuoteLook = {
-  // Its first line, as it reads.
+  // How it begins, as it reads.
   line: string;
   // What it is beyond that line, such as how long.
   more: string;
@@ -223,7 +227,10 @@ export function quoteLook(q: Quote): QuoteLook {
       shape: 'table',
     };
   return {
-    line: plain(first) || (q.images?.length ? '图片' : ''),
+    // As much as may fit on a line: many an answer begins with a few words that say nothing yet.
+    line:
+      readable(q.text.slice(0, 2 * LONG)).replace(/\n/g, ' ') ||
+      (q.images?.length ? '图片' : ''),
     more: long,
     shape: q.images?.length ? 'image' : 'words',
   };

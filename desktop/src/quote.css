@@ -171,11 +171,19 @@
 }
 
 /* Back to where the quote is, and what is still being looked for. */
-.tolatest.two {
-  z-index: 1;
+.composer {
+  position: relative;
 }
-.tolatest.two .tolatest-btn {
-  bottom: 40px;
+.wayback {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: 0;
+}
+.wayback.up {
+  bottom: calc(100% + 60px);
 }
 .tolatest-btn.back {
   border-color: var(--color-ink);

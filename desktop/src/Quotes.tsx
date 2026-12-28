@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { bytesOf } from '../../shared/attachments';
 import { clockTime } from '../../shared/format';
 import {
   moveImages,
@@ -223,15 +224,11 @@ export async function bringImages(
     q.images.map(async (id) => {
       const got = await fetchAttachment(from.device, from.id, pictureOf(id));
       if (got.data?.kind !== 'image') return;
-      const bytes = await fetch(got.data.src)
-        .then((r) => r.arrayBuffer())
-        .catch(() => null);
-      if (!bytes) return;
       const mime = got.data.mime;
       const r = await window.rift.uploadAttachment(to.device, to.id, {
         name: `引用的图片.${mime.split('/')[1]?.replace(/\+.*/, '') || 'png'}`,
         mime,
-        data: new Uint8Array(bytes),
+        data: bytesOf(got.data.src),
       });
       if (r.ok) moved[id] = r.data.id;
     }),

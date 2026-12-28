@@ -229,6 +229,7 @@ export function QuotePicker(props: {
             />
             <ScrollView
               keyboardShouldPersistTaps="handled"
+              style={styles.wide}
               contentContainerStyle={styles.list}
             >
               {q ? (
@@ -388,7 +389,7 @@ function Inside(props: {
     return (
       <>
         <Top title="引用哪一段" onBack={() => setPart(null)} />
-        <ScrollView contentContainerStyle={styles.list}>
+        <ScrollView style={styles.wide} contentContainerStyle={styles.list}>
           <Parts
             text={part.quote.text}
             onPick={(text) => {
@@ -413,6 +414,7 @@ function Inside(props: {
         ref={list}
         testID="quote-lines"
         maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
+        style={styles.wide}
         contentContainerStyle={styles.list}
         onContentSizeChange={() => {
           if (placed.current || !ready || seeking || target) return;
@@ -538,7 +540,9 @@ const styles = StyleSheet.create({
     paddingLeft: space.sm,
   },
   title: { flex: 1, fontSize: 20, lineHeight: 28, fontWeight: '700' },
-  list: { paddingBottom: space.lg },
+  // What is chosen reaches a little beyond the words.
+  wide: { marginHorizontal: -space.md },
+  list: { paddingHorizontal: space.md, paddingBottom: space.lg },
   head: {
     paddingTop: space.lg,
     fontSize: 13,

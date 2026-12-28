@@ -1912,7 +1912,9 @@ export function TaskView(props: {
     const { quotes } = quoting;
     const t = joinMessage({ text, pastes: pasted.pastes, quotes });
     const own = readyAttachmentIds(att.drafts);
-    const ids = [...new Set([...own, ...quotes.flatMap((q) => q.images ?? [])])];
+    const ids = [
+      ...new Set([...own, ...quotes.flatMap((q) => q.images ?? [])]),
+    ];
     const problem = messageProblem(t) ?? filesProblem(ids.length);
     if (problem) return setError(problem);
     if (hasUploading(att.drafts) || (!words && own.length === 0)) return;
@@ -2414,8 +2416,16 @@ export function TaskView(props: {
                       onQuote={(t) => quoting.add([thingQuote(t)])}
                     />
                   </div>
+                  {follow.away && (
+                    <ToLatest
+                      unread={follow.unread}
+                      onClick={() => follow.toBottom(true)}
+                    />
+                  )}
+                </div>
+                <div className="composer">
                   {(looking || props.back) && (
-                    <div className={`tolatest${follow.away ? ' two' : ''}`}>
+                    <div className={`wayback${follow.away ? ' up' : ''}`}>
                       {looking ? (
                         <button
                           className="tolatest-btn"
@@ -2435,14 +2445,6 @@ export function TaskView(props: {
                       )}
                     </div>
                   )}
-                  {follow.away && (
-                    <ToLatest
-                      unread={follow.unread}
-                      onClick={() => follow.toBottom(true)}
-                    />
-                  )}
-                </div>
-                <div className="composer">
                   {chatReadOnly(task) ? (
                     <div className="chat-ro meta">{chatReadOnlyNote}</div>
                   ) : (
@@ -2812,9 +2814,7 @@ export function TaskView(props: {
                                 )
                               }
                               onManage={props.onManageAgent}
-                              onNewTask={(p) =>
-                                props.onNewTask(p, elsewhere())
-                              }
+                              onNewTask={(p) => props.onNewTask(p, elsewhere())}
                             />
                             {!isBoss && (
                               <PickMenu

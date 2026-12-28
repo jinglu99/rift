@@ -144,8 +144,7 @@ export function useQuoting(p: {
       setProblem('');
     },
     // More may have been quoted while the message was on its way.
-    sent: (what: Quote[]) =>
-      set((all) => all.filter((q) => !what.includes(q))),
+    sent: (what: Quote[]) => set((all) => all.filter((q) => !what.includes(q))),
     replies,
     loading: wanted,
     quoteTurn: setWanted,

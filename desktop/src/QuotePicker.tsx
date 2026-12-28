@@ -8,6 +8,7 @@ import { plainMessage } from '../../shared/pasted';
 import {
   type Line,
   MAX_QUOTES,
+  picturesNamed,
   type Quote,
   quotable,
   USER,
@@ -490,7 +491,7 @@ function LineRow(props: {
             <MdImages.Provider value={null}>
               <MdLinks.Provider value={null}>
                 <div className="md">
-                  <Markdown text={quote.text} />
+                  <Markdown text={picturesNamed(quote.text)} />
                 </div>
               </MdLinks.Provider>
             </MdImages.Provider>

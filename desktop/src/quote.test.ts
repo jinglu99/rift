@@ -22,7 +22,7 @@ import {
   strangerNote,
   strangers,
 } from '../../shared/quotepick';
-import { ownFiles } from '../../shared/attachments';
+import { bytesOf, ownFiles } from '../../shared/attachments';
 import { conversation, type DeviceTask } from '../../shared/state';
 import { turnEnds, turnTimes } from '../../shared/turns';
 import type { Event, EventType } from '../../shared/types';
@@ -41,10 +41,19 @@ describe('a message with quotes', () => {
     ['one', [quote()]],
     [
       'one from elsewhere with pictures',
-      [quote({ chat: '会员 "怎么" <收费>', task: 't_1', images: ['a_1', 'a_2'] })],
+      [
+        quote({
+          chat: '会员 "怎么" <收费>',
+          task: 't_1',
+          images: ['a_1', 'a_2'],
+        }),
+      ],
     ],
     ['something to approve', [quote({ kind: 'approval', seq: undefined })]],
-    ['code that holds the tag', [quote({ text: '```\n</quoted_message>\n```' })]],
+    [
+      'code that holds the tag',
+      [quote({ text: '```\n</quoted_message>\n```' })],
+    ],
     ['three', [quote(), quote({ seq: 20 }), quote({ by: '用户', text: '好' })]],
   ])('comes back as it was: %s', (_, quotes) => {
     const clean = quotes.map(({ seq, ...q }) =>
@@ -56,7 +65,11 @@ describe('a message with quotes', () => {
 
   // Versions before 0.1.7 read pasted texts at the very end only, and commands at the very start.
   it('keeps typed words first and pasted texts last', () => {
-    const msg = joinMessage({ text: '/review', pastes: ['x'], quotes: [quote()] });
+    const msg = joinMessage({
+      text: '/review',
+      pastes: ['x'],
+      quotes: [quote()],
+    });
     expect(msg.startsWith('/review\n\n<quoted_message ')).toBe(true);
     expect(msg.endsWith('\n\n<pasted_text>\nx\n</pasted_text>')).toBe(true);
     expect(msg).toContain(quote().text);
@@ -77,25 +90,56 @@ describe('a message with quotes', () => {
     const two = [quote(), quote({ seq: 20 })];
     expect(withQuotes(two, [quote()])).toEqual(two);
     expect(withQuotes(two, [quote({ seq: 30 })])).toHaveLength(3);
-    expect(withQuotes(two, [quote({ seq: 30 }), quote({ seq: 31 })])).toBeNull();
+    expect(
+      withQuotes(two, [quote({ seq: 30 }), quote({ seq: 31 })]),
+    ).toBeNull();
     expect(chosenNote(2, 2)).toContain('最多引用 3 条');
   });
 
   it('shows the pictures of a quote with it, not as files of the message', () => {
-    const file = (id: string) => ({ id, name: id, mime: '', size: 1, kind: 'image' as const });
-    expect(ownFiles([file('a'), file('b')], [quote({ images: ['a'] })])).toEqual([file('b')]);
+    const file = (id: string) => ({
+      id,
+      name: id,
+      mime: '',
+      size: 1,
+      kind: 'image' as const,
+    });
+    expect(
+      ownFiles([file('a'), file('b')], [quote({ images: ['a'] })]),
+    ).toEqual([file('b')]);
     expect(ownFiles([file('a')], undefined)).toEqual([file('a')]);
   });
 });
 
 describe('the lines of a quote', () => {
   it.each([
-    ['words', '# 标题 **粗**\n正文', '标题 粗', '', 'words'],
-    ['code', '```ts\nconst a = 1;\nconst b = 2;\n```', 'const a = 1;', '代码 2 行', 'code'],
-    ['a table', '| 服务商 | 费用 |\n|---|---|\n| 甲 | 1 |', '服务商 / 费用', '表格 2 行', 'table'],
-    ['a picture', '![会员页](rift-attachment://a_1)', '图片：会员页', '', 'image'],
+    ['words', '# 标题 **粗**\n正文', '标题 粗 正文', '', 'words'],
+    [
+      'code',
+      '```ts\nconst a = 1;\nconst b = 2;\n```',
+      'const a = 1;',
+      '代码 2 行',
+      'code',
+    ],
+    [
+      'a table',
+      '| 服务商 | 费用 |\n|---|---|\n| 甲 | 1 |',
+      '服务商 / 费用',
+      '表格 2 行',
+      'table',
+    ],
+    [
+      'a picture',
+      '![会员页](rift-attachment://a_1)',
+      '图片：会员页',
+      '',
+      'image',
+    ],
   ])('%s', (_, text, line, more, shape) => {
-    const q = quote({ text, ...(shape === 'image' ? { images: ['a_1'] } : {}) });
+    const q = quote({
+      text,
+      ...(shape === 'image' ? { images: ['a_1'] } : {}),
+    });
     expect(quoteLook(q)).toEqual({ line, more, shape });
   });
 
@@ -118,13 +162,19 @@ describe('the lines of a quote', () => {
   it('says how long a long one is, and keeps all of it', () => {
     const text = '字'.repeat(12_000);
     expect(quoteLook(quote({ text })).more).toBe('共 12,000 字');
-    const msg = joinMessage({ text: '好', pastes: [], quotes: [quote({ text })] });
+    const msg = joinMessage({
+      text: '好',
+      pastes: [],
+      quotes: [quote({ text })],
+    });
     expect(splitMessage(msg).quotes![0].text).toBe(text);
   });
 
   it('says whose it is and where from', () => {
     expect(quoteFrom(quote({ by: '用户' }))).toBe('你');
-    expect(quoteFrom(quote({ chat: '会员怎么收费' }))).toBe('来自「会员怎么收费」 · 小北');
+    expect(quoteFrom(quote({ chat: '会员怎么收费' }))).toBe(
+      '来自「会员怎么收费」 · 小北',
+    );
     expect(quoteFrom(quote({ kind: 'approval' }))).toBe('等你批准的事');
   });
 
@@ -135,8 +185,13 @@ describe('the lines of a quote', () => {
     expect(localTime('')).toBeUndefined();
   });
 
+  it('reads the bytes of a picture without fetching it', () => {
+    expect([...bytesOf('data:image/png;base64,iVBO')]).toEqual([137, 80, 78]);
+  });
+
   it('moves pictures, and leaves the words of one that did not come along', () => {
-    const text = '看 ![甲](rift-attachment://a_1) 和 ![乙](rift-attachment://a_2)';
+    const text =
+      '看 ![甲](rift-attachment://a_1) 和 ![乙](rift-attachment://a_2)';
     expect(imagesIn(text)).toEqual(['a_1', 'a_2']);
     expect(moveImages(text, { a_1: 'a_9' })).toBe(
       '看 ![甲](rift-attachment://a_9) 和 （图片：乙，没有带过来）',
@@ -155,7 +210,15 @@ const ev = (type: EventType, over: Partial<Event> = {}): Event => ({
 const turn = (asked: string, ...said: string[]) => [
   ev('user_message', { text: asked }),
   ...said.flatMap((text, i) => [
-    ...(i ? [ev('tool_call', { tool: 'Bash', tool_use_id: `u${seq}`, input: { command: 'ls' } })] : []),
+    ...(i
+      ? [
+          ev('tool_call', {
+            tool: 'Bash',
+            tool_use_id: `u${seq}`,
+            input: { command: 'ls' },
+          }),
+        ]
+      : []),
     ev('assistant_text', { text }),
   ]),
   ev('turn_done'),
@@ -164,25 +227,38 @@ const turn = (asked: string, ...said: string[]) => [
 describe('a whole answer', () => {
   const replies = (events: Event[], complete: boolean) => {
     const items = conversation(events);
-    return [...turnReplies(items, turnEnds(items, turnTimes(events).ended), complete).values()];
+    return [
+      ...turnReplies(
+        items,
+        turnEnds(items, turnTimes(events).ended),
+        complete,
+      ).values(),
+    ];
   };
 
   it('is all the agent said in the turn, without its steps', () => {
-    expect(replies(turn('做吧', '先看一下。', '做好了。'), true)).toMatchObject([
-      { text: '先看一下。\n\n做好了。', whole: true },
-    ]);
+    expect(replies(turn('做吧', '先看一下。', '做好了。'), true)).toMatchObject(
+      [{ text: '先看一下。\n\n做好了。', whole: true }],
+    );
   });
 
   it('is not offered as whole while its beginning may be on an older page', () => {
     const events = [...turn('一', '甲'), ...turn('二', '乙')];
     expect(replies(events, false).map((r) => r.whole)).toEqual([false, true]);
-    expect(linesOf(events, false, '小北').map((l) => l.quote.text)).toEqual(['一', '二', '乙']);
+    expect(linesOf(events, false, '小北').map((l) => l.quote.text)).toEqual([
+      '一',
+      '二',
+      '乙',
+    ]);
   });
 
   it('is listed with what the user said and what other tasks answered', () => {
     const events = [
       ...turn('一', '甲'),
-      ev('answer', { text: '丙', from: [{ task_id: 'x', title: '会员页', kind: 'answer' }] }),
+      ev('answer', {
+        text: '丙',
+        from: [{ task_id: 'x', title: '会员页', kind: 'answer' }],
+      }),
     ];
     const lines = linesOf(events, true, '小北').map((l) => l.quote);
     expect(lines.map((q) => [q.by, q.kind, q.text])).toEqual([
@@ -196,10 +272,19 @@ describe('a whole answer', () => {
 
 describe('a quote from another conversation', () => {
   const task = (over: Partial<DeviceTask>) =>
-    ({ key: 'k', id: 't_k', device: '', title: '会员怎么收费', ...over }) as DeviceTask;
+    ({
+      key: 'k',
+      id: 't_k',
+      device: '',
+      title: '会员怎么收费',
+      ...over,
+    }) as DeviceTask;
   it('names it, and only then', () => {
     const here = task({ key: 'h' });
-    expect(fromChat(quote(), task({}), here)).toMatchObject({ chat: '会员怎么收费', task: 't_k' });
+    expect(fromChat(quote(), task({}), here)).toMatchObject({
+      chat: '会员怎么收费',
+      task: 't_k',
+    });
     expect(fromChat(quote(), here, here)).toEqual(quote());
   });
 

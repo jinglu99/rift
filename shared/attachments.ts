@@ -112,6 +112,14 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
+// bytesOf is what a data: address holds. The page may not fetch one.
+export function bytesOf(src: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(src.slice(src.indexOf(',') + 1));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
 export function decodeAttachmentPreview(
   name: string,
   mime: string,

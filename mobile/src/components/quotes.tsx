@@ -43,7 +43,9 @@ function Lines({ q, home }: { q: Quote; home: Home }) {
   );
   return (
     <>
-      <Icon name={iconOf(q)} size={16} color={c.textTertiary} />
+      <View style={styles.icon}>
+        <Icon name={iconOf(q)} size={16} color={c.textTertiary} />
+      </View>
       {src && <Image source={src} contentFit="cover" style={styles.picture} />}
       <View style={styles.words}>
         <Text
@@ -262,7 +264,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: space.md,
   },
-  picture: { width: 38, height: 38, borderRadius: radius.small },
+  icon: { flexShrink: 0 },
+  picture: {
+    width: 38,
+    height: 38,
+    flexShrink: 0,
+    borderRadius: radius.small,
+  },
   words: { flexShrink: 1, minWidth: 0 },
   small: { fontSize: 13, lineHeight: 18 },
   who: { fontWeight: '600' },
@@ -287,6 +295,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     marginVertical: -13,
+    marginLeft: -space.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
