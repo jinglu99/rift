@@ -120,7 +120,7 @@ func (m *Manager) pushedTitle(ctx context.Context, t *task, title string) error 
 // setAutoTitle writes no event: one would make a task the user has looked at look new, and a title event is what says
 // that the user named the task. Caller holds t.mu.
 func (m *Manager) setAutoTitle(ctx context.Context, t *task, title string) error {
-	title = cleanTitle(title)
+	title = cleanTitle(m.hide(title))
 	if title == "" || title == t.t.Title {
 		return nil
 	}

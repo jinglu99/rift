@@ -96,6 +96,17 @@ func (m *Manager) taskByToken(token string) *task {
 	return nil
 }
 
+// OthersToken is whether token belongs to another task than id, whose command brought it. One that belongs to none is
+// for the call itself to refuse.
+func (m *Manager) OthersToken(token, id string) bool {
+	t := m.taskByToken(token)
+	if token == "" || t == nil || t.lock() != nil {
+		return false
+	}
+	defer t.mu.Unlock()
+	return t.t.ID != id
+}
+
 // PublishImage stores an image file the agent of the token's task points at as that task's attachment.
 func (m *Manager) PublishImage(ctx context.Context, token, path string) (protocol.PublishImageResponse, error) {
 	var none protocol.PublishImageResponse

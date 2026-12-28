@@ -4,8 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -74,5 +77,33 @@ func TestAnErrorKeepsWordsThatAreNoKey(t *testing.T) {
 		if b, _ := io.ReadAll(resp.Body); string(b) != said {
 			t.Errorf("key %q: %s", key, b)
 		}
+	}
+}
+
+func TestKeyNames(t *testing.T) {
+	ctx := context.Background()
+	a, _, _ := twoDevices(t)
+	if _, err := a.Create(ctx, gateway); err != nil {
+		t.Fatal(err)
+	}
+	a.LocalSecrets = NewSecrets(filepath.Join(t.TempDir(), "local-provider-secrets.json"))
+	for id, v := range map[string]string{"p_gone": "sk-local-1", "p_keyless": localPlaceholderKey} {
+		if err := a.LocalSecrets.Set(id, Key{Value: v}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.List(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.KeyNames(ctx)
+	if want := map[string]string{"sk-secret": "供应商「网关」的密钥", "sk-local-1": "一个模型供应商的密钥"}; err != nil || !maps.Equal(got, want) {
+		t.Errorf("got %v, %v", got, err)
+	}
+	// One file that cannot be read does not hide what the other has.
+	if err := os.WriteFile(a.LocalSecrets.path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.KeyNames(ctx); err == nil || got["sk-secret"] == "" {
+		t.Errorf("got %v, %v", got, err)
 	}
 }

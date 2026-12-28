@@ -146,13 +146,25 @@ func settingsJSON(spec agent.SessionSpec) string {
 		}
 		s["env"] = env
 	}
+	perms := map[string]any{}
 	if len(spec.AskCommands) > 0 {
 		// Claude Code runs what the user's settings allow without a word to riftd; an ask rule goes before those.
 		ask := make([]string, len(spec.AskCommands))
 		for i, c := range spec.AskCommands {
 			ask[i] = "Bash(" + c + ":*)"
 		}
-		s["permissions"] = map[string]any{"ask": ask}
+		perms["ask"] = ask
+	}
+	if keep := spec.Guard.Patterns(); len(keep) > 0 {
+		// Those commands that plainly name a file are held to these as well, and it searches around them.
+		var deny []string
+		for _, p := range keep {
+			deny = append(deny, "Read(/"+p+")", "Edit(/"+p+")")
+		}
+		perms["deny"] = deny
+	}
+	if len(perms) > 0 {
+		s["permissions"] = perms
 	}
 	if spec.OwnMemoryOff {
 		// Two memories would drift apart, and only Rift's reaches the user's other devices.

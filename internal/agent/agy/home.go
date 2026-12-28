@@ -23,8 +23,8 @@ var errNoLogin = errors.New("agy 还没有登录")
 
 // prepareHome makes dir a --gemini-dir with the user's agy login (a link) and copies of Rift's skills. agy's own skills
 // are copied in, and its plugins and MCP servers linked in, only while x allows the host's. realHome is the user's home.
-// ask are commands agy must ask about whatever the user's settings allow.
-func prepareHome(dir, realHome string, x *agent.Extensions, ask ...string) error {
+// first are rules that go before what the user's settings allow, by their kind.
+func prepareHome(dir, realHome string, x *agent.Extensions, first map[string][]string) error {
 	gemini := filepath.Join(realHome, ".gemini")
 	own := filepath.Join(gemini, "antigravity-cli")
 	if _, err := os.Stat(filepath.Join(own, tokenFile)); err != nil {
@@ -38,9 +38,9 @@ func prepareHome(dir, realHome string, x *agent.Extensions, ask ...string) error
 	if err := ensureLink(filepath.Join(cli, tokenFile), filepath.Join(own, tokenFile)); err != nil {
 		return fmt.Errorf("link agy login: %w", err)
 	}
-	if b, err := os.ReadFile(filepath.Join(own, "settings.json")); err == nil || len(ask) > 0 {
-		if len(ask) > 0 {
-			if b, err = askFirst(b, ask); err != nil {
+	if b, err := os.ReadFile(filepath.Join(own, "settings.json")); err == nil || len(first) > 0 {
+		if len(first) > 0 {
+			if b, err = withRules(b, first); err != nil {
 				return fmt.Errorf("edit agy settings: %w", err)
 			}
 		}
@@ -80,9 +80,21 @@ func prepareHome(dir, realHome string, x *agent.Extensions, ask ...string) error
 	return nil
 }
 
-// askFirst adds ask rules for commands to agy's settings: agy runs what an allow rule covers without a word to riftd, and
-// an ask rule goes before those. Settings it cannot read are not the user's any more to agy either.
-func askFirst(settings []byte, commands []string) ([]byte, error) {
+// rules are what agy must ask about and what it may not do, whatever the user's settings allow.
+func rules(spec agent.SessionSpec) map[string][]string {
+	out := map[string][]string{}
+	for _, c := range spec.AskCommands {
+		out["ask"] = append(out["ask"], "command("+c+")")
+	}
+	for _, f := range spec.Guard.Files() {
+		out["deny"] = append(out["deny"], "read_file("+f+")", "write_file("+f+")")
+	}
+	return out
+}
+
+// withRules adds rules to agy's settings: agy does what an allow rule covers without a word to riftd, and an ask or deny
+// rule goes before those. Settings it cannot read are not the user's any more to agy either.
+func withRules(settings []byte, rules map[string][]string) ([]byte, error) {
 	all, perms := map[string]json.RawMessage{}, map[string]json.RawMessage{}
 	if json.Unmarshal(settings, &all) != nil || all == nil {
 		all = map[string]json.RawMessage{}
@@ -90,16 +102,18 @@ func askFirst(settings []byte, commands []string) ([]byte, error) {
 	if json.Unmarshal(all["permissions"], &perms) != nil || perms == nil {
 		perms = map[string]json.RawMessage{}
 	}
-	var ask []string
-	_ = json.Unmarshal(perms["ask"], &ask)
-	for _, c := range commands {
-		if rule := "command(" + c + ")"; !slices.Contains(ask, rule) {
-			ask = append(ask, rule)
-		}
-	}
 	var err error
-	if perms["ask"], err = json.Marshal(ask); err != nil {
-		return nil, err
+	for kind, add := range rules {
+		var have []string
+		_ = json.Unmarshal(perms[kind], &have)
+		for _, r := range add {
+			if !slices.Contains(have, r) {
+				have = append(have, r)
+			}
+		}
+		if perms[kind], err = json.Marshal(have); err != nil {
+			return nil, err
+		}
 	}
 	if all["permissions"], err = json.Marshal(perms); err != nil {
 		return nil, err

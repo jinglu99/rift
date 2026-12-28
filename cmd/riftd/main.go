@@ -47,6 +47,7 @@ import (
 	"rift/internal/memory"
 	"rift/internal/netproxy"
 	"rift/internal/peerlink"
+	"rift/internal/policy"
 	"rift/internal/portmap"
 	"rift/internal/prompt"
 	"rift/internal/protocol"
@@ -365,6 +366,7 @@ func loginAlone(ctx context.Context, dataDir, name string, noTailnet bool, newNe
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return protocol.LocalAccount{}, fmt.Errorf("create data dir: %w", err)
 	}
+	keepPrivate(dataDir)
 	st, err := store.Open(ctx, filepath.Join(dataDir, "riftd.db"))
 	if err != nil {
 		return protocol.LocalAccount{}, err
@@ -409,6 +411,7 @@ func up(v variant.Variant, args []string) error {
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
 	}
+	keepPrivate(*dataDir)
 	st, err := store.Open(ctx, filepath.Join(*dataDir, "riftd.db"))
 	if err != nil {
 		return err
@@ -653,9 +656,19 @@ func up(v variant.Variant, args []string) error {
 	agentProcs := &auth.Processes{}
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
-	tm, err := tasks.New(ctx, tasks.Options{AgentProcess: agentProcs.Track, Bosses: bosses, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
-		Extensions:   extSvc.Provider,
-		EnvVars:      envSvc,
+	tm, err := tasks.New(ctx, tasks.Options{Guard: policy.NewGuard(home, *dataDir), AgentProcess: agentProcs.Track, Bosses: bosses, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
+		Extensions: extSvc.Provider,
+		EnvVars:    envSvc,
+		Keys: func() (map[string]string, error) {
+			keys, err := provSvc.KeyNames(ctx)
+			vars, verr := envSvc.AllValues()
+			for v, name := range vars {
+				if _, ok := keys[v]; !ok {
+					keys[v] = "环境变量「" + name + "」的值"
+				}
+			}
+			return keys, errors.Join(err, verr)
+		},
 		Memory:       memSvc,
 		MemoryOn:     devSettings.Memory,
 		Online:       wake.Online,

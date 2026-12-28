@@ -340,10 +340,14 @@ func (m *Manager) offerBrief(ctx context.Context, t *task, spec *agent.SessionSp
 		spec.RiftTools = true
 		remembered = m.memoryBrief(ctx, t)
 	}
-	if guide == "" && remembered == "" {
+	keep := ""
+	if m.opt.Guard != nil {
+		keep = policy.GuardBrief
+	}
+	if guide == "" && remembered == "" && keep == "" {
 		return release
 	}
-	text := strings.TrimSpace(guide + "\n\n" + remembered)
+	text := strings.TrimSpace(strings.TrimSpace(guide+"\n\n"+keep) + "\n\n" + remembered)
 	f, err := os.CreateTemp(filepath.Dir(spec.ToolsConfig), strings.Replace(briefFiles, "*", t.t.ID, 1))
 	if err == nil {
 		_, err = f.WriteString(text)

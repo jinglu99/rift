@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"rift/internal/agent"
+	"rift/internal/policy"
 	"rift/internal/protocol"
 )
 
@@ -692,6 +693,24 @@ func TestSettingsAskCommands(t *testing.T) {
 	}
 	if got := settingsJSON(agent.SessionSpec{}); strings.Contains(got, "permissions") {
 		t.Errorf("without commands to ask about: %s", got)
+	}
+}
+
+func TestSettingsKeepFilesShut(t *testing.T) {
+	var s struct {
+		Permissions struct{ Ask, Deny []string }
+	}
+	spec := agent.SessionSpec{AskCommands: []string{"rift-env"}, Guard: policy.NewGuard("/home/me", "/home/me/.rift")}
+	if err := json.Unmarshal([]byte(settingsJSON(spec)), &s); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Read(//home/me/.rift*/**/device.key*)", "Edit(//home/me/.rift*/**/device.key*)", "Read(//home/me/.rift*/**/agent-tools/**)"} {
+		if !slices.Contains(s.Permissions.Deny, want) {
+			t.Errorf("%s is missing in %v", want, s.Permissions.Deny)
+		}
+	}
+	if len(s.Permissions.Ask) != 1 {
+		t.Errorf("ask rules: %v", s.Permissions.Ask)
 	}
 }
 

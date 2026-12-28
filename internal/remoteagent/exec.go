@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"rift/internal/policy"
 	"rift/internal/protocol"
 )
 
@@ -39,6 +40,8 @@ type Executor struct {
 	Approve ApproveFunc
 	// Began is told of each command started for the agent; what it returns is called once that has ended.
 	Began func(pid int) (gone func())
+	// Guard keeps searches from the files riftd has credentials in; what a tool is pointed at Approve judges.
+	Guard *policy.Guard
 }
 
 type mcpRPCReq struct {
@@ -241,7 +244,7 @@ func (e *Executor) callTool(ctx context.Context, name string, args map[string]an
 	case "Glob":
 		out, err = execGlob(checked)
 	case "Grep":
-		out, err = execGrep(checked)
+		out, err = e.execGrep(checked)
 	case "Bash":
 		out, err = e.execBash(ctx, checked)
 	}
@@ -430,7 +433,7 @@ func matchGlob(pattern, name string) bool {
 	return false
 }
 
-func execGrep(args map[string]any) (string, error) {
+func (e *Executor) execGrep(args map[string]any) (string, error) {
 	pattern, _ := args["pattern"].(string)
 	root, _ := args["path"].(string)
 	if pattern == "" {
@@ -477,6 +480,9 @@ func execGrep(args map[string]any) (string, error) {
 			if d.Name() == ".git" || d.Name() == "node_modules" {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if e.Guard.Holds(p, "") {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, p)

@@ -66,6 +66,11 @@ type Notice struct {
 type Options struct {
 	// Bosses keeps the categories and how their bosses work; nil leaves both out.
 	Bosses Bosses
+	// Guard keeps every task from the files riftd has credentials in; nil keeps them from nothing.
+	Guard *policy.Guard
+	// Keys are the credentials riftd keeps, as value to what the user calls them: what an agent shows is recorded without
+	// them (decision 0230). nil hides none.
+	Keys func() (map[string]string, error)
 	// AgentProcess is told of each process that runs commands for a task's agent, and returns what to call once it has
 	// ended; nil keeps no account of them.
 	AgentProcess func(pid int, task string) (gone func())
@@ -242,6 +247,8 @@ type Manager struct {
 	// ready is set once every stored task is loaded, closing once riftd is on its way out: before and after, nobody is
 	// told of anything.
 	ready, closing atomic.Bool
+	// keysUnread is set while Keys fails, to say so once.
+	keysUnread atomic.Bool
 	// naps knows when this device slept; began is when this riftd started.
 	naps  *wake.Watch
 	began string
@@ -325,6 +332,9 @@ type task struct {
 	stale bool
 	// apiOK is set once the user let the agent call riftd's own interface for the rest of the task; only in memory too.
 	apiOK bool
+	// held is what was kept back of texts that come in pieces, and warned names the keys the user was told of; see veil.
+	held   map[stream][]byte
+	warned map[string]bool
 	// envSaveOK holds the variables the user approved saving and that are not saved yet.
 	envSaveOK map[string]bool
 	// forking is set while the agent runs from a fork's copied conversation that no turn has finished in yet.
@@ -621,8 +631,19 @@ func (m *Manager) broadcast(n Notice) {
 	}
 }
 
-// emit stores ev before broadcasting it, so every pushed event can be fetched again. Caller holds t.mu.
+// emit records ev without the keys kept on this device. Caller holds t.mu.
 func (m *Manager) emit(ctx context.Context, t *task, ev protocol.Event) error {
+	evs, found := m.veil(t, ev)
+	for _, ev := range evs {
+		if err := m.record(ctx, t, ev); err != nil {
+			return err
+		}
+	}
+	return m.warn(ctx, t, found)
+}
+
+// record stores ev before broadcasting it, so every pushed event can be fetched again. Caller holds t.mu.
+func (m *Manager) record(ctx context.Context, t *task, ev protocol.Event) error {
 	ev.TaskID = t.t.ID
 	stored, err := m.opt.Store.AppendEvent(ctx, ev)
 	if err != nil {
@@ -659,6 +680,7 @@ func (m *Manager) setStatus(ctx context.Context, t *task, s protocol.TaskStatus,
 
 // setState also says what cut the turn off, if anything did. Caller holds t.mu.
 func (m *Manager) setState(ctx context.Context, t *task, s protocol.TaskStatus, lastErr string, cut *protocol.CutOff) error {
+	lastErr = m.hide(lastErr)
 	if t.t.Status == s && t.t.LastError == lastErr && t.t.CutOff == nil && cut == nil {
 		return nil
 	}
@@ -1304,7 +1326,7 @@ func nothing() {}
 
 func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
 	spec := agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: resume, Workdir: t.t.Workdir, Model: t.t.Model,
-		Effort: t.t.Effort, Plan: t.t.PlanMode}
+		Effort: t.t.Effort, Plan: t.t.PlanMode, Guard: m.opt.Guard}
 	if m.opt.AgentProcess != nil {
 		id := t.t.ID
 		spec.OnProcess = func(pid int) func() { return m.opt.AgentProcess(pid, id) }
@@ -1851,6 +1873,9 @@ func (m *Manager) ownAgent(t *task) bool {
 
 // decide is what the task's settings say about a tool call. Caller holds t.mu.
 func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Outcome, string) {
+	if why := m.guarded(t, tool, input); why != "" {
+		return policy.Deny, why
+	}
 	if t.t.CreatedBy != "" && !policy.Confined(tool) {
 		return policy.Deny, "分享给你的设备上不能运行命令或使用这个工具"
 	}
@@ -1898,6 +1923,21 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 	return policy.Decide(mode, tool, input, func(p string) bool { return m.toolAllows(t, tool, p) }, m.ownAgent(t), t.always)
 }
 
+// guarded says why a tool may not open what it is pointed at, however the task is set (decision 0230).
+func (m *Manager) guarded(t *task, tool string, input map[string]any) string {
+	return m.opt.Guard.Refuses(tool, input, runsIn(t.t.Workdir, input))
+}
+
+// runsIn is the folder a tool runs in: agy says so for a command.
+func runsIn(dir string, input map[string]any) string {
+	for _, k := range []string{"Cwd", "cwd"} {
+		if v, ok := input[k]; ok {
+			dir, _ = v.(string)
+		}
+	}
+	return dir
+}
+
 func commandOf(input map[string]any) string {
 	cmd, _ := input["command"].(string)
 	return cmd
@@ -1906,18 +1946,12 @@ func commandOf(input map[string]any) string {
 // look is what a command of the owner's task may do without asking: with "auto", to look at the task's own project or
 // folder; other projects a file tool may read are still asked for (decision 0210). Caller holds t.mu.
 func (m *Manager) look(t *task, input map[string]any, always []string) policy.Look {
-	l := policy.Look{Dir: t.t.Workdir, Always: always}
+	l := policy.Look{Dir: runsIn(t.t.Workdir, input), Always: always}
 	roots := []string{t.t.Workdir}
 	if !t.t.Chat {
 		roots = append(roots, m.projectDir(t))
 	}
 	may := func(p string) bool { return workdirs.Within(p, t.t.Workdir, roots) }
-	// agy says where it runs a command.
-	for _, k := range []string{"Cwd", "cwd"} {
-		if v, ok := input[k]; ok {
-			l.Dir, _ = v.(string)
-		}
-	}
 	if t.t.PermissionMode == protocol.PermissionAuto && !t.t.PlanMode && may(l.Dir) {
 		l.May = may
 	}

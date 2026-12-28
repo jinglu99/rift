@@ -288,6 +288,9 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		said, sent = t.said, t.sent
 	}
 	t.mu.Unlock()
+	// No key goes to another task, nor comes from one: what is on record may be from before they were hidden.
+	req = m.hideRequest(req)
+	defer func() { out = m.hide(out) }()
 	req.Images = nil
 	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage {
 		var short string

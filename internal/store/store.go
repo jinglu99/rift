@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
+	"os"
 	"reflect"
 	"strings"
 	"time"
@@ -141,12 +143,27 @@ type Store struct {
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
+	keepPrivate(path)
 	// Conversations are deleted for good, so SQLite must overwrite what it frees (decision 0129).
 	db, err := OpenSQLite(ctx, path, migrations, "riftd", "secure_delete(1)")
 	if err != nil {
 		return nil, err
 	}
 	return &Store{db: db, now: time.Now}, nil
+}
+
+// keepPrivate has the database at path open to its user alone. SQLite gives its side files the mode of the database, so
+// that has to be right before it opens; those from before get it here. Whatever goes wrong is no reason not to start.
+func keepPrivate(path string) {
+	// SQLite itself says what is wrong when it cannot be made.
+	if f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600); err == nil {
+		_ = f.Close()
+	}
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.Chmod(p, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("store: %s stays open to others on this computer: %v", p, err)
+		}
+	}
 }
 
 func (s *Store) Close() error { return s.db.Close() }

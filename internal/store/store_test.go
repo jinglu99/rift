@@ -981,3 +981,41 @@ func TestCutOffIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Older versions left the database to whatever the system gives a new file.
+func TestTheDatabaseIsItsUsersAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "riftd.db")
+	modes := func(when string) {
+		t.Helper()
+		for _, p := range []string{path, path + "-wal", path + "-shm"} {
+			if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
+				t.Errorf("%s: %s: %v %v", when, filepath.Base(p), fi, err)
+			}
+		}
+	}
+	s, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modes("new")
+	task, err := s.CreateTask(context.Background(), protocol.Task{ID: "t_1", Title: "留着"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.Chmod(p, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Opened again beside the first, as its side files are gone once the last one closes.
+	again, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	defer s.Close()
+	modes("from before")
+	if got, err := again.Tasks(context.Background()); err != nil || len(got) != 1 || got[0].Title != task.Title {
+		t.Errorf("tasks %+v, %v", got, err)
+	}
+}
