@@ -534,7 +534,11 @@ func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error
 func asks(talk []protocol.Event) (out []string) {
 	for _, ev := range talk {
 		if ev.Type == protocol.EventUserMessage && ev.Text != "" {
-			out = append(out, saidWith(ev.Text))
+			text := ev.Text
+			if byUser(ev.From) {
+				text = saidWith(text)
+			}
+			out = append(out, text)
 		}
 	}
 	return out
