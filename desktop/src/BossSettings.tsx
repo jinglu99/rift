@@ -22,7 +22,7 @@ import {
   withText,
 } from '../../shared/bosspage';
 import { modeName } from '../../shared/format';
-import { autoText, styles, workerModes } from '../../shared/hub';
+import { autoText, styles, workerNote } from '../../shared/hub';
 import type { ListedProject } from '../../shared/projects';
 import type { SameProject } from '../../shared/sameproject';
 import { categoryDesc } from '../../shared/settingsnav';
@@ -409,7 +409,7 @@ export function BossSettings(props: {
             <div className="grp boss-more">
               <SettingRow
                 label="派出去的权限"
-                desc={workerModes[c.ways.worker_mode]}
+                desc={workerNote(c.ways.worker_mode)}
               >
                 <Segmented
                   label="派出去的权限"

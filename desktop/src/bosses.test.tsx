@@ -7,7 +7,13 @@ import {
   bossNote,
   byBoss,
 } from '../../shared/bosses';
-import { fromBody, fromText, handedOut, waysText } from '../../shared/hub';
+import {
+  fromBody,
+  fromText,
+  handedOut,
+  waysText,
+  workerNote,
+} from '../../shared/hub';
 import { recentRows } from '../../shared/recent';
 import { placesOf } from '../../shared/sameproject';
 import { sessionList } from '../../shared/sessionlist';
@@ -330,6 +336,14 @@ describe('what other tasks bring into a conversation', () => {
     ).toBe('「甲」（t_1）已经放开了：合并。');
   });
 
+  it('says with the setting when and where it counts', () => {
+    expect(workerNote('all')).toContain('派到你的其他设备也一样');
+    for (const mode of ['ask', 'auto', 'all'] as const) {
+      expect(workerNote(mode)).toContain('只管之后新派的任务');
+      expect(workerNote(mode)).toContain('用更严的');
+    }
+  });
+
   it('asks about them in words, not in names of tools', () => {
     const ways = { hands: 6, worker_mode: 'all' };
     expect(toolLabel('mcp__rift__start_task', { text: 'x' }, '')).toBe(
@@ -348,6 +362,7 @@ describe('what other tasks bring into a conversation', () => {
     );
     expect(text).toContain('同时最多做 6 件');
     expect(text).toContain('完全放行，都不用你批准');
+    expect(text).toContain('派到你的其他设备也一样');
     expect(permissionTitle('mcp__rift__create_boss')).toBe(
       '要新建这个总管吗？',
     );

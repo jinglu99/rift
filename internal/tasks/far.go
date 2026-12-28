@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"rift/internal/boss"
 	"rift/internal/protocol"
 	"rift/internal/store"
 )
@@ -226,9 +227,9 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 			closed = nil
 		}
 	}
-	// What the user allowed here is not for another device.
-	if mode == protocol.PermissionAll {
-		mode = protocol.PermissionAuto
+	// How a boss has its work done goes for all devices; what the user allowed one task is for this one only.
+	if !me.bossy() {
+		mode = boss.Stricter(mode, protocol.PermissionAuto)
 	}
 	from.PermissionMode = mode
 	req.Device, req.Project = "", ""
@@ -399,18 +400,35 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		if why := m.refuses(ctx, from, me, req); why != "" {
 			return ans, &UserError{why}
 		}
-		if from.PermissionMode == protocol.PermissionAll {
-			from.PermissionMode = protocol.PermissionAuto
-		}
+		from.PermissionMode = m.farMode(c.Caller, me)
 		child, serr := m.startHere(ctx, from, me, dir, from.PermissionMode, c.Caller.Said, req)
 		if serr != nil {
 			return ans, serr
 		}
 		ans.TaskID, ans.Title, ans.Text = child.ID, child.Title, handedText(child, m.deviceName(m.self()))
+		if child.PermissionMode != c.Caller.Mode {
+			ans.Text += "它的权限是「" + modeNames[child.PermissionMode] + "」，比这里设的严：那台设备上存的设置更严，或者还没核对到你是这里的总管。要批准的会照常问用户。"
+		}
 	default:
 		return ans, &UserError{"这件事不能跨设备做"}
 	}
 	return ans, err
+}
+
+var modeNames = map[protocol.PermissionMode]string{protocol.PermissionAsk: "每次询问", protocol.PermissionAuto: "自动"}
+
+// farMode is what work from another device may do here without asking: what its boss was set to, unless the setting is
+// stricter here. Anyone but the boss this device knows to be over there gets no more than auto (decision 0219).
+func (m *Manager) farMode(w protocol.HubCaller, me kin) protocol.PermissionMode {
+	if me.bossy() && m.opt.Bosses != nil {
+		c, ok := m.opt.Bosses.Get(w.CategoryID)
+		if ok && slices.ContainsFunc(c.Bosses, func(b protocol.BossAt) bool {
+			return b.DeviceID == me.device && (w.Role == protocol.RoleBossChat || b.TaskID == w.TaskID)
+		}) {
+			return boss.Stricter(w.Mode, c.Ways.WorkerMode)
+		}
+	}
+	return boss.Stricter(w.Mode, protocol.PermissionAuto)
 }
 
 // placeFor is the project here that a start from another device is for: that of the thing on the board, or the one it
