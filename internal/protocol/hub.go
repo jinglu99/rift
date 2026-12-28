@@ -24,6 +24,8 @@ const (
 	MessageFailed  MessageKind = "failed"
 	MessageStopped MessageKind = "stopped"
 	MessageGone    MessageKind = "gone"
+	// MessageCut is that work was cut off and waits for the user; more will come of it.
+	MessageCut MessageKind = "cut"
 	// MessageAnswer is a task's own answer to the user, on an answer event.
 	MessageAnswer MessageKind = "answer"
 	// MessageAgreed is no longer sent: what a conversation beside a boss's own passed on to it before it gave work away

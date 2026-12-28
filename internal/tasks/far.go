@@ -560,6 +560,13 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 		m.pumps.Go(func() { m.sendOut(context.Background()) })
 		return nil
 	}
+	if r.From.Kind == protocol.MessageCut {
+		parent, err := m.opt.Store.TakeCut(ctx, r.ID, giver, r.From)
+		if err == nil && parent != "" {
+			m.noteCut(ctx, parent, r.From)
+		}
+		return err
+	}
 	parent, err := m.opt.Store.Take(ctx, r.ID, giver, r.From, clipped(r.Text, reportLen))
 	if err != nil {
 		return err
@@ -647,6 +654,14 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		if k, ok := m.kinship(o.From.TaskID); ok && k.parentRole == protocol.RoleBoss {
 			// It may have moved while this waited.
 			device, task := m.bossNow(m.categoryOf(k), o.DeviceID, o.ParentTaskID)
+			if device == "" && o.From.Kind == protocol.MessageCut {
+				if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
+					log.Print(err)
+					return
+				}
+				m.noteCut(ctx, task, o.From)
+				continue
+			}
 			if device == "" {
 				if err := m.opt.Store.Home(ctx, o.ID, task); err != nil {
 					log.Print(err)

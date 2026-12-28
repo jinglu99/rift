@@ -25,6 +25,15 @@ func (s *Store) SetOwed(ctx context.Context, id string) error {
 	return nil
 }
 
+// Owes is whether task id owes a report.
+func (s *Store) Owes(ctx context.Context, id string) (bool, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM hub_owed WHERE task_id=?`, id).Scan(&n); err != nil {
+		return false, fmt.Errorf("look whether a report is owed: %w", err)
+	}
+	return n > 0, nil
+}
+
 // Owed lists the tasks that owe a report.
 func (s *Store) Owed(ctx context.Context) ([]string, error) {
 	return s.strings(ctx, `SELECT task_id FROM hub_owed ORDER BY task_id`)

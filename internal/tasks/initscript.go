@@ -430,6 +430,8 @@ func (m *Manager) finishInit(ctx context.Context, t *task, failure string, inter
 		}
 	}
 	switch {
+	case interrupted && m.closing.Load():
+		return m.cutOff(ctx, t, &protocol.CutOff{Cause: protocol.CutRestart, Break: m.left})
 	case interrupted:
 		return m.setStatus(ctx, t, protocol.TaskInterrupted, "")
 	case failure != "":

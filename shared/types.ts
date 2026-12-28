@@ -632,6 +632,8 @@ export type Info = {
   // This riftd takes work from tasks on the account's other devices (decision 0208).
   // Bosses on it can be asked for help by others.
   boss_asks?: boolean;
+  // It takes word of work that was cut off.
+  cut_notes?: boolean;
   hub?: boolean;
 };
 
@@ -639,6 +641,31 @@ export type Info = {
 export type TaskRepo = {
   name: string;
   base?: string;
+};
+
+export type CutCause = 'sleep' | 'restart' | '';
+
+// Something other than the user cut the task's last turn off (decision 0223).
+export type CutOff = {
+  // Names this one, so that of several clients only the first has the task go on.
+  id: string;
+  cause?: CutCause;
+  at: string;
+  // The same for all tasks one sleep or restart cut off.
+  break: string;
+  // The user does not want to be reminded.
+  later?: boolean;
+  // It goes on as soon as the network is back.
+  going?: boolean;
+  // Why it could not go on when the user last wanted it to.
+  failed?: string;
+  held_queue?: boolean;
+  noted?: boolean;
+};
+
+export type ContinueTaskRequest = {
+  // The one the user looked at.
+  cut_off_id: string;
 };
 
 export type Task = {
@@ -702,6 +729,8 @@ export type Task = {
   category_id?: string;
   // What the task has just come to is no reason to notify the user.
   hushed?: boolean;
+  // Set while status is interrupted because something other than the user cut the turn off.
+  cut_off?: CutOff;
 };
 
 export type TaskRole = 'boss' | 'boss_chat';
@@ -712,6 +741,7 @@ export type MessageKind =
   | 'failed'
   | 'stopped'
   | 'gone'
+  | 'cut'
   | 'answer'
   | 'agreed'
   | 'asked'
@@ -1184,6 +1214,10 @@ export type Event = {
   from?: MessageFrom[];
   // On answer events.
   question?: string;
+  // On the status event of a turn that was cut off.
+  cut?: boolean;
+  // On the user_message that has a cut off task go on: the user pressed a button and wrote nothing.
+  resumed?: boolean;
 };
 
 export type AttachmentKind = 'image' | 'file';

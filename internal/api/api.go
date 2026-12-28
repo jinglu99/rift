@@ -454,6 +454,18 @@ func (s Services) mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/tasks/{id}/queue/resume", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.ResumeQueue(r.Context(), r.PathValue("id")))
 	}))
+	for path, do := range map[string]func(ctx context.Context, task, cut string) (protocol.Task, error){
+		"POST /v1/tasks/{id}/continue": s.Tasks.Continue, "POST /v1/tasks/{id}/continue/later": s.Tasks.ContinueLater,
+	} {
+		mux.HandleFunc(path, s.task(true, func(w http.ResponseWriter, r *http.Request) {
+			var req protocol.ContinueTaskRequest
+			if !decode(w, r, &req) {
+				return
+			}
+			t, err := do(r.Context(), r.PathValue("id"), req.CutOffID)
+			reply(w, http.StatusOK, t, err)
+		}))
+	}
 	mux.HandleFunc("POST /v1/tasks/{id}/permissions/{rid}", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.PermissionDecisionRequest
 		if !decode(w, r, &req) {

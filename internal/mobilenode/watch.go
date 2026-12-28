@@ -46,9 +46,11 @@ type Watcher struct {
 	notify  func(Change)
 	file    string
 
-	mu        sync.Mutex
-	settings  WatchSettings
-	known     map[string]known
+	mu       sync.Mutex
+	settings WatchSettings
+	known    map[string]known
+	// told are the sleeps and restarts the user has been told of, as device and break.
+	told      []string
 	since     time.Time
 	following map[string]bool
 }
@@ -62,6 +64,7 @@ type known struct {
 type watched struct {
 	At    time.Time        `json:"at"`
 	Known map[string]known `json:"known"`
+	Told  []string         `json:"told,omitempty"`
 }
 
 // Watch follows tasks until ctx ends. file keeps what is known of them.
@@ -110,13 +113,13 @@ func (w *Watcher) load() {
 	raw, err := os.ReadFile(w.file)
 	var s watched
 	if err == nil && json.Unmarshal(raw, &s) == nil && s.Known != nil {
-		w.known, w.since = s.Known, s.At
+		w.known, w.since, w.told = s.Known, s.At, s.Told
 	}
 }
 
 // save is called with mu held. When it fails, a restart takes the tasks for not seen before, which tells of nothing.
 func (w *Watcher) save() {
-	raw, err := json.Marshal(watched{At: time.Now().Round(0), Known: w.known})
+	raw, err := json.Marshal(watched{At: time.Now().Round(0), Known: w.known, Told: w.told})
 	if err != nil {
 		return
 	}
@@ -223,6 +226,9 @@ func (w *Watcher) change(ctx context.Context, device string, t protocol.Task) (C
 		return Change{}, false
 	}
 	w.known[key] = known{Status: t.Status, Seq: t.LastSeq}
+	if t.CutOff != nil && t.Status == protocol.TaskInterrupted {
+		return w.cut(device, t)
+	}
 	if old.Status == t.Status {
 		return Change{}, false
 	}
@@ -238,14 +244,44 @@ func (w *Watcher) change(ctx context.Context, device string, t protocol.Task) (C
 			return Change{}, false
 		}
 	}
+	body := changeBodies[t.Status]
+	if body == "" || t.Hushed || w.off(device, t) || w.settings.Viewing == key {
+		return Change{}, false
+	}
+	return Change{Device: device, Task: t.ID, Title: t.Title, Body: body}, true
+}
+
+// off is whether the user wants to hear nothing of t. Called with mu held.
+func (w *Watcher) off(device string, t protocol.Task) bool {
 	project := t.WorktreeOf
 	if project == "" {
 		project = t.Workdir
 	}
-	body := changeBodies[t.Status]
-	s := w.settings
-	if body == "" || t.Hushed || !s.Enabled || s.Viewing == key || slices.Contains(s.Muted, "dir:"+device+":"+project) {
+	return !w.settings.Enabled || slices.Contains(w.settings.Muted, "dir:"+device+":"+project)
+}
+
+// toldKept is how many sleeps and restarts are remembered as told of.
+const toldKept = 50
+
+var cutBodies = map[protocol.CutCause]string{protocol.CutSleep: "电脑睡眠时断开", protocol.CutRestart: "重启时断开"}
+
+// cut tells of a sleep or restart once, whatever it cut off and whenever that is first seen; it follows CutNews in
+// shared/cutoff.ts. Called with mu held.
+func (w *Watcher) cut(device string, t protocol.Task) (Change, bool) {
+	id := device + " " + t.CutOff.Break
+	if t.CutOff.Later || t.Archived || slices.Contains(w.told, id) || w.off(device, t) {
+		w.save()
 		return Change{}, false
 	}
-	return Change{Device: device, Task: t.ID, Title: t.Title, Body: body}, true
+	w.told = append(w.told, id)
+	w.told = w.told[max(0, len(w.told)-toldKept):]
+	w.save()
+	if w.settings.Viewing == device+"/"+t.ID {
+		return Change{}, false
+	}
+	why := cutBodies[t.CutOff.Cause]
+	if why == "" {
+		why = "没做完就断开了"
+	}
+	return Change{Device: device, Task: t.ID, Title: "有任务上次没做完", Body: why + "：" + t.Title}, true
 }

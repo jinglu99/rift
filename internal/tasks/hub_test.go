@@ -225,21 +225,24 @@ func TestFailedStoppedAndDeletedWorkIsReportedToo(t *testing.T) {
 // What was owed when riftd stopped is made good once it is back, and only once.
 func TestReportSurvivesARestart(t *testing.T) {
 	h := newHub(t)
-	child := h.begin(t, protocol.PermissionAuto, "[[slow 20000]]", lineage{parent: h.boss.ID})
+	child := h.begin(t, protocol.PermissionAuto, "[[crash]]", lineage{parent: h.boss.ID})
+	h.waitTold(t, h.boss.ID, 1)
+	h.wait(t, h.boss.ID, protocol.TaskIdle)
 	h.m.Close()
-	if n := len(h.told(t, h.boss.ID)); n != 0 {
-		t.Fatal("told while riftd was stopping")
+	// As if riftd had gone before it got to telling.
+	if err := h.st.SetOwed(context.Background(), child.ID); err != nil {
+		t.Fatal(err)
 	}
 	h.m = h.newManager(t)
-	got := h.waitTold(t, h.boss.ID, 1)[0]
-	if got.From[0].TaskID != child.ID || got.From[0].Kind != protocol.MessageStopped {
+	got := h.waitTold(t, h.boss.ID, 2)[1]
+	if got.From[0].TaskID != child.ID || got.From[0].Kind != protocol.MessageFailed {
 		t.Fatalf("told %+v", got.From)
 	}
 	h.wait(t, h.boss.ID, protocol.TaskIdle)
 	h.m.Close()
 	h.m = h.newManager(t)
 	time.Sleep(200 * time.Millisecond)
-	if n := len(h.told(t, h.boss.ID)); n != 1 {
+	if n := len(h.told(t, h.boss.ID)); n != 2 {
 		t.Fatalf("told %d times", n)
 	}
 }

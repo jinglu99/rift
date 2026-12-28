@@ -25,6 +25,7 @@ import (
 	"rift/internal/policy"
 	"rift/internal/protocol"
 	"rift/internal/store"
+	"rift/internal/wake"
 	"rift/internal/workdirs"
 )
 
@@ -130,6 +131,12 @@ type Options struct {
 	Memory Memory
 	// MemoryOn is the device's switch for Memory; nil means on.
 	MemoryOn func() bool
+	// Clock tells sleep from time passing; nil is the real one.
+	Clock wake.Clock
+	// Online is whether this device has a network; nil means always. A cut off task that is to go on waits for it, but
+	// not longer than OnlineWait, 0 meaning a minute.
+	Online     func() bool
+	OnlineWait time.Duration
 }
 
 // ProviderRoute is how a task's process reaches its model provider: straight there, or through another device by
@@ -225,6 +232,11 @@ type Manager struct {
 	// ready is set once every stored task is loaded, closing once riftd is on its way out: before and after, nobody is
 	// told of anything.
 	ready, closing atomic.Bool
+	// naps knows when this device slept; began is when this riftd started.
+	naps  *wake.Watch
+	began string
+	// left is when it began to stop; it is set before closing is.
+	left string
 }
 
 type pendingReq struct {
@@ -254,6 +266,9 @@ type task struct {
 	interrupting bool
 	// interruptWhy explains an interrupt that did not come from the user.
 	interruptWhy string
+	trouble
+	// again is what a turn that goes on after being cut off was cut off by, until the model says something.
+	again *protocol.CutOff
 	// paused stops the queue from advancing after an interrupted or failed turn, until Resume.
 	paused bool
 	idle   *time.Timer
@@ -382,7 +397,13 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.SideTimeout == 0 {
 		opt.SideTimeout = 5 * time.Minute
 	}
-	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
+	if opt.Clock == nil {
+		opt.Clock = wake.System()
+	}
+	if opt.OnlineWait == 0 {
+		opt.OnlineWait = time.Minute
+	}
+	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
 		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
 	m.cloneCtx, m.stopClone = context.WithCancel(context.Background())
@@ -437,20 +458,32 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 			return nil, err
 		}
 		t.paused = len(q) > 0
+		if pt.CutOff != nil && pt.CutOff.Going {
+			c := *pt.CutOff
+			c.Going = false
+			if err := m.setCut(ctx, t, &c); err != nil {
+				return nil, err
+			}
+		}
 		if pt.Status != protocol.TaskRunning && pt.Status != protocol.TaskWaiting {
 			continue
 		}
-		open, err := m.openRequests(ctx, pt.ID)
+		evs, err := opt.Store.Events(ctx, pt.ID, 0, 0)
 		if err != nil {
 			return nil, err
 		}
-		for _, rid := range open {
+		for _, rid := range openRequests(evs) {
 			if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventPermissionResolved, RequestID: rid,
 				Decision: protocol.DecisionDeny, Reason: protocol.ResolvedByExpiry}); err != nil {
 				return nil, err
 			}
 		}
-		if err := m.setStatus(ctx, t, protocol.TaskInterrupted, "riftd 重启，任务被中断"); err != nil {
+		if pt.Status == protocol.TaskWaiting {
+			err = m.setStatus(ctx, t, protocol.TaskInterrupted, askGone)
+		} else if err = m.restoreInit(ctx, t); err == nil {
+			err = m.cutOff(ctx, t, &protocol.CutOff{Cause: protocol.CutRestart, Break: m.began, HeldQueue: t.paused && !queuePaused(evs)})
+		}
+		if err != nil {
 			return nil, err
 		}
 		if t.paused {
@@ -466,15 +499,12 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m.ready.Store(true)
 	m.cleanWG.Go(func() { m.autoLoop(m.opt.AutoEvery) })
+	m.cleanWG.Go(m.watchSleep)
 	return m, m.catchUp(ctx)
 }
 
 // openRequests lists permission requests in the log that never got a permission_resolved event.
-func (m *Manager) openRequests(ctx context.Context, id string) ([]string, error) {
-	evs, err := m.opt.Store.Events(ctx, id, 0, 0)
-	if err != nil {
-		return nil, err
-	}
+func openRequests(evs []protocol.Event) []string {
 	var order []string
 	open := map[string]bool{}
 	for _, ev := range evs {
@@ -492,7 +522,7 @@ func (m *Manager) openRequests(ctx context.Context, id string) ([]string, error)
 			out = append(out, rid)
 		}
 	}
-	return out, nil
+	return out
 }
 
 func (m *Manager) Subscribe(buffer int) (<-chan Notice, func()) {
@@ -562,15 +592,20 @@ func (m *Manager) countBackground(t *task) {
 
 // setStatus persists the task and records the change in the log. Caller holds t.mu.
 func (m *Manager) setStatus(ctx context.Context, t *task, s protocol.TaskStatus, lastErr string) error {
-	if t.t.Status == s && t.t.LastError == lastErr {
+	return m.setState(ctx, t, s, lastErr, nil)
+}
+
+// setState also says what cut the turn off, if anything did. Caller holds t.mu.
+func (m *Manager) setState(ctx context.Context, t *task, s protocol.TaskStatus, lastErr string, cut *protocol.CutOff) error {
+	if t.t.Status == s && t.t.LastError == lastErr && t.t.CutOff == nil && cut == nil {
 		return nil
 	}
-	t.t.Status, t.t.LastError = s, lastErr
+	t.t.Status, t.t.LastError, t.t.CutOff = s, lastErr, cut
 	// A task that starts working again must not stay hidden in the archive (decision 0055).
 	if s == protocol.TaskRunning || s == protocol.TaskWaiting {
 		t.t.Archived = false
 	}
-	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventStatus, Status: s, Text: lastErr}); err != nil {
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventStatus, Status: s, Text: lastErr, Cut: cut != nil}); err != nil {
 		return err
 	}
 	if !active(t) {
@@ -1228,26 +1263,39 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 		_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
 		return err
 	}
+	if err := m.rouse(ctx, t); err != nil {
+		var folder *ChatFolderError
+		if errors.As(err, &folder) {
+			return err
+		}
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
+		_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
+		return &UserError{err.Error()}
+	}
+	return m.send(ctx, t, text, refs, from...)
+}
+
+// rouse has t's agent there to be sent something, starting it when its process is gone. Caller holds t.mu.
+func (m *Manager) rouse(ctx context.Context, t *task) error {
 	if t.stale && t.sess != nil && !active(t) && !t.backgroundRunning() {
 		old := m.detach(t)
 		go old.Close()
 	}
-	if t.sess == nil {
-		if t.t.Chat {
-			// The user may have deleted the folder; the agent cannot start without its working directory.
-			if err := os.MkdirAll(t.t.Workdir, 0o700); err != nil {
-				return &ChatFolderError{err}
-			}
-		}
-		sess, release, err := m.start(ctx, t, t.started)
-		if err != nil {
-			_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
-			_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
-			return &UserError{err.Error()}
-		}
-		m.attach(t, sess, release)
+	if t.sess != nil {
+		return nil
 	}
-	return m.send(ctx, t, text, refs, from...)
+	if t.t.Chat {
+		// The user may have deleted the folder; the agent cannot start without its working directory.
+		if err := os.MkdirAll(t.t.Workdir, 0o700); err != nil {
+			return &ChatFolderError{err}
+		}
+	}
+	sess, release, err := m.start(ctx, t, t.started)
+	if err != nil {
+		return err
+	}
+	m.attach(t, sess, release)
+	return nil
 }
 
 // RelayFailed ends the process of a running task whose model requests can no longer go the way it started, showing why;
@@ -1264,7 +1312,7 @@ func (m *Manager) RelayFailed(ctx context.Context, id, why string) error {
 	if t.interrupting {
 		return nil
 	}
-	t.interrupting, t.interruptWhy = true, why
+	t.interrupting, t.interruptWhy, t.routeLost = true, why, true
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}
@@ -1422,19 +1470,34 @@ func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
 
 // send is called with t.mu held and t.sess set.
 func (m *Manager) send(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef, from ...protocol.MessageFrom) error {
-	if t.idle != nil {
-		t.idle.Stop()
-	}
-	t.turnErr, t.byOthers = "", !byUser(from)
-	t.silent, t.leftover, t.told = true, false, false
+	t.byOthers = !byUser(from)
 	if len(from) == 0 {
 		t.said = text
 	}
-	atts, err := m.agentAttachments(ctx, t.t.ID, refs)
+	told := text
+	if c := t.t.CutOff; c != nil {
+		evs, err := m.opt.Store.Events(ctx, t.t.ID, 0, 0)
+		if err != nil {
+			return err
+		}
+		_, open := lastTurn(evs)
+		told = m.cutContext(c.Cause, open) + "\n【下面是这次的消息】\n" + text
+	}
+	return m.hand(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs, From: from}, told)
+}
+
+// hand starts a turn with ev, which the conversation shows, and text, which the agent gets. Caller holds t.mu; t.sess is
+// set.
+func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text string) error {
+	if t.idle != nil {
+		t.idle.Stop()
+	}
+	m.begins(t)
+	t.silent, t.leftover, t.told = true, false, false
+	atts, err := m.agentAttachments(ctx, t.t.ID, ev.Attachments)
 	if err != nil {
 		return err
 	}
-	ev := protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs, From: from}
 	// Claude Code keeps its file checkpoint for the message under this id, which a rewind names (decision 0144).
 	if t.t.Agent == protocol.AgentClaudeCode && t.t.AgentDeviceID == "" {
 		ev.AgentMsgID = newUUID()
@@ -1510,7 +1573,10 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 		t.hush.Stop()
 	}
 	var err error
-	switch {
+	switch c := m.cutBy(t); {
+	case c != nil:
+		t.interrupting, t.interruptWhy = false, ""
+		err = m.cutOff(ctx, t, c)
 	case t.interrupting:
 		why := t.interruptWhy
 		t.interrupting, t.interruptWhy = false, ""
@@ -1519,7 +1585,11 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	case t.turnErr != "":
 		err = errors.Join(m.setStatus(ctx, t, protocol.TaskError, t.turnErr), m.pauseQueue(ctx, t))
 	default:
-		err = errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, ""), m.pauseQueue(ctx, t))
+		why := ""
+		if t.lostAsk && m.closing.Load() {
+			why = askGone
+		}
+		err = errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, why), m.pauseQueue(ctx, t))
 	}
 	if err != nil {
 		log.Printf("task %s: %v", t.t.ID, err)
@@ -1549,6 +1619,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 	if err := m.goesOn(ctx, t, ev); err != nil {
 		return err
 	}
+	m.watch(t, ev)
 	switch ev.Type {
 	case protocol.EventToolCall:
 		if ev.ToolUseID != "" {
@@ -1611,6 +1682,10 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 			return nil
 		}
 		t.turnErr = ev.Text
+		if c := m.cutBy(t); c != nil && c.Cause != protocol.CutUnknown {
+			// The status says it in words the user understands.
+			return nil
+		}
 		return m.emit(ctx, t, ev)
 	case protocol.EventTurnDone:
 		if m.onlyLeftovers(t, sess, ev) {
@@ -1639,7 +1714,13 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 			t.forking = false
 		}
 		next, lastErr := protocol.TaskIdle, ""
+		var cut *protocol.CutOff
+		if ev.IsError || t.turnErr != "" || t.routeLost {
+			cut = m.cutBy(t)
+		}
 		switch {
+		case cut != nil:
+			t.interrupting, t.interruptWhy = false, ""
 		case t.interrupting:
 			next, lastErr = protocol.TaskInterrupted, t.interruptWhy
 			t.interrupting, t.interruptWhy = false, ""
@@ -1656,6 +1737,9 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if r, ok := sess.(agent.ContextReader); ok {
 			id := t.t.ID
 			m.pumps.Go(func() { _, _ = m.readContext(context.Background(), id, t, r) })
+		}
+		if cut != nil {
+			return m.cutOff(ctx, t, cut)
 		}
 		if err := m.setStatus(ctx, t, next, lastErr); err != nil {
 			return err
@@ -1886,6 +1970,8 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 		t.always = append(t.always, strings.Join(strings.Fields(req.AlwaysPrefix), " "))
 	}
 	delete(t.pending, rid)
+	// However long it took the user, what it does next is a new request to its model.
+	t.alive, _, _ = m.naps.Look()
 	resp := protocol.PermissionDecisionResponse{Decision: req.Decision, Reason: protocol.ResolvedByUser}
 	resolved := protocol.Event{Type: protocol.EventPermissionResolved, RequestID: rid, Decision: req.Decision, Reason: protocol.ResolvedByUser, Text: req.AlwaysPrefix}
 	if updated != nil {
@@ -2354,6 +2440,9 @@ func (m *Manager) SetTitle(ctx context.Context, id, title string) (protocol.Task
 
 // Close stops every agent process; their tasks end up interrupted.
 func (m *Manager) Close() {
+	if m.left == "" {
+		m.left = time.Now().UTC().Format(time.RFC3339Nano)
+	}
 	m.closing.Store(true)
 	m.cleanOnce.Do(func() { close(m.stopClean) })
 	m.stopClone()
