@@ -23,3 +23,6 @@
 .fold2 { display:grid; grid-template-columns:288px 1fr; height:100%; } .fold2 > .l { background:var(--side); border-right:1px solid var(--sep); } .ph .fold2 .l .bd { padding:0 16px; } .ph .fold2 .un { margin-left:19px; padding-left:16px; }
 .ph .hm { display:flex; align-items:center; min-height:56px; padding:0 8px 0 16px; } .ph .hm b { flex:1; font-size:22px; line-height:30px; font-weight:700; white-space:nowrap; } .ph .hm span { display:grid; place-items:center; width:44px; height:44px; }
 .ph.dark .cd.slim { background:transparent; border:1px solid var(--sep); }
+.ph .okm { display:inline-flex; color:#1B7A40; } .ph.dark .okm { color:#6BD594; }
+.ph .ov.no b, .ph .ov.to b { font-weight:400; color:var(--t2); } .ph .ov .m { color:var(--t3); }
+.ph .srch { display:flex; align-items:center; min-height:48px; margin-top:8px; padding:0 14px; border-radius:12px; background:var(--fill); font-size:16px; color:var(--t3); }

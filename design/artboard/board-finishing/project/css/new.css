@@ -37,3 +37,11 @@
 .flow svg.ln { position: absolute; inset: 0; color: var(--color-border-strong); }
 /* The captured stylesheet lost these two borders. */
 .spin { border: 2px solid var(--color-separator); border-top-color: var(--color-ink-3); }
+.okm { display: inline-flex; color: var(--color-done); }
+.nm .gm { display: inline-grid; place-items: center; width: 20px; color: var(--color-ink-3); }
+.nm .card1 { padding: 12px 16px 14px; border-top: 0.5px solid var(--color-separator); }
+.nm .card1 b, .nm .card1 small { display: block; } .nm .card1 b { font: 600 14px/21px var(--font-sans); } .nm .card1 small { font: 400 13px/19px var(--font-sans); color: var(--color-ink-2); }
+.bd-row.ov { grid-template-columns: 16px 1fr auto; } .bd-row.ov em { font: 400 12px/20px var(--font-sans); color: var(--color-ink-3); } .bd-row.ov .ic { display: grid; place-items: center; color: var(--color-ink-3); }
+.bd-row.ov.no b, .bd-row.ov.to b { font-weight: 400; color: var(--color-ink-2); }
+.ochips { display: flex; gap: 6px; margin: 12px 0 0; } .ochips button { height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--color-fill); font: 500 12px/18px var(--font-sans); color: var(--color-ink-2); } .ochips .on { background: var(--color-ink); color: var(--color-on-ink); }
+.wt { width: 100%; border-collapse: collapse; font: 400 13px/20px var(--font-sans); } .wt th { padding: 0 12px 8px 0; font-weight: 600; text-align: left; color: var(--color-ink-3); } .wt td { padding: 8px 12px 8px 0; color: var(--color-ink-2); } .wt td:first-child { width: 190px; font-weight: 600; color: var(--color-ink); } .wt td:last-child { width: 440px; color: var(--color-ink); } .wt .g td { border-top: 0.5px solid var(--color-separator); }
