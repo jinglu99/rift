@@ -34,3 +34,20 @@
 .psheet .w { flex: 1; min-width: 0; } .psheet b, .psheet small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .psheet .m { display: grid; flex: none; place-items: center; width: 16px; } .psheet .chev { color: var(--t3); }
 .psheet .all { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 14px 0 44px; border-top: 1px solid var(--sep); font-size: 15px; font-weight: 600; }
+/* 手机首页，总管下面 */
+.ph.home .ptop h1 { font-size: 28px; line-height: 36px; } .ph.home h2 { flex: none; }
+.pb { display: flex; flex: none; align-items: center; gap: 12px; min-height: 56px; } .pb .f { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--cta); color: var(--ctat); font-size: 17px; font-weight: 600; } .pb .f.g { background: #cfe3c8; color: #0f0f0f; }
+.pb > span { flex: 1; min-width: 0; } .pb b { display: block; font-size: 17px; line-height: 24px; } .pb b small { margin-left: 6px; } .pb small { display: inline-block; } .pb > svg { color: var(--t3); }
+.pt2 { flex: none; margin: 2px 0 6px; overflow: hidden; border-radius: 16px; background: var(--surface); box-shadow: var(--sh); }
+.pt2 .w { flex: 1; min-width: 0; } .pt2 b, .pt2 small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pt2 .m { display: grid; flex: none; place-items: center; width: 16px; color: var(--t3); }
+.pt2 .pt-r { min-height: 56px; padding: 6px 12px 6px 16px; } .pt2 .pt-r:first-child { border-top: 0; }
+.pt2 .mo, .pt2 .th, .pt2 .tl { display: flex; align-items: center; gap: 12px; padding: 0 14px 0 16px; font-size: 14px; color: var(--t3); }
+.pt2 .mo { min-height: 40px; padding-left: 44px; border-top: 1px solid var(--sep); } .pt2 .mo span { flex: 1; }
+.pt2 .th { min-height: 44px; border-top: 1px solid var(--sep); font-weight: 600; } .pt2 .th:first-child { border-top: 0; } .pt2 .th span { flex: 1; } .pt2 .th svg { color: var(--t); }
+.pt2 .tl { min-height: 44px; } .pt2 .tl b { flex: 1; font-size: 15px; font-weight: 400; color: var(--t); } .pt2 .tl i.un { width: 8px; height: 8px; border-radius: 50%; background: #3565b5; }
+.pline { display: flex; flex: none; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px 0 16px; border-radius: 16px; background: var(--surface); box-shadow: var(--sh); font-size: 15px; font-weight: 600; } .pline span { flex: 1; }
+.ph.home .pcard { flex: none; margin-bottom: 10px; } .ph.home .pa { padding-top: 4px; } .ph.home .pa button { height: 44px; }
+.ph.home .grp { flex: none; height: 62px; } .ph.home .grp b { font-size: 17px; line-height: 23px; }
+.ph .grp { overflow: visible; border: 0; border-radius: 0; background: none; } .pt2 .th i.un { display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: #3565b5; }
+.pbd { display: flex; flex: none; align-items: center; gap: 12px; height: 44px; font-size: 16px; font-weight: 600; } .pbd span { flex: 1; } .pbd svg:last-child { color: var(--t3); }
+.pbd { margin-bottom: 10px; padding: 0 14px 0 16px; border-radius: 16px; background: var(--surface); box-shadow: var(--sh); }
