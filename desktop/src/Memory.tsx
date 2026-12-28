@@ -28,6 +28,7 @@ import {
   searchMemories,
   shareRows,
   userScope,
+  ofCategory,
 } from '../../shared/memory';
 import type {
   Device,
@@ -113,7 +114,13 @@ function Dots({ v, rows }: { v: MemoryScopeView; rows: EnvDevice[] }) {
       {v.join_scope ? (
         <em>还没放进项目，只在这台</em>
       ) : (
-        !v.shareable && <em>没有仓库地址，只能留在这台</em>
+        !v.shareable && (
+          <em>
+            {ofCategory(v)
+              ? '在能做这类事的设备之间自动共享'
+              : '没有仓库地址，只能留在这台'}
+          </em>
+        )
       )}
     </span>
   );
@@ -565,8 +572,9 @@ function ScopePage({ at, devices, now, onGo }: PageProps) {
       )}
       {v && !v.shareable && !v.join_scope && (
         <div className="gh-note mm-first">
-          这个项目没有 git
-          仓库地址，认不出别的设备上哪个文件夹是同一个项目，所以记忆只留在这台设备。
+          {ofCategory(v)
+            ? '这类事的记忆在能做它的设备之间自动共享。哪些设备能做，在“设置 → 总管”里选。'
+            : '这个项目没有 git 仓库地址，认不出别的设备上哪个文件夹是同一个项目，所以记忆只留在这台设备。'}
         </div>
       )}
       <div className="mm-bar">

@@ -211,3 +211,8 @@ export const legacyLeft = (list: LegacyProject[] | null) =>
 // legacyPicked is what is ticked to begin with: everything that can be imported.
 export const legacyPicked = (p: LegacyProject) =>
   p.memories.filter((m) => !m.problem).map((m) => m.file);
+
+// ofCategory is whether v holds what is known of a category: the devices that may do its business share it by themselves
+// (decision 0213).
+export const ofCategory = (v: Pick<MemoryScopeView, 'scope'>) =>
+  v.scope.startsWith('cat:');

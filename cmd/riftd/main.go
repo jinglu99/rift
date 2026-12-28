@@ -630,6 +630,13 @@ func up(v variant.Variant, args []string) error {
 		return err
 	}
 	bosses.Self = selfID
+	memSvc.Categories = func() []string {
+		var ids []string
+		for _, c := range bosses.List() {
+			ids = append(ids, c.ID)
+		}
+		return ids
+	}
 	catSync := &boss.Syncer{Store: bosses, Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial}
 	bosses.Nudge = func() { catSync.Sync(ctx) }
 	// Logged in and listed on rift-server, this device goes by the name it has there (decision 0109).

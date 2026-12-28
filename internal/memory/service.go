@@ -44,8 +44,7 @@ func RepoOf(scope string) (remote string, ok bool) {
 // be the same project, so it stays here.
 func FolderScope(path string) string { return folderPrefix + path }
 
-// CategoryScope holds what applies to all projects of a category. It stays on this device until categories say on which
-// devices their business may be.
+// CategoryScope holds what applies to all projects of a category. The devices its business may be done on share it.
 func CategoryScope(id string) string { return categoryPrefix + id }
 
 // CategoryOf is the category whose scope this is.
@@ -114,7 +113,7 @@ func (r Reach) place(req protocol.AgentMemoryRequest) (string, error) {
 
 // Shareable is whether other devices can have the scope too.
 func Shareable(scope string) bool {
-	return scope == UserScope || strings.HasPrefix(scope, repoPrefix)
+	return scope == UserScope || strings.HasPrefix(scope, repoPrefix) || strings.HasPrefix(scope, categoryPrefix)
 }
 
 // Error is a failure in words for the user or the agent, with the HTTP status to answer. Its first line never holds
@@ -155,6 +154,8 @@ type Service struct {
 	Nudge func()
 	// Usual are the devices a project starts to share with when it gets its first memory; nil means none.
 	Usual func() []string
+	// Categories are the categories there are; nil means none.
+	Categories func() []string
 	// May is whether a device may have what is in scope; nil means every device of the account may.
 	May func(scope, device string) bool
 	// RetryEvery is how long to wait before trying a device again that could not be reached; 0 is a minute.

@@ -579,6 +579,7 @@ func (s *Service) Sync(ctx context.Context) {
 	}
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
+	s.follow(ctx)
 	shares, err := s.Store.Shares(ctx)
 	if err != nil {
 		log.Printf("memory: who shares what could not be read: %v", err)

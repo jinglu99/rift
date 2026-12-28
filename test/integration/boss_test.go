@@ -134,6 +134,13 @@ func TestOneBossOnAllDevices(t *testing.T) {
 		c := work(a.box)
 		return c.BossTaskID == boss.ID && c.HomeDeviceID == a.id[a.desk] && slices.Equal(c.Ways.Wishes, []string{wish})
 	})
+	const known = "the-release-is-on-fridays"
+	a.desk.say(boss.ID, `[[rift save_memory {"title":"发版","summary":"哪天发版","body":"`+known+`","scope":"category"}]]`)
+	eventually(t, "box has what desk's boss remembers", func() bool {
+		var ms []protocol.Memory
+		a.box.do("GET", "/v1/memories?scope=cat:work", nil, &ms)
+		return len(ms) == 1 && ms[0].Body == known
+	})
 	var e protocol.ErrorResponse
 	if code := a.box.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &e); code/100 == 2 || !strings.Contains(e.Error, "desk") {
 		t.Fatalf("a second one = %d %+v", code, e)
@@ -148,7 +155,7 @@ func TestOneBossOnAllDevices(t *testing.T) {
 		c := work(a.desk)
 		return was.Archived && c.BossTaskID == next.ID && c.HomeDeviceID == a.id[a.box] && slices.Equal(c.Ways.Wishes, []string{wish})
 	})
-	if where := holdsAny(a.serverData, wish, boss.ID); where != "" {
+	if where := holdsAny(a.serverData, wish, boss.ID, known); where != "" {
 		t.Errorf("rift-server's files hold some of it: %s", where)
 	}
 }

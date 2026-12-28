@@ -148,6 +148,10 @@ func (m *Manager) MayRemember(scope, device string) bool {
 	if m.opt.Bosses == nil {
 		return true
 	}
+	if id, ok := memory.CategoryOf(scope); ok {
+		in := m.devicesOf(id)
+		return len(in) == 0 || slices.Contains(in, device)
+	}
 	repo, ok := memory.RepoOf(scope)
 	if !ok {
 		return true

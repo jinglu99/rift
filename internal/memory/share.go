@@ -15,6 +15,7 @@ var (
 	errLoggedOut = &Error{http.StatusConflict, "这台设备还没有登录，不能和其他设备共享记忆"}
 	errFolder    = &Error{http.StatusBadRequest, "这个项目没有 git 仓库地址，认不出别的设备上哪个文件夹是同一个项目，记忆只能留在这台设备上"}
 	errNobody    = &Error{http.StatusConflict, "要先有另一台选中的设备在线，把记忆收齐后，才能从这台设备上移除"}
+	errCategory  = &Error{http.StatusConflict, "这类事的记忆由能做它的设备自动共享，请在“设置 → 总管”里选设备"}
 	errOutside   = &Error{http.StatusConflict, "这个项目属于限定了设备的分类，选中的设备不在里面，不能把记忆送过去"}
 	errLeaving   = &Error{http.StatusConflict, "这份记忆正在从这台设备上移除，完成后才能重新设置"}
 )
@@ -23,7 +24,9 @@ var (
 func (s *Service) Scope(ctx context.Context, scope string) (protocol.MemoryScopeView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := protocol.MemoryScopeView{Scope: scope, Shareable: Shareable(scope), Devices: []protocol.MemoryDevice{}}
+	// The user picks nothing there: the devices follow from the category.
+	_, category := CategoryOf(scope)
+	v := protocol.MemoryScopeView{Scope: scope, Shareable: Shareable(scope) && !category, Devices: []protocol.MemoryDevice{}}
 	all, err := s.Store.List(ctx, scope, false)
 	if err != nil {
 		return v, err
@@ -97,6 +100,9 @@ func covers(agreed []string, d protocol.MemoryDevice) bool {
 // SetDevices makes the picked devices the ones that share a scope. Where one has memories of its own, nothing changes
 // until the user has agreed to mix them.
 func (s *Service) SetDevices(ctx context.Context, req protocol.SetMemoryDevicesRequest) (protocol.SetMemoryDevicesResponse, error) {
+	if _, ok := CategoryOf(req.Scope); ok {
+		return protocol.SetMemoryDevicesResponse{}, errCategory
+	}
 	return s.setDevices(ctx, req, true)
 }
 

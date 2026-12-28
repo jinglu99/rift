@@ -94,8 +94,8 @@ func TestWhereAMemoryMayGo(t *testing.T) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}
-	if Shareable(work) {
-		t.Error("a category's memories may leave the device before it is said where to")
+	if Shareable(FolderScope("/x")) {
+		t.Error("what is known of a folder only this device has may leave it")
 	}
 }
 
