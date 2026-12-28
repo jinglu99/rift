@@ -39,6 +39,8 @@
 .keys b { padding: 1px 6px; border: 0.5px solid var(--color-separator); border-radius: 5px; background: var(--color-surface); font: 500 11px/16px var(--font-sans); color: var(--color-ink-2); }
 .md-pic { display: block; width: 300px; height: 188px; border: 0.5px solid var(--color-separator); border-radius: 8px; }
 
+.q-act { display: inline-grid; place-items: center; width: 26px; height: 24px; color: var(--color-ink-3); }
+
 /* 挑选以前的对话 */
 .pickbg { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgb(0 0 0 / .22); }
 .pk { display: grid; grid-template: minmax(0, 1fr) auto / 290px minmax(0, 1fr); width: 860px; height: 560px; overflow: hidden; border: 0.5px solid var(--color-separator); border-radius: 14px; background: var(--color-surface); box-shadow: 0 16px 48px rgb(0 0 0 / .18); }
@@ -99,6 +101,7 @@
 
 /* 手机 */
 .pline0 { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 20px; color: var(--t2); }
+.ptime { display: flex; align-items: center; gap: 12px; margin-top: -4px; font-size: 13px; line-height: 18px; color: var(--t3); } .ptime.mine { align-self: flex-end; }
 .ph .qs { gap: 6px; margin: 0; } .ph .q { padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--fill); }
 .ph .q > .ic { color: var(--t3); } .ph .q small { font: 400 13px/18px inherit; font-family: inherit; color: var(--t3); } .ph .q small b { color: var(--t2); }
 .ph .q .t { font: 400 15px/21px inherit; font-family: inherit; color: var(--t); } .ph .q > .x { width: 32px; height: 32px; color: var(--t2); }
