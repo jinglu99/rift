@@ -16,9 +16,14 @@ var secretFiles = []string{"provider-secrets.json", "local-provider-secrets.json
 // tailnet.
 var secretDirs = []string{"agent-tools", "extensions/mcp", "tailnet"}
 
-const refusal = "这里存着 Rift 的密钥或登录凭证，任何权限下都不能打开或修改。要用凭证请用 rift-env；确实要看或改这个文件，请用户自己来"
+const refusal = "这里存着 Rift 的密钥或登录凭证，打开后会留在对话里、发给模型供应商，所以任何权限下都不能打开或修改。" +
+	"不要换脚本、复制等办法绕过。要用凭证请用 rift-env；确实要看或改这个文件，请用户自己来"
 
-// Guard keeps agents from the files riftd has credentials in, whatever a task may do otherwise (decision 0229). It stops
+// GuardBrief tells an agent the same at its start: its own rules refuse without a reason.
+const GuardBrief = "## Rift 的密钥文件\nRift 的数据文件夹（主目录下 .rift 开头的）里，存密钥和登录凭证的文件不能打开、修改或复制，“完全放行”也一样：内容会留在对话里，也会发给模型供应商。" +
+	"被拒绝时不要换脚本或别的办法绕过。要用凭证请用 rift-env；确实要看或改，请用户自己来。同一个文件夹里的日志等其他文件照常能看。"
+
+// Guard keeps agents from the files riftd has credentials in, whatever a task may do otherwise (decision 0230). It stops
 // what names such a file, not a program that opens it by itself. nil keeps them from nothing.
 type Guard struct {
 	home string

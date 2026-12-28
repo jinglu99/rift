@@ -306,3 +306,38 @@ func TestKeysAreHiddenBesideTheConversation(t *testing.T) {
 		t.Errorf("output %+v, %v", out, err)
 	}
 }
+
+// Somebody may call an ordinary word a secret. Hiding it everywhere would make conversations unreadable, and cry wolf.
+func TestOrdinaryWordsAreNotHidden(t *testing.T) {
+	pem := "-----BEGIN PRIVATE KEY-----\nMIIfakeMIIfakeMIIfake\n{\n  \"type\": \"service_account\",\n-----END PRIVATE KEY-----"
+	e := keysEnv(t)
+	e.m.opt.Keys = func() (map[string]string, error) {
+		return map[string]string{"production": varName, "20261228": varName, "lm-studio": varName, "acme-value-42": varName, "Passw.rd": varName, "sk-abcdefghijklmnop": varName, pem: varName}, nil
+	}
+	for in, want := range map[string]string{
+		"deploy to production on 20261228 with lm-studio":            "deploy to production on 20261228 with lm-studio",
+		"-----BEGIN PRIVATE KEY----- \"type\": \"service_account\",": "-----BEGIN PRIVATE KEY----- \"type\": \"service_account\",",
+		"MIIfakeMIIfakeMIIfake":                                      starText, pem: starText, "acme-value-42": starText, "Passw.rd": starText, "sk-abcdefghijklmnop": starText,
+	} {
+		if got := e.m.hide(in); got != want {
+			t.Errorf("%q became %q", in, got)
+		}
+	}
+}
+
+func TestAgentsHearWhichFilesAreShut(t *testing.T) {
+	e := keysEnv(t)
+	e.opt.AgentTools = &AgentTools{Command: "/opt/rift/riftd", Socket: "/s/riftd.sock"}
+	e.m.Close()
+	e.m = e.newManager(t)
+	tk := (&madeUp{t: protocol.Task{ID: "t_1", Workdir: e.workdir}}).task()
+	spec, release, err := e.m.spec(context.Background(), tk, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	b, _ := os.ReadFile(spec.Brief)
+	if !strings.Contains(string(b), "不要换脚本") || !strings.Contains(string(b), "rift-env") || spec.OwnMemoryOff {
+		t.Errorf("told %q, own memory off: %v", b, spec.OwnMemoryOff)
+	}
+}

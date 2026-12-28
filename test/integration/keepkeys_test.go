@@ -10,7 +10,7 @@ import (
 )
 
 // Under full access a task still cannot open the file with the keys by its name. One that gets at a key in another way
-// has it hidden in the conversation, and the user is told (decision 0229).
+// has it hidden in the conversation, and the user is told (decision 0230).
 func TestKeysStayOutOfTasks(t *testing.T) {
 	r := newRiftd(t)
 	dir := r.addProject()
@@ -85,6 +85,16 @@ func TestATokenServesItsOwnTaskOnly(t *testing.T) {
 	r.wait(first.ID, protocol.TaskIdle)
 	if out := lastOf(r.events(first.ID), protocol.EventToolResult).Text; out != "200 " {
 		t.Errorf("the task itself: %q", out)
+	}
+	// Going on after a restart it has a new token, and that one serves it too.
+	r.kill()
+	r.start()
+	if code := r.do("POST", "/v1/tasks/"+second.ID+"/messages", protocol.SendMessageRequest{Text: "[[run " + list(own) + "; rift-env --list >/dev/null && echo on]]", ClientMsgID: "on"}, nil); code/100 != 2 {
+		t.Fatalf("go on = %d", code)
+	}
+	r.wait(second.ID, protocol.TaskIdle)
+	if out := lastOf(r.events(second.ID), protocol.EventToolResult).Text; out != "200 on\n" {
+		t.Errorf("after a restart: %q", out)
 	}
 }
 

@@ -8,7 +8,7 @@ import (
 )
 
 // keepPrivate closes the data directory, its logs and its databases to the other users of this computer: older versions
-// left them open (decision 0229). Files with keys are not touched: one that is open is refused where it is read, as
+// left them open (decision 0230). Files with keys are not touched: one that is open is refused where it is read, as
 // somebody may have seen it. What cannot be changed is no reason not to start.
 func keepPrivate(dataDir string) {
 	only := func(p string, mode os.FileMode) {

@@ -23,7 +23,7 @@ const (
 
 // agentCalls lets a request a command of an agent makes on the local socket through only once the user has said yes: on
 // this socket it would otherwise count as the user (decision 0203). What the agents' own tools call checks their token
-// itself and is not asked about; there a command may only use its own task's token (decision 0229).
+// itself and is not asked about; there a command may only use its own task's token (decision 0230).
 func (s Services) agentCalls(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, _ := auth.From(r.Context())

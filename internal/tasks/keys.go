@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"log"
 	"slices"
+	"strings"
+	"unicode"
 
 	"rift/internal/envrun"
 	"rift/internal/protocol"
@@ -31,7 +33,30 @@ func (m *Manager) hidden() envrun.Hidden {
 	} else if !m.keysUnread.Swap(true) {
 		log.Printf("tasks: not every key is kept out of conversations, as some cannot be read: %v", err)
 	}
-	return envrun.Hide(keys)
+	return envrun.Hide(keys, telling)
+}
+
+// telling is whether a key looks like nothing people write otherwise. A conversation has all kinds of text, and one that
+// calls a word a key hides it everywhere and warns of nothing: "production", a date, or the first line of any PEM file.
+func telling(s string, line bool) bool {
+	const long = 16
+	if line {
+		return len(s) >= long && !strings.ContainsAny(s, " \t")
+	}
+	var lower, upper, digit, sign int
+	for _, r := range s {
+		switch {
+		case unicode.IsDigit(r):
+			digit = 1
+		case unicode.IsUpper(r):
+			upper = 1
+		case unicode.IsLetter(r):
+			lower = 1
+		default:
+			sign = 1
+		}
+	}
+	return len(s) >= long || digit == 1 && lower+upper > 0 || lower+upper+digit+sign >= 3
 }
 
 // hide is text as others may see it.

@@ -69,7 +69,7 @@ type Options struct {
 	// Guard keeps every task from the files riftd has credentials in; nil keeps them from nothing.
 	Guard *policy.Guard
 	// Keys are the credentials riftd keeps, as value to what the user calls them: what an agent shows is recorded without
-	// them (decision 0229). nil hides none.
+	// them (decision 0230). nil hides none.
 	Keys func() (map[string]string, error)
 	// AgentProcess is told of each process that runs commands for a task's agent, and returns what to call once it has
 	// ended; nil keeps no account of them.
@@ -1925,7 +1925,7 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 	return policy.Decide(mode, tool, input, func(p string) bool { return m.toolAllows(t, tool, p) }, m.ownAgent(t), t.always)
 }
 
-// guarded says why a tool may not open what it is pointed at, however the task is set (decision 0229).
+// guarded says why a tool may not open what it is pointed at, however the task is set (decision 0230).
 func (m *Manager) guarded(t *task, tool string, input map[string]any) string {
 	return m.opt.Guard.Refuses(tool, input, runsIn(t.t.Workdir, input))
 }

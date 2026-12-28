@@ -21,18 +21,19 @@ type pattern struct {
 type Hidden []pattern
 
 // Hide has every value replaced, given as value to name. The lines of a value of several count each for themselves too.
-func Hide(names map[string]string) Hidden {
+// telling, unless nil, says whether a value, or a line of one, is no ordinary text that turns up by itself.
+func Hide(names map[string]string, telling func(text string, line bool) bool) Hidden {
 	var h Hidden
 	for v, name := range names {
-		add := func(s string) {
-			if len(s) >= minMasked {
+		add := func(s string, line bool) {
+			if len(s) >= minMasked && (telling == nil || telling(s, line)) {
 				h = append(h, pattern{[]byte(s), name})
 			}
 		}
-		add(v)
+		add(v, false)
 		if strings.Contains(v, "\n") {
 			for line := range strings.Lines(v) {
-				add(strings.TrimRight(line, "\r\n"))
+				add(strings.TrimRight(line, "\r\n"), true)
 			}
 		}
 	}
@@ -91,7 +92,7 @@ func NewMasker(w io.Writer, values map[string]string) *Masker {
 			names[values[name]] = name
 		}
 	}
-	return &Masker{w: w, hide: Hide(names)}
+	return &Masker{w: w, hide: Hide(names, nil)}
 }
 
 func (m *Masker) Write(p []byte) (int, error) {
