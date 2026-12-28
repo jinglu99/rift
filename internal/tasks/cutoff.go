@@ -284,7 +284,7 @@ func (m *Manager) goOn(ctx context.Context, t *task) error {
 	// It is still about what it was about, also for what only the user's own words allow.
 	t.byOthers = !byUser(last.From)
 	if byUser(last.From) {
-		t.said = last.Text
+		t.said, t.sent = last.Text, last.Attachments
 	}
 	if err := m.hand(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: resumed, Resumed: true}, "【来自 Rift】用户点了“继续”，请接着做原来那件事。\n\n"+m.cutContext(c.Cause, open)); err != nil {
 		return err

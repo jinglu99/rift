@@ -97,7 +97,9 @@ func (m *Manager) standing(ctx context.Context, id string) (j judged, err error)
 	j.t = t.t
 	working := active(t)
 	rests, err := m.finished(ctx, t)
-	pending, asked := t.firstPending, t.sideBusy.Load()
+	pending, asked, cut := t.firstPending, t.sideBusy.Load(), t.t.CutOff
+	// What was cut off never counts as finished; without this it would pass for a command that still runs.
+	rests = rests || cut != nil && !working && !t.backgroundRunning()
 	t.mu.Unlock()
 	if err != nil {
 		return j, err
@@ -113,6 +115,8 @@ func (m *Manager) standing(ctx context.Context, id string) (j judged, err error)
 	switch {
 	case working:
 		j.busy = statusWord(j.t)
+	case cut != nil && cut.Going:
+		j.busy = "正在等网络恢复，一连上就接着做"
 	case len(queue) > 0:
 		j.busy = "还有排队的消息没处理"
 	case len(reports) > 0:
@@ -145,7 +149,11 @@ func (m *Manager) standing(ctx context.Context, id string) (j judged, err error)
 	case protocol.TaskError:
 		j.open = append(j.open, "它出错了，没做完")
 	case protocol.TaskInterrupted:
-		j.open = append(j.open, "它停在半路，没做完")
+		why := "它停在半路，没做完"
+		if cut != nil {
+			why = "它做到一半被打断了，你还没决定要不要继续"
+		}
+		j.open = append(j.open, why)
 	}
 	owed, err := m.opt.Store.Owed(ctx)
 	if err != nil {
