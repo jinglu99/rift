@@ -88,7 +88,7 @@
 .kinds.same .r > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; } .kinds.same .r > div > .q { flex: 1; } .kinds.same .r.h { padding: 8px 0; border-top: 0; } .kinds.same .tolatest-btn { position: static; transform: none; }
 .ph mark { border-radius: 3px; background: var(--ring); color: inherit; font-weight: 600; }
 
-/* 引用整段对话 */
+/* 引用整个对话 */
 .wh { flex: 1; min-height: 0; overflow: hidden; padding: 18px 20px; font: 400 14px/22px var(--font-sans); color: var(--color-ink-2); }
 .wh h5 { margin: 0 0 2px; font: 600 15px/22px var(--font-sans); color: var(--color-ink); } .wh p { margin: 0; }
 .wh dl { margin: 16px 0 0; } .wh dl > div { display: flex; gap: 16px; padding: 10px 0; border-top: 0.5px solid var(--color-separator); } .wh dt { flex: 0 0 76px; color: var(--color-ink-3); } .wh dd { flex: 1; margin: 0; color: var(--color-ink); }

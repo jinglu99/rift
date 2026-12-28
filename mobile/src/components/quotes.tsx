@@ -57,7 +57,8 @@ function Lines({ q, home }: { q: Quote; home: Home }) {
           {meta.map((m) => ` · ${m}`).join('')}
         </Text>
         <Text
-          numberOfLines={1}
+          // What goes along of a whole conversation is to be read in full.
+          numberOfLines={q.kind === 'chat' ? 2 : 1}
           style={[
             styles.line,
             look.shape === 'code' && styles.mono,
