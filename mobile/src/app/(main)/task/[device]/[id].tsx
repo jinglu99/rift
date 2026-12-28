@@ -119,6 +119,8 @@ export default function TaskScreen() {
             }
           >
             <TaskDetail
+              // Another conversation starts where the user left that one.
+              key={`${device}/${id}`}
               device={device}
               id={id}
               at={at}

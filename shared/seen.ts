@@ -9,7 +9,9 @@ export type Seen = {
   user: string;
   // What has not changed since then counts as seen: from before this was kept, or too long ago to keep.
   since: number;
-  at: Record<string, { up: number; on: number }>;
+  // to is how far the user read when they left before the end of what was new; without it they saw all of it. It is only
+  // for where the conversation opens: having been opened, the task counts as seen.
+  at: Record<string, { up: number; on: number; to?: number }>;
 };
 
 const keepFor = 30 * 24 * 60 * 60 * 1000;
@@ -111,19 +113,25 @@ export function seenTeller(
 }
 
 // see marks tasks as looked at; opened says they were, and not just told to be. own is how much longer changes are the
-// user's own and no news to them.
+// user's own and no news to them. to is how far they read, when that is not all of it.
 export function see(
   s: Seen,
   tasks: DeviceTask[],
   now: number,
-  { opened = true, own = 0 }: { opened?: boolean; own?: number } = {},
+  {
+    opened = true,
+    own = 0,
+    to,
+  }: { opened?: boolean; own?: number; to?: number } = {},
 ): Seen {
   const at = { ...s.at };
   for (const t of tasks) {
     const up = Date.parse(t.updated_at);
+    const read = own ? at[t.key]?.to : to;
     at[t.key] = {
       up: Math.max(at[t.key]?.up ?? 0, own ? Math.max(up, now) + own : up),
       on: opened ? now : (at[t.key]?.on ?? 0),
+      ...(read === undefined ? {} : { to: read }),
     };
   }
   return { ...s, at };

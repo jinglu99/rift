@@ -1,87 +1,183 @@
+import type { Thing } from '@shared/board';
 import type { Block, DeviceTask } from '@shared/state';
 import type { Event } from '@shared/types';
-import type { Thing } from '@shared/board';
-import { asksNew, firstUnseen, seenUntil, unseenIndex } from '@shared/unseen';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  asksNew,
+  firstUnseen,
+  readOn,
+  seenUntil,
+  unseenIndex,
+} from '@shared/unseen';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
+import type { useFollow } from '@/components/use-follow';
+import { useSeeing } from '@/components/use-seeing';
 import { useTaskStore } from '@/rift/tasks';
 
 // How long after the user is back on a page that stayed open what they missed may still be coming in.
 const CATCH_UP = 5000;
 
-// Visit is one time the page is on screen: what the user knew when it began, and how far leading them on from there is.
+// How much of what came before stays in sight above what the reader is led to.
+export const ABOVE = 80;
+
+// Visit is one time the page is on screen: what the user knew when it began, how far leading them on from there is, and
+// how far they have read by now.
 type Visit = {
   n: number;
   on: boolean;
   until: number;
+  read: number;
   began: number;
   state: 'new' | 'looking' | 'over';
+  // They were taken to the top, where it says why there is no more.
+  told?: boolean;
 };
 
-// useUnseen finds the block the user has not seen first, each time the page comes on screen: when it is opened, and when
-// they come back to it from another page or another app.
+// useUnseen has the page start at the block the user has not seen first, each time it comes on screen: when it is
+// opened, and when they come back to it from another page or another app. It keeps how far they read (useSeeing).
 export function useUnseen(p: {
   task: DeviceTask | undefined;
-  // The page is on screen (useSeeing).
-  looking: boolean;
-  // The newest of the conversation is loaded.
+  // All of them, and those that show.
+  events: Event[] | undefined;
+  visible: Event[];
+  items: Block[];
+  // The newest of the conversation is loaded, and whether that is all of it.
   ready: boolean;
   complete: boolean;
-  events: Event[];
-  items: Block[];
-  // They were led elsewhere when they opened it.
+  // Neither that nor older pages can be loaded now.
+  failed: boolean;
+  // They come for something else in it.
   led: boolean;
-  // They are further up.
-  away: boolean;
+  follow: ReturnType<typeof useFollow>;
   loadEarlier(): void;
 }) {
-  const { task, looking } = p;
+  const { task } = p;
   const { me, seen } = useTaskStore();
+  const { lead: leadTo, hold, view } = p.follow;
   const [target, setTarget] = useState<{ key: string; n: number }>();
+  // The page has shown where it starts.
+  const [placed, setPlaced] = useState(false);
+  const targets = useRef(0);
+  const ledTo = useRef(0);
   const visit = useRef<Visit>({
     n: 0,
     on: false,
     until: 0,
+    read: 0,
     began: 0,
     state: 'over',
   });
+  // Where each block ends, by its key.
+  const ends = useRef(new Map<string, number>());
+  const place = useCallback(
+    (key: string, y: number, height: number) =>
+      void ends.current.set(key, y + height),
+    [],
+  );
+
+  const now = useRef(p);
+  now.current = p;
+  const read = useRef(() => {
+    const v = visit.current;
+    const { visible, items } = now.current;
+    // On the way to where they start, they have read nothing of it.
+    if (v.state === 'over' && ledTo.current === targets.current) {
+      const { bottom, end } = view();
+      v.read = readOn(visible, items, v.read, end, (key) => {
+        const at = ends.current.get(key);
+        return at !== undefined && at <= bottom + 1;
+      });
+    }
+    const last = Date.parse(visible[visible.length - 1]?.ts ?? '');
+    return v.read === Infinity || v.read >= last ? undefined : v.read;
+  });
+  const looking = useSeeing(task, p.events, read);
   // Before useSeeing marks it all as seen.
   if (visit.current.on !== looking) {
     const until = looking && task ? seenUntil(task, me, seen) : undefined;
     visit.current =
       until === undefined
-        ? { ...visit.current, on: false, state: 'over' }
+        ? { ...visit.current, on: false }
         : {
             n: visit.current.n + 1,
             on: true,
             until,
+            read: until,
             began: Date.now(),
             state: 'new',
           };
   }
+
+  const settle = useCallback(() => {
+    visit.current.state = 'over';
+    setPlaced(true);
+    hold(false);
+  }, [hold]);
+  // Out of sight, it stays where they left it.
   useEffect(() => {
+    if (!looking) return;
+    const { n } = visit.current;
+    const timer =
+      n > 1 &&
+      setTimeout(() => {
+        if (visit.current.n === n && visit.current.state === 'new') settle();
+      }, CATCH_UP);
+    return () => {
+      if (timer) clearTimeout(timer);
+      hold(true);
+    };
+  }, [looking, hold, settle]);
+
+  useLayoutEffect(() => {
     const v = visit.current;
-    if (!task || v.state === 'over' || !p.ready) return;
+    if (!task || !looking || v.state === 'over') return;
     const again = v.n > 1;
-    // Where they were led, or stopped reading, goes before it.
-    if (again ? p.away && v.state === 'new' : p.led)
-      return void (v.state = 'over');
-    const first = firstUnseen(p.events, v.until, p.complete, task.created_at);
+    // Where they stopped reading, or were led, goes before it.
+    if (again ? p.follow.away && v.state === 'new' : p.led) return settle();
+    const show = (b: Block | undefined) => {
+      if (b) setTarget({ key: b.key, n: ++targets.current });
+      else settle();
+    };
+    if (!p.ready) return;
+    const first = firstUnseen(p.visible, v.until, p.complete, task.created_at);
     if (!first) {
-      if (!again || Date.now() - v.began > CATCH_UP) v.state = 'over';
+      const last = p.visible[p.visible.length - 1];
+      const wrote = last?.type === 'user_message' && !last.from?.length;
+      if (!again || (wrote && Date.parse(last.ts) >= v.began)) settle();
       return;
     }
     if (first.more) {
       v.state = 'looking';
+      if (p.failed && !v.told) {
+        v.told = true;
+        show(p.items[0]);
+      }
       return p.loadEarlier();
     }
     v.state = 'over';
-    const block = p.items[unseenIndex(p.items, first.seq)];
-    if (block) setTarget({ key: block.key, n: v.n });
+    show(p.items[unseenIndex(p.items, first.seq)]);
   });
+
+  const found = useCallback(
+    (y: number) => {
+      const n = target?.n ?? 0;
+      if (ledTo.current === n) return;
+      ledTo.current = n;
+      setPlaced(true);
+      leadTo(Math.max(0, y - ABOVE));
+    },
+    [target, leadTo],
+  );
   // drop is for when they go somewhere by themselves.
   const drop = useCallback(() => {
     visit.current.state = 'over';
+    setPlaced(true);
   }, []);
   const clear = useCallback(() => {
     drop();
@@ -92,10 +188,16 @@ export function useUnseen(p: {
     const { until, began, state } = visit.current;
     return state === 'over' && asksNew(asks, until, began);
   }, []);
+  const noteRead = useCallback(() => void read.current(), []);
   return {
     target,
+    found,
+    place,
+    noteRead,
+    // Not known yet where it starts; nothing is to show before, which would only jump.
+    unplaced: looking && !placed && !p.failed,
+    searching: visit.current.state === 'looking' && !p.failed,
     waits,
-    searching: visit.current.state === 'looking',
     drop,
     clear,
   };

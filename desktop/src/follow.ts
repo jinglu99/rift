@@ -20,6 +20,33 @@ export type ScrollBox = {
 export const atBottom = (el: ScrollBox) =>
   el.scrollHeight - el.scrollTop - el.clientHeight <= followSlack;
 
+// Noted is where a feed was and how large, and whether that was its end.
+export type Noted = {
+  top: number;
+  width: number;
+  height: number;
+  bottom: boolean;
+};
+
+// resized is whether el has another size than noted, and then whether it was at its end before that: 'end', or 'moved'.
+// What is in it may have changed since it was noted, and is as tall as before the change unless it wraps elsewhere now.
+export function resized(
+  was: Noted,
+  el: ScrollBox & { clientWidth: number },
+): 'end' | 'moved' | null {
+  if (el.clientWidth === was.width && el.clientHeight === was.height)
+    return null;
+  const ended =
+    el.clientWidth === was.width
+      ? atBottom({
+          scrollTop: el.scrollTop,
+          scrollHeight: el.scrollHeight,
+          clientHeight: was.height,
+        })
+      : was.bottom;
+  return ended ? 'end' : 'moved';
+}
+
 // What the reader scrolls with; anything else that moves the feed is not them.
 const reading = ['wheel', 'touchmove', 'pointerdown'] as const;
 const readingKeys = new Set([
@@ -48,7 +75,7 @@ export function useFollow(
   // The reader was led to a place and has not moved since: even at the bottom, what comes in does not take them along.
   const placed = useRef(false);
   // Where it was last, and how large, which tells the reader scrolling up from the window changing.
-  const was = useRef({ top: 0, width: 0, height: 0 });
+  const was = useRef<Noted>({ top: 0, width: 0, height: 0, bottom: true });
   const [away, setAway] = useState(false);
   const [unread, setUnread] = useState(false);
 
@@ -57,6 +84,7 @@ export function useFollow(
       top: el.scrollTop,
       width: el.clientWidth,
       height: el.clientHeight,
+      bottom: atBottom(el),
     };
   }, []);
 
@@ -100,19 +128,21 @@ export function useFollow(
     if (!el) return;
     if (follow.current) return pin(el);
     setUnread(true);
+    // The new size of the window can be there before anything tells of it.
+    if (resized(was.current, el) === 'end') pin(el);
+    else note(el);
     setAway(!atBottom(el));
-  }, [ref, content, head, pin]);
+  }, [ref, content, head, pin, note]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const onScroll = () => {
       const bottom = atBottom(el);
-      const { top, width, height } = was.current;
-      const theirs =
-        el.scrollTop < top - 1 &&
-        el.clientWidth === width &&
-        el.clientHeight === height;
+      const size = resized(was.current, el);
+      const theirs = el.scrollTop < was.current.top - 1 && !size;
+      // It can be told of before the window that changed is.
+      if (size === 'end' && !jumping.current) return pin(el);
       note(el);
       if (jumping.current && !bottom) return;
       jumping.current = false;
@@ -134,11 +164,19 @@ export function useFollow(
       if (readingKeys.has(e.key)) onRead();
     };
     // A window that is resized wraps the text elsewhere and shows more or less of it, without anybody scrolling.
-    const size = new ResizeObserver(() => {
-      if (follow.current) pin(el);
-      else setAway(!atBottom(el));
+    // What is in it can change its height too, which leaves the reader where they are but maybe no longer at the end, or
+    // there at last.
+    const size = new ResizeObserver((all) => {
+      const own = all.some((e) => e.target === el);
+      if (own && (follow.current || resized(was.current, el) === 'end'))
+        return pin(el);
+      if (follow.current) return;
+      note(el);
+      setAway(!atBottom(el));
     });
     size.observe(el);
+    const inside = el.firstElementChild;
+    if (inside) size.observe(inside, { box: 'border-box' });
     el.addEventListener('scroll', onScroll, { passive: true });
     el.addEventListener('scrollend', onEnd);
     for (const e of reading) el.addEventListener(e, onRead, { passive: true });
@@ -152,10 +190,12 @@ export function useFollow(
     };
   }, [ref, note, pin]);
 
-  // stay stops following before a jump elsewhere in the feed, so new output cannot pull it back first.
+  // stay stops following before a jump elsewhere in the feed, until the reader moves on their own: new output neither
+  // pulls it back first nor takes them along once there, near the end as it may be.
   const stay = useCallback(() => {
     follow.current = false;
-    placed.current = false;
+    placed.current = true;
+    jumping.current = false;
     setAway(true);
   }, []);
 

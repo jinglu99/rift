@@ -1,6 +1,7 @@
 import { joinMessage, splitMessage } from '@shared/pasted';
 import type { Event } from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { ScrollView } from 'react-native';
 
 import { copyOf } from '@/rift/files';
 import { dev, task } from '@/test-utils/fixtures';
@@ -128,9 +129,53 @@ describe('quoting in the conversation', () => {
     expect(screen.queryByText(/quoted_message/)).toBeNull();
     await press('引用，Claude Code：会员页叫「星光会员」');
     expect(screen.getByTestId('target')).toHaveTextContent(/登录修好了/);
+    await fireEvent(screen.getByTestId('target'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 100 } },
+    });
+    // They were at the end, and go along with what comes in again.
+    expect(screen.getByText('回到最新')).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('回到刚才的位置'));
-    expect(screen.getByTestId('target')).toHaveTextContent(/换个名字/);
+    expect(screen.queryByText('回到最新')).toBeNull();
     expect(screen.queryByText('回到刚才的位置')).toBeNull();
+  });
+
+  it('goes back to what was in sight, not to the message with the quote', async () => {
+    const quoted = joinMessage({
+      text: '换个名字',
+      pastes: [],
+      quotes: [{ by: 'Claude Code', at: '6', text: '会员页', seq: 2 }],
+    });
+    await open([
+      ...turn('t1', '今天怎么样？', THREE),
+      ...turn('t1', quoted, '好'),
+    ]);
+    const feed = screen.getByTestId('feed');
+    const lay = (y: number, height: number) => ({
+      nativeEvent: { layout: { x: 0, y, width: 390, height } },
+    });
+    const at = (y: number) => ({
+      nativeEvent: {
+        contentOffset: { x: 0, y },
+        contentSize: { width: 390, height: 3000 },
+        layoutMeasurement: { width: 390, height: 600 },
+      },
+    });
+    await fireEvent(screen.getByText('今天怎么样？'), 'layout', lay(0, 100));
+    await fireEvent(screen.getByText(/登录修好了/), 'layout', lay(100, 900));
+    await fireEvent(screen.getByText(/换个名字/), 'layout', lay(1000, 100));
+    await fireEvent.scroll(feed, at(2400));
+    await fireEvent.scroll(feed, at(700));
+    const go = jest
+      .spyOn(ScrollView.prototype, 'scrollTo')
+      .mockImplementation(() => {});
+    await press('引用，Claude Code：会员页');
+    // Older messages come in above meanwhile.
+    await fireEvent(screen.getByTestId('target'), 'layout', lay(600, 900));
+    go.mockClear();
+    await fireEvent.press(screen.getByText('回到刚才的位置'));
+    expect(go).toHaveBeenCalledWith({ y: 1200, animated: false });
+    expect(screen.getByText('回到最新')).toBeOnTheScreen();
+    go.mockRestore();
   });
 
   it('loads the beginning of a long answer before it quotes all of it', async () => {

@@ -55,8 +55,8 @@ export function changeSeen(
 export type SeenStore = {
   // undefined until it is known whose it is; nothing is unseen before.
   seen: Seen | undefined;
-  // The task is before the user now.
-  see: (t: DeviceTask) => void;
+  // The task is before the user now, who read up to to when that is not all of it.
+  see: (t: DeviceTask, to?: number) => void;
   // These need no looking at.
   dismiss: (tasks: DeviceTask[]) => void;
   // The user is about to change it from outside of it, which is no news to them.
@@ -94,7 +94,8 @@ export function useSeen(user: string | undefined): SeenStore {
     setSeen(current.current);
   }, []);
   const see = useCallback(
-    (t: DeviceTask) => change((s) => mark(s, [t], Date.now())),
+    (t: DeviceTask, to?: number) =>
+      change((s) => mark(s, [t], Date.now(), { to })),
     [change],
   );
   const dismiss = useCallback(
@@ -130,11 +131,12 @@ function useFocused(): boolean {
 }
 
 // useSeeing marks the task on screen as looked at when it comes to its end there, and when the user leaves it, with
-// all of events seen.
+// all of events there. read tells how far they got, by the task's key.
 export function useSeeing(
   task: DeviceTask | undefined,
   store: SeenStore,
   events?: Event[],
+  read?: ReadonlyMap<string, number>,
 ) {
   const { seen, see } = store;
   const focused = useFocused();
@@ -150,12 +152,14 @@ export function useSeeing(
       ? task.updated_at
       : '';
   useEffect(() => {
-    if (looking && end && latest.current) see(latest.current);
-  }, [looking, see, end]);
+    const t = latest.current;
+    if (looking && end && t) see(t, read?.get(t.key));
+  }, [looking, see, end, read]);
   useEffect(() => {
     if (!looking) return;
     return () => {
-      if (latest.current) see(latest.current);
+      const t = latest.current;
+      if (t) see(t, read?.get(t.key));
     };
-  }, [looking, see]);
+  }, [looking, see, read]);
 }

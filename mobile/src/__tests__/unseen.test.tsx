@@ -2,8 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Event, Task, Todo } from '@shared/types';
 import { router } from 'expo-router';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
-import { ScrollView } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
+import { RiftError } from '@/rift/client';
 import { fakeAppState } from '@/test-utils/app-state';
 import { dev, task } from '@/test-utils/fixtures';
 import { openInW, wait } from '@/test-utils/open-app';
@@ -171,10 +172,20 @@ it('goes no further once the reader scrolls', async () => {
   expect(screen.queryByTestId('target')).toBeNull();
 });
 
-it('goes to the message a search found, not to the first new one', async () => {
+it('goes to the message a search found, not to the first new one, and does not go along from there', async () => {
   const events = talk();
-  await open(events, {}, `/task/nA/t1?at=${events[1].seq}`);
+  const f = await open(
+    events,
+    { status: 'running' },
+    `/task/nA/t1?at=${events[1].seq}`,
+  );
   expect(screen.getByTestId('target')).toHaveTextContent('答一');
+  await found(100);
+  // It is at the end all the same.
+  await fireEvent.scroll(feed(), moved(20, 620));
+  await more(f, says(31, '答四'));
+  await fireEvent(feed(), 'contentSizeChange', 390, 1500);
+  expect(screen.getByLabelText('回到最新，有新输出')).toBeOnTheScreen();
 });
 
 it('counts all that was said while the page was open as seen, though the task itself was not sent again', async () => {
@@ -184,6 +195,150 @@ it('counts all that was said while the page was open as seen, though the task it
   await act(async () => router.push('/task/nA/t1'));
   expect(screen.getByText('看着它说的')).toBeOnTheScreen();
   expect(screen.queryByTestId('target')).toBeNull();
+});
+
+describe('left before all of it was read', () => {
+  // The feed shows 600 of 3000, and each answer takes 400.
+  const lay = async (blocks: Record<string, number>, y: number) => {
+    await fireEvent(feed(), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } },
+    });
+    await fireEvent(feed(), 'contentSizeChange', 390, 3000);
+    for (const [text, top] of Object.entries(blocks))
+      await fireEvent(screen.getByText(text), 'layout', {
+        nativeEvent: { layout: { x: 0, y: top, width: 390, height: 400 } },
+      });
+    await found(y);
+  };
+  const back = async () => {
+    await fireEvent.press(screen.getByLabelText('返回'));
+    await act(async () => router.push('/task/nA/t1'));
+  };
+
+  it('goes on from there, and is not marked as new any more', async () => {
+    await open(talk());
+    // The first of the two was in sight as a whole, the second was not.
+    await lay({ 答二: 900, 答三: 1300 }, 900);
+    await back();
+    expect(screen.getByTestId('target')).toHaveTextContent('答三');
+  });
+
+  it('is kept from the moment it opens, should the app end there', async () => {
+    const f = await open(talk().slice(0, 2));
+    await fireEvent.press(screen.getByLabelText('返回'));
+    await more(f, says(3601, '后来说的'));
+    const ended = new Date(now.getTime() + 60_000).toISOString();
+    await tell(f, { updated_at: ended });
+    await act(async () => router.push('/task/nA/t1'));
+    expect(screen.getByTestId('target')).toHaveTextContent('后来说的');
+    const kept = JSON.parse((await AsyncStorage.getItem('rift.seen'))!);
+    expect(kept.at['nA/t1'].to).toBeLessThan(Date.parse(ended));
+  });
+
+  it('starts at the newest once it was looked at on another device since', async () => {
+    const f = await open(talk());
+    await lay({ 答二: 900, 答三: 1300 }, 900);
+    await fireEvent.press(screen.getByLabelText('返回'));
+    const later = new Date(now.getTime() + 60_000).toISOString();
+    await tell(f, { seen_at: at(30), opened_at: later });
+    await act(async () => router.push('/task/nA/t1'));
+    expect(screen.getByText('答三')).toBeOnTheScreen();
+    expect(screen.queryByTestId('target')).toBeNull();
+  });
+
+  it('starts at the newest once they went to the end', async () => {
+    await open(talk());
+    await lay({ 答二: 900, 答三: 1300 }, 900);
+    await fireEvent.press(screen.getByText('回到最新'));
+    await back();
+    expect(screen.getByText('答三')).toBeOnTheScreen();
+    expect(screen.queryByTestId('target')).toBeNull();
+  });
+});
+
+it('starts at the newest of a task from before anything was kept', async () => {
+  await open(talk(), {
+    seen_at: undefined,
+    created_at: at(-90),
+  });
+  expect(screen.getByText('答三')).toBeOnTheScreen();
+  expect(screen.queryByTestId('target')).toBeNull();
+});
+
+it('shows nothing before it is known where to start', async () => {
+  const hidden = () => StyleSheet.flatten(feed().props.style).opacity === 0;
+  await open(talk());
+  expect(hidden()).toBe(true);
+  await found(900);
+  expect(hidden()).toBe(false);
+});
+
+it('says at the top why older messages could not be loaded, and goes on once they are', async () => {
+  const f = await openInW({
+    devices: [dev('nA', 'mbp', true)],
+    url: '/task/nA/t1',
+    prep: (f) =>
+      f.history('nA', 't1', [
+        says(5, '看过的'),
+        ...Array.from({ length: 150 }, (_, i) => says(20, `新的 ${i + 1}`)),
+      ]),
+  });
+  const stream = f.client.events.mock.results[0].value;
+  const load = stream.loadEarlier;
+  stream.loadEarlier = async () => {
+    throw new RiftError(500, '断了');
+  };
+  await tell(f);
+  await wait();
+  expect(screen.getByText('没能加载更早的消息：断了')).toBeOnTheScreen();
+  expect(screen.getByTestId('target')).toHaveTextContent('新的 51');
+  stream.loadEarlier = load;
+  await fireEvent.press(screen.getByRole('button', { name: '重试' }));
+  await wait();
+  expect(screen.getByTestId('target')).toHaveTextContent('新的 1');
+});
+
+it('stays at the end when the keyboard comes up or the device is folded, also after it was led there', async () => {
+  await open(talk(), { status: 'running' });
+  const size = (height: number) =>
+    fireEvent(feed(), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
+    });
+  await size(600);
+  await fireEvent(feed(), 'contentSizeChange', 390, 1200);
+  await found(680);
+  const toEnd = jest
+    .spyOn(ScrollView.prototype, 'scrollToEnd')
+    .mockImplementation(() => {});
+  toEnd.mockClear();
+  await size(300);
+  expect(toEnd).toHaveBeenCalled();
+  // Further up, nothing moves them.
+  await fireEvent(feed(), 'scrollBeginDrag', moved(600, 1200));
+  await fireEvent.scroll(feed(), moved(100, 1200));
+  await wait();
+  toEnd.mockClear();
+  await size(600);
+  await wait();
+  expect(toEnd).not.toHaveBeenCalled();
+  toEnd.mockRestore();
+});
+
+it('stops at the head of folded steps, not within them', async () => {
+  const step = (min: number, i: number) =>
+    says(min, '', {
+      type: 'tool_call',
+      tool: 'Bash',
+      tool_use_id: `u${i}`,
+      input: { command: `make ${i}` },
+    });
+  await open([
+    asks(1, '问一'),
+    ...Array.from({ length: 5 }, (_, i) => step(5, i)),
+    ...Array.from({ length: 40 }, (_, i) => step(20, i + 5)),
+    says(30, '都做完了'),
+  ]);
+  expect(screen.getByTestId('target')).toHaveTextContent(/45/);
 });
 
 describe('something major that waits for a yes, at the end', () => {
@@ -270,8 +425,16 @@ it('starts at what was missed while the app was in the background', async () => 
   expect(screen.queryByTestId('target')).toBeNull();
   await app.set('background');
   await wait(60_000);
+  const toEnd = jest
+    .spyOn(ScrollView.prototype, 'scrollToEnd')
+    .mockImplementation(() => {});
+  toEnd.mockClear();
   await app.set('active');
   await more(f, says(61, '离开时说的'), says(61, '又说了一句'));
+  await fireEvent(feed(), 'contentSizeChange', 390, 1500);
+  // Not by way of the end.
+  expect(toEnd).not.toHaveBeenCalled();
+  toEnd.mockRestore();
   expect(screen.getByTestId('target')).toHaveTextContent('离开时说的');
 });
 
@@ -284,4 +447,15 @@ it('leaves a reader further up where they are when they come back', async () => 
   await app.set('active');
   await more(f, says(61, '离开时说的'));
   expect(screen.queryByTestId('target')).toBeNull();
+});
+
+it('goes along again when nothing was missed in the background', async () => {
+  app = fakeAppState();
+  const f = await open(talk().slice(0, 2), { status: 'running' });
+  await app.set('background');
+  await app.set('active');
+  await wait(6000);
+  await more(f, says(3700, '回来以后说的'));
+  expect(screen.queryByTestId('target')).toBeNull();
+  expect(screen.queryByText('回到最新')).toBeNull();
 });
