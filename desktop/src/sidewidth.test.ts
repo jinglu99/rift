@@ -4,6 +4,9 @@ import {
   DEFAULT_WIDTH,
   loadWidth,
   MIN_WIDTH,
+  overWidth,
+  roomBeside,
+  tightHead,
   saveWidth,
   WIDTH_KEY,
 } from './sidewidth';
@@ -79,5 +82,38 @@ describe('saveWidth', () => {
         420,
       ),
     ).not.toThrow();
+  });
+});
+
+describe('roomBeside', () => {
+  const room = (window: number, over = {}) =>
+    roomBeside({ window, sidebar: 264, panel: 360, chat: 720, ...over });
+  it('is wide only where the conversation keeps its whole width', () => {
+    expect(room(1408)).toBe('wide');
+    expect(room(1407)).toBe('some');
+    expect(room(1200, { sidebar: 0 })).toBe('wide');
+    expect(room(1408, { chat: 960 })).toBe('some');
+    // One that fills the window always gives way.
+    expect(room(3000, { chat: Infinity })).toBe('some');
+  });
+  it('is none where both would be too narrow', () => {
+    expect(room(964)).toBe('some');
+    expect(room(963)).toBe('none');
+  });
+  it('leaves some of the conversation in sight under wide panels', () => {
+    expect(overWidth(360, 900)).toBe(360);
+    expect(overWidth(900, 700)).toBe(652);
+    expect(overWidth(360, 390)).toBe(342);
+  });
+});
+
+describe('tightHead', () => {
+  it('goes by what is left for the head, not by the window', () => {
+    // The smallest window of the app with the sidebar as it comes, and one of 800.
+    expect(tightHead(720 - 264, true)).toBe(true);
+    expect(tightHead(800 - 264, true)).toBe(false);
+    // The last button takes less without words.
+    expect(tightHead(720 - 264, false)).toBe(false);
+    expect(tightHead(420, false)).toBe(true);
   });
 });

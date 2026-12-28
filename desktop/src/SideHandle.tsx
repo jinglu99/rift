@@ -5,7 +5,15 @@ import {
   SIDEBAR,
   sidebarWidth,
 } from './sidebarwidth';
-import { clampWidth, DEFAULT_WIDTH, loadWidth, saveWidth } from './sidewidth';
+import type { Room } from './panels/state';
+import {
+  clampWidth,
+  DEFAULT_WIDTH,
+  loadWidth,
+  overWidth,
+  roomBeside,
+  saveWidth,
+} from './sidewidth';
 
 export function useWindowWidth(): number {
   const [win, setWin] = useState(window.innerWidth);
@@ -18,8 +26,17 @@ export function useWindowWidth(): number {
 }
 
 // useSideWidth gives the right-hand panel's width and the drag handle on its left edge, beside a left sidebar this wide.
-export function useSideWidth(sidebar: number): {
+// With chat, how wide the columns of the conversation are, it also says how much room there is for both.
+export function useSideWidth(
+  sidebar: number,
+  chat = Infinity,
+): {
   width: number;
+  // For panels that lie over the conversation.
+  over: number;
+  room: Room;
+  // What the sidebar leaves of the window.
+  beside: number;
   handle: ReactNode;
 } {
   const [saved, setSaved] = useState(() => loadWidth(window.localStorage));
@@ -64,7 +81,13 @@ export function useSideWidth(sidebar: number): {
       }}
     />
   );
-  return { width, handle };
+  return {
+    width,
+    over: overWidth(saved, win),
+    room: roomBeside({ window: win, sidebar, panel: width, chat }),
+    beside: win - sidebar,
+    handle,
+  };
 }
 
 // SidebarHandle is the left sidebar's right edge. It sits beside the sidebar, not in it, so that a drag which folds the

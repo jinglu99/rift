@@ -36,7 +36,12 @@ import { projectsToLoad } from './remoteprojects';
 import { TaskView } from './TaskView';
 import { panelTask } from './panels/command';
 import { isWeb } from './platform';
-import { APPEARANCE_KEY, loadAppearance, saveAppearance } from './appearance';
+import {
+  APPEARANCE_KEY,
+  chatPixels,
+  loadAppearance,
+  saveAppearance,
+} from './appearance';
 import { loadDefaultMode, saveDefaultMode } from '../../shared/defaultmode';
 import { loadRecentHours, saveRecentHours } from './listview';
 import type { DiffView } from '../../shared/diffblock';
@@ -60,13 +65,15 @@ import {
   StatusWatcher,
 } from '../../shared/notify';
 import { asksToGoOn } from '../../shared/sessionlist';
-import { CutNews } from '../../shared/cutoff';
+import { bossWork } from '../../shared/bosswork';
+import { CutNews, isCut } from '../../shared/cutoff';
+import { newId } from './uuid';
 import type { CutActions } from './CutOff';
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { useHistories } from './history';
 import { useSeeing, useSeen } from './seen';
-import { seenTeller } from '../../shared/seen';
+import { isUnseen, seenTeller } from '../../shared/seen';
 import type { Asked, Decide } from './Waiting';
 import { Icon } from './Icon';
 import { departed, unlisted } from '../../shared/lastseen';
@@ -74,7 +81,9 @@ import { useLastSeen } from './lastseen';
 import { useBulk } from './bulkrun';
 import {
   asksIn,
+  changeFor,
   doingNow,
+  GO_ON,
   startPrompt,
   type Thing,
   things,
@@ -476,6 +485,14 @@ export function App(props: { onAppearance: () => void }) {
     () => things(boards).filter((t) => t.column === 'you').length,
     [boards],
   );
+  // settle says of what was done and is there to be looked at that it is fine.
+  const settle = async (t: Thing) => {
+    const req = changeFor(t, 'done');
+    if (!req) return null;
+    const r = await window.rift.changeTodo(t.device, t.id, req);
+    if (r.ok) putTodo(t.device, r.data);
+    return r.ok ? null : r.error;
+  };
   const setupThing = (t: Thing) => {
     setDraft({
       device: t.device,
@@ -486,7 +503,7 @@ export function App(props: { onAppearance: () => void }) {
     select(null);
   };
   const {
-    bosses,
+    bosses: living,
     categories,
     put: putCategories,
   } = useBosses({
@@ -497,6 +514,20 @@ export function App(props: { onAppearance: () => void }) {
     deviceOnline,
     now,
   });
+  // How much waits is the same below the boss, beside its conversation and on the phone (decision 0228).
+  const works = useMemo(
+    () =>
+      new Map(living.map((b) => [b.key, bossWork(b, boards, deviceOnline)])),
+    [living, boards, deviceOnline],
+  );
+  const bosses = useMemo(
+    () =>
+      living.map((b) => {
+        const w = works.get(b.key)!;
+        return { ...b, waiting: w.waiting, running: w.running };
+      }),
+    [living, works],
+  );
   const otherTasks = useMemo(
     () => ({
       find: (device: string, id: string) => taskOf(state.tasks, device, id),
@@ -504,20 +535,15 @@ export function App(props: { onAppearance: () => void }) {
       doing: (id: string) => doingNow(boards, id),
       online: deviceOnline,
       open: (key: string) => {
+        // A window of panels stays with its own conversation.
+        if (panelsFor !== null)
+          return void window.rift.panelWindows?.openTask(key);
         setSelected(key);
         setBoard(false);
         setSettings(null);
       },
-      goOn: async (t: DeviceTask) => {
-        const r = await window.rift.continueTask(
-          t.device,
-          t.id,
-          t.cut_off?.id ?? '',
-        );
-        if (!r.ok) setNotice(`没能继续：${r.error}`);
-      },
     }),
-    [state.tasks, deviceOnline, deviceName, boards],
+    [state.tasks, deviceOnline, deviceName, boards, panelsFor],
   );
   // A device that is gone from the list takes the filter with it.
   const only =
@@ -727,9 +753,19 @@ export function App(props: { onAppearance: () => void }) {
     return { goOn: act('continueTask'), later: act('continueLater') };
   }, []);
 
+  // goOn has a task that was cut off or failed go on, as the user asked.
+  const goOn = async (t: DeviceTask) => {
+    if (isCut(t)) return cutActions.goOn(t);
+    const r = await window.rift.send(t.device, t.id, {
+      text: GO_ON,
+      client_msg_id: newId(),
+    });
+    return r.ok ? null : r.error;
+  };
+
   const talkAside = async (t: DeviceTask) => {
     const r = await window.rift.startBossChat(t.device, t.category_id ?? '');
-    if (r.ok) select(taskKey(t.device, r.data.id));
+    if (r.ok) otherTasks.open(taskKey(t.device, r.data.id));
     else setNotice(`没能另开一段：${r.error}`);
   };
 
@@ -830,6 +866,7 @@ export function App(props: { onAppearance: () => void }) {
     () => (task && bossy(task) ? asksIn(boards, task, self) : []),
     [boards, task, self],
   );
+  const boss = task && bossy(task) ? bossFor(bosses, task) : undefined;
   const taskView = task && (
     <TaskView
       task={task}
@@ -856,7 +893,21 @@ export function App(props: { onAppearance: () => void }) {
       onManageAgent={(agent) =>
         openSettings({ cat: 'agents', agent, host: task.device })
       }
-      boss={bossy(task) ? bossFor(bosses, task) : undefined}
+      boss={boss}
+      bossSide={
+        boss && {
+          boss,
+          work: works.get(boss.key)!,
+          me,
+          now,
+          unseen: (t) => isUnseen(t, me, looked.seen),
+          asks: (t) => asked.get(t.key)?.request,
+          onAct: actions.act,
+          settle,
+          goOn,
+        }
+      }
+      chatWidth={chatPixels(appearance.width)}
       bosses={categories[task.device]}
       nameOfDevice={(id) =>
         devices.find((d) => d.info.device_id === id)?.info.name ??
@@ -905,16 +956,24 @@ export function App(props: { onAppearance: () => void }) {
     return (
       <DiffViews.Provider value={diffViews}>
         <SendKeys.Provider value={sendKey}>
-          <div className={`win panelwin${isWeb() ? '' : ' lights'}`}>
-            {taskView ?? (
-              <main className="main">
-                <div className="drag" />
-                <div className="task-gone">
-                  <p>{deleted ? '这个任务已经删除' : '正在加载…'}</p>
+          <OtherTasks.Provider value={otherTasks}>
+            <div className={`win panelwin${isWeb() ? '' : ' lights'}`}>
+              {taskView ?? (
+                <main className="main">
+                  <div className="drag" />
+                  <div className="task-gone">
+                    <p>{deleted ? '这个任务已经删除' : '正在加载…'}</p>
+                  </div>
+                </main>
+              )}
+              {actions.dialog}
+              {notice && (
+                <div className="toast" role="alert">
+                  {notice}
                 </div>
-              </main>
-            )}
-          </div>
+              )}
+            </div>
+          </OtherTasks.Provider>
         </SendKeys.Provider>
       </DiffViews.Provider>
     );

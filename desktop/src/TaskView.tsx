@@ -14,6 +14,7 @@ import {
   bossHint,
   FromOthers,
   Handed,
+  OtherTasks,
 } from './Bosses';
 import {
   createContext,
@@ -111,8 +112,9 @@ import {
   findDetail,
 } from '../../shared/detail';
 import { SidePanels } from './panels/SidePanels';
-import { togglePanels } from './panels/state';
-import { usePanels } from './panels/usePanels';
+import { bossCall, BossPanel, type BossSide } from './panels/BossPanel';
+import { type Panels, togglePanels } from './panels/state';
+import { useOpenBeside, usePanels } from './panels/usePanels';
 import { PickMenu, type PickItem } from './PickMenu';
 import { AgentModelPicker } from './AgentModelPicker';
 import { PlanCard, PlanStepBody } from './PlanCard';
@@ -121,6 +123,7 @@ import { clearSent, composerMode, QueueList } from './Queue';
 import { RunStatus } from './RunStatus';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { carried, commanded, type PanelCommand } from './panels/command';
+import { tightHead } from './sidewidth';
 import { useSideWidth } from './SideHandle';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { type TaskAction, taskMenu } from './taskmenu';
@@ -1353,6 +1356,10 @@ export function TaskView(props: {
   onLegacyMemory: () => void;
   // For a boss and the talks with it: what it is, and what leads on from there.
   boss?: Boss;
+  // The page beside it.
+  bossSide?: BossSide;
+  // How wide the columns of the conversation are, in px.
+  chatWidth: number;
   // All bosses as the task's device knows them, and what each device is called.
   bosses?: Category[];
   nameOfDevice: (id: string) => string;
@@ -1440,7 +1447,26 @@ export function TaskView(props: {
   const agents = useMemo(() => agentList(nowItems), [nowItems]);
   const background = useMemo(() => backgroundList(nowItems), [nowItems]);
   const { panelsOnly = false, poppedOut = false } = props;
-  const [panels, setPanels] = usePanels(task.device, task.id, poppedOut);
+  const isBoss = bossy(task);
+  const sideWidth = useSideWidth(props.leftWidth, props.chatWidth);
+  const [kept, keepPanels] = usePanels(task.device, task.id, poppedOut, isBoss);
+  const beside = useOpenBeside(
+    isBoss ? task.category_id || task.id : '',
+    task.key,
+    sideWidth.room,
+  );
+  const panels = isBoss ? { ...kept, open: beside.open } : kept;
+  const { online: onlineOf } = useContext(OtherTasks);
+  const panelsNow = useRef(panels);
+  panelsNow.current = panels;
+  const { show: showBeside } = beside;
+  const setPanels = useCallback(
+    (f: (p: Panels) => Panels) => {
+      keepPanels(f);
+      if (isBoss) showBeside(f(panelsNow.current).open);
+    },
+    [keepPanels, isBoss, showBeside],
+  );
   const reviewOpen = panels.open && panels.active === 'review';
   useEffect(() => {
     if (!reviewOpen || complete || !historyReady || events.length === 0) return;
@@ -1451,7 +1477,9 @@ export function TaskView(props: {
     ? 'window'
     : full && panels.open && !poppedOut
       ? 'full'
-      : 'side';
+      : isBoss && sideWidth.room === 'none'
+        ? 'over'
+        : 'side';
   const [agentPath, setAgentPath] = useState<string[]>([]);
   const [backgroundKey, setBackgroundKey] = useState('');
   const [detailKey, setDetailKey] = useState<string | null>(null);
@@ -1460,7 +1488,6 @@ export function TaskView(props: {
     () => (detailKey === null ? null : findDetail(nowItems, detailKey)),
     [nowItems, detailKey],
   );
-  const sideWidth = useSideWidth(props.leftWidth);
   const sendKey = useContext(SendKeys);
   const agent = findAgent(nowItems, agentPath);
   const [text, setText] = useState('');
@@ -1603,6 +1630,9 @@ export function TaskView(props: {
         return;
       if (panelsOnly || poppedOut) return;
       if (panelPlace === 'full') setFull(false);
+      // The page of a boss is there to stay, not opened to look something up.
+      else if (panelPlace === 'side' && isBoss && panels.active === 'boss')
+        return;
       else setPanels((p) => (p.open ? { ...p, open: false } : p));
     };
     window.addEventListener('keydown', onKey);
@@ -1648,6 +1678,13 @@ export function TaskView(props: {
   const shownNow = useMemo(() => [items, props.asks], [items, props.asks]);
   const follow = useFollow(feedRef, shownNow, task.id, items[0]?.key);
   const { stay } = follow;
+  // The panels make the conversation wrap elsewhere, which is not the reader leaving its end.
+  const { away, toBottom } = follow;
+  const wasAway = useRef(away);
+  wasAway.current = away;
+  useLayoutEffect(() => {
+    if (!wasAway.current) toBottom();
+  }, [panels.open, toBottom]);
   const earlier = useEarlierFeed({
     history: props.history,
     events,
@@ -1876,6 +1913,16 @@ export function TaskView(props: {
   });
 
   const disabled = busy || !online;
+  const call =
+    isBoss && !panels.open && props.bossSide
+      ? bossCall(props.bossSide, task.key, onlineOf)
+      : null;
+  // The buttons that unfold the sidebar take some of it.
+  const headWidth =
+    sideWidth.beside -
+    (panels.open && panelPlace === 'side' && !poppedOut ? sideWidth.width : 0) -
+    (props.lead ? 60 : 0);
+  const tight = isBoss && tightHead(headWidth, !!call || poppedOut);
   const forkBlocked =
     task.agent !== 'claude-code' || task.agent_device_id
       ? '只有在这台设备上运行的 Claude Code 任务能分叉'
@@ -1884,7 +1931,6 @@ export function TaskView(props: {
         : undefined;
   const lastFork = turns.ended.findLast((t) => t.fork)?.fork;
   // A chat's fork shares its folder, as /branch does, so there is nothing to ask.
-  const isBoss = bossy(task);
   const askFork = (seq: number) =>
     task.chat ? void fork(seq) : setForkAt(seq);
   const rewindBlocked =
@@ -1977,7 +2023,7 @@ export function TaskView(props: {
           <MdImages.Provider value={mdImages}>
             <StepMedia.Provider value={stepMedia}>
               <main className="main">
-                <div className="head">
+                <div className={`head${tight ? ' tight' : ''}`}>
                   {props.lead}
                   {isBoss && props.boss && (
                     <Face
@@ -2011,7 +2057,6 @@ export function TaskView(props: {
                       disabled={disabled}
                       onClean={props.onClean}
                       onSettings={props.onBossSettings}
-                      onTalkAside={props.onTalkAside}
                     />
                   ) : (
                     <>
@@ -2074,13 +2119,27 @@ export function TaskView(props: {
                     </button>
                   ) : (
                     <button
-                      className={`hbtn icon${panels.open ? ' on' : ''}`}
-                      aria-label="右侧栏"
+                      className={`hbtn ${call ? 'calls' : 'icon'}${panels.open ? ' on' : ''}`}
+                      aria-label={call ? `右侧栏，${call.text}` : '右侧栏'}
                       aria-pressed={panels.open}
                       title={panels.open ? '收起右侧栏' : '打开右侧栏'}
-                      onClick={() => setPanels(togglePanels)}
+                      onClick={() => {
+                        if (!isBoss) return setPanels(togglePanels);
+                        // What it says is on that page.
+                        if (call) keepPanels((p) => ({ ...p, active: 'boss' }));
+                        beside.choose();
+                      }}
                     >
                       <Icon name="panel" />
+                      {call && (
+                        <>
+                          <i className={call.waits ? 'aw' : 'unseen'} />
+                          <span className="calls-long">{call.text}</span>
+                          {call.waits > 0 && (
+                            <span className="calls-short">{call.waits}</span>
+                          )}
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
@@ -2661,11 +2720,35 @@ export function TaskView(props: {
           </MdImages.Provider>
         </MdLinks.Provider>
       )}
+      {panelPlace === 'over' && panels.open && !poppedOut && (
+        <button
+          className="insp-shade"
+          aria-label="收起右侧栏"
+          onClick={() => showBeside(false)}
+        />
+      )}
       {(panelsOnly || (panels.open && !poppedOut)) && (
         <SidePanels
           key={task.key}
           panels={panels}
           onChange={setPanels}
+          boss={
+            isBoss &&
+            (props.bossSide ? (
+              <BossPanel
+                side={props.bossSide}
+                on={task.key}
+                blocked={disabled ? '设备离线' : ''}
+                onTalkAside={props.onTalkAside}
+                onLeave={() => {
+                  setFull(false);
+                  if (panelPlace === 'over') showBeside(false);
+                }}
+              />
+            ) : (
+              <div className="insp-empty">正在读取…</div>
+            ))
+          }
           files={files}
           reviewLoading={
             reviewOpen &&
@@ -2733,7 +2816,7 @@ export function TaskView(props: {
             })
           }
           onDock={() => void window.rift.panelWindows?.close(task.key)}
-          width={sideWidth.width}
+          width={panelPlace === 'over' ? sideWidth.over : sideWidth.width}
           handle={sideWidth.handle}
           reveal={reveal}
           onRevealed={clearReveal}

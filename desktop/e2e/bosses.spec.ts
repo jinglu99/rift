@@ -7,6 +7,7 @@ import {
   loginWeb,
   openNewTask,
   openSettings,
+  reloadToTasks,
   riftdCall,
   taskGroup,
 } from './launch';
@@ -88,7 +89,10 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
   await bosses.getByRole('button', { name: '收起小北派出去的' }).click();
   await expect(bosses.locator('.boss-under')).toHaveCount(0);
 
+  // What it gave away is one line, which says how it stands and leads there.
   await handed.getByRole('button').click();
+  await expect(handed).toContainText('做完了');
+  await handed.getByRole('button', { name: /^修好登录/ }).click();
   await expect(page.locator('.head .title')).toHaveText('修好登录');
   await expect(
     page.getByRole('button', { name: '小北派来的事' }),
@@ -210,7 +214,8 @@ test('in the web app work given away in a talk comes back to that talk', async (
   await expect(page.locator('.head .title')).toHaveText('小北');
   await expect(page.getByText('先看看登录').first()).toBeVisible();
 
-  await page.getByRole('button', { name: '单独聊', exact: true }).click();
+  await page.getByRole('button', { name: '右侧栏' }).click();
+  await page.getByRole('button', { name: '另开一段' }).click();
   await expect(page.locator('.head')).toContainText('工作');
   await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
   await say(
@@ -236,17 +241,114 @@ test('in the web app work given away in a talk comes back to that talk', async (
   await line.getByRole('button', { name: '过去看' }).click();
   await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
   await page.getByRole('button', { name: '回主对话' }).click();
-  await page.getByRole('button', { name: '单独聊过的 1 段' }).click();
-  await expect(page.getByRole('menu', { name: '单独聊过的' })).toContainText(
-    '另开一段',
-  );
-  await page.keyboard.press('Escape');
+  // The page beside it stayed open all the way, with the work of the talk and the talk itself.
+  const work = page.getByRole('region', { name: '任务', exact: true });
+  await expect(
+    work.getByRole('button', { name: /^刚做完 1 件/ }),
+  ).toContainText('改手机号登录');
+  await page
+    .getByRole('region', { name: '单独聊' })
+    .locator('.rp-talk')
+    .click();
+  await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
 
   // The choice is kept, and a new agent is one click away.
   await openNewTask(page);
   await expect(whom.getByRole('radio', { name: /小北/ })).toBeChecked();
   await whom.getByRole('radio', { name: /新的 Agent/ }).click();
   await expect(page.getByLabel('要做的事')).toBeVisible();
+});
+
+test('the page beside a boss says what waits, and does what the user clicks', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box } = rig;
+  await loginWeb(page);
+  await begin(page);
+  const beside = page.getByRole('complementary', { name: '右侧栏' });
+  const note = page.locator('.boss-row .s');
+  const call = (method: string, path: string, body?: unknown) =>
+    riftdCall(box.socket, method, path, body);
+
+  // There is room for both only in a wide window, where it is open until the user closes it.
+  await expect(beside).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(beside).toContainText('没有派出去的事');
+
+  await say(page, '[[rift start_task {"text":"修好登录","project":"proj"}]]');
+  await expect(
+    page.getByRole('button', { name: '「修好登录」做完了' }),
+  ).toBeVisible({ timeout: 20_000 });
+  const { todos } = (await call('GET', '/v1/todos')).data as TodoList;
+  const { id, task_id } = todos.find((t) => t.title.includes('修好登录'))!;
+  const tell = (text: string) =>
+    call('POST', `/v1/tasks/${task_id}/messages`, {
+      text,
+      client_msg_id: text,
+    });
+
+  // It failed: the user has it go on from here.
+  await tell('[[crash]]');
+  await expect(note).toHaveText('1 件等你');
+  await expect(beside).toContainText('出错停下了');
+  await beside.getByRole('button', { name: /^继续：/ }).click();
+  await expect(note).toHaveText('没有在做的事');
+
+  // It is there to be looked at: saying that it is fine moves it on the board as well.
+  await tell(`[[rift change_todo {"todo_id":"${id}","ready":"登录一次"}]]`);
+  await expect(beside).toContainText('做好了，你看一下');
+  await expect(note).toHaveText('1 件等你');
+  await beside.getByRole('button', { name: /^没问题：/ }).click();
+  await expect(note).toHaveText('没有在做的事');
+  await expect(beside).toContainText('刚做完 1 件');
+  await expect
+    .poll(async () => {
+      const r = (await call('GET', '/v1/todos')).data as TodoList;
+      return r.todos.find((t) => t.id === id)?.column;
+    })
+    .toBe('done');
+
+  // What it asks is answered in its own conversation.
+  await tell('[[bash rm -rf dist]]');
+  await page.getByRole('button', { name: '右侧栏' }).click();
+  const closed = page.getByRole('button', { name: '右侧栏，1 件等你' });
+  await expect(closed).toBeVisible();
+  await reloadToTasks(page);
+  await taskGroup(page, '总管')
+    .getByRole('button', { name: /^小北/ })
+    .click();
+  await expect(beside).toHaveCount(0);
+  await closed.click();
+  await beside.getByRole('button', { name: /^去看看：/ }).click();
+  await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
+
+  // Too narrow for both, it lies over the conversation for as long as it is needed.
+  await taskGroup(page, '总管')
+    .getByRole('button', { name: /^小北/ })
+    .click();
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(beside).toHaveCount(0);
+  await closed.click();
+  await page
+    .getByRole('button', { name: '收起右侧栏' })
+    .click({ position: { x: 20, y: 300 } });
+  await expect(beside).toHaveCount(0);
+
+  // The smallest window of the app with the sidebar in it still has the name and all of the number.
+  await page.setViewportSize({ width: 720, height: 800 });
+  await expect(page.getByRole('button', { name: '全部停下' })).toBeVisible();
+  await expect(closed).toContainText('1');
+  const head = () =>
+    page.evaluate(() => {
+      const last = document.querySelector('.head > .calls')!;
+      const title = document.querySelector('.head > .title')!;
+      return {
+        past: last.getBoundingClientRect().right > window.innerWidth,
+        scrolls: document.documentElement.scrollWidth > window.innerWidth,
+        cut: title.scrollWidth > title.clientWidth,
+      };
+    });
+  await expect.poll(head).toEqual({ past: false, scrolls: false, cut: false });
 });
 
 test('there is one boss for all devices, and it can move', async () => {

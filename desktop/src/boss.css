@@ -51,69 +51,6 @@
   background: var(--color-surface);
 }
 
-.handed {
-  margin: 4px 0 20px;
-  overflow: hidden;
-  border: 0.5px solid var(--color-separator);
-  border-radius: 12px;
-  background: var(--color-surface);
-}
-.handed header {
-  padding: 10px 14px;
-  font: 600 13px/18px var(--font-sans);
-}
-.handed header small {
-  margin-left: 4px;
-  font: 400 12px/18px var(--font-sans);
-  color: var(--color-ink-3);
-}
-.handed-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 14px;
-  border: 0;
-  border-top: 0.5px solid var(--color-separator);
-  background: transparent;
-  color: var(--color-ink);
-  text-align: left;
-}
-button.handed-row:hover {
-  background: var(--color-code);
-}
-.handed-row.gone {
-  font: 400 13px/18px var(--font-sans);
-  color: var(--color-ink-3);
-}
-.handed-row .ic {
-  flex: none;
-  height: 20px;
-}
-.handed-row .grow {
-  min-width: 0;
-}
-.handed-row b,
-.handed-row small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.handed-row b {
-  font: 500 14px/20px var(--font-sans);
-}
-.handed-row small {
-  font: 400 12px/18px var(--font-sans);
-  color: var(--color-ink-3);
-}
-.handed-go {
-  flex: none;
-  align-self: center;
-  font: 500 13px/18px var(--font-sans);
-  color: var(--color-ink-2);
-}
-
 .origin {
   margin-bottom: 4px;
   font: 400 12px/18px var(--font-sans);
@@ -167,6 +104,37 @@ button.handed-row:hover {
 }
 .fromcard-b {
   padding: 0 14px 12px 38px;
+}
+.fromcard-b.sent {
+  padding: 0 14px 8px 38px;
+}
+.fromcard-b.sent button {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink);
+  text-align: left;
+}
+.fromcard-b.sent button:disabled {
+  color: var(--color-ink-3);
+}
+.fromcard-b.sent button:not(:disabled):hover .grow {
+  text-decoration: underline;
+}
+.fromcard-b.sent .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fromcard-b.sent small {
+  flex: none;
+  font: inherit;
+  color: var(--color-ink-3);
 }
 .fromcard-go {
   display: flex;
@@ -698,9 +666,6 @@ button.handed-row:hover {
 }
 .boss-clash .btn {
   flex: none;
-}
-.handed-at {
-  color: var(--color-ink-2);
 }
 .boss-undo {
   margin-top: 16px;
