@@ -2367,6 +2367,30 @@
       "h": 720,
       "title": "小北拿到结果接着派活",
       "page": "desktop"
+    },
+    "boss-yes.dc.html": {
+      "x": 0,
+      "y": 27438,
+      "w": 1280,
+      "h": 800,
+      "title": "重大的事在对话里就能批准：和任务板是同一件，不挡着继续说话",
+      "page": "desktop"
+    },
+    "boss-yes-done.dc.html": {
+      "x": 1360,
+      "y": 27438,
+      "w": 1280,
+      "h": 800,
+      "title": "处理后留下结果，不再能点",
+      "page": "desktop"
+    },
+    "boss-phone-yes.dc.html": {
+      "x": 2350,
+      "y": 9761,
+      "w": 390,
+      "h": 844,
+      "title": "重大的事在对话里批准",
+      "page": "mobile"
     }
   },
   "order": [
@@ -2661,7 +2685,10 @@
     "boss-stop.dc.html",
     "boss-ask.dc.html",
     "boss-reply.dc.html",
-    "boss-answered.dc.html"
+    "boss-answered.dc.html",
+    "boss-yes.dc.html",
+    "boss-yes-done.dc.html",
+    "boss-phone-yes.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -3242,9 +3269,9 @@
       "kind": "section",
       "x": -40,
       "y": 9721,
-      "w": 2350,
+      "w": 2820,
       "h": 924,
-      "name": "总管（决策 0204、0213、0214）",
+      "name": "总管（决策 0204、0213、0214、0221）",
       "page": "mobile"
     },
     "todo-desktop": {
@@ -3308,6 +3335,15 @@
       "w": 4080,
       "h": 840,
       "name": "总管互相帮忙（决策 0214）",
+      "page": "desktop"
+    },
+    "boss-yes-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 27398,
+      "w": 2720,
+      "h": 920,
+      "name": "总管：在对话里批准重大的事（决策 0221）",
       "page": "desktop"
     }
   },

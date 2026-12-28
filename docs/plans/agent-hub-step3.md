@@ -40,6 +40,7 @@
 | `GET /v1/todos` | 没做完的全部，做完的按时间取一页，能搜 |
 | `POST /v1/todos`，`PATCH`、`DELETE /v1/todos/{id}` | 加、改、删；只限设备主人，Agent 的命令直接改时先问用户 |
 | `POST /v1/todos/{id}/back` | 还有问题，退回原来的任务 |
+| `POST /v1/todos/{id}/start` | 马上开工（决策 0216）；可以带看到的版本号（决策 0221） |
 | `GET`、`POST /v1/todos/{id}/talk` | 细聊：问一句，回答稍后写进记录 |
 | `CreateTaskRequest.todo_id` | 新建任务去做这件事 |
 | 事件流 `todos` | 有变化，客户端重新取 |
@@ -47,6 +48,8 @@
 Agent 的工具：`list_todos`、`add_todo`、`change_todo`、`take_todo`；`start_task` 能带 `todo_id` 和给用户看的 `title`。总管派出去的活自动上板，合并、检查、查资料这类写 `on_board: false`。
 
 Agent 不能做的：批准重大的事、把重大的改成普通的、把用户加的放进“暂时不做”、把“暂时不做”的拿出来。改了代码的事，Agent 说做完只会变成“可以测了”，用户点“没问题”才算做完。
+
+重大的事由总管提出时，在它的对话里也能批准，和任务板是同一件；`start_task` 遇到还没批准的，先把完整要求留着，批准后按它开工一次（决策 0221）。
 
 ## 细聊由谁回答
 
