@@ -11,6 +11,8 @@ export function IconButton(props: {
   // Something behind it waits for the user.
   dot?: boolean;
   disabled?: boolean;
+  // Gives up some of its width to a title that would not fit beside it.
+  yields?: boolean;
 }) {
   const c = usePalette();
   return (
@@ -21,6 +23,7 @@ export function IconButton(props: {
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.btn,
+        props.yields && styles.yields,
         { opacity: pressed || props.disabled ? 0.5 : 1 },
       ]}
     >
@@ -44,6 +47,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  yields: { flexShrink: 10, minWidth: 34 },
   dot: {
     position: 'absolute',
     top: 5,

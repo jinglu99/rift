@@ -26,6 +26,7 @@ export function ListLine(props: {
   const store = useTaskStore();
   const { devices, syncing, order, deviceName, deviceOnline } = store;
   const { view, setView, devicesError } = store;
+  const { split } = usePanes();
   const [choosing, setChoosing] = useState(false);
   const status =
     devices === null
@@ -39,7 +40,7 @@ export function ListLine(props: {
             : '';
   return (
     <>
-      <View style={styles.line}>
+      <View style={[styles.line, split && styles.wrap]}>
         {order.length > 1 && (
           <DeviceFilter
             devices={order.map((id) => ({
@@ -49,21 +50,30 @@ export function ListLine(props: {
               waiting: waitingOn(id),
             }))}
             only={only}
+            wraps={split}
             onOnly={props.onOnly}
           />
         )}
         <Drop
           text={viewLabel(view).replace(' · ', '，')}
           label={`分组和排序：${viewLabel(view)}`}
+          wraps={split}
           onPress={() => setChoosing(true)}
         />
-        <Text
-          numberOfLines={1}
-          accessibilityRole="summary"
-          style={[styles.status, { color: c.textTertiary }]}
-        >
-          {status}
-        </Text>
+        {/* An empty one would still take a line where they wrap. */}
+        {(!split || status !== '') && (
+          <Text
+            numberOfLines={1}
+            accessibilityRole="summary"
+            style={[
+              styles.status,
+              split && styles.own,
+              { color: c.textTertiary },
+            ]}
+          >
+            {status}
+          </Text>
+        )}
       </View>
       {devicesError && (
         <Text
@@ -159,6 +169,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     minHeight: 44,
   },
+  // The list beside a page can be too narrow for both choices in one line.
+  wrap: { flexWrap: 'wrap', alignContent: 'center', rowGap: 0 },
+  own: { flexBasis: 'auto', minHeight: 22 },
   status: { flex: 1, fontSize: 13, lineHeight: 18, textAlign: 'right' },
   p: { fontSize: 15, lineHeight: 21 },
   error: { paddingHorizontal: 20, paddingBottom: space.sm },

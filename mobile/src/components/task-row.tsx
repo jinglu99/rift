@@ -9,6 +9,7 @@ import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import { UnseenDot } from '@/components/unseen-dot';
 import { Spinner } from '@/components/spinner';
+import { useTight } from '@/layout/panes';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -47,6 +48,7 @@ export const TaskRow = memo(function TaskRow({
   onLongPress,
 }: Props) {
   const c = usePalette();
+  const tight = useTight();
   const { task, offline } = row;
   const failed = task.status === 'error';
   // The turning ring says that it runs.
@@ -65,6 +67,34 @@ export const TaskRow = memo(function TaskRow({
     : failed
       ? task.last_error
       : '';
+  const wrong = bad !== '' && (
+    <Text
+      accessibilityRole={problem ? 'alert' : undefined}
+      numberOfLines={2}
+      style={[styles.meta, { color: c.textError }]}
+    >
+      {bad}
+    </Text>
+  );
+  // In a narrow list the title has the whole width, and the state is below it; a ring alone is not worth a line.
+  const below = tight && !(running && meta === '' && bad === '');
+  const state = (
+    <>
+      {unseen && <UnseenDot />}
+      {isPinned(task, me) && (
+        <Icon name="pin" size={14} color={c.textTertiary} />
+      )}
+      {yours ? (
+        <AwaitingDot />
+      ) : running || (onlyBackground(task) && !offline) ? (
+        <Spinner size={below ? 13 : undefined} />
+      ) : (
+        <Text style={[styles.meta, { color: c.textTertiary }]}>
+          {relativeTime(row.time, now)}
+        </Text>
+      )}
+    </>
+  );
   // The whole row opens the task; the title carries the link for screen readers.
   return (
     <RightClick onMenu={() => onLongPress(task)}>
@@ -84,42 +114,38 @@ export const TaskRow = memo(function TaskRow({
             accessibilityState={{ selected }}
             onPress={() => onOpen(task)}
             onLongPress={() => onLongPress(task)}
-            numberOfLines={1}
+            numberOfLines={tight ? 2 : 1}
             style={[styles.title, { color: offline ? c.textTertiary : c.text }]}
           >
             {task.title || '未命名任务'}
           </Text>
-          {meta !== '' && (
-            <Text
-              numberOfLines={1}
-              style={[styles.meta, { color: c.textTertiary }]}
-            >
-              {meta}
-            </Text>
+          {below ? (
+            <View style={styles.below}>
+              {meta === '' && bad !== '' ? (
+                <View style={styles.where}>{wrong}</View>
+              ) : (
+                <Text
+                  numberOfLines={1}
+                  style={[styles.meta, styles.where, { color: c.textTertiary }]}
+                >
+                  {meta}
+                </Text>
+              )}
+              {state}
+            </View>
+          ) : (
+            meta !== '' && (
+              <Text
+                numberOfLines={1}
+                style={[styles.meta, { color: c.textTertiary }]}
+              >
+                {meta}
+              </Text>
+            )
           )}
-          {bad !== '' && (
-            <Text
-              accessibilityRole={problem ? 'alert' : undefined}
-              numberOfLines={2}
-              style={[styles.meta, { color: c.textError }]}
-            >
-              {bad}
-            </Text>
-          )}
+          {!(below && meta === '') && wrong}
         </View>
-        {unseen && <UnseenDot />}
-        {isPinned(task, me) && (
-          <Icon name="pin" size={14} color={c.textTertiary} />
-        )}
-        {yours ? (
-          <AwaitingDot />
-        ) : running || (onlyBackground(task) && !offline) ? (
-          <Spinner />
-        ) : (
-          <Text style={[styles.meta, { color: c.textTertiary }]}>
-            {relativeTime(row.time, now)}
-          </Text>
-        )}
+        {!below && state}
       </Pressable>
     </RightClick>
   );
@@ -139,4 +165,6 @@ const styles = StyleSheet.create({
   main: { flex: 1, minWidth: 0, gap: 1 },
   title: { fontSize: 16, lineHeight: 23, fontWeight: '500' },
   meta: { fontSize: 13, lineHeight: 18 },
+  below: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  where: { flex: 1, minWidth: 0 },
 });

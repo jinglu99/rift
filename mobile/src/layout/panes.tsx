@@ -27,4 +27,9 @@ export const PanesContext = createContext<Panes>({
   hideList: () => {},
 });
 
+// Whether what asks is in a list beside a page that is too narrow for its text to share a line with much else. Never on a
+// phone, where the list is the page.
+export const TightContext = createContext(false);
+export const useTight = () => useContext(TightContext);
+
 export const usePanes = () => useContext(PanesContext);

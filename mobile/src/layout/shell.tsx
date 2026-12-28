@@ -27,7 +27,7 @@ import { useTaskStore } from '@/rift/tasks';
 import { radius } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-import { type Panes, PanesContext } from './panes';
+import { type Panes, PanesContext, TightContext } from './panes';
 import { useResume } from './resume';
 import { sizeOf } from './size';
 
@@ -71,6 +71,8 @@ function useAt(): At {
 }
 
 const LEAST = 220;
+// Narrower than this, text in the list gets lines of its own; larger text needs it sooner.
+const TIGHT = 300;
 // As wide as a finger needs to take hold of it.
 const EDGE = 28;
 // The page beside the list keeps at least as much room as a small phone has.
@@ -85,7 +87,7 @@ const swiped = (dx: number, dy: number) => Math.abs(dx) > 2 * Math.abs(dy);
 // page beside it. The pages stay where they are in the tree, so folding or turning the device takes nothing away.
 export function Shell() {
   const c = usePalette();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const size = sizeOf(width);
   const split = size !== 'narrow';
   const user = useUser();
@@ -201,13 +203,15 @@ export function Shell() {
             ]}
             {...hide.panHandlers}
           >
-            {side === 'devices' ? (
-              <DeviceList />
-            ) : side === 'settings' ? (
-              <SettingsList />
-            ) : (
-              <Home />
-            )}
+            <TightContext.Provider value={shown < TIGHT * fontScale}>
+              {side === 'devices' ? (
+                <DeviceList />
+              ) : side === 'settings' ? (
+                <SettingsList />
+              ) : (
+                <Home />
+              )}
+            </TightContext.Provider>
           </View>
         )}
         <View

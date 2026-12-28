@@ -27,6 +27,7 @@ import { Spinner } from '@/components/spinner';
 import { TaskRow } from '@/components/task-row';
 import { UnseenDot } from '@/components/unseen-dot';
 import type { TaskListing } from '@/components/use-task-list';
+import { useTight } from '@/layout/panes';
 import { Markdown } from '@/markdown/markdown';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -97,6 +98,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
   const c = usePalette();
   const { boards, deviceName, deviceOnline, folded, me, seen, toggleFolded } =
     useTaskStore();
+  const tight = useTight();
   // Those of which the user wants to see all.
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const bosses = useBosses().filter(
@@ -157,13 +159,19 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                   onLongPress={() => listing.openMenu(b.task)}
                   style={({ pressed }) => [
                     styles.boss,
+                    tight && styles.bossTight,
                     pressed && { backgroundColor: c.selected },
                   ]}
                 >
-                  <Face name={b.name} avatar={b.avatar} size={40} />
+                  <Face
+                    name={b.name}
+                    avatar={b.avatar}
+                    size={tight ? 32 : 40}
+                  />
                   <View style={styles.words}>
                     <Text numberOfLines={1} style={styles.line}>
                       <Text
+                        maxFontSizeMultiplier={tight ? 1.3 : undefined}
                         style={[
                           styles.name,
                           { color: offline ? c.textTertiary : c.text },
@@ -178,7 +186,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                     </Text>
                     <Text
                       // Beside a page the list is narrow, and the numbers are what counts.
-                      numberOfLines={2}
+                      numberOfLines={tight ? 3 : 2}
                       style={[styles.small, { color: c.textTertiary }]}
                     >
                       {place && `${place}，`}
@@ -225,7 +233,13 @@ export function BossRows({ listing }: { listing: TaskListing }) {
               )}
             </View>
             {some && open && (
-              <View style={[styles.under, { borderLeftColor: c.separator }]}>
+              <View
+                style={[
+                  styles.under,
+                  tight && styles.underTight,
+                  { borderLeftColor: c.separator },
+                ]}
+              >
                 {work.first.map(row)}
                 {all && work.rest.map(row)}
                 {work.more !== '' && (
@@ -592,6 +606,9 @@ const styles = StyleSheet.create({
     paddingLeft: 32,
     borderLeftWidth: 1,
   },
+  // The line stays below the middle of the face.
+  bossTight: { gap: space.sm, paddingRight: 0 },
+  underTight: { marginLeft: 15, paddingLeft: space.md },
   title: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
   answer: { gap: space.xs },
   origin: { flexDirection: 'row', gap: space.md },

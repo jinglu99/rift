@@ -36,7 +36,7 @@ import { TextButton } from '@/components/text-button';
 import { UnseenDot } from '@/components/unseen-dot';
 import type { TaskListing } from '@/components/use-task-list';
 import { open } from '@/layout/go';
-import { usePanes } from '@/layout/panes';
+import { usePanes, useTight } from '@/layout/panes';
 import { keep, peekKept } from '@/rift/kept';
 import { mutedProjects } from '@/rift/marks';
 import { useTaskStore } from '@/rift/tasks';
@@ -171,6 +171,7 @@ function BoardEntry() {
   const c = usePalette();
   const { boards } = useTaskStore();
   const { split } = usePanes();
+  const tight = useTight();
   const all = things(boards);
   const waiting = all.filter((t) => t.column === 'you').length;
   const going = all.filter((t) => t.column === 'now').length;
@@ -187,18 +188,33 @@ function BoardEntry() {
       onPress={() => open('/board', split)}
       style={({ pressed }) => [
         styles.board,
+        tight && styles.boardTight,
         { backgroundColor: c.surface, boxShadow: shadow.token },
         pressed && { opacity: 0.7 },
       ]}
     >
       <Icon name="board" size={20} color={c.text} />
-      <Text style={[styles.boardText, { color: c.text }]}>任务板</Text>
-      <Text
-        numberOfLines={1}
-        style={[styles.where, styles.right, { color: c.textTertiary }]}
-      >
-        {says.join('，')}
-      </Text>
+      <View style={tight ? styles.words : styles.boardWords}>
+        <Text
+          numberOfLines={1}
+          maxFontSizeMultiplier={tight ? 1.3 : undefined}
+          style={[styles.boardText, { color: c.text }]}
+        >
+          任务板
+        </Text>
+        {(!tight || says.length > 0) && (
+          <Text
+            numberOfLines={tight ? 3 : 1}
+            style={[
+              tight ? styles.meta : styles.where,
+              !tight && styles.right,
+              { color: c.textTertiary },
+            ]}
+          >
+            {says.join('，')}
+          </Text>
+        )}
+      </View>
       {waiting > 0 && <AwaitingDot />}
       <Icon name="chevron" size={17} color={c.textTertiary} />
     </Pressable>
@@ -391,6 +407,7 @@ const GroupRow = memo(function GroupRow(props: {
 }) {
   const c = usePalette();
   const { section: s, split, me, deviceName, deviceOnline } = props;
+  const tight = useTight();
   const newest = s.rows.reduce((a, b) =>
     Date.parse(b.time) > Date.parse(a.time) ? b : a,
   );
@@ -450,7 +467,8 @@ const GroupRow = memo(function GroupRow(props: {
               numberOfLines={1}
               style={[styles.where, { color: c.textTertiary }]}
             >
-              {where}
+              {/* What little there is of it says nothing; the name needs the room. */}
+              {tight ? '' : where}
             </Text>
             {props.muted && (
               <Icon name="bell-off" size={13} color={c.textTertiary} />
@@ -499,6 +517,15 @@ const styles = StyleSheet.create({
     marginTop: space.sm,
     paddingHorizontal: space.lg,
     borderRadius: 16,
+  },
+  // Its numbers are below its name.
+  boardTight: { gap: 10, paddingHorizontal: 14, paddingVertical: space.sm },
+  boardWords: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
   },
   boardText: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
   right: { textAlign: 'right' },
