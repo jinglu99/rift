@@ -45,7 +45,7 @@ func TestCleaningAsksAboutWhatWasCutOff(t *testing.T) {
 	}
 	d.later(30 * 24 * time.Hour)
 	d.intact(t, "cut off", x)
-	if it := d.item(t, x.ID); it.State != protocol.CleanOpen || !slices.ContainsFunc(it.Why, func(s string) bool { return strings.Contains(s, "你还没决定要不要继续") }) {
+	if it := d.item(t, x.ID); it.State != protocol.CleanOpen || it.FinishedAt != "" || !slices.ContainsFunc(it.Why, func(s string) bool { return strings.Contains(s, "你还没决定要不要继续") }) {
 		t.Errorf("the user is told %+v", it)
 	}
 
@@ -292,4 +292,25 @@ func TestCutOffBeforeItBegan(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.waitGot(t, child.ID, "还有这个", "再加这个")
+}
+
+// What has to wait for the user's yes begins with the images that were there when the boss asked, once they gave it.
+func TestApprovedWorkHasItsImages(t *testing.T) {
+	b := newBossed(t)
+	x := b.brings(t, "照图改登录页")
+	b.sends(t, b.boss.ID, "照这张改", "login.png")
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
+	if err := b.giveOut(x.ID, "照图改"); !isUserError(err) {
+		t.Fatalf("given away without the user: %v", err)
+	}
+	if n := len(b.workers(t)); n != 0 {
+		t.Fatalf("%d tasks before the user agreed", n)
+	}
+	b.send(t, b.boss.ID, "先说别的")
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
+	b.say(t, b.at(t, x.ID), protocol.TodoChange{Approved: ptr(true)})
+	eventuallyTrue(t, "it begins with the image", func() bool {
+		w := b.workers(t)
+		return len(w) == 1 && slices.Equal(imagesOf(b.events(t, w[0].ID)), []string{"login.png"})
+	})
 }

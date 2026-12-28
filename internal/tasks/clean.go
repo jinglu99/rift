@@ -265,7 +265,7 @@ func (m *Manager) Cleanable(ctx context.Context, category string) (protocol.Clea
 		j := all[i]
 		x := protocol.CleanItem{TaskID: j.t.ID, Title: j.t.Title, Project: m.projectOf(kinOf(j.t).place), Branch: j.t.Branch, State: stateOf(j),
 			Why: append([]string{}, j.open...), Loses: append([]string{}, j.loses...), Unmerged: append([]string{}, j.unmerged...), Seen: j.mark}
-		if !j.finished.IsZero() {
+		if !j.finished.IsZero() && j.t.Status == protocol.TaskIdle {
 			x.FinishedAt = j.finished.UTC().Format(time.RFC3339)
 		}
 		if j.busy != "" {
