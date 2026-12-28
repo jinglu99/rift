@@ -80,13 +80,35 @@ test('quotes an answer, a part of it and another conversation, and leads back to
   await expect(page.locator('.msg-flash')).toBeVisible();
   await shot(page, '5-jump');
   await page.getByRole('button', { name: '回到刚才的位置' }).click();
-  await sent.getByRole('button', { name: /来自「会员按年收多少/ }).click();
+  await expect(page.getByRole('button', { name: '回到最新' })).toHaveCount(0);
+
+  // Further up, it is what was in sight that they come back to, in the same place, also from another conversation.
+  await page.setViewportSize({ width: 1200, height: 420 });
+  const feed = page.locator('.feed');
+  const top = () => sent.evaluate((el) => el.getBoundingClientRect().top);
+  await feed.hover();
+  await page.mouse.wheel(0, -120);
+  await expect(page.getByRole('button', { name: /^回到最新/ })).toBeVisible();
+  await page.waitForTimeout(500);
+  const before = await top();
+  // A real click would first scroll it into view.
+  await sent.getByRole('button').first().dispatchEvent('click');
+  await page.getByRole('button', { name: '回到刚才的位置' }).click();
+  await expect
+    .poll(async () => Math.abs((await top()) - before))
+    .toBeLessThan(3);
+  await sent
+    .getByRole('button', { name: /来自「会员按年收多少/ })
+    .dispatchEvent('click');
   await expect(page.locator('.head .title')).toHaveText('会员按年收多少？');
   await shot(page, '6-other');
   await page.getByRole('button', { name: /^回到会员页再加一段/ }).click();
   await expect(page.locator('.head .title')).toHaveText(
     '会员页再加一段收费说明',
   );
+  await expect
+    .poll(async () => Math.abs((await top()) - before))
+    .toBeLessThan(3);
 });
 
 test('takes all of another conversation along: short in full, long as an outline with a file', async () => {

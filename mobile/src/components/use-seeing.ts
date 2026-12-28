@@ -8,10 +8,12 @@ import { usePanes } from '@/layout/panes';
 import { useTaskStore } from '@/rift/tasks';
 
 // useSeeing marks the task as looked at when it comes to its end with its page on screen, and when the user leaves it,
-// with all of events seen. It answers whether the page is on screen.
+// with all of events there. read tells how far they got, when that is not to the end. It answers whether the page is on
+// screen.
 export function useSeeing(
   task: DeviceTask | undefined,
-  events?: Event[],
+  events: Event[] | undefined,
+  read: { current: () => number | undefined },
 ): boolean {
   const { see, seen } = useTaskStore();
   const [active, setActive] = useState(AppState.currentState !== 'background');
@@ -32,13 +34,13 @@ export function useSeeing(
       ? task.updated_at
       : '';
   useEffect(() => {
-    if (looking && end && latest.current) see(latest.current);
-  }, [looking, see, end]);
+    if (looking && end && latest.current) see(latest.current, read.current());
+  }, [looking, see, end, read]);
   useEffect(() => {
     if (!looking) return;
     return () => {
-      if (latest.current) see(latest.current);
+      if (latest.current) see(latest.current, read.current());
     };
-  }, [looking, see]);
+  }, [looking, see, read]);
   return looking;
 }

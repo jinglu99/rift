@@ -75,9 +75,5 @@ export function chosenNote(had: number, n: number): string {
 }
 
 // fromChat is q as quoted in here: one from elsewhere says which conversation it is from.
-export const fromChat = (
-  q: Quote,
-  from: DeviceTask,
-  here: DeviceTask,
-): Quote =>
+export const fromChat = (q: Quote, from: DeviceTask, here: DeviceTask): Quote =>
   from.key === here.key ? q : { ...q, chat: from.title, task: from.id };

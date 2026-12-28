@@ -76,7 +76,10 @@ const cut = (s: string, n: number, more: string) => {
 
 const inFull = (talk: Said[]) =>
   talk
-    .map((s) => `### ${[s.by, when(s.at)].filter(Boolean).join('，')}\n\n${s.text}`)
+    .map(
+      (s) =>
+        `### ${[s.by, when(s.at)].filter(Boolean).join('，')}\n\n${s.text}`,
+    )
     .join('\n\n');
 
 function outline(talk: Said[], file: string): string {
@@ -180,12 +183,15 @@ export const talkIn = (events: Event[], agent: string): Said[] => {
 };
 
 // amid is a name within a Chinese sentence.
-const amid = (name: string) =>
-  /^[ -~]+$/.test(name) ? ` ${name} ` : name;
+const amid = (name: string) => (/^[ -~]+$/.test(name) ? ` ${name} ` : name);
 
 // wholeNote says what it means to take all of a conversation along; self is who gets it, stranger the other boss it
 // belongs to, if it does.
-export function wholeNote(self: string, stranger: string, long: boolean): string {
+export function wholeNote(
+  self: string,
+  stranger: string,
+  long: boolean,
+): string {
   if (stranger) return `${amid(self)}平时看不到这里。`.trimStart();
   return long
     ? `这段很长，全部一次塞进去会挤掉${amid(self)}记得的事。`
@@ -196,7 +202,11 @@ export const wholeWarning = (self: string, boss: boolean): string =>
   `发出后，${boss ? `${self}和它派出的任务都` : amid(self).trimStart()}能看到整个对话，包括和这次无关的。只想给它看几句的话，用「挑几条」。`;
 
 // facts says what goes along, before it does.
-export function facts(m: Measure, agent: string, now: Date): [string, string][] {
+export function facts(
+  m: Measure,
+  agent: string,
+  now: Date,
+): [string, string][] {
   return [
     ['多长', `${m.count} 条消息，${aboutChars(m.chars)}`],
     ...(m.from

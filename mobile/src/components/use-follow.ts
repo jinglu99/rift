@@ -36,14 +36,19 @@ export function useFollow(
     width: 0,
     height: 0,
     tall: 0,
+    // How far down it is.
+    y: 0,
+    // The page is out of sight: what comes in waits below until it is known where the reader goes on.
+    hold: false,
   }));
   const props = useMemo(() => {
     // Under a finger nothing else moves it.
     let held = false;
-    let last = 0;
     const toEnd = () => {
-      if (state.follow && !held) ref.current?.scrollToEnd({ animated: false });
+      if (state.follow && !held && !state.hold)
+        ref.current?.scrollToEnd({ animated: false });
     };
+    const atEnd = () => state.y + state.height >= state.tall - 48;
     const settle = () => {
       toEnd();
       requestAnimationFrame(toEnd);
@@ -58,7 +63,8 @@ export function useFollow(
       onScrollBeginDrag: ({ nativeEvent: e }: Scroll) => {
         held = true;
         state.led = false;
-        last = e.contentOffset.y;
+        state.hold = false;
+        state.y = e.contentOffset.y;
       },
       onScrollEndDrag: () => {
         held = false;
@@ -70,8 +76,8 @@ export function useFollow(
         // Folding the device out wraps the text elsewhere, which can move it up without the reader.
         const same =
           held || (view.width === state.width && view.height === state.height);
-        const up = y < last - 1 && same;
-        last = y;
+        const up = y < state.y - 1 && same;
+        state.y = y;
         state.width = view.width;
         state.height = view.height;
         if (state.led) setAway(!end);
@@ -84,14 +90,22 @@ export function useFollow(
         settle();
         if (!tall) return;
         state.tall = tall;
-        if (state.led) setAway(last + state.height < tall - 48);
+        if (state.led) setAway(!atEnd());
       },
       // The keyboard takes room from it, which iOS reports no scroll for; it slides in for a quarter of a second, and a
       // scroll asked for meanwhile can stop short.
       onLayout: (e?: LayoutChangeEvent) => {
+        // At the end it stays there, also for a reader who was led to what is new.
+        const ended = state.led && !!state.tall && atEnd();
+        const again = () => {
+          if (ended && state.led && !held)
+            ref.current?.scrollToEnd({ animated: false });
+          else toEnd();
+        };
         if (e?.nativeEvent) state.height = e.nativeEvent.layout.height;
         settle();
-        setTimeout(toEnd, 300);
+        again();
+        setTimeout(again, 300);
       },
     };
   }, [state]);
@@ -112,16 +126,18 @@ export function useFollow(
     (animated = true) => {
       state.follow = true;
       state.led = false;
+      state.hold = false;
       setAway(false);
       setUnread(false);
       ref.current?.scrollToEnd({ animated });
     },
     [state],
   );
-  // stay keeps it from being taken away from what it was led to.
+  // stay keeps it from being taken away from what it was led to, until the reader moves on their own.
   const stay = useCallback(() => {
     state.follow = false;
-    state.led = false;
+    state.led = true;
+    state.hold = false;
     setAway(true);
   }, [state]);
   // lead takes them to y, where they stay until they move on their own.
@@ -129,6 +145,10 @@ export function useFollow(
     (y: number) => {
       state.follow = false;
       state.led = true;
+      state.hold = false;
+      state.y = state.tall
+        ? Math.max(0, Math.min(y, state.tall - state.height))
+        : y;
       setAway(!state.tall || y + state.height < state.tall - 48);
       setUnread(true);
       ref.current?.scrollTo({ y, animated: false });
@@ -137,6 +157,23 @@ export function useFollow(
   );
   // led is whether they still are there.
   const led = useCallback(() => state.led, [state]);
+  // hold keeps what comes in from moving it while the page is out of sight, and lets go again.
+  const hold = useCallback(
+    (on: boolean) => {
+      state.hold = on;
+      if (!on && state.follow) ref.current?.scrollToEnd({ animated: false });
+    },
+    [state],
+  );
+  // view is what one can see of it, from top to bottom, and whether that is all there is.
+  const view = useCallback(() => {
+    const bottom = state.y + state.height;
+    return {
+      top: state.y,
+      bottom,
+      end: state.follow || (!!state.tall && bottom >= state.tall - 48),
+    };
+  }, [state]);
   return {
     props: { ref, ...props },
     ref,
@@ -146,5 +183,7 @@ export function useFollow(
     stay,
     lead,
     led,
+    hold,
+    view,
   };
 }

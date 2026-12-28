@@ -15,8 +15,10 @@ export function asOf<T extends DeviceTask>(t: T, events: Event[] = []): T {
   return last && ms(last) > ms(t.updated_at) ? { ...t, updated_at: last } : t;
 }
 
-// seenUntil is up to when the user knows what happened in t, on whichever client they looked: what came after is new.
-// undefined while it is not known yet. What others start is not news to them, as with isUnseen.
+// seenUntil is up to when the user knows what happened in t: what came after is new. Here that is how far they read;
+// looked at on another client since, all of it counts, as only the time of that is known. Infinity is all there is: for
+// what others start, as with isUnseen, and for a task older than the record that has nothing in it. undefined while the
+// record is not read yet.
 export function seenUntil(
   t: DeviceTask,
   me: string,
@@ -24,12 +26,13 @@ export function seenUntil(
 ): number | undefined {
   if (!seen) return undefined;
   if (t.created_by && t.created_by !== me) return Infinity;
-  return Math.max(
-    seen.at[t.key]?.up ?? 0,
-    ms(t.seen_at),
-    ms(t.opened_at),
-    seen.since,
-  );
+  const here = seen.at[t.key];
+  const [there, open] = [ms(t.seen_at), ms(t.opened_at)];
+  if (here?.to !== undefined && there <= here.up && open <= here.on)
+    return here.to;
+  const until = Math.max(here?.up ?? 0, there, open);
+  if (!until && ms(t.created_at) < seen.since) return Infinity;
+  return Math.max(until, seen.since);
 }
 
 // What shows in a conversation as something said or done. Results, approvals and turn ends belong to what is there.
@@ -49,6 +52,11 @@ const shows = new Set<Event['type']>([
 const theirs = (e: Event) =>
   e.from?.length ? e.from.every((f) => !!f.answer) : e.type === 'user_message';
 
+// watched: made and opened just now, with nothing in it that could have been missed; until is before it was made.
+export const watched = (events: Event[], until: number, created?: string) =>
+  until < ms(created) &&
+  ms(events[events.length - 1]?.ts) - ms(created) < FRESH;
+
 // Unseen is the first event the user has not seen. more says that older pages may hold an earlier one.
 export type Unseen = { seq: number; more: boolean };
 
@@ -60,8 +68,7 @@ export function firstUnseen(
   complete: boolean,
   created?: string,
 ): Unseen | null {
-  const last = ms(events[events.length - 1]?.ts);
-  if (until < ms(created) && last - ms(created) < FRESH) return null;
+  if (watched(events, until, created)) return null;
   let first: Event | undefined;
   // Whether what is loaded reaches back to what the user knows.
   let reaches = complete || (!!events[0] && ms(events[0].ts) <= until);
@@ -97,4 +104,25 @@ export function unseenIndex(blocks: Block[], seq: number): number {
     if (Number(b.key) <= seq) at = i;
   });
   return at;
+}
+
+// readOn is how far the user has read by now, from read on: to the end when that is on screen, else up to the first block
+// they have not seen the whole of. blocks are those of events, and whole says whether all of one has been in sight.
+export function readOn(
+  events: Event[],
+  blocks: Block[],
+  read: number,
+  end: boolean,
+  whole: (key: string) => boolean,
+): number {
+  const last = ms(events[events.length - 1]?.ts);
+  if (end || read >= last) return Math.max(read, last);
+  const first = firstUnseen(events, read, true);
+  if (!first) return last;
+  const next = blocks
+    .slice(unseenIndex(blocks, first.seq))
+    .find((b) => !Number.isNaN(Number(b.key)) && !whole(b.key));
+  if (!next) return last;
+  const start = events.find((e) => e.seq === Number(next.key));
+  return Math.max(read, ms(start?.ts) - 1);
 }

@@ -42,7 +42,14 @@ import type {
   Task,
 } from '@shared/types';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useLayoutEffect,
+} from 'react';
 import {
   KeyboardAvoidingView,
   ScrollView,
@@ -79,8 +86,8 @@ import { ToLatest, WayBack } from '@/components/to-latest';
 import { useQuotes, useQuoting } from '@/rift/use-quoting';
 import { useFollow } from '@/components/use-follow';
 import { useTail } from '@/components/use-tail';
-import { useSeeing } from '@/components/use-seeing';
-import { useUnseen } from '@/components/use-unseen';
+import { ABOVE, useUnseen } from '@/components/use-unseen';
+import { useWayBack } from '@/components/use-way-back';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
@@ -241,21 +248,21 @@ export function TaskDetail(props: {
     deviceOnline(device),
     useMemo(() => fileGeneration(events ?? []), [events]),
   );
-  const { stay, lead: leadTo, ref: feed } = follow;
+  const { stay, ref: feed } = follow;
   // A quote leads elsewhere in the same conversation, also twice to the same place.
   const [jump, setJump] = useState<{ seq: number; n: number }>();
   const asked = !jump && props.at === 'asked';
   const found = jump ? String(jump.seq) : asked ? undefined : props.at;
-  const looking = useSeeing(task, events);
   const unseen = useUnseen({
     task,
-    looking,
+    events,
+    visible,
+    items,
     ready: historyReady && !!state.loaded[key],
     complete,
-    events: visible,
-    items,
+    failed: offline || loading.error !== '' || earlierLoading.error !== '',
     led: !!found || (asked && task?.status === 'waiting'),
-    away: follow.away,
+    follow,
     loadEarlier,
   });
   const hit = useMemo(
@@ -296,21 +303,12 @@ export function TaskDetail(props: {
     },
     [leading, stay, feed],
   );
-  const ledTo = useRef(0);
-  const unseenAt = unseen.target?.n;
-  const leadUnseen = useCallback(
-    (y: number) => {
-      if (unseenAt === undefined || ledTo.current === unseenAt) return;
-      ledTo.current = unseenAt;
-      leadTo(Math.max(0, y - ABOVE));
-    },
-    [unseenAt, leadTo],
-  );
   // The board can come later than the conversation.
-  const toEnd = follow.away && follow.led() && unseen.waits(asks);
+  const toEnd =
+    !!unseen.target && follow.away && follow.led() && unseen.waits(asks);
   const { latest } = follow;
   const { clear } = unseen;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!toEnd) return;
     clear();
     latest(false);
@@ -343,7 +341,16 @@ export function TaskDetail(props: {
     if (over) setShown((s) => (s.has(over.seq) ? s : new Set(s).add(over.seq)));
   }, [wantedSeq, hidden, events]);
   // Where to go back to after a quote led somewhere else in this conversation.
-  const [left, setLeft] = useState<number | null>(null);
+  const way = useWayBack(items, follow);
+  const { place } = unseen;
+  const { note } = way;
+  const onPlace = useCallback(
+    (key: string, y: number, height: number) => {
+      place(key, y, height);
+      note(key, y, height);
+    },
+    [place, note],
+  );
   const jumpTo = (seq: number) => {
     clear();
     setJump((j) => ({ seq, n: (j?.n ?? 0) + 1 }));
@@ -351,7 +358,7 @@ export function TaskDetail(props: {
   const openQuote = (q: Quote, from: number) => {
     if (q.kind === 'approval' || q.seq === undefined) return setQuoted({ q });
     if (!q.task) {
-      setLeft(from);
+      way.leave(from);
       return jumpTo(q.seq);
     }
     const there = Object.values(state.tasks).find((t) => t.id === q.task);
@@ -566,10 +573,11 @@ export function TaskDetail(props: {
                 onScroll={(e) => {
                   follow.props.onScroll(e);
                   tail.onScroll(e);
+                  unseen.noteRead();
                 }}
                 // What is added above moves nothing under the reader.
                 maintainVisibleContentPosition={keepPlace}
-                style={styles.root}
+                style={[styles.root, unseen.unplaced && styles.unplaced]}
                 contentContainerStyle={styles.feed}
               >
                 {items.length === 0 && !loading.loading && !loading.error && (
@@ -649,9 +657,10 @@ export function TaskDetail(props: {
                   }}
                   fork={isBoss ? undefined : { why: forkWhy, go: setForkAt }}
                   memory={memory}
+                  onPlace={onPlace}
                   target={
                     unseen.target
-                      ? { ...unseen.target, quiet: true, found: leadUnseen }
+                      ? { ...unseen.target, quiet: true, found: unseen.found }
                       : hit
                         ? { key: hit, n: jump?.n, found: lead }
                         : undefined
@@ -703,16 +712,16 @@ export function TaskDetail(props: {
                 raised={follow.away}
                 looking={seeking}
                 label={
-                  left !== null
+                  way.left
                     ? '回到刚才的位置'
                     : props.back
                       ? `回到${props.back}的对话`
                       : ''
                 }
                 onPress={() => {
-                  if (left === null) return goBack();
-                  setLeft(null);
-                  jumpTo(left);
+                  if (!way.left) return goBack();
+                  const seq = way.back();
+                  if (seq !== undefined) jumpTo(seq);
                 }}
               />
               <ToLatest
@@ -795,7 +804,7 @@ export function TaskDetail(props: {
                         : '接着说'
                   }
                   onSend={(text, mode, files) => {
-                    setLeft(null);
+                    way.forget();
                     return send(device, id, text, mode, files);
                   }}
                   onInterrupt={() => interrupt(device, id)}
@@ -908,11 +917,10 @@ const column = {
 
 const noEvents: Event[] = [];
 const none: ReadonlySet<string> = new Set();
-// How much of what came before stays in sight above what the reader is led to.
-const ABOVE = 80;
 const keepPlace = { minIndexForVisible: 1 };
 
 const styles = StyleSheet.create({
+  unplaced: { opacity: 0 },
   root: { flex: 1 },
   notes: { ...column, gap: 2 },
   note: { fontSize: 13, lineHeight: 18 },

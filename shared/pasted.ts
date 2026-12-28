@@ -32,7 +32,8 @@ export function joinMessage({ text, pastes, quotes = [] }: Message): string {
     .join('\n\n');
 }
 
-const open = /<(pasted_text(?:_\d+)?|quoted_message(?:_\d+)?)((?: [a-z]+="[^"\n]*")*)>\n/y;
+const open =
+  /<(pasted_text(?:_\d+)?|quoted_message(?:_\d+)?)((?: [a-z]+="[^"\n]*")*)>\n/y;
 
 type Blocks = { pastes: string[]; quotes: Quote[] };
 
