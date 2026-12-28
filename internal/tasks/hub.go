@@ -129,6 +129,9 @@ func (m *Manager) hubToolsOf(t *task) string {
 	}
 	if t.kin.bossy() {
 		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName, agenttools.AskBossName, agenttools.AnswerBossName)
+		if m.cleans != nil {
+			names = append(names, agenttools.CleanFinishedName)
+		}
 	} else {
 		names = append(names, agenttools.ClaimSharedName, agenttools.ReleaseSharedName, agenttools.TakeTodoName)
 	}
@@ -147,7 +150,9 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 	isBoss := t.kin.bossy()
 	switch req.Action {
 	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubAsk, protocol.HubClaim, protocol.HubRelease,
-		protocol.HubTodos, protocol.HubTodoAdd, protocol.HubTodoChange, protocol.HubTodoTake, protocol.HubDevices:
+		protocol.HubTodos, protocol.HubTodoAdd, protocol.HubTodoChange, protocol.HubTodoTake, protocol.HubDevices,
+		// It cleans only what loses nothing, and says no by itself where the user has to.
+		protocol.HubClean:
 		return policy.Allow
 	case protocol.HubAskBoss, protocol.HubAnswerBoss:
 		if m.reachMode(t.kin.category, req) != protocol.ReachAsk {
@@ -327,6 +332,8 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		return m.hubWays(ctx, from, req.Ways)
 	case protocol.HubMakeBoss:
 		return m.hubMakeBoss(ctx, from, byOthers, req.Boss)
+	case protocol.HubClean:
+		return m.hubClean(ctx, from, me, !byOthers, req)
 	case protocol.HubAskBoss:
 		return m.hubAskBoss(ctx, from, me, req)
 	case protocol.HubAnswerBoss:

@@ -650,6 +650,8 @@ func up(v variant.Variant, args []string) error {
 	}
 	hubTools := &hub.Tools{Home: home, Library: extSvc.List, Scan: extSvc.Scan, Host: devSettings.HostAllowed, Own: devSettings.OwnTools}
 	agentProcs := &auth.Processes{}
+	terms := terminal.New(terminal.Options{})
+	defer terms.Close()
 	tm, err := tasks.New(ctx, tasks.Options{AgentProcess: agentProcs.Track, Bosses: bosses, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions:   extSvc.Provider,
 		EnvVars:      envSvc,
@@ -665,6 +667,7 @@ func up(v variant.Variant, args []string) error {
 		SelfDeviceID: selfID,
 		Peers:        &hub.Peers{Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial},
 		Tools:        hubTools.List,
+		Terminals:    terms,
 		CopyExtension: func(ctx context.Context, device, id string) (string, error) {
 			got, err := extSvc.ImportFromDevice(ctx, device, []string{id})
 			if err != nil || len(got) == 0 {
@@ -718,9 +721,6 @@ func up(v variant.Variant, args []string) error {
 			log.Printf("没能结束任务 %s 的进程：%v", taskID, err)
 		}
 	}
-	terms := terminal.New(terminal.Options{})
-	defer terms.Close()
-
 	extSvc.Changed = tm.ForgetCommands
 	portMaps := portmap.NewMapper()
 	defer portMaps.CloseAll()
@@ -807,6 +807,7 @@ func up(v variant.Variant, args []string) error {
 			ProviderSharing: true,
 			Hub:             true,
 			BossAsks:        true,
+			Cleans:          true,
 			Protocol:        protocol.Version,
 			Workdirs:        wd.All(),
 			Load:            load(r.Context(), tm, sampler),

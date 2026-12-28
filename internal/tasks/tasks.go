@@ -110,6 +110,10 @@ type Options struct {
 	// AutoEvery and AutoIdle are how often to look for something to begin by itself, and for how long nothing must have
 	// gone on; 0 means the usual.
 	AutoEvery, AutoIdle time.Duration
+	// CleanEvery is how often to look for finished tasks to clean up; 0 means the usual. Terminals are what the user has
+	// open for tasks; nil means none.
+	CleanEvery time.Duration
+	Terminals  Terminals
 	// Peers are the account's other computers and servers; nil when there are none to work with.
 	Peers Peers
 	// Tools is what this device has that a task may need; nil means nothing is known.
@@ -222,6 +226,8 @@ type Manager struct {
 	handMu sync.Mutex
 	// bossMu is held while a category gets its boss.
 	bossMu sync.Mutex
+	// cleans is what was cleaned up; nil without a DataDir.
+	cleans *cleanLog
 	// ready is set once every stored task is loaded, closing once riftd is on its way out: before and after, nobody is
 	// told of anything.
 	ready, closing atomic.Bool
@@ -376,6 +382,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.AutoIdle == 0 {
 		opt.AutoIdle = autoIdle
 	}
+	if opt.CleanEvery == 0 {
+		opt.CleanEvery = cleanEvery
+	}
 	if opt.ReportDelay == 0 {
 		opt.ReportDelay = 3 * time.Second
 	}
@@ -385,6 +394,10 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
 		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
+	var err error
+	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
+		return nil, err
+	}
 	m.cloneCtx, m.stopClone = context.WithCancel(context.Background())
 	if opt.DataDir != "" {
 		_, _ = m.CleanStaging(ctx)
@@ -459,6 +472,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 			}
 		}
 	}
+	if err := m.goOnCleaning(ctx); err != nil {
+		log.Printf("go on cleaning: %v", err)
+	}
 	m.dropBriefs()
 	m.resumeClones()
 	if err := m.loadBoard(ctx); err != nil {
@@ -466,6 +482,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m.ready.Store(true)
 	m.cleanWG.Go(func() { m.autoLoop(m.opt.AutoEvery) })
+	m.cleanWG.Go(func() { m.cleanLoop(m.opt.CleanEvery) })
 	return m, m.catchUp(ctx)
 }
 
@@ -2375,6 +2392,9 @@ func (m *Manager) Purge(ctx context.Context) error {
 	if m.opt.DataDir != "" {
 		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "attachments"))
 		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "agent-tools"))
+		if err := m.cleans.change(func(f *cleanFile) { *f = cleanFile{} }); err != nil {
+			return err
+		}
 	}
 	for _, t := range m.tasks {
 		t.mu.Lock()

@@ -260,3 +260,8 @@ func freeTodos(ctx context.Context, tx *sql.Tx, task string) error {
 	}
 	return nil
 }
+
+// TodosOf is all that task id does or did on the board.
+func (s *Store) TodosOf(ctx context.Context, task string) ([]protocol.Todo, error) {
+	return s.todos(ctx, `WHERE task_id=? ORDER BY rowid`, task)
+}

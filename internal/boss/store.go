@@ -63,6 +63,8 @@ type kept struct {
 	OffN int64 `json:"off_n,omitempty"`
 	// ReachN counts the changes of Reach.
 	ReachN int64 `json:"reach_n,omitempty"`
+	// CleanN counts the changes of Clean.
+	CleanN int64 `json:"clean_n,omitempty"`
 }
 
 // Store holds the categories in categories.json.
@@ -123,7 +125,7 @@ func (s *Store) view(k kept) protocol.Category {
 	c.BossTaskID, c.HomeDeviceID = s.main(k)
 	c.Projects, c.Also, c.Ways.Wishes = append([]string{}, c.Projects...), append([]string{}, c.Also...), append([]string{}, c.Ways.Wishes...)
 	c.Repos, c.Devices, c.Extensions = append([]string{}, c.Repos...), append([]string{}, c.Devices...), append([]string{}, c.Extensions...)
-	c.Matched, c.Reach = []string{}, reachOf(k)
+	c.Matched, c.Reach, c.Clean = []string{}, reachOf(k), cleanOf(k)
 	if c.Auto.PerDay == 0 {
 		c.Auto.PerDay = usualPerDay
 	}
@@ -256,6 +258,13 @@ func (s *Store) Undo(id string) (protocol.Category, error) {
 	if next[i].setAvatar(old.Avatar) {
 		defer s.nudge()
 	}
+	if old.Clean != nil {
+		if changed, err := next[i].setClean(protocol.CleanChange{On: &old.Clean.On, AfterHours: &old.Clean.AfterHours}); err != nil {
+			return protocol.Category{}, err
+		} else if changed {
+			defer s.nudge()
+		}
+	}
 	next[i].Repos, next[i].Devices, next[i].Extensions, next[i].Auto = old.Repos, old.Devices, old.Extensions, old.Auto
 	if !same(was, rule(next[i])) {
 		next[i].N, next[i].Clash = next[i].N+1, false
@@ -339,6 +348,15 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 			defer s.nudge()
 		}
 	}
+	if ch.Clean != nil {
+		changed, err := next[i].setClean(*ch.Clean)
+		if err != nil {
+			return protocol.Category{}, err
+		}
+		if changed {
+			defer s.nudge()
+		}
+	}
 	c := s.view(next[i])
 	if ch.Name != nil {
 		c.Name = cmp.Or(strings.TrimSpace(*ch.Name), c.Ways.Name)
@@ -406,7 +424,7 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 	inherit(next, i, slices.DeleteFunc(slices.Clone(next[i].Projects), func(p string) bool { return slices.Contains(c.Projects, p) }))
 	was := rule(next[i])
 	ways, avatar := c.Ways, c.Avatar
-	c.Ways, c.Avatar, c.BossTaskID, c.HomeDeviceID, c.Bosses = next[i].Ways, next[i].Avatar, "", "", nil
+	c.Ways, c.Avatar, c.Clean, c.BossTaskID, c.HomeDeviceID, c.Bosses = next[i].Ways, next[i].Avatar, next[i].Clean, "", "", nil
 	next[i].Category = c
 	if s.setWays(&next[i], ways) {
 		defer s.nudge()

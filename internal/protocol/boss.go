@@ -100,6 +100,8 @@ type Category struct {
 	// Reach is how its boss may ask others for help, by their category; without a word on one the user is asked, unless
 	// both can use the same devices.
 	Reach map[string]BossReach `json:"reach"`
+	// Clean is whether what its tasks are done with is put away by itself; missing from a riftd that cannot.
+	Clean *AutoClean `json:"clean,omitempty"`
 	// Clash means two devices changed those at the same time and the stricter is in force until the user has looked.
 	Clash bool `json:"clash,omitempty"`
 }
@@ -145,6 +147,8 @@ type BossRule struct {
 	Off *OffRule `json:"off,omitempty"`
 	// Reach is missing until the user said something of it.
 	Reach *ReachRule `json:"reach,omitempty"`
+	// Clean is missing until the user once turned it on.
+	Clean *CleanRule `json:"clean,omitempty"`
 }
 
 // ReachMode is what happens before a boss writes to another.
@@ -207,6 +211,8 @@ type CategoryChange struct {
 	Off *bool `json:"off,omitempty"`
 	// Reach changes how its boss may ask the others it names.
 	Reach map[string]ReachMode `json:"reach,omitempty"`
+	// Clean changes whether what is done is put away by itself.
+	Clean *CleanChange `json:"clean,omitempty"`
 }
 
 // StartBossRequest opens the conversation of a category's boss (POST /v1/categories/{id}/boss). Fresh has a new one

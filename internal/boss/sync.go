@@ -62,6 +62,7 @@ func (y *Syncer) Receive(req protocol.CategorySync) (protocol.CategorySync, erro
 
 // meet goes on until the other says the same as this device: either may be changed meanwhile.
 func (y *Syncer) meet(ctx context.Context, device string) error {
+	before := ""
 	for range 5 {
 		mine, due := y.Store.due(device)
 		if !due {
@@ -75,6 +76,13 @@ func (y *Syncer) meet(ctx context.Context, device string) error {
 		if err != nil {
 			return err
 		}
+		// An older Rift leaves out what it does not know of; once neither side has news, it has all it can take in.
+		now := written(mine) + written(theirs)
+		if now == before {
+			y.Store.agree(device, mine)
+			return nil
+		}
+		before = now
 		if _, err := y.Store.Merge(theirs); err != nil {
 			return err
 		}

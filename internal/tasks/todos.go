@@ -280,6 +280,11 @@ func (m *Manager) ChangeTodo(ctx context.Context, id string, ch protocol.TodoCha
 	if err != nil {
 		return protocol.Todo{}, err
 	}
+	if ch.State != nil && *ch.State == protocol.TodoNext {
+		if err := m.backToWork(ctx, id); err != nil {
+			return protocol.Todo{}, err
+		}
+	}
 	stop := ""
 	t, err := m.opt.Store.ChangeTodo(ctx, id, ch.Version, func(t *protocol.Todo) error {
 		fill(t, ch)
@@ -345,6 +350,9 @@ func (m *Manager) TodoBack(ctx context.Context, id, text string) (protocol.Todo,
 		return protocol.Todo{}, err
 	}
 	k, there := m.kinship(was.TaskID)
+	if err := m.backToWork(ctx, id); err != nil {
+		return protocol.Todo{}, err
+	}
 	t, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(t *protocol.Todo) error {
 		if there {
 			t.State, t.Ready, t.Result = protocol.TodoDoing, "", ""

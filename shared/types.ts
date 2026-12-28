@@ -632,6 +632,8 @@ export type Info = {
   // This riftd takes work from tasks on the account's other devices (decision 0208).
   // Bosses on it can be asked for help by others.
   boss_asks?: boolean;
+  // It cleans up what a boss's tasks are done with.
+  cleans?: boolean;
   hub?: boolean;
 };
 
@@ -758,7 +760,8 @@ export type HubAction =
   | 'copy'
   | 'ask_boss'
   | 'answer_boss'
-  | 'make_boss';
+  | 'make_boss'
+  | 'clean';
 
 // A call of a tool with which an agent sees and reaches other tasks.
 export type AgentHubRequest = {
@@ -788,6 +791,10 @@ export type AgentHubRequest = {
   ask_id?: string;
   cannot?: boolean;
   boss?: NewBoss;
+  // Clean up what may go, all of it or only these; asked is for riftd to say.
+  clean?: boolean;
+  task_ids?: string[];
+  asked?: boolean;
 };
 
 // A boss an agent makes for the user.
@@ -952,6 +959,8 @@ export type Category = {
   // How its boss may ask others for help, by their category; without a word on one the user is asked, unless both can use
   // the same devices. An older riftd sends none.
   reach?: Record<string, BossReach>;
+  // Whether what its tasks are done with is put away by itself; missing from a riftd that cannot.
+  clean?: AutoClean;
   // Two devices changed those at the same time; the stricter is in force until the user has looked.
   clash?: boolean;
 };
@@ -972,6 +981,94 @@ export type CategoryChange = {
   // Does without the boss, or has it back to be started anew.
   off?: boolean;
   reach?: Record<string, ReachMode>;
+  clean?: CleanChange;
+};
+
+// Rift puts away by itself what is done; what changed no code stays that many hours. since is when it was turned on: what
+// was done before is left for the user (decision 0222).
+export type AutoClean = {
+  on: boolean;
+  after_hours: number;
+  since?: string;
+};
+
+export type CleanRule = {
+  n: number;
+  how: AutoClean;
+};
+
+export type CleanChange = {
+  on?: boolean;
+  after_hours?: number;
+};
+
+// ready loses nothing; open loses nothing either, but the user may not be done with it; careful has what is not merged or
+// would be gone for good; busy cannot be cleaned now.
+export type CleanState = 'ready' | 'open' | 'careful' | 'busy';
+
+// One finished task of a boss.
+export type CleanItem = {
+  task_id: string;
+  title: string;
+  project?: string;
+  branch?: string;
+  finished_at: string;
+  state: CleanState;
+  // What keeps it from being ready; what would be gone for good; and what is not merged, whose branch stays.
+  why: string[];
+  loses: string[];
+  unmerged: string[];
+  // The folder that goes with it and about how much that holds.
+  folder?: string;
+  bytes?: number;
+  // Stands for what is shown of it; cleaning what loses something takes this back.
+  seen: string;
+};
+
+export type CleanList = {
+  items: CleanItem[];
+  records: CleanRecord[];
+};
+
+export type CleanPick = {
+  task_id: string;
+  // The user's word that what seen stands for may go.
+  lose?: boolean;
+  seen?: string;
+};
+
+export type CleanRequest = {
+  tasks: CleanPick[];
+};
+
+export type CleanOutcome = {
+  task_id: string;
+  title: string;
+  done: boolean;
+  why?: string;
+  bytes?: number;
+};
+
+export type CleanResponse = {
+  outcomes: CleanOutcome[];
+};
+
+export type CleanedBy = 'rift' | 'boss' | 'user';
+
+export type CleanRecord = {
+  id: string;
+  task_id: string;
+  category_id: string;
+  title: string;
+  project?: string;
+  folder?: string;
+  branch?: string;
+  branch_kept?: boolean;
+  at: string;
+  by: CleanedBy;
+  bytes?: number;
+  lost?: string[];
+  restored_at?: string;
 };
 
 // A device begins what is next on the board, one thing at a time, while it has nothing to do.
@@ -1007,6 +1104,7 @@ export type BossRule = {
   avatar?: AvatarRule;
   off?: OffRule;
   reach?: ReachRule;
+  clean?: CleanRule;
 };
 
 // What happens before a boss writes to another: the user reads it, it is sent, or it is not.

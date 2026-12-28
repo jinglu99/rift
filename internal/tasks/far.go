@@ -379,6 +379,8 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 	case protocol.HubDevices:
 		tools := m.tools(ctx)
 		ans.Tools, ans.Text = &tools, m.describeHere(ctx, me, req.Query)
+	case protocol.HubClean:
+		ans.Text, err = m.hubCleanHere(ctx, me, req)
 	case protocol.HubCopy:
 		ans.Text, err = m.copyHere(ctx, c.FromDeviceID, c.ExtensionID)
 	case protocol.HubAsk:
