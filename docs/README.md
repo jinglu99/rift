@@ -73,6 +73,7 @@
 | [provider-proxy-and-key-sync.md](plans/provider-proxy-and-key-sync.md) | 模型供应商：转发模型请求、自动同步密钥、网页版与桌面端一致（已完成，决策 0107、0108、0110） |
 | [provider-remote-setup.md](plans/provider-remote-setup.md) | 在一台电脑上给其他设备添加模型供应商，获取模型和测试由目标设备执行；选择谁能用；Agent 配置页排版；OpenAI Responses 协议底层 |
 | [provider-network-proxy.md](plans/provider-network-proxy.md) | 给每个模型供应商和登录的 Agent 账号按设备设置网络代理，测试和转发走同一个（已开发，未合入 `dev`，决策 0202） |
+| [provider-key-storage.md](plans/provider-key-storage.md) | 不让 Agent 读到 Rift 存在本机的密钥：现状、四种做法的比较和实验、推荐先做的小改进（草稿，待负责人决定） |
 | [agent-extensions.md](plans/agent-extensions.md) | 技能和 MCP：Agent 默认只加载 Rift 为设备配置的，扫描本机各 Agent 全局装的一键导入，可从其他设备复制（已完成开发，待合入） |
 | [session-management.md](plans/session-management.md) | 会话管理：删除、置顶、换分组和排序，同一个项目跨设备放在一起，设置里批量管理（已完成，决策 0129、0130） |
 | [desktop-recent-and-waiting.md](plans/desktop-recent-and-waiting.md) | 桌面端左侧栏：最近会话（含置顶）和可以直接批准的操作卡片（进行中，决策 0161） |
