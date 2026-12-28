@@ -373,6 +373,10 @@ export function feed(events: Event[]): FeedItem[] {
     switch (e.type) {
       case 'user_message':
         live = null;
+        if (e.resumed) {
+          items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
+          break;
+        }
         items.push({
           kind: 'user',
           key: key(e),
@@ -464,7 +468,7 @@ export function feed(events: Event[]): FeedItem[] {
           items.push({
             kind: 'note',
             key: key(e),
-            text: e.text ? `已中断：${e.text}` : '已中断',
+            text: interruptedText(e),
           });
         }
         break;
@@ -472,6 +476,10 @@ export function feed(events: Event[]): FeedItem[] {
   }
   return items;
 }
+
+// What cut a turn off says it all; an interrupt of the user has nothing to say.
+const interruptedText = (e: Event): string =>
+  e.cut && e.text ? e.text : e.text ? `已中断：${e.text}` : '已中断';
 
 function denyText(e: Event): string {
   switch (e.reason) {
@@ -702,6 +710,10 @@ export function conversation(events: Event[]): Block[] {
           b.live = null;
           endThink(b);
         }
+        if (e.resumed) {
+          main.items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
+          break;
+        }
         main.items.push({
           kind: 'user',
           key: key(e),
@@ -908,7 +920,7 @@ export function conversation(events: Event[]): Block[] {
           main.items.push({
             kind: 'note',
             key: key(e),
-            text: e.text ? `已中断：${e.text}` : '已中断',
+            text: interruptedText(e),
           });
         } else if (e.status === 'error') endTurn(e);
         break;

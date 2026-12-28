@@ -1,4 +1,5 @@
 import type { DeviceNotice } from './notice';
+import type { CutNews } from './cutoff';
 import { type DeviceTask, taskKey } from './state';
 import type { TaskStatus } from './types';
 import { hiddenKey } from './hidden';
@@ -28,6 +29,14 @@ const bodies: Partial<Record<TaskStatus, (t: DeviceTask) => string>> = {
   },
 };
 
+// off is whether the user wants to hear nothing about t.
+const off = (t: DeviceTask, ctx: Context): boolean =>
+  !ctx.enabled ||
+  ctx.muted.has(hiddenKey(t.device, t.worktree_of || t.workdir));
+
+const looksAt = (t: DeviceTask, ctx: Context): boolean =>
+  ctx.focused && ctx.viewing === t.key;
+
 // noteFor is the notification for a task whose status went from prev to next, or null.
 // prev undefined means the task was only just seen, so it is not news.
 export function noteFor(
@@ -35,12 +44,9 @@ export function noteFor(
   next: DeviceTask,
   ctx: Context,
 ): Note | null {
-  if (!ctx.enabled || prev === undefined || prev === next.status) return null;
+  if (prev === undefined || prev === next.status || off(next, ctx)) return null;
   const body = bodies[next.status];
-  if (!body || next.hushed) return null;
-  if (ctx.focused && ctx.viewing === next.key) return null;
-  const project = next.worktree_of || next.workdir;
-  if (ctx.muted.has(hiddenKey(next.device, project))) return null;
+  if (!body || next.hushed || looksAt(next, ctx)) return null;
   return { key: next.key, title: next.title, body: body(next) };
 }
 
@@ -53,7 +59,8 @@ export class StatusWatcher {
   // first status is news; older ones arrive in snapshots that are not.
   constructor(private startedAt: number) {}
 
-  see(n: DeviceNotice, ctx: Context): Note | null {
+  // What was cut off is told of by cuts, whenever it is first seen: it may have happened while this client was away too.
+  see(n: DeviceNotice, ctx: Context, cuts?: CutNews): Note | null {
     if (n.kind !== 'task') return null;
     const key = taskKey(n.device, n.task.id);
     const old = this.last.get(key);
@@ -64,7 +71,12 @@ export class StatusWatcher {
     const first =
       n.task.forked_from_task_id || n.task.role ? 'idle' : 'running';
     const prev = old?.status ?? (fresh ? first : undefined);
-    return noteFor(prev, { ...n.task, device: n.device, key }, ctx);
+    const task = { ...n.task, device: n.device, key };
+    if (cuts && task.cut_off) {
+      const note = off(task, ctx) ? null : cuts.see(task);
+      return looksAt(task, ctx) ? null : note;
+    }
+    return noteFor(prev, task, ctx);
   }
 }
 

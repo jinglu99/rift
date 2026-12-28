@@ -1,6 +1,7 @@
 import './boss.css';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
+import { isCut, notDone, waitingForNet } from '../../shared/cutoff';
 import { ago } from '../../shared/devices';
 import { agentName } from '../../shared/format';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
@@ -138,6 +139,8 @@ export const OtherTasks = createContext<{
   doing?: (id: string) => string;
   online: (device: string) => boolean;
   open: (key: string) => void;
+  // Has a task that was cut off go on.
+  goOn?: (t: DeviceTask) => Promise<void>;
 }>({
   find: () => undefined,
   deviceName: () => '',
@@ -147,7 +150,8 @@ export const OtherTasks = createContext<{
 
 // Handed lists what a turn gave away, as it stands now.
 export function Handed(props: { ids: string[]; device: string }) {
-  const { find, deviceName, doing, online, open } = useContext(OtherTasks);
+  const { find, deviceName, doing, online, open, goOn } =
+    useContext(OtherTasks);
   return (
     <section className="handed" aria-label="派出去的">
       <header>
@@ -163,7 +167,7 @@ export function Handed(props: { ids: string[]; device: string }) {
           );
         const offline = !online(t.device);
         const at = !offline && t.status === 'running' && doing?.(t.id);
-        return (
+        const row = (
           <button key={id} className="handed-row" onClick={() => open(t.key)}>
             <StatusIcon task={t} offline={offline} />
             <span className="grow">
@@ -183,13 +187,41 @@ export function Handed(props: { ids: string[]; device: string }) {
             <span className="handed-go">打开会话</span>
           </button>
         );
+        if (!goOn || offline || !isCut(t) || t.cut_off.going) return row;
+        return (
+          <div key={id} className="handed-row cut">
+            {row}
+            <Once
+              label={t.cut_off.failed ? '再试一次' : '继续'}
+              act={() => goOn(t)}
+            />
+          </div>
+        );
       })}
     </section>
   );
 }
 
+// Once is a button that is off while what it does is under way.
+function Once(props: { label: string; act: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      className="btn sm primary"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void props.act().finally(() => setBusy(false));
+      }}
+    >
+      {props.label}
+    </button>
+  );
+}
+
 function stand(t: DeviceTask, offline: boolean): string {
   if (offline) return '设备离线';
+  if (isCut(t)) return t.cut_off.going ? waitingForNet : `${notDone}，等你决定`;
   switch (t.status) {
     case 'running':
       return '在做';

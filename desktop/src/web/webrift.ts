@@ -440,6 +440,10 @@ export function createWebRift(d: WebDeps): Rift {
     resumeQueue: (device, id) => call(routes.resumeQueue(device, id)),
     stepAction: (device, id, toolUseId, action) =>
       call(routes.stepAction(device, id, toolUseId, action)),
+    continueTask: (device, id, cut) =>
+      call(routes.continueTask(device, id, cut)),
+    continueLater: (device, id, cut) =>
+      call(routes.continueLater(device, id, cut)),
     retryInitScript: (device, id) => call(routes.retryInitScript(device, id)),
     stepOutput: (device, id, toolUseId) =>
       call(routes.stepOutput(device, id, toolUseId)),

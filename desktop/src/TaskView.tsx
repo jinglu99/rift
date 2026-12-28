@@ -66,6 +66,7 @@ import {
 } from '../../shared/turns';
 import { AskCard, AskStepBody } from './AskCard';
 import { BackgroundBar } from './BackgroundBar';
+import { CutOffDock } from './CutOff';
 import { ContextMeter } from './ContextMeter';
 import {
   AttachmentLightbox,
@@ -1537,7 +1538,7 @@ export function TaskView(props: {
     () => retryNotice(events, task.status),
     [events, task.status],
   );
-  const retryInit = firstPending && !active;
+  const retryInit = firstPending && !active && !task.cut_off;
 
   useEffect(() => {
     setText('');
@@ -1817,6 +1818,10 @@ export function TaskView(props: {
       return;
     await respond('allow');
   };
+  const goOn = () =>
+    run(() =>
+      window.rift.continueTask(task.device, task.id, task.cut_off?.id ?? ''),
+    );
   const rerunInit = () =>
     run(() => window.rift.retryInitScript(task.device, task.id));
 
@@ -2231,6 +2236,11 @@ export function TaskView(props: {
                           </button>
                         </div>
                       )}
+                      <CutOffDock
+                        task={task}
+                        disabled={disabled}
+                        onContinue={() => void goOn()}
+                      />
                       <BackgroundBar
                         entries={background}
                         disabled={!online}

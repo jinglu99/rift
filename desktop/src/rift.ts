@@ -376,6 +376,9 @@ export type Rift = {
     toolUseId: string,
     action: 'stop' | 'background',
   ): Promise<Reply<unknown>>;
+  // Has a task that was cut off go on, or only no longer be brought up; cut is the id of what the user saw.
+  continueTask(device: string, id: string, cut: string): Promise<Reply<Task>>;
+  continueLater(device: string, id: string, cut: string): Promise<Reply<Task>>;
   retryInitScript(device: string, id: string): Promise<Reply<unknown>>;
   // stepOutput is the latest output of a background command, read through the agent.
   stepOutput(

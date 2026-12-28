@@ -193,6 +193,10 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:queue-resume', device, id),
   stepAction: (device, id, toolUseId, action) =>
     ipcRenderer.invoke('riftd:step', device, id, toolUseId, action),
+  continueTask: (device, id, cut) =>
+    ipcRenderer.invoke('riftd:continue', device, id, cut),
+  continueLater: (device, id, cut) =>
+    ipcRenderer.invoke('riftd:continue-later', device, id, cut),
   retryInitScript: (device, id) =>
     ipcRenderer.invoke('riftd:retry-init-script', device, id),
   stepOutput: (device, id, toolUseId) =>
