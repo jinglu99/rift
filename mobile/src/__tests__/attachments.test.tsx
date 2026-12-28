@@ -547,7 +547,9 @@ describe('showing files', () => {
         f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
       );
       expect(players()).toHaveLength(1);
-      expect(screen.getByText('没了')).toBeOnTheScreen();
+      expect(
+        screen.getByText('没了（看不到这张图：附件不存在）'),
+      ).toBeOnTheScreen();
     });
 
     it('sent as an attachment is played too, and a photo is not read for it', async () => {

@@ -38,23 +38,30 @@ export type ImageLoader = {
   peek(rel: string): string | null | undefined;
   // load reads rel again when its result is older than gen, which grows as the agent changes files.
   load(rel: string, gen?: number): Promise<string | null>;
+  // why says what went wrong where the result is null, or '' when that is not known.
+  why?(rel: string): string;
 };
 
-// cachedLoader fetches each key once per generation and remembers the result.
+// cachedLoader fetches each key once per generation and remembers the result, and what fetch threw instead of one.
 export function cachedLoader(
   fetch: (key: string) => Promise<string | null>,
 ): ImageLoader {
   const done = new Map<string, { v: string | null; gen: number }>();
   const busy = new Map<string, { p: Promise<string | null>; gen: number }>();
+  const wrong = new Map<string, string>();
   return {
     peek: (key) => done.get(key)?.v,
+    why: (key) => wrong.get(key) ?? '',
     load(key, gen = 0) {
       const d = done.get(key);
       if (d && d.gen >= gen) return Promise.resolve(d.v);
       const b = busy.get(key);
       if (b && b.gen >= gen) return b.p;
       const p = fetch(key)
-        .catch(() => null)
+        .catch((e: unknown) => {
+          wrong.set(key, e instanceof Error ? e.message : '');
+          return null;
+        })
         .then((v) => {
           if ((done.get(key)?.gen ?? -1) <= gen) done.set(key, { v, gen });
           if (busy.get(key)?.p === p) busy.delete(key);
@@ -80,6 +87,11 @@ export function imageLoader(read: Read): ImageLoader {
         : null,
     ),
   );
+}
+
+// unseenImage stands where an image that was handed over cannot be shown.
+export function unseenImage(alt: string, why: string): string {
+  return `${alt || '图片'}（看不到这张图${why && `：${why}`}）`;
 }
 
 // attachmentId returns the id of a rift-attachment:// address (decision 0066), or ''.

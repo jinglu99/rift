@@ -3,6 +3,9 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { DiffViewProvider } from '@/rift/diff-view';
 
+import { cachedLoader } from '@shared/mdimage';
+
+import { type Media, MediaContext } from './context';
 import { Markdown } from './markdown';
 
 it('opens web links and leaves other addresses as text', async () => {
@@ -65,5 +68,40 @@ describe('what can be copied', () => {
     expect(screen.getAllByText('+ new')).toHaveLength(2);
     await render(<Markdown text={'```yaml\n- a\n- b\n```'} />);
     expect(screen.queryByRole('button', { name: '复制改后的' })).toBeNull();
+  });
+});
+
+describe('images that were handed over', () => {
+  const media = (attached: Media['attached']) =>
+    ({
+      workdir: '/w',
+      attached,
+      images: attached,
+      exists: { peek: () => null, check: async () => null },
+      gen: 0,
+      attachment: () => undefined,
+      openImage: jest.fn(),
+      openUrl: jest.fn(),
+    }) satisfies Media;
+
+  it('show, or say why they cannot be seen', async () => {
+    const attached = cachedLoader(async (id) => {
+      if (id === 'a_1') return 'data:image/png;base64,AAA=';
+      throw new Error('图在「书房」上，现在连不上那台设备');
+    });
+    await render(
+      <MediaContext.Provider value={media(attached)}>
+        <Markdown
+          text={
+            '![首页](rift-attachment://a_1)\n\n![设置](rift-attachment://a_2)\n\n![](rift-attachment://a_3)\n\n![草稿](none.png)'
+          }
+        />
+      </MediaContext.Provider>,
+    );
+    expect(await screen.findByLabelText('查看 首页')).toBeOnTheScreen();
+    const why = '（看不到这张图：图在「书房」上，现在连不上那台设备）';
+    expect(await screen.findByText(`设置${why}`)).toBeOnTheScreen();
+    expect(screen.getByText(`图片${why}`)).toBeOnTheScreen();
+    expect(screen.getByText('草稿')).toBeOnTheScreen();
   });
 });

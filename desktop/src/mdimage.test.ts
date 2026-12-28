@@ -85,6 +85,18 @@ describe('imageLoader', () => {
 });
 
 describe('cachedLoader', () => {
+  it('keeps what went wrong', async () => {
+    const l = cachedLoader(async (key) => {
+      if (key === 'a') throw new Error('设备不在线');
+      return null;
+    });
+    expect(l.why?.('a')).toBe('');
+    expect(await l.load('a')).toBeNull();
+    expect(await l.load('b')).toBeNull();
+    expect(l.why?.('a')).toBe('设备不在线');
+    expect(l.why?.('b')).toBe('');
+  });
+
   it('reads again for a newer generation and shows the old result meanwhile', async () => {
     let version = 'v1';
     const fetch = vi.fn((key: string) => Promise.resolve(`${key}@${version}`));
