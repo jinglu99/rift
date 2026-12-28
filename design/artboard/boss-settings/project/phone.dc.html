@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>手机 · 总管</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/base.css">
+<link rel="stylesheet" href="./css/boss.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body, .swin { height: 844px; }
+.swin { width: 390px; }
+.ph { height: 844px; padding: 54px 16px 0; overflow: hidden; background: var(--color-bg); } .ph h1 { margin: 8px 2px 0; font: 650 26px/34px var(--font-sans); } .bar { font: 400 15px/20px var(--font-sans); color: var(--color-ink-2); } .ph .seg { display: flex; margin: 14px 0; } .ph .seg span { flex: 1; padding: 6px; text-align: center; font-size: 13px; } .ph h2 { margin-top: 20px; } .ph .hero { padding: 14px 16px 10px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 14px; } .ph .rw { padding: 8px 16px; } .ph .btn { height: 38px; }
+</style>
+</helmet>
+<div class="ph"><div class="bar">‹ 设置</div><h1>总管</h1><p class="note">每类事一个总管，你的电脑和服务器共用。</p><div class="seg"><span class="on">工作</span><span>个人</span></div>
+<div class="card"><div class="hero"><span class="face">北</span><div><b>小北在工作</b><p>对话在“办公 Mac”上</p></div></div><div class="two"><button class="btn">换…</button><button class="btn go">打开对话</button></div></div>
+<h2>管哪些项目</h2><div class="card"><div class="rw"><div class="m"><b>web-app</b><span class="d">办公 Mac、开发机 · 自动归类</span></div></div><div class="rw"><div class="m"><b>api-server</b><span class="d">开发机 · 自动归类</span></div></div><div class="rw"><div class="m"><b>设计资料</b><span class="d">办公 Mac · 手动选的</span></div></div><div class="rw"><div class="m"><b>还有 2 个项目没有总管</b></div><span class="d">›</span></div></div>
+<h2>哪些设备能干活</h2><div class="card"><div class="rw"><div class="m"><b>办公 Mac</b><span class="d">小北的对话在这台</span></div><span class="d">能</span></div><div class="rw"><div class="m"><b>开发机</b><span class="d">空闲时自己找活干</span></div><span class="d">能</span></div><div class="rw"><div class="m"><b>家里的 Mac</b><span class="d">不做工作的事</span></div><span class="d">不能</span></div></div><p class="note">在电脑上改。</p></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

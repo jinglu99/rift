@@ -1,0 +1,66 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-28T04:00:00Z"
+  },
+  "title": "总管设置：每类事一个总管",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1410,
+      "title": "主页面：不再按设备切换，一类事一个总管"
+    },
+    "phone.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机端"
+    },
+    "start.dc.html": {
+      "x": 0,
+      "y": 1530,
+      "w": 1280,
+      "h": 760,
+      "title": "第一次启动：只启动一次，选它的对话放在哪台"
+    },
+    "move.dc.html": {
+      "x": 1360,
+      "y": 1530,
+      "w": 1280,
+      "h": 760,
+      "title": "换一段新对话，或换到别的设备"
+    },
+    "offline.dc.html": {
+      "x": 0,
+      "y": 2410,
+      "w": 1280,
+      "h": 760,
+      "title": "它所在的设备离线"
+    },
+    "upgrade.dc.html": {
+      "x": 1360,
+      "y": 2410,
+      "w": 1280,
+      "h": 820,
+      "title": "升级后：以前各台各有一个，选一个留下"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "phone.dc.html",
+    "start.dc.html",
+    "move.dc.html",
+    "offline.dc.html",
+    "upgrade.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}
