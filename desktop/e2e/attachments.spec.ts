@@ -110,7 +110,7 @@ test('new task and follow-up support drag-drop, paste, image lightbox and text f
   await expect(taskStrip).toContainText('trace.log');
   await expect(taskStrip.getByLabel('上传中')).toHaveCount(0);
 
-  await page.getByLabel('消息').fill('[[read_attachment]]');
+  await page.getByLabel('消息', { exact: true }).fill('[[read_attachment]]');
   await page.getByRole('button', { name: '发送' }).click();
 
   // Verify fakeclaude auto-allowed Read on the attachment file and replied.
@@ -170,7 +170,7 @@ test('shows images the agent returned: tool results and project images in replie
 
   // 2. A reply with a project image and a network image: only the project one loads.
   await page
-    .getByLabel('消息')
+    .getByLabel('消息', { exact: true })
     .fill('![效果图](shot.png) ![网图](https://example.com/a.png)');
   await page.getByRole('button', { name: '发送' }).click();
   const shown = page.locator('.say img.md-img[alt="效果图"]');

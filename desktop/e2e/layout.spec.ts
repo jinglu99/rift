@@ -22,7 +22,7 @@ async function newTask(r: Rig, prompt: string) {
   const input = r.page.getByLabel('要做的事');
   await input.fill(prompt);
   await input.press('Enter');
-  await expect(r.page.getByLabel('消息')).toBeVisible();
+  await expect(r.page.getByLabel('消息', { exact: true })).toBeVisible();
 }
 
 const cssVar = (page: Page, name: string) =>
@@ -89,7 +89,7 @@ test('messages are sent the way settings say, and the box grows with its lines',
   const { page } = rig;
   await newTask(rig, '你好');
   await expect(page.locator('.turn-end')).toHaveCount(1);
-  const box = page.getByLabel('消息');
+  const box = page.getByLabel('消息', { exact: true });
   const height = () => box.evaluate((e) => (e as HTMLElement).offsetHeight);
   const low = await height();
   await box.pressSequentially('一');

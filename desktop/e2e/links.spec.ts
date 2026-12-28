@@ -97,8 +97,8 @@ test('links and images stay in place while the agent thinks, and a new file beco
     el.querySelector('a.path-link'),
     el.querySelector('img.md-img'),
   ]);
-  await page.getByLabel('消息').fill('[[think]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[think]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.getByText('思考过程')).toBeVisible();
   expect(await kept.evaluate((els) => els.map((e) => e?.isConnected))).toEqual([
     true,
@@ -106,8 +106,8 @@ test('links and images stay in place while the agent thinks, and a new file beco
   ]);
 
   fs.writeFileSync(path.join(workdir, 'later.md'), '# 后来写的');
-  await page.getByLabel('消息').fill('[[steps]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[steps]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(reply.getByRole('link', { name: 'later.md' })).toBeVisible();
 });
 
@@ -161,8 +161,8 @@ test('an image the agent rewrites shows its new content without leaving the task
   await expect.poll(width).toBe(40);
 
   fs.writeFileSync(path.join(workdir, 'pelican.svg'), svg(80));
-  await page.getByLabel('消息').fill('[[steps]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[steps]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.getByText('运行了 2 条命令，读取 1 个文件')).toBeVisible();
   await expect.poll(width).toBe(80);
 });

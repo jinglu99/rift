@@ -93,7 +93,7 @@ test('a chat picked in 新建 starts a chat in its own folder; archiving asks, d
   await expect(
     page.getByText('这个对话已归档，文件夹已删除，只能查看'),
   ).toBeVisible();
-  await expect(page.getByLabel('消息')).toHaveCount(0);
+  await expect(page.getByLabel('消息', { exact: true })).toHaveCount(0);
 
   // Under 已归档 it sits in the chat group, and there is no way back.
   await page.getByRole('button', { name: /^已归档/ }).click();

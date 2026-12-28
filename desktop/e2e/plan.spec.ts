@@ -69,8 +69,8 @@ test('an agy task can leave planning from the permission menu', async () => {
   await expectPlan(rig, true);
   await togglePlan(rig);
   await expectPlan(rig, false);
-  await page.getByLabel('消息').fill('[[bash ls]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[bash ls]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await reply(rig, '执行成功：ls');
 });
 
@@ -81,8 +81,8 @@ test('the composer switches planning on and off mid-task', async () => {
   await reply(rig, '收到：你好');
   await togglePlan(rig);
   await expectPlan(rig, true);
-  await page.getByLabel('消息').fill('加个登录');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('加个登录');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   const card = page.getByRole('region', { name: '计划审批' });
   await expect(card).toBeVisible();
   await card.getByRole('button', { name: '继续完善' }).click();
@@ -109,7 +109,7 @@ test('declining the plan sends the typed text along', async () => {
   await newTask(rig, '[[enterplan]]');
   const card = page.getByRole('region', { name: '进入计划模式' });
   await expect(card).toBeVisible();
-  await page.getByLabel('消息').fill('只改 README');
+  await page.getByLabel('消息', { exact: true }).fill('只改 README');
   await card.getByRole('button', { name: '不用，直接做' }).click();
   await expect(card).toHaveCount(0);
   await reply(rig, '好的，不出计划，直接做：只改 README');

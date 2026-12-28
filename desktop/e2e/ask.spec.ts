@@ -119,7 +119,7 @@ test('继续完善 sends the typed text as the revision request', async () => {
   await newTask(rig, '[[plan]]');
   const card = page.getByRole('region', { name: '计划审批' });
   await expect(card).toBeVisible();
-  await page.getByLabel('消息').fill('加上回滚步骤');
+  await page.getByLabel('消息', { exact: true }).fill('加上回滚步骤');
   await card.getByRole('button', { name: '继续完善' }).click();
   await expect(card).toHaveCount(0);
   await reply(rig, '好的，我按你的意见改计划：加上回滚步骤');

@@ -101,9 +101,9 @@ test('a failing init script stops the task with its output; fixed and rerun, the
   await expect(rerun).toBeVisible();
 
   // Before the first message reaches the agent a new one can only be queued.
-  await page.getByLabel('消息').fill('顺便看看');
+  await page.getByLabel('消息', { exact: true }).fill('顺便看看');
   await expect(page.getByRole('button', { name: /插话/ })).toHaveCount(0);
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   const queue = page.getByRole('region', { name: '排队的消息' });
   await expect(queue).toContainText('顺便看看');
   await expect(queue).toContainText('排队的消息已暂停');

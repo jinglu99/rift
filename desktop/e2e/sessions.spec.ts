@@ -286,8 +286,8 @@ test('a task is named after what it is about without looking new, until it is re
   await page.getByLabel('任务名称').press('Enter');
   await expect(title).toHaveText('我起的');
   for (const text of ['第二轮', '第三轮 [[title 别的]]']) {
-    await page.getByLabel('消息').fill(text);
-    await page.getByLabel('消息').press('Enter');
+    await page.getByLabel('消息', { exact: true }).fill(text);
+    await page.getByLabel('消息', { exact: true }).press('Enter');
     await expect(page.getByText(`收到：${text}`)).toBeVisible();
   }
   await page.waitForTimeout(500);
@@ -349,8 +349,10 @@ test('deleting a chat takes its folder along, and asks again while something run
   const folder = (await reply.textContent())!.replace(/^cwd: /, '').trim();
   expect(fs.existsSync(folder)).toBe(true);
 
-  await page.getByLabel('消息').fill('[[longtask bash 60000 bg]]');
-  await page.getByLabel('消息').press('Enter');
+  await page
+    .getByLabel('消息', { exact: true })
+    .fill('[[longtask bash 60000 bg]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.getByText('已在后台启动')).toBeVisible();
   const chats = taskGroup(page, '对话');
   await expect(chats.getByText('后台运行中')).toBeVisible();

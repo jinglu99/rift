@@ -118,9 +118,9 @@ test('a command uses an approved variable, and its output never shows the value'
 
   // The agent saves a credential it found; the card says where it goes.
   await page
-    .getByLabel('消息')
+    .getByLabel('消息', { exact: true })
     .fill('[[run echo found-credential | rift-env --set FOUND]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(card).toContainText('会把结果保存成环境变量');
   await expect(card).toContainText('新变量，只保存在这台设备');
   await expect(card.getByText('总是允许')).toHaveCount(0);

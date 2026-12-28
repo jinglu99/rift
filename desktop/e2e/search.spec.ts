@@ -37,8 +37,8 @@ test('⌘K finds a task by what was said in it, opens it and jumps to that messa
   // Enough conversation after the match that it scrolls out of view.
   const filler = Array.from({ length: 12 }, (_, i) => `第 ${i} 行`).join('\n');
   for (let i = 0; i < 6; i++) {
-    await page.getByLabel('消息').fill(`补充 ${i}\n${filler}`);
-    await page.getByLabel('消息').press('Enter');
+    await page.getByLabel('消息', { exact: true }).fill(`补充 ${i}\n${filler}`);
+    await page.getByLabel('消息', { exact: true }).press('Enter');
     await expect(page.getByText(`收到：补充 ${i}`)).toBeVisible();
   }
   const first = page.locator('.me', { hasText: '香蕉暗号' });

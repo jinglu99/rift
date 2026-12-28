@@ -164,8 +164,8 @@ test('a command in the background stays in sight when it began before the latest
   const bar = page.getByLabel('正在运行的后台任务');
   await expect(page.getByText('已在后台启动')).toBeVisible();
   await expect(bar).toBeVisible();
-  await page.getByLabel('消息').fill('[[many 60]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[many 60]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.getByText('全部完成')).toBeVisible({ timeout: 30_000 });
   await reloadToTasks(page);
   await taskGroup(page, 'proj').getByText('[[longtask').first().click();
@@ -199,8 +199,8 @@ test('new tasks default to 自动: reading a file goes through, a command still 
     page.getByText(`ok: ${rig.workdir}/README.md`, { exact: true }),
   ).toBeVisible();
 
-  await page.getByLabel('消息').fill('[[bash go test ./...]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[bash go test ./...]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(dock.getByText('想执行命令')).toBeVisible();
 });
 
@@ -230,7 +230,7 @@ test('typing / lists Claude commands, picks one and sends it as typed', async ()
     page.locator('.say', { hasText: '收到：/review 12' }),
   ).toBeVisible();
 
-  const input = page.getByLabel('消息');
+  const input = page.getByLabel('消息', { exact: true });
   await input.pressSequentially('/co');
   await expect(menu.getByRole('option').first()).toContainText('/compact');
   await input.press('ArrowDown');
@@ -257,19 +257,19 @@ test('deny with a reason, then always allow a command prefix', async () => {
   await newTask(rig, '[[bash rm -rf build]]', '每次询问');
   const dock = page.getByRole('region', { name: '权限确认' });
   await expect(dock).toBeVisible();
-  await page.getByLabel('消息').fill('别删 build');
+  await page.getByLabel('消息', { exact: true }).fill('别删 build');
   await dock.getByRole('button', { name: '拒绝并说明…' }).click();
   await expect(dock).toHaveCount(0);
   await expect(page.getByText('你拒绝了')).toBeVisible();
 
-  await page.getByLabel('消息').fill('[[bash go test ./a]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[bash go test ./a]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await dock.getByRole('button', { name: '本任务内总是允许 go test' }).click();
   // The step shows as soon as the agent asks, and Enter is ignored while the request waits: wait for the turn to end.
   await expect(dock).toHaveCount(0);
   await expect(page.getByText('已执行')).toBeVisible();
-  await page.getByLabel('消息').fill('[[bash go test ./b]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[bash go test ./b]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.getByText('运行 go test ./b')).toBeVisible();
   await expect(groups(page).locator('.ic.done')).toHaveCount(1);
   await expect(dock).toHaveCount(0);
@@ -290,8 +290,8 @@ test('folds steps, shows a sub-agent as a card and renders Markdown', async () =
   await expect(page.locator('pre.full', { hasText: '第二行' })).toBeVisible();
   await expect(page.getByText('vet ok')).toBeVisible();
 
-  await page.getByLabel('消息').fill('[[subagent]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[subagent]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   const card = page.locator('.agent');
   await expect(card.getByText('子 agent · 查找入口')).toBeVisible();
   await expect(card.getByText('已完成 · 1 步')).toBeVisible();
@@ -368,8 +368,8 @@ test('steps opened while the agent works fold when its turn ends; opened later, 
   await summary.click();
   await vet.click();
   await expect(full).toBeVisible();
-  await page.getByLabel('消息').fill('[[steps]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[steps]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.locator('.turn-end')).toHaveCount(2);
   await expect(full.first()).toBeVisible();
 });
@@ -731,8 +731,8 @@ test('reconnects after riftd restarts and catches up', async () => {
     timeout: 15_000,
   });
 
-  await page.getByLabel('消息').fill('[[recall]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[recall]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.getByText('上一条：你好')).toBeVisible();
   await expect(page.getByText('收到：你好')).toHaveCount(1);
 });
@@ -925,8 +925,8 @@ test('the composer shows how full the context is, warns when nearly full and bre
   await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
 
-  await page.getByLabel('消息').fill('[[context 170000]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[context 170000]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(meter).toHaveText('85%', { timeout: 15_000 });
   await expect(meter).toHaveClass(/warn/);
   await meter.click();
@@ -940,8 +940,8 @@ test('forks a task at a finished turn into a new task that remembers up to there
   const feed = page.locator('.feed');
   const forks = feed.getByRole('button', { name: '从这一轮分叉' });
   await expect(forks).toHaveCount(1, { timeout: 15_000 });
-  await page.getByLabel('消息').fill('二');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('二');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(forks).toHaveCount(2, { timeout: 15_000 });
   await expect(
     page.getByRole('button', { name: '从最新一轮分叉' }),
@@ -960,8 +960,8 @@ test('forks a task at a finished turn into a new task that remembers up to there
   await expect(feed.getByText('从「一」第 1 轮分叉')).toBeVisible();
   await expect(feed.locator('.me')).toHaveCount(1);
 
-  await page.getByLabel('消息').fill('[[history]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[history]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(feed.getByText('历史：一', { exact: true })).toBeVisible({
     timeout: 15_000,
   });
@@ -1121,8 +1121,8 @@ test('forks into a new git worktree that carries the uncommitted changes and sit
     row.getByRole('img', { name: '分叉出来的任务' }),
   ).toHaveAttribute('title', '从「一」分叉');
 
-  await page.getByLabel('消息').fill('[[pwd]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[pwd]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   const cwd = feed.getByText(/^cwd: /);
   // The reply is streamed: wait for the whole path.
   await expect(cwd).toHaveText(/rift-try$/, { timeout: 15_000 });
@@ -1209,8 +1209,8 @@ test('says it is thinking, folds the thinking and opens steps in the right sideb
   ).toHaveText(/^先看 Since 的查询条件。.*再确认一下调用方。$/);
   await expect(see(row)).toHaveAttribute('aria-pressed', 'true');
 
-  await page.getByLabel('消息').fill('[[steps]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[steps]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.locator('.turn-end')).toHaveCount(2);
   await page.getByText('运行了 2 条命令，读取 1 个文件').click();
   const step = feed.locator('.sub details.tool', {
@@ -1226,8 +1226,8 @@ test('says it is thinking, folds the thinking and opens steps in the right sideb
   await expect(see(step)).toHaveAttribute('aria-pressed', 'true');
   await expect(step).not.toHaveAttribute('open');
 
-  await page.getByLabel('消息').fill('[[edits]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[edits]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.locator('.turn-end')).toHaveCount(3);
   await page.getByText('编辑 1 处，写入 1 个文件').click();
   const edit = feed.locator('.sub details.tool', {
@@ -1258,8 +1258,10 @@ test('stops a running command on its own and moves a sub-agent to the background
   await expect(step.getByRole('button', { name: '终止' })).toHaveCount(0);
   await expect(page.getByText('这一步被终止了')).toBeVisible();
 
-  await page.getByLabel('消息').fill('[[longtask agent 4000]]');
-  await page.getByLabel('消息').press('Enter');
+  await page
+    .getByLabel('消息', { exact: true })
+    .fill('[[longtask agent 4000]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   const card = page.locator('.agent', { hasText: '长时间检查' });
   await expect(card.getByText('运行中 · 0 步')).toBeVisible();
   await card.getByRole('button', { name: '转到后台' }).click();
@@ -1383,8 +1385,10 @@ test('the background panel says why output cannot be read and opens background s
     '读不到输出：get_task_output is not available on this connection',
   );
 
-  await page.getByLabel('消息').fill('[[longtask agent 4000 bg]]');
-  await page.getByLabel('消息').press('Enter');
+  await page
+    .getByLabel('消息', { exact: true })
+    .fill('[[longtask agent 4000 bg]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await panel.getByRole('button', { name: '返回列表' }).click();
   const agentRow = panel.locator('.brow', { hasText: '长时间检查' });
   await expect(agentRow.locator('.run')).toHaveText('后台运行中');
@@ -1559,8 +1563,8 @@ test('the composer picks Agent and model in one menu, and permission behind its 
   await menu.getByRole('menuitemradio', { name: 'Claude Opus 4.6' }).click();
   await expect(menu).toHaveCount(0);
   await expect(model).toHaveText('Claude Code · Claude Opus 4.6');
-  await page.getByLabel('消息').fill('[[model]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[model]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(
     page.locator('.say').filter({ hasText: '模型：claude-opus-4-6' }),
   ).toBeVisible();
@@ -1596,8 +1600,8 @@ test('a task shows its folder and the branch it is on now', async () => {
   await expect(head.getByTitle('当前分支：dev')).toBeVisible();
 
   git('symbolic-ref', 'HEAD', 'refs/heads/feature/next');
-  await page.getByLabel('消息').fill('[[steps]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[steps]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(head.getByTitle('当前分支：feature/next')).toBeVisible();
 });
 
@@ -1715,8 +1719,8 @@ test('a chat forks straight into a new chat that shares its folder, as /branch d
   const chats = taskGroup(page, '对话');
   await expect(chats.locator('.item')).toHaveCount(2);
 
-  await page.getByLabel('消息').fill('[[history]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[history]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(feed.getByText('历史：一', { exact: true })).toBeVisible({
     timeout: 15_000,
   });

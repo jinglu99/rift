@@ -74,8 +74,8 @@ test('an agent default model, effort and hidden models shape the composer, and a
     .getByRole('menuitemradio', { name: '最高', exact: true })
     .click();
   await page.keyboard.press('Escape');
-  await page.getByLabel('消息').fill('[[effort]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[effort]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(reply(rig, '推理强度：max')).toBeVisible({ timeout: 20_000 });
   await openSettings(page, 'Agent 配置');
   await expect(

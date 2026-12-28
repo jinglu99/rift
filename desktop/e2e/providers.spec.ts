@@ -320,8 +320,8 @@ test('a task moves to a model of another provider and keeps its conversation', a
     .getByRole('menuitemradio', { name: 'claude-opus-fake' })
     .click();
   await expect(picker).toContainText('claude-opus-fake · DeepSeek');
-  await page.getByLabel('消息').fill('[[apimessage]]');
-  await page.getByLabel('消息').press('Enter');
+  await page.getByLabel('消息', { exact: true }).fill('[[apimessage]]');
+  await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.locator('.say').last()).toContainText('模型请求：200');
   await expect(page.getByText('收到：换供应商')).toBeVisible();
 });
