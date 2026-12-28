@@ -1,6 +1,7 @@
 import { faceOf } from '@shared/avatar';
 import { type Boss, bossesOf, bossNote } from '@shared/bosses';
 import { doingNow } from '@shared/board';
+import { isCut, notDone, waitingForNet } from '@shared/cutoff';
 import { ago } from '@shared/devices';
 import { agentName } from '@shared/format';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
@@ -21,6 +22,7 @@ import {
 } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
+import { Small, useGoOn } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import { Line } from '@/components/list-parts';
@@ -191,6 +193,10 @@ export function BossRows({ listing }: { listing: TaskListing }) {
 export function Handed(props: { ids: string[]; device: string }) {
   const c = usePalette();
   const { state, boards, deviceName, deviceOnline } = useTaskStore();
+  const goOn = useGoOn();
+  // The one that is being told to go on, and why another could not.
+  const [busy, setBusy] = useState('');
+  const [failed, setFailed] = useState({ id: '', why: '' });
   return (
     <View
       accessibilityLabel="派出去的"
@@ -244,6 +250,14 @@ export function Handed(props: { ids: string[]; device: string }) {
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>
+                  {failed.id === id && !!failed.why && (
+                    <Text
+                      accessibilityRole="alert"
+                      style={[styles.small, { color: c.textError }]}
+                    >
+                      {`没能继续：${failed.why}`}
+                    </Text>
+                  )}
                   {!!at && (
                     <Text
                       numberOfLines={2}
@@ -258,6 +272,19 @@ export function Handed(props: { ids: string[]; device: string }) {
                 ) : !offline &&
                   (t.status === 'running' || onlyBackground(t)) ? (
                   <Spinner />
+                ) : !offline && isCut(t) && !t.cut_off.going ? (
+                  <Small
+                    label={t.cut_off.failed ? '再试一次' : '继续'}
+                    hint={t.title}
+                    disabled={busy === id}
+                    onPress={() => {
+                      setBusy(id);
+                      void goOn(t).then((why) => {
+                        setBusy('');
+                        setFailed({ id, why: why ?? '' });
+                      });
+                    }}
+                  />
                 ) : (
                   <Icon name="chevron" size={16} color={c.textTertiary} />
                 )}
@@ -277,6 +304,7 @@ export function Handed(props: { ids: string[]; device: string }) {
 function stand(t: DeviceTask, offline: boolean): string {
   if (offline) return '设备离线';
   if (t.status === 'running') return '在做';
+  if (isCut(t)) return t.cut_off.going ? waitingForNet : `${notDone}，等你决定`;
   return rowNote(t, '', false) || (t.status === 'idle' ? '做完了' : '');
 }
 

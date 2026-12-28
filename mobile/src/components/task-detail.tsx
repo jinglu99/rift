@@ -57,6 +57,7 @@ import { ForkSheet } from '@/components/fork-sheet';
 import { IconButton } from '@/components/icon-button';
 import { EditSheet } from '@/components/edit-sheet';
 import { type Held, MessageMenu } from '@/components/message-menu';
+import { CutOffDock } from '@/components/cut-off';
 import { QueueList } from '@/components/queue-list';
 import { RenameTask } from '@/components/rename-task';
 import { RewindSheet } from '@/components/rewind-sheet';
@@ -533,7 +534,7 @@ export function TaskDetail(props: {
                   <Thinking next={stepping} />
                 )}
                 {active && !!turns.running && <Elapsed since={turns.running} />}
-                {firstPending && !active && (
+                {firstPending && !active && !task.cut_off && (
                   <View style={styles.rerun}>
                     <Text style={[styles.p, quiet]}>
                       第一条消息还没交给
@@ -605,6 +606,11 @@ export function TaskDetail(props: {
               <Text style={[styles.readOnly, quiet]}>{chatReadOnlyNote}</Text>
             ) : (
               <>
+                <CutOffDock
+                  task={task}
+                  disabled={!!blocked}
+                  onFail={(why) => setNotice(why ? `没能继续：${why}` : '')}
+                />
                 <QueueList
                   queue={queue}
                   disabled={!!blocked}
