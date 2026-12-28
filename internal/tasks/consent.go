@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"rift/internal/boss"
 	"rift/internal/memory"
 	"rift/internal/protocol"
 	"rift/internal/store"
@@ -268,8 +269,15 @@ func (m *Manager) beginKept(ctx context.Context, t protocol.Todo) (task, device 
 		return task, device, nil
 	}
 	// It was asked for on another device, or whoever asked is gone: what is known of them is enough.
-	from := protocol.Task{ID: id, Title: w.Title, Role: w.Role, Agent: w.Agent, Model: w.Model, ProviderID: w.ProviderID, Effort: w.Effort, PermissionMode: w.Mode}
 	me := kin{owner: true, role: w.Role, category: w.CategoryID, device: home}
+	if home != "" {
+		// The boss may live elsewhere by now, and the user may have tightened its setting since it wrote this.
+		w.TaskID = id
+		w.Mode = m.farMode(w, me)
+	} else if c, ok := m.bossOf(me); ok {
+		w.Mode = boss.Stricter(w.Mode, c.Ways.WorkerMode)
+	}
+	from := protocol.Task{ID: id, Title: w.Title, Role: w.Role, Agent: w.Agent, Model: w.Model, ProviderID: w.ProviderID, Effort: w.Effort, PermissionMode: w.Mode}
 	dir := t.Project
 	if dir == "" {
 		if dir, err = m.findProject(req.Project, m.reach(me)); err != nil {

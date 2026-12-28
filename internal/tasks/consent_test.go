@@ -422,3 +422,76 @@ func TestOldDevicesAreNotToldWhatTheyCannotTake(t *testing.T) {
 		t.Error("told all the same")
 	}
 }
+
+// Between what was written and the yes the user may have tightened the setting: work kept for a boss on another device
+// begins by what both devices say by then, never by more than was said as it was kept (decisions 0219, 0221).
+func TestApprovedElsewhereGoesByTheSettingOfNow(t *testing.T) {
+	const all, auto, ask = protocol.PermissionAll, protocol.PermissionAuto, protocol.PermissionAsk
+	for _, c := range []struct{ before, desk, box, want protocol.PermissionMode }{
+		{all, all, all, all},
+		{all, auto, auto, auto},
+		{all, all, ask, ask},
+		{auto, all, all, auto},
+	} {
+		l := one(t, "desk", "box")
+		box, desk := l.devs["box"], l.devs["desk"]
+		l.workerMode("desk", c.before)
+		l.agree("desk", "box")
+		x := box.next(t, box.app, "删掉旧的登录方式", protocol.TodoChange{Major: ptr("收不回来")})
+		if err := desk.giveOut(x.ID, fullWords); !isUserError(err) {
+			t.Fatalf("given away: %v", err)
+		}
+		l.workerMode("desk", c.desk)
+		l.workerMode("box", c.box)
+		box.say(t, box.at(t, x.ID), protocol.TodoChange{Approved: ptr(true)})
+		eventuallyTrue(t, "it began", func() bool { return box.at(t, x.ID).TaskID != "" })
+		if got, err := box.m.Task(context.Background(), box.at(t, x.ID).TaskID); err != nil || got.PermissionMode != c.want {
+			t.Errorf("%+v: it got %s %v", c, got.PermissionMode, err)
+		}
+	}
+}
+
+// Agreeing that something major be done is not saying that it was done right, and neither a boss that cleans up nor
+// automatic cleaning touches what still waits for the user (decisions 0221, 0222).
+func TestCleaningLeavesWhatWaitsForTheUser(t *testing.T) {
+	d := newTidy(t)
+	d.turnOn(t)
+	ctx := context.Background()
+	x := d.brings(t, "删掉旧的登录方式")
+	before, _ := d.m.Tasks(ctx)
+	if _, err := d.call(d.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: fullWords, TodoID: x.ID, Branch: "drop-login"}); err != nil {
+		t.Fatal(err)
+	}
+	open := d.brings(t, "把数据库搬到新机器")
+	clean := func() {
+		t.Helper()
+		d.lockBoss(t, func(x *task) { x.byOthers = false })
+		d.must(t, d.boss.ID, protocol.AgentHubRequest{Action: protocol.HubClean, Clean: true})
+		d.later(300 * 24 * time.Hour)
+	}
+	clean()
+	if d.gone(t, d.boss) || len(d.workers(t)) != 0 {
+		t.Fatal("cleaning put the boss away or began what waits")
+	}
+	for _, id := range []string{x.ID, open.ID} {
+		if got := d.at(t, id); !waitsForYes(got) || got.Ask == nil {
+			t.Fatalf("cleaning answered for the user: %+v", got)
+		}
+	}
+
+	d.say(t, d.at(t, x.ID), protocol.TodoChange{Approved: ptr(true)})
+	eventuallyTrue(t, "it began", func() bool { return d.at(t, x.ID).TaskID != "" })
+	did := d.newest(t, before)
+	d.commit(t, did, "dropped.txt")
+	d.merge(t, did)
+	clean()
+	d.intact(t, "approved, but not yet called right", did)
+	d.right(t, did)
+	clean()
+	if !d.gone(t, did) {
+		t.Error("called right, and still there")
+	}
+	if got := d.at(t, open.ID); !waitsForYes(got) {
+		t.Errorf("%+v", got)
+	}
+}
