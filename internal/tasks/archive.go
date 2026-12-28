@@ -157,5 +157,11 @@ func (m *Manager) saveArchived(ctx context.Context, t *task, archived bool) (pro
 		return protocol.Task{}, err
 	}
 	m.stored(t, saved)
+	m.know(t)
+	if archived && t.kin.role == protocol.RoleBossChat {
+		if err := m.passOnReports(ctx, t.t.ID); err != nil {
+			return t.t, err
+		}
+	}
 	return t.t, nil
 }

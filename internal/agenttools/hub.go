@@ -24,7 +24,6 @@ const (
 	UpdateStatusName  = "update_status"
 	ChangeWaysName    = "change_my_ways"
 	AskTaskName       = "ask_task"
-	HandOverName      = "hand_over"
 	ClaimSharedName   = "claim_shared"
 	ReleaseSharedName = "release_shared"
 	ListTodosName     = "list_todos"
@@ -41,7 +40,7 @@ type Hub func(ctx context.Context, req protocol.AgentHubRequest) (string, error)
 var hubActions = map[string]protocol.HubAction{
 	ListTasksName: protocol.HubList, ReadTaskName: protocol.HubRead, StartTaskName: protocol.HubStart,
 	MessageTaskName: protocol.HubMessage, StopTaskName: protocol.HubStop, UpdateStatusName: protocol.HubStatus,
-	ChangeWaysName: protocol.HubWays, AskTaskName: protocol.HubAsk, HandOverName: protocol.HubHandOver,
+	ChangeWaysName: protocol.HubWays, AskTaskName: protocol.HubAsk,
 	ClaimSharedName: protocol.HubClaim, ReleaseSharedName: protocol.HubRelease,
 	ListTodosName: protocol.HubTodos, AddTodoName: protocol.HubTodoAdd, ChangeTodoName: protocol.HubTodoChange, TakeTodoName: protocol.HubTodoTake,
 	ListDevicesName: protocol.HubDevices, CopyExtensionName: protocol.HubCopy,
@@ -92,9 +91,6 @@ var hubTools = []map[string]any{
 	tool(AskTaskName, "Have the task that did something answer the user's question about it. The user reads its answer here as it is, so do not retell it. "+
 		"Use this instead of explaining from what you have read.",
 		map[string]any{"task_id": taskID, "text": text("The question, in the user's words")}, "task_id", "text"),
-	tool(HandOverName, "Give your main conversation what you and the user settled here, to be arranged. The user confirms the text with a click, so write exactly what holds: "+
-		"for each point what is to be done and where it goes (to do next, not for now, to a task at work, how you work).",
-		map[string]any{"text": text("What was settled")}, "text"),
 	tool(ClaimSharedName, "Take the turn at what this project has only one of: merging branches together, pushing to the branch everyone shares, the full check, the build. Call it before you start on any of these. "+
 		"If another task has the turn you are told so, and Rift wakes you when it is free: do not wait or look again. It is not needed for work on your own branch or for the few tests of your own change.",
 		map[string]any{"text": text("What you are about to do, in one line the user understands, such as merging the login fix and the new greeting and checking both")}, "text"),

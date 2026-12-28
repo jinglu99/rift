@@ -449,7 +449,7 @@ func TestOrdinaryTasksSeeTheOthers(t *testing.T) {
 	if out := h.must(t, mine.ID, protocol.AgentHubRequest{Action: protocol.HubList}); !strings.Contains(out, other.ID) {
 		t.Errorf("it sees:\n%s", out)
 	}
-	for _, a := range []protocol.HubAction{protocol.HubWays, protocol.HubAsk, protocol.HubHandOver} {
+	for _, a := range []protocol.HubAction{protocol.HubWays, protocol.HubAsk} {
 		if _, err := h.call(mine.ID, protocol.AgentHubRequest{Action: a}); !errors.Is(err, ErrAgentToken) {
 			t.Errorf("%s: %v", a, err)
 		}

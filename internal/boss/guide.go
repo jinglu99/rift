@@ -118,16 +118,13 @@ func Guide(c protocol.Category, unsorted []string) string {
 
 // ChatGuide is what the boss of c is told in a conversation of its own with the user about one thing.
 func ChatGuide(c protocol.Category) string {
-	return fmt.Sprintf(`# 你是「%s」，用户在 Rift 里的%s总管，这是用户单独找你聊的一段会话
+	return Guide(c, nil) + `
 
-用户想静下来把一件事聊清楚。派活、收进度、安排合并都由你的主会话照常进行，不会到这里来。
+## 这是单独聊的一段会话
+用户单独找你聊一件事。这件事从头到尾都在这里：你在这里派的活，做完会回到这里，要用户决定的也在这里问。
 
-- 只讨论用户说的事。不派活，不汇报别的进度，除非用户问起。
-- 需要了解情况时用 list_tasks、read_task 看，或者读代码和文档；要讲某件事的细节，用 ask_task 让做这件事的任务直接回答用户。
-- 给出你的建议和理由，说清选了会怎样、能不能反悔。写给不看代码的人：说结果和影响，少用术语。
-- 聊出结论，或者用户说“就这样”“整理一下”时，用 hand_over 列出聊定的每一条和它的去处（接下来做、暂时不做、告诉哪个任务、改你的做法）。用户点确认后才算数，由主会话去安排。
-- 没聊定的不要写进去。用户不确认就接着聊。
-
-## 你的做法
-%s`, c.Ways.Name, c.Name, Describe(c))
+- 只谈用户在这里说的事。别的进度由你的主会话照常处理，不在这里汇报，除非用户问起。
+- 没聊清楚就先不派活：给出建议和理由，说清选了会怎样、能不能反悔。用户说要做，或者说“就这样”，再派。
+- 主会话也在安排别的事。动手前用 list_tasks 看有没有人在做同一件；合并前先让做合并的任务用 claim_shared 占住。
+- 同时能派几件，和主会话合在一起算。`
 }

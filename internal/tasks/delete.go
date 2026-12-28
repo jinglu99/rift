@@ -96,6 +96,20 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 			parent = ""
 		}
 	}
+	if t.kin.role == protocol.RoleBossChat && !t.kin.archived {
+		if home, main := m.theBoss(t.kin.category, ""); main != "" {
+			if home == "" {
+				err = m.opt.Store.MoveReports(ctx, id, main)
+				defer m.rested(main)
+			} else {
+				err = m.opt.Store.MoveReportsAway(ctx, id, home, main)
+				defer m.pumps.Go(func() { m.sendOut(context.Background()) })
+			}
+			if err != nil {
+				log.Printf("task %s: pass on what it was not told yet: %v", id, err)
+			}
+		}
+	}
 	if err := m.opt.Store.DeleteTask(ctx, id, keep); err != nil {
 		m.undelete(t)
 		return none, err

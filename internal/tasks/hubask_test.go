@@ -193,14 +193,14 @@ func TestTalkingWithTheBossAside(t *testing.T) {
 		if g := b.m.guide(x); !strings.Contains(g, "单独找你聊") || !strings.Contains(g, "小北") {
 			t.Error("it is not told what this conversation is")
 		}
-		for tool, want := range map[string]policy.Outcome{"Bash": policy.Deny, "Edit": policy.Deny, "mcp__rift__hand_over": policy.Ask, "mcp__rift__list_tasks": policy.Allow} {
+		for tool, want := range map[string]policy.Outcome{"Bash": policy.Deny, "Edit": policy.Deny, "mcp__rift__start_task": policy.Allow, "mcp__rift__list_tasks": policy.Allow} {
 			if got, _ := b.m.decide(x, tool, map[string]any{"text": "x", "command": "ls", "file_path": b.app}); got != want {
 				t.Errorf("%s: %s", tool, got)
 			}
 		}
 	})
 
-	// Work goes on elsewhere: nothing of it comes up here, and nothing is handed out from here.
+	// Work goes on elsewhere: nothing of it comes up here.
 	b.workdir = b.app
 	b.begin(t, protocol.PermissionAuto, "hi", lineage{parent: b.boss.ID})
 	b.waitTold(t, b.boss.ID, 1)
@@ -208,32 +208,83 @@ func TestTalkingWithTheBossAside(t *testing.T) {
 	if n := len(b.told(t, chat.ID)); n != 0 {
 		t.Errorf("disturbed %d times", n)
 	}
-	for _, a := range []protocol.HubAction{protocol.HubStart, protocol.HubMessage, protocol.HubStop} {
-		if _, err := b.call(chat.ID, protocol.AgentHubRequest{Action: a, TaskID: b.boss.ID, Text: "x", Project: "app"}); err == nil {
-			t.Errorf("%s from here", a)
-		}
-	}
 
-	hand := protocol.AgentHubRequest{Action: protocol.HubHandOver, Text: "一、改成手机号登录：接下来做"}
-	if _, err := b.call(chat.ID, hand); !isUserError(err) {
-		t.Fatalf("handed over without the user: %v", err)
+	// What is given away here comes back here; the boss's own conversation has a line on it and is not woken.
+	b.must(t, chat.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "改成手机号登录", Project: "app", Title: "手机号登录"})
+	got := b.waitTold(t, chat.ID, 1)[0]
+	if got.From[0].Kind != protocol.MessageDone || got.From[0].Title != "改成手机号登录" {
+		t.Fatalf("it is told %+v", got.From)
 	}
-	b.lockTask(t, chat.ID, func(x *task) { x.approveHub("mcp__rift__hand_over", map[string]any{"text": hand.Text}) })
-	other := hand
-	other.Text = "一、全部重写"
-	if _, err := b.call(chat.ID, other); !isUserError(err) {
-		t.Fatalf("the user confirmed something else: %v", err)
+	job := got.From[0].TaskID
+	line := func() (n int) {
+		for _, ev := range b.events(t, b.boss.ID) {
+			if ev.Type == protocol.EventNotice && len(ev.From) == 1 && ev.From[0].TaskID == chat.ID && strings.Contains(ev.Text, "「改成手机号登录」做完了") {
+				n++
+			}
+		}
+		return n
 	}
-	b.must(t, chat.ID, hand)
-	got := b.waitTold(t, b.boss.ID, 2)[1]
-	if got.From[0].Kind != protocol.MessageAgreed || got.From[0].TaskID != chat.ID || !strings.Contains(got.Text, "改成手机号登录") {
-		t.Fatalf("the boss is told %+v", got)
+	eventuallyTrue(t, "a line on it", func() bool { return line() == 1 })
+	if n := len(b.told(t, b.boss.ID)); n != 1 {
+		t.Errorf("the boss's own conversation was told %d times", n)
 	}
-	b.wait(t, b.boss.ID, protocol.TaskIdle)
-	// What the user confirmed counts as theirs.
-	b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubWays, Ways: &protocol.WaysChange{AddWish: "先做手机号登录"}})
 	if c, _ := b.cats.Get("work"); c.BossTaskID != b.boss.ID {
 		t.Error("the conversation aside became the boss's own")
+	}
+	// Both are the boss: its own conversation has a say in that work without asking.
+	b.wait(t, chat.ID, protocol.TaskIdle)
+	b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: job, Text: "再补个测试"})
+	b.waitTold(t, chat.ID, 2)
+	b.wait(t, chat.ID, protocol.TaskIdle)
+
+	// Put away, it hears no more: the boss's own conversation does.
+	b.workdir = b.app
+	b.begin(t, protocol.PermissionAuto, "[[slow 1000]]", lineage{parent: chat.ID, giver: protocol.RoleBossChat})
+	if _, err := b.m.SetArchived(ctx, chat.ID, true, false); err != nil {
+		t.Fatal(err)
+	}
+	last := b.waitTold(t, b.boss.ID, 2)[1]
+	if last.From[0].Title != "[[slow 1000]]" {
+		t.Fatalf("the boss is told %+v", last.From)
+	}
+}
+
+func TestWorkOfADeletedChatIsNotLost(t *testing.T) {
+	b := newBossed(t)
+	ctx := context.Background()
+	chat, err := b.m.StartBossChat(ctx, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.send(t, chat.ID, "你好")
+	b.wait(t, chat.ID, protocol.TaskIdle)
+	b.workdir = b.app
+	b.begin(t, protocol.PermissionAuto, "[[slow 1000]]", lineage{parent: chat.ID, giver: protocol.RoleBossChat})
+	if _, err := b.m.Delete(ctx, chat.ID, DeleteOptions{StopBackground: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.waitTold(t, b.boss.ID, 1)[0]; got.From[0].Title != "[[slow 1000]]" || got.From[0].Kind != protocol.MessageDone {
+		t.Fatalf("the boss is told %+v", got.From)
+	}
+}
+
+// What the user allows to go on at a time is for the boss and its conversations together.
+func TestChatsShareTheHands(t *testing.T) {
+	b := newBossed(t)
+	ctx := context.Background()
+	if _, err := b.m.UpdateCategory(ctx, "work", protocol.CategoryChange{Ways: &protocol.WaysChange{Hands: ptr(1)}}); err != nil {
+		t.Fatal(err)
+	}
+	chat, err := b.m.StartBossChat(ctx, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.send(t, chat.ID, "你好")
+	b.wait(t, chat.ID, protocol.TaskIdle)
+	b.workdir = b.app
+	b.begin(t, protocol.PermissionAuto, "[[slow 3000]]", lineage{parent: b.boss.ID})
+	if _, err := b.call(chat.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "x", Project: "app"}); !isUserError(err) || !strings.Contains(err.Error(), "最多同时 1 个") {
+		t.Fatalf("one too many: %v", err)
 	}
 }
 

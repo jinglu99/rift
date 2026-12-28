@@ -66,25 +66,27 @@ func (m *Manager) gave(id string, k, o kin) bool {
 	if o.parent == id {
 		return true
 	}
-	if k.role != protocol.RoleBoss {
+	if !k.bossy() {
 		return false
 	}
 	// There is one boss for all devices, and it may have moved since.
-	if o.parentDevice != "" {
-		return o.parentRole == protocol.RoleBoss && m.categoryOf(o) == k.category
+	if p, ok := m.kinship(o.parent); ok && o.parentDevice == "" {
+		return p.bossy() && p.category == k.category
 	}
-	p, ok := m.kinship(o.parent)
-	return ok && p.role == protocol.RoleBoss && p.category == k.category
+	return o.parentRole.Bossy() && m.categoryOf(o) == k.category
 }
 
 // inCharge is who hears of work that parent, here, gave: for a boss, whoever is it now, on device when that is another
 // one.
 func (m *Manager) inCharge(parent string) (device, task string) {
 	k, ok := m.kinship(parent)
-	if !ok || k.role != protocol.RoleBoss {
-		return "", parent
+	switch {
+	case ok && k.role == protocol.RoleBossChat && k.archived:
+		return m.theBoss(k.category, parent)
+	case ok && k.role == protocol.RoleBoss:
+		return m.bossNow(k.category, "", parent)
 	}
-	return m.bossNow(k.category, "", parent)
+	return "", parent
 }
 
 // bossNow is the boss that has taken over from the one of task on device, or that one as far as is known; device is empty
@@ -93,9 +95,20 @@ func (m *Manager) bossNow(category, device, task string) (string, string) {
 	if m.opt.Bosses == nil || !m.opt.Bosses.HandedOver(category, task) {
 		return device, task
 	}
+	if home, now := m.theBoss(category, ""); now != "" {
+		return home, now
+	}
+	return device, task
+}
+
+// theBoss is where the boss of a category is, or none, here, when there is no boss.
+func (m *Manager) theBoss(category, none string) (device, task string) {
+	if m.opt.Bosses == nil {
+		return "", none
+	}
 	c, ok := m.opt.Bosses.Get(category)
 	if !ok || c.BossTaskID == "" {
-		return device, task
+		return "", none
 	}
 	if c.HomeDeviceID == m.self() {
 		return "", c.BossTaskID
@@ -107,6 +120,9 @@ func (m *Manager) bossNow(category, device, task string) (string, string) {
 func (m *Manager) hears(k kin) (device, task string) {
 	switch {
 	case k.parentDevice == "":
+		if _, ok := m.kinship(k.parent); !ok && k.parentRole.Bossy() {
+			return m.theBoss(m.categoryOf(k), k.parent)
+		}
 		return m.inCharge(k.parent)
 	case k.parentRole == protocol.RoleBoss:
 		return m.bossNow(m.categoryOf(k), k.parentDevice, k.parent)
@@ -217,6 +233,18 @@ func (m *Manager) handOver(ctx context.Context, id string) {
 }
 
 func (m *Manager) putAway(ctx context.Context, id string) error {
+	if err := m.passOnReports(ctx, id); err != nil {
+		return err
+	}
+	if t, err := m.Task(ctx, id); err != nil || t.Archived {
+		return err
+	}
+	_, err := m.SetArchived(ctx, id, true, false)
+	return err
+}
+
+// passOnReports gives what id has not been told yet to whoever is in charge instead of it.
+func (m *Manager) passOnReports(ctx context.Context, id string) error {
 	switch device, task := m.inCharge(id); {
 	case task == id:
 	case device == "":
@@ -230,11 +258,34 @@ func (m *Manager) putAway(ctx context.Context, id string) error {
 		}
 		m.pumps.Go(func() { m.sendOut(context.Background()) })
 	}
-	if t, err := m.Task(ctx, id); err != nil || t.Archived {
-		return err
+	return nil
+}
+
+// aside leaves one line in the boss's own conversation on what came back to one beside it, and has the boss know of it
+// when it is next spoken to.
+func (m *Manager) aside(ctx context.Context, chat string, from protocol.MessageFrom) {
+	k, ok := m.kinship(chat)
+	if !ok || k.role != protocol.RoleBossChat {
+		return
 	}
-	_, err := m.SetArchived(ctx, id, true, false)
-	return err
+	device, id := m.theBoss(k.category, "")
+	if id == "" || device != "" {
+		return
+	}
+	c, err := m.Task(ctx, chat)
+	if err != nil {
+		return
+	}
+	t, err := m.lock(id)
+	if err != nil {
+		return
+	}
+	defer t.mu.Unlock()
+	line := fmt.Sprintf("「%s」%s，在单独聊的「%s」里", from.Title, kindWords[from.Kind], c.Title)
+	t.heard = append(t.heard, line+"（"+c.ID+"）。用户在那里看结果、作决定，不用你转述")
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: line, From: []protocol.MessageFrom{{TaskID: c.ID, Title: c.Title, Kind: from.Kind}}}); err != nil {
+		log.Printf("task %s: note what came back to %s: %v", id, chat, err)
+	}
 }
 
 // BossesChanged looks at the bosses here again after another device had something new to say of them: one may have

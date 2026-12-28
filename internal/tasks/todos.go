@@ -465,7 +465,7 @@ func (m *Manager) todoRests(ctx context.Context, t *task) error {
 		if x.Result == "" {
 			x.Result = clipped(said, todoResult)
 		}
-		if x.Ready == "" && (!given || giver != protocol.RoleBoss) {
+		if x.Ready == "" && (!given || !giver.Bossy()) {
 			x.Ready = lookAndSay
 		}
 		return nil

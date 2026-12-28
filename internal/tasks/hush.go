@@ -32,7 +32,7 @@ func (m *Manager) quietHours(t protocol.Task) bool {
 		if k.parentDevice != "" {
 			// Its boss is on another device, with the same quiet hours.
 			c, ok := m.opt.Bosses.Get(m.categoryOf(k))
-			return ok && k.parentRole == protocol.RoleBoss && boss.Quiet(c.Ways, m.now())
+			return ok && k.parentRole.Bossy() && boss.Quiet(c.Ways, m.now())
 		}
 		var ok bool
 		if k, ok = m.kinship(k.parent); !ok {

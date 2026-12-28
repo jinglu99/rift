@@ -267,7 +267,7 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 		placed = done
 		req.Text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)
 		req.Title, req.OffBoard = todo.Title, false
-	} else if me.role != protocol.RoleBoss {
+	} else if !me.bossy() {
 		req.Title = ""
 	}
 	todo := req.TodoID
@@ -561,6 +561,7 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 		return err
 	}
 	if parent != "" {
+		m.aside(ctx, parent, r.From)
 		m.rested(parent)
 	}
 	return nil

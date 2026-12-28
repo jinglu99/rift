@@ -172,7 +172,7 @@ func (m *Manager) genOf(ctx context.Context, from protocol.Task, me kin, byOther
 		id = k.parent
 		k, _ = m.kinship(id)
 	}
-	if me.role != protocol.RoleBoss || !byOthers {
+	if !me.bossy() || !byOthers {
 		return 0, nil
 	}
 	// A boss at it because of what others told it: that may be such work.

@@ -740,7 +740,6 @@ export type HubAction =
   | 'status'
   | 'ways'
   | 'ask'
-  | 'hand_over'
   | 'claim'
   | 'release'
   | 'todos'

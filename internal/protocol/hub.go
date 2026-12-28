@@ -6,8 +6,12 @@ type TaskRole string
 // RoleBoss is a task that hands work to others, sees to what they need and tells the user how it goes (decision 0204).
 const RoleBoss TaskRole = "boss"
 
-// RoleBossChat is a conversation of the user with a boss about one thing, beside the boss's own.
+// RoleBossChat is a conversation of the user with a boss about one thing, beside the boss's own. What it gives away
+// comes back to it (decision 0213).
 const RoleBossChat TaskRole = "boss_chat"
+
+// Bossy is whether it is a boss speaking, in either of these.
+func (r TaskRole) Bossy() bool { return r == RoleBoss || r == RoleBossChat }
 
 // MessageKind is why one task writes to another.
 type MessageKind string
@@ -22,7 +26,8 @@ const (
 	MessageGone    MessageKind = "gone"
 	// MessageAnswer is a task's own answer to the user, on an answer event.
 	MessageAnswer MessageKind = "answer"
-	// MessageAgreed is what the user settled with a boss in a conversation beside its own, and confirmed.
+	// MessageAgreed is no longer sent: what a conversation beside a boss's own passed on to it before it gave work away
+	// itself.
 	MessageAgreed MessageKind = "agreed"
 )
 
@@ -61,9 +66,8 @@ const (
 	HubRelease HubAction = "release"
 	// HubWays reads or changes how the calling boss works.
 	HubWays HubAction = "ways"
-	// HubAsk has another task answer the user; HubHandOver gives a boss what was settled beside its conversation.
-	HubAsk      HubAction = "ask"
-	HubHandOver HubAction = "hand_over"
+	// HubAsk has another task answer the user.
+	HubAsk HubAction = "ask"
 	// HubTodos, HubTodoAdd, HubTodoChange and HubTodoTake are for the board: list it, add to it, change one, do one.
 	HubTodos      HubAction = "todos"
 	HubTodoAdd    HubAction = "todo_add"

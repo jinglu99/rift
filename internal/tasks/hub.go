@@ -47,11 +47,12 @@ type kin struct {
 	parentDevice string
 	parentRole   protocol.TaskRole
 	// device is set for a task of another device that asks for something here.
-	device string
+	device   string
+	archived bool
 }
 
 func kinOf(t protocol.Task) kin {
-	k := kin{parent: t.ParentTaskID, role: t.Role, owner: t.CreatedBy == "", category: t.CategoryID, parentDevice: t.ParentDeviceID, parentRole: t.ParentRole}
+	k := kin{parent: t.ParentTaskID, role: t.Role, owner: t.CreatedBy == "", category: t.CategoryID, parentDevice: t.ParentDeviceID, parentRole: t.ParentRole, archived: t.Archived}
 	switch {
 	case t.Chat || t.Role != "":
 	case t.WorktreeOf != "":
@@ -63,7 +64,7 @@ func kinOf(t protocol.Task) kin {
 }
 
 // bossy is whether the task is a boss speaking, in its own conversation or beside it.
-func (k kin) bossy() bool { return k.role == protocol.RoleBoss || k.role == protocol.RoleBossChat }
+func (k kin) bossy() bool { return k.role.Bossy() }
 
 // know keeps t's kin for others to look up.
 func (m *Manager) know(t *task) {
@@ -98,7 +99,7 @@ func (m *Manager) mayStart(k kin) bool {
 		return true
 	}
 	role, ok := m.givenBy(k)
-	return ok && role == protocol.RoleBoss
+	return ok && role.Bossy()
 }
 
 // givenBy is what the task is for that gave k its work; ok is false when there is none any more.
@@ -107,6 +108,10 @@ func (m *Manager) givenBy(k kin) (role protocol.TaskRole, ok bool) {
 		return k.parentRole, true
 	}
 	p, ok := m.kinship(k.parent)
+	if !ok && k.parentRole.Bossy() {
+		// Whoever is boss now has it.
+		return protocol.RoleBoss, true
+	}
 	return p.role, ok
 }
 
@@ -115,13 +120,9 @@ func (m *Manager) hubToolsOf(t *task) string {
 	if !m.ownAgent(t) {
 		return ""
 	}
-	if t.kin.role == protocol.RoleBossChat {
-		return strings.Join([]string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.AskTaskName, agenttools.HandOverName, agenttools.ChangeWaysName,
-			agenttools.ListTodosName}, ",")
-	}
 	names := []string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.MessageTaskName, agenttools.UpdateStatusName,
 		agenttools.ListTodosName, agenttools.AddTodoName, agenttools.ChangeTodoName, agenttools.ListDevicesName}
-	if t.kin.role == protocol.RoleBoss {
+	if t.kin.bossy() {
 		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName)
 	} else {
 		names = append(names, agenttools.ClaimSharedName, agenttools.ReleaseSharedName, agenttools.TakeTodoName)
@@ -138,7 +139,7 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 	if t.t.PlanMode {
 		mode = protocol.PermissionAsk
 	}
-	isBoss := t.kin.role == protocol.RoleBoss
+	isBoss := t.kin.bossy()
 	switch req.Action {
 	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubAsk, protocol.HubClaim, protocol.HubRelease,
 		protocol.HubTodos, protocol.HubTodoAdd, protocol.HubTodoChange, protocol.HubTodoTake, protocol.HubDevices:
@@ -167,7 +168,7 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 			// It is on another device, if anywhere.
 			mine := req.Action == protocol.HubMessage && t.kin.parent == req.TaskID
 			if a, away, err := m.opt.Store.AwayTask(context.Background(), req.TaskID); err == nil && away {
-				mine = m.heardHere(a.ParentID) == t.t.ID
+				mine = m.gaveAway(t.t.ID, t.kin, a.ParentID)
 			}
 			if mine || mode == protocol.PermissionAll {
 				return policy.Allow
@@ -189,7 +190,7 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 }
 
 func (m *Manager) bossOf(k kin) (protocol.Category, bool) {
-	if k.role != protocol.RoleBoss || m.opt.Bosses == nil {
+	if !k.bossy() || m.opt.Bosses == nil {
 		return protocol.Category{}, false
 	}
 	return m.opt.Bosses.Get(k.category)
@@ -203,9 +204,6 @@ func hubKey(req protocol.AgentHubRequest) string {
 		return string(req.Action) + " " + waysKey(req.Ways)
 	case protocol.HubCopy:
 		return string(req.Action) + " " + req.Extension + " " + req.Device
-	case protocol.HubHandOver:
-		// The yes is for these very words.
-		return string(req.Action) + " " + req.Text
 	}
 	return string(req.Action)
 }
@@ -248,7 +246,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		delete(t.hubOK, hubKey(req))
 	}
 	from, me, byOthers, said := t.t, t.kin, t.byOthers, ""
-	if me.role == protocol.RoleBoss && !byOthers {
+	if me.bossy() && !byOthers {
 		said = t.said
 	}
 	t.mu.Unlock()
@@ -277,8 +275,6 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		return m.hubWrite(ctx, from, me, said, req)
 	case protocol.HubAsk:
 		return m.hubAsk(ctx, from, me, req)
-	case protocol.HubHandOver:
-		return m.hubHandOver(ctx, from, req)
 	case protocol.HubStop:
 		return m.hubStop(ctx, from, me, req.TaskID)
 	case protocol.HubStatus:
@@ -575,7 +571,7 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 	m.handMu.Lock()
 	defer m.handMu.Unlock()
 	limit, mode := taskHands, from.PermissionMode
-	if me.role == protocol.RoleBoss {
+	if me.bossy() {
 		limit = boss.MaxHands
 		if c, ok := m.bossOf(me); ok {
 			limit, mode = c.Ways.Hands, c.Ways.WorkerMode
@@ -679,26 +675,29 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	}
 	born := lineage{parent: from.ID, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
 	if me.device != "" {
-		born.device, born.giver = me.device, me.role
+		born.device = me.device
+	}
+	if me.device != "" || me.bossy() {
+		born.giver = me.role
 	}
 	child, err := m.create(ctx, Creator{}, cr, born)
 	placed(child.ID)
 	if err != nil {
 		return child, err
 	}
-	if req.TodoID == "" && !req.OffBoard && (me.role == protocol.RoleBoss || me.device != "" && req.Title != "") {
+	if req.TodoID == "" && !req.OffBoard && (me.bossy() || me.device != "" && req.Title != "") {
 		return child, m.boardWork(ctx, from, me, child, dir, req.Title)
 	}
 	return child, nil
 }
 
-// heardHere is who here hears of work that parent gave; empty when that is on another device by now.
-func (m *Manager) heardHere(parent string) string {
-	device, task := m.inCharge(parent)
-	if device != "" {
-		return ""
+// gaveAway is gave for work on another device that parent gave.
+func (m *Manager) gaveAway(id string, k kin, parent string) bool {
+	if parent == id {
+		return true
 	}
-	return task
+	p, ok := m.kinship(parent)
+	return ok && k.bossy() && p.bossy() && p.category == k.category
 }
 
 // hands counts the tasks id gave work to that are still at it.
@@ -723,7 +722,7 @@ func (m *Manager) hands(ctx context.Context, id string, me kin) (int, error) {
 		online[d.Info.DeviceID] = d.Online
 	}
 	for _, a := range away {
-		if online[a.DeviceID] && m.heardHere(a.ParentID) == id {
+		if online[a.DeviceID] && m.gaveAway(id, me, a.ParentID) {
 			n++
 		}
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -192,7 +191,7 @@ func quoted(said, text string) string {
 }
 
 // StartBossChat opens a conversation with the category's boss about one thing, beside its own: nothing else comes up in
-// it, and it hands nothing out. It knows what the boss knew when it began.
+// it, and what it gives away comes back to it. It knows what the boss knew when it began.
 func (m *Manager) StartBossChat(ctx context.Context, category string) (protocol.Task, error) {
 	main, err := m.StartBoss(ctx, category, protocol.StartBossRequest{})
 	if err != nil {
@@ -228,40 +227,5 @@ func (m *Manager) StartBossChat(ctx context.Context, category string) (protocol.
 	return snap, nil
 }
 
-// hubHandOver gives the boss what the user and it settled in a conversation of their own, which the user confirmed.
-func (m *Manager) hubHandOver(ctx context.Context, from protocol.Task, req protocol.AgentHubRequest) (string, error) {
-	text := strings.TrimSpace(req.Text)
-	if text == "" || utf8.RuneCountInString(text) > hubMessage {
-		return "", &UserError{fmt.Sprintf("请写 1 到 %d 字的结论", hubMessage)}
-	}
-	main, err := m.StartBoss(ctx, from.CategoryID, protocol.StartBossRequest{})
-	if err != nil {
-		return "", err
-	}
-	o, err := m.lock(main.ID)
-	if err != nil {
-		return "", err
-	}
-	defer o.mu.Unlock()
-	body := fmt.Sprintf("【用户和你在会话「%s」（%s）里聊定、并且点了确认的结论，照这个安排】\n\n%s", from.Title, from.ID, text)
-	who := []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageAgreed}}
-	if _, err := m.opt.Store.EnqueueFrom(ctx, main.ID, "q_"+randHex(8), body, who); err != nil {
-		return "", err
-	}
-	// The user has just had their say.
-	o.wakes = 0
-	if err := m.emitQueue(ctx, o); err != nil {
-		return "", err
-	}
-	if o.t.Status == protocol.TaskIdle && !o.paused {
-		if err := m.advance(ctx, o); err != nil {
-			return "", err
-		}
-	}
-	return "已交给主会话去安排。这段会话留着，用户还可以接着聊。", nil
-}
-
-// byUser is whether what a turn is about comes from the user, if only by confirming it.
-func byUser(from []protocol.MessageFrom) bool {
-	return !slices.ContainsFunc(from, func(f protocol.MessageFrom) bool { return f.Kind != protocol.MessageAgreed })
-}
+// byUser is whether what a turn is about comes from the user.
+func byUser(from []protocol.MessageFrom) bool { return len(from) == 0 }

@@ -36,8 +36,9 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	}
 	done, err := m.finished(ctx, t)
 	var parent string
+	var word protocol.MessageFrom
 	if err == nil && done {
-		parent, err = m.report(ctx, t)
+		parent, word, err = m.report(ctx, t)
 	}
 	if err == nil && done {
 		err = m.todoRests(ctx, t)
@@ -59,6 +60,7 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	if parent == "" {
 		return
 	}
+	m.aside(ctx, parent, word)
 	p, err := m.lock(parent)
 	if err != nil {
 		return
@@ -84,14 +86,14 @@ func (m *Manager) finished(ctx context.Context, t *task) (bool, error) {
 
 // report writes down what became of the work t was given and is finished with, and returns whom to tell. Caller holds
 // t.mu.
-func (m *Manager) report(ctx context.Context, t *task) (parent string, err error) {
+func (m *Manager) report(ctx context.Context, t *task) (parent string, from protocol.MessageFrom, err error) {
 	if t.kin.parent == "" {
-		return "", nil
+		return "", from, nil
 	}
-	from := protocol.MessageFrom{TaskID: t.t.ID, Title: t.t.Title, Kind: protocol.MessageDone}
+	from = protocol.MessageFrom{TaskID: t.t.ID, Title: t.t.Title, Kind: protocol.MessageDone}
 	talk, err := m.opt.Store.Talk(ctx, t.t.ID)
 	if err != nil {
-		return "", err
+		return "", from, err
 	}
 	text := lastAnswer(talk)
 	switch t.t.Status {
@@ -108,13 +110,13 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, err error
 		if ok && err == nil {
 			m.pumps.Go(func() { m.sendOut(context.Background()) })
 		}
-		return "", err
+		return "", from, err
 	}
 	ok, err := m.opt.Store.Report(ctx, to, from, clipped(text, reportLen))
 	if !ok || err != nil {
-		return "", err
+		return "", from, err
 	}
-	return to, nil
+	return to, from, nil
 }
 
 func orElse(s, other string) string {
