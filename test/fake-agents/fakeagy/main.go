@@ -6,6 +6,7 @@
 //	[[read <path>]]    emits tool_call read_file, sends session/request_permission
 //	[[slow]]           streams chunks until session/cancel arrives (returns stopReason: "cancelled")
 //	[[recall]]         replies with the previous user message of this session (proves session/load)
+//	[[environ]]        replies with every variable of its environment
 //	[[model]]          replies "模型：<currentModel>"
 //	[[mode]]           replies "模式：<currentMode>"
 //	[[exitplan]]       leaves plan mode and sends current_mode_update (default)
@@ -353,6 +354,8 @@ func (f *fakeAgy) handlePrompt(m rpcMsg) {
 			parts = append(parts, k+"="+v)
 		}
 		chunk("变量：" + strings.Join(parts, " "))
+	case text == "[[environ]]":
+		chunk(strings.Join(os.Environ(), "\n"))
 	case text == "[[recall]]":
 		f.mu.Lock()
 		prev := ""

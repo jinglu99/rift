@@ -8,6 +8,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -157,7 +158,7 @@ func handler(key string, models []string, record func(string)) http.Handler {
 			apiError(w, http.StatusBadRequest, "invalid_request_error", "model: "+req.Model+" does not exist")
 			return
 		}
-		record(r.Header.Get("x-api-key"))
+		record(cmp.Or(r.Header.Get("x-api-key"), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")))
 		reply(w, http.StatusOK, map[string]any{"id": "msg_fake", "type": "message", "role": "assistant", "model": req.Model,
 			"content": []map[string]string{{"type": "text", "text": "h"}}, "stop_reason": "max_tokens",
 			"usage": map[string]int{"input_tokens": 1, "output_tokens": 1}})
