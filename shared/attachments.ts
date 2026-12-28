@@ -139,3 +139,10 @@ export function decodeAttachmentPreview(
     return { kind: 'binary', size: bytes.byteLength };
   }
 }
+
+// ownFiles are the files of a message besides the pictures of what it quotes, which show with the quote.
+export const ownFiles = (
+  files: AttachmentRef[] | undefined,
+  quotes: { images?: string[] }[] = [],
+): AttachmentRef[] =>
+  (files ?? []).filter((f) => !quotes.some((q) => q.images?.includes(f.id)));

@@ -2,12 +2,15 @@
 // words, between tags that tell the Agent and the screens where it starts and ends. internal/protocol/pasted.go reads
 // the same form.
 
+import { quoteBlock, readQuote, type Quote } from './quote';
+
 const LONG_LINES = 5;
 const LONG_CHARS = 1500;
 // riftd takes requests of at most 1 MiB; the rest of the request needs a little of it.
 const MOST_BYTES = (1 << 20) - 4096;
 
-export type Message = { text: string; pastes: string[] };
+// quotes are what it quotes, when it does; they come before the pasted texts, which older versions look for at the end.
+export type Message = { text: string; pastes: string[]; quotes?: Quote[] };
 
 const lineCount = (text: string) => text.trimEnd().split('\n').length;
 
@@ -15,9 +18,10 @@ export const isLongPaste = (text: string) =>
   text.length > LONG_CHARS || lineCount(text) > LONG_LINES;
 
 // joinMessage is what is sent. A pasted text that holds the closing tag itself gets a tag of another name.
-export function joinMessage({ text, pastes }: Message): string {
+export function joinMessage({ text, pastes, quotes = [] }: Message): string {
   return [
     text.trim(),
+    ...quotes.map(quoteBlock),
     ...pastes.map((p) => {
       let tag = 'pasted_text';
       for (let n = 2; p.includes(`</${tag}>`); n++) tag = `pasted_text_${n}`;
@@ -28,20 +32,25 @@ export function joinMessage({ text, pastes }: Message): string {
     .join('\n\n');
 }
 
-const open = /<(pasted_text(?:_\d+)?)>\n/y;
+const open = /<(pasted_text(?:_\d+)?|quoted_message(?:_\d+)?)((?: [a-z]+="[^"\n]*")*)>\n/y;
 
-// blocksFrom reads the pasted texts from at to the very end of msg, or null when anything else is there.
-function blocksFrom(msg: string, at: number): string[] | null {
-  const out: string[] = [];
+type Blocks = { pastes: string[]; quotes: Quote[] };
+
+// blocksFrom reads the blocks from at to the very end of msg, or null when anything else is there.
+function blocksFrom(msg: string, at: number): Blocks | null {
+  const out: Blocks = { pastes: [], quotes: [] };
   for (;;) {
     open.lastIndex = at;
     const m = open.exec(msg);
-    if (!m) return null;
+    const pasted = m?.[1].startsWith('pasted');
+    if (!m || (pasted && m[2])) return null;
     const close = `\n</${m[1]}>`;
     // From the line break of the opening tag, so that an empty text is found too.
     const end = msg.indexOf(close, open.lastIndex - 1);
     if (end < 0) return null;
-    out.push(msg.slice(open.lastIndex, Math.max(open.lastIndex, end)));
+    const body = msg.slice(open.lastIndex, Math.max(open.lastIndex, end));
+    if (pasted) out.pastes.push(body);
+    else out.quotes.push(readQuote(m[2], body));
     at = end + close.length;
     if (at === msg.length) return out;
     if (!msg.startsWith('\n\n', at)) return null;
@@ -49,22 +58,25 @@ function blocksFrom(msg: string, at: number): string[] | null {
   }
 }
 
+const said = (text: string, { pastes, quotes }: Blocks): Message => ({
+  text,
+  pastes,
+  ...(quotes.length ? { quotes } : {}),
+});
+
 export function splitMessage(msg: string): Message {
-  if (!/<\/pasted_text(_\d+)?>$/.test(msg)) return { text: msg, pastes: [] };
-  const first = msg.startsWith('<pasted_text') ? blocksFrom(msg, 0) : null;
-  if (first) return { text: '', pastes: first };
-  for (
-    let i = msg.indexOf('\n\n<pasted_text');
-    i >= 0;
-    i = msg.indexOf('\n\n<pasted_text', i + 1)
-  ) {
-    const pastes = blocksFrom(msg, i + 2);
-    if (pastes) return { text: msg.slice(0, i), pastes };
+  if (!/<\/(pasted_text|quoted_message)(_\d+)?>$/.test(msg))
+    return { text: msg, pastes: [] };
+  const first = msg.startsWith('<') ? blocksFrom(msg, 0) : null;
+  if (first) return said('', first);
+  for (let i = msg.indexOf('\n\n<'); i >= 0; i = msg.indexOf('\n\n<', i + 1)) {
+    const blocks = blocksFrom(msg, i + 2);
+    if (blocks) return said(msg.slice(0, i), blocks);
   }
   return { text: msg, pastes: [] };
 }
 
-// plainMessage is a message as somebody would copy it, without the tags.
+// plainMessage is a message as somebody would copy it: what they wrote, without the tags and what they quoted.
 export function plainMessage(msg: string): string {
   const { text, pastes } = splitMessage(msg);
   return [text, ...pastes].filter(Boolean).join('\n\n');
@@ -79,8 +91,12 @@ export function pasteSize(paste: string): string {
 
 // messageLine is a message on one line, for lists.
 export function messageLine(msg: string): string {
-  const { text, pastes } = splitMessage(msg);
-  return [text, ...pastes.map((p) => `[${PASTED}，${pasteSize(p)}]`)]
+  const { text, pastes, quotes } = splitMessage(msg);
+  return [
+    text,
+    ...(quotes ? [`[引用 ${quotes.length} 条]`] : []),
+    ...pastes.map((p) => `[${PASTED}，${pasteSize(p)}]`),
+  ]
     .filter(Boolean)
     .join(' ');
 }

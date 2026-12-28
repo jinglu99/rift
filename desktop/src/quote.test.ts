@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import {
+  joinMessage,
+  messageLine,
+  plainMessage,
+  splitMessage,
+} from '../../shared/pasted';
+import {
+  imagesIn,
+  localTime,
+  moveImages,
+  type Quote,
+  quoteFrom,
+  quoteLook,
+  turnReplies,
+  withQuotes,
+} from '../../shared/quote';
+import {
+  chosenNote,
+  fromChat,
+  strangerNote,
+  strangers,
+} from '../../shared/quotepick';
+import { ownFiles } from '../../shared/attachments';
+import { conversation, type DeviceTask } from '../../shared/state';
+import { turnEnds, turnTimes } from '../../shared/turns';
+import type { Event, EventType } from '../../shared/types';
+import { linesOf } from './QuotePicker';
+
+const quote = (over: Partial<Quote> = {}): Quote => ({
+  by: '小北',
+  at: '2026-12-28T14:20+08:00',
+  seq: 12,
+  text: '会员页的名字，我先用了「星光会员」，你看行不行？',
+  ...over,
+});
+
+describe('a message with quotes', () => {
+  it.each([
+    ['one', [quote()]],
+    [
+      'one from elsewhere with pictures',
+      [quote({ chat: '会员 "怎么" <收费>', task: 't_1', images: ['a_1', 'a_2'] })],
+    ],
+    ['something to approve', [quote({ kind: 'approval', seq: undefined })]],
+    ['code that holds the tag', [quote({ text: '```\n</quoted_message>\n```' })]],
+    ['three', [quote(), quote({ seq: 20 }), quote({ by: '用户', text: '好' })]],
+  ])('comes back as it was: %s', (_, quotes) => {
+    const clean = quotes.map(({ seq, ...q }) =>
+      seq === undefined ? q : { ...q, seq },
+    );
+    const m = { text: '可以', pastes: ['日志\n\n第二行'], quotes: clean };
+    expect(splitMessage(joinMessage(m))).toEqual(m);
+  });
+
+  // Versions before 0.1.7 read pasted texts at the very end only, and commands at the very start.
+  it('keeps typed words first and pasted texts last', () => {
+    const msg = joinMessage({ text: '/review', pastes: ['x'], quotes: [quote()] });
+    expect(msg.startsWith('/review\n\n<quoted_message ')).toBe(true);
+    expect(msg.endsWith('\n\n<pasted_text>\nx\n</pasted_text>')).toBe(true);
+    expect(msg).toContain(quote().text);
+  });
+
+  it('is copied without what it quotes, and says on one line that it does', () => {
+    const msg = joinMessage({ text: '可以', pastes: [], quotes: [quote()] });
+    expect(plainMessage(msg)).toBe('可以');
+    expect(messageLine(msg)).toBe('可以 [引用 1 条]');
+  });
+
+  it('says to the agent that it is no new request and no approval', () => {
+    const msg = joinMessage({ text: '可以', pastes: [], quotes: [quote()] });
+    expect(msg).toContain('不是新的要求，也不算批准');
+  });
+
+  it('takes at most three, each once', () => {
+    const two = [quote(), quote({ seq: 20 })];
+    expect(withQuotes(two, [quote()])).toEqual(two);
+    expect(withQuotes(two, [quote({ seq: 30 })])).toHaveLength(3);
+    expect(withQuotes(two, [quote({ seq: 30 }), quote({ seq: 31 })])).toBeNull();
+    expect(chosenNote(2, 2)).toContain('最多引用 3 条');
+  });
+
+  it('shows the pictures of a quote with it, not as files of the message', () => {
+    const file = (id: string) => ({ id, name: id, mime: '', size: 1, kind: 'image' as const });
+    expect(ownFiles([file('a'), file('b')], [quote({ images: ['a'] })])).toEqual([file('b')]);
+    expect(ownFiles([file('a')], undefined)).toEqual([file('a')]);
+  });
+});
+
+describe('the lines of a quote', () => {
+  it.each([
+    ['words', '# 标题 **粗**\n正文', '标题 粗', '', 'words'],
+    ['code', '```ts\nconst a = 1;\nconst b = 2;\n```', 'const a = 1;', '代码 2 行', 'code'],
+    ['a table', '| 服务商 | 费用 |\n|---|---|\n| 甲 | 1 |', '服务商 / 费用', '表格 2 行', 'table'],
+    ['a picture', '![会员页](rift-attachment://a_1)', '图片：会员页', '', 'image'],
+  ])('%s', (_, text, line, more, shape) => {
+    const q = quote({ text, ...(shape === 'image' ? { images: ['a_1'] } : {}) });
+    expect(quoteLook(q)).toEqual({ line, more, shape });
+  });
+
+  it('says how long a long one is, and keeps all of it', () => {
+    const text = '字'.repeat(12_000);
+    expect(quoteLook(quote({ text })).more).toBe('共 12,000 字');
+    const msg = joinMessage({ text: '好', pastes: [], quotes: [quote({ text })] });
+    expect(splitMessage(msg).quotes![0].text).toBe(text);
+  });
+
+  it('says whose it is and where from', () => {
+    expect(quoteFrom(quote({ by: '用户' }))).toBe('你');
+    expect(quoteFrom(quote({ chat: '会员怎么收费' }))).toBe('来自「会员怎么收费」 · 小北');
+    expect(quoteFrom(quote({ kind: 'approval' }))).toBe('等你批准的事');
+  });
+
+  it('has a time that can be read back', () => {
+    const at = localTime('2026-12-28T06:20:00Z')!;
+    expect(at).toMatch(/^2026-12-2\dT\d\d:20[+-]\d\d:\d\d$/);
+    expect(Date.parse(at)).toBe(Date.parse('2026-12-28T06:20:00Z'));
+    expect(localTime('')).toBeUndefined();
+  });
+
+  it('moves pictures, and leaves the words of one that did not come along', () => {
+    const text = '看 ![甲](rift-attachment://a_1) 和 ![乙](rift-attachment://a_2)';
+    expect(imagesIn(text)).toEqual(['a_1', 'a_2']);
+    expect(moveImages(text, { a_1: 'a_9' })).toBe(
+      '看 ![甲](rift-attachment://a_9) 和 （图片：乙，没有带过来）',
+    );
+  });
+});
+
+let seq = 0;
+const ev = (type: EventType, over: Partial<Event> = {}): Event => ({
+  task_id: 't',
+  seq: ++seq,
+  ts: new Date(Date.UTC(2026, 11, 28, 6, seq)).toISOString(),
+  type,
+  ...over,
+});
+const turn = (asked: string, ...said: string[]) => [
+  ev('user_message', { text: asked }),
+  ...said.flatMap((text, i) => [
+    ...(i ? [ev('tool_call', { tool: 'Bash', tool_use_id: `u${seq}`, input: { command: 'ls' } })] : []),
+    ev('assistant_text', { text }),
+  ]),
+  ev('turn_done'),
+];
+
+describe('a whole answer', () => {
+  const replies = (events: Event[], complete: boolean) => {
+    const items = conversation(events);
+    return [...turnReplies(items, turnEnds(items, turnTimes(events).ended), complete).values()];
+  };
+
+  it('is all the agent said in the turn, without its steps', () => {
+    expect(replies(turn('做吧', '先看一下。', '做好了。'), true)).toMatchObject([
+      { text: '先看一下。\n\n做好了。', whole: true },
+    ]);
+  });
+
+  it('is not offered as whole while its beginning may be on an older page', () => {
+    const events = [...turn('一', '甲'), ...turn('二', '乙')];
+    expect(replies(events, false).map((r) => r.whole)).toEqual([false, true]);
+    expect(linesOf(events, false, '小北').map((l) => l.quote.text)).toEqual(['一', '二', '乙']);
+  });
+
+  it('is listed with what the user said and what other tasks answered', () => {
+    const events = [
+      ...turn('一', '甲'),
+      ev('answer', { text: '丙', from: [{ task_id: 'x', title: '会员页', kind: 'answer' }] }),
+    ];
+    const lines = linesOf(events, true, '小北').map((l) => l.quote);
+    expect(lines.map((q) => [q.by, q.kind, q.text])).toEqual([
+      ['用户', undefined, '一'],
+      ['小北', undefined, '甲'],
+      ['会员页', 'task', '丙'],
+    ]);
+    expect(lines.every((q) => q.at && q.seq)).toBe(true);
+  });
+});
+
+describe('a quote from another conversation', () => {
+  const task = (over: Partial<DeviceTask>) =>
+    ({ key: 'k', id: 't_k', device: '', title: '会员怎么收费', ...over }) as DeviceTask;
+  it('names it, and only then', () => {
+    const here = task({ key: 'h' });
+    expect(fromChat(quote(), task({}), here)).toMatchObject({ chat: '会员怎么收费', task: 't_k' });
+    expect(fromChat(quote(), here, here)).toEqual(quote());
+  });
+
+  it('tells who will see it when it belongs to another boss', () => {
+    const boss = (name: string, category_id: string) => ({
+      name,
+      key: name,
+      device: '',
+      task: task({ key: name, role: 'boss', category_id }),
+    });
+    const bosses = [boss('小北', 'a'), boss('阿满', 'b')] as never;
+    const north = task({ key: '小北', role: 'boss', category_id: 'a' });
+    const full = task({ key: '阿满', role: 'boss', category_id: 'b' });
+    const given = task({ key: 'g' });
+    const gave = new Map([['g', '小北']]);
+    expect(strangers(full, north, bosses, gave)).toBe('阿满');
+    expect(strangers(given, north, bosses, gave)).toBe('');
+    expect(strangers(given, full, bosses, gave)).toBe('小北');
+    expect(strangerNote('阿满', '小北', true, 1)).toContain('看不到其他的');
+  });
+});

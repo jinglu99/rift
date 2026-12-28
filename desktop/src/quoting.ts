@@ -1,0 +1,166 @@
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import type { Thing } from '../../shared/board';
+import { plainMessage } from '../../shared/pasted';
+import {
+  pictures,
+  type Quote,
+  quotable,
+  quoteOf,
+  replyQuote,
+  timed,
+  TOO_MANY_QUOTES,
+  turnReplies,
+  withQuotes,
+} from '../../shared/quote';
+import type { Block } from '../../shared/state';
+import type { TurnEnd } from '../../shared/turns';
+
+// The messages a piece can be selected of to quote it.
+export const quotableBlocks =
+  '.me[data-key], .say[data-key], .answer[data-key], .fromcard[data-key]';
+
+// thingQuote is something that waits for the user's yes. Quoting it approves nothing (decision 0230).
+export const thingQuote = (t: Thing): Quote => ({
+  by: '等用户批准的事',
+  kind: 'approval',
+  text: [t.title, t.text].filter(Boolean).join('\n'),
+});
+
+// useQuoting keeps what the message being written quotes, and turns what the user points at into quotes.
+export function useQuoting(p: {
+  // Another conversation starts with none.
+  reset: string;
+  items: Block[];
+  ends: Map<string, TurnEnd>;
+  times: Map<string, string>;
+  complete: boolean;
+  // loadEarlier loads the page before what is there.
+  loadEarlier: () => void;
+  // Why that could not be done.
+  stuck: string;
+  agent: string;
+  feed: RefObject<HTMLElement | null>;
+  input: RefObject<HTMLTextAreaElement | null>;
+  stay: () => void;
+}) {
+  const { items, ends, times, complete, agent, feed, input, stay } = p;
+  const [quotes, set] = useState<Quote[]>([]);
+  const [problem, setProblem] = useState('');
+  // The turn whose answer is to be quoted once all of it is loaded, by the event that ended it.
+  const [wanted, setWanted] = useState<number | null>(null);
+  // The line the keyboard is at while it picks one.
+  const [aim, setAim] = useState<string | null>(null);
+
+  useEffect(() => {
+    set([]);
+    setProblem('');
+    setWanted(null);
+    setAim(null);
+  }, [p.reset]);
+
+  const add = useCallback(
+    (more: Quote[]) => {
+      const next = withQuotes(quotes, more);
+      setProblem(next ? '' : TOO_MANY_QUOTES);
+      if (next) set(next);
+      input.current?.focus();
+    },
+    [quotes, input],
+  );
+
+  const replies = useMemo(
+    () => turnReplies(items, ends, complete),
+    [items, ends, complete],
+  );
+  const { loadEarlier, stuck } = p;
+  useEffect(() => {
+    if (wanted === null) return;
+    const r = replies.get(wanted);
+    if (r && !r.whole && !stuck) return loadEarlier();
+    setWanted(null);
+    if (r && !r.whole)
+      return setProblem(`这次回复还没有全部加载，没能引用：${stuck}`);
+    if (r) add([timed(replyQuote(r, agent), times)]);
+  }, [wanted, replies, loadEarlier, stuck, add, agent, times]);
+
+  const ofBlock = (key: string, part?: string) => {
+    const b = items.find((x) => x.key === key);
+    const q = b && quoteOf(b, agent, plainMessage);
+    if (!q) return;
+    if (part === undefined) return add([timed(q, times)]);
+    const { images: _, ...rest } = q;
+    add([timed({ ...rest, ...pictures(part), text: part }, times)]);
+  };
+
+  const lines = useMemo(
+    () =>
+      aim === null
+        ? []
+        : quotable(items, ends, times, complete, agent, plainMessage),
+    [aim, items, ends, times, complete, agent],
+  );
+  // What the keyboard is at stands out, and is in sight.
+  useEffect(() => {
+    if (!aim) return;
+    const el = feed.current?.querySelector(`[data-key="${CSS.escape(aim)}"]`);
+    if (!el) return;
+    stay();
+    el.scrollIntoView({ block: 'nearest' });
+    el.classList.add('q-at');
+    return () => el.classList.remove('q-at');
+  }, [aim, feed, stay]);
+
+  // onKeyDown takes the keys that pick a message, and says whether it did.
+  const onKeyDown = (e: {
+    key: string;
+    altKey: boolean;
+    preventDefault: () => void;
+  }): boolean => {
+    const up = e.key === 'ArrowUp';
+    const down = e.key === 'ArrowDown';
+    if (aim === null) {
+      if (!up || !e.altKey) return false;
+      const all = quotable(items, ends, times, complete, agent, plainMessage);
+      if (all.length === 0) return false;
+      e.preventDefault();
+      setAim(all[all.length - 1].key);
+      return true;
+    }
+    e.preventDefault();
+    const i = lines.findIndex((l) => l.key === aim);
+    if (up || down) setAim(lines[i + (up ? -1 : 1)]?.key ?? aim);
+    else if (e.key === 'Enter') {
+      setAim(null);
+      if (lines[i]) add([lines[i].quote]);
+    } else if (e.key === 'Escape') setAim(null);
+    return true;
+  };
+
+  return {
+    quotes,
+    set,
+    problem,
+    add,
+    remove: (i: number) => {
+      set((all) => all.filter((_, j) => j !== i));
+      setProblem('');
+    },
+    // More may have been quoted while the message was on its way.
+    sent: (what: Quote[]) =>
+      set((all) => all.filter((q) => !what.includes(q))),
+    replies,
+    loading: wanted,
+    quoteTurn: setWanted,
+    quoteBlock: ofBlock,
+    aiming: aim !== null,
+    onKeyDown,
+  };
+}
+
+export type Quoting = ReturnType<typeof useQuoting>;

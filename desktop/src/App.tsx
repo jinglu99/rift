@@ -94,6 +94,8 @@ import { useBosses } from './categories';
 import { Cleanup } from './Cleanup';
 import { OtherTasks } from './Bosses';
 import { useTaskActions } from './taskactions';
+import { taskPlace } from '../../shared/chat';
+import type { Quote } from '../../shared/quote';
 import { type ListedProject, projectNamer } from '../../shared/projects';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
 import { bossFor, bossy } from '../../shared/bosses';
@@ -210,6 +212,10 @@ export function App(props: { onAppearance: () => void }) {
     scope: SearchScope | null;
   } | null>(null);
   const [focus, setFocus] = useState<{ seq: number; n: number }>();
+  // Where a quote led the reader away from: the message at seq in the conversation from, now that at is open.
+  const [left, setLeft] = useState<{ at: string; from: string; seq: number }>();
+  // The conversation the user is choosing something to quote from.
+  const [browsed, setBrowsed] = useState('');
   // The one device the sidebar shows; every start begins with all of them.
   const [onlyDevice, setOnlyDevice] = useState<string>();
   const [account, setAccount] = useState<LocalAccount | null>(null);
@@ -368,6 +374,7 @@ export function App(props: { onAppearance: () => void }) {
   });
 
   const select = (id: string | null) => {
+    setLeft(undefined);
     setSelected(id);
     setBoard(false);
     setSettings(null);
@@ -706,10 +713,28 @@ export function App(props: { onAppearance: () => void }) {
     [
       ...(task && taskOnline ? [task] : []),
       ...(panelsFor === null ? waits.filter((t) => t !== task) : []),
+      ...tasks.filter(
+        (t) => t.key === browsed && t !== task && !waits.includes(t),
+      ),
     ],
     (key) => !!state.loaded[key],
   );
   const history = histories(task?.key);
+  const goTo = (key: string, seq: number) => {
+    select(key);
+    setFocus((f) => ({ seq, n: (f?.n ?? 0) + 1 }));
+  };
+  const follow = (q: Quote, from: number): string => {
+    if (!task || q.seq === undefined) return '';
+    const there = q.task ? tasks.find((t) => t.id === q.task) : task;
+    if (!there) return '原来的对话已经删除，这里是引用时留下的内容。';
+    if (!deviceOnline(there.device))
+      return `这段对话在「${deviceName(there.device)}」上，它现在离线。这里是引用时留下的内容。`;
+    goTo(there.key, q.seq);
+    setLeft({ at: there.key, from: task.key, seq: from });
+    return '';
+  };
+  const place = projectNamer(listed);
   const asked = new Map(
     waits.map((t): [string, Asked] => {
       const [request] = pendingRequests(state.events[t.key] ?? []);
@@ -924,6 +949,34 @@ export function App(props: { onAppearance: () => void }) {
           : undefined
       }
       onTalkAside={() => void talkAside(task)}
+      chats={{
+        tasks,
+        me,
+        bosses,
+        online: deviceOnline,
+        deviceName,
+        place: (t) => taskPlace(t, deviceName, place),
+        events: (key) => state.events[key] ?? [],
+        complete: (key) => !!state.complete[key],
+        history: histories,
+        look: setBrowsed,
+      }}
+      onQuoted={follow}
+      onStopLooking={() => {
+        setFocus(undefined);
+        setLeft(undefined);
+      }}
+      back={
+        left?.at === task.key
+          ? {
+              label:
+                left.from === left.at
+                  ? '回到刚才的位置'
+                  : `回到${tasks.find((t) => t.key === left.from)?.title ?? '刚才'}的对话`,
+              go: () => goTo(left.from, left.seq),
+            }
+          : undefined
+      }
       onLegacyMemory={() =>
         openSettings({ cat: 'memory', on: task.device, legacy: true })
       }

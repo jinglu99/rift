@@ -1,8 +1,10 @@
 import { useContext, useState } from 'react';
+import { ownFiles } from '../../shared/attachments';
 import { joinMessage, messageProblem, splitMessage } from '../../shared/pasted';
 import type { AttachmentRef } from '../../shared/types';
 import { MessageAttachments } from './AttachmentViews';
 import { PastedCards } from './Pasted';
+import { QuoteCards } from './Quotes';
 import { RewindFiles, useRewindOptions } from './RewindDialog';
 import { breakLine, enterDoes, SendKeys } from './sendkey';
 
@@ -30,7 +32,10 @@ export function EditMessage(props: {
     props.seq,
   );
   const sendKey = useContext(SendKeys);
-  const message = joinMessage({ text, pastes: said.pastes });
+  const { pastes, quotes } = said;
+  const message = joinMessage({ text, pastes, quotes });
+  const own = ownFiles(props.attachments, quotes);
+  const empty = joinMessage({ text, pastes }) === '' && own.length === 0;
   const canRestore = !!opts?.code_ok && !!opts.files?.length;
   const problem =
     props.error ||
@@ -45,7 +50,7 @@ export function EditMessage(props: {
     !props.blocked &&
     !!opts?.conversation_ok &&
     !messageProblem(message) &&
-    (message !== '' || props.attachments.length > 0);
+    !empty;
   const send = () => canSend && props.onSend(message, canRestore && restore);
   return (
     <div
@@ -59,15 +64,19 @@ export function EditMessage(props: {
         if (!props.busy) props.onCancel();
       }}
     >
-      {props.attachments.length > 0 && (
+      <QuoteCards
+        quotes={quotes}
+        home={{ device: props.device, id: props.taskId }}
+      />
+      {own.length > 0 && (
         <MessageAttachments
           device={props.device}
           taskId={props.taskId}
-          attachments={props.attachments}
+          attachments={own}
           onOpen={props.onOpenAttachment}
         />
       )}
-      <PastedCards pastes={said.pastes} />
+      <PastedCards pastes={pastes} />
       <textarea
         aria-label="修改这条消息"
         value={text}

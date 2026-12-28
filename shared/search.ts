@@ -60,7 +60,7 @@ export function merge(
 export function jumpTarget(blocks: Block[], seq: number): string | null {
   let key: string | null = null;
   for (const b of blocks) {
-    if (b.kind !== 'user' && b.kind !== 'say') continue;
+    if (b.kind !== 'user' && b.kind !== 'say' && b.kind !== 'answer') continue;
     if (Number(b.key) > seq) break;
     key = b.key;
   }

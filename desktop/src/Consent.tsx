@@ -27,6 +27,8 @@ export function Asks(props: {
   deviceName: (device: string) => string;
   // The device answered with how the thing is now.
   onTodo: (device: string, t: Todo) => void;
+  // onQuote has the next message say it is about this one, which approves nothing.
+  onQuote?: (t: Thing) => void;
 }) {
   const { list } = props;
   const [flipped, setFlipped] = useState<Record<string, boolean>>({});
@@ -49,6 +51,7 @@ export function Asks(props: {
             where={t.ask?.device_id ? props.deviceName(t.device) : ''}
             onFlip={() => setFlipped((f) => ({ ...f, [t.key]: !open }))}
             onTodo={props.onTodo}
+            onQuote={props.onQuote && (() => props.onQuote!(t))}
           />
         ) : (
           <div key={t.key} className="answered" role="status">
@@ -75,6 +78,7 @@ function AskCard(props: {
   where: string;
   onFlip: () => void;
   onTodo: (device: string, t: Todo) => void;
+  onQuote?: () => void;
 }) {
   const { t } = props;
   const [busy, setBusy] = useState(false);
@@ -202,6 +206,12 @@ function AskCard(props: {
             >
               不批准
             </button>
+            {props.onQuote && (
+              <button className="btn ghost" onClick={props.onQuote}>
+                <Icon name="quote" size={13} />
+                引用
+              </button>
+            )}
           </div>
         </div>
       )}

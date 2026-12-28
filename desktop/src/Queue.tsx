@@ -8,6 +8,8 @@ import {
 import type { Queue } from '../../shared/state';
 import { Icon } from './Icon';
 import { PastedStrip } from './Pasted';
+import { type Home, QuoteStrip } from './Quotes';
+import type { Quote } from '../../shared/quote';
 import { breakLine, enterDoes, SendKeys } from './sendkey';
 
 // What the composer's right-hand buttons do: an empty box during a turn stops it, text during a
@@ -36,6 +38,7 @@ export type QueueActions = {
 // or sent into the turn now.
 export function QueueList(props: {
   queue: Queue;
+  home: Home;
   disabled: boolean;
   actions: QueueActions;
 }) {
@@ -45,10 +48,14 @@ export function QueueList(props: {
     id: string;
     text: string;
     pastes: string[];
+    quotes?: Quote[];
     hasAtts: boolean;
   } | null>(null);
   if (queue.items.length === 0) return null;
-  const filled = !!editing && (joinMessage(editing) !== '' || editing.hasAtts);
+  // A quote alone says nothing.
+  const filled =
+    !!editing &&
+    (joinMessage({ ...editing, quotes: [] }) !== '' || editing.hasAtts);
   const save = async () => {
     if (!editing || !filled) return;
     if (await actions.edit(editing.id, joinMessage(editing))) setEditing(null);
@@ -76,6 +83,17 @@ export function QueueList(props: {
           <div key={q.id} className="qrow editing">
             <span className="qn tnum">{i + 1}</span>
             <div className="qwords">
+              <QuoteStrip
+                quotes={editing.quotes ?? []}
+                home={props.home}
+                disabled={disabled}
+                onRemove={(i) =>
+                  setEditing({
+                    ...editing,
+                    quotes: editing.quotes?.filter((_, j) => j !== i),
+                  })
+                }
+              />
               <PastedStrip
                 pastes={editing.pastes}
                 disabled={disabled}

@@ -1547,14 +1547,14 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	if len(from) == 0 {
 		t.said, t.sent = text, refs
 	}
-	told := text
+	told := protocol.QuotesForAgent(text)
 	if c := t.t.CutOff; c != nil {
 		evs, err := m.opt.Store.Events(ctx, t.t.ID, 0, 0)
 		if err != nil {
 			return err
 		}
 		_, open := lastTurn(evs)
-		told = m.cutContext(c.Cause, open) + "\n【下面是这次的消息】\n" + text
+		told = m.cutContext(c.Cause, open) + "\n【下面是这次的消息】\n" + told
 	}
 	return m.hand(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs, From: from}, told)
 }

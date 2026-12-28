@@ -285,7 +285,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	from, me, byOthers, said := t.t, t.kin, t.byOthers, ""
 	var sent []protocol.AttachmentRef
 	if me.bossy() && !byOthers {
-		said, sent = t.said, t.sent
+		said, sent = saidWith(t.said), t.sent
 	}
 	t.mu.Unlock()
 	req.Images = nil
@@ -534,7 +534,7 @@ func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error
 func asks(talk []protocol.Event) (out []string) {
 	for _, ev := range talk {
 		if ev.Type == protocol.EventUserMessage && ev.Text != "" {
-			out = append(out, ev.Text)
+			out = append(out, saidWith(ev.Text))
 		}
 	}
 	return out
@@ -600,7 +600,22 @@ func theirWords(said string) string {
 	if said == "" {
 		return ""
 	}
-	return "\n\n## 用户的原话\n" + clipped(said, reportLen)
+	return "\n\n## 用户的原话\n" + clipped(said, saidLen)
+}
+
+// saidWith is what the user said, to be passed on, with all of what they quoted: without that, a mere "yes" says
+// nothing to who gets it.
+func saidWith(msg string) string {
+	quotes := protocol.Quotes(msg)
+	if len(quotes) == 0 {
+		return clipped(msg, reportLen)
+	}
+	text, pastes := protocol.SplitMessage(msg)
+	parts := []string{clipped(strings.Join(append([]string{text}, pastes...), "\n\n"), reportLen)}
+	for _, q := range quotes {
+		parts = append(parts, q.Readable())
+	}
+	return strings.Join(parts, "\n\n")
 }
 
 func known(names []string) string {
