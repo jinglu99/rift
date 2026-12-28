@@ -1,0 +1,130 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-28T12:40:00Z"
+  },
+  "title": "电脑醒来后：上次没做完的任务",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "now.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "现在：只写“出错”和一句英文，要自己打字让它接着做"
+    },
+    "one.dc.html": {
+      "x": 1260,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "电脑醒来后，1 个任务没做完"
+    },
+    "Main.dc.html": {
+      "x": 2520,
+      "y": 0,
+      "w": 1180,
+      "h": 760,
+      "title": "推荐：放在左侧栏最上面，和“等你”的事同一个位置"
+    },
+    "top.dc.html": {
+      "x": 0,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "另一种：窗口顶部横条，更显眼，但会把整个界面往下推"
+    },
+    "talk.dc.html": {
+      "x": 1260,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "打开被打断的会话：写明原因，旁边就是「继续」"
+    },
+    "going.dc.html": {
+      "x": 2520,
+      "y": 880,
+      "w": 1180,
+      "h": 760,
+      "title": "点了继续：在原会话里先核对，再接着做"
+    },
+    "fail.dc.html": {
+      "x": 0,
+      "y": 1760,
+      "w": 1180,
+      "h": 760,
+      "title": "继续失败：先等一会儿网络，等不到就说明，可以再试"
+    },
+    "boss.dc.html": {
+      "x": 1260,
+      "y": 1760,
+      "w": 1180,
+      "h": 760,
+      "title": "总管的对话：写“被打断，等你决定”，不会另派一份"
+    },
+    "dark.dc.html": {
+      "x": 2520,
+      "y": 1760,
+      "w": 1180,
+      "h": 760,
+      "title": "深色：提示"
+    },
+    "talk-dark.dc.html": {
+      "x": 0,
+      "y": 2640,
+      "w": 1180,
+      "h": 760,
+      "title": "深色：会话"
+    },
+    "phone.dc.html": {
+      "x": 1260,
+      "y": 2640,
+      "w": 390,
+      "h": 844,
+      "title": "手机：首页最上面"
+    },
+    "phone-talk.dc.html": {
+      "x": 1730,
+      "y": 2640,
+      "w": 390,
+      "h": 844,
+      "title": "手机：被打断的会话"
+    },
+    "phone-dark.dc.html": {
+      "x": 2200,
+      "y": 2640,
+      "w": 390,
+      "h": 844,
+      "title": "手机：深色"
+    },
+    "phone-talk-dark.dc.html": {
+      "x": 2670,
+      "y": 2640,
+      "w": 390,
+      "h": 844,
+      "title": "手机：会话，深色"
+    }
+  },
+  "order": [
+    "now.dc.html",
+    "one.dc.html",
+    "Main.dc.html",
+    "top.dc.html",
+    "talk.dc.html",
+    "going.dc.html",
+    "fail.dc.html",
+    "boss.dc.html",
+    "dark.dc.html",
+    "talk-dark.dc.html",
+    "phone.dc.html",
+    "phone-talk.dc.html",
+    "phone-dark.dc.html",
+    "phone-talk-dark.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}
