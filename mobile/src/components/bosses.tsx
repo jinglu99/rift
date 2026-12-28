@@ -2,9 +2,11 @@ import { faceOf } from '@shared/avatar';
 import { type Boss, bossesOf, bossNote } from '@shared/bosses';
 import { doingNow } from '@shared/board';
 import { isCut, notDone, waitingForNet } from '@shared/cutoff';
+import { bossFold, type BossRow, bossWork } from '@shared/bosswork';
 import { ago } from '@shared/devices';
 import { agentName } from '@shared/format';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
+import { isUnseen } from '@shared/seen';
 import { rowNote } from '@shared/sessionlist';
 import { type DeviceTask, onlyBackground, taskOf } from '@shared/state';
 import type { Avatar, MessageFrom } from '@shared/types';
@@ -29,6 +31,7 @@ import { Line } from '@/components/list-parts';
 import { Sheet, SheetItem } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { TaskRow } from '@/components/task-row';
+import { UnseenDot } from '@/components/unseen-dot';
 import type { TaskListing } from '@/components/use-task-list';
 import { Markdown } from '@/markdown/markdown';
 import { taskHref } from '@/rift/routes';
@@ -36,9 +39,6 @@ import { useTaskStore } from '@/rift/tasks';
 import { useNow } from '@/rift/use-now';
 import { avatarTones, radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
-
-// How much of what a boss gave away shows on the first page; its own page has all of it.
-const UNDER = 3;
 
 export function useBosses(): Boss[] {
   const { state, categories, order, deviceOnline } = useTaskStore();
@@ -97,14 +97,34 @@ export function Face(props: { name?: string; avatar?: Avatar; size: number }) {
   );
 }
 
-// BossRows leads to each boss, with the first of what goes on under it (decision 0204).
+// BossRows leads to each boss, with the first of what goes on under it (decision 0204), which the user can fold away
+// (decision 0227).
 export function BossRows({ listing }: { listing: TaskListing }) {
   const c = usePalette();
-  const { deviceName, deviceOnline } = useTaskStore();
+  const { boards, deviceName, deviceOnline, folded, me, seen, toggleFolded } =
+    useTaskStore();
+  // Those of which the user wants to see all.
+  const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const bosses = useBosses().filter(
     (b) => listing.only === undefined || b.device === listing.only,
   );
   if (bosses.length === 0) return null;
+  const turnRest = (fold: string) =>
+    setWhole((keys) => {
+      const next = new Set(keys);
+      if (!next.delete(fold)) next.add(fold);
+      return next;
+    });
+  const row = ({ task: t, yours, ask }: BossRow) => {
+    const props = listing.rowProps({
+      task: t,
+      offline: !deviceOnline(t.device),
+      time: t.active_at || t.updated_at,
+    });
+    return (
+      <TaskRow key={t.key} {...props} ask={ask ?? props.ask} yours={yours} />
+    );
+  };
   return (
     <View accessibilityLabel="总管" style={styles.part}>
       <Text
@@ -116,70 +136,133 @@ export function BossRows({ listing }: { listing: TaskListing }) {
       {bosses.map((b, i) => {
         const offline = !deviceOnline(b.device);
         const twin = bosses.some((o) => o !== b && o.name === b.name);
-        const note = [
-          twin ? deviceName(b.device) : '',
-          offline ? '离线' : bossNote(b),
-        ]
-          .filter(Boolean)
-          .join('，');
+        const work = bossWork(b, boards, deviceOnline);
+        const { waiting } = work;
+        const place = twin ? deviceName(b.device) : '';
+        const says = offline ? '离线' : bossNote({ ...b, ...work });
+        // Stands out, as it is all there is to see of it while the work is folded.
+        const calls = !offline && waiting ? `${waiting} 件等你` : '';
+        const fold = bossFold(b);
+        const open = !folded.includes(fold);
+        const all = whole.has(fold);
+        const some = work.first.length + work.rest.length > 0;
         return (
           <View key={b.key}>
             {i > 0 && <Line />}
-            <RightClick onMenu={() => listing.openMenu(b.task)}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={[b.name, b.title, note]
-                  .filter(Boolean)
-                  .join('，')}
-                onPress={() => listing.openTask(b.task)}
-                onLongPress={() => listing.openMenu(b.task)}
-                style={({ pressed }) => [
-                  styles.row,
-                  pressed && { backgroundColor: c.selected },
-                ]}
+            <View style={styles.row}>
+              <RightClick
+                onMenu={() => listing.openMenu(b.task)}
+                style={styles.words}
               >
-                <Face name={b.name} avatar={b.avatar} size={40} />
-                <View style={styles.words}>
-                  <Text numberOfLines={1} style={styles.line}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={[b.name, b.title, place, says]
+                    .filter(Boolean)
+                    .join('，')}
+                  onPress={() => listing.openTask(b.task)}
+                  onLongPress={() => listing.openMenu(b.task)}
+                  style={({ pressed }) => [
+                    styles.boss,
+                    pressed && { backgroundColor: c.selected },
+                  ]}
+                >
+                  <Face name={b.name} avatar={b.avatar} size={40} />
+                  <View style={styles.words}>
+                    <Text numberOfLines={1} style={styles.line}>
+                      <Text
+                        style={[
+                          styles.name,
+                          { color: offline ? c.textTertiary : c.text },
+                        ]}
+                      >
+                        {b.name}
+                      </Text>
+                      <Text style={[styles.small, { color: c.textTertiary }]}>
+                        {'  '}
+                        {b.title}
+                      </Text>
+                    </Text>
                     <Text
+                      // Beside a page the list is narrow, and the numbers are what counts.
+                      numberOfLines={2}
+                      style={[styles.small, { color: c.textTertiary }]}
+                    >
+                      {place && `${place}，`}
+                      {calls !== '' && (
+                        <Text style={[styles.calls, { color: c.textAwaiting }]}>
+                          {calls}
+                        </Text>
+                      )}
+                      {says.slice(calls.length)}
+                    </Text>
+                  </View>
+                  {!offline && waiting > 0 ? (
+                    <AwaitingDot />
+                  ) : (
+                    !offline && b.task.status === 'running' && <Spinner />
+                  )}
+                </Pressable>
+              </RightClick>
+              {some && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${open ? '收起' : '展开'}${b.name}派出去的`}
+                  accessibilityState={{ expanded: open }}
+                  onPress={() => toggleFolded(fold)}
+                  style={styles.fold}
+                >
+                  {({ pressed }) => (
+                    <View
                       style={[
-                        styles.name,
-                        { color: offline ? c.textTertiary : c.text },
+                        styles.knob,
+                        { backgroundColor: pressed ? c.separator : c.fill },
+                        open && styles.over,
                       ]}
                     >
-                      {b.name}
-                    </Text>
-                    <Text style={[styles.small, { color: c.textTertiary }]}>
-                      {'  '}
-                      {b.title}
-                    </Text>
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    style={[styles.small, { color: c.textTertiary }]}
-                  >
-                    {note}
-                  </Text>
-                </View>
-                {!offline && b.waiting > 0 ? (
-                  <AwaitingDot />
-                ) : (
-                  !offline && b.task.status === 'running' && <Spinner />
-                )}
-              </Pressable>
-            </RightClick>
-            {b.under.length > 0 && (
+                      <Icon
+                        name="chevron-down"
+                        size={18}
+                        weight={2.2}
+                        color={c.textSecondary}
+                      />
+                    </View>
+                  )}
+                </Pressable>
+              )}
+            </View>
+            {some && open && (
               <View style={[styles.under, { borderLeftColor: c.separator }]}>
-                {b.under.slice(0, UNDER).map((t) => (
-                  <TaskRow
-                    key={t.key}
-                    {...listing.rowProps({
-                      task: t,
-                      offline: !deviceOnline(t.device),
-                      time: t.active_at || t.updated_at,
-                    })}
-                  />
-                ))}
+                {work.first.map(row)}
+                {all && work.rest.map(row)}
+                {work.more !== '' && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: all }}
+                    onPress={() => turnRest(fold)}
+                    style={({ pressed }) => [
+                      styles.rest,
+                      { opacity: pressed ? 0.5 : 1 },
+                    ]}
+                  >
+                    {!all &&
+                      work.rest.some((r) => isUnseen(r.task, me, seen)) && (
+                        <UnseenDot />
+                      )}
+                    <Text
+                      numberOfLines={2}
+                      style={[styles.restText, { color: c.textSecondary }]}
+                    >
+                      {all ? work.less : work.more}
+                    </Text>
+                    <View style={all && styles.over}>
+                      <Icon
+                        name="chevron-down"
+                        size={16}
+                        color={c.textTertiary}
+                      />
+                    </View>
+                  </Pressable>
+                )}
               </View>
             )}
           </View>
@@ -550,11 +633,43 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginHorizontal: -space.md,
+  },
+  boss: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: space.md,
     minHeight: 60,
-    marginHorizontal: -space.md,
     paddingHorizontal: space.md,
     borderRadius: 14,
+  },
+  // As large as it can be beside the way to the conversation.
+  fold: {
+    width: 60,
+    minHeight: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  knob: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  over: { transform: [{ rotate: '180deg' }] },
+  calls: { fontWeight: '600' },
+  rest: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 48,
+  },
+  restText: {
+    flexShrink: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '500',
   },
   words: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },

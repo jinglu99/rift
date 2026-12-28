@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>点哪里、什么规则</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/home.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 980px; height: 1010px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div class="ph doc" style="height:1010px"><h2>点哪里，会怎样</h2><div class="sp"></div><div class="zz"><div class="zone"><i class="z1"></i><i class="z2"></i><div class="boss"><i class="face" style="font-style:normal">北</i><span class="g"><div class="n one">小北<small>工作</small></div><div class="c one"><em>1 件等你</em>，3 件在做</div></span><i class="aw"></i><span class="fold"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></i></span></div></div><ul><li><i style="background:#417CDD"></i>头像、名字这一整块：进和总管的对话；长按出菜单，和现在一样</li><li><i style="background:#EA6B17"></i>右边 60×60：只管展开和收起，不会进对话</li><li><i style="background:var(--fill)"></i>用向下的箭头，因为向右的箭头在首页都表示“点进去”</li></ul></div><h2>规则</h2><table class="tb" style="margin-top:12px"><tr><td>默认</td><td>展开，和现在、和电脑一样；最多露 3 条，两位总管加起来大约半屏</td></tr><tr><td>记住选择</td><td>每位总管各记各的，只记在这台手机上；退出重开、更新 App 后还在。新总管默认展开</td></tr><tr><td>收起后</td><td>只剩一行：名字、几件等你、几件在做。有等你的，“几件等你”变色，右边亮青点</td></tr><tr><td>收起时来了新的等你</td><td>不自动展开，只变数字和青点；同时照旧出现在首页上方“几件事等你”的卡片里，能直接批准</td></tr><tr><td>先后顺序</td><td>等你的 → 出错停下的 → 在做的 → 刚做完的；同一类里最近动过的在前</td></tr><tr><td>几件怎么算</td><td>和总管对话右侧的任务列表用同一个算法，同一位总管在哪里看都是同一个数；出错停下的也算“等你”，设备离线的不算“在做”</td></tr><tr><td>超过 3 条</td><td>等你的和出错的全部露出来，不会被挤掉；不满 3 条用在做的补上。其余写成“还有几件在做”，点一下就地展开</td></tr><tr><td>刚做完的</td><td>24 小时内做完的合成一行“刚做完几件”，不占那 3 条；有没看过的带蓝点；点开看每件</td></tr><tr><td>电脑睡眠打断的</td><td>“上次没做完”的卡片仍在首页最上面，「继续」只在那里；总管这里只计入“几件等你”，展开时那一行写原因</td></tr><tr><td>没有任务</td><td>没东西可收，不放按钮，整行都是进对话</td></tr><tr><td>平板和折叠屏</td><td>左边的列表用同一套</td></tr></table></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":980,"height":1010}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

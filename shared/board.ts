@@ -177,7 +177,7 @@ export function headline(
 export function noteOf(t: Thing, now: Date): string {
   switch (t.column) {
     case 'you':
-      return [waits[t.wait ?? 'test'], relativeTime(t.updated_at, now)].join(
+      return [waitsFor[t.wait ?? 'test'], relativeTime(t.updated_at, now)].join(
         '，',
       );
     case 'now':
@@ -203,7 +203,8 @@ const dayName = (day: string) => {
   return `${m} 月 ${d} 日`;
 };
 
-const waits = {
+// waitsFor says what the user is to do about a thing.
+export const waitsFor = {
   major: '要你同意才开始',
   ask: '有一步要你批准',
   test: '做好了，你看一下',
