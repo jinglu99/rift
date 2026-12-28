@@ -4,6 +4,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
+import { CutOffCard } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import {
   ArchiveLink,
@@ -137,6 +138,7 @@ export function TaskList(props: {
           <>
             {props.top}
             {!archived && <Waiting listing={listing} />}
+            {!archived && <CutOffCard listing={listing} />}
           </>
         }
         ListEmptyComponent={

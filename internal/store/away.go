@@ -114,6 +114,25 @@ func (s *Store) Take(ctx context.Context, id, giver string, from protocol.Messag
 	return parent, nil
 }
 
+// TakeCut notes that work on another device was cut off, so that it does nothing for now, and returns who gave it: giver
+// when it is not known here. It is empty when it was noted before.
+func (s *Store) TakeCut(ctx context.Context, id, giver string, from protocol.MessageFrom) (parent string, err error) {
+	var last string
+	err = s.db.QueryRowContext(ctx, `SELECT parent_id, last_report FROM hub_away WHERE task_id=? AND device_id=?`, from.TaskID, from.DeviceID).Scan(&parent, &last)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return giver, nil
+	case err != nil:
+		return "", fmt.Errorf("note work that was cut off: %w", err)
+	case last == id:
+		return "", nil
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE hub_away SET busy=0, last_report=? WHERE task_id=?`, id, from.TaskID); err != nil {
+		return "", fmt.Errorf("note work that was cut off: %w", err)
+	}
+	return parent, nil
+}
+
 // Outgoing is a report to be sent to another device.
 type Outgoing struct {
 	DeviceID string

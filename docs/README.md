@@ -69,6 +69,7 @@
 | [device-settings.md](plans/device-settings.md) | 在设备页修改其他设备的设置、连接拓扑；远程更新为第二步（第一步已完成，远程更新没做，决策 0111） |
 | [clean-finished-tasks.md](plans/clean-finished-tasks.md) | 清理总管做完的任务：自动清理的规则和开关、清理窗口、记录和找回（进行中，决策 0222） |
 | [keep-awake.md](plans/keep-awake.md) | 插着电源时保持唤醒：设备页的开关，让 Rift 实时在线（进行中，决策 0211） |
+| [resume-after-cut-off.md](plans/resume-after-cut-off.md) | 电脑睡眠、Rift 重启或关机打断的任务：回来后提醒，点了才继续（已开发，未合入 `dev`，决策 0223） |
 | [device-addresses.md](plans/device-addresses.md) | 设备信息和拓扑图展示 IP 地址：设备上报自己的地址，网卡地址只给设备主人看，直连时标出对端地址（已完成，决策 0121） |
 | [provider-proxy-and-key-sync.md](plans/provider-proxy-and-key-sync.md) | 模型供应商：转发模型请求、自动同步密钥、网页版与桌面端一致（已完成，决策 0107、0108、0110） |
 | [provider-remote-setup.md](plans/provider-remote-setup.md) | 在一台电脑上给其他设备添加模型供应商，获取模型和测试由目标设备执行；选择谁能用；Agent 配置页排版；OpenAI Responses 协议底层 |

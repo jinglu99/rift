@@ -1,4 +1,5 @@
 import { byBoss, bossy } from './bosses';
+import { isCut, notDone, remindsOf } from './cutoff';
 import { type Place, placeKey, type SameProject, taskDir } from './sameproject';
 import { agentShort } from './format';
 import { isUnseen, lastOpened, type Seen } from './seen';
@@ -83,6 +84,8 @@ export type Section<T extends DeviceTask = DeviceTask> = {
 
 export type SessionList<T extends DeviceTask = DeviceTask> = {
   waiting: Row<T>[];
+  // What was cut off at its work and is to be brought up, the last one first. They are in their groups as well.
+  cut: Row<T>[];
   pinned: Row<T>[];
   // What agents are at now, what came to an end and was not looked at yet, and what was open a short while ago; the last
   // active first (decision 0150).
@@ -133,6 +136,13 @@ export function needsYou(
   return t.status === 'waiting' && mine(t, me) && online(t.device);
 }
 
+// asksToGoOn: it was cut off, and its device is there to have it go on.
+export const asksToGoOn = (
+  t: DeviceTask,
+  me: string,
+  online: (device: string) => boolean,
+): boolean => remindsOf(t) && mine(t, me) && online(t.device);
+
 export const isPinned = (t: DeviceTask, me: string) =>
   !!t.pinned_at && mine(t, me);
 
@@ -149,7 +159,7 @@ export function rowNote(t: DeviceTask, me: string, offline: boolean): string {
     case 'error':
       return t.last_error;
     case 'interrupted':
-      return '已中断';
+      return isCut(t) ? notDone : '已中断';
     default:
       return onlyBackground(t) && !offline ? '后台运行中' : '';
   }
@@ -210,6 +220,7 @@ export function sessionList<T extends DeviceTask>(
   const waiting = p.archived
     ? []
     : sorted.filter((t) => needsYou(t, me, online));
+  const cut = p.archived ? [] : sorted.filter((t) => asksToGoOn(t, me, online));
   const pinned = p.archived
     ? []
     : sorted.filter((t) => isPinned(t, me) && !waiting.includes(t));
@@ -349,6 +360,9 @@ export function sessionList<T extends DeviceTask>(
   return {
     waiting: waiting
       .sort((a, b) => newest(a.updated_at, b.updated_at))
+      .map((t) => row(t, both)),
+    cut: cut
+      .sort((a, b) => newest(a.cut_off?.at ?? '', b.cut_off?.at ?? ''))
       .map((t) => row(t, both)),
     pinned: pinned
       .sort((a, b) => newest(a.pinned_at ?? '', b.pinned_at ?? ''))

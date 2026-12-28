@@ -2391,6 +2391,46 @@
       "h": 844,
       "title": "重大的事在对话里批准",
       "page": "mobile"
+    },
+    "cut-list.dc.html": {
+      "x": 0,
+      "y": 28540,
+      "w": 1180,
+      "h": 760,
+      "title": "醒来后：几个任务上次没做完",
+      "page": "desktop"
+    },
+    "cut-talk.dc.html": {
+      "x": 1260,
+      "y": 28540,
+      "w": 1180,
+      "h": 760,
+      "title": "会话里：写明原因，点了才继续",
+      "page": "desktop"
+    },
+    "cut-boss.dc.html": {
+      "x": 2520,
+      "y": 28540,
+      "w": 1180,
+      "h": 760,
+      "title": "总管的对话里只留一行，可以从这里继续",
+      "page": "desktop"
+    },
+    "cut-phone.dc.html": {
+      "x": 0,
+      "y": 11800,
+      "w": 390,
+      "h": 844,
+      "title": "首页最上面：上次没做完",
+      "page": "mobile"
+    },
+    "cut-phone-talk.dc.html": {
+      "x": 470,
+      "y": 11800,
+      "w": 390,
+      "h": 844,
+      "title": "会话里点继续",
+      "page": "mobile"
     }
   },
   "order": [
@@ -2688,7 +2728,12 @@
     "boss-answered.dc.html",
     "boss-yes.dc.html",
     "boss-yes-done.dc.html",
-    "boss-phone-yes.dc.html"
+    "boss-phone-yes.dc.html",
+    "cut-list.dc.html",
+    "cut-talk.dc.html",
+    "cut-boss.dc.html",
+    "cut-phone.dc.html",
+    "cut-phone-talk.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -3345,6 +3390,24 @@
       "h": 920,
       "name": "总管：在对话里批准重大的事（决策 0221）",
       "page": "desktop"
+    },
+    "cut-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 28500,
+      "w": 3780,
+      "h": 880,
+      "name": "上次没做完的任务（决策 0223）",
+      "page": "desktop"
+    },
+    "cut-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 11760,
+      "w": 940,
+      "h": 924,
+      "name": "上次没做完的任务（决策 0223）",
+      "page": "mobile"
     }
   },
   "designSystems": []

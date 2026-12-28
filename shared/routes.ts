@@ -389,6 +389,11 @@ export const routes = {
       'POST',
       `${taskPath(device, id)}/steps/${enc(toolUseId)}/${action === 'background' ? 'background' : 'stop'}`,
     ),
+  // cut is the id of what the user saw; a task somebody else had go on meanwhile comes back as it is.
+  continueTask: (device: unknown, id: unknown, cut: unknown) =>
+    r('POST', `${taskPath(device, id)}/continue`, { cut_off_id: s(cut) }),
+  continueLater: (device: unknown, id: unknown, cut: unknown) =>
+    r('POST', `${taskPath(device, id)}/continue/later`, { cut_off_id: s(cut) }),
   retryInitScript: (device: unknown, id: unknown) =>
     r('POST', `${taskPath(device, id)}/init-script/retry`),
   stepOutput: (device: unknown, id: unknown, toolUseId: unknown) =>

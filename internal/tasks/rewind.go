@@ -244,7 +244,8 @@ func (m *Manager) Rewind(ctx context.Context, by Creator, id string, req protoco
 		if err := m.opt.Store.SetPendingFork(ctx, t.t.ID, from, p.resumeAt); err != nil {
 			return protocol.Task{}, err
 		}
-		t.t.AgentSessionID, t.forking = newUUID(), false
+		// What was cut off is no longer part of it.
+		t.t.AgentSessionID, t.t.CutOff, t.forking = newUUID(), nil, false
 		if err := m.saveTask(ctx, t); err != nil {
 			return protocol.Task{}, err
 		}

@@ -63,6 +63,7 @@ import (
 	"rift/internal/token"
 	"rift/internal/update"
 	"rift/internal/variant"
+	"rift/internal/wake"
 	"rift/internal/workdirs"
 )
 
@@ -657,6 +658,7 @@ func up(v variant.Variant, args []string) error {
 		EnvVars:      envSvc,
 		Memory:       memSvc,
 		MemoryOn:     devSettings.Memory,
+		Online:       wake.Online,
 		WorktreeRoot: filepath.Join(home, v.FilesDir, "worktrees"),
 		GroupRoot:    filepath.Join(home, v.FilesDir, "projects"),
 		Shared: func(uid string) ([]string, bool) {
@@ -809,6 +811,7 @@ func up(v variant.Variant, args []string) error {
 			BossAsks:        true,
 			TodoAsks:        true,
 			Cleans:          true,
+			CutNotes:        true,
 			Protocol:        protocol.Version,
 			Workdirs:        wd.All(),
 			Load:            load(r.Context(), tm, sampler),

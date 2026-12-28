@@ -24,6 +24,42 @@ const (
 	TaskInterrupted TaskStatus = "interrupted"
 )
 
+// CutCause is what cut a turn off.
+type CutCause string
+
+const (
+	CutSleep CutCause = "sleep"
+	// CutRestart is a restart of riftd or of the computer.
+	CutRestart CutCause = "restart"
+	// CutUnknown says only that the turn did not get to its end.
+	CutUnknown CutCause = ""
+)
+
+// CutOff says that a task was cut off at its work and waits for the user to have it go on (decision 0223).
+type CutOff struct {
+	// ID names this one, so that of several clients only the first has it go on.
+	ID    string   `json:"id"`
+	Cause CutCause `json:"cause,omitempty"`
+	At    string   `json:"at"`
+	// Break is the same for all tasks one sleep or restart cut off: the user is told of them once.
+	Break string `json:"break"`
+	// Later means that the user does not want to be reminded.
+	Later bool `json:"later,omitempty"`
+	// Going means that it goes on as soon as the network is back.
+	Going bool `json:"going,omitempty"`
+	// Failed is why it could not go on when the user last wanted it to.
+	Failed string `json:"failed,omitempty"`
+	// HeldQueue means that the queue was only paused by this.
+	HeldQueue bool `json:"held_queue,omitempty"`
+	// Noted means that the one who gave the task its work has been told.
+	Noted bool `json:"noted,omitempty"`
+}
+
+// ContinueTaskRequest names the CutOff the user looked at.
+type ContinueTaskRequest struct {
+	CutOffID string `json:"cut_off_id"`
+}
+
 type Task struct {
 	ID             string         `json:"id"`
 	Title          string         `json:"title"`
@@ -89,6 +125,8 @@ type Task struct {
 	CategoryID string `json:"category_id,omitempty"`
 	// Hushed means that what the task has just come to is no reason to notify the user (decision 0204).
 	Hushed bool `json:"hushed,omitempty"`
+	// CutOff is set while Status is interrupted because something other than the user cut the turn off.
+	CutOff *CutOff `json:"cut_off,omitempty"`
 }
 
 // TaskRepo is one repository of a project group a task works in: its folder name, and the branch its worktree started from.
@@ -242,6 +280,12 @@ type Event struct {
 	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what
 	// started each run still in the background (decision 0176). It is never stored.
 	Carried bool `json:"carried,omitempty"`
+	// Cut is set on the status event of a turn that was cut off, which Text says why; see Task.CutOff.
+	Cut bool `json:"cut,omitempty"`
+	// Resumed is set on the user_message that has a cut off task go on: the user pressed a button and wrote nothing.
+	Resumed bool `json:"resumed,omitempty"`
+	// Broke is how an adapter tells the task manager that an error means the agent is gone or was lost; never serialized.
+	Broke Broke `json:"-"`
 	// Images hands a tool result's images from the agent adapter to the task manager, which stores
 	// them as attachments; never serialized (decision 0065).
 	Images []InlineImage `json:"-"`
@@ -260,6 +304,15 @@ func (ev Event) ActiveAt() string {
 	}
 	return ""
 }
+
+// Broke is what became of the agent when an error event says so.
+type Broke int
+
+const (
+	// BrokeExit means that the agent's process ended by itself, BrokeLink that the device it runs on was lost.
+	BrokeExit Broke = iota + 1
+	BrokeLink
+)
 
 // InlineImage is one decoded image an agent returned inside a tool result.
 type InlineImage struct {

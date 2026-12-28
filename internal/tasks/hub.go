@@ -367,6 +367,9 @@ func statusWord(t protocol.Task) string {
 	case protocol.TaskError:
 		return "出错了"
 	case protocol.TaskInterrupted:
+		if t.CutOff != nil {
+			return "被打断了，等用户决定要不要继续，不要另派一份"
+		}
 		return "停下了"
 	}
 	return "这一轮做完了"
@@ -861,6 +864,9 @@ func (m *Manager) pass(ctx context.Context, o *task, from protocol.MessageFrom, 
 	}
 	if err := m.emitQueue(ctx, o); err != nil {
 		return "", err
+	}
+	if o.t.CutOff != nil {
+		return "已经排队。它被打断了，等用户点了继续，做完那一轮就会看到。", nil
 	}
 	if o.t.Status != protocol.TaskIdle || o.paused || o.firstPending {
 		return "已经排队，它这一轮结束后就会看到。", nil

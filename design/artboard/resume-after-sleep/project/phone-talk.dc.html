@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>手机：被打断的会话</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/phone.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 390px; height: 844px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div class="ph talk"><div class="ptop s"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg><span><b>给导出报表加筛选条件</b><small>web-app，在 MacBook 上，Claude Code</small></span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM15 3v18"/></svg><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></div>
+<div class="pf"><div class="me">导出报表那里加上按日期和负责人筛选，筛选完再导出</div><small class="sent">昨天 23:20</small><p>先看一下导出现在是怎么取数据的，再决定筛选加在哪一层。</p><div class="st"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/></svg>读取 2 个文件<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div><p>导出直接用了页面上的列表，所以筛选加在查询参数里，页面和导出共用。日期和负责人两个条件已经接好，接下来补测试。</p><div class="st"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg>运行了 1 条命令，编辑 1 处<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div><p class="n">电脑睡眠时断开了，这一轮没做完</p></div>
+<div class="dock"><div class="ch"><i class="aw"></i><b>上次没做完</b></div><p>继续后会先核对做到哪了，再接着做</p><button class="go">继续</button></div><div class="entry"><em><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></em><span>继续说</span></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

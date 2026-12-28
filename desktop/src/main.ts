@@ -750,6 +750,16 @@ app.whenReady().then(() => {
     (_e, device: string, id: string, toolUseId: string, action: string) =>
       call(routes.stepAction(device, id, toolUseId, action)),
   );
+  ipcMain.handle(
+    'riftd:continue',
+    (_e, device: string, id: string, cut: string) =>
+      call(routes.continueTask(device, id, cut)),
+  );
+  ipcMain.handle(
+    'riftd:continue-later',
+    (_e, device: string, id: string, cut: string) =>
+      call(routes.continueLater(device, id, cut)),
+  );
   ipcMain.handle('riftd:retry-init-script', (_e, device: string, id: string) =>
     call(routes.retryInitScript(device, id)),
   );

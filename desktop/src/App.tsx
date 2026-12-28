@@ -59,6 +59,9 @@ import {
   setMuted,
   StatusWatcher,
 } from '../../shared/notify';
+import { asksToGoOn } from '../../shared/sessionlist';
+import { CutNews } from '../../shared/cutoff';
+import type { CutActions } from './CutOff';
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { useHistories } from './history';
@@ -227,6 +230,7 @@ export function App(props: { onAppearance: () => void }) {
   });
   notifyCtx.current = { enabled: notifyOn, muted, viewing };
   const [watcher] = useState(() => new StatusWatcher(Date.now()));
+  const [cutNews] = useState(() => new CutNews(window.localStorage));
 
   useEffect(() => {
     const off = window.rift.onService(setService);
@@ -239,15 +243,16 @@ export function App(props: { onAppearance: () => void }) {
     return window.rift.subscribe(
       (notice) => {
         dispatch({ type: 'notice', notice });
-        const note = watcher.see(notice, {
+        const ctx = {
           ...notifyCtx.current,
           focused: document.hasFocus(),
-        });
+        };
+        const note = watcher.see(notice, ctx, cutNews);
         if (note && panelsFor === null) void window.rift.notify(note);
       },
       (connection) => dispatch({ type: 'connection', connection }),
     );
-  }, [ready, watcher, panelsFor]);
+  }, [ready, watcher, cutNews, panelsFor]);
 
   useEffect(() => {
     if (panelsFor === null) return window.rift.panelWindows?.onOpen(setPopped);
@@ -503,6 +508,14 @@ export function App(props: { onAppearance: () => void }) {
         setBoard(false);
         setSettings(null);
       },
+      goOn: async (t: DeviceTask) => {
+        const r = await window.rift.continueTask(
+          t.device,
+          t.id,
+          t.cut_off?.id ?? '',
+        );
+        if (!r.ok) setNotice(`没能继续：${r.error}`);
+      },
     }),
     [state.tasks, deviceOnline, deviceName, boards],
   );
@@ -704,6 +717,16 @@ export function App(props: { onAppearance: () => void }) {
     return r.status === 409 && won?.decision ? resolvedText(won) : r.error;
   };
 
+  // The stream brings what became of it.
+  const cutActions = useMemo<CutActions>(() => {
+    const act =
+      (what: 'continueTask' | 'continueLater') => async (t: DeviceTask) => {
+        const r = await window.rift[what](t.device, t.id, t.cut_off?.id ?? '');
+        return r.ok ? null : r.error;
+      };
+    return { goOn: act('continueTask'), later: act('continueLater') };
+  }, []);
+
   const talkAside = async (t: DeviceTask) => {
     const r = await window.rift.startBossChat(t.device, t.category_id ?? '');
     if (r.ok) select(taskKey(t.device, r.data.id));
@@ -748,6 +771,7 @@ export function App(props: { onAppearance: () => void }) {
       deleting={actions.deleting}
       asked={asked}
       onDecide={decide}
+      cutActions={cutActions}
       seen={looked.seen}
       recentHours={recentHours}
       onDismiss={looked.dismiss}
@@ -776,18 +800,20 @@ export function App(props: { onAppearance: () => void }) {
   );
 
   // What the page's head starts with while the sidebar is folded away.
+  const calls =
+    waiting + tasks.filter((t) => asksToGoOn(t, me, deviceOnline)).length;
   const lead = side.folded && !inSettings && (
     <>
       <button
         className="hbtn icon plain"
         aria-label={
-          waiting > 0 ? `展开左侧栏，${waiting} 个等你处理` : '展开左侧栏'
+          calls > 0 ? `展开左侧栏，${calls} 个等你处理` : '展开左侧栏'
         }
         title="展开左侧栏（⌘B）"
         onClick={() => changeSide({ ...side, folded: false })}
       >
         <Icon name="sidebar" size={16} />
-        {waiting > 0 && <i className="lead-dot" />}
+        {calls > 0 && <i className="lead-dot" />}
       </button>
       <button
         className="hbtn icon plain"

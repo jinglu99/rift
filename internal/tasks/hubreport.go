@@ -48,8 +48,12 @@ func (m *Manager) settle(ctx context.Context, id string) {
 		err = m.tell(ctx, t)
 	}
 	boss := t.kin.bossy()
+	cut := t.t.CutOff != nil && !active(t)
+	if cut && err == nil {
+		err = m.owesCut(ctx, t)
+	}
 	t.mu.Unlock()
-	if done {
+	if done || cut {
 		m.letGo(ctx, id)
 	}
 	if done && boss {
@@ -76,7 +80,8 @@ func (m *Manager) settle(ctx context.Context, id string) {
 // finished is whether t is really done with what it was at, with nothing going on in the background and nothing left to
 // start on. Caller holds t.mu.
 func (m *Manager) finished(ctx context.Context, t *task) (bool, error) {
-	if active(t) || t.firstPending && t.t.Status == protocol.TaskIdle || t.backgroundRunning() {
+	// What was cut off is not done: the user decides whether it goes on.
+	if active(t) || t.t.CutOff != nil || t.firstPending && t.t.Status == protocol.TaskIdle || t.backgroundRunning() {
 		return false, nil
 	}
 	if t.t.Status == protocol.TaskIdle && !t.paused {
@@ -132,6 +137,7 @@ func orElse(s, other string) string {
 
 var kindWords = map[protocol.MessageKind]string{
 	protocol.MessageDone: "做完了", protocol.MessageFailed: "出错了", protocol.MessageStopped: "被停下了", protocol.MessageGone: "被删除了",
+	protocol.MessageCut: "被打断了，等用户决定",
 }
 
 // tell wakes t with the reports waiting for it, all in one message. While it works, waits for the user or was stopped

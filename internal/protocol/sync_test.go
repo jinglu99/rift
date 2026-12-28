@@ -17,7 +17,7 @@ import (
 // protocolTypes lists every struct of this package that has JSON fields. TestDesktopTypesMirrorProtocol fails when
 // one is missing here, so a new type cannot escape the check by being left out.
 var protocolTypes = []any{
-	Info{}, ModelInfo{}, AgentInfo{}, Load{}, Task{}, Event{}, CreateTaskRequest{}, SendMessageRequest{},
+	Info{}, ModelInfo{}, AgentInfo{}, Load{}, CutOff{}, ContinueTaskRequest{}, Task{}, Event{}, CreateTaskRequest{}, SendMessageRequest{},
 	PermissionDecisionRequest{}, PermissionDecisionResponse{}, ReadDirs{}, SetPermissionModeRequest{}, SetPlanModeRequest{}, SetModelRequest{}, SetEffortRequest{}, AgentInstallState{}, SetTitleRequest{}, ArchiveTaskRequest{}, ArchiveTasksRequest{}, ArchiveTasksResponse{}, SlashCommand{},
 	SetPinnedRequest{}, SetSeenRequest{}, FolderOutcome{}, DeleteTaskResponse{}, TaskRemoved{}, ProjectGroup{},
 	Project{}, UpdateProjectRequest{}, AgentStartupEnv{}, DeviceAgentEnv{}, TestAgentEnvRequest{}, TestAgentEnvResponse{}, ChatRoot{}, SetChatRootRequest{}, WorktreeRoot{}, SetWorktreeRootRequest{}, NewWorktree{}, WorktreeOptions{}, WorktreeStatus{}, TaskGit{}, TaskRepo{}, NewWorktreeRepo{}, WorktreeRepoOption{}, WorktreeBranches{}, WorktreeBranch{}, RepoGit{}, RepoWorktreeStatus{}, ProjectRepo{}, AddReposRequest{}, RemoveRepoRequest{}, SetTaskProviderRequest{}, WorkdirRequest{}, FolderList{}, Folder{}, ErrorResponse{}, RegisterDeviceRequest{}, TokenResponse{}, PubkeyResponse{}, Device{},

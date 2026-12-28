@@ -32,6 +32,8 @@ type Info struct {
 	TodoAsks bool `json:"todo_asks,omitempty"`
 	// Cleans means that it cleans up what a boss's tasks are done with.
 	Cleans bool `json:"cleans,omitempty"`
+	// CutNotes means that it takes word of work that was cut off (decision 0223).
+	CutNotes bool `json:"cut_notes,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

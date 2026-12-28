@@ -27,7 +27,7 @@ func (m *Manager) goesOn(ctx context.Context, t *task, ev protocol.Event) error 
 	if t.idle != nil {
 		t.idle.Stop()
 	}
-	t.turnErr = ""
+	m.begins(t)
 	if t.told {
 		// What was told of was not the end of it.
 		if err := m.opt.Store.SetOwed(ctx, t.t.ID); err != nil {
