@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>和总管说话</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/base.css">
+<link rel="stylesheet" href="./css/boss.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { height: 560px; }
+
+.wrap { display: flex; gap: 40px; padding: 36px 40px; } section { width: 320px; } section.w { width: 800px; } h3 { margin: 0; font: 600 18px/26px var(--font-sans); } section > .note { height: 60px; margin: 4px 0 14px; font: 400 13px/20px var(--font-sans); color: var(--color-ink-2); }
+.sb { width: 320px; min-height: 400px; padding: 14px 10px; border-radius: 14px; background: color-mix(in srgb, var(--color-fill) 40%, var(--color-bg)); box-shadow: 0 0 0 1px var(--color-separator); } h4 { margin: 0 8px 8px; font: 600 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.r { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 9px; } .r > div { flex: 1; min-width: 0; } .r b { display: block; font: 500 14px/20px var(--font-sans); } .r u { font-weight: 400; text-decoration: none; color: var(--color-ink-3); } .r small { font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); } .r em { font: 400 12px/20px var(--font-sans); color: var(--color-ink-3); }
+.r.on { background: var(--color-fill); } .r.bad { box-shadow: inset 0 0 0 1.5px var(--color-attention); margin-top: 4px; } .under { margin-left: 16px; padding-left: 6px; border-left: 1px solid var(--color-separator); }
+.i { flex: none; width: 11px; height: 11px; margin-top: 5px; border-radius: 50%; } .spin2 { border: 2px solid var(--color-separator); border-top-color: var(--color-ink-3); } .ok { background: var(--color-done); }
+.two2 { display: flex; gap: 0; } .two2 .sb { width: 300px; flex: none; border-radius: 14px 0 0 14px; } .ch { flex: 1; display: flex; flex-direction: column; border-radius: 0 14px 14px 0; background: var(--color-bg); box-shadow: 0 0 0 1px var(--color-separator); } .hd { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-bottom: 0.5px solid var(--color-separator); font: 400 14px/20px var(--font-sans); } .bd { flex: 1; padding: 18px 20px; font: 400 14px/22px var(--font-sans); } .bd p { margin: 14px 0; } .me { width: fit-content; margin-left: auto; padding: 8px 14px; border-radius: 12px; background: var(--color-fill); } .gv .rw { min-height: 42px; } .gv .i { margin: 0; } .ipt { margin: 0 16px 16px; padding: 14px 16px; border-radius: 12px; background: var(--color-surface); box-shadow: 0 0 0 1px var(--color-separator); font: 400 14px/20px var(--font-sans); color: var(--color-ink-3); }
+
+</style>
+</helmet>
+<div class="wrap"><section><h3>现在</h3><p class="note">点“新建 → 阿满”，每次都另开一段对话。它派不了活，要再“整理结论”交回去。这些对话还和派出去的活混在一起。</p><div class="sb"><h4>总管</h4><div class="r boss "><span class="i spin2"></span><div><b>阿满 <u>个人总管</u></b><small>2 件在做</small></div></div><div class="under"><div class="r "><span class="i spin2"></span><div><b>插件系统方案</b><small>docs/plugin · CC</small></div><em>刚刚</em></div><div class="r "><span class="i spin2"></span><div><b>中文使用文档</b><small>docs/user-guide · CC</small></div><em>刚刚</em></div><div class="r bad"><span class="i ok"></span><div><b>插件系统</b><small>你和阿满聊的</small></div><em>刚刚</em></div><div class="r bad"><span class="i ok"></span><div><b>使用文档</b><small>你和阿满聊的</small></div><em>1 分钟</em></div></div></div></section>
+<section class="w"><h3>改成</h3><p class="note">点“新建 → 阿满”，就是接着和它说，说完它直接派活。左侧只列派出去的活。单独聊过的收在对话右上角。</p><div class="two2"><div class="sb"><h4>总管</h4><div class="r boss on"><span class="i spin2"></span><div><b>阿满 <u>个人总管</u></b><small>2 件在做</small></div></div><div class="under"><div class="r "><span class="i spin2"></span><div><b>插件系统方案</b><small>docs/plugin · CC</small></div><em>刚刚</em></div><div class="r "><span class="i spin2"></span><div><b>中文使用文档</b><small>docs/user-guide · CC</small></div><em>刚刚</em></div></div></div><div class="ch"><div class="hd"><b>阿满</b><span class="dv">个人总管</span><span style="flex:1"></span><button class="btn txt">单独聊过的 2 段</button><button class="btn txt">做法</button></div>
+<div class="bd"><div class="me">做一套插件系统，再写份中文使用文档</div><p>好，分两件派出去了：先出插件系统的方案，文档同时写。做完告诉你。</p>
+<div class="card gv"><div class="rw"><span class="i spin2"></span><div class="m"><b>插件系统方案</b></div><span class="d">在做</span></div><div class="rw"><span class="i spin2"></span><div class="m"><b>中文使用文档</b></div><span class="d">在做</span></div></div></div>
+<div class="ipt">告诉阿满要做什么，或者问任何一件事</div></div></div></section></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":560}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

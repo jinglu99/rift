@@ -58,6 +58,13 @@
       "w": 1280,
       "h": 760,
       "title": "第一次启动：选了会睡眠的电脑，提醒一句"
+    },
+    "talk.dc.html": {
+      "x": 1360,
+      "y": 3350,
+      "w": 1240,
+      "h": 560,
+      "title": "和总管说话：直接接着说，单独聊的不再混在派出去的活里（待确认）"
     }
   },
   "order": [
@@ -67,7 +74,8 @@
     "move.dc.html",
     "offline.dc.html",
     "upgrade.dc.html",
-    "start-laptop.dc.html"
+    "start-laptop.dc.html",
+    "talk.dc.html"
   ],
   "notes": {},
   "designSystems": []
