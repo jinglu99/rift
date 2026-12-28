@@ -466,7 +466,7 @@ describe('the menu of a project', () => {
   it('archives what has ended, and says what stays', async () => {
     const f = await open();
     await button('归档所有任务');
-    expect(screen.getByText(/里 1 个已结束的任务/)).toBeOnTheScreen();
+    expect(screen.getByText(/里 1 个没在运行的任务/)).toBeOnTheScreen();
     expect(screen.getByText(/不会归档的：1 个运行中/)).toBeOnTheScreen();
     await button('归档');
     const sent = f.client.run.mock.calls

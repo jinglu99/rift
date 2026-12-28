@@ -34,7 +34,7 @@ const begin = async (todos: Todo[], events: Event[] = []) => {
     devices: [dev('nA', 'mbp', true)],
     url: '/task/nA/b',
     prep: (f) => {
-      f.reply('GET', `${TODOS}?q=`, { todos } satisfies TodoList);
+      f.reply('GET', `${TODOS}?q=&ended=1`, { todos } satisfies TodoList);
       f.reply('GET', '/v1/devices/nA/v1/categories', []);
     },
   });
@@ -68,7 +68,7 @@ it('asks in the conversation and takes a yes to what is shown', async () => {
     ask: { task_id: 'b', answered: true },
   };
   f.reply('PATCH', `${TODOS}/x`, done);
-  f.reply('GET', `${TODOS}?q=`, { todos: [done] } satisfies TodoList);
+  f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [done] } satisfies TodoList);
   await press('批准');
   expect(sent(f)).toEqual([['/x', { version: 2, approved: true }]]);
   expect(screen.getByText('你批准了，正在安排开工…')).toBeTruthy();

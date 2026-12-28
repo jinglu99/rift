@@ -1,7 +1,10 @@
 import {
   actsOf,
+  finishedText,
   noteOf,
   originOf,
+  partsOf,
+  placeOf,
   quickAsks,
   type Thing,
   thingKey,
@@ -95,13 +98,7 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
         </Text>
       </Page>
     );
-  const parts: [string, string | undefined][] = [
-    ['为什么要做', shown.why],
-    ['要你决定，是因为', shown.wait === 'major' ? shown.major : undefined],
-    ['怎么看', shown.ready],
-    ['结果', shown.result],
-    ['备注', shown.note],
-  ];
+  const place = placeOf(shown);
   const { more } = actsOf(shown);
   return (
     <Page>
@@ -136,19 +133,19 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
             {shown.title}
           </Text>
           {!!shown.text && <Markdown text={shown.text} />}
-          {parts.map(
-            ([name, words]) =>
-              !!words && (
-                <View key={name}>
-                  <Text style={[styles.name, { color: c.textSecondary }]}>
-                    {name}
-                  </Text>
-                  <Markdown text={words} />
-                </View>
-              ),
-          )}
-          {shown.column === 'now' && (
+          {partsOf(shown).map(([name, words]) => (
+            <View key={name}>
+              <Text style={[styles.name, { color: c.textSecondary }]}>
+                {name}
+              </Text>
+              <Markdown text={words} />
+            </View>
+          ))}
+          {(place === 'now' || place === 'finished') && (
             <Progress t={shown} note={noteOf(shown, now)} />
+          )}
+          {place === 'finished' && !!shown.result && (
+            <ForBoss text={shown.result} />
           )}
           {shown.clash?.map((x) => (
             <Pressable
@@ -318,6 +315,7 @@ function EditThing({ t, onClose }: { t: Thing; onClose(): void }) {
 function Progress({ t, note }: { t: Thing; note: string }) {
   const c = usePalette();
   const { did = [], doing, next, blocked } = t.card ?? {};
+  const finished = placeOf(t) === 'finished';
   const line = (key: string, mark: ReactNode, words: string, loud = false) => (
     <View key={key} style={styles.step}>
       {mark}
@@ -339,8 +337,13 @@ function Progress({ t, note }: { t: Thing; note: string }) {
       style={[styles.steps, { backgroundColor: c.fill }]}
     >
       {did.map((d) => line(d, check, d))}
-      {t.result
-        ? line('over', check, note, true)
+      {finished
+        ? line(
+            'over',
+            <Icon name="check-ring" size={16} color={c.textSecondary} />,
+            finishedText.now,
+            true,
+          )
         : line('doing', <Spinner size={16} />, doing || note, true)}
       {!!blocked &&
         line(
@@ -349,7 +352,36 @@ function Progress({ t, note }: { t: Thing; note: string }) {
           `卡住了：${blocked}`,
           true,
         )}
-      {!!next && line('next', <View style={styles.gap} />, next)}
+      {!!(finished || next) &&
+        line(
+          'next',
+          <View style={styles.gap} />,
+          finished ? finishedText.next : (next ?? ''),
+        )}
+    </View>
+  );
+}
+
+// ForBoss is what the agent wrote about its work for the boss that checks it.
+function ForBoss({ text }: { text: string }) {
+  const c = usePalette();
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        style={styles.fold}
+      >
+        <View style={open && styles.turned}>
+          <Icon name="chevron" size={16} color={c.textTertiary} />
+        </View>
+        <Text style={[styles.name, { color: c.textSecondary }]}>
+          {finishedText.words}
+        </Text>
+      </Pressable>
+      {open && <Markdown text={text} />}
     </View>
   );
 }
@@ -420,4 +452,6 @@ const styles = StyleSheet.create({
   steps: { gap: 6, padding: space.md, borderRadius: radius.control },
   step: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   gap: { width: 16 },
+  fold: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  turned: { transform: [{ rotate: '90deg' }] },
 });

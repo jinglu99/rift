@@ -122,7 +122,7 @@ function Notifications() {
   return (
     <Group
       title="通知"
-      note="任务等你处理、做完或出错时提醒。不想收某个项目的，在任务列表里长按它，选“消息免打扰”。"
+      note="任务等你处理、做完一轮或出错时提醒。不想收某个项目的，在任务列表里长按它，选“消息免打扰”。"
     >
       <SheetSwitch
         label="任务通知"

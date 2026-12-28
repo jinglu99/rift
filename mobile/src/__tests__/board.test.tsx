@@ -46,6 +46,16 @@ const hint = todo('h', '注册页加提示', {
   ready: '打开注册页，填错一次',
 });
 
+// A riftd from before says 'now' of it.
+const code = todo('c', '上传大图不再卡住', {
+  column: 'now',
+  shows: 'finished',
+  state: 'doing',
+  task_id: 't2',
+  result: '提交 a1b2c3，没合并',
+  card: { did: ['断了能接着传'], doing: '在改' },
+});
+
 const begin = async (
   todos: Todo[],
   p: Parameters<typeof openApp>[0] = {},
@@ -55,7 +65,7 @@ const begin = async (
     url: '/board',
     ...p,
     prep: (f) => {
-      f.reply('GET', `${TODOS}?q=`, { todos } satisfies TodoList);
+      f.reply('GET', `${TODOS}?q=&ended=1`, { todos } satisfies TodoList);
       f.reply('GET', '/v1/devices/nA/v1/categories', [
         { id: 'work', name: '工作', ways: { name: '小北' } } as Category,
       ]);
@@ -82,6 +92,20 @@ describe('the way to the board', () => {
     await begin([release, hint, login], { url: '/', size });
     await press('任务板，2 件等你，1 件在做');
     expect(screen).toHavePathname('/board');
+  });
+
+  it('does not take what is finished for what goes on', async () => {
+    await begin([release, login, code], { url: '/' });
+    expect(
+      screen.getByRole('button', { name: '任务板，1 件等你，1 件在做' }),
+    ).toBeTruthy();
+  });
+
+  it('says that something is to be checked when there is nothing else', async () => {
+    await begin([code], { url: '/' });
+    expect(
+      screen.getByRole('button', { name: '任务板，1 件已完成，等检查' }),
+    ).toBeTruthy();
   });
 
   it('is not there for devices without one', async () => {
@@ -141,7 +165,7 @@ describe('the board', () => {
 
   it('is read again when the device says that it changed', async () => {
     const f = await begin([release]);
-    f.reply('GET', `${TODOS}?q=`, { todos: [] });
+    f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [] });
     await act(async () => f.emit('nA', { kind: 'todos' }));
     expect(screen.getByRole('header', { name: '还没有事' })).toBeTruthy();
   });
@@ -160,6 +184,70 @@ describe('the board', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each(['list', 'cards'])(
+    'has what is finished apart, as %s, and says that it cannot be used',
+    async (view) => {
+      local.setItem('rift.board.view', view);
+      await begin([login, code]);
+      expect(
+        within(screen.getByLabelText('正在做')).queryByText('上传大图不再卡住'),
+      ).toBeNull();
+      const part = within(screen.getByLabelText('已完成'));
+      expect(part.getByText(/能试了会到「等你」/)).toBeTruthy();
+      await fireEvent.press(
+        part.getByRole('button', {
+          name: '上传大图不再卡住，还不能用，检查完叫你',
+        }),
+      );
+      expect(screen).toHavePathname('/thing/nA/c');
+    },
+  );
+
+  it('asks whether what is done in another way may end', async () => {
+    const f = await begin([
+      todo('n', '卡片放顶部', {
+        shows: 'you',
+        replace_ask: { id: 'o', title: '放进右侧栏' },
+      }),
+    ]);
+    await press('换成卡片');
+    expect(
+      screen.getByText(/^「放进右侧栏」接着做了，这件可以结束吗？/),
+    ).toBeTruthy();
+    f.reply(
+      'PATCH',
+      `${TODOS}/n`,
+      todo('n', '卡片放顶部', {
+        version: 3,
+        state: 'dropped',
+        column: 'done',
+        done_at: '2026-12-26T08:00:00Z',
+        replaced_by: { id: 'o', title: '放进右侧栏' },
+      }),
+    );
+    await press('结束这件');
+    expect(sent(f, 'PATCH')).toEqual([
+      ['/n', { version: 2, state: 'dropped', replaced_by: 'o' }],
+    ]);
+  });
+
+  it('says why something stands still', async () => {
+    await begin([
+      todo('e', '加上筛选', {
+        column: 'you',
+        wait: 'stopped',
+        halt: { why: 'error' },
+      }),
+      todo('u', '整理图片', {
+        column: 'you',
+        wait: 'stopped',
+        halt: { why: 'user' },
+      }),
+    ]);
+    for (const name of [/^加上筛选，出错停下了/, /^整理图片，你停下的/])
+      expect(screen.getByRole('button', { name })).toBeTruthy();
+  });
+
   it('takes something new', async () => {
     const f = await begin([]);
     f.reply('POST', TODOS, todo('x', '买菜'));
@@ -176,6 +264,36 @@ describe('the board', () => {
     ]);
   });
 
+  it('keeps what was not done too, with the reason, and gives it back', async () => {
+    const over = { column: 'done', done_at: '2026-12-26T08:00:00Z' } as const;
+    const list = [
+      todo('d', '换掉旧组件', { ...over, state: 'done', result: '更快了' }),
+      todo('x', '换首页大图', { ...over, state: 'dropped', note: '不用换' }),
+      todo('r', '卡片放顶部', {
+        ...over,
+        state: 'dropped',
+        replaced_by: { id: 'o', title: '放进右侧栏' },
+      }),
+    ];
+    const f = await begin(list);
+    f.reply('GET', `${TODOS}?q=&done=50&ended=1`, { todos: list });
+    await press(/^已结束/);
+    await wait();
+    expect(
+      screen.getByRole('button', {
+        name: '卡片放顶部，被取代：改由「放进右侧栏」接着做',
+      }),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: '没做的' }));
+    expect(screen.queryByText('换掉旧组件')).toBeNull();
+    await press('换首页大图，不做了：不用换');
+    f.reply('PATCH', `${TODOS}/x`, todo('x', '换首页大图', { version: 3 }));
+    await press('拿回来');
+    expect(sent(f, 'PATCH')).toEqual([
+      ['/x', { version: 2, state: 'next', remind_at: '' }],
+    ]);
+  });
+
   it('keeps what is done, to be searched', async () => {
     const f = await begin([
       todo('d', '换掉旧组件', {
@@ -183,7 +301,7 @@ describe('the board', () => {
         done_at: '2026-12-26T08:00:00Z',
       }),
     ]);
-    f.reply('GET', `${TODOS}?q=&done=50`, {
+    f.reply('GET', `${TODOS}?q=&done=50&ended=1`, {
       todos: [
         todo('d', '换掉旧组件', {
           column: 'done',
@@ -192,13 +310,15 @@ describe('the board', () => {
         }),
       ],
     });
-    f.reply('GET', `${TODOS}?q=%E7%99%BB%E5%BD%95&done=50`, { todos: [] });
-    await press(/^做完了/);
+    f.reply('GET', `${TODOS}?q=%E7%99%BB%E5%BD%95&done=50&ended=1`, {
+      todos: [],
+    });
+    await press(/^已结束/);
     await wait();
     expect(
       screen.getByRole('button', { name: '换掉旧组件，打开更快了' }),
     ).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText('搜索做完的事'), '登录');
+    await fireEvent.changeText(screen.getByLabelText('搜索已结束的事'), '登录');
     await wait();
     expect(screen.getByText('没有找到')).toBeTruthy();
   });
@@ -223,6 +343,21 @@ describe('one thing', () => {
     for (const s of ['找到原因', '正在改', '跑一遍检查'])
       expect(steps.getByText(s)).toBeTruthy();
     expect(screen.getByText('凭证过期了')).toBeTruthy();
+  });
+
+  it('keeps what its agent wrote for the boss out of the way until it is checked', async () => {
+    await open(code);
+    const steps = within(screen.getByLabelText('进展'));
+    for (const s of [
+      '断了能接着传',
+      '活干完了，等总管检查，现在还不能用',
+      '能试了会到「等你」，并写清怎么试',
+    ])
+      expect(steps.getByText(s)).toBeTruthy();
+    expect(screen.queryByText('在改')).toBeNull();
+    expect(screen.queryByText('提交 a1b2c3，没合并')).toBeNull();
+    await press('交给总管的说明');
+    expect(screen.getByText('提交 a1b2c3，没合并')).toBeTruthy();
   });
 
   it('is asked about, one question at a time', async () => {
@@ -269,7 +404,7 @@ describe('one thing', () => {
       ready: undefined,
     };
     f.reply('POST', `${TODOS}/h/back`, back);
-    f.reply('GET', `${TODOS}?q=`, { todos: [back] });
+    f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [back] });
     await press('还有问题');
     await fireEvent.changeText(screen.getByLabelText('哪里不对'), '没看到');
     await press('退回去改');
@@ -308,7 +443,7 @@ describe('one thing', () => {
       task_id: 't9',
     };
     f.reply('POST', `${TODOS}/n/start`, begun);
-    f.reply('GET', `${TODOS}?q=`, { todos: [begun] });
+    f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [begun] });
     await press('开始做');
     expect(f.client.createTask).not.toHaveBeenCalled();
     expect(screen).toHavePathname('/thing/nA/n');

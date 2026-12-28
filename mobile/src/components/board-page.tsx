@@ -2,22 +2,31 @@ import {
   actsOf,
   ALL,
   type BoardAct,
+  columnNote,
   columns,
   columnsOf,
   doneDay,
+  type EndFilter,
+  endOf,
+  ends,
+  endsAs,
   headline,
   kindOf,
   noteOf,
+  openColumns,
   originOf,
+  placeOf,
   tabsOf,
   type Thing,
   things,
   autosOf,
+  unchecked,
+  waitOf,
 } from '@shared/board';
 import { relativeTime } from '@shared/format';
 import { projectLabels } from '@shared/projects';
 import { routes } from '@shared/routes';
-import type { Category, Todo, TodoColumn, TodoList } from '@shared/types';
+import type { Category, Todo, TodoList } from '@shared/types';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
@@ -196,7 +205,7 @@ export function BoardPage() {
             发现该做的事，也会加到这里。
           </Text>
         )}
-        {(['you', 'now', 'next', 'later'] as TodoColumn[]).map(
+        {openColumns.map(
           (col) =>
             cols[col].length > 0 && (
               <View key={col} accessibilityLabel={columns[col]}>
@@ -206,6 +215,12 @@ export function BoardPage() {
                     style={[styles.heading, { color: c.textSecondary }]}
                   >
                     {columns[col]} {cols[col].length}
+                    {columnNote[col] && (
+                      <Text style={[styles.aside, { color: c.textTertiary }]}>
+                        {'  '}
+                        {columnNote[col]}
+                      </Text>
+                    )}
                   </Text>
                 )}
                 {cols[col].map((t) =>
@@ -227,15 +242,17 @@ export function BoardPage() {
         {cols.done.length > 0 && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`做完了，最近：${cols.done[0].title}`}
+            accessibilityLabel={`${columns.done}，最近：${cols.done[0].title}`}
             onPress={() => setHistory(true)}
             style={({ pressed }) => [
               styles.done,
               { borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <Icon name="check" size={18} color={c.textSecondary} />
-            <Text style={[styles.rowTitle, { color: c.text }]}>做完了</Text>
+            <Icon name="check" size={18} color={c.textDone} />
+            <Text style={[styles.rowTitle, { color: c.text }]}>
+              {columns.done}
+            </Text>
             <Text
               numberOfLines={1}
               style={[styles.note, styles.grow, { color: c.textTertiary }]}
@@ -252,7 +269,13 @@ export function BoardPage() {
   );
 }
 
-function Row({ t, note }: { t: Thing; note: string }) {
+function Row(props: {
+  t: Thing;
+  note: string;
+  // It was not done.
+  quiet?: boolean;
+}) {
+  const { t, note, quiet } = props;
   const c = usePalette();
   return (
     <Pressable
@@ -266,7 +289,15 @@ function Row({ t, note }: { t: Thing; note: string }) {
     >
       <Mark t={t} />
       <View style={styles.grow}>
-        <Text style={[styles.rowTitle, { color: c.text }]}>{t.title}</Text>
+        <Text
+          style={[
+            styles.rowTitle,
+            quiet && styles.plain,
+            { color: quiet ? c.textSecondary : c.text },
+          ]}
+        >
+          {t.title}
+        </Text>
         {note !== '' && (
           <Text
             numberOfLines={2}
@@ -288,12 +319,39 @@ function Card(props: {
 }) {
   const c = usePalette();
   const { t, now } = props;
+  const place = placeOf(t);
+  const wait = place === 'you' ? waitOf(t) : undefined;
   const says =
-    t.wait === 'major'
+    wait === 'major'
       ? t.major
-      : t.wait === 'test' && t.ready
+      : wait === 'test' && t.ready
         ? t.ready
         : noteOf(t, now);
+  const bad = wait === 'stopped' && t.halt?.why === 'error';
+  // Nothing is asked of the user about it, so it takes less room.
+  if (place === 'finished')
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t.title}，${unchecked}`}
+        onPress={() => openThing(t)}
+        style={[
+          styles.slim,
+          { backgroundColor: c.code, borderColor: c.separator },
+        ]}
+      >
+        <Text style={[styles.rowTitle, { color: c.text }]}>{t.title}</Text>
+        <View style={styles.slimNote}>
+          <Icon name="check-ring" size={14} color={c.textTertiary} />
+          <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
+            {unchecked}
+          </Text>
+          <Text style={[styles.note, { color: c.textTertiary }]}>
+            {relativeTime(t.updated_at, now)}
+          </Text>
+        </View>
+      </Pressable>
+    );
   return (
     <View
       style={[
@@ -309,12 +367,12 @@ function Card(props: {
         <Text style={[styles.cardTitle, { color: c.text }]}>{t.title}</Text>
         <Text
           numberOfLines={3}
-          style={[styles.says, { color: c.textSecondary }]}
+          style={[styles.says, { color: bad ? c.textError : c.textSecondary }]}
         >
           {says}
         </Text>
       </Pressable>
-      {t.column !== 'now' && <Acts t={t} onAct={props.onAct} />}
+      {place !== 'now' && <Acts t={t} onAct={props.onAct} />}
       <Text style={[styles.note, { color: c.textTertiary }]}>
         {[props.kind, originOf(t), relativeTime(t.updated_at, now)]
           .filter(Boolean)
@@ -427,6 +485,8 @@ function History(props: {
   const [limit, setLimit] = useState(PAGE);
   const [list, setList] = useState<Thing[]>([]);
   const [more, setMore] = useState(false);
+  const [which, setWhich] = useState<EndFilter>('all');
+  const shown = list.filter((t) => props.keep(t) && endsAs(t, which));
   const devices = Object.keys(boards).filter(deviceOnline).join();
   useEffect(() => {
     let live = true;
@@ -458,20 +518,44 @@ function History(props: {
   let day = '';
   return (
     <Page>
-      <PageHead title="做完了" back={{ go: props.onBack }} />
+      <PageHead title={columns.done} back={{ go: props.onBack }} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.body}
       >
         <TextInput
-          accessibilityLabel="搜索做完的事"
-          placeholder="搜索做完的事"
+          accessibilityLabel="搜索已结束的事"
+          placeholder="搜索已结束的事"
           placeholderTextColor={c.textTertiary}
           value={words}
           onChangeText={setWords}
           style={[styles.search, { color: c.text, backgroundColor: c.fill }]}
         />
-        {list.filter(props.keep).map((t) => {
+        <View accessibilityRole="radiogroup" style={styles.ends}>
+          {ends.map(([v, label]) => (
+            <Pressable
+              key={v}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: which === v }}
+              onPress={() => setWhich(v)}
+              style={[
+                styles.tab,
+                { backgroundColor: which === v ? c.cta : c.fill },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  { color: which === v ? c.ctaText : c.text },
+                ]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {shown.map((t) => {
+          const end = endOf(t);
           const d = doneDay(t.done_at ?? '', props.now);
           const head = d !== day;
           day = d;
@@ -485,11 +569,17 @@ function History(props: {
                   {d}
                 </Text>
               )}
-              <Row t={t} note={t.result || originOf(t)} />
+              <Row
+                t={t}
+                quiet={end.how !== 'done'}
+                note={
+                  [end.tag, end.text].filter(Boolean).join('：') || originOf(t)
+                }
+              />
             </View>
           );
         })}
-        {list.length === 0 && (
+        {shown.length === 0 && (
           <Text style={[styles.empty, { color: c.textTertiary }]}>
             没有找到
           </Text>
@@ -522,6 +612,7 @@ const styles = StyleSheet.create({
   },
   strip: { marginHorizontal: -20, flexGrow: 0 },
   tabs: { gap: space.sm, paddingHorizontal: 20, paddingVertical: space.sm },
+  ends: { flexDirection: 'row', gap: space.sm, paddingTop: space.sm },
   tab: {
     minHeight: 40,
     justifyContent: 'center',
@@ -557,6 +648,17 @@ const styles = StyleSheet.create({
     padding: space.lg,
     borderRadius: 18,
   },
+  slim: {
+    gap: 3,
+    marginBottom: space.sm,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+  },
+  slimNote: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  aside: { fontSize: 13, fontWeight: '400' },
+  plain: { fontWeight: '400' },
   cardTitle: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
   says: { fontSize: 14, lineHeight: 21, marginTop: 2 },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
