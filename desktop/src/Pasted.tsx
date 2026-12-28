@@ -7,14 +7,13 @@ import { Icon } from './Icon';
 export const typed = (paste: string) => (text: string) =>
   text.trim() ? `${text}\n${paste}` : paste;
 
-// usePastes keeps the long texts pasted into a message apart from what is typed. files takes a paste that is one or
-// more files.
-export function usePastes(
-  files: (e: React.ClipboardEvent) => void,
-  initial: string[] = [],
-) {
-  const [pastes, set] = useState(initial);
-  const onPaste = (e: React.ClipboardEvent) => {
+type SetPastes = (to: (all: string[]) => string[]) => void;
+
+// pasteInto keeps a long text pasted into an input apart from what is typed. files takes a paste that is one or more
+// files.
+export const pasteInto =
+  (files: (e: React.ClipboardEvent) => void, set: SetPastes) =>
+  (e: React.ClipboardEvent) => {
     files(e);
     if (e.defaultPrevented) return;
     const text = e.clipboardData.getData('text/plain').replaceAll('\r\n', '\n');
@@ -22,6 +21,14 @@ export function usePastes(
     e.preventDefault();
     set((all) => [...all, text]);
   };
+
+// usePastes holds the long texts pasted into a message.
+export function usePastes(
+  files: (e: React.ClipboardEvent) => void,
+  initial: string[] = [],
+) {
+  const [pastes, set] = useState(initial);
+  const onPaste = pasteInto(files, set);
   // More may have been pasted while the message was on its way.
   const sent = (what: string[]) =>
     set((all) =>

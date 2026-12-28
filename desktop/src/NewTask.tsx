@@ -612,6 +612,8 @@ export function NewTask(props: {
               online={props.online}
               text={prompt}
               onText={setPrompt}
+              pastes={pasted.pastes}
+              onPastes={pasted.set}
               onSaid={() => props.onBoss(boss)}
             />
           </>

@@ -293,6 +293,71 @@ describe('sending files', () => {
   });
 });
 
+describe('what goes to a boss', () => {
+  const ways = {
+    name: '小北',
+    style: 'steady',
+    talk: '简短',
+    batch: '由你判断',
+    worker: 'claude-code',
+    worker_mode: 'auto',
+    hands: 4,
+    wishes: [],
+  };
+
+  it('can have files and long pasted texts with it, also those put there for a new agent', async () => {
+    const f = await openApp({
+      devices: [dev('nA', 'mbp', true)],
+      url: '/new',
+      prep: (f) =>
+        f.reply('GET', '/v1/devices/nA/v1/categories', [
+          {
+            id: 'work',
+            name: '工作',
+            projects: [],
+            matched: [],
+            repos: [],
+            devices: [],
+            extensions: [],
+            boss_task_id: 'b1',
+            home_device_id: 'nA',
+            bosses: [{ task_id: 'b1', device_id: 'nA', n: 1, ways }],
+            ways,
+            avatar: {},
+          },
+        ]),
+    });
+    const boss = { title: '小北', role: 'boss', category_id: 'work' } as const;
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: task('b1', 'idle', boss) }),
+    );
+    mockLibrary.mockResolvedValueOnce(picked(photo('a.jpg')));
+    await add('从相册选图片');
+    await fireEvent.press(screen.getByRole('radio', { name: '小北，工作' }));
+    mockLibrary.mockResolvedValueOnce(picked(photo('b.jpg')));
+    await add('从相册选图片');
+    // They are good only in the conversation they were uploaded to.
+    expect(f.client.upload.mock.calls.map((c) => c.slice(0, 2))).toEqual([
+      ['nA', ''],
+      ['nA', 'b1'],
+      ['nA', 'b1'],
+    ]);
+    const long = Array.from({ length: 30 }, (_, i) => `日志 ${i}`).join('\n');
+    await fireEvent.changeText(screen.getByLabelText('告诉小北的事'), long);
+    await wait();
+    expect(screen.getByLabelText('查看复制的文本，30 行')).toBeOnTheScreen();
+    await press('发给它');
+    expect(f.client.send).toHaveBeenCalledWith(
+      'nA',
+      'b1',
+      expect.objectContaining({
+        text: `<pasted_text>\n${long}\n</pasted_text>`,
+        attachment_ids: ['a-a.jpg', 'a-b.jpg'],
+      }),
+    );
+  });
+});
+
 describe('showing files', () => {
   it('shows what a message came with, without an empty bubble, and opens it', async () => {
     const f = await open([

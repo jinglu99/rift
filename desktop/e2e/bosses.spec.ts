@@ -102,6 +102,74 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
   ).toContainText('4');
 });
 
+test('what is pasted for a boss reaches it as it does a new agent', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await begin(page);
+  await openNewTask(page);
+  const whom = page.getByRole('radiogroup', { name: '和谁聊' });
+  await whom.getByRole('radio', { name: /新的 Agent/ }).click();
+
+  const paste = (what: { text?: string; image?: string }) =>
+    page.locator('.big textarea').evaluate((el, w) => {
+      const dt = new DataTransfer();
+      if (w.text) dt.setData('text/plain', w.text);
+      if (w.image) {
+        const bytes = Uint8Array.from(atob(w.image), (c) => c.charCodeAt(0));
+        dt.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+      }
+      el.dispatchEvent(
+        new ClipboardEvent('paste', {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: dt,
+        }),
+      );
+    }, what);
+  const lines = (n: number) =>
+    Array.from({ length: n }, (_, i) => `日志 ${i + 1}`).join('\n');
+  const cards = page.getByRole('list', { name: '复制的文本' });
+
+  // A long text stays when the user turns to the boss, and another one joins it.
+  await paste({ text: lines(20) });
+  await expect(cards.getByRole('listitem')).toHaveCount(1);
+  await whom.getByRole('radio', { name: /小北/ }).click();
+  await expect(cards).toContainText('20 行');
+  const box = page.getByLabel('告诉小北的事');
+  await box.fill('看下这段日志');
+  await paste({ text: lines(30) });
+  await expect(cards).toContainText('30 行');
+  await expect(box).toHaveValue('看下这段日志');
+
+  await paste({
+    image:
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  });
+  const files = page.getByRole('list', { name: '待发送附件' });
+  await expect(files).toContainText('shot.png');
+  await expect(files.getByLabel('上传中')).toHaveCount(0);
+  await box.press('Enter');
+
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  const said = page.locator('.me').last();
+  await expect(said).toContainText('看下这段日志');
+  await expect(said).not.toContainText('日志 30');
+  await expect(
+    page.getByRole('button', { name: '查看复制的文本，30 行' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '预览 shot.png' }),
+  ).toBeVisible();
+  // The fake agent says back what it was told.
+  await expect(page.locator('.say').last()).toContainText('日志 30');
+
+  // Nothing of it waits for the next one.
+  await openNewTask(page);
+  await expect(page.locator('.big textarea')).toHaveValue('');
+  await expect(cards).toHaveCount(0);
+});
+
 test('in the web app work given away in a talk comes back to that talk', async () => {
   const rig = await launchWeb();
   close = rig.close;

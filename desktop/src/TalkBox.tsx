@@ -5,9 +5,10 @@ import {
   hasUploading,
   readyAttachmentIds,
 } from '../../shared/attachments';
-import { messageProblem } from '../../shared/pasted';
+import { joinMessage, messageProblem } from '../../shared/pasted';
 import { DraftStrip, useDraftAttachments } from './AttachmentViews';
 import { Icon } from './Icon';
+import { PastedStrip, pasteInto, typed } from './Pasted';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { newId } from './uuid';
 
@@ -17,29 +18,32 @@ export function TalkBox(props: {
   online: boolean;
   text: string;
   onText: (t: string) => void;
+  // The long texts pasted into it.
+  pastes: string[];
+  onPastes: (to: string[] | ((all: string[]) => string[])) => void;
   // It was said.
   onSaid: () => void;
 }) {
-  const { boss, text } = props;
+  const { boss, text, pastes } = props;
+  const message = joinMessage({ text, pastes });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const sendKey = useContext(SendKeys);
-  const att = useDraftAttachments(boss.device, '', setError);
+  const att = useDraftAttachments(boss.device, boss.task.id, setError);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => ref.current?.focus(), [boss.key]);
   const disabled = busy || !props.online;
 
   const start = async () => {
-    const t = text.trim();
     const ids = readyAttachmentIds(att.drafts);
-    if (disabled || hasUploading(att.drafts) || (!t && ids.length === 0))
+    if (disabled || hasUploading(att.drafts) || (!message && ids.length === 0))
       return;
-    const problem = messageProblem(t);
+    const problem = messageProblem(message);
     if (problem) return setError(problem);
     setBusy(true);
     setError('');
     const sent = await window.rift.send(boss.device, boss.task.id, {
-      text: t,
+      text: message,
       client_msg_id: newId(),
       // It may be at something: this comes next then, as in its own conversation.
       ...(['running', 'waiting'].includes(boss.task.status)
@@ -51,6 +55,7 @@ export function TalkBox(props: {
     if (!sent.ok) return setError(sent.error);
     att.reset();
     props.onText('');
+    props.onPastes([]);
     props.onSaid();
   };
 
@@ -70,13 +75,19 @@ export function TalkBox(props: {
           disabled={disabled}
           onRemove={att.remove}
         />
+        <PastedStrip
+          pastes={pastes}
+          disabled={disabled}
+          onChange={props.onPastes}
+          onType={(p) => props.onText(typed(p)(text))}
+        />
         <textarea
           ref={ref}
           value={text}
           aria-label={`告诉${boss.name}的事`}
           placeholder={`比如：登录改成手机号登录，再把说明文档补上。${sendHint(sendKey)}`}
           onChange={(e) => props.onText(e.target.value)}
-          onPaste={att.onPaste}
+          onPaste={pasteInto(att.onPaste, props.onPastes)}
           onKeyDown={(e) => {
             const does = enterDoes(e.nativeEvent, sendKey);
             if (does === 'newline') breakLine(e);
@@ -102,7 +113,7 @@ export function TalkBox(props: {
           <button
             className="send"
             aria-label="发给它"
-            disabled={disabled || !canSendMessage(text.trim(), att.drafts)}
+            disabled={disabled || !canSendMessage(message, att.drafts)}
             onClick={() => void start()}
           >
             <Icon name="up" size={16} />

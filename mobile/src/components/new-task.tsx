@@ -195,7 +195,11 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const device = chosen?.info.device_id ?? '';
   // riftd only opens chats for the device's owner, not for users it is shared with.
   const canChat = chosen?.mine !== false;
-  const files = useAttachments({ key: FORM, device, taskId: '' });
+  // What goes to a boss belongs to its conversation, which is there already.
+  const to = boss
+    ? { device: boss.device, taskId: boss.task.id }
+    : { device, taskId: '' };
+  const files = useAttachments({ key: FORM, ...to });
 
   // Read when projects arrive, without refetching them on every task update.
   const latest = useRef({ canChat, tasks: state.tasks });
@@ -331,17 +335,22 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const startTalk = async (b: Boss, text: string) => {
     if (!client || busy) return;
     if (draft.problem) return setError(draft.problem);
-    if (!text) return setError(`先写下要${b.name}做什么`);
+    if (!text && !files.ready) return setError(`先写下要${b.name}做什么`);
+    if (files.uploading) return setError('附件还在上传，等它传完');
     setBusy(true);
     setError('');
     try {
+      const ids = await files.ids();
+      if (!ids) throw new Error('附件没有传上去，先重试或移除它');
       // It may be at something: this comes next then.
       const queue = ['running', 'waiting'].includes(b.task.status);
       await client.send(b.device, b.task.id, {
         text,
         client_msg_id: msgId(),
         ...(queue ? { mode: 'queue' as const } : {}),
+        ...(ids.length ? { attachment_ids: ids } : {}),
       });
+      files.sent(ids);
       rememberWhom(whomOf(b));
       drop(FORM);
       router.dismissTo(taskHref(b.device, b.task.id));
@@ -444,9 +453,9 @@ export function NewTask(props: { device?: string; dir?: string }) {
               />
             </View>
           )}
-          {!boss && files.drafts.length > 0 && (
+          {files.drafts.length > 0 && (
             <View style={styles.files}>
-              <DraftStrip files={files} device={device} taskId="" />
+              <DraftStrip files={files} {...to} />
             </View>
           )}
           {boss ? (
@@ -551,7 +560,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
             </View>
           )}
           <View style={[styles.foot, { borderTopColor: c.separator }]}>
-            {!boss && <AttachButton files={files} disabled={!chosen} />}
+            <AttachButton files={files} disabled={!boss && !chosen} />
             <View style={styles.grow} />
             <Button
               label={boss ? '发给它' : '开始'}
