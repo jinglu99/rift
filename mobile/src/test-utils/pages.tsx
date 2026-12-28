@@ -73,13 +73,14 @@ export const tablet = [1180, 820] as const;
 
 type Shape = readonly [number, number];
 
-const shape = ([width, height]: Shape) => {
-  const window = { width, height, scale: 1, fontScale: 1 };
+const shape = ([width, height]: Shape, fontScale = 1) => {
+  const window = { width, height, scale: 1, fontScale };
   Dimensions.set({ window, screen: window });
 };
 
-// resize folds, unfolds or turns the device while the app runs.
-export const resize = (to: Shape) => act(async () => shape(to));
+// resize folds, unfolds or turns the device while the app runs, or changes how large its text is.
+export const resize = (to: Shape, fontScale?: number) =>
+  act(async () => shape(to, fontScale));
 
 // openPages starts the app's own pages inside what the test puts around them.
 export async function openPages(

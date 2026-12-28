@@ -7,16 +7,30 @@ import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // Drop is a choice made elsewhere, shown as what it is now.
-export function Drop(props: { text: string; label: string; onPress(): void }) {
+export function Drop(props: {
+  text: string;
+  label: string;
+  // It is in a narrow column: what does not fit goes on in a second line.
+  wraps?: boolean;
+  onPress(): void;
+}) {
   const c = usePalette();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
+      hitSlop={props.wraps ? { top: 4, bottom: 4 } : undefined}
       onPress={props.onPress}
-      style={({ pressed }) => [styles.drop, { opacity: pressed ? 0.5 : 1 }]}
+      style={({ pressed }) => [
+        styles.drop,
+        props.wraps && styles.low,
+        { opacity: pressed ? 0.5 : 1 },
+      ]}
     >
-      <Text numberOfLines={1} style={[styles.text, { color: c.textSecondary }]}>
+      <Text
+        numberOfLines={props.wraps ? 2 : 1}
+        style={[styles.text, { color: c.textSecondary }]}
+      >
         {props.text}
       </Text>
       <Icon name="chevron-down" size={15} color={c.textTertiary} />
@@ -41,6 +55,7 @@ const about = (d: FilterDevice) =>
 export function DeviceFilter(props: {
   devices: FilterDevice[];
   only: string | undefined;
+  wraps?: boolean;
   onOnly(device: string | undefined): void;
 }) {
   const { devices, only } = props;
@@ -60,6 +75,7 @@ export function DeviceFilter(props: {
       <Drop
         text={elsewhere ? `${text}，别处有 ${elsewhere} 个等你` : text}
         label={`只看一台设备：${text}`}
+        wraps={props.wraps}
         onPress={() => setChoosing(true)}
       />
       {choosing && (
@@ -92,5 +108,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     flexShrink: 1,
   },
+  // Two of them may be on top of each other.
+  low: { minHeight: 36 },
   text: { fontSize: 14, lineHeight: 20, fontWeight: '500', flexShrink: 1 },
 });

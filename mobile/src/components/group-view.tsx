@@ -11,7 +11,7 @@ import { ProjectMenu } from '@/components/project-menu';
 import { devicesText } from '@/components/task-list';
 import { TaskRow } from '@/components/task-row';
 import type { TaskListing } from '@/components/use-task-list';
-import { usePanes } from '@/layout/panes';
+import { usePanes, useTight } from '@/layout/panes';
 import { open } from '@/layout/go';
 import { searchHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -41,22 +41,29 @@ export function GroupView(props: {
   const { section: s, listing } = props;
   const [menu, setMenu] = useState(false);
   const { split, task, hideList } = usePanes();
+  const tight = useTight();
   const { deviceName, deviceOnline } = useTaskStore();
   const where =
     s.kind === 'device' ? '' : devicesText(s, deviceName, deviceOnline);
   return (
     <>
-      <View style={styles.head}>
+      <View style={[styles.head, tight && styles.headTight]}>
         {split && (
           <IconButton
             icon="sidebar"
+            yields
             label="收起任务列表"
             disabled={!task}
             onPress={hideList}
           />
         )}
-        <IconButton icon="back" label="返回全部项目" onPress={props.onBack} />
-        {s.key !== RECENT && (
+        <IconButton
+          icon="back"
+          label="返回全部项目"
+          yields={split}
+          onPress={props.onBack}
+        />
+        {s.key !== RECENT && !tight && (
           <GroupIcon
             name={s.name.split(' · ')[0]}
             chat={s.kind === 'chats'}
@@ -64,11 +71,18 @@ export function GroupView(props: {
             size={32}
           />
         )}
-        <View style={styles.words}>
+        <View
+          style={[
+            styles.words,
+            split && styles.wanting,
+            tight && styles.wordsTight,
+          ]}
+        >
           <Text
             numberOfLines={1}
             accessibilityRole="header"
-            style={[styles.name, { color: c.text }]}
+            maxFontSizeMultiplier={tight ? 1.3 : undefined}
+            style={[styles.name, tight && styles.nameTight, { color: c.text }]}
           >
             {s.name}
           </Text>
@@ -86,11 +100,13 @@ export function GroupView(props: {
             <>
               <IconButton
                 icon="search"
+                yields={split}
                 label={`搜索 ${s.name}`}
                 onPress={() => open(searchHref(s.rows[0].task.key), false)}
               />
               <IconButton
                 icon="more"
+                yields={split}
                 label={`${s.name} 的更多操作`}
                 onPress={() => setMenu(true)}
               />
@@ -122,7 +138,12 @@ const styles = StyleSheet.create({
     paddingRight: 20,
   },
   words: { flex: 1, minWidth: 0, marginLeft: space.md },
+  // Asks for as much as its text is long, for which the buttons give way.
+  wanting: { flexBasis: 'auto' },
+  headTight: { paddingRight: space.sm },
+  wordsTight: { marginLeft: space.xs },
   name: { fontSize: 20, lineHeight: 27, fontWeight: '700' },
+  nameTight: { fontSize: 17, lineHeight: 24 },
   about: { fontSize: 13, lineHeight: 18 },
   list: { flex: 1 },
   // Clear of the entry for a new task that floats over its end.

@@ -1,10 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Event, Task } from '@shared/types';
 import { router } from 'expo-router';
-import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 import { BackHandler, StyleSheet } from 'react-native';
 
 import { dev, task } from '@/test-utils/fixtures';
-import { openInW } from '@/test-utils/open-app';
+import { enter, openInW } from '@/test-utils/open-app';
 import { foldable, phone, resize, tablet } from '@/test-utils/pages';
 
 type App = Awaited<ReturnType<typeof openInW>>;
@@ -221,6 +222,116 @@ describe('the width of the list', () => {
       },
     );
     expect(wide()).toBe(248);
+  });
+});
+
+describe('the head of a narrow list', () => {
+  // As an unfolded phone shows it with the edge as far left as it goes.
+  async function narrow(f?: Parameters<typeof openInW>[0]) {
+    await AsyncStorage.setItem(
+      'rift.layout.width',
+      JSON.stringify({ tall: 220 }),
+    );
+    return openInW({
+      devices: [dev('nA', 'mbp', true), dev('nB', 'mini', true)],
+      group: undefined,
+      url: '/task/nA/t1',
+      size: foldable,
+      ...f,
+    });
+  }
+  const style = (e: { props: { style?: unknown } }) =>
+    StyleSheet.flatten(e.props.style as never) as Record<string, unknown>;
+  const buttons = ['收起任务列表', '搜索', '设备', '设置'];
+  const job = (id: string, title: string, over: Partial<Task> = {}) =>
+    task(id, 'idle', { title, ...over });
+  const name = '折叠屏左右分栏时标题被挤坏';
+  const row = () => screen.getByRole('link', { name });
+  const lines = () => row().props.numberOfLines;
+
+  it('keeps its title whole and in one line: the buttons give way, and it grows only so far', async () => {
+    const f = await narrow();
+    await tell(f, task('t1', 'idle'));
+    const title = screen.getByRole('header', { name: '任务' });
+    expect(title.props.numberOfLines).toBe(1);
+    expect(style(title).flexShrink).toBe(0);
+    const least = buttons.map((b) => {
+      const s = style(screen.getByLabelText(b));
+      expect(s.flexShrink).toBeGreaterThan(0);
+      return s.minWidth as number;
+    });
+    // Two characters at their largest, the buttons at their narrowest and the edges fit in the narrowest list.
+    const most = 2 * 22 * title.props.maxFontSizeMultiplier;
+    expect(most + least.reduce((a, b) => a + b) + 2 * 8).toBeLessThanOrEqual(
+      220,
+    );
+  });
+
+  it('says in full what is shown, in as many lines as that takes', async () => {
+    const f = await narrow();
+    await tell(f, task('t1', 'idle'));
+    const all = screen.getByText('全部设备');
+    expect(all.props.numberOfLines).toBe(2);
+    const how = screen.getByText('按项目，最近活动');
+    expect(how.props.numberOfLines).toBe(2);
+    const line = screen.getByLabelText('只看一台设备：全部设备').parent!;
+    expect(style(line).flexWrap).toBe('wrap');
+    // No line is taken by a state there is nothing to say about.
+    expect(screen.queryByRole('summary')).toBeNull();
+    await act(async () => f.connection('nA', 'connecting'));
+    expect(screen.getByRole('summary')).toHaveTextContent('正在同步…');
+  });
+
+  it('is as it was on a phone, also with large text', async () => {
+    const f = await narrow({ url: '/', size: phone });
+    await tell(f, job('t1', name, { pinned_at: '2026-12-22T00:00:00Z' }));
+    await resize(phone, 2);
+    const title = screen.getByRole('header', { name: '任务' });
+    expect(title.props.maxFontSizeMultiplier).toBeUndefined();
+    expect(style(screen.getByLabelText('搜索')).flexShrink).toBeUndefined();
+    expect(screen.getByText('全部设备').props.numberOfLines).toBe(1);
+    const line = screen.getByLabelText('只看一台设备：全部设备').parent!;
+    expect(style(line).flexWrap).toBeUndefined();
+    await enter('w');
+    expect(lines()).toBe(1);
+  });
+
+  it('names a project that is open, for which its tile makes room', async () => {
+    const f = await narrow({ group: { key: 'name:w', task: 'nA/t1' } });
+    await tell(f, task('t1', 'idle'));
+    const tile = () => screen.queryByText('W', { includeHiddenElements: true });
+    expect(screen.getByRole('header', { name: 'w' })).toBeOnTheScreen();
+    expect(tile()).toBeNull();
+    for (const b of ['返回全部项目', '搜索 w', 'w 的更多操作'])
+      expect(style(screen.getByLabelText(b)).flexShrink).toBeGreaterThan(0);
+    await resize(tablet);
+    expect(tile()).toBeOnTheScreen();
+  });
+
+  it('gives the name of a task two lines and the whole width while it is narrow for its text', async () => {
+    const f = await narrow({ group: { key: 'name:w', task: 'nA/t1' } });
+    await tell(f, job('t1', name));
+    // The time is beside the name only where there is room for both.
+    const beside = () =>
+      row().parent!.parent!.children.some(
+        (e) => typeof e !== 'string' && e.props.children === '刚刚',
+      );
+    expect(lines()).toBe(2);
+    expect(beside()).toBe(false);
+    expect(screen.getByText('刚刚')).toBeOnTheScreen();
+    await resize(tablet);
+    expect(lines()).toBe(1);
+    expect(beside()).toBe(true);
+    await resize(tablet, 1.3);
+    expect(lines()).toBe(2);
+  });
+
+  it('says once why a task failed, and still when', async () => {
+    const f = await narrow({ group: { key: 'name:w', task: 'nA/t1' } });
+    await tell(f, task('t1', 'error', { title: name, last_error: '网络断开' }));
+    const list = within(screen.getByTestId('list-pane'));
+    expect(list.getAllByText('网络断开')).toHaveLength(1);
+    expect(list.getByText('刚刚')).toBeOnTheScreen();
   });
 });
 

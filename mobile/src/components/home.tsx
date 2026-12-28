@@ -138,6 +138,7 @@ function HomeHead() {
       {split && (
         <IconButton
           icon="sidebar"
+          yields
           label="收起任务列表"
           // Without a task there would be nothing left on screen.
           disabled={!task}
@@ -146,22 +147,28 @@ function HomeHead() {
       )}
       <Text
         accessibilityRole="header"
+        numberOfLines={1}
+        // Beside a page there is no more room for it than that, however large the text is.
+        maxFontSizeMultiplier={split ? 1.5 : undefined}
         style={[split ? styles.small : styles.title, { color: c.text }]}
       >
         任务
       </Text>
       <IconButton
         icon="search"
+        yields={split}
         label="搜索"
         onPress={() => open(searchHref(), split && !!task)}
       />
       <IconButton
         icon="monitor"
+        yields={split}
         label="设备"
         onPress={() => router.push('/devices')}
       />
       <IconButton
         icon="settings"
+        yields={split}
         label="设置"
         onPress={() => router.push('/settings')}
       />
@@ -239,7 +246,14 @@ const styles = StyleSheet.create({
   },
   beside: { paddingLeft: space.sm },
   title: { flex: 1, fontSize: 30, lineHeight: 38, fontWeight: '700' },
-  small: { flex: 1, fontSize: 22, lineHeight: 30, fontWeight: '700' },
+  // Never narrower than its text: the buttons give way.
+  small: {
+    flexGrow: 1,
+    flexShrink: 0,
+    fontSize: 22,
+    lineHeight: 30,
+    fontWeight: '700',
+  },
   main: { flex: 1 },
   body: { padding: 20, gap: space.lg },
   p: { fontSize: 15, lineHeight: 21 },
