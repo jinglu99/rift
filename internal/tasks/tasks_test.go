@@ -1233,3 +1233,23 @@ func TestSendRejectsBadMessages(t *testing.T) {
 		t.Fatalf("%d user messages, want the prompt and one more", n)
 	}
 }
+
+// A new task is stored before it is ready to be opened, as its attachments are moved in between. Listed then, it would be
+// said not to exist by whoever opens it.
+func TestTasksNotReadyYetAreNotListed(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	ready := e.create(t, protocol.PermissionAll, "hi")
+	if _, err := e.st.CreateTask(ctx, protocol.Task{ID: "t_soon", Title: "x", Workdir: e.workdir, Agent: protocol.AgentClaudeCode}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := e.m.Tasks(ctx)
+	if err != nil || len(list) != 1 || list[0].ID != ready.ID {
+		t.Errorf("listed %+v, %v", list, err)
+	}
+	for _, x := range list {
+		if _, err := e.m.Events(ctx, x.ID, 0, 0); err != nil {
+			t.Errorf("open %s: %v", x.ID, err)
+		}
+	}
+}

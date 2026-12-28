@@ -737,6 +737,8 @@ func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// A row is there a little before its task can be opened; clients hear of it once it can.
+	list = slices.DeleteFunc(list, func(t protocol.Task) bool { return m.tasks[t.ID] == nil })
 	for i := range list {
 		if t := m.tasks[list[i].ID]; t != nil {
 			list[i].BackgroundRunning = int(t.inBackground.Load())
