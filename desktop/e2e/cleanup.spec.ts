@@ -1,0 +1,150 @@
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+import type { Task, TodoList } from '../../shared/types';
+import {
+  launchWeb,
+  loginWeb,
+  openSettings,
+  riftdCall,
+  taskGroup,
+  type WebRig,
+} from './launch';
+
+let close: (() => Promise<void>) | undefined;
+test.afterEach(async () => {
+  await close?.();
+  close = undefined;
+});
+
+const git = (dir: string, ...args: string[]) =>
+  execFileSync(
+    'git',
+    ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+    { cwd: dir, encoding: 'utf8' },
+  );
+
+const tasks = async (rig: WebRig) =>
+  (await riftdCall(rig.box.socket, 'GET', '/v1/tasks')).data as Task[];
+
+// give has the boss give work out on a branch of its own and returns the task once it is done.
+async function give(rig: WebRig, title: string, branch: string) {
+  const { page } = rig;
+  const box = page.getByLabel('消息');
+  await box.fill(
+    `[[rift start_task ${JSON.stringify({ text: title, title, project: 'proj', branch })}]]`,
+  );
+  await box.press('Enter');
+  await expect(
+    page.getByRole('button', { name: `「${title}」做完了` }),
+  ).toBeVisible({ timeout: 20_000 });
+  return (await tasks(rig)).find((t) => t.branch === branch)!;
+}
+
+const commit = (t: Task, file: string) => {
+  fs.writeFileSync(path.join(t.workdir, file), file);
+  git(t.workdir, 'add', '-A');
+  git(t.workdir, 'commit', '-qm', `加上 ${file}`);
+};
+
+// right is the user's 没问题 on the board.
+async function right(rig: WebRig, t: Task) {
+  const { data } = await riftdCall(rig.box.socket, 'GET', '/v1/todos');
+  const todo = (data as TodoList).todos.find((x) => x.task_id === t.id)!;
+  const { status } = await riftdCall(
+    rig.box.socket,
+    'PATCH',
+    `/v1/todos/${todo.id}`,
+    { state: 'done' },
+  );
+  expect(status).toBe(200);
+}
+
+const rowOf = (page: Page, title: string) =>
+  page
+    .getByRole('dialog', { name: /清理/ })
+    .getByRole('group', { name: title, exact: true });
+
+test('the user cleans up what is done with, loses only what they agreed to, and brings it back', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, workdir } = rig;
+  git(workdir, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(workdir, 'app.txt'), 'app');
+  git(workdir, 'add', '-A');
+  git(workdir, 'commit', '-qm', 'first');
+  await loginWeb(page);
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '展开没有总管的项目' }).click();
+  await page.getByRole('button', { name: 'proj归小北' }).click();
+  await page.getByRole('button', { name: '让小北开始工作' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+
+  const good = await give(rig, '登录页能记住账号', 'fix/login');
+  commit(good, 'login.txt');
+  git(workdir, 'merge', '-q', '--ff-only', 'fix/login');
+  await right(rig, good);
+  const draft = await give(rig, '换一版首页', 'feat/home');
+  commit(draft, 'home.txt');
+  fs.writeFileSync(path.join(draft.workdir, '草稿.md'), '还没写完');
+
+  await page.getByRole('button', { name: '清理', exact: true }).click();
+  const box = page.getByRole('dialog', { name: '清理小北派出去的任务' });
+  await expect(rowOf(page, good.title).getByRole('checkbox')).toBeChecked();
+  const risky = rowOf(page, draft.title);
+  await expect(risky.getByRole('checkbox')).not.toBeChecked();
+  await expect(risky).toContainText('会找不回来：没提交的新文件 1 个：草稿.md');
+  await expect(risky).toContainText('分支 feat/home 会留着');
+  await box.getByRole('button', { name: '清理 1 个' }).click();
+  await expect(box).toContainText('清了 1 个');
+  expect(fs.existsSync(good.workdir)).toBe(false);
+  expect(git(workdir, 'branch', '--list', 'fix/login')).toBe('');
+  expect(fs.existsSync(draft.workdir)).toBe(true);
+
+  // What would be lost is asked about once more, by its name.
+  await risky.getByRole('checkbox').check();
+  await box.getByRole('button', { name: '清理 1 个' }).click();
+  const sure = page.getByRole('alertdialog');
+  await expect(sure).toContainText('草稿.md');
+  await sure.getByRole('button', { name: '取消' }).click();
+  expect(fs.existsSync(draft.workdir)).toBe(true);
+
+  await box.getByRole('radio', { name: '清理记录' }).click();
+  await box.getByRole('button', { name: `找回${good.title}` }).click();
+  await expect(page.locator('.head .title')).toHaveText(good.title);
+  expect(fs.readFileSync(path.join(good.workdir, 'login.txt'), 'utf8')).toBe(
+    'login.txt',
+  );
+});
+
+test('cleaning by itself is turned on with a look at what is there already', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await openSettings(page, '总管');
+  const auto = page.getByRole('switch', { name: '自动清理做完的任务' });
+  await expect(auto).not.toBeChecked();
+  await auto.click();
+  const box = page.getByRole('dialog', { name: '打开自动清理' });
+  await expect(box).toContainText('不勾的留着');
+  await box.getByRole('button', { name: '取消' }).click();
+  await expect(auto).not.toBeChecked();
+  await auto.click();
+  await box.getByRole('button', { name: '打开', exact: true }).click();
+  await expect(box).toHaveCount(0);
+  await expect(auto).toBeChecked();
+  await page
+    .getByRole('radiogroup', { name: '没改代码的，做完多久后清' })
+    .getByRole('radio', { name: '3 天' })
+    .click();
+  await expect
+    .poll(async () => {
+      const { data } = await riftdCall(rig.box.socket, 'GET', '/v1/categories');
+      return (data as { clean?: { on: boolean; after_hours: number } }[])[0]
+        .clean;
+    })
+    .toMatchObject({ on: true, after_hours: 72 });
+  await expect(taskGroup(page, '总管')).toHaveCount(0);
+});

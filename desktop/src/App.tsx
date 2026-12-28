@@ -73,11 +73,13 @@ import { doingNow, startPrompt, type Thing, things } from '../../shared/board';
 import { BoardPage } from './Board';
 import { useBoards } from './useboard';
 import { useBosses } from './categories';
+import { Cleanup } from './Cleanup';
 import { OtherTasks } from './Bosses';
 import { useTaskActions } from './taskactions';
 import { type ListedProject, projectNamer } from '../../shared/projects';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
 import { bossFor, bossy } from '../../shared/bosses';
+import { ownDevices } from '../../shared/bosspage';
 import { needsYou } from '../../shared/sessionlist';
 import { agentHosts, taskAgentHost } from '../../shared/agentchoice';
 import type { ModelPick } from '../../shared/agentpick';
@@ -182,6 +184,8 @@ export function App(props: { onAppearance: () => void }) {
   }>({});
   // The board shows instead of a task or the new-task page.
   const [board, setBoard] = useState(false);
+  // The boss whose finished tasks the user is cleaning up, by its category.
+  const [cleaning, setCleaning] = useState('');
   // n remounts the dialog so each opening starts empty with its own scope.
   const [search, setSearch] = useState<{
     n: number;
@@ -823,6 +827,12 @@ export function App(props: { onAppearance: () => void }) {
         '一台已经不在的设备'
       }
       onBossSettings={() => openSettings({ cat: 'bosses' })}
+      onClean={
+        task.role === 'boss' &&
+        Object.values(categories).some((l) => l?.some((c) => c.clean))
+          ? () => setCleaning(task.category_id ?? '')
+          : undefined
+      }
       onTalkAside={() => void talkAside(task)}
       onLegacyMemory={() =>
         openSettings({ cat: 'memory', on: task.device, legacy: true })
@@ -1024,6 +1034,23 @@ export function App(props: { onAppearance: () => void }) {
                   }
                 />
               </div>
+            )}
+            {cleaning && (
+              <Cleanup
+                id={cleaning}
+                name={
+                  bosses.find((b) => b.task.category_id === cleaning)?.name ??
+                  '总管'
+                }
+                own={ownDevices(devices, '')}
+                categories={categories}
+                now={now}
+                onOpenTask={(device, id) => {
+                  setCleaning('');
+                  select(taskKey(device, id));
+                }}
+                onClose={() => setCleaning('')}
+              />
             )}
             {search && (
               <SearchDialog

@@ -88,6 +88,9 @@ import type {
   WorktreeStatus,
   Category,
   CategoryChange,
+  CleanList,
+  CleanPick,
+  CleanResponse,
   StartBossRequest,
   Todo,
   TodoChange,
@@ -459,6 +462,18 @@ export type Rift = {
   ): Promise<Reply<Task>>;
   // A conversation with the boss about one thing, beside its own.
   startBossChat(device: string, id: string): Promise<Reply<Task>>;
+  // What a boss's tasks on a device are done with, to clean up or bring back (decision 0222).
+  cleanable(device: string, id: string): Promise<Reply<CleanList>>;
+  cleanTasks(
+    device: string,
+    id: string,
+    tasks: CleanPick[],
+  ): Promise<Reply<CleanResponse>>;
+  restoreCleaned(
+    device: string,
+    id: string,
+    record: string,
+  ): Promise<Reply<Task>>;
   // Switches the model, also while the agent is running.
   setModel(device: string, id: string, model: string): Promise<Reply<Task>>;
   // '' puts the agent's default reasoning effort back.

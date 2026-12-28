@@ -435,6 +435,8 @@ export function BossHead(props: {
   task: DeviceTask;
   boss?: Boss;
   disabled: boolean;
+  // Missing while no device of the user can clean up.
+  onClean?: () => void;
   onSettings: () => void;
   onTalkAside: () => void;
 }) {
@@ -468,6 +470,15 @@ export function BossHead(props: {
         <StopAll boss={boss} />
       )}
       <Talks boss={boss} disabled={disabled} onTalkAside={props.onTalkAside} />
+      {props.onClean && (
+        <button
+          className="hbtn"
+          title="清理做完的任务，也能找回清过的"
+          onClick={props.onClean}
+        >
+          清理
+        </button>
+      )}
       <button className="hbtn" title="它怎么做事" onClick={props.onSettings}>
         <Icon name="settings" />
         做法

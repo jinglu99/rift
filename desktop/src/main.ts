@@ -72,6 +72,7 @@ import type {
   UpdateProjectRequest,
   UpdateStatus,
   CategoryChange,
+  CleanPick,
   StartBossRequest,
   TodoChange,
 } from '../../shared/types';
@@ -865,6 +866,19 @@ app.whenReady().then(() => {
     'riftd:start-boss',
     (_e, device: string, id: string, req: StartBossRequest) =>
       call(routes.startBoss(device, id, req)),
+  );
+  ipcMain.handle('riftd:cleanable', (_e, device: string, id: string) =>
+    call(routes.cleanable(device, id)),
+  );
+  ipcMain.handle(
+    'riftd:clean-tasks',
+    (_e, device: string, id: string, tasks: CleanPick[]) =>
+      call(routes.cleanTasks(device, id, tasks)),
+  );
+  ipcMain.handle(
+    'riftd:restore-cleaned',
+    (_e, device: string, id: string, record: string) =>
+      call(routes.restoreCleaned(device, id, record)),
   );
   ipcMain.handle('riftd:start-boss-chat', (_e, device: string, id: string) =>
     call(routes.startBossChat(device, id)),
