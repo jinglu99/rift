@@ -45,9 +45,13 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	if err == nil {
 		err = m.tell(ctx, t)
 	}
+	boss := t.kin.role == protocol.RoleBoss
 	t.mu.Unlock()
 	if done {
 		m.letGo(ctx, id)
+	}
+	if done && boss {
+		m.handOver(ctx, id)
 	}
 	if err != nil {
 		log.Printf("task %s: pass on what became of its work: %v", id, err)
@@ -98,14 +102,14 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, err error
 	default:
 		text = orElse(text, "它没有写结论，用 read_task 看看它做了什么。")
 	}
-	if t.kin.parentDevice != "" {
-		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), t.kin.parentDevice, t.kin.parent, from, clipped(text, reportLen))
+	device, to := m.hears(t.kin)
+	if device != "" {
+		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), device, to, from, clipped(text, reportLen))
 		if ok && err == nil {
 			m.pumps.Go(func() { m.sendOut(context.Background()) })
 		}
 		return "", err
 	}
-	to := m.inCharge(t.kin.parent)
 	ok, err := m.opt.Store.Report(ctx, to, from, clipped(text, reportLen))
 	if !ok || err != nil {
 		return "", err
@@ -196,5 +200,7 @@ func (m *Manager) catchUp(ctx context.Context) error {
 	for _, id := range append(owed, waiting...) {
 		m.rested(id)
 	}
+	// Another device may have taken over from a boss here just before.
+	m.pumps.Go(func() { m.replaced(context.Background()) })
 	return nil
 }

@@ -25,6 +25,7 @@ func withinRig(t *testing.T) (*providerRig, *boss.Store, func(devices ...string)
 		t.Fatal(err)
 	}
 	r.opt.Bosses = cats
+	cats.Self = r.opt.SelfDeviceID
 	r.opt.DeviceName = func(id string) string { return map[string]string{"dev_a": "这台", "dev_b": "那台"}[id] }
 	r.m.Close()
 	r.m = r.newManager(t)

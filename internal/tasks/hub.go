@@ -167,7 +167,7 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 			// It is on another device, if anywhere.
 			mine := req.Action == protocol.HubMessage && t.kin.parent == req.TaskID
 			if a, away, err := m.opt.Store.AwayTask(context.Background(), req.TaskID); err == nil && away {
-				mine = m.inCharge(a.ParentID) == t.t.ID
+				mine = m.heardHere(a.ParentID) == t.t.ID
 			}
 			if mine || mode == protocol.PermissionAll {
 				return policy.Allow
@@ -692,6 +692,15 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	return child, nil
 }
 
+// heardHere is who here hears of work that parent gave; empty when that is on another device by now.
+func (m *Manager) heardHere(parent string) string {
+	device, task := m.inCharge(parent)
+	if device != "" {
+		return ""
+	}
+	return task
+}
+
 // hands counts the tasks id gave work to that are still at it.
 func (m *Manager) hands(ctx context.Context, id string, me kin) (int, error) {
 	all, err := m.opt.Store.Tasks(ctx)
@@ -714,7 +723,7 @@ func (m *Manager) hands(ctx context.Context, id string, me kin) (int, error) {
 		online[d.Info.DeviceID] = d.Online
 	}
 	for _, a := range away {
-		if online[a.DeviceID] && m.inCharge(a.ParentID) == id {
+		if online[a.DeviceID] && m.heardHere(a.ParentID) == id {
 			n++
 		}
 	}

@@ -629,6 +629,7 @@ func up(v variant.Variant, args []string) error {
 	if err != nil {
 		return err
 	}
+	bosses.Self = selfID
 	catSync := &boss.Syncer{Store: bosses, Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial}
 	bosses.Nudge = func() { catSync.Sync(ctx) }
 	// Logged in and listed on rift-server, this device goes by the name it has there (decision 0109).
@@ -702,6 +703,7 @@ func up(v variant.Variant, args []string) error {
 		return err
 	}
 	defer tm.Close()
+	bosses.Changed = func() { tm.BossesChanged(ctx) }
 	provSvc.MayRelay, memSvc.May = tm.MayRelay, tm.MayRemember
 	// The loopback entry ends a task's process when its model requests can no longer go the way they started.
 	provSvc.EndTask = func(taskID, why string) {

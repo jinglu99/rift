@@ -57,8 +57,12 @@ type Category struct {
 	Name     string   `json:"name"`
 	Projects []string `json:"projects"`
 	Ways     BossWays `json:"ways"`
-	// BossTaskID is the boss's own conversation; empty until there is one.
-	BossTaskID string `json:"boss_task_id,omitempty"`
+	// BossTaskID is the boss's own conversation and HomeDeviceID the device that is on; empty until there is one. While
+	// there are several, these are of the one on this device, if any.
+	BossTaskID   string `json:"boss_task_id,omitempty"`
+	HomeDeviceID string `json:"home_device_id,omitempty"`
+	// Bosses are all there are: more than one only until the user picked which to keep.
+	Bosses []BossAt `json:"bosses"`
 	// CanUndo means the last change can be taken back.
 	CanUndo bool `json:"can_undo,omitempty"`
 	// Matched are the projects here that belong to it by the address of their repository.
@@ -93,9 +97,30 @@ type CategoryRule struct {
 	Extensions []string `json:"extensions"`
 }
 
+// BossAt is a boss at work: its conversation and the device that is on. Ways are what it goes by while there is another
+// one, N how often its device changed them.
+type BossAt struct {
+	TaskID   string   `json:"task_id"`
+	DeviceID string   `json:"device_id"`
+	N        int64    `json:"n"`
+	Ways     BossWays `json:"ways"`
+}
+
+// BossRule is what the user's devices tell each other of a category's boss (decision 0213). Of two Ways, those with the
+// higher N count. Living and Gone only ever come together: a boss is at work while nobody knows it to have handed over.
+type BossRule struct {
+	ID     string   `json:"id"`
+	N      int64    `json:"n"`
+	Ways   BossWays `json:"ways"`
+	Living []BossAt `json:"living"`
+	Gone   []string `json:"gone"`
+}
+
 // CategorySync is what one device knows of the categories (POST /v1/category-sync); the answer is what the other knew.
 type CategorySync struct {
 	Rules []CategoryRule `json:"rules"`
+	// Bosses is null from a device from before there was one boss for all of them.
+	Bosses []BossRule `json:"bosses"`
 }
 
 // CategoryChange changes a category (PUT /v1/categories/{id}) or makes one (POST /v1/categories); Projects, when set,
@@ -112,6 +137,8 @@ type CategoryChange struct {
 	Auto *AutoStart `json:"auto,omitempty"`
 	// Settled ends a clash: what is in force is right.
 	Settled bool `json:"settled,omitempty"`
+	// KeepBoss is the conversation of the boss to keep where there are several; the others hand over to it.
+	KeepBoss string `json:"keep_boss,omitempty"`
 }
 
 // StartBossRequest opens the conversation of a category's boss (POST /v1/categories/{id}/boss). Fresh has a new one

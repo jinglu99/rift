@@ -152,3 +152,57 @@ func (s *Store) Sent(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
+// PassOn keeps a report that came for a task here, for the one on another device that took its place.
+func (s *Store) PassOn(ctx context.Context, id, device, parent string, from protocol.MessageFrom, text string) error {
+	sender, err := json.Marshal(from)
+	if err != nil {
+		return fmt.Errorf("pass on a report: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO hub_out (id, device_id, parent_id, sender, text, created_at) VALUES (?,?,?,?,?,?)`,
+		id, device, parent, string(sender), text, s.stamp()); err != nil {
+		return fmt.Errorf("pass on a report: %w", err)
+	}
+	return nil
+}
+
+// MoveReportsAway has what waits to be told to task from told to one on another device that took its place.
+func (s *Store) MoveReportsAway(ctx context.Context, from, device, to string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("move reports: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO hub_out (id, device_id, parent_id, sender, text, created_at)
+		SELECT 'm_' || ? || '_' || seq, ?, ?, sender, text, ? FROM hub_reports WHERE parent_id=? ORDER BY seq`, from, device, to, s.stamp(), from); err != nil {
+		return fmt.Errorf("move reports: %w", err)
+	}
+	for _, q := range []string{`DELETE FROM hub_reports WHERE parent_id=?`, `DELETE FROM hub_away WHERE parent_id=?`} {
+		if _, err := tx.ExecContext(ctx, q, from); err != nil {
+			return fmt.Errorf("move reports: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("move reports: %w", err)
+	}
+	return nil
+}
+
+// Home has a report that waits for another device told to task here instead.
+func (s *Store) Home(ctx context.Context, id, task string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("keep a report: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO hub_reports (parent_id, sender, text, created_at) SELECT ?, sender, text, created_at FROM hub_out WHERE id=?`, task, id); err != nil {
+		return fmt.Errorf("keep a report: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM hub_out WHERE id=?`, id); err != nil {
+		return fmt.Errorf("keep a report: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("keep a report: %w", err)
+	}
+	return nil
+}

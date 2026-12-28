@@ -32,7 +32,11 @@ type Bosses interface {
 	// Begin counts one thing a category began by itself on a day, as 2026-12-31; Begun is how many that were.
 	Begin(id, day string) error
 	Begun(id, day string) int
+	// SetBoss has a conversation here be the boss's, and every other hand over to it. HandedOver is whether one
+	// is known to have; Lose says that one is no more, with none in its place.
 	SetBoss(id, task string) error
+	HandedOver(id, task string) bool
+	Lose(id, task string) error
 }
 
 var errNoBosses = &UserError{"这台设备还不支持总管"}
@@ -62,23 +66,52 @@ func (m *Manager) gave(id string, k, o kin) bool {
 	if o.parent == id {
 		return true
 	}
+	if k.role != protocol.RoleBoss {
+		return false
+	}
+	// There is one boss for all devices, and it may have moved since.
 	if o.parentDevice != "" {
-		return o.parentDevice == k.device && k.role == protocol.RoleBoss && o.parentRole == protocol.RoleBoss && m.categoryOf(o) == k.category
+		return o.parentRole == protocol.RoleBoss && m.categoryOf(o) == k.category
 	}
 	p, ok := m.kinship(o.parent)
-	return ok && k.role == protocol.RoleBoss && p.role == protocol.RoleBoss && p.category == k.category && k.device == ""
+	return ok && p.role == protocol.RoleBoss && p.category == k.category
 }
 
-// inCharge is who hears of work that parent gave: for a boss, whoever is it now.
-func (m *Manager) inCharge(parent string) string {
+// inCharge is who hears of work that parent, here, gave: for a boss, whoever is it now, on device when that is another
+// one.
+func (m *Manager) inCharge(parent string) (device, task string) {
 	k, ok := m.kinship(parent)
-	if !ok || k.role != protocol.RoleBoss || m.opt.Bosses == nil {
-		return parent
+	if !ok || k.role != protocol.RoleBoss {
+		return "", parent
 	}
-	if c, ok := m.opt.Bosses.Get(k.category); ok && c.BossTaskID != "" {
-		return c.BossTaskID
+	return m.bossNow(k.category, "", parent)
+}
+
+// bossNow is the boss that has taken over from the one of task on device, or that one as far as is known; device is empty
+// for this one.
+func (m *Manager) bossNow(category, device, task string) (string, string) {
+	if m.opt.Bosses == nil || !m.opt.Bosses.HandedOver(category, task) {
+		return device, task
 	}
-	return parent
+	c, ok := m.opt.Bosses.Get(category)
+	if !ok || c.BossTaskID == "" {
+		return device, task
+	}
+	if c.HomeDeviceID == m.self() {
+		return "", c.BossTaskID
+	}
+	return c.HomeDeviceID, c.BossTaskID
+}
+
+// hears is who is to hear of what became of the work of k.
+func (m *Manager) hears(k kin) (device, task string) {
+	switch {
+	case k.parentDevice == "":
+		return m.inCharge(k.parent)
+	case k.parentRole == protocol.RoleBoss:
+		return m.bossNow(m.categoryOf(k), k.parentDevice, k.parent)
+	}
+	return k.parentDevice, k.parent
 }
 
 func (m *Manager) bossDir(category string) string {
@@ -97,7 +130,13 @@ func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.S
 	if !ok {
 		return protocol.Task{}, boss.ErrNotFound
 	}
-	old, err := m.Task(ctx, c.BossTaskID)
+	var old protocol.Task
+	err := error(ErrNotFound)
+	if c.HomeDeviceID == m.self() {
+		old, err = m.Task(ctx, c.BossTaskID)
+	} else if c.BossTaskID != "" && !req.Fresh {
+		return protocol.Task{}, &UserError{"「" + c.Ways.Name + "」住在「" + m.deviceName(c.HomeDeviceID) + "」，在那里和它说"}
+	}
 	switch {
 	case errors.Is(err, ErrNotFound):
 		old = protocol.Task{}
@@ -148,15 +187,92 @@ func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.S
 	snap := t.t
 	m.broadcast(Notice{Task: &snap})
 	if old.ID != "" {
-		if err := m.opt.Store.MoveReports(ctx, old.ID, snap.ID); err != nil {
-			return protocol.Task{}, err
-		}
-		if _, err := m.SetArchived(ctx, old.ID, true, false); err != nil {
+		if err := m.putAway(ctx, old.ID); err != nil {
 			log.Printf("task %s: put away the boss it was: %v", old.ID, err)
 		}
 	}
 	m.rested(snap.ID)
 	return snap, nil
+}
+
+// handOver puts away a boss here that another has taken over from, once it is done with what it is at, and passes on
+// what it has not been told yet.
+func (m *Manager) handOver(ctx context.Context, id string) {
+	k, ok := m.kinship(id)
+	if !ok || k.role != protocol.RoleBoss || m.opt.Bosses == nil || !m.opt.Bosses.HandedOver(k.category, id) {
+		return
+	}
+	t, err := m.lock(id)
+	if err != nil {
+		return
+	}
+	done, err := m.finished(ctx, t)
+	t.mu.Unlock()
+	if err == nil && done {
+		err = m.putAway(ctx, id)
+	}
+	if err != nil {
+		log.Printf("task %s: put away the boss it was: %v", id, err)
+	}
+}
+
+func (m *Manager) putAway(ctx context.Context, id string) error {
+	switch device, task := m.inCharge(id); {
+	case task == id:
+	case device == "":
+		if err := m.opt.Store.MoveReports(ctx, id, task); err != nil {
+			return err
+		}
+		m.rested(task)
+	default:
+		if err := m.opt.Store.MoveReportsAway(ctx, id, device, task); err != nil {
+			return err
+		}
+		m.pumps.Go(func() { m.sendOut(context.Background()) })
+	}
+	if t, err := m.Task(ctx, id); err != nil || t.Archived {
+		return err
+	}
+	_, err := m.SetArchived(ctx, id, true, false)
+	return err
+}
+
+// BossesChanged looks at the bosses here again after another device had something new to say of them: one may have
+// handed over, or is to work in other ways.
+func (m *Manager) BossesChanged(ctx context.Context) {
+	if m.opt.Bosses == nil || m.closing.Load() {
+		return
+	}
+	m.replaced(ctx)
+	for _, id := range m.bossesHere() {
+		k, _ := m.kinship(id)
+		if c, ok := m.opt.Bosses.Get(k.category); ok && c.BossTaskID == id {
+			if err := m.newWays(ctx, c); err != nil {
+				log.Printf("task %s: go on in other ways: %v", id, err)
+			}
+		}
+	}
+}
+
+func (m *Manager) bossesHere() []string {
+	m.kinMu.Lock()
+	defer m.kinMu.Unlock()
+	var out []string
+	for id, k := range m.kins {
+		if k.role == protocol.RoleBoss {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// replaced puts away the bosses here that another device took over from.
+func (m *Manager) replaced(ctx context.Context) {
+	for _, id := range m.bossesHere() {
+		m.handOver(ctx, id)
+	}
+	// What waits for another device may be for another one now.
+	m.sendOut(ctx)
 }
 
 // guide is what t's agent is told about its place among the others; empty for most tasks. Caller holds t.mu or owns t.
@@ -269,8 +385,8 @@ func (m *Manager) Categories() []protocol.Category {
 	for i, c := range list {
 		list[i] = m.whole(c)
 		// The user may have deleted its conversation.
-		if _, ok := m.kinship(c.BossTaskID); !ok {
-			list[i].BossTaskID = ""
+		if _, ok := m.kinship(c.BossTaskID); !ok && c.HomeDeviceID == m.self() {
+			list[i].BossTaskID, list[i].HomeDeviceID = "", ""
 		}
 	}
 	return list
@@ -335,7 +451,11 @@ func (m *Manager) newWays(ctx context.Context, c protocol.Category) error {
 		return err
 	}
 	t.stale = true
+	named := t.t.Title == c.Ways.Name
 	t.mu.Unlock()
+	if named {
+		return nil
+	}
 	_, err = m.SetTitle(ctx, c.BossTaskID, c.Ways.Name)
 	return err
 }

@@ -51,12 +51,21 @@ type kept struct {
 	// Begun is how many things were begun by themselves on Day.
 	Day   string `json:"day,omitempty"`
 	Begun int    `json:"begun,omitempty"`
+	// B counts the changes of Ways that all devices go by; Living and Gone are as in protocol.BossRule. One of this
+	// device has no device ID until that has one.
+	B      int64             `json:"b,omitempty"`
+	Living []protocol.BossAt `json:"living,omitempty"`
+	Gone   []string          `json:"gone,omitempty"`
 }
 
 // Store holds the categories in categories.json.
 type Store struct {
 	// Nudge is called after a change other devices are to hear of; nil leaves it at that.
 	Nudge func()
+	// Changed is called after other devices changed how a boss works or which one there is; nil leaves it at that.
+	Changed func()
+	// Self is this device as the others know it, empty while logged out; nil is always that.
+	Self func() string
 
 	path string
 	mu   sync.Mutex
@@ -95,12 +104,16 @@ func Open(path string) (*Store, error) {
 		if strings.HasPrefix(s.list[i].ID, "c_") && s.list[i].N == 0 {
 			s.list[i].N = 1
 		}
+		s.list[i].join()
 	}
 	return s, nil
 }
 
-func view(k kept) protocol.Category {
+func (s *Store) view(k kept) protocol.Category {
 	c := k.Category
+	c.Ways = s.waysOf(k)
+	c.Bosses = s.living(k)
+	c.BossTaskID, c.HomeDeviceID = s.main(k)
 	c.Projects, c.Ways.Wishes = append([]string{}, c.Projects...), append([]string{}, c.Ways.Wishes...)
 	c.Repos, c.Devices, c.Extensions = append([]string{}, c.Repos...), append([]string{}, c.Devices...), append([]string{}, c.Extensions...)
 	c.Matched = []string{}
@@ -125,7 +138,7 @@ func (s *Store) List() []protocol.Category {
 	defer s.mu.Unlock()
 	out := make([]protocol.Category, len(s.list))
 	for i, k := range s.list {
-		out[i] = view(k)
+		out[i] = s.view(k)
 	}
 	return out
 }
@@ -134,7 +147,7 @@ func (s *Store) Get(id string) (protocol.Category, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := s.find(id); i >= 0 {
-		return view(s.list[i]), true
+		return s.view(s.list[i]), true
 	}
 	return protocol.Category{}, false
 }
@@ -184,7 +197,7 @@ func (s *Store) Update(id string, ch protocol.CategoryChange) (protocol.Category
 		return protocol.Category{}, ErrNotFound
 	}
 	next := slices.Clone(s.list)
-	before := view(next[i])
+	before := s.view(next[i])
 	next[i].Before = append(slices.Clone(next[i].Before), before)
 	next[i].Before = next[i].Before[max(0, len(next[i].Before)-maxHistory):]
 	return s.change(next, i, ch)
@@ -205,7 +218,10 @@ func (s *Store) Undo(id string) (protocol.Category, error) {
 	}
 	old := next[i].Before[n-1]
 	was := rule(next[i])
-	next[i].Name, next[i].Ways, next[i].Projects = old.Name, old.Ways, old.Projects
+	next[i].Name, next[i].Projects = old.Name, old.Projects
+	if s.setWays(&next[i], old.Ways) {
+		defer s.nudge()
+	}
 	next[i].Repos, next[i].Devices, next[i].Extensions, next[i].Auto = old.Repos, old.Devices, old.Extensions, old.Auto
 	if !same(was, rule(next[i])) {
 		next[i].N, next[i].Clash = next[i].N+1, false
@@ -219,7 +235,7 @@ func (s *Store) Undo(id string) (protocol.Category, error) {
 	if err := s.save(next); err != nil {
 		return protocol.Category{}, err
 	}
-	return view(s.list[i]), nil
+	return s.view(s.list[i]), nil
 }
 
 // Begin counts one thing the category began by itself on day.
@@ -248,7 +264,7 @@ func (s *Store) Begun(id, day string) int {
 	return 0
 }
 
-// SetBoss says which conversation is the boss's now.
+// SetBoss says which conversation is the boss's now, on this device; every other one has handed over to it.
 func (s *Store) SetBoss(id, task string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -257,12 +273,24 @@ func (s *Store) SetBoss(id, task string) error {
 		return ErrNotFound
 	}
 	next := slices.Clone(s.list)
-	next[i].BossTaskID = task
-	return s.save(next)
+	ways := s.waysOf(next[i])
+	s.leave(&next[i], "")
+	next[i].Living = []protocol.BossAt{{TaskID: task, DeviceID: s.self(), N: 1, Ways: ways}}
+	if err := s.save(next); err != nil {
+		return err
+	}
+	s.nudge()
+	return nil
 }
 
 func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol.Category, error) {
-	c := view(next[i])
+	if ch.KeepBoss != "" {
+		if err := s.keep(&next[i], ch.KeepBoss); err != nil {
+			return protocol.Category{}, err
+		}
+		defer func() { s.nudge(); s.changed() }()
+	}
+	c := s.view(next[i])
 	if ch.Name != nil {
 		c.Name = strings.TrimSpace(*ch.Name)
 		if err := named(c.Name, "分类的名字"); err != nil {
@@ -290,6 +318,13 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 	if err := applyRule(&c, ch); err != nil {
 		return protocol.Category{}, err
 	}
+	if ch.Devices != nil && len(c.Devices) > 0 {
+		for _, b := range next[i].Living {
+			if b.DeviceID != "" && !slices.Contains(c.Devices, b.DeviceID) {
+				return protocol.Category{}, &ValidationError{c.Ways.Name + "住的设备要留在里面；想移出它，先让" + c.Ways.Name + "住到别的设备"}
+			}
+		}
+	}
 	for j := range next {
 		if j == i {
 			continue
@@ -298,14 +333,19 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 		if ch.Name != nil && next[j].Name == c.Name {
 			return protocol.Category{}, &ValidationError{"已经有叫“" + c.Name + "”的分类了"}
 		}
-		if next[j].Ways.Name == c.Ways.Name && (ch.Name != nil || ch.Ways != nil && ch.Ways.Name != nil) {
+		if s.waysOf(next[j]).Name == c.Ways.Name && (ch.Name != nil || ch.Ways != nil && ch.Ways.Name != nil) {
 			return protocol.Category{}, &ValidationError{"已经有叫“" + c.Ways.Name + "”的总管了"}
 		}
 		// A project belongs to one category only: it leaves the one it was in.
 		next[j].Projects = slices.DeleteFunc(slices.Clone(next[j].Projects), func(p string) bool { return slices.Contains(c.Projects, p) })
 	}
 	was := rule(next[i])
+	ways := c.Ways
+	c.Ways, c.BossTaskID, c.HomeDeviceID, c.Bosses = next[i].Ways, "", "", nil
 	next[i].Category = c
+	if s.setWays(&next[i], ways) {
+		defer s.nudge()
+	}
 	if ch.Settled || !same(was, rule(next[i])) {
 		next[i].N, next[i].Clash = next[i].N+1, false
 		defer s.nudge()
@@ -313,7 +353,7 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 	if err := s.save(next); err != nil {
 		return protocol.Category{}, err
 	}
-	return view(s.list[i]), nil
+	return s.view(s.list[i]), nil
 }
 
 func (s *Store) save(next []kept) error {

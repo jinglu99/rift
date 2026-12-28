@@ -80,16 +80,18 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 	if ownFolder {
 		keep = store.KeptDir{Path: snap.Workdir, Maker: maker}
 	}
-	parent := t.kin.parent
+	var away, parent string
+	if t.kin.parent != "" {
+		away, parent = m.hears(t.kin)
+	}
 	gone := protocol.MessageFrom{TaskID: id, Title: snap.Title, Kind: protocol.MessageGone}
-	if away := t.kin.parentDevice; away != "" {
+	if away != "" {
 		if _, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), away, parent, gone, "它没有交出结果。"); err != nil {
 			log.Printf("task %s: tell whoever gave it its work: %v", id, err)
 		}
 		parent = ""
 		defer m.pumps.Go(func() { m.sendOut(context.Background()) })
 	} else if parent != "" {
-		parent = m.inCharge(parent)
 		if ok, err := m.opt.Store.Report(ctx, parent, gone, "它没有交出结果。"); err != nil || !ok {
 			parent = ""
 		}
@@ -108,6 +110,11 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 	delete(m.tokens, token)
 	m.tokMu.Unlock()
 
+	if t.kin.role == protocol.RoleBoss && m.opt.Bosses != nil {
+		if err := m.opt.Bosses.Lose(t.kin.category, id); err != nil {
+			log.Printf("task %s: note that the boss is gone: %v", id, err)
+		}
+	}
 	m.letGo(ctx, id)
 	m.todoLoses(id)
 	m.forgetEdits(id)

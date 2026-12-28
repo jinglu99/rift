@@ -67,8 +67,8 @@ func (y *Syncer) meet(ctx context.Context, device string) error {
 		if !due {
 			return nil
 		}
-		theirs, err := y.ask(ctx, device, protocol.CategorySync{Rules: mine})
-		if errors.Is(err, errTooOld) || err == nil && fmt.Sprint(theirs.Rules) == fmt.Sprint(mine) {
+		theirs, err := y.ask(ctx, device, mine)
+		if errors.Is(err, errTooOld) || err == nil && written(theirs.Rules) == written(mine.Rules) && (theirs.Bosses == nil || written(theirs.Bosses) == written(mine.Bosses)) {
 			y.Store.agree(device, mine)
 			return nil
 		}
@@ -83,21 +83,21 @@ func (y *Syncer) meet(ctx context.Context, device string) error {
 }
 
 // due is what to tell a device, and whether there is a reason to.
-func (s *Store) due(device string) ([]protocol.CategoryRule, bool) {
+func (s *Store) due(device string) (protocol.CategorySync, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rules := s.rules()
+	said := s.said()
 	last, met := s.told[device]
-	return rules, !met || last.rules != fmt.Sprint(rules) || time.Since(last.at) > lookAgain
+	return said, !met || last.said != written(said) || time.Since(last.at) > lookAgain
 }
 
-func (s *Store) agree(device string, rules []protocol.CategoryRule) {
+func (s *Store) agree(device string, said protocol.CategorySync) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.told == nil {
 		s.told = map[string]agreed{}
 	}
-	s.told[device] = agreed{rules: fmt.Sprint(rules), at: time.Now()}
+	s.told[device] = agreed{said: written(said), at: time.Now()}
 }
 
 func (y *Syncer) ask(ctx context.Context, device string, req protocol.CategorySync) (reply protocol.CategorySync, err error) {

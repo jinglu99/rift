@@ -892,7 +892,11 @@ export type Category = {
   name: string;
   projects: string[];
   ways: BossWays;
+  // The boss's own conversation and the device that is on; the one on the asked device while there are several.
   boss_task_id?: string;
+  home_device_id?: string;
+  // All there are: more than one only until the user picked which to keep. An older riftd says nothing of them.
+  bosses?: BossAt[];
   can_undo?: boolean;
   // The projects here that belong to it by the address of their repository. An older riftd sends neither this nor what
   // follows.
@@ -917,6 +921,8 @@ export type CategoryChange = {
   extensions?: string[];
   auto?: AutoStart;
   settled?: boolean;
+  // The conversation of the boss to keep where there are several.
+  keep_boss?: string;
 };
 
 // A device begins what is next on the board, one thing at a time, while it has nothing to do.
@@ -936,8 +942,24 @@ export type CategoryRule = {
   extensions: string[];
 };
 
+export type BossAt = {
+  task_id: string;
+  device_id: string;
+  n: number;
+  ways: BossWays;
+};
+
+export type BossRule = {
+  id: string;
+  n: number;
+  ways: BossWays;
+  living: BossAt[];
+  gone: string[];
+};
+
 export type CategorySync = {
   rules: CategoryRule[];
+  bosses: BossRule[];
 };
 
 export type StartBossRequest = {

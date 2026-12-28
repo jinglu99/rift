@@ -2,6 +2,7 @@ package integration
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,5 +107,48 @@ func TestBossHandsOutWorkAndHearsOfIt(t *testing.T) {
 	}
 	if r.do("GET", "/v1/categories", nil, &cats); cats[0].Ways.Hands != 4 {
 		t.Errorf("hands after undo %d", cats[0].Ways.Hands)
+	}
+}
+
+// TestOneBossOnAllDevices: how a boss works is the same on desk and box whichever it was changed on, a second one is not
+// started, and when box takes over, desk's is put away and rift-server knows nothing of any of it (decision 0213).
+func TestOneBossOnAllDevices(t *testing.T) {
+	a := newEnvAccount(t)
+	const wish = "show-me-the-draft-first"
+	if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Ways: &protocol.WaysChange{AddWish: wish}}, nil); code != 200 {
+		t.Fatalf("change its ways = %d", code)
+	}
+	var boss protocol.Task
+	if code := a.desk.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss = %d", code)
+	}
+	work := func(r *riftd) (c protocol.Category) {
+		var cs []protocol.Category
+		r.do("GET", "/v1/categories", nil, &cs)
+		if i := slices.IndexFunc(cs, func(c protocol.Category) bool { return c.ID == "work" }); i >= 0 {
+			c = cs[i]
+		}
+		return c
+	}
+	eventually(t, "box knows the boss and its ways", func() bool {
+		c := work(a.box)
+		return c.BossTaskID == boss.ID && c.HomeDeviceID == a.id[a.desk] && slices.Equal(c.Ways.Wishes, []string{wish})
+	})
+	var e protocol.ErrorResponse
+	if code := a.box.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &e); code/100 == 2 || !strings.Contains(e.Error, "desk") {
+		t.Fatalf("a second one = %d %+v", code, e)
+	}
+	var next protocol.Task
+	if code := a.box.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{Fresh: true}, &next); code != 200 {
+		t.Fatalf("box takes over = %d", code)
+	}
+	eventually(t, "desk puts its own away", func() bool {
+		var was protocol.Task
+		a.desk.do("GET", "/v1/tasks/"+boss.ID, nil, &was)
+		c := work(a.desk)
+		return was.Archived && c.BossTaskID == next.ID && c.HomeDeviceID == a.id[a.box] && slices.Equal(c.Ways.Wishes, []string{wish})
+	})
+	if where := holdsAny(a.serverData, wish, boss.ID); where != "" {
+		t.Errorf("rift-server's files hold some of it: %s", where)
 	}
 }

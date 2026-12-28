@@ -63,7 +63,7 @@ func TestCategorySyncOnlyForOwnComputers(t *testing.T) {
 	if rec := call(remote, own, `{`); rec.Code != http.StatusBadRequest {
 		t.Errorf("nonsense = %d", rec.Code)
 	}
-	if rec := call(remote, own, rule); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"rules":[]}` {
+	if rec := call(remote, own, rule); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"rules":[],"bosses":[]}` {
 		t.Errorf("own computer = %d %s", rec.Code, rec.Body)
 	}
 	if c, _ := store.Get("work"); c.Name != "公司" || len(c.Devices) != 1 {

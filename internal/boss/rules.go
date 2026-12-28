@@ -34,8 +34,8 @@ func rule(k kept) protocol.CategoryRule {
 		Devices: append([]string{}, k.Devices...), Extensions: append([]string{}, k.Extensions...)}
 }
 
-func written(r protocol.CategoryRule) string {
-	b, _ := json.Marshal(r)
+func written(v any) string {
+	b, _ := json.Marshal(v)
 	return string(b)
 }
 
@@ -197,11 +197,11 @@ func sound(r protocol.CategoryRule) (protocol.CategoryRule, bool) {
 func (s *Store) Merge(in protocol.CategorySync) (protocol.CategorySync, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	before := protocol.CategorySync{Rules: s.rules()}
+	before := s.said()
 	if len(in.Rules) > maxSynced {
 		return before, &ValidationError{"分类太多"}
 	}
-	next, changed := slices.Clone(s.list), false
+	next, changed, bosses := slices.Clone(s.list), false, false
 	for _, raw := range in.Rules {
 		r, ok := sound(raw)
 		if !ok {
@@ -220,8 +220,17 @@ func (s *Store) Merge(in protocol.CategorySync) (protocol.CategorySync, error) {
 		if ahead(r, mine) < 0 {
 			next[i].Name, next[i].Repos, next[i].Devices, next[i].Extensions, next[i].N = r.Name, r.Repos, r.Devices, r.Extensions, r.N
 			next[i].Clash, changed = clash, true
+			// What it was here is not what it was before the change that counts now.
+			next[i].Before = nil
 		} else if clash && !next[i].Clash {
 			next[i].Clash, changed = true, true
+		}
+	}
+	for _, raw := range in.Bosses {
+		r, ok := soundBoss(raw)
+		i := slices.IndexFunc(next, func(k kept) bool { return k.ID == r.ID })
+		if ok && i >= 0 && s.meetBoss(&next[i], r) {
+			changed, bosses = true, true
 		}
 	}
 	if !changed {
@@ -232,6 +241,9 @@ func (s *Store) Merge(in protocol.CategorySync) (protocol.CategorySync, error) {
 	}
 	// Whoever told this may not reach the others.
 	s.nudge()
+	if bosses {
+		s.changed()
+	}
 	return before, nil
 }
 
@@ -245,6 +257,6 @@ func (s *Store) nudge() {
 const lookAgain = 10 * time.Minute
 
 type agreed struct {
-	rules string
-	at    time.Time
+	said string
+	at   time.Time
 }

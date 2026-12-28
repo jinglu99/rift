@@ -102,6 +102,7 @@ func newLan(t *testing.T, names ...string) *lan {
 		b := newBossed(t)
 		repoWith(t, b.app, "https://code.example.com/team/app.git")
 		b.opt.SelfDeviceID = func() string { return "d_" + n }
+		b.cats.Self = b.opt.SelfDeviceID
 		b.opt.DeviceName = func(id string) string { return strings.TrimPrefix(id, "d_") }
 		b.opt.Peers = peerOf{l, n}
 		l.mu.Lock()

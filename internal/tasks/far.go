@@ -546,8 +546,17 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 	if device == "" || r.ID == "" || r.From.TaskID == "" || kindWords[r.From.Kind] == "" {
 		return &UserError{"请求格式不对"}
 	}
-	r.From.DeviceID = device
-	parent, err := m.opt.Store.Take(ctx, r.ID, m.inCharge(r.ParentTaskID), r.From, clipped(r.Text, reportLen))
+	// A boss that handed over passes on word of work on yet another device.
+	r.From.DeviceID = orElse(r.From.DeviceID, device)
+	to, giver := m.inCharge(r.ParentTaskID)
+	if to != "" {
+		if err := m.opt.Store.PassOn(ctx, r.ID, to, giver, r.From, clipped(r.Text, reportLen)); err != nil {
+			return err
+		}
+		m.pumps.Go(func() { m.sendOut(context.Background()) })
+		return nil
+	}
+	parent, err := m.opt.Store.Take(ctx, r.ID, giver, r.From, clipped(r.Text, reportLen))
 	if err != nil {
 		return err
 	}
@@ -616,6 +625,19 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		}
 	}
 	for _, o := range out {
+		if k, ok := m.kinship(o.From.TaskID); ok && k.parentRole == protocol.RoleBoss {
+			// It may have moved while this waited.
+			device, task := m.bossNow(m.categoryOf(k), o.DeviceID, o.ParentTaskID)
+			if device == "" {
+				if err := m.opt.Store.Home(ctx, o.ID, task); err != nil {
+					log.Print(err)
+					return
+				}
+				m.rested(task)
+				continue
+			}
+			o.DeviceID, o.ParentTaskID = device, task
+		}
 		if !online[o.DeviceID] {
 			continue
 		}

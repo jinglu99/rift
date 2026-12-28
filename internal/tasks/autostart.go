@@ -122,7 +122,9 @@ func (m *Manager) autoStart(ctx context.Context, t protocol.Todo, c protocol.Cat
 	}
 	born := lineage{from: []protocol.MessageFrom{{Title: "任务板", Kind: protocol.MessageNote}}}
 	// Where there is a boss, it is its work: it hears what came of it, and sees to the rest.
-	if b, err := m.Task(ctx, c.BossTaskID); err == nil && !b.Archived {
+	if c.BossTaskID != "" && c.HomeDeviceID != m.self() {
+		born.parent, born.device, born.giver = c.BossTaskID, c.HomeDeviceID, protocol.RoleBoss
+	} else if b, err := m.Task(ctx, c.BossTaskID); err == nil && !b.Archived {
 		born.parent = b.ID
 	}
 	task, err := m.create(ctx, Creator{}, req, born)
