@@ -204,18 +204,16 @@ func TestFailedStoppedAndDeletedWorkIsReportedToo(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, protocol.MessageStopped},
-		{"hi", func(id string) {
+		// Something still going on in the background keeps it from reporting that it is done.
+		{"[[longtask bash 60000 bg]]", func(id string) {
 			h.wait(t, id, protocol.TaskIdle)
-			if err := h.st.SetOwed(ctx, id); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := h.m.Delete(ctx, id, DeleteOptions{}); err != nil {
+			if _, err := h.m.Delete(ctx, id, DeleteOptions{StopBackground: true}); err != nil {
 				t.Fatal(err)
 			}
 		}, protocol.MessageGone},
 	} {
 		n := len(h.told(t, h.boss.ID))
-		c.act(h.begin(t, protocol.PermissionAuto, c.prompt, lineage{parent: h.boss.ID}).ID)
+		c.act(h.begin(t, protocol.PermissionAll, c.prompt, lineage{parent: h.boss.ID}).ID)
 		got := h.waitTold(t, h.boss.ID, n+1)
 		h.wait(t, h.boss.ID, protocol.TaskIdle)
 		if last := h.told(t, h.boss.ID); last[len(last)-1].From[len(last[len(last)-1].From)-1].Kind != c.want {
