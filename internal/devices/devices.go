@@ -184,7 +184,7 @@ func forwardable(method, path string) bool {
 		case "talk":
 			return id != "" && (method == http.MethodGet || method == http.MethodPost)
 		}
-		return id != "" && what == "back" && method == http.MethodPost
+		return id != "" && (what == "back" || what == "start") && method == http.MethodPost
 	case path == "/v1/env-vars":
 		// Only the read: values are typed in on the device that keeps them (decision 0180).
 		return method == http.MethodGet
