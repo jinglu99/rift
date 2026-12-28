@@ -191,6 +191,7 @@ func (m *Manager) backgroundEnded(t *task) {
 
 // catchUp passes on what riftd did not get to before it last stopped.
 func (m *Manager) catchUp(ctx context.Context) error {
+	m.forgetBosses()
 	owed, err := m.opt.Store.Owed(ctx)
 	if err != nil {
 		return err

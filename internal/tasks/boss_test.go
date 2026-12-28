@@ -220,6 +220,24 @@ func TestDeletedBossIsNoLongerThere(t *testing.T) {
 	}
 }
 
+// One from before riftd noted that a boss was deleted: other devices must not be told that it is still at work.
+func TestBossDeletedLongAgoIsForgotten(t *testing.T) {
+	b := newBossed(t)
+	if err := b.cats.SetBoss("personal", "t_gone"); err != nil {
+		t.Fatal(err)
+	}
+	b.restart(t)
+	if c, _ := b.cats.Get("personal"); c.BossTaskID != "" || len(c.Bosses) != 0 {
+		t.Errorf("still at work: %+v", c.Bosses)
+	}
+	if !b.cats.HandedOver("personal", "t_gone") {
+		t.Error("a device that was told of it does not hear that it is gone")
+	}
+	if c, _ := b.cats.Get("work"); c.BossTaskID != b.boss.ID {
+		t.Errorf("the one there is: %+v", c.Bosses)
+	}
+}
+
 func TestAnotherBossTakesOver(t *testing.T) {
 	b := newBossed(t)
 	b.workdir = b.app

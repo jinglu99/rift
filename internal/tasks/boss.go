@@ -317,6 +317,24 @@ func (m *Manager) bossesHere() []string {
 	return out
 }
 
+// forgetBosses drops the bosses said to be here whose conversation is no more: one deleted by a riftd that did not note
+// it, which the other devices would take for one at work.
+func (m *Manager) forgetBosses() {
+	if m.opt.Bosses == nil {
+		return
+	}
+	for _, c := range m.opt.Bosses.List() {
+		for _, b := range c.Bosses {
+			if _, ok := m.kinship(b.TaskID); ok || b.DeviceID != m.self() {
+				continue
+			}
+			if err := m.opt.Bosses.Lose(c.ID, b.TaskID); err != nil {
+				log.Printf("task %s: note that the boss is gone: %v", b.TaskID, err)
+			}
+		}
+	}
+}
+
 // replaced puts away the bosses here that another device took over from.
 func (m *Manager) replaced(ctx context.Context) {
 	for _, id := range m.bossesHere() {
