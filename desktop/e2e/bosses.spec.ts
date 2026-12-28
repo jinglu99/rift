@@ -19,8 +19,10 @@ test.afterEach(async () => {
 });
 
 const say = async (page: Page, text: string) => {
-  await page.getByLabel('消息').fill(text);
-  await page.getByLabel('消息').press('Enter');
+  // Not 排队的消息, which is there while the boss is busy.
+  const box = page.getByLabel('消息', { exact: true });
+  await box.fill(text);
+  await box.press('Enter');
 };
 
 // give has 小北 look after the project.
