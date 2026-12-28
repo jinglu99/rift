@@ -57,6 +57,8 @@ describe('bossWork', () => {
       running: 0,
       first: [],
       rest: [],
+      open: [],
+      done: [],
       more: '',
       less: '收起刚做完的',
     });
@@ -100,7 +102,12 @@ describe('bossWork', () => {
     const old = t('old', { hours: 50 });
     const w = work([old, t('done')], ready('old'));
     expect(w.first).toEqual([
-      { task: old, yours: true, ask: '做好了，你看一下' },
+      {
+        task: old,
+        yours: true,
+        ask: '做好了，你看一下',
+        thing: expect.objectContaining({ id: 'x', device: '' }),
+      },
     ]);
     expect([w.waiting, ids(w.rest), w.more]).toEqual([
       1,

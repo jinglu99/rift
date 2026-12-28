@@ -1,0 +1,361 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { Boards } from '../../shared/board';
+import { bossesOf, bossNote } from '../../shared/bosses';
+import {
+  panelCall,
+  panelRow,
+  panelTalks,
+  panelTasks,
+  sentLine,
+  sentState,
+} from '../../shared/bosspanel';
+import { bossWork } from '../../shared/bosswork';
+import type { DeviceTask } from '../../shared/state';
+import type { CutOff, Event, Task, Todo } from '../../shared/types';
+import { OtherTasks } from './Bosses';
+import { BossPanel } from './panels/BossPanel';
+import { aTask } from './testtask';
+
+const now = new Date('2026-12-28T12:00:00Z');
+const ago = (hours: number) =>
+  new Date(now.getTime() - hours * 3_600_000).toISOString();
+
+type Over = Partial<Task> & { on?: string; hours?: number };
+const t = (id: string, { on = '', hours = 1, ...over }: Over = {}) =>
+  ({
+    ...aTask({
+      id,
+      title: id,
+      parent_task_id: 'b',
+      active_at: ago(hours),
+      updated_at: ago(hours),
+      ...over,
+    }),
+    device: on,
+    key: on ? `${on}/${id}` : id,
+  }) satisfies DeviceTask;
+const boss = (id = 'b', category_id = 'work', over: Over = {}) =>
+  t(id, {
+    title: id === 'b' ? '小北' : '阿满',
+    role: 'boss',
+    category_id,
+    parent_task_id: undefined,
+    ...over,
+  });
+const talk = (id: string, over: Over = {}) =>
+  t(id, {
+    role: 'boss_chat',
+    category_id: 'work',
+    parent_task_id: undefined,
+    ...over,
+  });
+const cut = (over: Partial<CutOff> = {}): Over => ({
+  status: 'interrupted',
+  cut_off: { id: 'c', break: 'x', cause: 'sleep', at: ago(1), ...over },
+});
+const online = (d: string) => d !== 'away';
+const ready = (task_id: string, over: Partial<Todo> = {}): Boards => ({
+  '': {
+    todos: [
+      {
+        id: 'x',
+        title: 'x',
+        version: 3,
+        task_id,
+        column: 'you',
+        wait: 'test',
+        ...over,
+      },
+    ] as Todo[],
+  },
+});
+const all = (tasks: DeviceTask[]) =>
+  bossesOf({ tasks, categories: {}, order: [''], online, now });
+const see = (tasks: DeviceTask[], boards: Boards = {}) => {
+  const [b] = all([boss(), ...tasks]);
+  return { b, w: bossWork(b, boards, online) };
+};
+const rows = (
+  tasks: DeviceTask[],
+  boards: Boards = {},
+  asks?: Partial<Event>,
+) => {
+  const { b, w } = see(tasks, boards);
+  return panelTasks(w).open.map((r) => {
+    const { look, text, act } = panelRow(r, {
+      boss: b,
+      online,
+      deviceName: () => '客厅电脑',
+      doing: (id) => (id === 'at it' ? '正在压缩大图' : ''),
+      asks: () => asks as Event,
+      now,
+    });
+    return [r.task.id, look, text, act?.label];
+  });
+};
+
+describe('the work in the page', () => {
+  it('has what waits for the user first, each with what they can do about it', () => {
+    expect(
+      rows(
+        [
+          t('at it', { status: 'running' }),
+          t('asks', { status: 'waiting', hours: 3 }),
+          t('failed', { status: 'error', hours: 2 }),
+          t('ready', { hours: 1 }),
+          t('cut', { hours: 4, ...cut() }),
+          t('over'),
+        ],
+        ready('ready'),
+      ),
+    ).toEqual([
+      ['ready', 'asks', '做好了，你看一下', '没问题'],
+      // What it asks is answered in its conversation, never from the list.
+      ['asks', 'asks', '有一步要你批准', '去看看'],
+      ['cut', 'cut', '电脑睡眠时断开，等你决定要不要继续', '继续'],
+      ['failed', 'bad', '出错停下了，2 小时前', '继续'],
+      ['at it', 'goes', '正在压缩大图', undefined],
+    ]);
+  });
+
+  it('says where it is done and which talk it is from', () => {
+    expect(
+      rows([
+        talk('要不要做会员'),
+        t('price', { status: 'running', parent_task_id: '要不要做会员' }),
+        t('far', { status: 'running', on: 'd1', hours: 2 }),
+      ]),
+    ).toEqual([
+      ['price', 'goes', '「要不要做会员」里派的 · 正在做', undefined],
+      ['far', 'goes', '在「客厅电脑」上 · 正在做', undefined],
+    ]);
+  });
+
+  it('does not guess about a device that is away, and offers nothing there', () => {
+    const [row] = rows([t('far', { status: 'waiting', on: 'away' })]);
+    expect(row).toEqual([
+      'far',
+      'away',
+      '在「客厅电脑」上，离线了，连上后自动更新',
+      undefined,
+    ]);
+    expect(see([t('far', { status: 'waiting', on: 'away' })]).w.waiting).toBe(
+      0,
+    );
+  });
+
+  it.each([
+    ['once told to go on', cut({ going: true }), '正在等网络恢复…', undefined],
+    [
+      'when it could not',
+      cut({ failed: '还连不上网络' }),
+      '没能继续：还连不上网络',
+      '再试一次',
+    ],
+    ['put off by the user', cut({ later: true }), '上次没做完，先放着', '继续'],
+  ])('says of what was cut off how it is %s', (_, over, text, label) => {
+    const [row] = rows([t('x', over)]);
+    expect([row[2], row[3]]).toEqual([text, label]);
+  });
+
+  it('knows a question from a step to agree to', () => {
+    const w = t('x', { status: 'waiting' });
+    expect(rows([w], {}, { tool: 'AskUserQuestion' })[0][2]).toBe(
+      '有问题想问你',
+    );
+    expect(rows([w], {}, { tool: 'Bash' })[0][2]).toBe('有一步要你批准');
+  });
+
+  it('does not offer to go on with what the user stopped', () => {
+    expect(rows([t('x', { status: 'interrupted' })])).toEqual([
+      ['x', 'still', '停下了，1 小时前', undefined],
+    ]);
+  });
+
+  it('counts the same as below the boss in the sidebar', () => {
+    const tasks = [
+      talk('ask', { status: 'waiting' }),
+      t('ready'),
+      t('failed', { status: 'error' }),
+      t('cut', cut()),
+      t('goes', { status: 'running' }),
+    ];
+    const { b, w } = see(tasks, ready('ready'));
+    // The talk has its place among the talks.
+    expect(panelTasks(w).note).toBe('3 件等你，1 件在做');
+    expect(bossNote({ ...b, ...w })).toBe('4 件等你，1 件在做');
+    expect(panelCall(w, { first: [] })).toEqual({
+      text: '4 件等你',
+      waits: 4,
+    });
+    // The user says that it is fine: both follow from the board.
+    const fine = bossWork(b, ready('ready', { column: 'done' }), online);
+    expect([fine.waiting, panelTasks(fine).done.length]).toEqual([3, 1]);
+  });
+
+  it('keeps the work and talks of two bosses apart', () => {
+    const [north, full] = all([
+      boss(),
+      boss('b2', 'home'),
+      t('mine', { status: 'running' }),
+      t('theirs', { status: 'error', parent_task_id: 'b2' }),
+      talk('about work'),
+      talk('about home', { category_id: 'home' }),
+    ]).map((b) => ({ b, w: bossWork(b, {}, online) }));
+    expect(panelTasks(north.w).open.map((r) => r.task.id)).toEqual(['mine']);
+    expect(panelTasks(full.w).open.map((r) => r.task.id)).toEqual(['theirs']);
+    expect(north.b.talks.map((x) => x.id)).toEqual(['about work']);
+    expect(full.b.talks.map((x) => x.id)).toEqual(['about home']);
+  });
+
+  it('no longer has what was cleaned up', () => {
+    const { w } = see([t('gone', { archived: true }), t('kept')]);
+    expect(panelTasks(w).done.map((r) => r.task.id)).toEqual(['kept']);
+  });
+});
+
+describe('the talks in the page', () => {
+  const talks = (list: DeviceTask[], on = '', news: string[] = []) => {
+    const { b } = see(list);
+    const s = panelTalks(b, {
+      online,
+      unseen: (x) => news.includes(x.id),
+      now,
+      on,
+    });
+    return {
+      first: s.first.map((r) => [r.task.id, r.look, r.time]),
+      rest: s.rest.map((r) => r.task.id),
+      note: s.note,
+    };
+  };
+  const day = 24;
+
+  it('has at most five, and none that rested for a week', () => {
+    const many = [1, 2, 3, 4, 5, 6].map((i) => talk(`t${i}`, { hours: i }));
+    const s = talks([...many, talk('old', { hours: 8 * day })]);
+    expect(s.first.map(([id]) => id)).toEqual(['t1', 't2', 't3', 't4', 't5']);
+    expect(s.rest).toEqual(['t6', 'old']);
+    expect(talks([talk('old', { hours: 8 * day })])).toMatchObject({
+      first: [],
+      rest: ['old'],
+    });
+  });
+
+  it('never puts away what is new, goes on, asks or is on screen', () => {
+    const old = { hours: 9 * day };
+    const s = talks(
+      [
+        ...[1, 2, 3, 4, 5].map((i) => talk(`t${i}`, { hours: i })),
+        talk('asks', { ...old, status: 'waiting' }),
+        talk('says', { ...old, status: 'running' }),
+        talk('new', old),
+        talk('here', old),
+      ],
+      'here',
+      ['new', 'here'],
+    );
+    expect(s.first).toEqual([
+      ['asks', 'asks', '等你回答'],
+      ['t1', 'seen', '1 小时前'],
+      ['says', 'goes', '在回答'],
+      ['new', 'new', '9 天前'],
+      // It is being looked at.
+      ['here', 'seen', '9 天前'],
+    ]);
+    expect(s.note).toBe('1 段等你');
+  });
+
+  it('says of a new answer on the closed button, unless more waits', () => {
+    const { b, w } = see([talk('x')]);
+    const s = panelTalks(b, { online, unseen: () => true, now });
+    expect(panelCall(w, s)).toEqual({ text: '新回复', waits: 0 });
+    expect(
+      panelCall(w, panelTalks(b, { online, unseen: () => false, now })),
+    ).toBeNull();
+  });
+});
+
+describe('the line about what was given away', () => {
+  it('names them, and says how each stands', () => {
+    expect(sentLine(['甲', '', '乙'])).toBe('派出去 3 件：甲、乙');
+    expect(sentLine([''])).toBe('派出去 1 件');
+    const says = (x?: DeviceTask) => sentState(x, online);
+    expect(
+      [
+        undefined,
+        t('x', { archived: true }),
+        t('x', { status: 'running', on: 'away' }),
+        t('x', cut()),
+        t('x', { status: 'running' }),
+        t('x', { status: 'error' }),
+        t('x'),
+      ].map(says),
+    ).toEqual([
+      '已删除',
+      '已归档，能找回',
+      '设备离线',
+      '上次没做完',
+      '在做',
+      '出错了',
+      '做完了',
+    ]);
+  });
+});
+
+describe('BossPanel', () => {
+  const draw = (tasks: DeviceTask[], blocked = '', boards: Boards = {}) => {
+    const { b, w } = see(tasks, boards);
+    return renderToStaticMarkup(
+      <OtherTasks.Provider
+        value={{
+          find: () => undefined,
+          deviceName: () => '客厅电脑',
+          online,
+          open: () => {},
+        }}
+      >
+        <BossPanel
+          side={{
+            boss: b,
+            work: w,
+            me: '',
+            now,
+            unseen: () => false,
+            asks: () => undefined,
+            onAct: () => {},
+            settle: async () => null,
+            goOn: async () => null,
+          }}
+          on="talk"
+          blocked={blocked}
+          onTalkAside={() => {}}
+          onLeave={() => {}}
+        />
+      </OtherTasks.Provider>,
+    );
+  };
+
+  it('says what will be there while there is nothing', () => {
+    const out = draw([]);
+    expect(out).toContain('告诉小北要做什么，派出去的会列在这里');
+    expect(out).toContain('就在这里另开一段');
+    expect(out).not.toContain('刚做完');
+  });
+
+  it('has what is done in one line, and marks the talk on screen', () => {
+    const out = draw([t('d1'), t('d2', { hours: 2 }), talk('talk')]);
+    expect(out).toContain('<i>刚做完 2 件</i>d1、d2');
+    expect(out).toMatch(/aria-current="true"[^>]*>.*talk/);
+  });
+
+  it('shows no branch, and cannot begin a talk while the device is away', () => {
+    const out = draw(
+      [t('x', { status: 'running', branch: 'feat/secret' })],
+      '设备离线',
+    );
+    expect(out).not.toContain('feat/secret');
+    expect(out).toMatch(/class="rp-plus" disabled=""/);
+  });
+});

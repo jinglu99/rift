@@ -40,6 +40,10 @@ const columns: Record<ChatWidth, string> = {
   wider: '1200px',
   full: 'none',
 };
+// chatPixels is how wide the columns of a conversation are at most.
+export const chatPixels = (w: ChatWidth): number =>
+  w === 'full' ? Infinity : parseInt(columns[w], 10);
+
 const within = (v: unknown, r: { min: number; max: number }, or: number) =>
   typeof v === 'number' && Number.isFinite(v)
     ? Math.min(r.max, Math.max(r.min, Math.round(v)))

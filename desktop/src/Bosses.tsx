@@ -1,9 +1,7 @@
 import './boss.css';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
-import { isCut, notDone, waitingForNet } from '../../shared/cutoff';
-import { ago } from '../../shared/devices';
-import { agentName } from '../../shared/format';
+import { sentLine, sentState } from '../../shared/bosspanel';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
@@ -12,13 +10,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
-import { Menu } from './Menu';
-import {
-  DeviceTag,
-  type RowContext,
-  SessionRow,
-  StatusIcon,
-} from './SessionList';
+import { DeviceTag, type RowContext, SessionRow } from './SessionList';
 
 // Bosses is the sidebar's way to each boss, with what goes on under it one level deep (decision 0204); the work is in
 // its project as well.
@@ -139,8 +131,6 @@ export const OtherTasks = createContext<{
   doing?: (id: string) => string;
   online: (device: string) => boolean;
   open: (key: string) => void;
-  // Has a task that was cut off go on.
-  goOn?: (t: DeviceTask) => Promise<void>;
 }>({
   find: () => undefined,
   deviceName: () => '',
@@ -148,88 +138,41 @@ export const OtherTasks = createContext<{
   open: () => {},
 });
 
-// Handed lists what a turn gave away, as it stands now.
+// Handed is the line about what a turn gave away, and how each stands on a click; what there is to do about them is on
+// the page beside the conversation (decision 0228).
 export function Handed(props: { ids: string[]; device: string }) {
-  const { find, deviceName, doing, online, open, goOn } =
-    useContext(OtherTasks);
+  const { find, online, open } = useContext(OtherTasks);
+  const [all, setAll] = useState(false);
+  const given = props.ids.map((id) => ({ id, task: find(props.device, id) }));
   return (
-    <section className="handed" aria-label="派出去的">
-      <header>
-        派出去的 <small>{props.ids.length} 件</small>
-      </header>
-      {props.ids.map((id) => {
-        const t = find(props.device, id);
-        if (!t)
-          return (
-            <div key={id} className="handed-row gone">
-              这个任务已经删除
-            </div>
-          );
-        const offline = !online(t.device);
-        const at = !offline && t.status === 'running' && doing?.(t.id);
-        const row = (
-          <button key={id} className="handed-row" onClick={() => open(t.key)}>
-            <StatusIcon task={t} offline={offline} />
-            <span className="grow">
-              <b>{t.title}</b>
-              <small>
-                {[
-                  t.device !== props.device && deviceName(t.device),
-                  agentName[t.agent],
-                  t.branch,
-                  stand(t, offline),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
-              {at && <small className="handed-at">{at}</small>}
-            </span>
-            <span className="handed-go">打开会话</span>
-          </button>
-        );
-        if (!goOn || offline || !isCut(t) || t.cut_off.going) return row;
-        return (
-          <div key={id} className="handed-row cut">
-            {row}
-            <Once
-              label={t.cut_off.failed ? '再试一次' : '继续'}
-              act={() => goOn(t)}
-            />
-          </div>
-        );
-      })}
+    <section className="fromcard" aria-label="派出去的">
+      <button
+        className="fromcard-h"
+        aria-expanded={all}
+        onClick={() => setAll(!all)}
+      >
+        <span className="ic muted">
+          <Icon name="message" />
+        </span>
+        <span className="grow">
+          {sentLine(given.map((g) => g.task?.title ?? ''))}
+        </span>
+        <span className={`chev${all ? ' open' : ''}`}>
+          <Icon name="chevron" size={12} />
+        </span>
+      </button>
+      {all && (
+        <div className="fromcard-b sent">
+          {given.map(({ id, task: t }) => (
+            <button key={id} disabled={!t} onClick={() => t && open(t.key)}>
+              <span className="grow">{t?.title ?? '这个任务已经删除'}</span>
+              {t && <small>{sentState(t, online)}</small>}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
-}
-
-// Once is a button that is off while what it does is under way.
-function Once(props: { label: string; act: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      className="btn sm primary"
-      disabled={busy}
-      onClick={() => {
-        setBusy(true);
-        void props.act().finally(() => setBusy(false));
-      }}
-    >
-      {props.label}
-    </button>
-  );
-}
-
-function stand(t: DeviceTask, offline: boolean): string {
-  if (offline) return '设备离线';
-  if (isCut(t)) return t.cut_off.going ? waitingForNet : `${notDone}，等你决定`;
-  switch (t.status) {
-    case 'running':
-      return '在做';
-    case 'idle':
-      return rowNote(t, '', false) || '做完了';
-    default:
-      return rowNote(t, '', false);
-  }
 }
 
 function Origin(props: {
@@ -399,69 +342,6 @@ export function Aside(props: {
   );
 }
 
-// Talks leads to the talks beside a boss's own conversation, and begins another one.
-function Talks(props: {
-  boss?: Boss;
-  disabled: boolean;
-  onTalkAside: () => void;
-}) {
-  const { open } = useContext(OtherTasks);
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const talks = props.boss?.talks ?? [];
-  if (talks.length === 0)
-    return (
-      <button
-        className="hbtn"
-        disabled={props.disabled}
-        title="另开一段对话，只聊一件事，别的进展不会进来"
-        onClick={props.onTalkAside}
-      >
-        单独聊
-      </button>
-    );
-  return (
-    <>
-      <button
-        className={`hbtn${at ? ' on' : ''}`}
-        aria-haspopup="menu"
-        aria-expanded={at !== null}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setAt(at ? null : { x: r.left, y: r.bottom + 4 });
-        }}
-      >
-        单独聊过的 {talks.length} 段
-      </button>
-      {at && (
-        <Menu
-          {...at}
-          label="单独聊过的"
-          onClose={() => setAt(null)}
-          items={[
-            {
-              label: '另开一段',
-              icon: 'plus',
-              disabled: props.disabled,
-              onPick: props.onTalkAside,
-            },
-            { heading: '聊过的' },
-            ...talks.map((t) => ({
-              label: t.title,
-              hint:
-                t.status === 'waiting'
-                  ? '等你'
-                  : t.status === 'running'
-                    ? '在说'
-                    : ago(t.active_at || t.updated_at, new Date()),
-              onPick: () => open(t.key),
-            })),
-          ]}
-        />
-      )}
-    </>
-  );
-}
-
 // BossHead is what the page of a boss, or of a talk with one, has beside its title.
 export function BossHead(props: {
   task: DeviceTask;
@@ -470,7 +350,6 @@ export function BossHead(props: {
   // Missing while no device of the user can clean up.
   onClean?: () => void;
   onSettings: () => void;
-  onTalkAside: () => void;
 }) {
   const { boss, disabled } = props;
   const { open } = useContext(OtherTasks);
@@ -501,7 +380,6 @@ export function BossHead(props: {
       {boss && !disabled && atItOf(boss).some((t) => t !== boss.task) && (
         <StopAll boss={boss} />
       )}
-      <Talks boss={boss} disabled={disabled} onTalkAside={props.onTalkAside} />
       {props.onClean && (
         <button
           className="hbtn"

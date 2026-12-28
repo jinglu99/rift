@@ -195,7 +195,6 @@ describe('cleaning up', () => {
           disabled={false}
           onClean={onClean}
           onSettings={() => {}}
-          onTalkAside={() => {}}
         />,
       );
     expect(head(() => {})).toContain('>清理</button>');

@@ -1,4 +1,4 @@
-import { type Boards, things, waitsFor } from './board';
+import { type Boards, type Thing, things, waitsFor } from './board';
 import type { Boss } from './bosses';
 import { type DeviceTask, onlyBackground } from './state';
 
@@ -11,6 +11,8 @@ export type BossRow = {
   yours: boolean;
   // What the user is to do about it, when its state does not say.
   ask?: string;
+  // What the board has about it, when it is there to be looked at.
+  thing?: Thing;
 };
 
 export type BossWork = {
@@ -20,6 +22,9 @@ export type BossWork = {
   // What always shows, and what is behind the line until the user asks for it.
   first: BossRow[];
   rest: BossRow[];
+  // The same by whether it is over, for where there is room for all.
+  open: BossRow[];
+  done: BossRow[];
   // The line, or '' when nothing is behind it, and what it says once all shows.
   more: string;
   less: string;
@@ -32,10 +37,10 @@ export function bossWork(
   boards: Boards,
   online: (device: string) => boolean,
 ): BossWork {
-  const look = new Set(
+  const look = new Map(
     things(boards)
       .filter((t) => t.column === 'you' && t.wait === 'test')
-      .map((t) => t.task_id),
+      .map((t) => [t.task_id, t]),
   );
   const asks = new Set(b.asking);
   const shown = new Set(b.under);
@@ -67,7 +72,7 @@ export function bossWork(
   const row = (t: DeviceTask): BossRow => ({
     task: t,
     yours: isYours(t),
-    ...(isLook(t) ? { ask: waitsFor.test } : {}),
+    ...(isLook(t) ? { ask: waitsFor.test, thing: look.get(t.id) } : {}),
   });
   const open = [...going, ...away, ...stopped];
   const room = Math.max(0, FIRST - yours.length);
@@ -86,6 +91,8 @@ export function bossWork(
     running: going.length,
     first: [...yours, ...open.slice(0, room)].map(row),
     rest: rest.map(row),
+    open: [...yours, ...open].map(row),
+    done: over.map(row),
     more: [
       left.length && `还有 ${left.join('，')}`,
       over.length && `刚做完 ${over.length} 件`,

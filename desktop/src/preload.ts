@@ -35,6 +35,7 @@ const rift: Rift = {
   panelWindows: {
     show: (key, cmd) => ipcRenderer.invoke('rift:panels-show', key, cmd),
     close: (key) => ipcRenderer.invoke('rift:panels-close', key),
+    openTask: (key) => ipcRenderer.invoke('rift:panels-open-task', key),
     onOpen: (cb) => {
       const h = (_e: IpcRendererEvent, keys: string[]) => cb(keys);
       ipcRenderer.on('rift:panels-open', h);
