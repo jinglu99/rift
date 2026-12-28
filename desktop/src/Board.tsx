@@ -159,7 +159,7 @@ export function BoardPage(props: {
     if (needsSetup(t)) return props.onSetup(t);
     if (starting.current.has(t.key)) return;
     starting.current.add(t.key);
-    const r = await window.rift.startTodo(t.device, t.id);
+    const r = await window.rift.startTodo(t.device, t.id, t.version);
     starting.current.delete(t.key);
     if (!r.ok && needsSetup(t, r.status)) return props.onSetup(t);
     setError(took(t.device, r));
@@ -435,7 +435,7 @@ export function BoardPage(props: {
         />
       )}
       {asking && asking.act !== 'edit' && (
-        <Ask
+        <AskThing
           asking={asking}
           onCancel={() => setAsking(null)}
           onDone={async (text, day) => {
@@ -763,8 +763,10 @@ function Progress({ t }: { t: Thing }) {
   );
 }
 
-function Ask(props: {
+// AskThing asks what is needed for something the user picked.
+export function AskThing(props: {
   asking: Asking;
+  title?: string;
   onCancel: () => void;
   // Resolves with why it did not work, or ''.
   onDone: (text: string, day: string) => Promise<string>;
@@ -802,7 +804,7 @@ function Ask(props: {
   }[act];
   return (
     <ConfirmDialog
-      title={says.title}
+      title={props.title ?? says.title}
       body={says.body}
       confirmLabel={says.go}
       disabled={act === 'back' && !text.trim()}

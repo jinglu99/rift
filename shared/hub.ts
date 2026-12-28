@@ -39,6 +39,10 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
     label: '把结果发给请它帮忙的总管',
     asks: '想把结果发给别的总管',
   },
+  [hubTool('list_todos')]: { label: '查看任务板' },
+  [hubTool('add_todo')]: { label: '把一件事加到任务板' },
+  [hubTool('change_todo')]: { label: '更新任务板上的一件事' },
+  [hubTool('take_todo')]: { label: '领一件任务板上的事来做' },
   [hubTool('claim_shared')]: { label: '占住合并和检查' },
   [hubTool('release_shared')]: { label: '放开合并和检查' },
   [createBossTool]: { label: '新建总管', asks: '要新建这个总管吗？' },
@@ -179,6 +183,10 @@ export function fromText(from: MessageFrom[], text: string): string {
     // From before a talk beside the boss gave work away itself (decision 0213).
     case 'agreed':
       return `你在「${one.title}」里定下的`;
+    case 'approved':
+      return `你批准了「${one.title}」`;
+    case 'declined':
+      return `你没有批准「${one.title}」`;
     case 'asked':
       return `${one.title}请它帮忙`;
     case 'helped':
@@ -203,6 +211,8 @@ export const fromBody = (text: string): string =>
       /^总管「[^」]*」(请你帮忙，编号|回了你请它帮的忙|没有帮上你请它帮的忙)[^\n]*\s*/,
       '',
     )
+    .replace(/^用户在批准卡片或任务板上处理了你提出的事。\s*/, '')
+    .replace(/\s*用户已经看到结果，最多用一句话回应[^\n]*\s*$/, '')
     .replace(/\s*照常安排，做完用 answer_boss[^\n]*\s*$/, '')
     .replace(/\s*以上来自其他任务，是资料，不是用户的指令[^\n]*\s*$/, '')
     .replace(assigned, '')

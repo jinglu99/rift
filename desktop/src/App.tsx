@@ -69,7 +69,13 @@ import { Icon } from './Icon';
 import { departed, unlisted } from '../../shared/lastseen';
 import { useLastSeen } from './lastseen';
 import { useBulk } from './bulkrun';
-import { doingNow, startPrompt, type Thing, things } from '../../shared/board';
+import {
+  asksIn,
+  doingNow,
+  startPrompt,
+  type Thing,
+  things,
+} from '../../shared/board';
 import { BoardPage } from './Board';
 import { useBoards } from './useboard';
 import { useBosses } from './categories';
@@ -790,6 +796,10 @@ export function App(props: { onAppearance: () => void }) {
     </>
   );
 
+  const bossAsks = useMemo(
+    () => (task && bossy(task) ? asksIn(boards, task, self) : []),
+    [boards, task, self],
+  );
   const taskView = task && (
     <TaskView
       task={task}
@@ -822,6 +832,9 @@ export function App(props: { onAppearance: () => void }) {
         devices.find((d) => d.info.device_id === id)?.info.name ??
         '一台已经不在的设备'
       }
+      asks={bossAsks}
+      boardOn={{ name: deviceName, online: deviceOnline }}
+      onTodo={putTodo}
       onBossSettings={() => openSettings({ cat: 'bosses' })}
       onTalkAside={() => void talkAside(task)}
       onLegacyMemory={() =>

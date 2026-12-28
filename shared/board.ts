@@ -1,7 +1,15 @@
 import type { DeviceCategories } from './bosses';
 import { relativeTime } from './format';
 import { dirName } from './state';
-import type { Category, Todo, TodoChange, TodoColumn, TodoList } from './types';
+import type {
+  Category,
+  Event,
+  Todo,
+  TodoAnswer,
+  TodoChange,
+  TodoColumn,
+  TodoList,
+} from './types';
 
 // A thing on the board of a device ('' is this one).
 export type Thing = Todo & { device: string; key: string };
@@ -374,4 +382,72 @@ export function doneDay(iso: string, now: Date): string {
   if (ago <= 0) return '今天';
   if (ago === 1) return '昨天';
   return `${at.getMonth() + 1} 月 ${at.getDate()} 日`;
+}
+
+// asksIn lists what a boss asks the user's yes for in a conversation, what was asked first at the top; self is the id of
+// the device that '' stands for, where there is one (decision 0221).
+export function asksIn(
+  boards: Boards,
+  task: { device: string; id: string },
+  self: string,
+): Thing[] {
+  const here = (d: string) => d || self;
+  return things(boards)
+    .filter(
+      (t) =>
+        t.ask?.task_id === task.id &&
+        here(t.ask.device_id || t.device) === here(task.device) &&
+        (t.wait === 'major' || t.ask.answered),
+    )
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+}
+
+// passedOver is whether the user went on talking since something was asked, or last changed: its card then takes one
+// line, so that it is not in the way.
+export function passedOver(t: Thing, events: Event[]): boolean {
+  const said = events.findLast(
+    (e) => e.type === 'user_message' && !e.from?.length,
+  );
+  return !!said && Date.parse(said.ts) > Date.parse(t.updated_at);
+}
+
+// askedText is all that the user reads of what they are asked: another one means that they have to look again.
+export const askedText = (t: Thing): string =>
+  JSON.stringify([
+    t.title,
+    t.text ?? '',
+    t.why ?? '',
+    t.major ?? '',
+    t.ask?.start?.request.text ?? '',
+  ]);
+
+// hasMoved is whether what was read of it is no longer what it says. Work written for what stands there already is more
+// to read, and nothing else than before.
+export function hasMoved(was: string, now: string): boolean {
+  if (was === now) return false;
+  const [a, b] = [was, now].map((s) => JSON.parse(s) as string[]);
+  return a.some((s, i) => s !== b[i] && (s !== '' || i < 4));
+}
+
+export const askNote = (t: Thing): string =>
+  t.ask?.start ? '你批准后马上开工' : '你批准后由它安排开工';
+
+// settledText is what became of it, for a card there is nothing more to do about.
+export function settledText(a: TodoAnswer): { text: string; bad?: boolean } {
+  const why = a.note ? `：${a.note}` : '';
+  switch (a.said) {
+    case 'yes':
+      if (a.failed) return { text: `你批准了，但没能开始${why}`, bad: true };
+      return {
+        text: a.task_id ? '你批准了，已经开始做' : '你批准了，等它安排开工',
+      };
+    case 'later':
+      return { text: `你没有批准，先放着${why}` };
+    case 'no':
+      return { text: `你没有批准，不做了${why}` };
+    case 'done':
+      return { text: '你说已经做完了' };
+    default:
+      return { text: '你把它删掉了' };
+  }
 }

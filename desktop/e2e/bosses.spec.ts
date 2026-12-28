@@ -10,6 +10,7 @@ import {
   riftdCall,
   taskGroup,
 } from './launch';
+import type { TodoList } from '../../shared/types';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -572,4 +573,71 @@ test('a boss asks another for help, and the user reads both ways before anything
       .getByRole('radiogroup', { name: '小北发给阿满' })
       .getByRole('radio', { name: '不用问' }),
   ).toBeChecked();
+});
+
+test('something major is asked in the conversation, the same as on the board, and begins once', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await begin(page);
+  // The board as another device of the user's sees it.
+  const thing = async (title: string) => {
+    const { data } = await riftdCall(rig.box.socket, 'GET', '/v1/todos');
+    return (data as TodoList).todos.find((t) => t.title === title)!;
+  };
+  await say(
+    page,
+    '[[rift add_todo {"title":"删掉旧的登录方式","text":"老用户要重新登录一次","major":"删掉的收不回来","project":"proj"}]]',
+  );
+  const card = page.getByRole('article', { name: '删掉旧的登录方式' });
+  await expect(card).toContainText('删掉的收不回来', { timeout: 20_000 });
+
+  // What the boss wrote for whoever does it is there to read.
+  const { id } = await thing('删掉旧的登录方式');
+  await say(
+    page,
+    `[[rift start_task {"text":"先备份再删","todo_id":"${id}"}]]`,
+  );
+  await expect(card).toContainText('你批准后马上开工', { timeout: 20_000 });
+  await card.getByRole('button', { name: '看交给 Agent 的完整要求' }).click();
+  await expect(card).toContainText('先备份再删');
+
+  // Going on talking folds it; it is still there when the page is opened anew.
+  const yes = card.getByRole('button', { name: '批准', exact: true });
+  await say(page, '先说说别的');
+  await expect(yes).toHaveCount(0);
+  await page.reload();
+  await taskGroup(page, '总管')
+    .locator('.boss-row .item')
+    .filter({ hasText: '小北' })
+    .click({ timeout: 30_000 });
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await card.getByRole('button', { name: /^删掉旧的登录方式/ }).click();
+  await yes.click();
+  await expect(page.getByText('你批准了，已经开始做')).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(card).toHaveCount(0);
+  await expect(
+    taskGroup(page, '总管').locator('.boss-under .item'),
+  ).toHaveCount(1);
+
+  // One said no to on the board is settled here.
+  await say(
+    page,
+    '[[rift add_todo {"title":"把数据库搬到新机器","text":"以后更快","major":"搬的时候网站会停","project":"proj"}]]',
+  );
+  const move = page.getByRole('article', { name: '把数据库搬到新机器' });
+  await expect(move).toBeVisible({ timeout: 20_000 });
+  const m = await thing('把数据库搬到新机器');
+  await riftdCall(rig.box.socket, 'PATCH', `/v1/todos/${m.id}`, {
+    version: m.version,
+    state: 'later',
+    note: '下个月再搬',
+  });
+  await expect(page.getByText('你没有批准，先放着：下个月再搬')).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(move).toHaveCount(0);
 });

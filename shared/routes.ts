@@ -439,8 +439,9 @@ export const routes = {
   deleteTodo: (device: unknown, id: unknown) => r('DELETE', todo(device, id)),
   todoBack: (device: unknown, id: unknown, text: unknown) =>
     r('POST', todo(device, id, '/back'), { text: s(text) }),
-  startTodo: (device: unknown, id: unknown) =>
-    r('POST', todo(device, id, '/start')),
+  // version is the one the user looked at.
+  startTodo: (device: unknown, id: unknown, version?: number) =>
+    r('POST', todo(device, id, '/start'), version ? { version } : undefined),
   todoTalk: (device: unknown, id: unknown) =>
     r('GET', todo(device, id, '/talk')),
   askTodo: (device: unknown, id: unknown, text: unknown) =>

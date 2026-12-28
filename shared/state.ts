@@ -336,6 +336,20 @@ const answerItem = (
   isError: !!e.is_error,
 });
 
+// known tells which messages only repeat to the agent what the user said of something major, which a line above shows
+// already.
+function known(): (e: Event) => boolean {
+  const seen = new Set<string>();
+  const key = (f: MessageFrom) => `${f.answer?.id} ${f.answer?.said}`;
+  return (e) => {
+    const from = e.from ?? [];
+    if (!from.length || from.some((f) => !f.answer)) return false;
+    if (e.type === 'user_message') return from.every((f) => seen.has(key(f)));
+    for (const f of from) seen.add(key(f));
+    return false;
+  };
+}
+
 // noteMemory adds a change the agent made to its memory, or marks the one that was taken back.
 function noteMemory(items: { kind: string }[], e: Event) {
   const note = e.memory;
@@ -367,12 +381,15 @@ export function feed(events: Event[]): FeedItem[] {
   const toolOfRequest = new Map<string, string>();
   let live: Extract<FeedItem, { kind: 'say' }> | null = null;
   let turns = 0;
+  const repeats = known();
   const key = (e: Event) => `${e.seq}`;
   for (const e of events) {
     if (e.parent_tool_use_id && !tools.has(e.parent_tool_use_id)) continue;
+    const again = repeats(e);
     switch (e.type) {
       case 'user_message':
         live = null;
+        if (again) break;
         items.push({
           kind: 'user',
           key: key(e),
@@ -668,8 +685,10 @@ export function conversation(events: Event[]): Block[] {
     }
     for (const r of runs.values()) r.ended = true;
   };
+  const repeats = known();
   for (const e of events) {
     if (e.parent_tool_use_id && !boxes.has(e.parent_tool_use_id)) continue;
+    const again = repeats(e);
     switch (e.type) {
       // One step at the top however often it reran; a rerun starts it over.
       case 'init_script_start':
@@ -702,6 +721,7 @@ export function conversation(events: Event[]): Block[] {
           b.live = null;
           endThink(b);
         }
+        if (again) break;
         main.items.push({
           kind: 'user',
           key: key(e),
