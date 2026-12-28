@@ -21,6 +21,8 @@ type Peers interface {
 	// Call has a device do something; a *UserError is what it said no with, anything else means it was not reached.
 	Call(ctx context.Context, device string, c protocol.HubCall) (protocol.HubAnswer, error)
 	Report(ctx context.Context, device string, r protocol.HubReport) error
+	// Image reads an image of a task there; ErrImageGone when it has none by that id.
+	Image(ctx context.Context, device, task, id string) (name string, data []byte, err error)
 }
 
 const (
@@ -181,6 +183,9 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 		if err := m.opt.Store.AwayBusy(ctx, id); err != nil {
 			return "", err
 		}
+	}
+	if req.Action == protocol.HubRead {
+		return m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: id, DeviceID: d.Info.DeviceID}, ans.Text), nil
 	}
 	return ans.Text, nil
 }

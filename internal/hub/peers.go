@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
+	"net/url"
 
 	"rift/internal/protocol"
 	"rift/internal/tasks"
@@ -46,6 +48,37 @@ func (p *Peers) Call(ctx context.Context, device string, c protocol.HubCall) (an
 
 func (p *Peers) Report(ctx context.Context, device string, r protocol.HubReport) error {
 	return p.post(ctx, device, "/v1/hub/reports", r, &struct{}{})
+}
+
+// Image asks for what the task has itself: two conversations that only heard of an image from each other must not go on
+// asking one another. A Rift from before does not know the question and does so anyway.
+func (p *Peers) Image(ctx context.Context, device, task, id string) (string, []byte, error) {
+	rt := p.Dial()
+	if rt == nil {
+		return "", nil, errors.New("not connected")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("https://%s:%d/v1/tasks/%s/attachments/%s?own=1", device, protocol.Port, url.PathEscape(task), url.PathEscape(id)), nil)
+	if err != nil {
+		return "", nil, err
+	}
+	resp, err := rt.RoundTrip(req)
+	if err != nil {
+		return "", nil, fmt.Errorf("no answer: %w", err)
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return "", nil, tasks.ErrImageGone
+	default:
+		return "", nil, fmt.Errorf("answered %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, tasks.MaxImageBytes+1))
+	if err != nil {
+		return "", nil, fmt.Errorf("read the image: %w", err)
+	}
+	_, params, _ := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
+	return params["filename"], data, nil
 }
 
 func (p *Peers) post(ctx context.Context, device, path string, in, out any) error {

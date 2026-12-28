@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -151,7 +150,7 @@ func (m *Manager) PublishImage(ctx context.Context, token, path string) (protoco
 	if int64(len(data)) > MaxImageBytes {
 		return none, &TooLargeError{Msg: "图片不能超过 5 MB"}
 	}
-	if _, ok := rasterExts[cleanMIME(http.DetectContentType(data))]; !ok && !isSVG(real, data) {
+	if !isImage(real, data) {
 		return none, &UserError{"只能交付 PNG、JPEG、GIF、WebP 或 SVG 图片：" + path}
 	}
 	ref, err := m.saveForTask(ctx, id, Creator{UserID: createdBy}, filepath.Base(real), "", strings.NewReader(string(data)))

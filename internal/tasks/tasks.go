@@ -218,6 +218,8 @@ type Manager struct {
 	// claims has, by project, the task whose turn it is at what the project has only one of.
 	claimMu sync.Mutex
 	claims  map[string]*claim
+	// takeMu is held while a copy of another task's image is saved: two at once would undo each other.
+	takeMu sync.Mutex
 	// handMu is held while a task gives work away, over the count of how much it has given already.
 	handMu sync.Mutex
 	// bossMu is held while a category gets its boss.

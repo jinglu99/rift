@@ -297,7 +297,8 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	case protocol.HubList:
 		return m.hubList(ctx, from, me, req)
 	case protocol.HubRead:
-		return m.hubRead(ctx, me, req.TaskID)
+		text, err := m.hubRead(ctx, me, req.TaskID)
+		return m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: req.TaskID}, text), err
 	case protocol.HubStart:
 		return m.hubStart(ctx, from, me, said, req)
 	case protocol.HubMessage:
@@ -498,7 +499,7 @@ func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error
 		b.WriteString("\n## 最近一次说的\n" + clipped(asked[len(asked)-1], hubRead/8) + "\n")
 	}
 	if answer != "" {
-		b.WriteString("\n## 最近的回答\n" + clipped(answer, hubRead/2) + "\n")
+		b.WriteString("\n## 最近的回答\n" + clippedShowing(answer, hubRead/2) + "\n")
 	}
 	return b.String() + "\n" + notOrders, nil
 }
@@ -777,6 +778,7 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 	if _, err := m.ownersTask(ctx, me, req.TaskID); err != nil {
 		return "", err
 	}
+	text = m.bring(ctx, req.TaskID, protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text)
 	o, err := m.lock(req.TaskID)
 	if err != nil {
 		return "", err

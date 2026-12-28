@@ -1208,7 +1208,9 @@ func (f *fake) turn(text string) {
 		f.toolResult(outer, "入口在 cmd/riftd，main 函数没确认", false)
 		f.reply("梳理完了")
 	case strings.HasPrefix(text, "[[send_image "):
-		f.sendImage(strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, "[[send_image "), "]]")))
+		// What comes after it is ignored: work given away has a few words of riftd's at its end.
+		path, _, _ := strings.Cut(strings.TrimPrefix(text, "[[send_image "), "]]")
+		f.sendImage(strings.TrimSpace(path))
 	case strings.HasPrefix(text, "[[rift "):
 		tool, raw, _ := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(text, "[[rift "), "]]"), " ")
 		var input map[string]any

@@ -996,7 +996,11 @@ func (s Services) uploadAttachment(w http.ResponseWriter, r *http.Request, taskI
 }
 
 func (s Services) readAttachment(w http.ResponseWriter, r *http.Request) {
-	ref, rc, err := s.Tasks.OpenAttachment(r.Context(), r.PathValue("id"), r.PathValue("aid"))
+	open := s.Tasks.OpenShown
+	if r.URL.Query().Get("own") != "" {
+		open = s.Tasks.OpenAttachment
+	}
+	ref, rc, err := open(r.Context(), r.PathValue("id"), r.PathValue("aid"))
 	if err != nil {
 		reply(w, 0, nil, err)
 		return
@@ -1086,7 +1090,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		log.Printf("api: %v", err)
 		writeError(w, http.StatusInternalServerError, folder.Error())
 	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, store.ErrNoTodo), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject),
-		errors.Is(err, tasks.ErrFileNotFound), errors.Is(err, tasks.ErrAttachmentNotFound), errors.Is(err, tasks.ErrChatFolderGone):
+		errors.Is(err, tasks.ErrFileNotFound), errors.Is(err, tasks.ErrAttachmentNotFound), errors.Is(err, tasks.ErrImageGone), errors.Is(err, tasks.ErrChatFolderGone):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
 		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished), errors.Is(err, tasks.ErrNoProcess),

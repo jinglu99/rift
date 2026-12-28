@@ -153,6 +153,7 @@ func (m *Manager) lastTurn(ctx context.Context, t protocol.Task) (session, at st
 
 // answered shows an answer in the conversation that asked, and has its agent know of it by the next message.
 func (m *Manager) answered(id string, who protocol.MessageFrom, q, text string, err error) {
+	text = m.bring(m.cloneCtx, id, who, text)
 	ev := protocol.Event{Type: protocol.EventAnswer, Question: q, Text: text, From: []protocol.MessageFrom{who}}
 	if err != nil {
 		log.Printf("task %s: answer for %s: %v", who.TaskID, id, err)

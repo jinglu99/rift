@@ -30,6 +30,7 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	if m.closing.Load() {
 		return
 	}
+	m.bringReported(m.cloneCtx, id)
 	t, err := m.lock(id)
 	if err != nil {
 		return
@@ -61,6 +62,7 @@ func (m *Manager) settle(ctx context.Context, id string) {
 		return
 	}
 	m.aside(ctx, parent, word)
+	m.bringReported(m.cloneCtx, parent)
 	p, err := m.lock(parent)
 	if err != nil {
 		return
@@ -106,14 +108,14 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 	}
 	device, to := m.hears(t.kin)
 	if device != "" {
-		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), device, to, from, clipped(text, reportLen))
+		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), device, to, from, clippedShowing(text, reportLen))
 		t.told = t.told || ok
 		if ok && err == nil {
 			m.pumps.Go(func() { m.sendOut(context.Background()) })
 		}
 		return "", from, err
 	}
-	ok, err := m.opt.Store.Report(ctx, to, from, clipped(text, reportLen))
+	ok, err := m.opt.Store.Report(ctx, to, from, clippedShowing(text, reportLen))
 	t.told = t.told || ok
 	if !ok || err != nil {
 		return "", from, err
@@ -160,7 +162,7 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 		if r.From.DeviceID != "" {
 			where = "，在「" + m.deviceName(r.From.DeviceID) + "」上"
 		}
-		fmt.Fprintf(&b, "\n## 「%s」（%s%s）%s\n%s\n", r.From.Title, r.From.TaskID, where, kindWords[r.From.Kind], strings.TrimSpace(r.Text))
+		fmt.Fprintf(&b, "\n## 「%s」（%s%s）%s\n%s\n", r.From.Title, r.From.TaskID, where, kindWords[r.From.Kind], m.pointed(ctx, t.t.ID, strings.TrimSpace(r.Text)))
 		from, last = append(from, r.From), r.Seq
 	}
 	b.WriteString("\n" + notOrders)
