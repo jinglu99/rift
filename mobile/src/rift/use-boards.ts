@@ -1,28 +1,41 @@
-import type { Boards } from '@shared/board';
+import { type Boards, inTurn, withTodo } from '@shared/board';
 import { ownMachines } from '@shared/devices';
 import { routes } from '@shared/routes';
-import type { Device, TodoList } from '@shared/types';
+import type { Device, Todo, TodoList } from '@shared/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { RiftClient } from './client';
 
 // useBoards keeps the boards of the user's own devices. One is read when its device comes online and whenever that says
-// that it changed; moved counts up with each change.
+// that it changed; moved counts up with each change. putTodo takes in what a device answered to a change.
 export function useBoards(
   client: RiftClient | null,
   devices: Device[] | null,
   moved: Record<string, number>,
-): Boards {
+): { boards: Boards; putTodo: (device: string, t: Todo) => void } {
   const [boards, setBoards] = useState<Boards>({});
   const asked = useRef<Record<string, number>>({});
+  const [ask] = useState(inTurn);
   const read = useCallback(
-    (device: string) =>
-      client?.run<TodoList>(routes.todos(device)).then(
-        (list) => setBoards((b) => ({ ...b, [device]: list })),
+    (device: string) => {
+      const last = ask(device);
+      return client?.run<TodoList>(routes.todos(device)).then(
+        (list) => {
+          if (last()) setBoards((b) => ({ ...b, [device]: list }));
+        },
         // An older riftd has none.
         () => {},
-      ),
-    [client],
+      );
+    },
+    [ask, client],
+  );
+  const putTodo = useCallback(
+    (device: string, t: Todo) => {
+      setBoards((b) => ({ ...b, [device]: withTodo(b[device], t) }));
+      // What was asked before may not know of it yet.
+      void read(device);
+    },
+    [read],
   );
   useEffect(() => {
     if (!client) return;
@@ -35,5 +48,5 @@ export function useBoards(
     }
     asked.current = now;
   }, [client, devices, moved, read]);
-  return boards;
+  return { boards, putTodo };
 }

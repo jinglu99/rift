@@ -7,6 +7,7 @@ import {
   columnsOf,
   doneDay,
   headline,
+  inTurn,
   kindOf,
   noteOf,
   originOf,
@@ -14,6 +15,7 @@ import {
   tabsOf,
   type Thing,
   things,
+  withTodo,
 } from '../../shared/board';
 import { EventCursor } from '../../shared/sse';
 import { initialState, reduce } from '../../shared/state';
@@ -203,6 +205,33 @@ describe('what there is to do about a thing', () => {
 });
 
 describe('a change of the board', () => {
+  it('shows as soon as the device answered, before the board is read again', () => {
+    const done = todo({ column: 'you', ready: 'x' });
+    const list = { todos: [todo({ id: 'a' }), done], more_done: true };
+    const back = todo({ version: 4, state: 'doing', column: 'now' });
+    expect(withTodo(list, back)).toEqual({
+      todos: [list.todos[0], back],
+      more_done: true,
+    });
+    // What was read since then is newer.
+    expect(
+      withTodo({ todos: [todo({ version: 5 })] }, back)?.todos[0].version,
+    ).toBe(5);
+    expect(
+      withTodo(list, todo({ version: 4, state: 'dropped' }))?.todos,
+    ).toEqual([list.todos[0]]);
+    expect(withTodo(list, todo({ id: 'new' }))?.todos).toHaveLength(3);
+    expect(withTodo(undefined, back)).toBeUndefined();
+  });
+
+  it('is not undone by an answer that comes late', () => {
+    const ask = inTurn();
+    const first = ask('');
+    const other = ask('d1');
+    const second = ask('');
+    expect([first(), second(), other()]).toEqual([false, true, true]);
+  });
+
   it('is heard of, also what happened while the connection was down', () => {
     let s = initialState;
     const cursor = new EventCursor(

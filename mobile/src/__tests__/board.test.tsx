@@ -257,6 +257,24 @@ describe('one thing', () => {
     expect(sent(f, 'PATCH')).toEqual([['/h', { version: 2, state: 'done' }]]);
   });
 
+  it('is no longer to be agreed to once it was sent back, before the device says that its board changed', async () => {
+    const f = await open(hint);
+    const back = {
+      ...hint,
+      version: 3,
+      state: 'doing',
+      column: 'now',
+      wait: undefined,
+      ready: undefined,
+    };
+    f.reply('POST', `${TODOS}/h/back`, back);
+    f.reply('GET', `${TODOS}?q=`, { todos: [back] });
+    await press('还有问题');
+    await fireEvent.changeText(screen.getByLabelText('哪里不对'), '没看到');
+    await press('退回去改');
+    expect(screen.queryByRole('button', { name: '没问题' })).toBeNull();
+  });
+
   it('is put aside until a day, or dropped with a reason', async () => {
     const f = await open(release);
     f.reply('PATCH', `${TODOS}/r`, release);

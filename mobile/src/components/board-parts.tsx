@@ -20,6 +20,7 @@ import { Pick } from '@/components/settings/pick';
 import { Spinner } from '@/components/spinner';
 import { keep } from '@/rift/kept';
 import { taskHref } from '@/rift/routes';
+import { useTaskStore } from '@/rift/tasks';
 import { useAsk } from '@/rift/use-ask';
 import { usePalette } from '@/theme/use-palette';
 
@@ -60,18 +61,21 @@ export function useBoardActs(onGone?: () => void) {
   const [text, setText] = useState('');
   const [day, setDay] = useState('');
   const [error, setError] = useState('');
+  const { putTodo } = useTaskStore();
   const run = useCallback(
-    async (route: Parameters<typeof ask>[0]) => {
-      const r = await ask<Todo>(route);
+    async (device: string, route: Parameters<typeof ask>[0]) => {
+      const r = await ask<Todo | null>(route);
       setError(r.ok ? '' : r.error);
+      // What was deleted comes with nothing.
+      if (r.ok && r.data?.id) putTodo(device, r.data);
       return r.ok ? null : r.error;
     },
-    [ask],
+    [ask, putTodo],
   );
   const act = (t: Thing, a: BoardAct) => {
     setError('');
     const req = changeFor(t, a);
-    if (req) return void run(routes.changeTodo(t.device, t.id, req));
+    if (req) return void run(t.device, routes.changeTodo(t.device, t.id, req));
     switch (a) {
       case 'open':
         return t.task_id && router.push(taskHref(t.device, t.task_id));
@@ -87,7 +91,7 @@ export function useBoardActs(onGone?: () => void) {
         } satisfies Form);
         return router.push('/new');
       case 'resume':
-        return void run(routes.todoBack(t.device, t.id, GO_ON));
+        return void run(t.device, routes.todoBack(t.device, t.id, GO_ON));
       case 'later':
       case 'drop':
       case 'back':
@@ -109,6 +113,7 @@ export function useBoardActs(onGone?: () => void) {
         const said = text.trim();
         if (a === 'back' && !said) return '写一句哪里不对';
         const err = await run(
+          t.device,
           a === 'back'
             ? routes.todoBack(t.device, t.id, said)
             : a === 'delete'

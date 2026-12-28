@@ -286,6 +286,7 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
 
 function EditThing({ t, onClose }: { t: Thing; onClose(): void }) {
   const ask = useAsk();
+  const { putTodo } = useTaskStore();
   const [title, setTitle] = useState(t.title);
   const [text, setText] = useState(t.text ?? '');
   return (
@@ -302,6 +303,7 @@ function EditThing({ t, onClose }: { t: Thing; onClose(): void }) {
             text: text.trim(),
           }),
         );
+        if (r.ok) putTodo(t.device, r.data);
         return r.ok ? null : r.error;
       }}
       onClose={onClose}

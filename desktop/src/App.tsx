@@ -437,7 +437,11 @@ export function App(props: { onAppearance: () => void }) {
     () => sameProjects(placesOf(tasks, listed), order, self),
     [tasks, listed, order, self],
   );
-  const boards = useBoards({ connected: online, devices, moved: state.boards });
+  const { boards, put: putTodo } = useBoards({
+    connected: online,
+    devices,
+    moved: state.boards,
+  });
   const boardWaiting = useMemo(
     () => things(boards).filter((t) => t.column === 'you').length,
     [boards],
@@ -941,6 +945,7 @@ export function App(props: { onAppearance: () => void }) {
               deviceName={deviceName}
               projects={listed}
               moved={state.boards}
+              onTodo={putTodo}
               now={now}
               lead={lead}
               onOpenTask={(device, id) => select(taskKey(device, id))}

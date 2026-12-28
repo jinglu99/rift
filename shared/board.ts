@@ -12,6 +12,32 @@ export type Boards = Record<string, TodoList | undefined>;
 export const thingKey = (device: string, id: string) =>
   device ? `${device}/${id}` : id;
 
+// withTodo is the board of a device once it answered a change with how the thing is now, so that nobody acts on how it
+// was before the board is read again.
+export function withTodo(
+  list: TodoList | undefined,
+  t: Todo,
+): TodoList | undefined {
+  const was = list?.todos.find((x) => x.id === t.id);
+  if (!list || (was && was.version > t.version)) return list;
+  const todos =
+    t.state === 'dropped'
+      ? list.todos.filter((x) => x !== was)
+      : was
+        ? list.todos.map((x) => (x === was ? t : x))
+        : [...list.todos, t];
+  return { ...list, todos };
+}
+
+// inTurn tells the answer to what was asked last of a device from one that comes late, which would undo it.
+export function inTurn(): (device: string) => () => boolean {
+  const last: Record<string, number> = {};
+  return (device) => {
+    const n = (last[device] = (last[device] ?? 0) + 1);
+    return () => last[device] === n;
+  };
+}
+
 // doingNow is what the agent of a task says it is at, when the task does something on the board.
 export const doingNow = (boards: Boards, task: string): string =>
   things(boards).find((t) => t.task_id === task)?.card?.doing ?? '';

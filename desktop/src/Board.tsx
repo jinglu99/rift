@@ -36,7 +36,9 @@ import type {
   TodoChange,
   TodoColumn,
   TodoTalk,
+  Todo,
 } from '../../shared/types';
+import type { Reply } from './rift';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
@@ -74,6 +76,8 @@ export function BoardPage(props: {
   projects: Record<string, ListedProject[] | undefined>;
   // Counts up with each change of a device's board.
   moved: Record<string, number>;
+  // A device answered a change with how the thing is now.
+  onTodo: (device: string, t: Todo) => void;
   now: Date;
   lead?: ReactNode;
   onOpenTask: (device: string, id: string) => void;
@@ -132,11 +136,23 @@ export function BoardPage(props: {
     }
   };
 
-  const change = useCallback(async (t: Thing, req: TodoChange) => {
-    const r = await window.rift.changeTodo(t.device, t.id, req);
-    setError(r.ok ? '' : r.error);
-    return r.ok;
-  }, []);
+  const { onTodo } = props;
+  // took says what a change came to, and has the board show it.
+  const took = useCallback(
+    (device: string, r: Reply<Todo>) => {
+      if (r.ok) onTodo(device, r.data);
+      return r.ok ? '' : r.error;
+    },
+    [onTodo],
+  );
+  const change = useCallback(
+    async (t: Thing, req: TodoChange) => {
+      const r = await window.rift.changeTodo(t.device, t.id, req);
+      setError(took(t.device, r));
+      return r.ok;
+    },
+    [took],
+  );
   const act = (t: Thing, a: BoardAct) => {
     setError('');
     const req = changeFor(t, a);
@@ -149,7 +165,7 @@ export function BoardPage(props: {
       case 'resume':
         return void window.rift
           .todoBack(t.device, t.id, GO_ON)
-          .then((r) => setError(r.ok ? '' : r.error));
+          .then((r) => setError(took(t.device, r)));
       case 'later':
       case 'drop':
       case 'back':
@@ -378,6 +394,7 @@ export function BoardPage(props: {
           onSave={async (device, req) => {
             const r = await window.rift.addTodo(device, req);
             if (!r.ok) return r.error;
+            took(device, r);
             setAdding(false);
             setPicked(device ? `${device}/${r.data.id}` : r.data.id);
             return '';
@@ -398,6 +415,7 @@ export function BoardPage(props: {
               version: asking.thing.version,
             });
             if (!r.ok) return r.error;
+            took(device, r);
             setAsking(null);
             return '';
           }}
@@ -409,21 +427,23 @@ export function BoardPage(props: {
           onCancel={() => setAsking(null)}
           onDone={async (text, day) => {
             const { thing: t, act: a } = asking;
+            if (a === 'delete') {
+              const r = await window.rift.deleteTodo(t.device, t.id);
+              if (r.ok) setAsking(null);
+              return r.ok ? '' : r.error;
+            }
             const r =
               a === 'back'
                 ? await window.rift.todoBack(t.device, t.id, text)
-                : a === 'delete'
-                  ? await window.rift.deleteTodo(t.device, t.id)
-                  : await window.rift.changeTodo(t.device, t.id, {
-                      version: t.version,
-                      note: text,
-                      ...(a === 'later'
-                        ? { state: 'later', remind_at: day }
-                        : { state: 'dropped' }),
-                    });
-            if (!r.ok) return r.error;
-            setAsking(null);
-            return '';
+                : await window.rift.changeTodo(t.device, t.id, {
+                    version: t.version,
+                    note: text,
+                    ...(a === 'later'
+                      ? { state: 'later', remind_at: day }
+                      : { state: 'dropped' }),
+                  });
+            if (r.ok) setAsking(null);
+            return took(t.device, r);
           }}
         />
       )}

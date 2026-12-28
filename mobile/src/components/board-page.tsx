@@ -343,7 +343,8 @@ export function Acts(props: { t: Thing; onAct(a: BoardAct): void }) {
 
 // AddThing puts something on the board of one of the devices.
 function AddThing({ onClose }: { onClose(): void }) {
-  const { boards, projects, deviceName, deviceOnline } = useTaskStore();
+  const { boards, projects, deviceName, deviceOnline, putTodo } =
+    useTaskStore();
   const ask = useAsk();
   const devices = Object.keys(boards).filter(deviceOnline);
   const [device, setDevice] = useState(devices[0] ?? '');
@@ -369,6 +370,7 @@ function AddThing({ onClose }: { onClose(): void }) {
             ...(major ? { major: '你标成了重大的' } : {}),
           }),
         );
+        if (r.ok) putTodo(device, r.data);
         return r.ok ? null : r.error;
       }}
       onClose={onClose}
