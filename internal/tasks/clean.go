@@ -472,7 +472,9 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 	m.dirMu.Lock()
 	defer m.dirMu.Unlock()
 	const stirred = "它刚刚又有了动静，先不清"
+	var began time.Time
 	look := func() (judged, string, error) {
+		began = time.Now()
 		// The user may have changed the rules since this began.
 		rules, ok := m.opt.Bosses.Get(category)
 		if !ok {
@@ -569,6 +571,13 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 		if c.Aside != "" {
 			if err := os.Rename(c.Folder, c.Aside); err != nil {
 				return c, "", errors.Join(&UserError{"文件夹动不了：" + err.Error()}, m.cleans.drop(c.ID))
+			}
+			// Nobody can save anything there by its name any more. What was saved since the look began it may have missed.
+			if changedSince(c.Aside, began) {
+				if err := os.Rename(c.Aside, c.Folder); err != nil {
+					return c, "", errors.Join(&UserError{"里面刚有新的改动，没有清，但文件夹放不回原处，现在在 " + c.Aside + "：" + err.Error()}, m.cleans.drop(c.ID))
+				}
+				return c, stirred, m.cleans.drop(c.ID)
 			}
 		}
 		m.unhook(ctx, &c)

@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -444,6 +445,25 @@ func stamps(dir string, files []string) string {
 		}
 	}
 	return b.String()
+}
+
+// changedSince is whether a file or folder in dir was written after at, leaving out what tools make again.
+func changedSince(dir string, at time.Time) bool {
+	changed := false
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && slices.Contains(madeDirs, d.Name()) {
+			return filepath.SkipDir
+		}
+		if fi, err := d.Info(); err == nil && fi.ModTime().After(at) {
+			changed = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return changed
 }
 
 // spaceOf is about how much disk dir takes up. A file with several names counts once.
