@@ -1,0 +1,185 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-29T10:20:00Z"
+  },
+  "title": "手机新建任务：键盘弹出时",
+  "launch": {
+    "view": "canvas",
+    "page": "pick"
+  },
+  "pages": [
+    {
+      "id": "pick",
+      "name": "1 等你选"
+    },
+    {
+      "id": "more",
+      "name": "2 其他情况"
+    },
+    {
+      "id": "size",
+      "name": "3 小屏、大字、折叠屏"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "现在",
+      "page": "pick"
+    },
+    "a.dc.html": {
+      "x": 491,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "A 打字时收起来",
+      "page": "pick"
+    },
+    "b.dc.html": {
+      "x": 982,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "B 整页能滚",
+      "page": "pick"
+    },
+    "a-boss.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "A 选了阿满",
+      "page": "more"
+    },
+    "a-long.dc.html": {
+      "x": 491,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "A 写长了",
+      "page": "more"
+    },
+    "a-open.dc.html": {
+      "x": 982,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "A 点开选项，或收起键盘",
+      "page": "more"
+    },
+    "a-project.dc.html": {
+      "x": 1473,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "A 在项目里，带附件",
+      "page": "more"
+    },
+    "now-project.dc.html": {
+      "x": 1964,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "现在，在项目里",
+      "page": "more"
+    },
+    "b-long.dc.html": {
+      "x": 2455,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "B 写长了",
+      "page": "more"
+    },
+    "b-boss.dc.html": {
+      "x": 2946,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "B 选了阿满",
+      "page": "more"
+    },
+    "small-now.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 420,
+      "h": 814,
+      "title": "小屏手机，现在",
+      "page": "size"
+    },
+    "small-a.dc.html": {
+      "x": 500,
+      "y": 0,
+      "w": 420,
+      "h": 814,
+      "title": "小屏手机，A",
+      "page": "size"
+    },
+    "big-now.dc.html": {
+      "x": 1000,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "系统大字，现在",
+      "page": "size"
+    },
+    "big-a.dc.html": {
+      "x": 1491,
+      "y": 0,
+      "w": 411,
+      "h": 979,
+      "title": "系统大字，A",
+      "page": "size"
+    },
+    "fold-now.dc.html": {
+      "x": 1982,
+      "y": 0,
+      "w": 780,
+      "h": 974,
+      "title": "折叠屏展开，现在",
+      "page": "size"
+    },
+    "fold-a.dc.html": {
+      "x": 2842,
+      "y": 0,
+      "w": 780,
+      "h": 974,
+      "title": "折叠屏展开，A",
+      "page": "size"
+    },
+    "rules.dc.html": {
+      "x": 1473,
+      "y": 0,
+      "w": 560,
+      "h": 979,
+      "title": "要你定的",
+      "page": "pick"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "a.dc.html",
+    "b.dc.html",
+    "a-boss.dc.html",
+    "a-long.dc.html",
+    "a-open.dc.html",
+    "a-project.dc.html",
+    "now-project.dc.html",
+    "b-long.dc.html",
+    "b-boss.dc.html",
+    "small-now.dc.html",
+    "small-a.dc.html",
+    "big-now.dc.html",
+    "big-a.dc.html",
+    "fold-now.dc.html",
+    "fold-a.dc.html",
+    "rules.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}
