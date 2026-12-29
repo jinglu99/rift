@@ -174,7 +174,9 @@ func TestBossCommandsCannotAnswerForTheUser(t *testing.T) {
 		t.Fatalf("create: %d", code)
 	}
 	r.wait(mine.ID, protocol.TaskRunning)
-	r.say(mine.ID, "later")
+	if code := r.do("POST", "/v1/tasks/"+mine.ID+"/messages", protocol.SendMessageRequest{Text: "later", ClientMsgID: "later", Mode: protocol.SendQueue}, nil); code != 202 {
+		t.Fatalf("queue: %d", code)
+	}
 	queued := func() []protocol.QueuedMessage { return lastOf(r.events(mine.ID), protocol.EventQueue).Queue }
 	eventually(t, "it waits its turn", func() bool { return len(queued()) == 1 })
 	for _, c := range []struct{ tool, prompt string }{
