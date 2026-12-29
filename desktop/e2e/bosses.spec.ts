@@ -363,6 +363,99 @@ test('the page beside a boss says what waits, and does what the user clicks', as
   await expect.poll(head).toEqual({ past: false, scrolls: false, cut: false });
 });
 
+test('in a browser as narrow as a phone the head has the name and every button', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box, workdir } = rig;
+  await loginWeb(page);
+  await begin(page);
+  // As much as there can be: work to stop, something that waits, and a number at the button of the sidebar.
+  await say(
+    page,
+    '[[rift start_task {"text":"看一下首页","title":"看一下首页","project":"proj"}]]',
+  );
+  await expect(
+    page.getByRole('button', { name: '「看一下首页」这一轮做完了' }),
+  ).toBeVisible({ timeout: 20_000 });
+  await say(
+    page,
+    '[[rift start_task {"text":"[[slow 60000]]","title":"换图片","project":"proj"}]]',
+  );
+  const buttons = page.locator('.head button:visible');
+  const named = (name: string | RegExp) =>
+    page.locator('.head').getByRole('button', { name });
+  await expect(named('全部停下')).toBeVisible({ timeout: 20_000 });
+  await expect(named(/^右侧栏，\d+ 件等你$/)).toBeVisible({ timeout: 20_000 });
+  const { data } = await riftdCall(
+    box.socket,
+    'POST',
+    '/v1/categories/work/chats',
+  );
+  const { id } = data as Task;
+  await riftdCall(box.socket, 'POST', `/v1/tasks/${id}/messages`, {
+    text: '先聊聊首页',
+    client_msg_id: 'talk',
+  });
+  await page.getByLabel('消息', { exact: true }).fill('没写完的话');
+  await page.getByRole('button', { name: '收起左侧栏', exact: true }).click();
+  await expect(named(/^展开左侧栏，.*条没看过$/)).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(named('后退')).toBeVisible();
+
+  const title = page.locator('.head .title');
+  // fits checks that all of the head can be read and clicked.
+  const fits = async (width: number) => {
+    await page.setViewportSize({ width, height: 740 });
+    await expect(named('后退')).toBeHidden();
+    await expect(named('前进')).toBeHidden();
+    for (const b of await buttons.all()) {
+      await expect(b).toBeInViewport({ ratio: 1 });
+      // Nothing lies over it.
+      await b.click({ trial: true });
+    }
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      )
+      .toBe(true);
+  };
+  for (const width of [390, 360]) {
+    await fits(width);
+    await expect(buttons).toHaveCount(7);
+    await expect(title).toBeInViewport({ ratio: 1 });
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  }
+
+  // The page of a task has room as well, and the keys still lead back to what was being written.
+  const { data: made } = await riftdCall(box.socket, 'POST', '/v1/tasks', {
+    agent: 'claude-code',
+    workdir,
+    permission_mode: 'ask',
+    prompt: '会员按年收多少',
+    client_msg_id: 'plain',
+  });
+  expect((made as Task).id).toBeTruthy();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await named(/^展开左侧栏/).click();
+  await taskGroup(page, 'proj').getByText('会员按年收多少').click();
+  await expect(title).toHaveText('会员按年收多少');
+  await page.getByRole('button', { name: '收起左侧栏', exact: true }).click();
+  await fits(390);
+  await fits(360);
+  await page.keyboard.press('Meta+[');
+  await expect(title).toHaveText('小北');
+  await expect(page.getByLabel('消息', { exact: true })).toHaveValue(
+    '没写完的话',
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(named('后退')).toBeVisible();
+});
+
 test('what was cut off can be tried again from beside the boss as often as it fails to go on', async () => {
   test.setTimeout(120_000);
   const rig = await launchWeb();

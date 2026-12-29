@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>360 宽</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 792px; height: 550px; box-sizing: border-box; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; background: #ffffff; color: #1a1a1a; font-family: 'PingFang SC', system-ui, sans-serif">
+<h1 style="margin: 0; font-size: 20px; line-height: 28px">360 宽的手机浏览器</h1>
+<div style="display: flex; font-size: 15px; line-height: 22px">
+<div style="width: 372px">左：现在，最右边的按钮出界，名字也没了</div>
+<div style="width: 372px">右：改后，按钮都在，名字看得见</div>
+</div>
+<img src="./img/header-360.png" alt="360 宽时标题栏现在和改后的样子" style="width: 744px; height: 432px; display: block">
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":792,"height":550}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
