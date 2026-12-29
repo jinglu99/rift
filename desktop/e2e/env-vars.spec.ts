@@ -126,6 +126,8 @@ test('a command uses an approved variable, and its output never shows the value'
   await expect(card.getByText('总是允许')).toHaveCount(0);
   await card.getByRole('button', { name: /^批准/ }).click();
   await expect(card).toHaveCount(0);
+  // Before the command is done it is not saved, and the page looks again only every five seconds.
+  await expect(page.locator('.turn-end')).toHaveCount(2);
   await openSettings(page, '环境变量');
   await expect(
     section(page).getByRole('group', { name: 'FOUND' }),
