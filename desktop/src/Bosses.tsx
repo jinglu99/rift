@@ -8,6 +8,8 @@ import {
 } from 'react';
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
 import { sentLine, sentState } from '../../shared/bosspanel';
+import { type BossRow, type BossWork, olderText } from '../../shared/bosswork';
+import { bossFolds, type Fold, isFolded } from '../../shared/foldall';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
@@ -21,15 +23,24 @@ import {
   type RowContext,
   SessionRow,
   Unchecked,
+  UnseenDot,
 } from './SessionList';
+
+// A boss with what shows below it.
+export type SideBoss = Boss & { finished?: number; shown: BossWork };
 
 // Bosses is the sidebar's way to each boss, with what goes on under it one level deep (decision 0204); the work is in
 // its project as well.
 export function Bosses(props: {
-  bosses: (Boss & { finished?: number })[];
+  bosses: SideBoss[];
   c: RowContext;
   folded: ReadonlySet<string>;
-  onFold: (key: string) => void;
+  onFold: (fold: Fold) => void;
+  // Those of which the user wants to see all, by the first key of their fold.
+  expanded: ReadonlySet<string>;
+  onExpand: (key: string) => void;
+  // Leads to what is over on the board.
+  onOlder: () => void;
 }) {
   const { bosses, c, folded } = props;
   if (bosses.length === 0) return null;
@@ -39,8 +50,12 @@ export function Bosses(props: {
         <span className="name">总管</span>
       </div>
       {bosses.map((b) => {
-        const fold = `boss:${b.key}`;
-        const open = !folded.has(fold);
+        const fold = bossFolds(b);
+        const open = !isFolded(folded, fold);
+        const { first, rest, older, more, less } = b.shown;
+        const some = first.length > 0;
+        const all = props.expanded.has(fold[0]);
+        const news = (rows: BossRow[]) => rows.some((r) => c.unseen(r.task));
         const offline = !c.deviceOnline(b.device);
         const twin = bosses.some((o) => o !== b && o.name === b.name);
         return (
@@ -75,7 +90,12 @@ export function Bosses(props: {
                   </span>
                 </div>
               </button>
-              {b.under.length > 0 && (
+              {some && !open && news([...first, ...rest]) && (
+                <span className="boss-new">
+                  <UnseenDot />
+                </span>
+              )}
+              {some && (
                 <button
                   className={`boss-fold${open ? ' open' : ''}`}
                   aria-expanded={open}
@@ -86,9 +106,9 @@ export function Bosses(props: {
                 </button>
               )}
             </div>
-            {open && b.under.length > 0 && (
+            {open && some && (
               <div className="boss-under">
-                {b.under.map((t) => (
+                {[...first, ...(all ? rest : [])].map(({ task: t, ...r }) => (
                   <SessionRow
                     key={t.key}
                     row={{
@@ -96,10 +116,29 @@ export function Bosses(props: {
                       offline: !c.deviceOnline(t.device),
                       time: t.active_at || t.updated_at,
                     }}
-                    note={bossy(t) ? `和${b.name}单独聊的` : elsewhere(t, b, c)}
+                    note={
+                      bossy(t)
+                        ? `和${b.name}单独聊的`
+                        : (elsewhere(t, b, c) ?? (r.yours ? r.ask : undefined))
+                    }
                     c={c}
                   />
                 ))}
+                {all && older > 0 && (
+                  <button className="rest" onClick={props.onOlder}>
+                    {olderText}
+                  </button>
+                )}
+                {more !== '' && (
+                  <button
+                    className="rest"
+                    aria-expanded={all}
+                    onClick={() => props.onExpand(fold[0])}
+                  >
+                    {!all && news(rest) && <UnseenDot />}
+                    {all ? less : more}
+                  </button>
+                )}
               </div>
             )}
           </div>

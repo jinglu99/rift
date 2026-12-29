@@ -58,6 +58,7 @@ describe('bossWork', () => {
       finished: 0,
       first: [],
       rest: [],
+      older: 0,
       open: [],
       unchecked: [],
       done: [],
@@ -72,8 +73,8 @@ describe('bossWork', () => {
     expect([ids(w.first), ids(w.rest)]).toEqual([['g0', 'g1', 'g2'], ['g3']]);
     expect([w.running, w.more, w.less]).toEqual([
       4,
-      '还有 1 件在做',
-      '收起多出的 1 件',
+      '查看更多，还有 1 件',
+      '收起',
     ]);
   });
 
@@ -86,7 +87,11 @@ describe('bossWork', () => {
     ]);
     expect(ids(w.first)).toEqual(['w1', 'w2', 'w3', 'w4', 'w5']);
     expect(w.first.every((r) => r.yours)).toBe(true);
-    expect([w.waiting, w.running, w.more]).toEqual([5, 2, '还有 2 件在做']);
+    expect([w.waiting, w.running, w.more]).toEqual([
+      5,
+      2,
+      '查看更多，还有 2 件',
+    ]);
   });
 
   it('counts what failed as waiting for the user, after what asks', () => {
@@ -110,12 +115,9 @@ describe('bossWork', () => {
         ask: '做好了，你看一下',
         thing: expect.objectContaining({ id: 'x', device: '' }),
       },
+      { task: t('done'), yours: false },
     ]);
-    expect([w.waiting, ids(w.rest), w.more]).toEqual([
-      1,
-      ['done'],
-      '刚结束 1 件',
-    ]);
+    expect([w.waiting, w.rest, w.more]).toEqual([1, [], '']);
     // It is at it again, or the user has looked.
     const again = work([t('old', { status: 'running' })], ready('old'));
     expect([again.waiting, again.running]).toEqual([0, 1]);
@@ -123,17 +125,13 @@ describe('bossWork', () => {
     expect([seen.waiting, seen.first, seen.rest]).toEqual([0, [], []]);
   });
 
-  it('has what is done in one line that takes no room from the others', () => {
+  it('has what is done after all others, and only room that is left', () => {
     const w = work([...going(4), t('d1'), t('d2'), t('stale', { hours: 30 })]);
     expect(ids(w.first)).toEqual(['g0', 'g1', 'g2']);
     expect(ids(w.rest)).toEqual(['g3', 'd1', 'd2']);
-    expect(w.more).toBe('还有 1 件在做，刚结束 2 件');
+    expect([w.more, w.older]).toEqual(['查看更多，还有 3 件', 1]);
     const over = work([t('d1'), t('d2')]);
-    expect([over.first, over.more, over.less]).toEqual([
-      [],
-      '刚结束 2 件',
-      '收起',
-    ]);
+    expect([ids(over.first), over.more]).toEqual([['d1', 'd2'], '']);
   });
 
   it('does not take what is away or was stopped for done or going on', () => {
@@ -148,7 +146,7 @@ describe('bossWork', () => {
     expect([w.waiting, w.running, w.more]).toEqual([
       0,
       2,
-      '还有 1 件离线，1 件停下了',
+      '查看更多，还有 2 件',
     ]);
   });
 
@@ -184,11 +182,11 @@ describe('bossWork', () => {
     expect(count(at('finished', { on: 'away' }))).toEqual([0, 0, 0]);
   });
 
-  it('has what is finished in the line, apart from what is over', () => {
+  it('has what is finished behind the line, apart from what is over', () => {
     const boards = ready('f', { column: 'now', shows: 'finished' });
     const w = work([...going(4), t('f', { hours: 40 }), t('d')], boards);
     expect([ids(w.unchecked), ids(w.done)]).toEqual([['f'], ['d']]);
-    expect(w.more).toBe('还有 1 件在做，1 件已完成，刚结束 1 件');
+    expect(ids(w.rest)).toEqual(['g3', 'f', 'd']);
     expect(w.unchecked[0]).toMatchObject({
       yours: false,
       stage: 'finished',

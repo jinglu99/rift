@@ -756,3 +756,35 @@ test('something major is asked in the conversation, the same as on the board, an
   });
   await expect(move).toHaveCount(0);
 });
+
+test('the work below a boss begins with three, and one button folds the whole list', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await begin(page);
+  const bosses = taskGroup(page, '总管');
+  const under = bosses.locator('.boss-under .item');
+  for (const n of [1, 2, 3, 4]) {
+    // Off the board, or each would wait for the user and none could be put behind the line.
+    await say(
+      page,
+      `[[rift start_task {"text":"第${n}件","project":"proj","off_board":true}]]`,
+    );
+    await expect(
+      page.getByRole('button', { name: `「第${n}件」这一轮做完了` }),
+    ).toBeVisible({ timeout: 20_000 });
+  }
+  await expect(under).toHaveCount(3);
+  await bosses.getByRole('button', { name: '查看更多，还有 1 件' }).click();
+  await expect(under).toHaveCount(4);
+
+  // The task on screen folds away as well; its project tells where it is.
+  await taskGroup(page, 'proj').locator('.item').first().click();
+  await page.getByRole('button', { name: '全部收起' }).click();
+  await expect(page.locator('.side-list .item:not(.with-face)')).toHaveCount(0);
+  await expect(taskGroup(page, 'proj').locator('.sec-row.here')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: '全部展开' }).click();
+  await expect(under).toHaveCount(3);
+});

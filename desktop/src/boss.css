@@ -23,6 +23,15 @@
   background: transparent;
   color: var(--color-ink-3);
 }
+.boss-new {
+  position: absolute;
+  top: 13px;
+  right: 32px;
+  display: grid;
+}
+.boss-row:has(> .boss-new) .item {
+  padding-right: 44px;
+}
 .boss-fold:hover {
   background: var(--color-fill);
   color: var(--color-ink);

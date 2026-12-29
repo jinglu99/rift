@@ -215,7 +215,7 @@ button:disabled {
   font: 600 12px/16px var(--font-sans);
   color: var(--color-ink-3);
 }
-.lhead:has(> .sec-act) {
+.lhead:has(> .sec-act:first-child) {
   padding-left: 8px;
 }
 .lhead .disp {
@@ -383,6 +383,7 @@ button.sec:hover {
 .rest {
   display: flex;
   align-items: center;
+  gap: 6px;
   width: 100%;
   height: 28px;
   padding: 0 8px 0 32px;
@@ -415,6 +416,17 @@ button.sec:hover {
   color: var(--color-ink-3);
 }
 .sec-row {
+  position: relative;
+}
+/* Around the words: the heading has more room above them than below. */
+.sec-row.here::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0 -2px;
+  border-radius: 8px;
+  background: var(--color-fill);
+}
+.sec-row.here button.sec {
   position: relative;
 }
 .sec-acts {

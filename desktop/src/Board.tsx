@@ -91,6 +91,8 @@ export function BoardPage(props: {
   // A device answered a change with how the thing is now.
   onTodo: (device: string, t: Todo) => void;
   now: Date;
+  // Begins at what is over.
+  ended?: boolean;
   lead?: ReactNode;
   onOpenTask: (device: string, id: string) => void;
   // Tells the rest of the app how the categories of a device are now.
@@ -109,7 +111,7 @@ export function BoardPage(props: {
     remembered(VIEW) === 'cards' ? 'cards' : 'list',
   );
   const [picked, setPicked] = useState<string | null>(null);
-  const [history, setHistory] = useState(false);
+  const [history, setHistory] = useState(!!props.ended);
   const [adding, setAdding] = useState(false);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [error, setError] = useState('');
