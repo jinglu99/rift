@@ -68,12 +68,14 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-on-error);
 }
-.lead-dot + .unread,
 .hbtn > .unread {
   position: absolute;
-  top: -1px;
-  right: -1px;
+  top: -3px;
+  left: calc(50% + 4px);
   box-shadow: 0 0 0 1.5px var(--color-bg);
+}
+.hbtn:has(> .unread) {
+  margin-right: 12px;
 }
 /* The number has the corner above. */
 .lead-dot {
