@@ -22,7 +22,7 @@ func TestQueuedDialGetsSlotWithinPendingWait(t *testing.T) {
 		Authenticate: func(_ context.Context, cred string) (Caller, error) {
 			c, ok := callers[cred]
 			if !ok {
-				return Caller{}, errors.New("bad")
+				return Caller{}, ErrUnauthorized
 			}
 			return c, nil
 		},

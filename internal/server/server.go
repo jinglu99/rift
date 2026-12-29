@@ -197,6 +197,9 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 		ropt := relay.HubOptions{
 			Authenticate: func(ctx context.Context, cred string) (relay.Caller, error) {
 				c, err := s.authenticate(ctx, cred)
+				if errors.Is(err, ErrUnauthorized) {
+					return relay.Caller{}, relay.ErrUnauthorized
+				}
 				if err != nil {
 					return relay.Caller{}, err
 				}

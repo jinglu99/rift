@@ -148,7 +148,9 @@ type ListenerOptions struct {
 	Quiet          time.Duration
 	OnOnline       func(bool)
 	OnTrustChanged func()
-	OnUnauthorized func()
+	// OnUnauthorized is asked, once rift-server refused the credential, whether it really is no longer valid: only then
+	// does the listener end instead of trying again (decision 0253). Without it that is taken for granted.
+	OnUnauthorized func() bool
 	OnReplaced     func()
 }
 
@@ -216,10 +218,7 @@ func (l *Listener) run() {
 		ws, err := dialWS(dctx, l.opt.HTTP, l.opt.ServerURL, "/v1/relay/listen", l.opt.Credential)
 		cancel()
 		if err != nil {
-			if errors.Is(err, ErrUnauthorized) {
-				if l.opt.OnUnauthorized != nil {
-					l.opt.OnUnauthorized()
-				}
+			if errors.Is(err, ErrUnauthorized) && (l.opt.OnUnauthorized == nil || l.opt.OnUnauthorized()) {
 				return
 			}
 			if !l.sleep(backoff) {

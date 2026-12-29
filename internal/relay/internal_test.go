@@ -30,7 +30,7 @@ func TestDialInternal(t *testing.T) {
 			if cred == "credB" {
 				return Caller{DeviceID: "dB", UserID: "owner", Kind: protocol.KindServer}, nil
 			}
-			return Caller{}, errors.New("bad cred")
+			return Caller{}, ErrUnauthorized
 		},
 		AuthorizeDial: func(_ context.Context, c Caller, target string) (string, bool, error) {
 			return "owner", (target == "dB" || target == "dC") && (c.UserID == "owner" || c.UserID == "guest"), nil

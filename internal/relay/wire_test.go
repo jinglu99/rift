@@ -6,7 +6,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -39,7 +38,7 @@ func beatServer(t *testing.T, old bool, ping time.Duration) (*Hub, *httptest.Ser
 			if id, ok := strings.CutPrefix(cred, "cred"); ok {
 				return Caller{DeviceID: "d" + id, UserID: "u1", Kind: protocol.KindComputer}, nil
 			}
-			return Caller{}, errors.New("bad cred")
+			return Caller{}, ErrUnauthorized
 		},
 		AuthorizeDial: func(context.Context, Caller, string) (string, bool, error) { return "u1", true, nil },
 		PingInterval:  ping,
