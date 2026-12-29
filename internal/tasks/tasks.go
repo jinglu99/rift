@@ -1496,13 +1496,18 @@ func (m *Manager) WithdrawQueued(ctx context.Context, id, qid string) error {
 		return err
 	}
 	defer t.mu.Unlock()
-	q, err := m.opt.Store.Dequeue(ctx, id, qid)
+	return m.withdraw(ctx, t, qid)
+}
+
+// withdraw is WithdrawQueued for a caller that holds t.mu.
+func (m *Manager) withdraw(ctx context.Context, t *task, qid string) error {
+	q, err := m.opt.Store.Dequeue(ctx, t.t.ID, qid)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrQueuedGone
 	} else if err != nil {
 		return err
 	}
-	m.cleanupUnreferencedAttachments(ctx, id, q.Attachments)
+	m.cleanupUnreferencedAttachments(ctx, t.t.ID, q.Attachments)
 	return m.emitQueue(ctx, t)
 }
 
@@ -1513,6 +1518,12 @@ func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
 		return err
 	}
 	defer t.mu.Unlock()
+	return m.steer(ctx, t, qid, false)
+}
+
+// steer is SteerQueued for a caller that holds t.mu; bySender means that whoever wrote the message wants it said now,
+// which the conversation shows.
+func (m *Manager) steer(ctx context.Context, t *task, qid string, bySender bool) error {
 	if chatArchived(t) {
 		return ErrChatArchived
 	}
@@ -1525,11 +1536,14 @@ func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
 	if t.t.Status == protocol.TaskWaiting {
 		return ErrWaiting
 	}
-	q, err := m.opt.Store.Queued(ctx, id, qid)
+	q, err := m.opt.Store.Queued(ctx, t.t.ID, qid)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrQueuedGone
 	} else if err != nil {
 		return err
+	}
+	for i := range q.From {
+		q.From[i].Steered = bySender
 	}
 	return m.deliverQueued(ctx, t, q)
 }

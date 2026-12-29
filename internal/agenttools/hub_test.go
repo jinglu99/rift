@@ -67,6 +67,22 @@ func TestToolsNameTheAgentsAsRiftdDoes(t *testing.T) {
 	}
 }
 
+func TestMessageTaskSaysHowItIsToArrive(t *testing.T) {
+	for input, want := range map[string]protocol.AgentHubRequest{
+		`{"task_id":"t_1","text":"x"}`:              {Text: "x"},
+		`{"task_id":"t_1","text":"x","steer":true}`: {Text: "x", Steer: true},
+		`{"task_id":"t_1","withdraw":true}`:         {Withdraw: true},
+	} {
+		got, ok := hubRequest(protocol.HubMessage, []byte(input))
+		if !ok || got.Text != want.Text || got.Steer != want.Steer || got.Withdraw != want.Withdraw {
+			t.Errorf("%s: %+v %v", input, got, ok)
+		}
+	}
+	if _, ok := hubRequest(protocol.HubMessage, []byte(`{"task_id":"t_1","text":"x","steer":"now"}`)); ok {
+		t.Error("took a steer that says neither yes nor no")
+	}
+}
+
 func TestHubActionOf(t *testing.T) {
 	for tool, want := range map[string]protocol.HubAction{"mcp__rift__start_task": protocol.HubStart, "start_task": "", "mcp__other__start_task": "", "mcp__rift__save_memory": "", "Bash": ""} {
 		if got := HubActionOf(tool); got != want {

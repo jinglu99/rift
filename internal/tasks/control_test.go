@@ -29,6 +29,14 @@ type controlSession struct {
 	stop       func(context.Context, string) error
 	background func(context.Context, string) (bool, error)
 	respond    func(string, protocol.Decision)
+	send       func() error
+}
+
+func (s *controlSession) Send(context.Context, agent.UserInput) error {
+	if s.send != nil {
+		return s.send()
+	}
+	return nil
 }
 
 func (s *controlSession) StopTask(ctx context.Context, taskID string) error {

@@ -45,6 +45,8 @@ type MessageFrom struct {
 	TaskID string      `json:"task_id"`
 	Title  string      `json:"title"`
 	Kind   MessageKind `json:"kind"`
+	// Steered means that it was said into a turn instead of after it, as the sender wanted (decision 0243).
+	Steered bool `json:"steered,omitempty"`
 	// DeviceID is the device that task is on when it is another one than where this is read.
 	DeviceID string `json:"device_id,omitempty"`
 	// AskID is the request for help it is about, and CategoryID that of the boss it comes from.
@@ -113,6 +115,10 @@ type AgentHubRequest struct {
 	Project string `json:"project,omitempty"`
 	// Text is the message, what the new task is to do, or what the turn is for.
 	Text string `json:"text,omitempty"`
+	// Steer has a boss's message said into the turn that is going on, and Withdraw first takes back what it wrote before
+	// that was not seen yet (decision 0243).
+	Steer    bool `json:"steer,omitempty"`
+	Withdraw bool `json:"withdraw,omitempty"`
 	// Images are the attachments of the calling task that go along with Text: riftd says which, never the agent.
 	Images []string  `json:"images,omitempty"`
 	Agent  AgentKind `json:"agent,omitempty"`
