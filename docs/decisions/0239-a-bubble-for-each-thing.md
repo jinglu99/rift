@@ -11,7 +11,7 @@
 1. **只在总管的对话和单独聊里**，总管的回复放进气泡，其他 Agent 的不变。步骤、思考在气泡外。
 2. **按总管写的标题切**：同一级标题有两个以上才切，一件一个气泡，标题前面的话单独一个。取有两个以上的最大一级；标题里带任务编号的自己就算一件，它下面的小标题不再切。加粗、代码块里的井号不算标题。
 3. **每件的标题右边**：引用图标只引用这一件（从标题到这一件结束的原文，仍受一条消息 3 条的限制）；「任务」打开做这件事的任务。
-4. **任务编号由总管写在标题里**：`## [标题](rift-task:t_…)`，写进总管的说明。界面核对这个任务存在才显示「任务」；没写、写错、写了几个不同的，或者指到总管的对话，都不显示。对话里、引用卡片里和复制出来的文字都不带编号；引用时原样带给 Agent，它能认出是哪件。搜索结果的摘录直接取原文，搜到标题时可能露出编号。
+4. **任务编号由总管写在标题里**：`## [标题](rift-task:t_…)`，写进总管的说明。界面核对这个任务存在才显示「任务」；没写、写错、写了几个不同的，或者指到总管的对话，都不显示。对话里、引用卡片里、复制出来的文字和搜索结果的摘录都不带编号；引用时原样带给 Agent，它能认出是哪件。摘录由 riftd 在截取前去掉编号。
 5. **时间那一行**：切开了的写「引用全部」，没切的写「引用」。没切、而且这一轮是由一个任务的结果引起的，这里也放「任务」，按消息的 `from`，不靠总管写编号。
 6. **头像和名字**放在回复上方一行：每一轮开头一次，中间隔步骤不重复；隔了用户的话、结果横条或别的任务的回答，再显示一次。
 7. **结果横条用任务板上的名字**：riftd 写报告时就用任务板的标题（`MessageFrom.title` 和正文小节），没有上任务板的仍用会话标题。以后在任务板改名，已经发出的不跟着变。几件的横条点开后一件一行，点名字看它说了什么，右边有「任务」。
@@ -25,4 +25,4 @@
 
 ## 影响
 
-`shared/bossreply.ts`、`shared/hub.ts`、`shared/quote.ts`，`desktop/src/` 的 `BossReply`、`Bosses`、`Quotes`、`TaskView`，`mobile/src/components/` 的 `boss-reply`、`bosses`、`quotes`、`feed-row`、`task-detail`，`internal/boss/guide.go`，`internal/tasks/` 的 `hubreport`、`cutoff`、`delete`。`protocol.Version` 和数据库不变。
+`shared/bossreply.ts`、`shared/hub.ts`、`shared/quote.ts`，`desktop/src/` 的 `BossReply`、`Bosses`、`Quotes`、`TaskView`，`mobile/src/components/` 的 `boss-reply`、`bosses`、`quotes`、`feed-row`、`task-detail`，`internal/boss/guide.go`，`internal/tasks/` 的 `hubreport`、`cutoff`、`delete`，`internal/store/search.go`。`protocol.Version` 和数据库不变。

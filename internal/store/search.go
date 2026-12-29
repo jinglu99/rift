@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -68,11 +69,22 @@ func (s *Store) SearchTasks(ctx context.Context, createdBy, q string, workdirs [
 			for _, quote := range protocol.Quotes(text) {
 				parts = append(parts, quote.Text)
 			}
-			h.Snippet = snippet(strings.Join(parts, "\n"), q)
+			h.Snippet = snippet(withoutTasks(strings.Join(parts, "\n")), q)
 		}
 		out = append(out, h)
 	}
 	return out, rows.Err()
+}
+
+var (
+	taskLink = regexp.MustCompile(`\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\(\s*<?rift-task:[^)\n]*\)`)
+	taskID   = regexp.MustCompile(`\s*[（(<]?rift-task:[\w-]*[)）>]?`)
+)
+
+// withoutTasks leaves of a heading that names its task only the words, as shared/bossreply.ts does where it is read
+// (decision 0239). It goes before the cut, which could leave half a link.
+func withoutTasks(text string) string {
+	return taskID.ReplaceAllString(taskLink.ReplaceAllString(text, "$1"), "")
 }
 
 const (
