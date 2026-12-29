@@ -180,9 +180,13 @@ export function BossRows({ listing }: { listing: TaskListing }) {
             ![...work.first, ...work.rest].some((r) => r.task === t),
         );
         const some = work.first.length + talks.length > 0;
-        const unread =
-          unreadOf(b.task, seen) +
-          (open ? 0 : b.talks.reduce((n, t) => n + unreadOf(t, seen), 0));
+        const hidden = b.talks.filter(
+          (t) => !open || (!all && work.rest.some((r) => r.task === t)),
+        );
+        const unread = [b.task, ...hidden].reduce(
+          (n, t) => n + unreadOf(t, seen),
+          0,
+        );
         const news = (rows: BossRow[]) =>
           rows.some((r) => isUnseen(r.task, me, seen));
         return (

@@ -75,7 +75,11 @@ describe('what the user has not read of a boss', () => {
 });
 
 describe('the number at the face of a boss', () => {
-  const show = (tasks: DeviceTask[], folded: string[] = []) => {
+  const show = (
+    tasks: DeviceTask[],
+    folded: string[] = [],
+    expanded: string[] = [],
+  ) => {
     const now = new Date(at(9));
     const [b] = bossesOf({
       tasks,
@@ -106,7 +110,7 @@ describe('the number at the face of a boss', () => {
         }}
         folded={new Set(folded)}
         onFold={nothing}
-        expanded={new Set()}
+        expanded={new Set(expanded)}
         onExpand={nothing}
         onOlder={nothing}
       />,
@@ -124,8 +128,11 @@ describe('the number at the face of a boss', () => {
     const work = [6, 7, 8].map((s) =>
       t(`w${s}`, { parent_task_id: 'b', active_at: at(s) }),
     );
-    const out = show([boss(), ...work, talk({ status: 'waiting' })]);
-    expect(said(out)).toEqual(['3']);
+    const all = [boss(), ...work, talk({ status: 'waiting' })];
+    const out = show(all);
+    // Behind the line it counts with the boss, as it does while that is folded.
+    expect(said(out)).toEqual(['5']);
+    expect(said(show(all, [], ['boss:work']))).toEqual(['3', '2']);
     expect(out).toContain('查看更多，还有 1 件');
     expect(out).toContain('aria-label="有等你的"');
     expect(show([boss(), ...work])).not.toContain('有等你的');

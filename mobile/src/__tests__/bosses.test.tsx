@@ -428,6 +428,27 @@ describe('answers of a boss that were not read', () => {
     expect(row().getByText('登录怎么改')).toBeTruthy();
   });
 
+  it('count at its face as well while the talk is behind the line', async () => {
+    const at = (hours: number) =>
+      new Date(Date.now() - hours * 3_600_000).toISOString();
+    await begin({
+      size: phone,
+      opened: ['work'],
+      tasks: [
+        boss({ unread: 3 }),
+        ...[1, 2, 3].map((i) =>
+          job(`g${i}`, `在做 ${i}`, { active_at: at(i) }),
+        ),
+        talk({ status: 'waiting', active_at: at(9) }),
+      ],
+    });
+    expect(row().queryByText('登录怎么改')).toBeNull();
+    expect(row().getByLabelText('5 条没看过')).toBeTruthy();
+    await fireEvent.press(row().getByText('查看更多，还有 1 件'));
+    expect(row().getByLabelText('3 条没看过')).toBeTruthy();
+    expect(row().getByLabelText('2 条没看过')).toBeTruthy();
+  });
+
   it('are there in a list without groups as well', async () => {
     await begin({ size: phone, tasks: [boss({ unread: 3 })] });
     await fireEvent.press(screen.getByLabelText(/^分组和排序：/));

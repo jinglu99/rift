@@ -61,10 +61,11 @@ export function Bosses(props: {
             c.unread(t) > 0 && ![...first, ...rest].some((r) => r.task === t),
         );
         const some = first.length + talks.length > 0;
-        const unread =
-          c.unread(b.task) +
-          (open ? 0 : b.talks.reduce((n, t) => n + c.unread(t), 0));
         const all = props.expanded.has(fold[0]);
+        const hidden = b.talks.filter(
+          (t) => !open || (!all && rest.some((r) => r.task === t)),
+        );
+        const unread = [b.task, ...hidden].reduce((n, t) => n + c.unread(t), 0);
         const news = (rows: BossRow[]) => rows.some((r) => c.unseen(r.task));
         const offline = !c.deviceOnline(b.device);
         const twin = bosses.some((o) => o !== b && o.name === b.name);
