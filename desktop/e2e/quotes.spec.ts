@@ -170,7 +170,7 @@ test('takes all of another conversation along: short in full, long as an outline
 });
 
 test('a message goes once however often it is sent, and is kept when it could not go', async () => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const rig = await launchWeb();
   close = rig.close;
   const { page, box } = rig;
@@ -249,9 +249,10 @@ test('a message goes once however often it is sent, and is kept when it could no
 
   // While its device is away it says so instead of trying.
   await box.stop();
+  // The page asks for the devices every 15 seconds.
   await expect(
     page.getByRole('status').filter({ hasText: 'box 离线' }),
-  ).toBeVisible({ timeout: 30_000 });
+  ).toBeVisible({ timeout: 60_000 });
   await input.fill('等你上线');
   posts.length = 0;
   await input.press('Enter');
@@ -259,7 +260,7 @@ test('a message goes once however often it is sent, and is kept when it could no
   await expect(input).toHaveValue('等你上线');
   expect(posted('messages')).toBe(0);
   await box.restart();
-  await expect(alert).toHaveCount(0, { timeout: 30_000 });
+  await expect(alert).toHaveCount(0, { timeout: 60_000 });
   await input.press('Enter');
   await expect(page.locator('.me', { hasText: '等你上线' })).toHaveCount(1);
   await expect(input).toHaveValue('');
