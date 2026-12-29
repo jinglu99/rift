@@ -310,6 +310,22 @@ describe('quoting from another conversation', () => {
     expect(got.ids).toEqual(['a_new']);
   });
 
+  it('says that a conversation is too long before anything is sent ahead', async () => {
+    const f = await both('长'.repeat(2_000_000));
+    await pick();
+    await fireEvent.press(screen.getByText('会员怎么收费'));
+    await wait();
+    await fireEvent.press(screen.getByLabelText('整个对话'));
+    await wait();
+    await fireEvent.press(screen.getByText('带整个对话，2 条'));
+    await wait();
+    await type('按这个写');
+    await press('发送');
+    expect(screen.getByText(/^这个对话太长/)).toBeOnTheScreen();
+    expect(f.client.upload).not.toHaveBeenCalled();
+    expect(f.client.send).not.toHaveBeenCalled();
+  });
+
   it('takes all of a conversation along, as it is when the message is sent', async () => {
     const f = await both();
     await pick();

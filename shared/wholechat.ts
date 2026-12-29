@@ -22,6 +22,14 @@ const LAST_CHARS = 3000;
 export const MAX_WHOLE_BYTES = 5 * 1024 * 1024;
 export const TOO_LONG = '这个对话太长（超过 5 MB），不能整个带过去，可以挑几条';
 
+// wholeProblem says why quotes cannot go along, before any of them is sent ahead.
+export const wholeProblem = (quotes: Quote[]): string | null =>
+  quotes.some(
+    ({ raw }) => raw && new TextEncoder().encode(raw).length > MAX_WHOLE_BYTES,
+  )
+    ? TOO_LONG
+    : null;
+
 export type Said = {
   by: string;
   at?: string;

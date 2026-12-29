@@ -320,6 +320,118 @@ test('something major that waits below is told of, and one click away', async ()
   await expect(page.getByRole('button', { name: /件等你批准/ })).toHaveCount(0);
 });
 
+// away has the window out of the user's sight, as one that is hidden or closed on a Mac, or back.
+const away = (page: Page, on: boolean) =>
+  page.evaluate((on) => {
+    document.hasFocus = () => !on;
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (on ? 'hidden' : 'visible'),
+    });
+    if (on) window.dispatchEvent(new Event('blur'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    if (!on) window.dispatchEvent(new Event('focus'));
+  }, on);
+
+// withBoss signs in and has 小北 at work, with its conversation open.
+async function withBoss() {
+  rig = await launchWeb();
+  const { page, box } = rig;
+  await loginWeb(page);
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '展开没有总管的项目' }).click();
+  await page.getByRole('button', { name: 'proj归小北' }).click();
+  await page.getByRole('button', { name: '让小北开始工作' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  const list = await riftdCall(box.socket, 'GET', '/v1/tasks');
+  const [{ id }] = list.data as { id: string }[];
+  const t = from(page, box, id);
+  await t.ends();
+  return { t, page, count: page.getByLabel(/条没看过$/).first() };
+}
+
+test('what comes in while the window is put away is new once it is back', async () => {
+  const { t, page, count } = await withBoss();
+  await t.say('先说一句');
+  await expect(t.feed.getByText('收到：先说一句')).toBeInViewport();
+  await t.ends();
+  await away(page, true);
+  await t.talk();
+  await expect(count).toBeVisible();
+  await away(page, false);
+  await expect(t.line).toBeInViewport();
+  expect(await t.below('第 1 段')).toBeLessThan(200);
+  await expect(t.latest).toBeVisible();
+  // Past the second in which how far they read is told.
+  await page.waitForTimeout(2_500);
+  await expect(count).toBeVisible();
+  await t.latest.click();
+  await expect(count).toHaveCount(0);
+
+  // With nothing missed it goes on as before.
+  await away(page, true);
+  await away(page, false);
+  await page.waitForTimeout(5_500);
+  await t.say('回来以后说的');
+  await expect(t.feed.getByText('收到：回来以后说的')).toBeInViewport();
+  await expect(t.latest).toHaveCount(0);
+});
+
+test('a message that is slow to go leaves the conversation the user went on to alone', async () => {
+  const { t, page, count } = await withBoss();
+  await openNewTask(page);
+  await page
+    .getByRole('radiogroup', { name: '和谁聊' })
+    .getByRole('radio', { name: /新的 Agent/ })
+    .click();
+  await page.getByLabel('要做的事').fill('另一件事');
+  await page.getByLabel('要做的事').press('Enter');
+  await expect(page.getByText('收到：另一件事')).toBeVisible();
+  await t.talk();
+  const other = page.locator('.side-list .item', { hasText: '另一件事' });
+  const boss = page.locator('.boss-row').getByText('小北').first();
+  let ends = () => {};
+  const send = async (fails: boolean) => {
+    const gone = new Promise<void>((r) => (ends = r));
+    await page.route('**/messages', async (r) => {
+      await gone;
+      if (fails)
+        await r.fulfill({ status: 502, json: { error: '那台设备没有回应' } });
+      else await r.continue();
+    });
+    const box = page.getByLabel('消息', { exact: true });
+    await box.fill('慢慢发');
+    await box.press('Enter');
+    await boss.click();
+    await expect(page.locator('.head .title')).toHaveText('小北');
+  };
+  const done = async () => {
+    const answered = page.waitForResponse((r) => r.url().endsWith('/messages'));
+    ends();
+    await answered;
+    await page.waitForTimeout(500);
+    await page.unroute('**/messages');
+  };
+
+  await send(true);
+  await expect(t.line).toBeInViewport();
+  const held = await t.top();
+  await done();
+  expect(await t.top()).toBe(held);
+  await expect(count).toBeVisible();
+  await expect(page.getByText('那台设备没有回应')).toHaveCount(0);
+  // It is told where it was sent.
+  await other.first().click();
+  await expect(page.getByText('那台设备没有回应')).toBeVisible();
+
+  await send(false);
+  await expect(t.latest).toBeVisible();
+  const again = await t.top();
+  await done();
+  expect(await t.top()).toBe(again);
+  await expect(count).toBeVisible();
+});
+
 // words is an answer that takes a few lines, more of them the narrower the window.
 const words = (n: string) =>
   `${n}：${'这一段很长，窗口变窄以后会多占几行。'.repeat(12)}`;

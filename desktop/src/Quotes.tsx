@@ -19,7 +19,7 @@ import {
 } from '../../shared/quote';
 import { hideTasks } from '../../shared/tasklink';
 import type { AttachmentRef } from '../../shared/types';
-import { fileOf, MAX_WHOLE_BYTES, TOO_LONG } from '../../shared/wholechat';
+import { fileOf } from '../../shared/wholechat';
 import { fetchAttachment } from './AttachmentViews';
 import { Icon, type IconName } from './Icon';
 import { Markdown } from './Markdown';
@@ -267,12 +267,10 @@ export async function sealed(
 ): Promise<{ quote: Quote } | { error: string }> {
   const { raw, ...rest } = q;
   if (!raw) return { quote: rest };
-  const data = new TextEncoder().encode(raw);
-  if (data.byteLength > MAX_WHOLE_BYTES) return { error: TOO_LONG };
   const r = await window.rift.uploadAttachment(to.device, to.id, {
     name: fileOf(q.chat ?? ''),
     mime: 'text/markdown',
-    data,
+    data: new TextEncoder().encode(raw),
   });
   return r.ok
     ? { quote: { ...rest, file: r.data.id } }
