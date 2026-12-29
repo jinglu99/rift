@@ -30,10 +30,6 @@ func (m *Manager) AgentCalls(ctx context.Context, id string, call map[string]any
 	case t.t.CreatedBy != "":
 		t.mu.Unlock()
 		return &APIDeniedError{"分享给你的设备上不能操作 Rift"}
-	case t.kin.bossy():
-		// Not asked about either: a boss lives long, and here it would pass for the user in all other conversations.
-		t.mu.Unlock()
-		return &APIDeniedError{"总管的命令不能操作 Rift。看任务、派活和改任务板用你自己的工具；批准事情、改总管的限制和 Rift 的设置，请用户自己来"}
 	case t.apiOK:
 		t.mu.Unlock()
 		return nil

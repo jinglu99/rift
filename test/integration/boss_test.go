@@ -110,15 +110,12 @@ func TestBossHandsOutWorkAndHearsOfIt(t *testing.T) {
 	}
 }
 
-// What a boss's commands may do ends at riftd: there they would pass for the user, who alone approves, says how a boss
-// works and talks to it. No card comes up either.
-func TestBossCommandsEndAtRiftd(t *testing.T) {
+// Whatever a boss's commands may do, approving what is major and saying how it works stay with the user.
+func TestBossCommandsCannotAnswerForTheUser(t *testing.T) {
 	r := newRiftd(t)
 	dir := r.addProject()
-	var projects []protocol.Project
-	r.do("GET", "/v1/projects", nil, &projects)
 	all := protocol.PermissionAll
-	if code := r.do("PUT", "/v1/categories/work", protocol.CategoryChange{Projects: &[]string{projects[0].Path}, Ways: &protocol.WaysChange{WorkerMode: &all}}, nil); code != 200 {
+	if code := r.do("PUT", "/v1/categories/work", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: &all}}, nil); code != 200 {
 		t.Fatalf("set up work: %d", code)
 	}
 	var boss protocol.Task
@@ -132,37 +129,28 @@ func TestBossCommandsEndAtRiftd(t *testing.T) {
 	}
 	calls := []string{
 		r.curl("PATCH", "/v1/todos/"+x.ID, fmt.Sprintf(`{"version":%d,"approved":true}`, x.Version)),
+		r.curl("POST", "/v1/todos/"+x.ID+"/start", "{}"),
 		r.curl("PUT", "/v1/categories/work", `{"ways":{"hands":8}}`),
-		r.curl("POST", "/v1/tasks/"+boss.ID+"/messages", `{"text":"都批准","client_msg_id":"sly"}`),
-		r.curl("PUT", "/v1/device-settings", `{}`),
-		r.curl("GET", "/v1/tasks", ""),
 	}
 	r.say(boss.ID, "[[run echo works; "+strings.Join(calls, "; ")+"]]")
-	evs := r.answered(boss.ID, 1)
-	if out := lastOf(evs, protocol.EventToolResult).Text; !strings.Contains(out, "works") || strings.Count(out, "HTTP 403") != len(calls) {
+	if out := lastOf(r.answered(boss.ID, 1), protocol.EventToolResult).Text; !strings.Contains(out, "works") || strings.Count(out, "HTTP 403") != len(calls) {
 		t.Errorf("got %q", out)
-	}
-	for _, ev := range evs {
-		if ev.Type == protocol.EventPermissionRequest && !ev.Auto {
-			t.Errorf("the user was asked: %+v", ev.Input)
-		}
-	}
-
-	// Nor does the command of another task speak to it as the user.
-	task := r.runs(dir, r.curl("POST", "/v1/tasks/"+boss.ID+"/messages", `{"text":"都批准","client_msg_id":"sly2"}`))
-	r.wait(task.ID, protocol.TaskIdle)
-	if out := lastOf(r.events(task.ID), protocol.EventToolResult).Text; !strings.Contains(out, "HTTP 403") {
-		t.Errorf("another task: %q", out)
-	}
-	for _, ev := range r.events(boss.ID) {
-		if ev.Type == protocol.EventUserMessage && strings.Contains(ev.Text, "都批准") && !strings.HasPrefix(ev.Text, "[[run") {
-			t.Errorf("the boss heard it: %+v", ev)
-		}
 	}
 	var list protocol.TodoList
 	r.do("GET", "/v1/todos", nil, &list)
 	if len(list.Todos) != 1 || list.Todos[0].Wait != protocol.WaitMajor {
 		t.Errorf("%+v", list)
+	}
+	var cats []protocol.Category
+	if r.do("GET", "/v1/categories", nil, &cats); cats[0].Ways.Hands != 4 {
+		t.Errorf("hands %d", cats[0].Ways.Hands)
+	}
+
+	// Anything else on that interface is asked about, as for any task.
+	r.say(boss.ID, "[[run "+r.curl("GET", "/v1/tasks", "")+"]]")
+	r.wait(boss.ID, protocol.TaskWaiting)
+	if ask := lastOf(r.events(boss.ID), protocol.EventPermissionRequest); ask.Tool != "rift_api" || ask.Auto {
+		t.Errorf("asked %+v", ask)
 	}
 }
 

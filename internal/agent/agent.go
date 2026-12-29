@@ -61,8 +61,6 @@ type SessionSpec struct {
 	OwnMemoryOff bool
 	// AskCommands are commands the agent asks about before running, whatever its user's own settings allow.
 	AskCommands []string
-	// AskAllCommands does so for every command, those that only look and those a sandbox holds included.
-	AskAllCommands bool
 	// Guard names files the agent may not open, whatever its user's own settings allow; nil names none.
 	Guard *policy.Guard
 	// DisallowedTools disables built-in CLI tools (used when tools execute remotely via MCP).

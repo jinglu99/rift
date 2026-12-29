@@ -37,7 +37,7 @@ func (s Services) agentCalls(next http.Handler) http.Handler {
 			return
 		}
 		device, path := onDevice(r.URL.Path)
-		if s.Tasks == nil || usersAlone(r.Method, path) || s.toBoss(r.Method, path) {
+		if s.Tasks == nil || usersAlone(r.Method, path) {
 			writeError(w, http.StatusForbidden, "这个操作只能由用户自己来做")
 			return
 		}
@@ -114,13 +114,6 @@ func usersAlone(method, path string) bool {
 		return part[3] == "login"
 	}
 	return false
-}
-
-// toBoss is whether a call has a say in a conversation with a boss. What comes in there counts as the user's own words,
-// by which the boss runs commands and changes how it works.
-func (s Services) toBoss(method, path string) bool {
-	part := strings.Split(strings.Trim(path, "/"), "/")
-	return method != http.MethodGet && method != http.MethodHead && len(part) > 2 && part[0] == "v1" && part[1] == "tasks" && s.Tasks.ForBoss(part[2])
 }
 
 var callThings = []struct{ prefix, name string }{

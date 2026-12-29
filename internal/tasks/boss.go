@@ -45,8 +45,7 @@ var errNoBosses = &UserError{"这台设备还不支持总管"}
 
 var (
 	// bossNever are Claude Code's own tools a boss goes without: it hands work out instead of doing it, and a rule of the
-	// user's that lets one through must not change that. Monitor runs commands too; they all go through Bash, where riftd
-	// is asked about each.
+	// user's that lets one through must not change that. Monitor runs commands where the checks made of Bash do not look.
 	bossNever = []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Agent", "Task", "Workflow", "Monitor"}
 	// answerNever are those that whoever only answers a question goes without.
 	answerNever = append([]string{"Bash", "BashOutput", "KillShell"}, bossNever...)
@@ -449,9 +448,8 @@ func (m *Manager) guide(t *task) string {
 	return boss.Guide(m.whole(c), unsorted, m.otherBosses(c.ID))
 }
 
-// modeOf is what t may do right now without asking. A boss has no mode of its own: its commands go by what the user lets
-// the tasks it hands out do, but in a turn that began with somebody else's words never by more than "auto" (decision
-// 0242). Caller holds t.mu.
+// modeOf is what t may do without asking. A boss has no mode of its own: its commands go by what the user lets the tasks
+// it hands out do, as it could have one of them run the same (decision 0242). Caller holds t.mu.
 func (m *Manager) modeOf(t *task) protocol.PermissionMode {
 	mode := t.t.PermissionMode
 	if t.kin.bossy() {
@@ -459,33 +457,12 @@ func (m *Manager) modeOf(t *task) protocol.PermissionMode {
 		if c, ok := m.bossOf(t.kin); ok {
 			mode = c.Ways.WorkerMode
 		}
-		if t.byOthers {
-			mode = boss.Stricter(mode, protocol.PermissionAuto)
-		}
 	}
 	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
 	if t.t.PlanMode {
 		mode = protocol.PermissionAsk
 	}
 	return mode
-}
-
-// bossOpens says why a command of boss t may not touch what riftd keeps: how bosses work, what the user approved and what
-// all other tasks said is in there. Its own folder, what the user sent it, its skills and rift-env are not meant.
-// Caller holds t.mu.
-func (m *Manager) bossOpens(t *task, input map[string]any) string {
-	free := append([]string{t.t.Workdir, filepath.Join(m.opt.DataDir, "attachments", t.t.ID), EnvBinDir(m.opt.DataDir)}, t.extRoots...)
-	return m.opt.Guard.RefusesData(commandOf(input), runsIn(t.t.Workdir, input), free)
-}
-
-// ForBoss is whether id is a conversation with a boss, here or on another device as far as is known.
-func (m *Manager) ForBoss(id string) bool {
-	if k, ok := m.kinship(id); ok {
-		return k.bossy()
-	}
-	return m.opt.Bosses != nil && slices.ContainsFunc(m.opt.Bosses.List(), func(c protocol.Category) bool {
-		return c.BossTaskID == id || slices.ContainsFunc(c.Bosses, func(b protocol.BossAt) bool { return b.TaskID == id })
-	})
 }
 
 // decideBoss says what a boss may do besides reaching other tasks and running commands: look at the projects it looks

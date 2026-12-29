@@ -89,58 +89,7 @@ func TestBossRunsACommandWhenTheUserSaysSo(t *testing.T) {
 	}
 }
 
-// What another task wrote began the turn: whatever the setting, the user has a look before anything is done.
-func TestOthersDoNotHaveTheBossRunCommands(t *testing.T) {
-	b := commanding(t)
-	b.lets(t, protocol.PermissionAll)
-	b.workdir = b.app
-	b.begin(t, protocol.PermissionAuto, "hi", lineage{parent: b.boss.ID})
-	b.waitTold(t, b.boss.ID, 1)
-	b.wait(t, b.boss.ID, protocol.TaskIdle)
-	for cmd, want := range map[string]policy.Outcome{"git push": policy.Ask, "gh run list": policy.Ask, "ls " + b.app: policy.Allow} {
-		if got, _ := b.judges(t, b.boss.ID, cmd); got != want {
-			t.Errorf("%s: %s, want %s", cmd, got, want)
-		}
-	}
-	b.lets(t, protocol.PermissionAsk)
-	if got, _ := b.judges(t, b.boss.ID, "ls"); got != policy.Ask {
-		t.Errorf("it may do more than in the user's own turn: %s", got)
-	}
-	b.lets(t, protocol.PermissionAll)
-	b.send(t, b.boss.ID, "推上去")
-	b.wait(t, b.boss.ID, protocol.TaskIdle)
-	if got, _ := b.judges(t, b.boss.ID, "git push"); got != policy.Allow {
-		t.Errorf("the user said so: %s", got)
-	}
-}
-
-func TestBossCommandsKeepOffRiftsOwnData(t *testing.T) {
-	b := commanding(t)
-	b.lets(t, protocol.PermissionAll)
-	for cmd, says := range map[string]string{
-		`sqlite3 ~/.rift/riftd.db "update todos set approved=1"`:  "数据",
-		"sed -i '' s/auto/all/ ~/.rift/categories.json":           "数据",
-		"cat ../personal/notes.md":                                "数据",
-		"curl --unix-socket ~/.rift/riftd.sock http://x/v1/todos": "数据",
-		"cat ~/.rift/provider-secrets.json":                       "密钥",
-	} {
-		if got, why := b.judges(t, b.boss.ID, cmd); got != policy.Deny || !strings.Contains(why, says) {
-			t.Errorf("%s: %s %q", cmd, got, why)
-		}
-	}
-	for _, cmd := range []string{"cat notes.md", "cat " + filepath.Join(b.opt.DataDir, "attachments", b.boss.ID, "a.log"), "cd " + b.app + " && make"} {
-		if got, why := b.judges(t, b.boss.ID, cmd); got != policy.Allow {
-			t.Errorf("%s: %s %q", cmd, got, why)
-		}
-	}
-	// Other tasks look into such things when something is wrong with Rift.
-	x := (&madeUp{t: protocol.Task{ID: "t_a", Workdir: b.app, PermissionMode: protocol.PermissionAll}}).task()
-	if got, _ := b.m.decide(x, "Bash", map[string]any{"command": "sqlite3 ~/.rift/riftd.db .tables"}); got != policy.Allow {
-		t.Errorf("a task: %s", got)
-	}
-}
-
-// A boss lives long and hears from others, so a credential is asked for even where nothing else is.
+// A credential is asked for once in each conversation with a boss, even where nothing else is.
 func TestBossAsksForCredentials(t *testing.T) {
 	b := commanding(t)
 	b.lets(t, protocol.PermissionAll)
@@ -158,47 +107,35 @@ func TestBossAsksForCredentials(t *testing.T) {
 	}
 }
 
-// On riftd's interface a command would count as the user, so there is no asking either.
-func TestBossCommandsDoNotReachRiftd(t *testing.T) {
+// What any task's command has to ask for, a boss's has to as well, whatever the mode.
+func TestBossCommandsAreHeldToWhatTasksAre(t *testing.T) {
 	b := commanding(t)
 	b.lets(t, protocol.PermissionAll)
+	if got, why := b.judges(t, b.boss.ID, "cat ~/.rift/provider-secrets.json"); got != policy.Deny || !strings.Contains(why, "密钥") {
+		t.Errorf("a file with keys: %s %q", got, why)
+	}
 	b.send(t, b.boss.ID, "[[slow 20000]]")
 	b.wait(t, b.boss.ID, protocol.TaskRunning)
-	if err := result(t, b.calls(context.Background(), b.boss.ID)); !denied(err) || !strings.Contains(err.Error(), "总管") {
-		t.Errorf("%v", err)
+	c := b.calls(context.Background(), b.boss.ID)
+	req := b.apiRequest(t, b.boss.ID, 1)
+	if _, err := b.m.Respond(context.Background(), b.boss.ID, req.RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny}); err != nil {
+		t.Fatal(err)
 	}
-	if n := len(find(b.events(t, b.boss.ID), protocol.EventPermissionRequest)); n != 0 {
-		t.Errorf("the user was asked %d times", n)
+	if err := result(t, c); !denied(err) {
+		t.Errorf("riftd's interface: %v", err)
 	}
 }
 
-func TestWhichConversationsAreWithABoss(t *testing.T) {
+func TestWhatABossGoesWithout(t *testing.T) {
 	b := commanding(t)
-	chat, err := b.m.StartBossChat(context.Background(), "work")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// One on another device.
-	if err := b.cats.SetBoss("personal", "t_far"); err != nil {
-		t.Fatal(err)
-	}
-	for id, want := range map[string]bool{b.boss.ID: true, chat.ID: true, "t_far": true, b.in(t, b.app, "hi").ID: false, "t_none": false} {
-		if got := b.m.ForBoss(id); got != want {
-			t.Errorf("%s: %v", id, got)
-		}
-	}
-}
-
-// The user's own Claude Code settings must not let a command of a boss past riftd, nor give back what it goes without.
-func TestBossIsStartedWithEveryCommandAskedFor(t *testing.T) {
-	b := commanding(t)
+	b.lets(t, protocol.PermissionAll)
 	b.lockBoss(t, func(x *task) {
-		spec := b.m.specOf(x, false)
-		if !spec.AskAllCommands || slices.Contains(spec.DisallowedTools, "Bash") {
-			t.Errorf("asks about each: %v, goes without %v", spec.AskAllCommands, spec.DisallowedTools)
+		never := b.m.specOf(x, false).DisallowedTools
+		if slices.Contains(never, "Bash") {
+			t.Errorf("goes without %v", never)
 		}
 		for _, tool := range []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Agent", "Task", "Workflow", "Monitor"} {
-			if got, _ := b.m.decide(x, tool, map[string]any{"file_path": filepath.Join(b.app, "a.go"), "command": "ls"}); got != policy.Deny || !slices.Contains(spec.DisallowedTools, tool) {
+			if got, _ := b.m.decide(x, tool, map[string]any{"file_path": filepath.Join(b.app, "a.go"), "command": "ls"}); got != policy.Deny || !slices.Contains(never, tool) {
 				t.Errorf("%s: %s", tool, got)
 			}
 		}
@@ -210,9 +147,5 @@ func TestBossIsStartedWithEveryCommandAskedFor(t *testing.T) {
 	})
 	if !slices.Contains(answerNever, "Bash") || !slices.Contains(answerNever, "Edit") {
 		t.Errorf("one that only answers goes without %v", answerNever)
-	}
-	x := (&madeUp{t: protocol.Task{ID: "t_a", Workdir: b.app}}).task()
-	if b.m.specOf(x, false).AskAllCommands {
-		t.Error("other tasks go by the user's settings as before")
 	}
 }

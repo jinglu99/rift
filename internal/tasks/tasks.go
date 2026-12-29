@@ -1335,7 +1335,7 @@ func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
 		spec.ToolsConfig = m.toolsConfig(t)
 	}
 	if t.kin.bossy() {
-		spec.DisallowedTools, spec.AskAllCommands = bossNever, true
+		spec.DisallowedTools = bossNever
 	}
 	return spec
 }
@@ -1891,13 +1891,8 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 	if req, ok := agenttools.HubRequestOf(tool, input); ok {
 		return m.decideHub(t, req), ""
 	}
-	if t.kin.bossy() {
-		if tool != "Bash" {
-			return m.decideBoss(t, tool, input)
-		}
-		if why := m.bossOpens(t, input); why != "" {
-			return policy.Deny, why
-		}
+	if t.kin.bossy() && tool != "Bash" {
+		return m.decideBoss(t, tool, input)
 	}
 	mode := m.modeOf(t)
 	names, inner := m.envUse(t, tool, input)
