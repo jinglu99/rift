@@ -99,7 +99,7 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
   ).toBeVisible();
 
   await openSettings(page, '总管');
-  await page.getByRole('button', { name: '展开：更多' }).click();
+  await page.getByRole('button', { name: '展开：更多', exact: true }).click();
   await expect(
     page.getByRole('group', { name: '同时最多做几件' }),
   ).toContainText('8');

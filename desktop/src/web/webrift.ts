@@ -479,7 +479,7 @@ export function createWebRift(d: WebDeps): Rift {
     capabilities: (device) => call(routes.capabilities(device)),
     undoCategory: (device, id) => call(routes.undoCategory(device, id)),
     startBoss: (device, id, req) => call(routes.startBoss(device, id, req)),
-    cleanable: (device, id) => call(routes.cleanable(device, id)),
+    cleanable: (device, id, match) => call(routes.cleanable(device, id, match)),
     cleanTasks: (device, id, tasks) =>
       call(routes.cleanTasks(device, id, tasks)),
     restoreCleaned: (device, id, record) =>

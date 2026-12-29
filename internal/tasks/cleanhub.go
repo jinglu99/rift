@@ -98,19 +98,19 @@ func (m *Manager) hubCleanHere(ctx context.Context, me kin, req protocol.AgentHu
 	}
 	var may, not []string
 	var gone []protocol.CleanOutcome
-	for _, j := range m.judgeAll(ctx, category) {
+	for _, j := range m.judgeAll(ctx, category, moreRules(c).Match) {
 		if len(req.TaskIDs) > 0 && !slices.Contains(req.TaskIDs, j.t.ID) {
 			continue
 		}
 		name := fmt.Sprintf("- %s「%s」", j.t.ID, j.t.Title)
-		why := m.keeps(j, *c.Clean, rule)
+		why := m.keeps(j, c, rule)
 		switch {
 		case why != "":
 			not = append(not, name+"："+why)
 		case !req.Clean:
 			may = append(may, name)
 		default:
-			o := m.cleanOne(context.WithoutCancel(ctx), category, j.t.ID, by, func(j judged) string { return m.keeps(j, *c.Clean, by) })
+			o := m.cleanOne(context.WithoutCancel(ctx), category, j.t.ID, by, false, func(j judged, now protocol.Category) string { return m.keeps(j, now, by) })
 			if o.Done {
 				gone = append(gone, o)
 			} else {

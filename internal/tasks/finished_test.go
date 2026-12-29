@@ -277,7 +277,7 @@ func TestReplacedThings(t *testing.T) {
 	d.merge(t, old)
 	d.later(0)
 	d.intact(t, "replaced", old)
-	if j, err := d.m.judge(ctx, old.ID); err != nil || j.approved || !strings.Contains(strings.Join(j.open, ""), "取代") {
+	if j, err := d.m.judge(ctx, old.ID, false); err != nil || j.approved || !strings.Contains(strings.Join(j.open, ""), "取代") {
 		t.Errorf("%+v %v", j.open, err)
 	}
 

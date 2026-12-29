@@ -24,6 +24,10 @@ import (
 type held struct {
 	// loses would be gone for good, or cannot be told apart from that; unmerged stays on a branch or in a stash.
 	loses, unmerged []string
+	// onBranch means that some of unmerged is on its own branch. matched says where in the main branch the same changes
+	// are, for what only that shows to be merged.
+	onBranch bool
+	matched  []string
 	// moved means that the task made commits.
 	moved bool
 	tips  []tip
@@ -38,8 +42,10 @@ type tip struct {
 	Head   string `json:"head,omitempty"`
 	Branch string `json:"branch,omitempty"`
 	Commit string `json:"commit,omitempty"`
-	// Drop means that all of Branch is merged.
+	// Drop means that Branch is to go: all of it is merged, or the user said so. Keep means that Commit may be nowhere
+	// else then, so that it is kept for a while.
 	Drop bool `json:"drop,omitempty"`
+	Keep bool `json:"keep,omitempty"`
 }
 
 // look runs a git command that changes nothing, not even git's own notes on the files.
@@ -47,19 +53,20 @@ func look(ctx context.Context, dir string, args ...string) (string, error) {
 	return git(ctx, dir, []string{"GIT_OPTIONAL_LOCKS=0"}, args...)
 }
 
-// lookInto works out what cleaning t's folder and branch would lose. What it cannot find out counts as lost.
-func (m *Manager) lookInto(ctx context.Context, t protocol.Task) held {
+// lookInto works out what cleaning t's folder and branch would lose. What it cannot find out counts as lost. match has the
+// same changes in other commits count as merged.
+func (m *Manager) lookInto(ctx context.Context, t protocol.Task, match bool) held {
 	want := ""
 	if p, ok := m.opt.Workdirs.ProjectFor(t.WorktreeOf); ok {
 		want = p.DefaultBranch
 	}
 	if len(t.WorktreeRepos) == 0 {
-		return lookRepo(ctx, t.WorktreeOf, t.Workdir, t.Branch, want)
+		return lookRepo(ctx, t.WorktreeOf, t.Workdir, t.Branch, want, match)
 	}
 	parts := make([]held, len(t.WorktreeRepos))
 	eachRepo(len(parts), func(i int) {
 		name := t.WorktreeRepos[i].Name
-		parts[i] = lookRepo(ctx, filepath.Join(t.WorktreeOf, name), filepath.Join(t.Workdir, name), t.Branch, want)
+		parts[i] = lookRepo(ctx, filepath.Join(t.WorktreeOf, name), filepath.Join(t.Workdir, name), t.Branch, want, match)
 	})
 	var all held
 	for i, p := range parts {
@@ -70,6 +77,7 @@ func (m *Manager) lookInto(ctx context.Context, t protocol.Task) held {
 			return out
 		}
 		all.loses, all.unmerged = append(all.loses, in(p.loses)...), append(all.unmerged, in(p.unmerged)...)
+		all.onBranch, all.matched = all.onBranch || p.onBranch, append(all.matched, in(p.matched)...)
 		all.moved, all.tips, all.mark = all.moved || p.moved, append(all.tips, p.tips...), all.mark+p.mark
 	}
 	if !missing(t.Workdir) {
@@ -81,7 +89,7 @@ func (m *Manager) lookInto(ctx context.Context, t protocol.Task) held {
 	return all
 }
 
-func lookRepo(ctx context.Context, src, dir, branch, want string) (h held) {
+func lookRepo(ctx context.Context, src, dir, branch, want string, match bool) (h held) {
 	h.tips = []tip{{Repo: src, Dir: dir, Branch: branch}}
 	at := &h.tips[0]
 	raw := []string{}
@@ -92,7 +100,7 @@ func lookRepo(ctx context.Context, src, dir, branch, want string) (h held) {
 		h.loses = append(h.loses, "查不清有没有会丢的："+why)
 	}
 	defer func() {
-		sum := sha256.Sum256([]byte(strings.Join(slices.Concat(raw, h.loses, h.unmerged, []string{at.Head, at.Commit}), "\x00")))
+		sum := sha256.Sum256([]byte(strings.Join(slices.Concat(raw, h.loses, h.unmerged, h.matched, []string{at.Head, at.Commit}), "\x00")))
 		h.mark = hex.EncodeToString(sum[:])
 	}()
 	if missing(src) {
@@ -129,6 +137,13 @@ func lookRepo(ctx context.Context, src, dir, branch, want string) (h held) {
 		case err != nil:
 			unsure("读不了分支 "+branch, err)
 		case n > 0:
+			if match {
+				if in := sameInMain(ctx, src, at.Commit, mains); in != "" {
+					h.matched, at.Drop, at.Keep = append(h.matched, in), true, true
+					break
+				}
+			}
+			h.onBranch = true
 			h.unmerged = append(h.unmerged, fmt.Sprintf("%d 个提交还没合进主线：%s", n, titles(at.Commit, n)))
 		default:
 			at.Drop = true

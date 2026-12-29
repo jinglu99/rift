@@ -468,7 +468,12 @@ export type Rift = {
   // A conversation with the boss about one thing, beside its own.
   startBossChat(device: string, id: string): Promise<Reply<Task>>;
   // What a boss's tasks on a device are done with, to clean up or bring back (decision 0222).
-  cleanable(device: string, id: string): Promise<Reply<CleanList>>;
+  // match shows how it would be if the same changes in other commits counted as merged (decision 0241).
+  cleanable(
+    device: string,
+    id: string,
+    match?: boolean,
+  ): Promise<Reply<CleanList>>;
   cleanTasks(
     device: string,
     id: string,

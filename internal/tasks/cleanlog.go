@@ -94,6 +94,17 @@ func (l *cleanLog) begin(c cleaning) error {
 	return l.change(func(f *cleanFile) { f.Doing = append(f.Doing, c) })
 }
 
+// note writes down what has come of one under way.
+func (l *cleanLog) note(c cleaning) error {
+	return l.change(func(f *cleanFile) {
+		for i := range f.Doing {
+			if f.Doing[i].ID == c.ID {
+				f.Doing[i] = c
+			}
+		}
+	})
+}
+
 // drop forgets one that came to nothing.
 func (l *cleanLog) drop(id string) error {
 	return l.change(func(f *cleanFile) {
@@ -105,7 +116,9 @@ func (l *cleanLog) done(c cleaning) error {
 	return l.change(func(f *cleanFile) {
 		f.Doing = slices.DeleteFunc(f.Doing, func(x cleaning) bool { return x.ID == c.ID })
 		f.Done = append(slices.DeleteFunc(f.Done, func(x cleaning) bool { return x.ID == c.ID }), c)
-		f.Done = f.Done[max(0, len(f.Done)-maxCleaned):]
+		old := max(0, len(f.Done)-maxCleaned)
+		// What can only be brought back by its record stays for as long as that is so.
+		f.Done = append(slices.DeleteFunc(slices.Clone(f.Done[:old]), func(x cleaning) bool { return !x.keeping() }), f.Done[old:]...)
 	})
 }
 

@@ -66,9 +66,18 @@ const rowOf = (page: Page, title: string) =>
     .getByRole('dialog', { name: /清理/ })
     .getByRole('group', { name: title, exact: true });
 
-test('the user cleans up what is done with, loses only what they agreed to, and brings it back', async () => {
-  const rig = await launchWeb();
-  close = rig.close;
+// shown waits until a thing is up to the user: before that riftd still looks at what its task did.
+async function shown(rig: WebRig, t: Task) {
+  await expect
+    .poll(async () => {
+      const { data } = await riftdCall(rig.box.socket, 'GET', '/v1/todos');
+      return (data as TodoList).todos.find((x) => x.task_id === t.id)?.ready;
+    })
+    .toBeTruthy();
+}
+
+// begin has 小北 at work on a repository.
+async function begin(rig: WebRig) {
   const { page, workdir } = rig;
   git(workdir, 'init', '-q', '-b', 'main');
   fs.writeFileSync(path.join(workdir, 'app.txt'), 'app');
@@ -80,6 +89,13 @@ test('the user cleans up what is done with, loses only what they agreed to, and 
   await page.getByRole('button', { name: 'proj归小北' }).click();
   await page.getByRole('button', { name: '让小北开始工作' }).click();
   await expect(page.locator('.head .title')).toHaveText('小北');
+}
+
+test('the user cleans up what is done with, loses only what they agreed to, and brings it back', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, workdir } = rig;
+  await begin(rig);
 
   const good = await give(rig, '登录页能记住账号', 'fix/login');
   commit(good, 'login.txt');
@@ -136,7 +152,7 @@ test('cleaning by itself is turned on with a look at what is there already', asy
   await expect(box).toHaveCount(0);
   await expect(auto).toBeChecked();
   await page
-    .getByRole('radiogroup', { name: '没改代码的，结束多久后清' })
+    .getByRole('radiogroup', { name: '查资料、合并、检查这类，结束多久后清' })
     .getByRole('radio', { name: '3 天' })
     .click();
   await expect
@@ -147,4 +163,92 @@ test('cleaning by itself is turned on with a look at what is there already', asy
     })
     .toMatchObject({ on: true, after_hours: 72 });
   await expect(taskGroup(page, '总管')).toHaveCount(0);
+});
+
+test('a rule that has more go shows what that is first, and a deleted branch comes back', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, workdir } = rig;
+  await begin(rig);
+  const waits = await give(rig, '导出不再乱码', 'fix/export');
+  await shown(rig, waits);
+  commit(waits, 'export.txt');
+  git(workdir, 'merge', '-q', '--ff-only', 'fix/export');
+  const same = await give(rig, '搜索按时间排', 'feat/sort');
+  await shown(rig, same);
+  commit(same, 'sort.txt');
+  git(workdir, 'merge', '-q', '--squash', 'feat/sort');
+  git(workdir, 'commit', '-qm', '搜索：默认按时间排序');
+  await right(rig, same);
+  const draft = await give(rig, '换一版首页', 'feat/home');
+  await shown(rig, draft);
+  commit(draft, 'home.txt');
+  const branch = (name: string) => git(workdir, 'branch', '--list', name);
+
+  await openSettings(page, '总管');
+  await page.getByRole('switch', { name: '自动清理已结束的任务' }).click();
+  await page
+    .getByRole('dialog', { name: '打开自动清理' })
+    .getByRole('button', { name: '打开', exact: true })
+    .click();
+  await page.getByRole('button', { name: '展开：更多规则' }).click();
+  const idle = page.getByRole('radiogroup', {
+    name: '合并了，但你没点“没问题”的',
+  });
+  await idle.getByRole('radio', { name: '7 天后清', exact: true }).click();
+  const asked = page.getByRole('dialog', {
+    name: '没点“没问题”的，7 天后也清',
+  });
+  await expect(asked.getByRole('checkbox')).toHaveCount(1);
+  await expect(
+    asked.getByRole('checkbox', { name: `清理${waits.title}` }),
+  ).not.toBeChecked();
+  await asked.getByRole('button', { name: '不改了' }).click();
+  await expect(idle.getByRole('radio', { name: '等我点' })).toBeChecked();
+  await idle.getByRole('radio', { name: '7 天后清', exact: true }).click();
+  await asked.getByRole('button', { name: '改成 7 天后清' }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(
+    idle.getByRole('radio', { name: '7 天后清', exact: true }),
+  ).toBeChecked();
+  expect(fs.existsSync(waits.workdir)).toBe(true);
+
+  await page
+    .getByRole('radiogroup', { name: '认不出合没合并的' })
+    .getByRole('radio', { name: '比对内容' })
+    .click();
+  const match = page.getByRole('dialog', { name: '比对内容，认出合没合并' });
+  await expect(match).toContainText(
+    '「搜索：默认按时间排序」一样，改了 1 个文件',
+  );
+  await expect(match.getByRole('checkbox')).toHaveCount(1);
+  await match.getByRole('checkbox').check();
+  await match
+    .getByRole('button', { name: '改成比对内容，并清理 1 个' })
+    .click();
+  await expect(match).toHaveCount(0);
+  expect(fs.existsSync(same.workdir)).toBe(false);
+  expect(branch('feat/sort')).toBe('');
+  await page.getByRole('button', { name: '都改回默认' }).click();
+  await expect(idle.getByRole('radio', { name: '等我点' })).toBeChecked();
+
+  // A branch that is not merged goes only this once, and is there to be brought back.
+  await page.getByRole('button', { name: '清理…' }).click();
+  const box = page.getByRole('dialog', { name: '清理小北派出去的任务' });
+  await box.getByRole('radio', { name: '一起删' }).click();
+  await rowOf(page, draft.title).getByRole('checkbox').check();
+  await box.getByRole('button', { name: '清理 1 个' }).click();
+  const sure = page.getByRole('alertdialog');
+  await expect(sure).toContainText('留底 30 天');
+  await sure.getByRole('button', { name: '清理，分支也删' }).click();
+  await expect(box).toContainText('清了 1 个');
+  expect(branch('feat/home')).toBe('');
+  await box.getByRole('radio', { name: '清理记录' }).click();
+  await expect(box).toContainText('没合并的分支也删了，留底到');
+  await box.getByRole('button', { name: `找回${draft.title}` }).click();
+  await expect(page.locator('.head .title')).toHaveText(draft.title);
+  expect(branch('feat/home')).toContain('feat/home');
+  expect(fs.readFileSync(path.join(draft.workdir, 'home.txt'), 'utf8')).toBe(
+    'home.txt',
+  );
 });

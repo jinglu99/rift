@@ -247,7 +247,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:undo-category', device, id),
   startBoss: (device, id, req) =>
     ipcRenderer.invoke('riftd:start-boss', device, id, req),
-  cleanable: (device, id) => ipcRenderer.invoke('riftd:cleanable', device, id),
+  cleanable: (device, id, match) =>
+    ipcRenderer.invoke('riftd:cleanable', device, id, match),
   cleanTasks: (device, id, tasks) =>
     ipcRenderer.invoke('riftd:clean-tasks', device, id, tasks),
   restoreCleaned: (device, id, record) =>
