@@ -1,7 +1,7 @@
 import { joinMessage, splitMessage } from '@shared/pasted';
 import type { Event } from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
-import { ScrollView } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
 import { copyOf } from '@/rift/files';
 import { dev, task } from '@/test-utils/fixtures';
@@ -137,6 +137,40 @@ describe('quoting in the conversation', () => {
     await fireEvent.press(screen.getByText('回到刚才的位置'));
     expect(screen.queryByText('回到最新')).toBeNull();
     expect(screen.queryByText('回到刚才的位置')).toBeNull();
+  });
+
+  // On a phone, one that may grow is made as high as the whole conversation. Heights are not worked out here.
+  it.each([
+    ['a long answer', { text: THREE.repeat(40) }],
+    [
+      'an answer with pictures',
+      {
+        text: `${THREE}\n\n![图一](rift-attachment://a_1)`,
+        images: ['a_1', 'a_2', 'a_3'],
+      },
+    ],
+    ['a part of an answer', { text: '2. 会员页叫「星光会员」行不行？' }],
+    [
+      'a whole conversation',
+      { kind: 'chat' as const, chat: '会员怎么收费', count: 2, text: THREE },
+    ],
+  ])('keeps the quote of %s as high as what is in it', async (_, q) => {
+    const quoted = joinMessage({
+      text: '可以',
+      pastes: [],
+      quotes: [{ by: 'Claude Code', seq: 2, ...q }],
+    });
+    await open([
+      ...turn('t1', '今天怎么样？', THREE),
+      ...turn('t1', quoted, '好'),
+    ]);
+    const style = StyleSheet.flatten(
+      screen.getByLabelText(/^引用，/).props.style,
+    );
+    expect(style).toMatchObject({ minHeight: 50 });
+    expect(style.flexGrow ?? 0).toBe(0);
+    expect(style.flex).toBeUndefined();
+    expect(style.height).toBeUndefined();
   });
 
   it('goes back to what was in sight, not to the message with the quote', async () => {

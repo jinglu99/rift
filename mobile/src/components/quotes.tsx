@@ -104,7 +104,7 @@ export function QuoteStrip(props: {
             accessibilityLabel={spoken(q)}
             accessibilityHint="看全文"
             onPress={() => setOpen(q)}
-            style={styles.open}
+            style={[styles.open, styles.beside]}
           >
             <Lines q={q} home={props.home} />
           </Pressable>
@@ -327,10 +327,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: radius.control,
   },
+  // Only in a row: under each other they would grow as high as the whole conversation.
+  beside: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   open: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
