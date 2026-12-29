@@ -24,6 +24,14 @@
   border-radius: 14px;
   background: var(--color-surface);
 }
+/* Led to, its bubbles stand out: they are wider than what holds them. */
+.reply.msg-flash {
+  outline-color: transparent;
+}
+.reply.msg-flash .bubble {
+  outline: 2px solid var(--color-awaiting);
+  outline-offset: 1px;
+}
 .bubble-h {
   display: flex;
   align-items: flex-start;

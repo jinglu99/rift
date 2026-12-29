@@ -31,6 +31,7 @@ import {
   recordNotes,
   rowMeta,
   rowNotes,
+  pickedAfter,
   stillPicked,
 } from '../../shared/cleanup';
 import type { CleanList, CleanOutcome } from '../../shared/types';
@@ -83,7 +84,7 @@ export function Cleanup(props: {
   const looks = useRef(0);
   const loaded = useRef('');
 
-  // load reads the list; anew also forgets what the user picked.
+  // load reads the list; anew also forgets what the user picked besides what is safe.
   const load = useCallback(
     async (anew: boolean) => {
       const look = ++looks.current;
@@ -121,7 +122,11 @@ export function Cleanup(props: {
       const now = rows.map((r) => [r.key, r] as const);
       known.current = new Map(anew ? now : [...before, ...now]);
       if (anew) setDrop(false);
-      setPicked((p) => (anew ? first : stillPicked(before, p, rows, first)));
+      setPicked((p) =>
+        anew
+          ? pickedAfter(before, p, first)
+          : stillPicked(before, p, rows, first),
+      );
     },
     [id, match, !!rule],
   );
@@ -300,6 +305,7 @@ export function Cleanup(props: {
                     note={said.note}
                     rows={rows}
                     fixed={!!busy}
+                    busy={!!busy}
                     all
                     picked={picked}
                     several={several}
@@ -315,6 +321,7 @@ export function Cleanup(props: {
                     note={g.note}
                     rows={rows.filter((r) => r.item.state === g.state)}
                     fixed={g.state === 'busy' || !!busy}
+                    busy={!!busy}
                     // What may be lost is agreed to one by one.
                     all={g.state === 'ready' || g.state === 'open'}
                     picked={picked}
@@ -447,6 +454,8 @@ function Group(props: {
   note: string;
   rows: CleanRow[];
   fixed: boolean;
+  // Something is being cleaned: what comes of it is told here.
+  busy: boolean;
   all: boolean;
   picked: ReadonlySet<string>;
   several: boolean;
@@ -506,6 +515,7 @@ function Group(props: {
             notes={rowNotes(r.item, props.now, dropping(r, !!props.drop))}
             checked={picked.has(r.key)}
             fixed={props.fixed}
+            busy={props.busy}
             onPick={(on) => props.onPick([r.key], on)}
             onOpen={() => props.onOpenTask(r.own.at, r.item.task_id)}
           />
@@ -521,6 +531,7 @@ function Row(props: {
   notes: ReturnType<typeof rowNotes>;
   checked: boolean;
   fixed: boolean;
+  busy: boolean;
   onPick: (on: boolean) => void;
   onOpen: () => void;
 }) {
@@ -548,6 +559,7 @@ function Row(props: {
       <button
         className="btn ghost sm"
         aria-label={`打开${item.title}`}
+        disabled={props.busy}
         onClick={props.onOpen}
       >
         看会话
