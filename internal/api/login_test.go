@@ -120,3 +120,29 @@ func TestAgentLoginTerminal(t *testing.T) {
 		}
 	}
 }
+
+// OAuth login never carries an address the computer's own environment sets for the agent, with or without a startup
+// script (decision 0071).
+func TestAgentLoginLeavesOutTheAddress(t *testing.T) {
+	home, bin := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", bin)
+	t.Setenv("ANTHROPIC_BASE_URL", "http://example.invalid")
+	t.Setenv("KEPT", "kept")
+	script := "#!/bin/sh\necho \"ADDRESS=[$ANTHROPIC_BASE_URL] $KEPT\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	terms := terminal.New(terminal.Options{Logf: func(string, ...any) {}})
+	t.Cleanup(terms.Close)
+	info := func(*http.Request) protocol.Info { return protocol.Info{} }
+	srv := httptest.NewServer(auth.Local(Handler(info, Services{Terminals: terms, Installer: &fakeInstaller{}})))
+	t.Cleanup(func() { srv.CloseClientConnections(); srv.Close() })
+	w, _, err := dialTerm(t, srv.URL+"/v1/agents/claude-code/login", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := w.until(t, `ADDRESS=\[(.*?)\] (\w*)`); got[1] != "" || got[2] != "kept" {
+		t.Errorf("the login is given %q", got[0])
+	}
+}

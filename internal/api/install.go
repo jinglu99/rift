@@ -82,19 +82,16 @@ func (s Services) agentLogin(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if baseEnv != nil {
-			// OAuth login must never carry ANTHROPIC_BASE_URL (decision 0071).
-			baseEnv = agent.StripEnvKeys(baseEnv, "ANTHROPIC_BASE_URL")
-		}
 	}
+	if baseEnv == nil {
+		baseEnv = os.Environ()
+	}
+	// OAuth login must never carry ANTHROPIC_BASE_URL (decision 0071).
+	baseEnv = agent.StripEnvKeys(baseEnv, "ANTHROPIC_BASE_URL")
 	extra, release := agentinstall.LoginEnv[kind], func() {}
 	if s.LoginProxy != nil {
-		env := baseEnv
-		if env == nil {
-			env = os.Environ()
-		}
 		var vars, first []string
-		vars, first, release, err = s.LoginProxy(kind, env)
+		vars, first, release, err = s.LoginProxy(kind, baseEnv)
 		if err != nil {
 			release()
 			writeError(w, http.StatusInternalServerError, "没能准备登录用的代理")
