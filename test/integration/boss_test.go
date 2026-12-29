@@ -110,6 +110,50 @@ func TestBossHandsOutWorkAndHearsOfIt(t *testing.T) {
 	}
 }
 
+// Whatever a boss's commands may do, approving what is major and saying how it works stay with the user.
+func TestBossCommandsCannotAnswerForTheUser(t *testing.T) {
+	r := newRiftd(t)
+	dir := r.addProject()
+	all := protocol.PermissionAll
+	if code := r.do("PUT", "/v1/categories/work", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: &all}}, nil); code != 200 {
+		t.Fatalf("set up work: %d", code)
+	}
+	var boss protocol.Task
+	if code := r.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss: %d", code)
+	}
+	title, major := "删掉旧数据", "收不回来"
+	var x protocol.Todo
+	if code := r.do("POST", "/v1/todos", protocol.TodoChange{Title: &title, Major: &major, Project: &dir}, &x); code/100 != 2 {
+		t.Fatalf("add: %d", code)
+	}
+	calls := []string{
+		r.curl("PATCH", "/v1/todos/"+x.ID, fmt.Sprintf(`{"version":%d,"approved":true}`, x.Version)),
+		r.curl("POST", "/v1/todos/"+x.ID+"/start", "{}"),
+		r.curl("PUT", "/v1/categories/work", `{"ways":{"hands":8}}`),
+	}
+	r.say(boss.ID, "[[run echo works; "+strings.Join(calls, "; ")+"]]")
+	if out := lastOf(r.answered(boss.ID, 1), protocol.EventToolResult).Text; !strings.Contains(out, "works") || strings.Count(out, "HTTP 403") != len(calls) {
+		t.Errorf("got %q", out)
+	}
+	var list protocol.TodoList
+	r.do("GET", "/v1/todos", nil, &list)
+	if len(list.Todos) != 1 || list.Todos[0].Wait != protocol.WaitMajor {
+		t.Errorf("%+v", list)
+	}
+	var cats []protocol.Category
+	if r.do("GET", "/v1/categories", nil, &cats); cats[0].Ways.Hands != 4 {
+		t.Errorf("hands %d", cats[0].Ways.Hands)
+	}
+
+	// Anything else on that interface is asked about, as for any task.
+	r.say(boss.ID, "[[run "+r.curl("GET", "/v1/tasks", "")+"]]")
+	r.wait(boss.ID, protocol.TaskWaiting)
+	if ask := lastOf(r.events(boss.ID), protocol.EventPermissionRequest); ask.Tool != "rift_api" || ask.Auto {
+		t.Errorf("asked %+v", ask)
+	}
+}
+
 // TestOneBossOnAllDevices: how a boss works is the same on desk and box whichever it was changed on, a second one is not
 // started, and when box takes over, desk's is put away and rift-server knows nothing of any of it (decision 0213).
 func TestOneBossOnAllDevices(t *testing.T) {

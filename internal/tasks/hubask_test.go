@@ -193,7 +193,7 @@ func TestTalkingWithTheBossAside(t *testing.T) {
 		if g := b.m.guide(x); !strings.Contains(g, "单独找你聊") || !strings.Contains(g, "小北") {
 			t.Error("it is not told what this conversation is")
 		}
-		for tool, want := range map[string]policy.Outcome{"Bash": policy.Deny, "Edit": policy.Deny, "mcp__rift__start_task": policy.Allow, "mcp__rift__list_tasks": policy.Allow} {
+		for tool, want := range map[string]policy.Outcome{"Bash": policy.Allow, "Edit": policy.Deny, "mcp__rift__start_task": policy.Allow, "mcp__rift__list_tasks": policy.Allow} {
 			if got, _ := b.m.decide(x, tool, map[string]any{"text": "x", "command": "ls", "file_path": b.app}); got != want {
 				t.Errorf("%s: %s", tool, got)
 			}

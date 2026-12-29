@@ -75,9 +75,11 @@ export const workerModes: Record<PermissionMode, string> = {
   all: '都不用你批准，包括运行命令，派到你的其他设备也一样',
 };
 
+const ownCommands = '总管自己运行命令也按这个';
+
 // workerNote goes with the setting itself: from when on it counts, and where.
 export const workerNote = (mode: PermissionMode): string =>
-  `${workerModes[mode]}。只管之后新派的任务；两台设备的设置不一样时，用更严的。`;
+  `${workerModes[mode]}。派出去的只管之后新派的任务；两台设备的设置不一样时，用更严的。${ownCommands}。`;
 
 // waysText says what a change of a boss's ways comes to, one line each.
 export function waysText(ch: WaysChange): string {
@@ -86,7 +88,7 @@ export function waysText(ch: WaysChange): string {
     ch.style !== undefined &&
       `做事风格：${styles[ch.style]?.name ?? ch.style}，${styles[ch.style]?.desc ?? ''}`,
     ch.worker_mode !== undefined &&
-      `派出去的权限：${modeName[ch.worker_mode] ?? ch.worker_mode}，${workerModes[ch.worker_mode] ?? ''}`,
+      `派出去的权限：${modeName[ch.worker_mode] ?? ch.worker_mode}，${workerModes[ch.worker_mode] ?? ''}。${ownCommands}`,
     ch.hands !== undefined && `同时最多做 ${ch.hands} 件`,
     ch.quiet !== undefined &&
       (ch.quiet ? `免打扰时间：${ch.quiet}` : '不再有免打扰时间'),

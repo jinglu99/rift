@@ -74,7 +74,7 @@ func (m *Manager) askCopy(ctx context.Context, t *task, q string) (func(context.
 		return nil, err
 	}
 	spec.SessionID, spec.Resume, spec.ForkFrom, spec.ForkAt, spec.Plan = newUUID(), false, session, at, false
-	spec.DisallowedTools = bossNever
+	spec.DisallowedTools = answerNever
 	return m.askOnce(ad, spec, release, t, "（用户在别处问你下面这个问题。只回答，不要改任何东西，也不要继续之前的工作。）\n\n"+q), nil
 }
 

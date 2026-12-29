@@ -43,9 +43,13 @@ type Bosses interface {
 
 var errNoBosses = &UserError{"这台设备还不支持总管"}
 
-// bossNever are Claude Code's own tools a boss goes without: it hands work out instead of doing it, and a rule of the
-// user's that lets one through must not change that.
-var bossNever = []string{"Bash", "BashOutput", "KillShell", "Write", "Edit", "MultiEdit", "NotebookEdit", "Agent", "Task"}
+var (
+	// bossNever are Claude Code's own tools a boss goes without: it hands work out instead of doing it, and a rule of the
+	// user's that lets one through must not change that. Monitor runs commands where the checks made of Bash do not look.
+	bossNever = []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Agent", "Task", "Workflow", "Monitor"}
+	// answerNever are those that whoever only answers a question goes without.
+	answerNever = append([]string{"Bash", "BashOutput", "KillShell"}, bossNever...)
+)
 
 // categoryOf is the category a task belongs to; empty when it is in none.
 func (m *Manager) categoryOf(k kin) string {
@@ -444,8 +448,25 @@ func (m *Manager) guide(t *task) string {
 	return boss.Guide(m.whole(c), unsorted, m.otherBosses(c.ID))
 }
 
-// decideBoss says what a boss may do besides reaching other tasks: look at the projects it looks after, ask the user,
-// remember. Anything that changes something is for the tasks it hands work to. Caller holds t.mu.
+// modeOf is what t may do without asking. A boss has no mode of its own: its commands go by what the user lets the tasks
+// it hands out do, as it could have one of them run the same (decision 0242). Caller holds t.mu.
+func (m *Manager) modeOf(t *task) protocol.PermissionMode {
+	mode := t.t.PermissionMode
+	if t.kin.bossy() {
+		mode = protocol.PermissionAsk
+		if c, ok := m.bossOf(t.kin); ok {
+			mode = c.Ways.WorkerMode
+		}
+	}
+	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
+	if t.t.PlanMode {
+		mode = protocol.PermissionAsk
+	}
+	return mode
+}
+
+// decideBoss says what a boss may do besides reaching other tasks and running commands: look at the projects it looks
+// after, ask the user, remember. Files are for the tasks it hands work to. Caller holds t.mu.
 func (m *Manager) decideBoss(t *task, tool string, input map[string]any) (policy.Outcome, string) {
 	if p, ok := policy.ToolPath(tool, input); ok && policy.ReadOnly(tool) {
 		roots := []string{t.t.Workdir}
@@ -462,10 +483,12 @@ func (m *Manager) decideBoss(t *task, tool string, input map[string]any) (policy
 	switch {
 	case tool == policy.AskUserQuestion, tool == policy.ExitPlanMode, tool == "WebFetch", tool == "WebSearch", strings.HasPrefix(tool, "mcp__") && !strings.HasPrefix(tool, "mcp__rift__"):
 		return policy.Ask, ""
-	case tool == policy.SendImage, tool == policy.ViewImage, tool == policy.ListEnv, policy.MemoryTool(tool), tool == "TodoWrite":
+	case tool == policy.SendImage, tool == policy.ViewImage, tool == policy.ListEnv, policy.MemoryTool(tool), tool == "TodoWrite",
+		// Only its own commands in the background can be reached with these.
+		tool == "BashOutput", tool == "KillShell", tool == "TaskOutput", tool == "TaskStop":
 		return policy.Allow, ""
 	}
-	return policy.Deny, "总管不自己动手。把这件事用 start_task 派给一个任务去做"
+	return policy.Deny, "总管不用这个工具。写代码、改文件和要做很久的事，用 start_task 派给一个任务去做"
 }
 
 // inByName is whether p is inside one of roots going by its name alone, wherever links lead.
