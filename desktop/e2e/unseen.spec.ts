@@ -400,6 +400,26 @@ test('what comes in while the window is put away is new once it is back', async 
   await expect(t.latest).toHaveCount(0);
 });
 
+test('the reader stays where they were led to when the browser moves the page as more comes in', async () => {
+  const t = await start();
+  await t.leave();
+  await t.talk();
+  await t.row.click();
+  await expect(t.line).toBeInViewport();
+  // What its scroll anchoring does once it holds something further down still.
+  await t.feed.evaluate((el) =>
+    new MutationObserver(() => (el.scrollTop = el.scrollHeight)).observe(el, {
+      childList: true,
+      subtree: true,
+    }),
+  );
+  await t.say('后来又说的');
+  await expect(t.feed.getByText('收到：后来又说的')).toBeAttached();
+  await t.ends();
+  await expect(t.line).toBeInViewport();
+  await expect(t.latest).toBeVisible();
+});
+
 test('a message that is slow to go leaves the conversation the user went on to alone', async () => {
   const { t, page, answers, count } = await withBoss();
   await openNewTask(page);
