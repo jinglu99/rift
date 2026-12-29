@@ -925,6 +925,33 @@ button.sec:hover {
   .head > .hbtn {
     padding: 0 7px;
   }
+  /* A phone's browser: the name and all of the buttons go before what the sidebar has as well. */
+  .win.folded .topnav > .step,
+  .win.folded .head > .face {
+    display: none;
+  }
+  .win.folded .topnav {
+    left: 6px;
+  }
+  .win.folded .head {
+    gap: 4px;
+    padding: 0 6px 0 70px;
+  }
+  .win.folded:has(.nb > .unread) .head {
+    padding-left: 82px;
+  }
+  .win.folded .head > .grow {
+    margin-left: -4px;
+  }
+  .win.folded .head > .hbtn {
+    flex: none;
+    padding: 0 4px;
+  }
+  .win.folded .head > .hbtn.icon {
+    justify-content: center;
+    width: 26px;
+    padding: 0;
+  }
 }
 /* The same where the sidebar or the panels leave no more than that of a wider window. */
 .head:where(.tight) {

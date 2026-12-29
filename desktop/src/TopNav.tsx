@@ -12,7 +12,7 @@ export function TopNav(props: {
   return (
     <div className="topnav">
       <button
-        className="nb"
+        className="nb step"
         aria-label="后退"
         title="后退（⌘[）"
         disabled={!onBack}
@@ -21,7 +21,7 @@ export function TopNav(props: {
         <Icon name="back" size={17} />
       </button>
       <button
-        className="nb"
+        className="nb step"
         aria-label="前进"
         title="前进（⌘]）"
         disabled={!onForward}
