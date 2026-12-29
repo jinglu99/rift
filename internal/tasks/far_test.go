@@ -100,9 +100,14 @@ func (p peerOf) Report(ctx context.Context, device string, r protocol.HubReport)
 		return err
 	}
 	p.l.mu.Lock()
-	deaf, slow := p.l.deaf[strings.TrimPrefix(device, "d_")], p.l.slow
+	n := strings.TrimPrefix(device, "d_")
+	deaf, slow, old := p.l.deaf[n], p.l.slow, p.l.old[n]
 	p.l.slow = nil
 	p.l.mu.Unlock()
+	if old && (r.From.Kind == protocol.MessageCut || r.From.Answer != nil) {
+		// What 0.1.6 says to a kind of word it does not know.
+		return &UserError{"请求格式不对"}
+	}
 	if slow != nil {
 		close(p.l.begun)
 		<-slow

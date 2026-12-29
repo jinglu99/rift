@@ -151,10 +151,10 @@ func shellWords(cmd string) (words []word, closed bool) {
 	return words, true
 }
 
-// closing is where quote q ends in s; in double quotes a backslash keeps the next character from ending them.
+// closing is where quote q ends in s; in all but single quotes a backslash keeps the next character from ending them.
 func closing(s string, q byte) int {
 	for i := 0; i < len(s); i++ {
-		if q == '"' && s[i] == '\\' {
+		if q != '\'' && s[i] == '\\' {
 			i++
 			continue
 		}

@@ -44,10 +44,14 @@ func (m *Manager) worktreeSharers(snap protocol.Task) (inDir, onBranch int) {
 	return inDir, onBranch
 }
 
+func sharedText(n int) string {
+	return fmt.Sprintf("还有 %d 个任务在用这个 worktree，不能删除", n)
+}
+
 // worktreeBlocked says why snap's worktree must not be deleted, or "" when it may.
 func (m *Manager) worktreeBlocked(ctx context.Context, snap protocol.Task) (string, error) {
 	if inDir, _ := m.worktreeSharers(snap); inDir > 0 {
-		return fmt.Sprintf("还有 %d 个任务在用这个 worktree，不能删除", inDir), nil
+		return sharedText(inDir), nil
 	}
 	switch fi, err := os.Lstat(snap.Workdir); {
 	case folderGone(snap.Workdir):
@@ -117,7 +121,6 @@ func (m *Manager) ArchiveWithWorktree(ctx context.Context, id string) (protocol.
 		t.mu.Unlock()
 		return protocol.Task{}, err
 	}
-	sess := t.sess
 	t.mu.Unlock()
 	if snap.WorktreeOf == "" || snap.Archived {
 		return m.SetArchived(ctx, id, true, false)
@@ -131,8 +134,18 @@ func (m *Manager) ArchiveWithWorktree(ctx context.Context, id string) (protocol.
 	if reason != "" {
 		return protocol.Task{}, &ConflictError{Msg: reason}
 	}
+	// Looking at the worktree took a while.
+	if err := t.lock(); err != nil {
+		return protocol.Task{}, err
+	}
+	if err := archivable(t); err != nil {
+		t.mu.Unlock()
+		return protocol.Task{}, err
+	}
 	// An idle agent may still run background commands in the worktree. Close waits for the process, whose pump
-	// needs t.mu, so it runs unlocked.
+	// needs t.mu, so it runs unlocked. A message that comes meanwhile starts another one.
+	sess := m.retire(ctx, t)
+	t.mu.Unlock()
 	if sess != nil {
 		_ = sess.Close()
 	}
@@ -144,6 +157,9 @@ func (m *Manager) ArchiveWithWorktree(ctx context.Context, id string) (protocol.
 	defer t.mu.Unlock()
 	if err := archivable(t); err != nil {
 		return protocol.Task{}, err
+	}
+	if t.sess != nil {
+		return protocol.Task{}, ErrArchiveRunning
 	}
 	if err := dropTaskWorktree(ctx, snap, onBranch > 0); err != nil {
 		return protocol.Task{}, err

@@ -1666,7 +1666,8 @@ test('a new task can start in its own worktree from a chosen branch, and archivi
 
   const feed = page.locator('.feed');
   const cwd = feed.getByText(/^cwd: /);
-  await expect(cwd).toBeVisible({ timeout: 15_000 });
+  // The path comes in bit by bit.
+  await expect(cwd).toHaveText(/rift-new$/, { timeout: 15_000 });
   const dir = (await cwd.textContent())!.slice('cwd: '.length).trim();
   expect(dir).toContain(path.join('Rift', 'worktrees'));
   expect(dir.endsWith('rift-new')).toBe(true);

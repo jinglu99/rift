@@ -7,22 +7,8 @@ import type { MessageFrom } from './types';
 // How what a boss says is laid out in a conversation with it (decision 0239): each thing it reports in a bubble of its
 // own, which can be quoted and leads to its task.
 
-// A heading names the task it is about as a link to rift-task:<id>, which internal/boss/guide.go asks for.
-const link =
-  /\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(\s*<?rift-task:([\w-]*)[^)\n]*\)/g;
-const bare = /\s*[（(<]?rift-task:([\w-]*)[)）>]?/g;
-
 const idsIn = (heading: string): string[] =>
   [...heading.matchAll(/rift-task:([\w-]+)/g)].map((m) => m[1]);
-
-// hideTasks takes the numbers of tasks out of a text that is shown.
-export const hideTasks = (text: string): string =>
-  text.includes('rift-task:')
-    ? text
-        .replace(link, (_, label: string) => (label === '任务' ? '' : label))
-        .replace(bare, '')
-        .replace(/^(#{1,6} .*?)[ \t]+$/gm, '$1')
-    : text;
 
 // taskIn is the task a heading is about, when it names exactly one and there is such a task.
 export function taskIn<T>(
@@ -86,7 +72,7 @@ export function replyParts(
     parts: at.map((h, i) => {
       const end = at[i + 1]?.at;
       return {
-        title: readable(hideTasks(h.title)),
+        title: readable(h.title),
         body: lines
           .slice(h.at + 1, end)
           .join('\n')

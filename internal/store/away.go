@@ -115,12 +115,21 @@ func (s *Store) Take(ctx context.Context, id, giver string, from protocol.Messag
 }
 
 // TakeCut notes that work on another device was cut off, so that it does nothing for now, and returns who gave it: giver
-// when it is not known here. It is empty when it was noted before.
+// when it is not known here. It is empty when that task is gone, or this was noted before.
 func (s *Store) TakeCut(ctx context.Context, id, giver string, from protocol.MessageFrom) (parent string, err error) {
 	var last string
 	err = s.db.QueryRowContext(ctx, `SELECT parent_id, last_report FROM hub_away WHERE task_id=? AND device_id=?`, from.TaskID, from.DeviceID).Scan(&parent, &last)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
+		// The call that made it may have been cut off before its answer came.
+		res, err := s.db.ExecContext(ctx, `INSERT INTO hub_away (task_id, parent_id, device_id, title, busy, last_report) SELECT ?, id, ?, ?, 0, ? FROM tasks WHERE id=?`,
+			from.TaskID, from.DeviceID, from.Title, id, giver)
+		if err != nil {
+			return "", fmt.Errorf("note work that was cut off: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return "", nil
+		}
 		return giver, nil
 	case err != nil:
 		return "", fmt.Errorf("note work that was cut off: %w", err)

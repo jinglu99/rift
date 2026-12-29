@@ -124,7 +124,7 @@ func byTheUser(ev protocol.Event) bool {
 	switch ev.Type {
 	case protocol.EventUserMessage:
 		return byUser(ev.From)
-	case protocol.EventQueue, protocol.EventInitScriptStart, protocol.EventRewound, protocol.EventPermissionResolved, protocol.EventTitle:
+	case protocol.EventInitScriptStart, protocol.EventRewound, protocol.EventPermissionResolved, protocol.EventTitle:
 		return true
 	}
 	return false
@@ -170,6 +170,14 @@ func (m *Manager) veil(t *task, ev protocol.Event) (evs []protocol.Event, found 
 		return string(out)
 	}
 	ev.Text = clean(ev.Text)
+	if len(ev.Queue) > 0 {
+		ev.Queue = slices.Clone(ev.Queue)
+		for i, q := range ev.Queue {
+			if !byUser(q.From) {
+				ev.Queue[i].Text = clean(q.Text)
+			}
+		}
+	}
 	if len(ev.Raw) > 0 {
 		ev.Raw = json.RawMessage(clean(string(ev.Raw)))
 	}

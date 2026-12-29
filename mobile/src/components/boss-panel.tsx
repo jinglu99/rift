@@ -17,7 +17,7 @@ import { isUnseen, unreadOf } from '@shared/seen';
 import { type DeviceTask, pendingRequests } from '@shared/state';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
@@ -328,12 +328,16 @@ function WorkRow(props: {
   // It stays off once it was done, until what comes of it is here.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { going, failed } = t.cut_off ?? {};
+  // How it goes on with what was cut off changes no time of the task.
+  useEffect(() => setError(''), [going, failed]);
   const run = async () => {
     setBusy(true);
     setError('');
     const why = await props.act();
-    if (why === null) return;
-    setError(why);
+    // It may fail to go on in the very same way, with nothing to tell; asked twice, it still goes on once.
+    if (why === null && !isCut(t)) return;
+    setError(why ?? '');
     setBusy(false);
   };
   const dim = ['away', 'done', 'still', 'finished'].includes(look);

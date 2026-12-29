@@ -56,6 +56,7 @@ export function CutOffCard({ listing }: { listing: TaskListing }) {
     );
     setBusy((b) => new Set([...b].filter((k) => !keys.includes(k))));
   };
+  // Those the user has not decided on yet.
   const idle = rows.filter(
     (r) => !busy.has(r.task.key) && !r.task.cut_off?.going,
   );
@@ -168,9 +169,10 @@ export function CutOffCard({ listing }: { listing: TaskListing }) {
       <View style={styles.acts}>
         <Button
           label="先不管"
+          disabled={idle.length === 0}
           style={styles.half}
           onPress={() =>
-            void run(rows, (t) =>
+            void run(idle, (t) =>
               act(routes.continueLater(t.device, t.id, t.cut_off?.id)),
             )
           }

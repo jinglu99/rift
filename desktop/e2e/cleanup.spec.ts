@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import type { Task, TodoList } from '../../shared/types';
+import type { Device, Task, TodoList } from '../../shared/types';
 import {
   launchWeb,
   loginWeb,
@@ -251,4 +251,115 @@ test('a rule that has more go shows what that is first, and a deleted branch com
   expect(fs.readFileSync(path.join(draft.workdir, 'home.txt'), 'utf8')).toBe(
     'home.txt',
   );
+});
+
+// The devices are read again every few seconds, which is when one that has come online shows.
+test('what the user agreed to is what is cleaned, whatever devices come and go meanwhile', async () => {
+  test.setTimeout(120_000);
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, workdir } = rig;
+  await begin(rig);
+  const draft = await give(rig, '换一版首页', 'feat/home');
+  await shown(rig, draft);
+  commit(draft, 'home.txt');
+  const other = await give(rig, '试一个想法', 'feat/idea');
+  await shown(rig, other);
+  commit(other, 'idea.txt');
+
+  // rack is a second device that answers like the first, with one finished task of its own.
+  let rack = false;
+  let reads = 0;
+  let looks = 0;
+  let box = '';
+  await page.route('**/web/api/v1/devices', async (route) => {
+    const response = await route.fetch();
+    const list = (await response.json()) as Device[];
+    const one = list.find((d) => d.online)!;
+    box = one.info.device_id;
+    reads++;
+    await route.fulfill({
+      json: [
+        ...list,
+        {
+          ...one,
+          online: rack,
+          info: { ...one.info, device_id: 'rack', name: 'rack' },
+        },
+      ],
+    });
+  });
+  await page.route('**/web/api/v1/devices/rack/**', async (route) => {
+    const url = route.request().url();
+    if (/\/cleanup(\?|$)/.test(url)) {
+      looks++;
+      const items = [
+        {
+          task_id: 't_rack',
+          title: '另一台上的',
+          finished_at: '2026-01-01T00:00:00Z',
+          state: 'ready',
+          why: [],
+          loses: [],
+          unmerged: [],
+          seen: 'x',
+        },
+      ];
+      return route.fulfill({ json: { items, records: [] } });
+    }
+    if (url.endsWith('/v1/categories')) {
+      const response = await route.fetch({
+        url: url.replace('/devices/rack/', `/devices/${box}/`),
+      });
+      return route.fulfill({ json: await response.json() });
+    }
+    return route.abort();
+  });
+  const readAgain = async () => {
+    const n = reads;
+    await expect.poll(() => reads, { timeout: 30_000 }).toBeGreaterThan(n + 1);
+  };
+  // The first look takes longer than it takes to read the devices again.
+  let slow = true;
+  await page.route('**/v1/categories/*/cleanup*', async (route) => {
+    if (route.request().url().includes('/devices/rack/'))
+      return route.fallback();
+    if (slow) await readAgain();
+    slow = false;
+    await route.continue();
+  });
+
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '清理…' }).click();
+  const dialog = page.getByRole('dialog', { name: '清理小北派出去的任务' });
+  await dialog
+    .getByRole('radio', { name: '一起删' })
+    .click({ timeout: 40_000 });
+  await rowOf(page, draft.title).getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: '清理 1 个' }).click();
+  const sure = page.getByRole('alertdialog');
+  await expect(sure).toContainText('1 个任务的分支会一起删');
+
+  rack = true;
+  await readAgain();
+  expect(looks).toBe(0);
+  await expect(sure).toContainText('1 个任务的分支会一起删');
+  await sure.getByRole('button', { name: '取消' }).click();
+  // Now the list follows, and what the user said stays.
+  await expect(rowOf(page, '另一台上的')).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: '一起删' })).toBeChecked();
+  await expect(rowOf(page, draft.title).getByRole('checkbox')).toBeChecked();
+  await expect(
+    rowOf(page, other.title).getByRole('checkbox'),
+  ).not.toBeChecked();
+  await rowOf(page, '另一台上的').getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: '清理 1 个' }).click();
+  await expect(sure).toContainText('1 个任务的分支会一起删');
+  rack = false;
+  await readAgain();
+  await sure.getByRole('button', { name: '清理，分支也删' }).click();
+  await expect(dialog).toContainText('清了 1 个');
+  expect(git(workdir, 'branch', '--list', 'feat/home')).toBe('');
+  expect(fs.existsSync(draft.workdir)).toBe(false);
+  expect(fs.existsSync(other.workdir)).toBe(true);
 });

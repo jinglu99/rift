@@ -25,6 +25,7 @@ import {
 import { type DeviceResult, highlight, merge } from '../../shared/search';
 import { conversation, type DeviceTask, taskKey } from '../../shared/state';
 import { visibleEvents } from '../../shared/rewind';
+import { hideTasks } from '../../shared/tasklink';
 import { turnEnds, turnTimes } from '../../shared/turns';
 import type { Event } from '../../shared/types';
 import {
@@ -580,7 +581,8 @@ function LineRow(props: {
 }) {
   const { quote } = props.l;
   const [all, setAll] = useState(false);
-  const long = quote.text.length > TALL || quote.text.split('\n').length > 6;
+  const text = hideTasks(quote.text);
+  const long = text.length > TALL || text.split('\n').length > 6;
   const id = `pk-${props.l.key}`;
   return (
     <div className={`pk-m${props.on ? ' on' : ''}${props.hit ? ' hit' : ''}`}>
@@ -601,12 +603,12 @@ function LineRow(props: {
         </label>
         <div className={`pk-t${all ? ' all' : ''}`} data-key={props.l.key}>
           {quote.by === USER ? (
-            quote.text
+            text
           ) : (
             <MdImages.Provider value={null}>
               <MdLinks.Provider value={null}>
                 <div className="md">
-                  <Markdown text={picturesNamed(quote.text)} />
+                  <Markdown text={picturesNamed(text)} />
                 </div>
               </MdLinks.Provider>
             </MdImages.Provider>

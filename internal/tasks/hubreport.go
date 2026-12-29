@@ -137,7 +137,7 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 	case protocol.TaskError:
 		from.Kind, text = protocol.MessageFailed, "原因："+orElse(t.t.LastError, "不清楚")+"\n\n"+text
 	case protocol.TaskInterrupted:
-		from.Kind, text = protocol.MessageStopped, orElse(t.t.LastError, "用户停下了它")+"\n\n"+text
+		from.Kind, text = protocol.MessageStopped, t.whyStopped()+"\n\n"+text
 	default:
 		text = orElse(text, "它没有写新的结论，用 read_task 看看它做了什么。")
 	}
@@ -293,6 +293,10 @@ func (m *Manager) backgroundEnded(t *task) {
 // catchUp passes on what riftd did not get to before it last stopped.
 func (m *Manager) catchUp(ctx context.Context) error {
 	m.forgetBosses()
+	stops, err := m.opt.Store.Stops(ctx)
+	if err != nil {
+		return err
+	}
 	owed, err := m.opt.Store.Owed(ctx)
 	if err != nil {
 		return err
@@ -302,7 +306,9 @@ func (m *Manager) catchUp(ctx context.Context) error {
 		return err
 	}
 	for _, id := range append(owed, waiting...) {
-		m.rested(id)
+		if !stops[id].Wanted {
+			m.rested(id)
+		}
 	}
 	if err := m.answeredBefore(ctx); err != nil {
 		return err
@@ -315,13 +321,13 @@ func (m *Manager) catchUp(ctx context.Context) error {
 	for _, t := range open {
 		m.lookAgain(ctx, t)
 	}
-	stops, err := m.opt.Store.Stops(ctx)
-	if err != nil {
-		return err
-	}
 	for id, by := range stops {
 		if by.Wanted {
-			m.pumps.Go(func() { m.stillWanted(id) })
+			m.pumps.Go(func() {
+				m.stillWanted(id)
+				// Only what did not go on is at rest and has something to report.
+				m.rested(id)
+			})
 		}
 	}
 	// Another device may have taken over from a boss here just before.
