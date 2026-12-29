@@ -553,6 +553,45 @@ func TestACallCutOffIsNotDoneTwice(t *testing.T) {
 	eventuallyTrue(t, "desk hears of both", func() bool { return strings.Count(l.told("desk"), "）这一轮做完了") == 2 })
 }
 
+// A connection that breaks is given up within a minute, with what was asked over it (decision 0244): the task over there
+// must not read the same twice, and the boss must not be told that it can simply write again.
+func TestAMessageCutOffArrivesOnce(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	l.has("box", docs)
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "[[slow 20000]]", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
+		t.Fatal(err)
+	}
+	box, id := l.devs["box"], l.children("box", "desk")[0].ID
+	box.waitStreaming(t, id)
+	say := func(text string, steer bool, lost int) (string, error) {
+		l.mu.Lock()
+		l.lose = lost
+		l.mu.Unlock()
+		return l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: id, Text: text, Steer: steer})
+	}
+	out, err := say("插一句", true, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mentions(t, out, "已经插话")
+	if got := box.got(t, id); !slices.Equal(got, []string{"插一句"}) {
+		t.Errorf("given %q", got)
+	}
+	if out, err = say("排一句", false, 1); err != nil {
+		t.Fatal(err)
+	}
+	mentions(t, out, "已经排队")
+	waitsAre(t, box.hubEnv, id, "排一句")
+	_, err = say("断了", false, 2)
+	refused(t, "no answer", err, "不确定送到了没有")
+	waitsAre(t, box.hubEnv, id, "排一句", "断了")
+	out, err = l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubRead, TaskID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mentions(t, out, "还有 2 条消息排着")
+}
+
 func TestWhoIsGivenWorkGivesNoneAway(t *testing.T) {
 	l := newLan(t, "desk", "box")
 	l.has("box", docs)

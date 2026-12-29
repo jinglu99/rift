@@ -178,9 +178,20 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 		})
 		return "已转给「" + who.Title + "」（在「" + d.Info.Name + "」上），它的回答会直接显示给用户，不用你转述。现在可以结束这一轮。", nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, doWait)
-	defer cancel()
-	ans, err := m.opt.Peers.Call(ctx, d.Info.DeviceID, c)
+	call := func() (protocol.HubAnswer, error) {
+		ctx, cancel := context.WithTimeout(ctx, doWait)
+		defer cancel()
+		return m.opt.Peers.Call(ctx, d.Info.DeviceID, c)
+	}
+	ans, err := call()
+	var no *UserError
+	if err != nil && !errors.As(err, &no) && req.Action == protocol.HubMessage {
+		// It may have arrived all the same; the same call again is not done twice.
+		if ans, err = call(); err != nil && !errors.As(err, &no) {
+			log.Printf("write to a task on %s: %v", d.Info.DeviceID, err)
+			return "", &UserError{"「" + d.Info.Name + "」没有回应，不确定送到了没有，先不要重发。等它连上后用 read_task 看：最近说的是这条，或者写着还有消息排着，就是送到了；都没有再发一次"}
+		}
+	}
 	if err != nil {
 		return "", m.unreached(d, err)
 	}

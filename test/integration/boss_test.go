@@ -149,8 +149,49 @@ func TestBossCommandsCannotAnswerForTheUser(t *testing.T) {
 	// Anything else on that interface is asked about, as for any task.
 	r.say(boss.ID, "[[run "+r.curl("GET", "/v1/tasks", "")+"]]")
 	r.wait(boss.ID, protocol.TaskWaiting)
-	if ask := lastOf(r.events(boss.ID), protocol.EventPermissionRequest); ask.Tool != "rift_api" || ask.Auto {
-		t.Errorf("asked %+v", ask)
+	deny := func(tool string) {
+		t.Helper()
+		ask := lastOf(r.events(boss.ID), protocol.EventPermissionRequest)
+		if ask.Tool != tool || ask.Auto {
+			t.Errorf("asked %+v, want %s", ask, tool)
+		}
+		if code := r.do("POST", "/v1/tasks/"+boss.ID+"/permissions/"+ask.RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny}, nil); code != 200 {
+			t.Fatalf("deny: %d", code)
+		}
+		r.wait(boss.ID, protocol.TaskIdle)
+	}
+	deny("rift_api")
+
+	// Speaking into a turn of a task it did not hand out is asked about too, by its own tool or by a command.
+	var projects []protocol.Project
+	r.do("GET", "/v1/projects", nil, &projects)
+	if code := r.do("PUT", "/v1/categories/work", protocol.CategoryChange{Projects: &[]string{projects[0].Path}}, nil); code != 200 {
+		t.Fatalf("put the project into work: %d", code)
+	}
+	var mine protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: dir, Agent: protocol.AgentClaudeCode, PermissionMode: all,
+		Prompt: "[[slow 20000]]", ClientMsgID: "mine"}, &mine); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(mine.ID, protocol.TaskRunning)
+	r.say(mine.ID, "later")
+	queued := func() []protocol.QueuedMessage { return lastOf(r.events(mine.ID), protocol.EventQueue).Queue }
+	eventually(t, "it waits its turn", func() bool { return len(queued()) == 1 })
+	for _, c := range []struct{ tool, prompt string }{
+		{"mcp__rift__message_task", `[[rift message_task {"task_id":"` + mine.ID + `","text":"not that way","steer":true}]]`},
+		{"rift_api", "[[run " + r.curl("POST", "/v1/tasks/"+mine.ID+"/queue/"+queued()[0].ID+"/steer", "{}") + "]]"},
+	} {
+		r.say(boss.ID, c.prompt)
+		r.wait(boss.ID, protocol.TaskWaiting)
+		deny(c.tool)
+	}
+	if q := queued(); len(q) != 1 || q[0].Text != "later" {
+		t.Errorf("waiting now: %+v", q)
+	}
+	for _, ev := range r.events(mine.ID) {
+		if ev.Type == protocol.EventUserMessage && !strings.Contains(ev.Text, "[[slow") {
+			t.Errorf("it was told %q", ev.Text)
+		}
 	}
 }
 
