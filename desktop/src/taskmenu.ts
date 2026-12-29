@@ -6,6 +6,7 @@ import type { MenuEntry } from './Menu';
 export type TaskAction = Exclude<Choice, 'rename'>;
 
 const icons: Record<Choice, IconName> = {
+  read: 'check',
   pin: 'pin',
   unpin: 'pin-off',
   rename: 'pen',
@@ -20,12 +21,13 @@ export function taskMenu(
   p: {
     me: string;
     online: boolean;
+    unread?: number;
     // Missing where the title cannot be changed in place.
     onRename?: () => void;
     onAct: (a: TaskAction) => void;
   },
 ): MenuEntry[] {
-  const choices = taskChoices(t, p.me, p.online).filter(
+  const choices = taskChoices(t, p.me, p.online, p.unread).filter(
     (c) => p.onRename || c.act !== 'rename',
   );
   const items = choices.map(

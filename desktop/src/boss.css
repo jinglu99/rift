@@ -250,6 +250,16 @@
 .face > .spin {
   background: var(--color-bg);
 }
+.face-at {
+  position: relative;
+  display: inline-grid;
+}
+.face-at > .unread {
+  position: absolute;
+  top: -4px;
+  left: 18px;
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
 .item.with-face {
   grid-template-columns: 28px 1fr auto;
   gap: 10px;

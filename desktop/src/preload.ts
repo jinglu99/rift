@@ -323,6 +323,7 @@ const rift: Rift = {
     ),
   watchDevices: (ids) => ipcRenderer.invoke('riftd:watch-devices', ids),
   notify: (note) => ipcRenderer.invoke('rift:notify', note),
+  setBadge: (text) => ipcRenderer.invoke('rift:badge', text),
   onOpenTask: (fn) => {
     const h = (_e: IpcRendererEvent, key: string) => fn(key);
     ipcRenderer.on('rift:open-task', h);

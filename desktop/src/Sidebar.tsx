@@ -17,7 +17,7 @@ import {
   viewLabel,
 } from '../../shared/sessionlist';
 import { recentRows } from '../../shared/recent';
-import { isUnseen, type Seen } from '../../shared/seen';
+import { isUnseen, type Seen, unreadOf } from '../../shared/seen';
 import type { DeviceTask } from '../../shared/state';
 import type { Device } from '../../shared/types';
 import { Bosses, type SideBoss } from './Bosses';
@@ -179,6 +179,7 @@ export function Sidebar(props: {
     deleting: props.deleting,
     forkedFrom,
     unseen: (t) => isUnseen(t, me, seen),
+    unread: (t) => unreadOf(t, seen),
     onSelect: props.onSelect,
     onMenu: (t, x, y) => setMenu({ kind: 'task', key: t.key, recent, x, y }),
     onRename: props.onRename,
@@ -193,7 +194,9 @@ export function Sidebar(props: {
     : props.bosses.filter((b) => only === undefined || b.device === only);
   // All on screen that folds; days do not.
   const folds: Fold[] = [
-    ...bosses.filter((b) => b.shown.first.length).map(bossFolds),
+    ...bosses
+      .filter((b) => b.shown.first.length || b.talks.some((t) => c.unread(t)))
+      .map(bossFolds),
     ...list.sections.filter((s) => s.kind !== 'day').map((s): Fold => [s.key]),
   ];
   const anyOpen = folds.some((f) => !isFolded(folded, f));
@@ -472,6 +475,7 @@ export function Sidebar(props: {
           items={taskMenu(menuTask, {
             me,
             online: online(menuTask.device),
+            unread: c.unread(menuTask),
             onRename: () =>
               setEditing({ key: menuTask.key, recent: menu.recent }),
             onAct: (a) => props.onAct(menuTask, a),

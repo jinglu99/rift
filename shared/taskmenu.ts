@@ -3,6 +3,7 @@ import { deleteBlocker } from './deletion';
 import type { DeviceTask } from './state';
 
 export type TaskAction =
+  | 'read'
   | 'pin'
   | 'unpin'
   | 'rename'
@@ -17,10 +18,13 @@ export function taskChoices(
   t: DeviceTask,
   me: string,
   online: boolean,
+  // How many of its answers the user has not read.
+  unread = 0,
 ): TaskChoice[] {
   const off = online ? undefined : '设备离线';
   const mine = !t.created_by || t.created_by === me;
   const out: TaskChoice[] = [];
+  if (unread > 0) out.push({ act: 'read', label: '标为看过' });
   // The archive shows nothing on top, so there is nothing to pin there.
   if (mine && !t.archived)
     out.push(

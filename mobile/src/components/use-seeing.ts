@@ -1,3 +1,4 @@
+import { bossy } from '@shared/bosses';
 import type { DeviceTask } from '@shared/state';
 import type { Event } from '@shared/types';
 import { asOf } from '@shared/unseen';
@@ -36,6 +37,19 @@ export function useSeeing(
   useEffect(() => {
     if (looking && end && latest.current) see(latest.current, read.current());
   }, [looking, see, end, read]);
+  // How far they got with a boss is told while they read on, for its number to go down with it (decision 0235).
+  const counts = !!task && bossy(task);
+  useEffect(() => {
+    if (!looking || !counts) return;
+    let last = read.current();
+    const timer = setInterval(() => {
+      const to = read.current();
+      if (!latest.current || to === last) return;
+      last = to;
+      see(latest.current, to);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [looking, counts, see, read]);
   useEffect(() => {
     if (!looking) return;
     return () => {

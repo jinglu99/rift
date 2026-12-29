@@ -5,7 +5,7 @@ import { sentLine, sentState } from '@shared/bosspanel';
 import { type BossRow, bossWork, olderText } from '@shared/bosswork';
 import { foldAllText, openedBoss } from '@shared/foldall';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
-import { isUnseen } from '@shared/seen';
+import { isUnseen, unreadOf } from '@shared/seen';
 import { taskOf } from '@shared/state';
 import type { Avatar, MessageFrom } from '@shared/types';
 import { router } from 'expo-router';
@@ -29,6 +29,7 @@ import { RightClick } from '@/components/input-view';
 import { Line } from '@/components/list-parts';
 import { Spinner } from '@/components/spinner';
 import { TaskRow } from '@/components/task-row';
+import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
 import type { TaskListing } from '@/components/use-task-list';
 import { open as openPage } from '@/layout/go';
@@ -100,10 +101,14 @@ export function Face(props: { name?: string; avatar?: Avatar; size: number }) {
 // FoldAll shuts the work of all bosses, or opens it once all of it is shut. Projects do not open in the list here
 // (decision 0148).
 export function FoldAll({ listing }: { listing: TaskListing }) {
-  const { boards, deviceOnline, folded, keepFolded } = useTaskStore();
+  const { boards, deviceOnline, folded, keepFolded, seen } = useTaskStore();
   const keys = useBosses()
     .filter((b) => listing.only === undefined || b.device === listing.only)
-    .filter((b) => bossWork(b, boards, deviceOnline).first.length > 0)
+    .filter(
+      (b) =>
+        bossWork(b, boards, deviceOnline).first.length > 0 ||
+        b.talks.some((t) => unreadOf(t, seen) > 0),
+    )
     .map(openedBoss);
   if (keys.length === 0) return null;
   const anyOpen = keys.some((k) => folded.includes(k));
@@ -166,7 +171,14 @@ export function BossRows({ listing }: { listing: TaskListing }) {
         const fold = openedBoss(b);
         const open = folded.includes(fold);
         const all = whole.has(fold);
-        const some = work.first.length > 0;
+        // A talk is not among its work, so one with something to read comes before that.
+        const talks = b.talks.filter(
+          (t) => unreadOf(t, seen) > 0 && !work.first.some((r) => r.task === t),
+        );
+        const some = work.first.length + talks.length > 0;
+        const unread =
+          unreadOf(b.task, seen) +
+          (open ? 0 : b.talks.reduce((n, t) => n + unreadOf(t, seen), 0));
         const news = (rows: BossRow[]) =>
           rows.some((r) => isUnseen(r.task, me, seen));
         return (
@@ -179,7 +191,13 @@ export function BossRows({ listing }: { listing: TaskListing }) {
               >
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={[b.name, b.title, place, says]
+                  accessibilityLabel={[
+                    b.name,
+                    b.title,
+                    place,
+                    says,
+                    unread > 0 && `${unread} 条没看过`,
+                  ]
                     .filter(Boolean)
                     .join('，')}
                   onPress={() => listing.openTask(b.task)}
@@ -190,11 +208,14 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                     pressed && { backgroundColor: c.selected },
                   ]}
                 >
-                  <Face
-                    name={b.name}
-                    avatar={b.avatar}
-                    size={tight ? 32 : 40}
-                  />
+                  <View>
+                    <Face
+                      name={b.name}
+                      avatar={b.avatar}
+                      size={tight ? 32 : 40}
+                    />
+                    <UnreadCount n={unread} at={c.bg} />
+                  </View>
                   <View style={styles.words}>
                     <Text numberOfLines={1} style={styles.line}>
                       <Text
@@ -270,6 +291,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                   { borderLeftColor: c.separator },
                 ]}
               >
+                {talks.map((task) => row({ task, yours: false }))}
                 {work.first.map(row)}
                 {all && work.rest.map(row)}
                 {all && work.older > 0 && (

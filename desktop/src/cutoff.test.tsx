@@ -52,6 +52,7 @@ const c: RowContext = {
   deleting: new Set(),
   forkedFrom: () => undefined,
   unseen: () => false,
+  unread: () => 0,
   onSelect: none,
   onMenu: none,
   onRename: none,

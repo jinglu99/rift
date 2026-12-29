@@ -55,9 +55,30 @@
 .hbtn.plain + .hbtn.plain {
   margin-left: -8px;
 }
+.unread {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--color-error);
+  font: 600 10px/16px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-on-error);
+}
+.lead-dot + .unread,
+.hbtn > .unread {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  box-shadow: 0 0 0 1.5px var(--color-bg);
+}
+/* The number has the corner above. */
 .lead-dot {
   position: absolute;
-  top: 4px;
+  bottom: 4px;
   right: 3px;
   width: 8px;
   height: 8px;

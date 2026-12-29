@@ -569,6 +569,8 @@ export type Rift = {
   watchDevices(ids: string[]): Promise<void>;
   // Shows a system notification; clicking it comes back through onOpenTask with its key.
   notify(note: Note): Promise<void>;
+  // Puts a number on the icon in the Dock; '' takes it away. Only macOS has one.
+  setBadge(text: string): Promise<void>;
   onOpenTask(fn: (key: string) => void): () => void;
   subscribe(
     onNotice: (n: DeviceNotice) => void,

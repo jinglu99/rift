@@ -512,6 +512,7 @@ export const routes = {
     r('PUT', `${taskPath(device, id)}/seen`, {
       ...(req?.seen_at ? { seen_at: s(req.seen_at) } : {}),
       ...(req?.opened_at ? { opened_at: s(req.opened_at) } : {}),
+      ...(req?.read_to ? { read_to: s(req.read_to) } : {}),
     }),
   deleteTask: (device: unknown, id: unknown, opt?: DeleteOptions) => {
     const params = new URLSearchParams();

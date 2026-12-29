@@ -23,6 +23,7 @@ import {
   type RowContext,
   SessionRow,
   Unchecked,
+  UnreadCount,
   UnseenDot,
 } from './SessionList';
 
@@ -53,7 +54,14 @@ export function Bosses(props: {
         const fold = bossFolds(b);
         const open = !isFolded(folded, fold);
         const { first, rest, older, more, less } = b.shown;
-        const some = first.length > 0;
+        // A talk is not among its work, so one with something to read comes before that.
+        const talks = b.talks.filter(
+          (t) => c.unread(t) > 0 && !first.some((r) => r.task === t),
+        );
+        const some = first.length + talks.length > 0;
+        const unread =
+          c.unread(b.task) +
+          (open ? 0 : b.talks.reduce((n, t) => n + c.unread(t), 0));
         const all = props.expanded.has(fold[0]);
         const news = (rows: BossRow[]) => rows.some((r) => c.unseen(r.task));
         const offline = !c.deviceOnline(b.device);
@@ -70,7 +78,10 @@ export function Bosses(props: {
                   c.onMenu(b.task, e.clientX, e.clientY);
                 }}
               >
-                <BossDot boss={b} offline={offline} />
+                <span className="face-at">
+                  <BossDot boss={b} offline={offline} />
+                  <UnreadCount n={unread} />
+                </span>
                 <div style={{ minWidth: 0 }}>
                   <div className="t">
                     {b.name}
@@ -108,7 +119,11 @@ export function Bosses(props: {
             </div>
             {open && some && (
               <div className="boss-under">
-                {[...first, ...(all ? rest : [])].map(({ task: t, ...r }) => (
+                {[
+                  ...talks.map((task): BossRow => ({ task, yours: false })),
+                  ...first,
+                  ...(all ? rest : []),
+                ].map(({ task: t, ...r }) => (
                   <SessionRow
                     key={t.key}
                     row={{

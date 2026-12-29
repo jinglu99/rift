@@ -208,6 +208,9 @@ function RootSections({ online }: { online: boolean }) {
 function GeneralSection(props: {
   notify: boolean;
   onNotify: (on: boolean) => void;
+  // Whether the icon in the Dock has how many answers of bosses are unread.
+  dock: boolean;
+  onDock: (on: boolean) => void;
 }) {
   const web = isWeb() && typeof Notification !== 'undefined';
   const [permission, setPermission] = useState(() =>
@@ -232,6 +235,17 @@ function GeneralSection(props: {
             }}
           />
         </label>
+        {!isWeb() && navigator.userAgent.includes('Mac') && (
+          <label className="gr">
+            程序坞图标上显示总管的未读数
+            <input
+              className="v"
+              type="checkbox"
+              checked={props.dock}
+              onChange={(e) => props.onDock(e.target.checked)}
+            />
+          </label>
+        )}
       </div>
       {web && props.notify && permission === 'denied' && (
         <div className="gh-note">
@@ -351,6 +365,9 @@ export function SettingsView(props: {
   onUnhide: (p: ProjectRef) => void;
   notify: boolean;
   onNotify: (on: boolean) => void;
+  // Whether the icon in the Dock has how many answers of bosses are unread.
+  dock: boolean;
+  onDock: (on: boolean) => void;
   sendKey: SendKey;
   onSendKey: (k: SendKey) => void;
   defaultMode: PermissionMode;
@@ -553,7 +570,12 @@ export function SettingsView(props: {
   } else if (at.cat === 'general')
     page = (
       <>
-        <GeneralSection notify={props.notify} onNotify={props.onNotify} />
+        <GeneralSection
+          notify={props.notify}
+          onNotify={props.onNotify}
+          dock={props.dock}
+          onDock={props.onDock}
+        />
         <section aria-label="输入">
           <div className="gh">输入</div>
           <div className="grp">
