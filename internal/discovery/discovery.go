@@ -222,11 +222,13 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 		tsPeer, _ := byNode[sd.NodeID]
 		fallback := protocol.Info{DeviceID: sd.DeviceID, Name: sd.Name, Owner: sd.OwnerName, Platform: sd.Platform}
 		meta := devices.Meta{Kind: sd.Kind, OwnerID: sd.OwnerID, OwnerName: sd.OwnerName, Mine: sd.Mine}
-		if sd.Protocol != 0 && sd.Protocol != protocol.Version {
+		// The list has only the oldest protocol a device speaks. That shows when we are too old for it; whether it is too
+		// old for us, only its handshake tells (decision 0256).
+		if sd.Protocol > protocol.Version {
 			if d.Dialer != nil {
 				d.Dialer.ClearPath(sd.DeviceID)
 			}
-			d.Dir.Offline(fallback, meta, incompatibleVersionMsg)
+			d.Dir.Offline(fallback, meta, protocol.OwnProtocols().Mismatch(protocol.Protocols{Oldest: sd.Protocol, Latest: sd.Protocol}))
 			continue
 		}
 		tsReachable := serverTailnet && localTailnet && tryDirect && tsOnlineByDev[sd.DeviceID]
@@ -269,6 +271,13 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 					d.lose(sd.DeviceID, false)
 				}
 				d.Dir.Offline(fallback, meta, reason)
+				return
+			}
+			if why := protocol.OwnProtocols().Mismatch(info.Protocols()); why != "" {
+				if d.Dialer != nil {
+					d.Dialer.ClearPath(sd.DeviceID)
+				}
+				d.Dir.Offline(fallback, meta, why)
 				return
 			}
 			info.DeviceID = sd.DeviceID

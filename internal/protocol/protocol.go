@@ -2,22 +2,31 @@
 package protocol
 
 const (
+	// Version is the latest protocol this build speaks; a change that devices not yet updated cannot follow raises it.
 	Version = 4
-	Port    = 7443
+	// MinVersion is the oldest protocol this build still speaks. It goes up only with the old ways taken out of the code,
+	// and never past what CompatibleReleases asks for (decision 0256).
+	MinVersion = 4
+	// CompatibleReleases is how many releases back a device may be and still work with this one; the tests hold MinVersion to it.
+	CompatibleReleases = 3
+	Port               = 7443
 )
 
 type Info struct {
 	DeviceID string `json:"device_id"`
 	// ServerURL is the rift-server this device joined; empty until it joins.
-	ServerURL    string      `json:"server_url,omitempty"`
-	Name         string      `json:"name"`
-	Owner        string      `json:"owner"`
-	Platform     string      `json:"platform"`
-	RiftdVersion string      `json:"riftd_version"`
-	Protocol     int         `json:"protocol"`
-	Agents       []AgentInfo `json:"agents"`
-	Workdirs     []string    `json:"workdirs"`
-	Load         Load        `json:"load"`
+	ServerURL    string `json:"server_url,omitempty"`
+	Name         string `json:"name"`
+	Owner        string `json:"owner"`
+	Platform     string `json:"platform"`
+	RiftdVersion string `json:"riftd_version"`
+	// Protocol is the oldest protocol this device speaks: releases up to 0.1.7 connect only if it equals their own (decision 0256).
+	Protocol int `json:"protocol"`
+	// ProtocolLatest is the latest one it speaks; absent from releases up to 0.1.7, which speak only Protocol.
+	ProtocolLatest int         `json:"protocol_latest,omitempty"`
+	Agents         []AgentInfo `json:"agents"`
+	Workdirs       []string    `json:"workdirs"`
+	Load           Load        `json:"load"`
 	// Service says how this device's riftd is installed (decision 0111).
 	Service ServiceInfo `json:"service"`
 	// Addresses are this device's own addresses, tailnet ones first; absent while it has none (decision 0121).

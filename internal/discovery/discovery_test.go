@@ -234,6 +234,48 @@ func TestRefreshRelayOnlyWithoutTailnet(t *testing.T) {
 	}
 }
 
+// Devices are not updated all at once: one behind or ahead works as long as there is a protocol both speak (decision 0256).
+func TestRefreshAcrossVersions(t *testing.T) {
+	const v = protocol.Version
+	for _, c := range []struct {
+		name           string
+		oldest, latest int
+		online         bool
+		why            string
+		dials          bool
+	}{
+		{"a release that names one protocol, ours", v, 0, true, "", true},
+		{"newer, still speaks ours", v, v + 1, true, "", true},
+		{"newer, spoke older ones too", v - 1, v + 1, true, "", true},
+		{"too old for us", v - 1, 0, false, "那台设备上的 Rift 太旧", true},
+		{"we are too old for it", v + 1, v + 2, false, "这边的 Rift 太旧", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := riftd(t, protocol.Info{Name: "box", Protocol: c.oldest, ProtocolLatest: c.latest}, 200)
+			key, _ := peerlink.GenerateKey()
+			dialed := false
+			dialer := peerlink.NewDialer(peerlink.DialerOptions{Key: key, DialRelay: func(ctx context.Context, _ string) (net.Conn, error) {
+				dialed = true
+				return (&net.Dialer{}).DialContext(ctx, "tcp", p.addr)
+			}})
+			dir := devices.NewDirectory(nil)
+			d := &Discoverer{
+				SelfDeviceID:       "d_self",
+				ServerCapabilities: func() (bool, bool) { return false, false },
+				Server:             &fakeServer{list: []protocol.AccessibleDevice{{DeviceID: "d_box", Name: "box", Mine: true, Pubkey: p.pub, RelayOnline: true, Protocol: c.oldest}}},
+				Dialer:             dialer,
+				Dir:                dir,
+				Client:             &http.Client{Transport: dialer.Transport(func(context.Context) (string, error) { return "tok", nil })},
+			}
+			d.Refresh(context.Background())
+			box, _ := dir.Get("d_box")
+			if box.Online != c.online || (box.Error == "") != (c.why == "") || !strings.Contains(box.Error, c.why) || dialed != c.dials {
+				t.Fatalf("online=%v error=%q dialed=%v, want %+v", box.Online, box.Error, dialed, c)
+			}
+		})
+	}
+}
+
 func TestRefreshVersionMismatchAndIdentityChanged(t *testing.T) {
 	p1 := riftd(t, protocol.Info{Name: "box", Protocol: protocol.Version}, 200)
 	p2 := riftd(t, protocol.Info{Name: "impostor", Protocol: protocol.Version}, 200)

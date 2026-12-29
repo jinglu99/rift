@@ -37,6 +37,7 @@
 ### 3.2 协议和接口变更
 
 - `internal/protocol` 新增或修改的类型（JSON 示例），是否需要 `protocol.Version` 加一
+- 兼容性（决策 0256）：往前 3 个正式版的设备、服务端、手机和这一版混用时各会怎样，新旧两个方向都写；保留哪些旧做法
 - riftd / rift-server 新增的 HTTP 接口：方法、路径、请求、响应、错误码、鉴权要求
 - `shared/types.ts` 同步改动
 

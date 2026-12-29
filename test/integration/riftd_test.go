@@ -25,7 +25,7 @@ func TestRiftdInfoOverLocalSocket(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
 		t.Fatal(err)
 	}
-	if info.Owner != "tester" || info.Protocol != protocol.Version {
+	if info.Owner != "tester" || info.Protocol != protocol.MinVersion || info.ProtocolLatest != protocol.Version {
 		t.Fatalf("info = %+v", info)
 	}
 	if l := info.Load; l.MemTotalGB <= 0 || l.MemUsedGB <= 0 || l.Disk <= 0 || l.RunningTasks != 0 {

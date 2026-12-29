@@ -62,9 +62,7 @@ func (d *Directory) Online(info protocol.Info, m Meta) {
 	}
 	dev := protocol.Device{Info: info, Online: true, LastSeen: d.stamp(), Kind: m.Kind, OwnerID: m.OwnerID, OwnerName: m.OwnerName, Mine: m.Mine,
 		Path: m.Path, PathSince: since, RTTMs: m.RTTMS, DirectAddr: m.DirectAddr}
-	if info.Protocol != protocol.Version {
-		dev.Error = "这台设备的 riftd 版本不兼容，请把两边都升级到最新版本"
-	}
+	dev.Error = protocol.OwnProtocols().Mismatch(info.Protocols())
 	d.m[info.DeviceID] = dev
 }
 

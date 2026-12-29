@@ -621,7 +621,9 @@ export type Info = {
   owner: string;
   platform: string;
   riftd_version: string;
+  // The oldest and the latest protocol this device speaks (decision 0256).
   protocol: number;
+  protocol_latest?: number;
   agents: AgentInfo[] | null;
   workdirs: string[] | null;
   load: Load;
