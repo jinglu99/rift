@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -116,6 +117,25 @@ func (r *riftd) kill() {
 	r.t.Helper()
 	_ = r.cmd.Process.Kill()
 	_, _ = r.cmd.Process.Wait()
+	r.cmd = nil
+}
+
+// stop ends riftd as a service manager does.
+func (r *riftd) stop() {
+	r.t.Helper()
+	if err := r.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		r.t.Fatal(err)
+	}
+	gone := make(chan error, 1)
+	go func(c *exec.Cmd) { gone <- c.Wait() }(r.cmd)
+	select {
+	case err := <-gone:
+		if err != nil {
+			r.t.Fatalf("riftd ended with %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		r.t.Fatal("riftd did not end")
+	}
 	r.cmd = nil
 }
 

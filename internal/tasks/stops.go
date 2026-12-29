@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 
 	"rift/internal/protocol"
 	"rift/internal/store"
@@ -36,6 +37,19 @@ func stopWord(by store.Stop) string {
 		return ""
 	}
 	return "由任务「" + by.Title + "」停下"
+}
+
+// whyStopped is what whoever gave t its work is told of its being interrupted. Caller holds t.mu.
+func (t *task) whyStopped() string {
+	why := strings.TrimSpace(t.t.LastError)
+	switch {
+	case t.stop != nil:
+		return orElse(why, orElse(stopWord(*t.stop), "用户停下了它"))
+	case why == "":
+		// From before it was noted who stopped a task.
+		return "中断了，没有记下原因"
+	}
+	return "意外中断了，不是用户停下的。原因：" + why
 }
 
 // stopping is whether t was told to stop and has not come to rest yet. Caller holds t.mu.
@@ -129,6 +143,13 @@ func (m *Manager) pass(ctx context.Context, o *task, who store.Stop, from protoc
 	}
 	if _, err := m.opt.Store.EnqueueFrom(ctx, o.t.ID, "q_"+randHex(8), body, []protocol.MessageFrom{from}, images...); err != nil {
 		return "", false, err
+	}
+	if o.stopping() && o.stop == nil {
+		// Nobody told it to: something else ends the turn, and that holds the queue, however it comes to rest.
+		if err := m.emitQueue(ctx, o); err != nil {
+			return "", false, err
+		}
+		return m.heldText(ctx, o, "它正在停下，原因："+orElse(o.interruptWhy, "不清楚")), true, nil
 	}
 	why, mine := "", o.stoppedBy(who)
 	switch {
