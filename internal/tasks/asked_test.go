@@ -214,6 +214,7 @@ func TestWhatWasJustSaidIsNotShownAgain(t *testing.T) {
 func TestWorkOnAnotherDeviceShowsWhatTheUserAskedFor(t *testing.T) {
 	l := newLan(t, "desk", "box")
 	a := l.devs["desk"]
+	t.Setenv("HOME", a.opt.DataDir)
 	a.bids(t, "登录页打开是白的")
 	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查白屏", Project: "app", Device: "box"}); err != nil {
 		t.Fatal(err)
