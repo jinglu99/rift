@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bossy } from '../../shared/bosses';
-import {
-  asSeen,
-  type Held,
-  hold,
-  isUnseen,
-  type Seen,
-  see as mark,
-} from '../../shared/seen';
+import { asSeen, isUnseen, type Seen, see as mark } from '../../shared/seen';
 import type { DeviceTask } from '../../shared/state';
 import type { Event } from '../../shared/types';
 import { asOf } from '../../shared/unseen';
@@ -121,21 +114,6 @@ export function useSeen(user: string | undefined): SeenStore {
     [change],
   );
   return { seen, see, dismiss, changing };
-}
-
-// useFresh tells which tasks have news for the user, among them the one before them until they leave it.
-export function useFresh(
-  task: DeviceTask | undefined,
-  me: string,
-  seen?: Seen,
-): (t: DeviceTask) => boolean {
-  const [was, setHeld] = useState<Held>({ key: '', fresh: false });
-  const held = hold(was, task?.key ?? '', !!task && isUnseen(task, me, seen));
-  if (held !== was) setHeld(held);
-  return useCallback(
-    (t) => (held.fresh && held.key === t.key) || isUnseen(t, me, seen),
-    [held, me, seen],
-  );
 }
 
 function useFocused(): boolean {

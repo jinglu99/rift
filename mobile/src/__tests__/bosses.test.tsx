@@ -162,6 +162,8 @@ describe('folding the work of a boss', () => {
         active_at: new Date(Date.now() - i * 1000).toISOString(),
       }),
     );
+  const ago = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000).toISOString();
   const home = category({
     id: 'home',
     name: '个人',
@@ -287,7 +289,14 @@ describe('folding the work of a boss', () => {
     await begin({
       size: phone,
       opened: ['work'],
-      tasks: [boss(), ...going(4), job('d1', '做完的', { status: 'idle' })],
+      tasks: [
+        boss(),
+        ...going(4),
+        job('d1', '做完的', {
+          status: 'idle',
+          active_at: new Date(Date.now() - 60_000).toISOString(),
+        }),
+      ],
     });
     expect(titles()).toEqual(['在做 0', '在做 1', '在做 2']);
     await fireEvent.press(part().getByText('查看更多，还有 2 件'));
@@ -302,72 +311,34 @@ describe('folding the work of a boss', () => {
     expect(titles()).toHaveLength(3);
   });
 
-  it('has what is new before what was stopped, and leaves it there while it shows', async () => {
-    const now = Date.now();
-    const halted = [1, 2, 3].map((i) =>
-      job(`s${i}`, `停下的 ${i}`, {
-        status: 'interrupted',
-        active_at: new Date(now - i * 60_000).toISOString(),
-      }),
-    );
-    const f = await begin({
-      size: foldable,
-      opened: ['work'],
-      tasks: [boss(), ...halted, job('n', '刚做完的')],
-    });
-    const at = new Date(now + 60_000).toISOString();
-    await act(async () =>
-      f.emit('nA', {
-        kind: 'task',
-        task: job('n', '刚做完的', {
-          status: 'idle',
-          active_at: new Date(now - 3_600_000).toISOString(),
-          updated_at: at,
-        }),
-      }),
-    );
-    const fresh = ['刚做完的', '停下的 1', '停下的 2'];
-    expect(titles()).toEqual(fresh);
-    await fireEvent.press(part().getByText('刚做完的'));
-    await wait();
-    expect(screen).toHavePathname('/task/nA/n');
-    expect(titles()).toEqual(fresh);
-    await fireEvent.press(part().getByText('停下的 2'));
-    await wait();
-    expect(titles()).toEqual(['停下的 1', '停下的 2', '停下的 3']);
-  });
-
-  it('shows all that wait for the user, and what failed', async () => {
+  it('goes by when something last happened, and says that more behind the line waits for the user', async () => {
     await begin({
       size: phone,
       opened: ['work'],
       tasks: [
         boss(),
-        ...going(1),
-        ...[1, 2, 3, 4].map((i) =>
-          job(`w${i}`, `等你 ${i}`, {
-            status: 'waiting',
-            active_at: new Date(Date.now() - i * 1000).toISOString(),
-          }),
-        ),
-        job('bad', '出错的', { status: 'error', last_error: '额度用完了' }),
+        ...going(2),
+        job('w', '等你的', { status: 'waiting', active_at: ago(9) }),
+        job('bad', '出错的', {
+          status: 'error',
+          last_error: '额度用完了',
+          active_at: ago(5),
+        }),
+        job('d', '做完的', { status: 'idle', active_at: ago(7) }),
       ],
     });
-    expect(titles()).toEqual([
-      '等你 1',
-      '等你 2',
-      '等你 3',
-      '等你 4',
-      '出错的',
-    ]);
+    expect(titles()).toEqual(['在做 0', '在做 1', '出错的']);
     expect(part().getByText('额度用完了')).toBeTruthy();
-    expect(part().getByText('查看更多，还有 1 件')).toBeTruthy();
+    expect(part().getByLabelText('有等你的')).toBeTruthy();
     expect(
-      part().getByRole('button', { name: '小北，工作，5 件等你，1 件在做' }),
+      part().getByRole('button', { name: '小北，工作，2 件等你，2 件在做' }),
     ).toBeTruthy();
+    await fireEvent.press(part().getByText('查看更多，还有 2 件'));
+    expect(titles().slice(3)).toEqual(['做完的', '等你的']);
+    expect(part().queryByLabelText('有等你的')).toBeNull();
   });
 
-  it('fills the first three with what is done', async () => {
+  it('has no such mark where nothing behind the line waits', async () => {
     await begin({
       size: phone,
       opened: ['work'],
@@ -383,6 +354,7 @@ describe('folding the work of a boss', () => {
     });
     expect(titles()).toEqual(['做完 1', '做完 2', '做完 3']);
     expect(part().getByText('查看更多，还有 1 件')).toBeTruthy();
+    expect(part().queryByLabelText('有等你的')).toBeNull();
   });
 
   it('has what is there to be looked at wait for the user', async () => {
