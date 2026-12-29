@@ -14,7 +14,7 @@ export function TopNav(props: {
       <button
         className="nb"
         aria-label="后退"
-        title="后退"
+        title="后退（⌘[）"
         disabled={!onBack}
         onClick={onBack}
       >
@@ -23,7 +23,7 @@ export function TopNav(props: {
       <button
         className="nb"
         aria-label="前进"
-        title="前进"
+        title="前进（⌘]）"
         disabled={!onForward}
         onClick={onForward}
       >

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SettingsAt } from '../../shared/settingsnav';
-import { begin, type Page, step, visit, type Visits } from './visits';
+import { begin, type Page, pageKey, step, visit, type Visits } from './visits';
 
 const page = (over: Partial<Page> = {}): Page => ({
   selected: null,
@@ -14,6 +14,31 @@ const settings = (at: SettingsAt, selected: string | null = null) =>
 const all = () => true;
 const through = (...pages: Page[]): Visits =>
   pages.slice(1).reduce(visit, begin(pages[0]));
+
+describe('pageKey', () => {
+  const key = (k: string, over = {}) =>
+    pageKey({
+      key: k,
+      metaKey: true,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      ...over,
+    });
+
+  it('leads back with ⌘[ and forward with ⌘], whatever brackets are typed', () => {
+    expect(['[', '【', '「'].map((k) => key(k))).toEqual([-1, -1, -1]);
+    expect([']', '】', '」'].map((k) => key(k))).toEqual([1, 1, 1]);
+  });
+
+  it('leaves the brackets themselves and other shortcuts alone', () => {
+    expect(key('[', { metaKey: false })).toBeNull();
+    expect(key('[', { shiftKey: true })).toBeNull();
+    expect(key('[', { altKey: true })).toBeNull();
+    expect(key(']', { ctrlKey: true })).toBeNull();
+    expect(key('k')).toBeNull();
+  });
+});
 
 describe('visits', () => {
   it('goes back and forward through conversations, the board and settings', () => {

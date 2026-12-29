@@ -32,6 +32,17 @@ export function visit(v: Visits, to: Page): Visits {
   return { all, at: all.length - 1 };
 }
 
+// pageKey is which way a key leads through the pages: ⌘[ back and ⌘] forward. Typing Chinese can turn the brackets into
+// others.
+export function pageKey(
+  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
+): -1 | 1 | null {
+  if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
+  if (['[', '【', '「'].includes(e.key)) return -1;
+  if ([']', '】', '」'].includes(e.key)) return 1;
+  return null;
+}
+
 // step is where going back (-1) or forward (1) leads: to the nearest other page that is still there.
 export function step(
   v: Visits,

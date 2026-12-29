@@ -97,7 +97,7 @@ import {
 import { BOARD_AT, BoardPage } from './Board';
 import { DraftsHere } from './drafts';
 import { TopNav } from './TopNav';
-import { begin, step, visit } from './visits';
+import { begin, pageKey, step, visit } from './visits';
 import { useBoards } from './useboard';
 import { useBosses } from './categories';
 import { Cleanup } from './Cleanup';
@@ -503,6 +503,7 @@ export function App(props: { onAppearance: () => void }) {
         ? 'local'
         : ''
     : undefined;
+  const signedIn = !!user && !account?.account?.must_change_password;
   const looked = useSeen(user);
   // A window of panels does not show the conversation.
   useSeeing(
@@ -700,6 +701,16 @@ export function App(props: { onAppearance: () => void }) {
   useEffect(() => {
     if (panelsFor !== null) return;
     const onKey = (e: KeyboardEvent) => {
+      const by = pageKey(e);
+      if (by && !e.defaultPrevented && signedIn) {
+        // Also with nowhere to go: a browser would leave the app.
+        e.preventDefault();
+        // What lies over the page belongs to it.
+        const over = document.querySelector(
+          '[aria-modal="true"], [role="menu"]',
+        );
+        if (!e.isComposing && !over) goThrough(by)?.();
+      }
       if (e.metaKey && e.key === 'k' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         setSearch((s) => (s ? s : { n: 1, scope: null }));

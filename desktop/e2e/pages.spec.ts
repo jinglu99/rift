@@ -156,6 +156,89 @@ test('what is written stays in each conversation and on the new-task page, where
   await expect(message(page)).toHaveValue('');
 });
 
+// pressed is whether the page took ⌘ and the key for itself, rather than leave it to the browser.
+const pressed = (page: Page, key: string, isComposing = false) =>
+  page.evaluate(
+    ({ key, isComposing }) =>
+      !(document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key,
+          isComposing,
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    { key, isComposing },
+  );
+
+test('⌘[ and ⌘] do what the buttons do, also while something is being written', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await expect(back(page)).toHaveAttribute('title', '后退（⌘[）');
+  await expect(forward(page)).toHaveAttribute('title', '前进（⌘]）');
+  await talk(page, r.workdir, '第一段');
+  await page.getByRole('button', { name: /^任务板/ }).click();
+  await page.locator('.side .item', { hasText: '第一段' }).first().click();
+  await message(page).fill('没写完');
+
+  // Not while a word is being picked, and not from under a menu.
+  expect(await pressed(page, '[', true)).toBe(true);
+  await page.getByRole('button', { name: '更多操作' }).last().click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Meta+[');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(title(page)).toHaveText('第一段');
+  await page.keyboard.press('Escape');
+
+  const board = page.getByRole('main', { name: '任务板' });
+  await message(page).press('Meta+[');
+  await expect(board).toBeVisible();
+  await page.keyboard.press('Meta+[');
+  await expect(title(page)).toHaveText('第一段');
+  await expect(message(page)).toHaveValue('没写完');
+  await message(page).press('Meta+[');
+  await expect(what(page)).toBeVisible();
+  await expect(back(page)).toBeDisabled();
+  await what(page).press('Meta+[');
+  await expect(what(page)).toBeVisible();
+  await expect(what(page)).toHaveValue('');
+
+  await page.keyboard.press('Meta+]');
+  await expect(message(page)).toHaveValue('没写完');
+  await page.keyboard.press('Meta+]');
+  await expect(board).toBeVisible();
+  await page.keyboard.press('Meta+]');
+  await expect(message(page)).toHaveValue('没写完');
+  await expect(forward(page)).toBeDisabled();
+  await page.keyboard.press('Meta+]');
+  await expect(message(page)).toHaveValue('没写完');
+});
+
+test('on the web ⌘[ and ⌘] go through the pages of Rift and never leave it', async () => {
+  const r = await launchWeb();
+  rig = r;
+  const { page } = r;
+  // Before the login there is nothing to go through, and the browser does as always.
+  expect(await pressed(page, '[')).toBe(false);
+  await loginWeb(page);
+  await expect(back(page)).toBeDisabled();
+  expect(await pressed(page, '[')).toBe(true);
+  expect(await pressed(page, ']')).toBe(true);
+  await expect(what(page)).toBeVisible();
+
+  const url = page.url();
+  await openSettings(page, '界面');
+  await page.keyboard.press('Meta+[');
+  await expect(page.locator('.snav-i.on')).toHaveText(/通用/);
+  await page.keyboard.press('Meta+[');
+  await expect(what(page)).toBeVisible();
+  await page.keyboard.press('Meta+]');
+  await expect(page.locator('.snav-i.on')).toHaveText(/通用/);
+  expect(page.url()).toBe(url);
+});
+
 test('an answer half written on a question card is still there', async () => {
   const r = await launch();
   rig = r;
