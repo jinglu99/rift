@@ -50,6 +50,7 @@ func TestOnlyTheOwnerCleans(t *testing.T) {
 		want               int
 	}{
 		{"GET", "/v1/categories/work/cleanup", "", 200},
+		{"GET", "/v1/categories/work/cleanup?match=1", "", 200},
 		{"GET", "/v1/categories/nope/cleanup", "", 404},
 		{"POST", "/v1/categories/work/cleanup", `{"tasks":[{"task_id":"t_1","lose":true}]}`, 200},
 		{"POST", "/v1/categories/work/cleanup", `{"tasks":7}`, 400},
@@ -69,6 +70,15 @@ func TestOnlyTheOwnerCleans(t *testing.T) {
 	}
 	if rec := call(owner, "PUT", "/v1/categories/work", `{"clean":{"on":true,"since":"2020-01-01T00:00:00Z"}}`); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "2020") {
 		t.Errorf("a client says since when: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(owner, "PUT", "/v1/categories/work", `{"clean_more":{"idle_hours":168,"idle_since":"2020-01-01T00:00:00Z"}}`); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "2020") || !strings.Contains(rec.Body.String(), `"idle_hours":168`) {
+		t.Errorf("a client says since when: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(amy, "PUT", "/v1/categories/work", `{"clean_more":{"match":true}}`); rec.Code != http.StatusForbidden {
+		t.Errorf("a shared user changes the rules: %d", rec.Code)
+	}
+	if !usersAlone("PUT", "/v1/categories/work") {
+		t.Error("a command of an agent may change the rules")
 	}
 	if !usersAlone("POST", "/v1/categories/work/cleanup") {
 		t.Error("a command of an agent may clean")

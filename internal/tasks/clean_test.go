@@ -146,7 +146,7 @@ func (d *tidy) intact(t *testing.T, name string, x protocol.Task) {
 
 func (d *tidy) item(t *testing.T, id string) protocol.CleanItem {
 	t.Helper()
-	list, err := d.m.Cleanable(context.Background(), "work")
+	list, err := d.m.Cleanable(context.Background(), "work", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,11 +247,11 @@ func TestAutoCleanLeavesWhatIsNotOver(t *testing.T) {
 
 	c, _ := d.cats.Get("work")
 	for name, x := range all {
-		j, err := d.m.judge(context.Background(), x.ID)
+		j, err := d.m.judge(context.Background(), x.ID, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := d.m.keeps(j, *c.Clean, protocol.CleanedByBoss); !strings.Contains(got, why[name]) {
+		if got := d.m.keeps(j, c, protocol.CleanedByBoss); !strings.Contains(got, why[name]) {
 			t.Errorf("%s: kept because %q, want it to say %q", name, got, why[name])
 		}
 	}
@@ -267,7 +267,7 @@ func TestAutoCleanLeavesWhatIsNotOver(t *testing.T) {
 	if !d.gone(t, looked) || missing(d.app) {
 		t.Error("what changed nothing was not put away")
 	}
-	list, err := d.m.Cleanable(context.Background(), "work")
+	list, err := d.m.Cleanable(context.Background(), "work", false)
 	if err != nil || len(list.Records) != 2 || slices.ContainsFunc(list.Items, func(i protocol.CleanItem) bool { return i.TaskID == own.ID }) {
 		t.Fatalf("%v %+v", err, list)
 	}
@@ -347,7 +347,7 @@ func TestCleanedIsBroughtBack(t *testing.T) {
 	if !d.gone(t, x) {
 		t.Fatal("not cleaned")
 	}
-	list, _ := d.m.Cleanable(ctx, "work")
+	list, _ := d.m.Cleanable(ctx, "work", false)
 	r := list.Records[0]
 	if r.Branch != "back" || r.BranchKept || r.By != protocol.CleanedByRift || r.Folder != x.Workdir || r.Bytes == 0 {
 		t.Fatalf("%+v", r)
@@ -464,7 +464,7 @@ func TestUserCleansWhatTheySaw(t *testing.T) {
 	if !missing(x.Workdir) || !hasBranch(t, d.app, "careful") {
 		t.Error("the folder goes, and the branch with what is not merged stays")
 	}
-	list, _ := d.m.Cleanable(ctx, "work")
+	list, _ := d.m.Cleanable(ctx, "work", false)
 	if r := list.Records[0]; !r.BranchKept || len(r.Lost) != 1 || r.By != protocol.CleanedByUser {
 		t.Errorf("%+v", r)
 	}
@@ -496,7 +496,7 @@ func TestCleaningGoesOnAfterARestart(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d := newTidy(t)
 			x := d.over(t, "half")
-			j, err := d.m.judge(context.Background(), x.ID)
+			j, err := d.m.judge(context.Background(), x.ID, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -613,7 +613,7 @@ func TestCleaningAGroup(t *testing.T) {
 	if err != nil || !got.Outcomes[0].Done || !missing(x.Workdir) || hasBranch(t, filepath.Join(group, "web"), "both") || missing(filepath.Join(group, "AGENTS.md")) {
 		t.Fatalf("%+v %v", got, err)
 	}
-	list, _ := d.m.Cleanable(ctx, "work")
+	list, _ := d.m.Cleanable(ctx, "work", false)
 	if _, err := d.m.Restore(ctx, "work", list.Records[0].ID); err != nil {
 		t.Fatal(err)
 	}
