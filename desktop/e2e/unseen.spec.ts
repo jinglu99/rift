@@ -282,7 +282,8 @@ test('something major that waits below is told of, and one click away', async ()
   await row.click();
   // What is new comes first, and nothing of it is passed over.
   await expect(t.line).toBeInViewport();
-  expect(await t.below('第 1 段')).toBeLessThan(160);
+  // The face and the name of the boss are between the line and its words.
+  expect(await t.below('第 1 段')).toBeLessThan(200);
   const one = page.getByRole('button', { name: '有 1 件等你批准' });
   await expect(one).toBeVisible();
   await expect(t.latest).toHaveCount(0);
