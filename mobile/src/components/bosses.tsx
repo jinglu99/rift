@@ -32,7 +32,6 @@ import { Spinner } from '@/components/spinner';
 import { TaskRow } from '@/components/task-row';
 import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
-import { useFresh } from '@/components/use-fresh';
 import type { TaskListing } from '@/components/use-task-list';
 import { open as openPage } from '@/layout/go';
 import { usePanes, useTight } from '@/layout/panes';
@@ -133,8 +132,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
   const { boards, deviceName, deviceOnline, folded, me, seen, toggleFolded } =
     useTaskStore();
   const tight = useTight();
-  const { split, task: shown } = usePanes();
-  const fresh = useFresh(split ? shown : undefined);
+  const { split } = usePanes();
   // Those of which the user wants to see all.
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const bosses = useBossesOn(listing.only);
@@ -166,7 +164,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
       {bosses.map((b, i) => {
         const offline = !deviceOnline(b.device);
         const twin = bosses.some((o) => o !== b && o.name === b.name);
-        const work = bossWork(b, boards, deviceOnline, fresh);
+        const work = bossWork(b, boards, deviceOnline);
         const { waiting } = work;
         const place = twin ? deviceName(b.device) : '';
         const says = offline ? '离线' : bossNote({ ...b, ...work });
@@ -177,7 +175,9 @@ export function BossRows({ listing }: { listing: TaskListing }) {
         const all = whole.has(fold);
         // A talk is not among its work, so one with something to read comes before that.
         const talks = b.talks.filter(
-          (t) => unreadOf(t, seen) > 0 && !work.first.some((r) => r.task === t),
+          (t) =>
+            unreadOf(t, seen) > 0 &&
+            ![...work.first, ...work.rest].some((r) => r.task === t),
         );
         const some = work.first.length + talks.length > 0;
         const unread =
@@ -323,7 +323,14 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                       { opacity: pressed ? 0.5 : 1 },
                     ]}
                   >
-                    {!all && news(work.rest) && <UnseenDot />}
+                    {!all &&
+                      (work.rest.some((r) => r.yours) ? (
+                        <View accessible accessibilityLabel="有等你的">
+                          <AwaitingDot />
+                        </View>
+                      ) : (
+                        news(work.rest) && <UnseenDot />
+                      ))}
                     <Text
                       numberOfLines={2}
                       style={[styles.restText, { color: c.textSecondary }]}

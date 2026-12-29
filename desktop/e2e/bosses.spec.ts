@@ -821,9 +821,31 @@ test('the work below a boss begins with three, and one button folds the whole li
       page.getByRole('button', { name: `「第${n}件」这一轮做完了` }),
     ).toBeVisible({ timeout: 20_000 });
   }
-  await expect(under).toHaveCount(3);
-  await bosses.getByRole('button', { name: '查看更多，还有 1 件' }).click();
-  await expect(under).toHaveCount(4);
+  // The last one first, whatever they are at.
+  await expect(under).toHaveText([/第4件/, /第3件/, /第2件/]);
+  await say(
+    page,
+    '[[rift start_task {"text":"[[bash rm -rf .cache]]","project":"proj","off_board":true}]]',
+  );
+  await expect(under.first()).toContainText('等你批准', { timeout: 20_000 });
+  for (const n of [5, 6, 7]) {
+    await say(
+      page,
+      `[[rift start_task {"text":"第${n}件","project":"proj","off_board":true}]]`,
+    );
+    await expect(
+      page.getByRole('button', { name: `「第${n}件」这一轮做完了` }),
+    ).toBeVisible({ timeout: 20_000 });
+  }
+  await expect(under).toHaveText([/第7件/, /第6件/, /第5件/], {
+    timeout: 20_000,
+  });
+  // What waits for the user is behind the line by now, which says so.
+  const more = bosses.getByRole('button', { name: /查看更多，还有 5 件/ });
+  await expect(more.getByLabel('有等你的')).toBeVisible();
+  await more.click();
+  await expect(under).toHaveCount(8);
+  await expect(under.nth(3)).toContainText('等你批准');
 
   // The task on screen folds away as well; its project tells where it is.
   await taskGroup(page, 'proj').locator('.item').first().click();
@@ -832,44 +854,6 @@ test('the work below a boss begins with three, and one button folds the whole li
   await expect(taskGroup(page, 'proj').locator('.sec-row.here')).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: '全部展开' }).click();
-  await expect(under).toHaveCount(3);
-});
-
-test('what is new below a boss comes before what was stopped, and stays put while it is looked at', async () => {
-  const rig = await launchWeb();
-  close = rig.close;
-  const { page } = rig;
-  await loginWeb(page);
-  await begin(page);
-  const under = taskGroup(page, '总管').locator('.boss-under .item');
-  const give = (text: string) =>
-    say(
-      page,
-      `[[rift start_task ${JSON.stringify({ text, project: 'proj', off_board: true })}]]`,
-    );
-  const all = async () =>
-    (await riftdCall(rig.box.socket, 'GET', '/v1/tasks')).data as Task[];
-  for (const n of [1, 2, 3]) {
-    await give(`[[slow 6000${n}]]`);
-    const running = async () =>
-      (await all()).find((t) => t.status === 'running' && !t.role);
-    await expect.poll(async () => !!(await running())).toBe(true);
-    const { id } = (await running())!;
-    await riftdCall(rig.box.socket, 'POST', `/v1/tasks/${id}/interrupt`);
-    await expect
-      .poll(async () => (await all()).find((t) => t.id === id)?.status)
-      .toBe('interrupted');
-  }
-  await give('刚做完的');
-  await expect(under.first()).toContainText('刚做完的', { timeout: 20_000 });
-  await expect(under).toHaveCount(3);
-  await under.first().click();
-  await expect(page.locator('.head .title')).toHaveText('刚做完的');
-  // Looked at by now, it is still where it was clicked.
-  await expect(under.first().getByLabel('还没看过')).toHaveCount(0);
-  await expect(under.first()).toContainText('刚做完的');
-  await under.nth(1).click();
-  await expect(under.first()).not.toContainText('刚做完的');
   await expect(under).toHaveCount(3);
 });
 

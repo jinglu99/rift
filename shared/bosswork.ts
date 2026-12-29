@@ -12,7 +12,7 @@ import type { Boss } from './bosses';
 import { isCut } from './cutoff';
 import { type DeviceTask, onlyBackground } from './state';
 
-// How many rows a boss has below it before the rest is behind a line; what waits for the user is never behind it.
+// How many rows a boss has below it before the rest is behind a line.
 export const FIRST = 3;
 
 export type BossRow = {
@@ -34,12 +34,14 @@ export type BossWork = {
   running: number;
   // How much is finished and has yet to be checked, which is neither.
   finished: number;
-  // What always shows, and what is behind the line until the user asks for it.
+  // All of it by when something last happened in it, the latest first: what always shows, and what is behind the line
+  // until the user asks for it.
   first: BossRow[];
   rest: BossRow[];
   // How much of what is not here the board has among what is over.
   older: number;
-  // The same by whether it is over, for where there is room for all.
+  // The same by whether it is over, for where there is room for all: what waits for the user, goes on, is stuck on a
+  // device that is away or was stopped; then what is finished, and at last what is over.
   open: BossRow[];
   unchecked: BossRow[];
   done: BossRow[];
@@ -48,17 +50,12 @@ export type BossWork = {
   less: string;
 };
 
-// bossWork is what a client shows below a boss (decision 0227): what waits for the user, then what goes on, then what has
-// news for them (decision 0250), then what is stuck on a device that is away or was stopped, then what is finished, and
-// at last what is over. What is on the board
-// is where the board has it, so that the same waits for the user everywhere (decision 0229); what is not goes by its
-// state.
+// bossWork is what a client shows below a boss (decisions 0227, 0255). What is on the board is where the board has it, so
+// that the same waits for the user everywhere (decision 0229); what is not goes by its state.
 export function bossWork(
   b: Boss,
   boards: Boards,
   online: (device: string) => boolean,
-  // It came to an end the user has not looked at yet.
-  fresh: (t: DeviceTask) => boolean = () => false,
 ): BossWork {
   const places = taskPlaces(boards);
   const thingOf = (t: DeviceTask) => places.get(t.id);
@@ -109,8 +106,8 @@ export function bossWork(
   const stopped = others.filter(
     (t) => online(t.device) && t.status === 'interrupted' && !goes(t),
   );
-  const listed = new Set([...going, ...away, ...stopped]);
-  const over = others.filter((t) => !listed.has(t));
+  const open = [...going, ...away, ...stopped];
+  const over = others.filter((t) => !open.includes(t));
 
   const row = (t: DeviceTask): BossRow => {
     const thing = thingOf(t);
@@ -136,24 +133,19 @@ export function bossWork(
             : {}),
     };
   };
-  const open = [...going, ...away, ...stopped];
-  const calm = [...away, ...stopped, ...finished, ...over];
-  const news = calm.filter(fresh).sort(later);
-  const behind = [...going, ...news, ...calm.filter((t) => !news.includes(t))];
-  const room = Math.max(0, FIRST - yours.length);
-  const rest = behind.slice(room);
-  const known = new Set([...yours, ...behind]);
+  const listed = [...yours, ...open, ...finished, ...over].sort(later);
+  const rest = listed.slice(FIRST);
   return {
     // The boss itself may ask as well, which is no row below it.
     waiting: b.waiting - asks.size + yours.length,
     running: going.length,
     finished: finished.length,
-    first: [...yours, ...behind.slice(0, room)].map(row),
+    first: listed.slice(0, FIRST).map(row),
     rest: rest.map(row),
     // A board that is not here in full may have the rest.
     older: b.work.filter(
       (t) =>
-        !known.has(t) &&
+        !listed.includes(t) &&
         (placed(t) === 'done' || !!boards[t.device]?.more_done),
     ).length,
     open: [...yours, ...open].map(row),

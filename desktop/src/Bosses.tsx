@@ -57,7 +57,8 @@ export function Bosses(props: {
         const { first, rest, older, more, less } = b.shown;
         // A talk is not among its work, so one with something to read comes before that.
         const talks = b.talks.filter(
-          (t) => c.unread(t) > 0 && !first.some((r) => r.task === t),
+          (t) =>
+            c.unread(t) > 0 && ![...first, ...rest].some((r) => r.task === t),
         );
         const some = first.length + talks.length > 0;
         const unread =
@@ -151,7 +152,12 @@ export function Bosses(props: {
                     aria-expanded={all}
                     onClick={() => props.onExpand(fold[0])}
                   >
-                    {!all && news(rest) && <UnseenDot />}
+                    {!all &&
+                      (rest.some((r) => r.yours) ? (
+                        <i className="aw" role="img" aria-label="有等你的" />
+                      ) : (
+                        news(rest) && <UnseenDot />
+                      ))}
                     {all ? less : more}
                   </button>
                 )}

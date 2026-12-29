@@ -119,6 +119,17 @@ describe('the number at the face of a boss', () => {
     expect(said(show([boss(), talk()], ['boss:work']))).toEqual(['5']);
     expect(said(show([boss({ unread: 0 }), talk({ unread: 0 })]))).toEqual([]);
   });
+
+  it('has a talk that waits for the user once, where its time puts it', () => {
+    const work = [6, 7, 8].map((s) =>
+      t(`w${s}`, { parent_task_id: 'b', active_at: at(s) }),
+    );
+    const out = show([boss(), ...work, talk({ status: 'waiting' })]);
+    expect(said(out)).toEqual(['3']);
+    expect(out).toContain('查看更多，还有 1 件');
+    expect(out).toContain('aria-label="有等你的"');
+    expect(show([boss(), ...work])).not.toContain('有等你的');
+  });
 });
 
 describe('the number in the Dock', () => {

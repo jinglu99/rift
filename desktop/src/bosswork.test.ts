@@ -34,11 +34,8 @@ const boss = (over: Over = {}) =>
 const online = (d: string) => d !== 'away';
 const theBoss = (tasks: DeviceTask[]) =>
   bossesOf({ tasks, categories: {}, order: [''], online, now })[0];
-const work = (
-  tasks: DeviceTask[],
-  boards: Boards = {},
-  fresh?: (t: DeviceTask) => boolean,
-) => bossWork(theBoss([boss(), ...tasks]), boards, online, fresh);
+const work = (tasks: DeviceTask[], boards: Boards = {}) =>
+  bossWork(theBoss([boss(), ...tasks]), boards, online);
 const ids = (rows: { task: DeviceTask }[]) => rows.map((r) => r.task.id);
 // The board says of the task that it is done and there to be looked at.
 const ready = (task_id: string, over: Partial<Todo> = {}): Boards => ({
@@ -91,30 +88,54 @@ describe('bossWork', () => {
     ]);
   });
 
-  it('never puts what waits for the user behind the line', () => {
-    const w = work([
-      ...going(2),
-      ...[1, 2, 3, 4, 5].map((i) =>
-        t(`w${i}`, { status: 'waiting', hours: i }),
-      ),
+  it('goes by when something last happened, whatever it is at', () => {
+    const w = work(
+      [
+        t('asks', { status: 'waiting', hours: 6 }),
+        t('going', { status: 'running', hours: 5 }),
+        t('off', { on: 'away', status: 'interrupted', hours: 4 }),
+        t('stopped', { status: 'interrupted', hours: 1 }),
+        t('checked', { hours: 40 }),
+        t('done', { hours: 2 }),
+        t('failed', { status: 'error', hours: 3 }),
+      ],
+      ready('checked', { column: 'now', shows: 'finished' }),
+    );
+    expect(ids(w.first)).toEqual(['stopped', 'done', 'failed']);
+    expect(ids(w.rest)).toEqual(['off', 'going', 'asks', 'checked']);
+    // Those behind the line that wait for the user are known, for the line to say so.
+    expect(w.rest.filter((r) => r.yours).map((r) => r.task.id)).toEqual([
+      'asks',
     ]);
-    expect(ids(w.first)).toEqual(['w1', 'w2', 'w3', 'w4', 'w5']);
-    expect(w.first.every((r) => r.yours)).toBe(true);
     expect([w.waiting, w.running, w.more]).toEqual([
-      5,
       2,
-      '查看更多，还有 2 件',
+      1,
+      '查看更多，还有 4 件',
     ]);
+    // Beside the conversation each kind has its own place.
+    expect(ids(w.open)).toEqual(['asks', 'failed', 'going', 'off', 'stopped']);
+    expect([ids(w.unchecked), ids(w.done)]).toEqual([['checked'], ['done']]);
   });
 
-  it('counts what failed as waiting for the user, after what asks', () => {
+  it('does not move what goes on with every step', () => {
+    const tasks = [
+      t('g', { status: 'running', hours: 2, updated_at: ago(0) }),
+      t('done', { hours: 1 }),
+    ];
+    expect(ids(work(tasks).first)).toEqual(['done', 'g']);
+    // A device from before says no more than that.
+    const old = t('old', { active_at: undefined, updated_at: ago(0) });
+    expect(ids(work([...tasks, old]).first)).toEqual(['old', 'done', 'g']);
+  });
+
+  it('counts what failed as waiting for the user', () => {
     const w = work([
       ...going(1),
       t('failed', { status: 'error', hours: 0 }),
       t('asks', { status: 'waiting', hours: 5 }),
     ]);
-    expect(ids(w.first)).toEqual(['asks', 'failed', 'g0']);
-    expect(w.first.map((r) => r.yours)).toEqual([true, true, false]);
+    expect(ids(w.open)).toEqual(['asks', 'failed', 'g0']);
+    expect(w.open.map((r) => r.yours)).toEqual([true, true, false]);
     expect([w.waiting, w.running]).toEqual([2, 1]);
   });
 
@@ -122,13 +143,13 @@ describe('bossWork', () => {
     const old = t('old', { hours: 50 });
     const w = work([old, t('done')], ready('old'));
     expect(w.first).toEqual([
+      { task: t('done'), yours: false },
       {
         task: old,
         yours: true,
         ask: '做好了，你看一下',
         thing: expect.objectContaining({ id: 'x', device: '' }),
       },
-      { task: t('done'), yours: false },
     ]);
     expect([w.waiting, w.rest, w.more]).toEqual([1, [], '']);
     // It is at it again, or the user has looked.
@@ -138,41 +159,9 @@ describe('bossWork', () => {
     expect([seen.waiting, seen.first, seen.rest]).toEqual([0, [], []]);
   });
 
-  it('has what is done after all others, and only room that is left', () => {
-    const w = work([...going(4), t('d1'), t('d2'), t('stale', { hours: 30 })]);
-    expect(ids(w.first)).toEqual(['g0', 'g1', 'g2']);
-    expect(ids(w.rest)).toEqual(['g3', 'd1', 'd2']);
-    expect(w.more).toBe('查看更多，还有 3 件');
-    const over = work([t('d1'), t('d2')]);
-    expect([ids(over.first), over.more]).toEqual([['d1', 'd2'], '']);
-  });
-
-  it('has what the user has not looked at before what was stopped, the last one first', () => {
-    const tasks = [
-      t('asks', { status: 'waiting' }),
-      ...going(1),
-      t('off', { on: 'away', status: 'interrupted' }),
-      t('stopped', { status: 'interrupted' }),
-      t('checked', { hours: 1 }),
-      t('d1', { hours: 5 }),
-      t('d2', { hours: 3 }),
-      t('d0', { hours: 0 }),
-    ];
-    const boards = ready('checked', { column: 'now', shows: 'finished' });
-    const w = work(tasks, boards, (x) =>
-      ['d1', 'd2', 'checked', 'g0', 'asks'].includes(x.id),
-    );
-    // What waits and what goes on stay where they are.
-    expect(ids(w.first)).toEqual(['asks', 'g0', 'checked']);
-    expect(ids(w.rest)).toEqual(['d2', 'd1', 'off', 'stopped', 'd0']);
-    // Once they have looked at all, it is as before.
-    const calm = work(tasks, boards);
-    const all = ['asks', 'g0', 'off', 'stopped', 'checked', 'd0', 'd2', 'd1'];
-    expect(ids([...calm.first, ...calm.rest])).toEqual(all);
-    // Beside the conversation each kind has its own place.
-    expect(ids(w.open)).toEqual(ids(calm.open));
-    expect(ids(w.unchecked)).toEqual(ids(calm.unchecked));
-    expect(ids(w.done)).toEqual(ids(calm.done));
+  it('leaves out what was over long ago', () => {
+    const w = work([t('d1'), t('d2', { hours: 2 }), t('stale', { hours: 30 })]);
+    expect([ids(w.first), w.more]).toEqual([['d1', 'd2'], '']);
   });
 
   it('has what was over before only as far as the board has it', () => {
@@ -190,13 +179,8 @@ describe('bossWork', () => {
       t('off too', { on: 'away', status: 'error', hours: 2 }),
       ...going(2),
     ]);
-    expect(ids(w.first)).toEqual(['g0', 'g1', 'off']);
-    expect(ids(w.rest)).toEqual(['off too', 'stopped']);
-    expect([w.waiting, w.running, w.more]).toEqual([
-      0,
-      2,
-      '查看更多，还有 2 件',
-    ]);
+    expect(ids(w.open)).toEqual(['g0', 'g1', 'off', 'off too', 'stopped']);
+    expect([w.waiting, w.running, w.done]).toEqual([0, 2, []]);
   });
 
   it('goes by the board about what is on it, so that all numbers are the same', () => {
@@ -231,11 +215,10 @@ describe('bossWork', () => {
     expect(count(at('finished', { on: 'away' }))).toEqual([0, 0, 0]);
   });
 
-  it('has what is finished behind the line, apart from what is over', () => {
+  it('has what is finished apart from what is over', () => {
     const boards = ready('f', { column: 'now', shows: 'finished' });
     const w = work([...going(4), t('f', { hours: 40 }), t('d')], boards);
     expect([ids(w.unchecked), ids(w.done)]).toEqual([['f'], ['d']]);
-    expect(ids(w.rest)).toEqual(['g3', 'f', 'd']);
     expect(w.unchecked[0]).toMatchObject({
       yours: false,
       stage: 'finished',
