@@ -3007,6 +3007,86 @@
       "h": 805,
       "title": "点开选项或收起键盘：回到完整的一页",
       "page": "mobile"
+    },
+    "asked-d-full.dc.html": {
+      "x": 0,
+      "y": 38210,
+      "w": 1180,
+      "h": 900,
+      "title": "完整窗口里的样子",
+      "page": "desktop"
+    },
+    "asked-d-cases.dc.html": {
+      "x": 1260,
+      "y": 38210,
+      "w": 2020,
+      "h": 844,
+      "title": "几种特别的情况",
+      "page": "desktop"
+    },
+    "asked-d-long.dc.html": {
+      "x": 3360,
+      "y": 38210,
+      "w": 700,
+      "h": 616,
+      "title": "你说的那句很长时",
+      "page": "desktop"
+    },
+    "asked-d-none.dc.html": {
+      "x": 4140,
+      "y": 38210,
+      "w": 700,
+      "h": 690,
+      "title": "没有你的原话时：和现在一样，什么都不加",
+      "page": "desktop"
+    },
+    "asked-d-jump.dc.html": {
+      "x": 4920,
+      "y": 38210,
+      "w": 780,
+      "h": 700,
+      "title": "点引用，跳回你说这句话的地方",
+      "page": "desktop"
+    },
+    "asked-p-one.dc.html": {
+      "x": 0,
+      "y": 19273,
+      "w": 390,
+      "h": 844,
+      "title": "只汇报一件事",
+      "page": "mobile"
+    },
+    "asked-p-many.dc.html": {
+      "x": 470,
+      "y": 19273,
+      "w": 390,
+      "h": 1070,
+      "title": "一次汇报几件事",
+      "page": "mobile"
+    },
+    "asked-p-long.dc.html": {
+      "x": 940,
+      "y": 19273,
+      "w": 470,
+      "h": 826,
+      "title": "你说的那句很长时",
+      "page": "mobile"
+    },
+    "asked-p-none.dc.html": {
+      "x": 1490,
+      "y": 19273,
+      "w": 390,
+      "h": 844,
+      "title": "没有你的原话时：第二件什么都不加",
+      "page": "mobile"
+    },
+    "asked-p-jump.dc.html": {
+      "x": 1960,
+      "y": 19273,
+      "w": 390,
+      "h": 844,
+      "title": "点引用，跳回你说这句话的地方",
+      "page": "mobile"
     }
   },
   "order": [
@@ -3381,7 +3461,17 @@
     "typing-agent.dc.html",
     "typing-boss.dc.html",
     "typing-project.dc.html",
-    "typing-open.dc.html"
+    "typing-open.dc.html",
+    "asked-d-full.dc.html",
+    "asked-d-cases.dc.html",
+    "asked-d-long.dc.html",
+    "asked-d-none.dc.html",
+    "asked-d-jump.dc.html",
+    "asked-p-one.dc.html",
+    "asked-p-many.dc.html",
+    "asked-p-long.dc.html",
+    "asked-p-none.dc.html",
+    "asked-p-jump.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -4190,6 +4280,24 @@
       "w": 1724,
       "h": 885,
       "name": "新建任务：键盘弹出时把地方让给输入框（决策 0251）",
+      "page": "mobile"
+    },
+    "asked-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 38170,
+      "w": 5780,
+      "h": 980,
+      "name": "总管汇报时，气泡最上面带上你派活时说的那句（决策 0257）",
+      "page": "desktop"
+    },
+    "asked-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 19233,
+      "w": 2430,
+      "h": 1150,
+      "name": "总管汇报时，气泡最上面带上你派活时说的那句（决策 0257）",
       "page": "mobile"
     }
   },
