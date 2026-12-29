@@ -169,6 +169,7 @@ func TestRelayAuthErrorsLimitsAndSingleUse(t *testing.T) {
 			return "u1", target == "dB", nil
 		},
 		MaxPendingPerTarget: 1,
+		PendingWait:         30 * time.Millisecond,
 		AcceptTimeout:       120 * time.Millisecond,
 	})
 
@@ -223,8 +224,8 @@ func TestRelayAuthErrorsLimitsAndSingleUse(t *testing.T) {
 	if err != nil || !strings.Contains(string(rawMsg), `"incoming"`) {
 		t.Fatalf("expected incoming control msg, got %q err=%v", rawMsg, err)
 	}
-	// Second dial exceeds MaxPendingPerTarget=1 -> 429.
-	_, err2 := Dial(context.Background(), nil, srv.URL, "credA", "dB")
+	// Second dial exceeds MaxPendingPerTarget=1 past PendingWait -> 429 (checked without the client retry loop).
+	_, err2 := dialWS(context.Background(), nil, srv.URL, "/v1/relay/dial?device=dB", "credA")
 	if !errors.As(err2, &se) || se.Status != http.StatusTooManyRequests {
 		t.Fatalf("second pending dial err = %v, want 429", err2)
 	}
