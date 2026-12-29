@@ -78,6 +78,7 @@ import {
 } from './AttachmentViews';
 import {
   canSendMessage,
+  type DraftAttachment,
   hasUploading,
   readyAttachmentIds,
   MAX_ATTACHMENTS,
@@ -88,6 +89,7 @@ import { MemoryLine } from './Memory';
 import { asksForEnvVar } from '../../shared/envvars';
 import { passedOver, type Thing } from '../../shared/board';
 import { Answered, Asks } from './Consent';
+import { useDraft } from './drafts';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
 import { atBottom, useFollow } from './follow';
@@ -1403,6 +1405,9 @@ const filesProblem = (n: number) =>
 // the reader was before a quote led them away from that message. n changes for every jump, even to the same message.
 export type Focus = { seq: number; n: number; spot?: Spot };
 
+// Place is where the reader left a conversation; seq is for when what was there is drawn another way since.
+export type Place = { seq: number; spot: Spot };
+
 // Visit is what the user knew of the task when they opened it, how far leading them on from there is, and how far they
 // have read by now.
 type Visit = {
@@ -1440,6 +1445,8 @@ export function TaskView(props: {
   asked?: number;
   // How far the user read, by the task's key, for as long as that is not all of it; the page keeps it.
   read?: Map<string, number>;
+  // Where the user is in it, by the task's key, to come back to; the page keeps it.
+  places?: Map<string, Place>;
   // Up to when the user knows what happened in it (seenUntil), before they opened it; undefined while not known.
   seenUntil?: number;
   // Shown at the start of the head.
@@ -1599,7 +1606,7 @@ export function TaskView(props: {
   );
   const sendKey = useContext(SendKeys);
   const agent = findAgent(nowItems, agentPath);
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`text ${task.key}`, '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [previewAtt, setPreviewAtt] = useState<AttachmentRef | null>(null);
@@ -1666,8 +1673,17 @@ export function TaskView(props: {
     () => ({ device: task.device, taskId: task.id, onOpen: setPreviewAtt }),
     [task.device, task.id],
   );
-  const att = useDraftAttachments(task.device, task.id, setError);
-  const pasted = usePastes(att.onPaste);
+  const att = useDraftAttachments(
+    task.device,
+    task.id,
+    setError,
+    useDraft<DraftAttachment[]>(`files ${task.key}`, []),
+  );
+  const pasted = usePastes(
+    att.onPaste,
+    [],
+    useDraft<string[]>(`pastes ${task.key}`, []),
+  );
   const setPastes = pasted.set;
   const feedRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1692,8 +1708,6 @@ export function TaskView(props: {
   const retryInit = firstPending && !active && !task.cut_off;
 
   useEffect(() => {
-    setText('');
-    setPastes([]);
     setError('');
     setRewindAt(null);
     setEditAt(null);
@@ -1796,6 +1810,7 @@ export function TaskView(props: {
   });
   const jumped = useRef(0);
   const quoting = useQuoting({
+    kept: useDraft<Quote[]>(`quotes ${task.key}`, []),
     reset: task.key,
     items,
     ends,
@@ -1871,7 +1886,8 @@ export function TaskView(props: {
   useEffect(() => {
     if (canOpen) return window.rift.panelWindows?.onCommand(task.key, carryOut);
   }, [canOpen, task.key, carryOut]);
-  useEffect(() => {
+  // With the commit, so that the end does not show for a moment first.
+  useLayoutEffect(() => {
     const f = props.focus;
     if (!f || jumped.current === f.n || !historyReady) return;
     if (f.spot === 'end') {
@@ -1964,8 +1980,24 @@ export function TaskView(props: {
     if (v.read === Infinity || v.read >= last) read.delete(task.key);
     else read.set(task.key, v.read);
   };
+  const { places } = props;
+  const notePlace = () => {
+    const { key, state } = opened.current;
+    const feed = feedRef.current;
+    if (!places || !feed?.clientHeight || !historyReady) return;
+    // Not before they are where they came for.
+    if (key !== task.key || state !== 'over') return;
+    if (props.focus && jumped.current !== props.focus.n) return;
+    const spot = spotOf(feed, away);
+    if (!spot) return;
+    const seq = spot === 'end' ? 0 : Number(/\d+$/.exec(spot.key)?.[0] ?? 0);
+    places.set(task.key, { seq, spot });
+  };
   const noteReadNow = useRef(noteRead);
-  noteReadNow.current = noteRead;
+  noteReadNow.current = () => {
+    noteRead();
+    notePlace();
+  };
   useLayoutEffect(() => noteReadNow.current());
   useEffect(() => {
     const feed = feedRef.current;
@@ -2216,7 +2248,7 @@ export function TaskView(props: {
   const headWidth =
     sideWidth.beside -
     (panels.open && panelPlace === 'side' && !poppedOut ? sideWidth.width : 0) -
-    (props.lead ? 60 : 0);
+    (props.lead ? (isWeb() ? 114 : 184) : 0);
   const tight = isBoss && tightHead(headWidth, !!call || poppedOut);
   const forkBlocked =
     task.agent !== 'claude-code' || task.agent_device_id
@@ -2675,6 +2707,7 @@ export function TaskView(props: {
                       {req && card === 'ask' && (
                         <AskCard
                           key={req.request_id}
+                          on={`${task.key} ${req.request_id}`}
                           input={req.input ?? {}}
                           more={pending.length - 1}
                           disabled={disabled}
@@ -2974,7 +3007,13 @@ export function TaskView(props: {
                                 )
                               }
                               onManage={props.onManageAgent}
-                              onNewTask={(p) => props.onNewTask(p, elsewhere())}
+                              onNewTask={(p) => {
+                                props.onNewTask(p, elsewhere());
+                                // It is written on there.
+                                setText('');
+                                setPastes([]);
+                                quoting.set([]);
+                              }}
                             />
                             {!isBoss && (
                               <PickMenu

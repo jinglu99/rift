@@ -374,7 +374,7 @@ test('管理项目… in new task opens 项目 and keeps the draft', async () =>
   await expect(
     page.getByRole('group', { name: /的项目$/ }).first(),
   ).toContainText('proj');
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await expect(page.getByLabel('要做的事')).toHaveValue('没写完的草稿');
 });
 
@@ -391,13 +391,13 @@ test('a waiting task shows on the way back, and a narrow window folds the naviga
   await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
 
   await page.keyboard.press('Meta+,');
-  const back = page.getByRole('button', { name: '返回任务' });
+  const back = page.getByRole('button', { name: '关闭设置' });
   await expect(back).toContainText('1 个等你处理');
   await page.screenshot({ path: test.info().outputPath('settings-wide.png') });
 
   await page.setViewportSize({ width: 760, height: 560 });
   await expect(back.locator('.snav-dot')).toBeVisible();
-  await expect(back.getByText('返回任务')).toBeHidden();
+  await expect(back.getByText('关闭设置')).toBeHidden();
   const search = page.getByRole('textbox', { name: '搜索设置' });
   await expect(search).toBeHidden();
   await page.screenshot({

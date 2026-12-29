@@ -20,17 +20,25 @@
 .win.folded > .side {
   display: none;
 }
-/* Room for the window's buttons, which the zoom does not change. */
-.win.folded.lights .head {
-  padding-left: calc(80px / var(--zoom, 1));
-}
-.win.folded:not(.lights) .head {
-  padding-left: 12px;
-}
-.side-fold {
+/* After the window's own buttons, which the zoom does not change; at the same place with the sidebar folded or not. */
+.topnav {
   position: absolute;
   top: 8px;
-  right: 10px;
+  left: 10px;
+  display: flex;
+  gap: 2px;
+}
+.win.lights .topnav {
+  left: calc(80px / var(--zoom, 1));
+}
+.win.folded .head {
+  padding-left: 138px;
+}
+.win.folded.lights .head {
+  padding-left: calc(80px / var(--zoom, 1) + 128px);
+}
+.nb {
+  position: relative;
   display: grid;
   place-items: center;
   width: 28px;
@@ -39,10 +47,10 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--color-ink-3);
+  color: var(--color-ink-2);
   -webkit-app-region: no-drag;
 }
-.side-fold:hover,
+.nb:hover:not(:disabled),
 .hbtn.plain:hover {
   background: var(--color-fill);
   color: var(--color-ink);
@@ -51,9 +59,6 @@
   position: relative;
   border-color: transparent;
   background: transparent;
-}
-.hbtn.plain + .hbtn.plain {
-  margin-left: -8px;
 }
 .lead-dot {
   position: absolute;
@@ -4047,9 +4052,26 @@ button.dch > svg:last-child {
   font: 600 20px/25px var(--font-sans);
 }
 
+.set-top {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 44px;
+  border-bottom: 0.5px solid var(--color-separator);
+  background: color-mix(in srgb, var(--color-fill) 35%, var(--color-bg));
+  -webkit-app-region: drag;
+}
 @media (max-width: 859px) {
   .win.set {
-    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template: 44px minmax(0, 1fr) / 56px minmax(0, 1fr);
+  }
+  .win.set:has(> .srv-banner) {
+    grid-template-rows: auto 44px minmax(0, 1fr);
+  }
+  .win.set .snav {
+    padding-top: 8px;
+  }
+  .win.set .head.bare {
+    display: none;
   }
   .snav:not(.open) .lbl {
     display: none;

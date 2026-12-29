@@ -402,7 +402,7 @@ test('a project on two devices is one group, until it is set to stand alone', as
   await expect(back).toHaveCount(2);
   await back.first().click();
   await expect(back).toHaveCount(0);
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await expect(group.locator('.item')).toHaveCount(2);
 
   // The mouse crosses 新建任务 on its way to the second device.
@@ -432,7 +432,7 @@ test('a project on two devices is one group, until it is set to stand alone', as
   await expect(field).toHaveText('单独一组');
   await page.getByRole('button', { name: '保存' }).click();
   await expect(page.getByText('已保存')).toBeVisible();
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
 
   // Two groups of one name are told apart by where they are.
   await expect(group).toHaveCount(0);
@@ -450,7 +450,7 @@ test('the tasks of a device that goes offline stay in the list, also after a res
     '离线',
     { timeout: 20_000 },
   );
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   const row = groups(page).locator('.item.off');
   await expect(row).toHaveText(/那边的/);
 
@@ -693,7 +693,7 @@ test('a batch takes a worktree along only when asked to, and goes on after setti
     await ask('那边的');
     await confirm();
     await expect(sheet).toContainText('正在删除 0 / 1');
-    await page.getByRole('button', { name: '返回任务' }).click();
+    await page.getByRole('button', { name: '关闭设置' }).click();
   } finally {
     box.resume();
   }

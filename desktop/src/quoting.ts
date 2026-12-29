@@ -19,6 +19,7 @@ import {
 } from '../../shared/quote';
 import type { Block } from '../../shared/state';
 import type { TurnEnd } from '../../shared/turns';
+import type { SetDraft } from './drafts';
 
 // The messages a piece can be selected of to quote it.
 export const quotableBlocks =
@@ -26,7 +27,9 @@ export const quotableBlocks =
 
 // useQuoting keeps what the message being written quotes, and turns what the user points at into quotes.
 export function useQuoting(p: {
-  // Another conversation starts with none.
+  // What the message quotes, kept with the rest of its draft.
+  kept: [Quote[], SetDraft<Quote[]>];
+  // Another conversation has nothing of this one's.
   reset: string;
   items: Block[];
   ends: Map<string, TurnEnd>;
@@ -42,7 +45,7 @@ export function useQuoting(p: {
   stay: () => void;
 }) {
   const { items, ends, times, complete, agent, feed, input, stay } = p;
-  const [quotes, set] = useState<Quote[]>([]);
+  const [quotes, set] = p.kept;
   const [problem, setProblem] = useState('');
   // The turn whose answer is to be quoted once all of it is loaded, by the event that ended it.
   const [wanted, setWanted] = useState<number | null>(null);
@@ -50,7 +53,6 @@ export function useQuoting(p: {
   const [aim, setAim] = useState<string | null>(null);
 
   useEffect(() => {
-    set([]);
     setProblem('');
     setWanted(null);
     setAim(null);
@@ -63,7 +65,7 @@ export function useQuoting(p: {
       if (next) set(next);
       input.current?.focus();
     },
-    [quotes, input],
+    [quotes, set, input],
   );
 
   const replies = useMemo(
