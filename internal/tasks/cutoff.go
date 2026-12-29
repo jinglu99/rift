@@ -157,6 +157,9 @@ func (m *Manager) cutOff(ctx context.Context, t *task, c *protocol.CutOff) error
 	free := !t.paused
 	err := m.pauseQueue(ctx, t)
 	c.ID, c.At, c.HeldQueue = "cut_"+randHex(8), time.Now().UTC().Format(time.RFC3339Nano), c.HeldQueue || free && t.paused
+	if m.willHearOn(ctx, t, c) {
+		c.Later, t.hearing, t.dismissed = true, true, false
+	}
 	return errors.Join(err, m.setState(ctx, t, protocol.TaskInterrupted, cutText(c.Cause), c))
 }
 
