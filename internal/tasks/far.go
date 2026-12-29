@@ -711,7 +711,11 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		// One that came from yet another device is passed on as it is.
 		ownCut := o.From.Kind == protocol.MessageCut && o.From.DeviceID == ""
 		if ownCut && !m.stillCut(ctx, o) {
-			// Kept all the same: it is cut off again when it goes on and breaks before it says anything.
+			// It went on or was deleted; being cut off once more has an id of its own.
+			if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
+				log.Print(err)
+				return
+			}
 			continue
 		}
 		if o.From.Kind == protocol.MessageAsked {

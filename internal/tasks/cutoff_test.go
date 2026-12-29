@@ -832,6 +832,7 @@ func TestWordOfACutWaitsForADeviceNotSeenYet(t *testing.T) {
 				if n := l.lines("desk"); n != 0 {
 					t.Fatalf("told %d times of what is over", n)
 				}
+				eventuallyTrue(t, "nothing is left to be sent", func() bool { out, err := box.st.Out(context.Background(), time.Hour); return err == nil && len(out) == 0 })
 				return
 			}
 			box.m.Seen(context.Background())
