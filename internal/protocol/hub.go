@@ -52,6 +52,10 @@ type MessageFrom struct {
 	CategoryID string `json:"category_id,omitempty"`
 	// Answer is what the user said, on MessageApproved and MessageDeclined.
 	Answer *TodoAnswer `json:"answer,omitempty"`
+	// Waits is set on MessageDone while commands or sub-agents still run in the background.
+	Waits bool `json:"waits,omitempty"`
+	// More is set when the task will go on and report again.
+	More bool `json:"more,omitempty"`
 }
 
 // TaskCard is what a task's agent says about its work, for the user and for other agents. riftd does not check it.

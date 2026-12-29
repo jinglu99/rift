@@ -283,7 +283,13 @@ export function FromOthers(props: {
         <span className={`ic${bad ? ' muted' : ' done'}`}>
           <Icon
             name={
-              bad ? 'alert' : isAssignment(props.text) ? 'message' : 'check'
+              bad
+                ? 'alert'
+                : isAssignment(props.text)
+                  ? 'message'
+                  : props.from.some((f) => f.waits)
+                    ? 'play'
+                    : 'check'
             }
           />
         </span>

@@ -129,6 +129,7 @@ var migrations = []string{
 	`CREATE TABLE task_stops (
 		task_id TEXT PRIMARY KEY REFERENCES tasks (id) ON DELETE CASCADE, by_task TEXT NOT NULL, title TEXT NOT NULL,
 		category TEXT NOT NULL, wanted INTEGER NOT NULL);`,
+	`ALTER TABLE hub_owed ADD COLUMN since TEXT NOT NULL DEFAULT '';`,
 }
 
 const (
@@ -453,6 +454,13 @@ func (s *Store) Events(ctx context.Context, taskID string, since int64, limit in
 func (s *Store) Talk(ctx context.Context, taskID string) ([]protocol.Event, error) {
 	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>?
 		AND json_extract(data, '$.type') IN ('user_message', 'assistant_text', 'turn_done', 'rewound') ORDER BY seq LIMIT ?`, taskID, 0, 0)
+}
+
+// ReportTalk returns the top-level answers and tool results of a task, oldest first.
+func (s *Store) ReportTalk(ctx context.Context, taskID string) ([]protocol.Event, error) {
+	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>?
+		AND json_extract(data, '$.type') IN ('assistant_text', 'tool_result')
+		AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = '' ORDER BY seq LIMIT ?`, taskID, 0, 0)
 }
 
 // Renamed says whether the user ever named the task: only that writes a title event (decision 0193).

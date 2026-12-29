@@ -766,6 +766,10 @@ export type MessageFrom = {
   category_id?: string;
   // What the user said, with approved and declined.
   answer?: TodoAnswer;
+  // Set on done while commands or sub-agents still run in the background.
+  waits?: boolean;
+  // Set when the task will go on and report again.
+  more?: boolean;
 };
 
 // What a task's agent says about its work; riftd does not check it.

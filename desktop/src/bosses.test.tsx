@@ -320,6 +320,9 @@ describe('what other tasks bring into a conversation', () => {
       kind,
     });
     expect(fromText([f('done', '修登录')], '')).toBe('「修登录」这一轮做完了');
+    expect(
+      fromText([{ ...f('done', '修登录'), waits: true }], ''),
+    ).toBe('「修登录」还没做完，后台还在跑');
     expect(fromText([f('done'), f('failed')], '')).toBe('2 件事有结果了');
     const brief =
       '修好登录\n\n（这件事由 Rift 里的任务「小北」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）';

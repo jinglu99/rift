@@ -17,9 +17,9 @@ type HubReport struct {
 	Text string
 }
 
-// SetOwed notes that task id owes the one that gave it its work a report once it is done with it.
+// SetOwed notes that task id owes the one that gave it its work a report once it is done with it, from now on.
 func (s *Store) SetOwed(ctx context.Context, id string) error {
-	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO hub_owed (task_id) VALUES (?)`, id); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO hub_owed (task_id, since) VALUES (?, ?) ON CONFLICT (task_id) DO UPDATE SET since = CASE WHEN hub_owed.since='' THEN excluded.since ELSE hub_owed.since END`, id, s.stamp()); err != nil {
 		return fmt.Errorf("note a report is owed: %w", err)
 	}
 	return nil
@@ -34,15 +34,28 @@ func (s *Store) Owes(ctx context.Context, id string) (bool, error) {
 	return n > 0, nil
 }
 
+// OwesSince is whether task id owes a report, and since when.
+func (s *Store) OwesSince(ctx context.Context, id string) (string, bool, error) {
+	var since string
+	err := s.db.QueryRowContext(ctx, `SELECT since FROM hub_owed WHERE task_id=?`, id).Scan(&since)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("look whether a report is owed: %w", err)
+	}
+	return since, true, nil
+}
+
 // Owed lists the tasks that owe a report.
 func (s *Store) Owed(ctx context.Context) ([]string, error) {
 	return s.strings(ctx, `SELECT task_id FROM hub_owed ORDER BY task_id`)
 }
 
-// Report settles what from.TaskID owes with a report for parent. ok is false, and nothing is written, when it owes
-// none; a parent that is gone is told nothing.
-func (s *Store) Report(ctx context.Context, parent string, from protocol.MessageFrom, text string) (ok bool, err error) {
-	return s.report(ctx, from, func(tx *sql.Tx, sender string) error {
+// Report settles what from.TaskID owes with a report for parent, or keeps it owed from now on when more is set. ok is
+// false, and nothing is written, when it owes none; a parent that is gone is told nothing.
+func (s *Store) Report(ctx context.Context, parent string, from protocol.MessageFrom, text string, more bool) (ok bool, err error) {
+	return s.report(ctx, from, more, func(tx *sql.Tx, sender string) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO hub_reports (parent_id, sender, text, created_at) SELECT id, ?, ?, ? FROM tasks WHERE id=?`,
 			sender, text, s.stamp(), parent)
 		return err
@@ -50,21 +63,26 @@ func (s *Store) Report(ctx context.Context, parent string, from protocol.Message
 }
 
 // ReportAway is Report for a parent on another device: it is kept under id until that has taken it.
-func (s *Store) ReportAway(ctx context.Context, id, device, parent string, from protocol.MessageFrom, text string) (ok bool, err error) {
-	return s.report(ctx, from, func(tx *sql.Tx, sender string) error {
+func (s *Store) ReportAway(ctx context.Context, id, device, parent string, from protocol.MessageFrom, text string, more bool) (ok bool, err error) {
+	return s.report(ctx, from, more, func(tx *sql.Tx, sender string) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO hub_out (id, device_id, parent_id, sender, text, created_at) VALUES (?,?,?,?,?,?)`,
 			id, device, parent, sender, text, s.stamp())
 		return err
 	})
 }
 
-func (s *Store) report(ctx context.Context, from protocol.MessageFrom, write func(tx *sql.Tx, sender string) error) (ok bool, err error) {
+func (s *Store) report(ctx context.Context, from protocol.MessageFrom, more bool, write func(tx *sql.Tx, sender string) error) (ok bool, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("report: %w", err)
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `DELETE FROM hub_owed WHERE task_id=?`, from.TaskID)
+	var res sql.Result
+	if more {
+		res, err = tx.ExecContext(ctx, `UPDATE hub_owed SET since=? WHERE task_id=?`, s.stamp(), from.TaskID)
+	} else {
+		res, err = tx.ExecContext(ctx, `DELETE FROM hub_owed WHERE task_id=?`, from.TaskID)
+	}
 	if err != nil {
 		return false, fmt.Errorf("report: %w", err)
 	}
