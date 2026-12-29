@@ -24,6 +24,8 @@ export function useTaskActions(p: {
   me: string;
   onNotice: (text: string) => void;
   onDeleted: (task: DeviceTask) => void;
+  // The user need not look at it.
+  onRead: (task: DeviceTask) => void;
 }): {
   act: (task: DeviceTask, action: TaskAction) => void;
   archive: (task: DeviceTask) => Promise<string>;
@@ -78,7 +80,8 @@ export function useTaskActions(p: {
   };
 
   const act = (t: DeviceTask, action: TaskAction) => {
-    if (action === 'pin' || action === 'unpin')
+    if (action === 'read') p.onRead(t);
+    else if (action === 'pin' || action === 'unpin')
       void setPinned(t, action === 'pin');
     else if (action === 'unarchive') void setArchived(t, false);
     else if (action === 'archive' && !t.chat && !t.worktree_of)

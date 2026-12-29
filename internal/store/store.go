@@ -130,6 +130,10 @@ var migrations = []string{
 		task_id TEXT PRIMARY KEY REFERENCES tasks (id) ON DELETE CASCADE, by_task TEXT NOT NULL, title TEXT NOT NULL,
 		category TEXT NOT NULL, wanted INTEGER NOT NULL);`,
 	`ALTER TABLE hub_owed ADD COLUMN since TEXT NOT NULL DEFAULT '';`,
+	// What was said before this was kept counts as read.
+	`ALTER TABLE tasks ADD COLUMN read_to TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;
+	UPDATE tasks SET read_to = updated_at WHERE role IN ('boss', 'boss_chat');`,
 }
 
 const (
@@ -222,7 +226,7 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at, seen_at, opened_at, parent_task_id, role, category_id, parent_device_id, parent_role, cut_off`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at, seen_at, opened_at, parent_task_id, role, category_id, parent_device_id, parent_role, cut_off, read_to, unread`
 
 // taskFields are t's fields in taskCols order, for scanning and inserting.
 func taskFields(t *protocol.Task) []any {
@@ -231,7 +235,7 @@ func taskFields(t *protocol.Task) []any {
 		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ForkedFromTaskID, &t.ForkedFromSeq, &t.WorktreeOf, &t.Branch,
 		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome, &t.PinnedAt,
 		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}, &t.ActiveAt, &t.SeenAt, &t.OpenedAt, &t.ParentTaskID, &t.Role, &t.CategoryID,
-		&t.ParentDeviceID, &t.ParentRole, &cutOff{&t.CutOff}}
+		&t.ParentDeviceID, &t.ParentRole, &cutOff{&t.CutOff}, &t.ReadTo, &t.Unread}
 }
 
 // taskRepos stores a task's repositories as JSON in one column, empty when it has none.

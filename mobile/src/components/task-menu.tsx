@@ -2,6 +2,7 @@ import { chatArchivePrompt, chatFolderUsers } from '@shared/chat';
 import { deletePrompt, runningPrompt } from '@shared/deletion';
 import { taskDir } from '@shared/sameproject';
 import { type DeviceTask, dirName } from '@shared/state';
+import { unreadOf } from '@shared/seen';
 import { type TaskAction, taskChoices } from '@shared/taskmenu';
 import type { WorktreeStatus } from '@shared/types';
 import {
@@ -72,6 +73,7 @@ function line(q: Ask[], m: Move): Ask[] {
 export const nameOf = (t: DeviceTask) => t.title || '未命名任务';
 
 const verbs: Record<TaskAction, string> = {
+  read: '标为看过',
   pin: '置顶',
   unpin: '取消置顶',
   rename: '重命名',
@@ -81,6 +83,7 @@ const verbs: Record<TaskAction, string> = {
 };
 
 const icons: Record<TaskAction, IconName> = {
+  read: 'check',
   pin: 'pin',
   unpin: 'pin-off',
   rename: 'pen',
@@ -100,14 +103,20 @@ const asksFirst = (
 
 const doNow = (
   store: ReturnType<typeof useTaskStore>,
-  { device, id }: DeviceTask,
+  task: DeviceTask,
   act: TaskAction,
-) =>
-  act === 'archive'
+) => {
+  const { device, id } = task;
+  if (act === 'read') {
+    store.dismiss([task]);
+    return Promise.resolve(null);
+  }
+  return act === 'archive'
     ? store.archive(device, id, false)
     : act === 'unarchive'
       ? store.unarchive(device, id)
       : store.setPinned(device, id, act === 'pin');
+};
 
 const MenuContext = createContext<{
   ask(task: DeviceTask, at: Ask['at']): Ask;
@@ -171,22 +180,25 @@ export function TaskActions(props: {
   const { task } = props;
   const store = useTaskStore();
   const online = store.deviceOnline(task.device);
-  return taskChoices(task, store.me, online).map(({ act, label, off }) => (
-    <SheetItem
-      key={act}
-      label={label}
-      icon={icons[act]}
-      note={
-        act === 'delete' && !task.chat
-          ? '删了不能恢复，项目里的文件不动'
-          : undefined
-      }
-      why={online ? off : undefined}
-      disabled={props.busy || off !== undefined}
-      danger={act === 'delete'}
-      onPress={() => props.onPick(act)}
-    />
-  ));
+  const unread = unreadOf(task, store.seen);
+  return taskChoices(task, store.me, online, unread).map(
+    ({ act, label, off }) => (
+      <SheetItem
+        key={act}
+        label={label}
+        icon={icons[act]}
+        note={
+          act === 'delete' && !task.chat
+            ? '删了不能恢复，项目里的文件不动'
+            : undefined
+        }
+        why={online ? off : undefined}
+        disabled={props.busy || off !== undefined}
+        danger={act === 'delete'}
+        onPress={() => props.onPick(act)}
+      />
+    ),
+  );
 }
 
 // TaskOffline says that nothing can be done with a task while its device is away.

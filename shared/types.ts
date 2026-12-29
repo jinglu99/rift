@@ -716,6 +716,10 @@ export type Task = {
   // (decision 0191); riftd before it omits both.
   seen_at?: string;
   opened_at?: string;
+  // Up to when the user has read the conversation of a boss, and how many of its answers came after that (decision 0235);
+  // riftd omits both for any other task, and before it always.
+  read_to?: string;
+  unread?: number;
   // How many commands and sub-agents run in the background, also after a turn ended (decision 0162); riftd omits 0, and
   // riftd before it always does.
   background_running?: number;
@@ -1713,6 +1717,7 @@ export type SetPinnedRequest = {
 export type SetSeenRequest = {
   seen_at?: string;
   opened_at?: string;
+  read_to?: string;
 };
 
 // Optional body of POST /v1/tasks/{id}/archive; riftd archives a chat only with delete_chat_folder.

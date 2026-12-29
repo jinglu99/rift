@@ -551,6 +551,7 @@ export function createWebRift(d: WebDeps): Rift {
       watched = Array.isArray(ids) ? ids.map(String) : [];
       events?.watch(watched);
     },
+    setBadge: async () => {},
     notify: async (v) => {
       const note = checkNote(v);
       if (!note) return;

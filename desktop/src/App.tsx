@@ -55,6 +55,7 @@ import {
   sidebarWidth,
 } from './sidebarwidth';
 import { SearchDialog, type SearchScope } from './SearchDialog';
+import { loadDock, saveDock } from './dockbadge';
 import { loadHidden, setHidden, wholeProject } from '../../shared/hidden';
 import {
   type Context,
@@ -73,7 +74,13 @@ import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { useHistories } from './history';
 import { useSeeing, useSeen } from './seen';
-import { isUnseen, seenTeller } from '../../shared/seen';
+import {
+  isUnseen,
+  seenTeller,
+  unreadIn,
+  unreadOf,
+  unreadText,
+} from '../../shared/seen';
 import { seenUntil } from '../../shared/unseen';
 import type { Asked, Decide } from './Waiting';
 import { Icon } from './Icon';
@@ -171,6 +178,7 @@ export function App(props: { onAppearance: () => void }) {
   const [notifyOn, setNotifyOn] = useState(() =>
     loadEnabled(window.localStorage),
   );
+  const [dockOn, setDockOn] = useState(() => loadDock(window.localStorage));
   const [diffView, setDiffView] = useState(() =>
     loadDiffView(window.localStorage),
   );
@@ -503,6 +511,11 @@ export function App(props: { onAppearance: () => void }) {
     if (looked.seen && panelsFor === null)
       tellSeen(tasks, me, looked.seen, deviceOnline);
   }, [tellSeen, tasks, me, looked.seen, deviceOnline, panelsFor]);
+  const unread = unreadText(unreadIn(tasks, looked.seen));
+  const docked = dockOn ? unread : '';
+  useEffect(() => {
+    if (panelsFor === null) void window.rift.setBadge(docked);
+  }, [docked, panelsFor]);
   const order = useMemo(
     () => deviceOrder(devices, unlisted(state.tasks, listed, devices), isWeb()),
     [devices, state.tasks, listed],
@@ -724,6 +737,7 @@ export function App(props: { onAppearance: () => void }) {
     me,
     onNotice: setNotice,
     onDeleted: (t) => setSelected((s) => (s === t.key ? null : s)),
+    onRead: (t) => looked.dismiss([t]),
   });
   const archiveMany = async (list: DeviceTask[]) => {
     const { failed } = await forEachTask(list, actions.archive);
@@ -921,14 +935,19 @@ export function App(props: { onAppearance: () => void }) {
     <>
       <button
         className="hbtn icon plain"
-        aria-label={
-          calls > 0 ? `展开左侧栏，${calls} 个等你处理` : '展开左侧栏'
-        }
+        aria-label={[
+          '展开左侧栏',
+          calls > 0 && `${calls} 个等你处理`,
+          unread && `${unread} 条没看过`,
+        ]
+          .filter(Boolean)
+          .join('，')}
         title="展开左侧栏（⌘B）"
         onClick={() => changeSide({ ...side, folded: false })}
       >
         <Icon name="sidebar" size={16} />
         {calls > 0 && <i className="lead-dot" />}
+        {unread && <b className="unread">{unread}</b>}
       </button>
       <button
         className="hbtn icon plain"
@@ -983,6 +1002,7 @@ export function App(props: { onAppearance: () => void }) {
           me,
           now,
           unseen: (t) => isUnseen(t, me, looked.seen),
+          unread: (t) => unreadOf(t, looked.seen),
           asks: (t) => asked.get(t.key)?.request,
           onAct: actions.act,
           settle,
@@ -1119,6 +1139,8 @@ export function App(props: { onAppearance: () => void }) {
                 onNotify={(on) =>
                   setNotifyOn(saveEnabled(window.localStorage, on))
                 }
+                dock={dockOn}
+                onDock={(on) => setDockOn(saveDock(window.localStorage, on))}
                 sendKey={sendKey}
                 onSendKey={(k) => {
                   setSendKey(k);

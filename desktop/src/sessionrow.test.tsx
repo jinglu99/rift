@@ -26,6 +26,7 @@ const row = (over: Partial<Task>, offline = false) =>
         deleting: new Set(),
         forkedFrom: () => undefined,
         unseen: () => false,
+        unread: () => 0,
         onSelect: none,
         onMenu: none,
         onRename: none,

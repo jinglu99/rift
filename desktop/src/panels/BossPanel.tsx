@@ -16,6 +16,7 @@ import type { Event } from '../../../shared/types';
 import { OtherTasks } from '../Bosses';
 import { Icon } from '../Icon';
 import { Menu } from '../Menu';
+import { UnreadCount } from '../SessionList';
 import { type TaskAction, taskMenu } from '../taskmenu';
 import './bosspanel.css';
 
@@ -26,6 +27,8 @@ export type BossSide = {
   me: string;
   now: Date;
   unseen: (t: DeviceTask) => boolean;
+  // How many answers in a talk the user has not read.
+  unread: (t: DeviceTask) => number;
   // What a task waits for, once that is known.
   asks: (t: DeviceTask) => Event | undefined;
   onAct: (t: DeviceTask, a: TaskAction) => void;
@@ -116,8 +119,12 @@ export function BossPanel(props: {
       <TalkIcon look={r.look} />
       <b title={r.task.title}>{r.task.title}</b>
       <span className="time">
-        {r.look === 'new' && (
-          <i className="unseen" role="img" aria-label="有新回复" />
+        {r.task.key !== on && side.unread(r.task) > 0 ? (
+          <UnreadCount n={side.unread(r.task)} />
+        ) : (
+          r.look === 'new' && (
+            <i className="unseen" role="img" aria-label="有新回复" />
+          )
         )}
         {r.time}
       </span>
@@ -230,6 +237,7 @@ export function BossPanel(props: {
           items={taskMenu(menu.task, {
             me: side.me,
             online: online(menu.task.device),
+            unread: side.unread(menu.task),
             onAct: (a) => side.onAct(menu.task, a),
           })}
           onClose={() => setMenu(null)}

@@ -1809,6 +1809,9 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if err := m.emit(ctx, t, ev); err != nil {
 			return err
 		}
+		if err := m.countUnread(ctx, t); err != nil {
+			return err
+		}
 		if t.killer != nil {
 			t.killer.Stop()
 		}

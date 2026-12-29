@@ -963,6 +963,9 @@ app.whenReady().then(() => {
     (_e, device: string, agent: string, workdir: string) =>
       call(routes.commands(device, agent, workdir)),
   );
+  ipcMain.handle('rift:badge', (_e, text: unknown) =>
+    app.dock?.setBadge(/^\d{1,2}\+?$/.test(String(text)) ? String(text) : ''),
+  );
   ipcMain.handle('rift:notify', (e, v: unknown) => {
     const note = checkNote(v);
     if (!note) return;

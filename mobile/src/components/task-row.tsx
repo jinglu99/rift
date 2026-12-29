@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
+import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
 import { Spinner } from '@/components/spinner';
 import { useTight } from '@/layout/panes';
@@ -27,6 +28,8 @@ type Props = {
   selected: boolean;
   // It ended and was not looked at yet.
   unseen: boolean;
+  // How many answers in a talk with a boss the user has not read.
+  unread?: number;
   deviceName(device: string): string;
   now: Date;
   onOpen(task: DeviceTask): void;
@@ -42,6 +45,7 @@ export const TaskRow = memo(function TaskRow({
   problem,
   selected,
   unseen,
+  unread = 0,
   deviceName,
   now,
   onOpen,
@@ -80,7 +84,7 @@ export const TaskRow = memo(function TaskRow({
   const below = tight && !(running && meta === '' && bad === '');
   const state = (
     <>
-      {unseen && <UnseenDot />}
+      {unread > 0 ? <UnreadCount n={unread} /> : unseen && <UnseenDot />}
       {isPinned(task, me) && (
         <Icon name="pin" size={14} color={c.textTertiary} />
       )}

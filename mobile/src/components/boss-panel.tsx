@@ -13,7 +13,7 @@ import {
 import { type BossRow, bossWork } from '@shared/bosswork';
 import { isCut } from '@shared/cutoff';
 import { routes } from '@shared/routes';
-import { isUnseen } from '@shared/seen';
+import { isUnseen, unreadOf } from '@shared/seen';
 import { type DeviceTask, pendingRequests } from '@shared/state';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
@@ -27,6 +27,7 @@ import { RightClick } from '@/components/input-view';
 import { Sheet } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { useTaskMenu } from '@/components/task-menu';
+import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -102,6 +103,7 @@ function BossPanel(props: {
   const { boss } = props;
   const { store, now, work, talks } = useBossPanel(boss);
   const { boards, deviceName, deviceOnline, state, putTodo, send } = store;
+  const { seen } = store;
   const ask = useAsk();
   const goOn = useGoOn();
   const openMenu = useTaskMenu();
@@ -185,7 +187,12 @@ function BossPanel(props: {
         >
           {r.task.title}
         </Text>
-        {r.look === 'new' && <UnseenDot />}
+        {r.look === 'new' &&
+          (unreadOf(r.task, seen) > 0 ? (
+            <UnreadCount n={unreadOf(r.task, seen)} />
+          ) : (
+            <UnseenDot />
+          ))}
         <Text style={[styles.small, { color: c.textTertiary }]}>{r.time}</Text>
       </Pressable>
     </RightClick>

@@ -111,6 +111,10 @@ type Task struct {
 	// whichever client (decision 0191).
 	SeenAt   string `json:"seen_at,omitempty"`
 	OpenedAt string `json:"opened_at,omitempty"`
+	// ReadTo is up to when the user has read the conversation of a boss, on whichever client, and Unread how many of its
+	// answers came after that; no other task has them (decision 0235).
+	ReadTo string `json:"read_to,omitempty"`
+	Unread int    `json:"unread,omitempty"`
 	// BackgroundRunning is how many commands and sub-agents run in the background, also after a turn ended; Status
 	// does not follow it (decision 0162). It is not stored: they end with the agent's process.
 	BackgroundRunning int `json:"background_running,omitempty"`
@@ -538,10 +542,12 @@ type SetPinnedRequest struct {
 	Pinned bool `json:"pinned"`
 }
 
-// SetSeenRequest says what the task's creator has looked at; an empty time leaves its field alone (decision 0191).
+// SetSeenRequest says what the task's creator has looked at; an empty time leaves its field alone (decision 0191). A
+// client that knows nothing of ReadTo has read all it has seen (decision 0235).
 type SetSeenRequest struct {
 	SeenAt   string `json:"seen_at,omitempty"`
 	OpenedAt string `json:"opened_at,omitempty"`
+	ReadTo   string `json:"read_to,omitempty"`
 }
 
 // ArchiveTaskRequest is the optional body of POST /v1/tasks/{id}/archive. A chat is archived only with

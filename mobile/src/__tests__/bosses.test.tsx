@@ -398,6 +398,44 @@ describe('folding the work of a boss', () => {
   });
 });
 
+describe('answers of a boss that were not read', () => {
+  const row = () => within(screen.getByLabelText('总管'));
+  const talk = (over: Partial<Task> = {}) =>
+    task('c1', 'idle', {
+      title: '登录怎么改',
+      role: 'boss_chat',
+      category_id: 'work',
+      unread: 2,
+      ...over,
+    });
+
+  it('count at its face, those of a talk with it only while it is folded', async () => {
+    await begin({ size: phone, tasks: [boss({ unread: 3 }), talk()] });
+    expect(row().getByLabelText('5 条没看过')).toBeTruthy();
+    expect(row().queryByText('登录怎么改')).toBeNull();
+    await fireEvent.press(
+      row().getByRole('button', { name: '展开小北派出去的' }),
+    );
+    expect(row().getByLabelText('3 条没看过')).toBeTruthy();
+    expect(row().getByLabelText('2 条没看过')).toBeTruthy();
+    expect(row().getByText('登录怎么改')).toBeTruthy();
+  });
+
+  it('are put aside from its menu', async () => {
+    await begin({ size: phone, tasks: [boss({ unread: 120 })] });
+    await wait();
+    expect(row().getByText('99+')).toBeTruthy();
+    await fireEvent(
+      row().getByRole('button', { name: /^小北，工作/ }),
+      'longPress',
+    );
+    await wait();
+    await fireEvent.press(screen.getByText('标为看过'));
+    await wait();
+    expect(row().queryByLabelText(/条没看过/)).toBeNull();
+  });
+});
+
 describe('the conversation of a boss', () => {
   const open = (events: Event[], over: Partial<Task> = {}) =>
     begin({

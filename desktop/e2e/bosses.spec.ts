@@ -11,7 +11,7 @@ import {
   riftdCall,
   taskGroup,
 } from './launch';
-import type { TodoList } from '../../shared/types';
+import type { Task, TodoList } from '../../shared/types';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -787,4 +787,35 @@ test('the work below a boss begins with three, and one button folds the whole li
   await page.reload();
   await page.getByRole('button', { name: '全部展开' }).click();
   await expect(under).toHaveCount(3);
+});
+
+test('what a boss said that was not read is a number at its face, which goes once it is read', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await begin(page);
+  const bosses = taskGroup(page, '总管');
+  const number = bosses.locator('.face-at .unread');
+  await expect(number).toHaveCount(0);
+  const { data } = await riftdCall(rig.box.socket, 'GET', '/v1/tasks');
+  const { id } = (data as Task[]).find((t) => t.role === 'boss')!;
+  await openNewTask(page);
+  // The user writes to it from somewhere else.
+  for (const n of [1, 2]) {
+    await riftdCall(rig.box.socket, 'POST', `/v1/tasks/${id}/messages`, {
+      text: `第${n}句`,
+      client_msg_id: `m${n}`,
+    });
+    await expect(number).toHaveText(`${n}`);
+  }
+  await bosses.locator('.boss-row .item').click();
+  await expect(number).toHaveCount(0);
+  // Its device knows as well, and so do the other clients.
+  await expect
+    .poll(async () => {
+      const r = await riftdCall(rig.box.socket, 'GET', '/v1/tasks');
+      return (r.data as Task[]).find((t) => t.id === id)?.unread ?? 0;
+    })
+    .toBe(0);
 });

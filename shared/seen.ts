@@ -1,3 +1,4 @@
+import { bossy } from './bosses';
 import type { DeviceTask } from './state';
 import type { SetSeenRequest } from './types';
 
@@ -52,6 +53,25 @@ export function isUnseen(t: DeviceTask, me: string, seen?: Seen): boolean {
   );
 }
 
+// unreadOf is how many answers of a boss the user has not read (decision 0235). What they read here counts at once,
+// before its device knows.
+export function unreadOf(t: DeviceTask, seen?: Seen): number {
+  const here = seen?.at[t.key];
+  const all = !!here && here.to === undefined && here.up >= ms(t.updated_at);
+  return all ? 0 : (t.unread ?? 0);
+}
+
+// unreadIn is how many there are in all of tasks; those in the archive are out of sight.
+export const unreadIn = (tasks: DeviceTask[], seen?: Seen): number =>
+  tasks.reduce(
+    (n, t) => n + (bossy(t) && !t.archived ? unreadOf(t, seen) : 0),
+    0,
+  );
+
+// unreadText is the number as it stands at a corner; '' for none.
+export const unreadText = (n: number): string =>
+  n > 99 ? '99+' : n > 0 ? `${n}` : '';
+
 // lastOpened is when the user last had it before them; for one they never opened, when it last changed.
 export const lastOpened = (t: DeviceTask, me: string, seen?: Seen): number =>
   Math.max(
@@ -69,6 +89,8 @@ export function seenToTell(
   const here = seen.at[t.key];
   if (!here || !mine(t, me)) return null;
   const up = ms(t.updated_at);
+  // Goes with seen_at always: without it that would mean that all of it was read.
+  const to = bossy(t) ? (here.to ?? here.up) : 0;
   const req: SetSeenRequest = {
     // While it runs every step changes it, and none of them is what they will want to know of.
     ...(ended(t) && here.up >= up && ms(t.seen_at) < up
@@ -76,6 +98,11 @@ export function seenToTell(
       : {}),
     ...(here.on > ms(t.opened_at)
       ? { opened_at: new Date(here.on).toISOString() }
+      : {}),
+    // The device's own times are finer than what is kept here.
+    ...(to > ms(t.read_to) ||
+    (to && ended(t) && here.up >= up && ms(t.seen_at) < up)
+      ? { read_to: to >= up ? t.updated_at : new Date(to).toISOString() }
       : {}),
   };
   return Object.keys(req).length ? req : null;

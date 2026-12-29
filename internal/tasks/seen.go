@@ -23,15 +23,40 @@ func (m *Manager) SetSeen(ctx context.Context, id string, req protocol.SetSeenRe
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	if seen == t.t.SeenAt && opened == t.t.OpenedAt {
-		return t.t, nil
+	read := t.t.ReadTo
+	if t.kin.bossy() {
+		if read, err = later(read, orElse(req.ReadTo, req.SeenAt), t.t.UpdatedAt); err != nil {
+			return protocol.Task{}, err
+		}
 	}
-	saved, err := m.opt.Store.SetSeen(ctx, id, seen, opened)
-	if err != nil {
-		return protocol.Task{}, err
+	saved := t.t
+	if seen != saved.SeenAt || opened != saved.OpenedAt {
+		if saved, err = m.opt.Store.SetSeen(ctx, id, seen, opened); err != nil {
+			return protocol.Task{}, err
+		}
 	}
-	m.stored(t, saved)
+	if read != saved.ReadTo {
+		if saved, err = m.opt.Store.SetRead(ctx, id, read); err != nil {
+			return protocol.Task{}, err
+		}
+	}
+	if saved.SeenAt != t.t.SeenAt || saved.OpenedAt != t.t.OpenedAt || saved.ReadTo != t.t.ReadTo {
+		m.stored(t, saved)
+	}
 	return t.t, nil
+}
+
+// countUnread counts again what a boss has said that the user has not read; the change of status that follows tells the
+// clients. Caller holds t.mu.
+func (m *Manager) countUnread(ctx context.Context, t *task) error {
+	if !t.kin.bossy() {
+		return nil
+	}
+	saved, err := m.opt.Store.SetRead(ctx, t.t.ID, t.t.ReadTo)
+	if err == nil {
+		t.t.Unread = saved.Unread
+	}
+	return err
 }
 
 // later is next, but at most limit, or old when that is not before it. Times are compared as such: RFC3339Nano leaves
