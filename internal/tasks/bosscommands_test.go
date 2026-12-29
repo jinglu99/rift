@@ -22,6 +22,7 @@ func commanding(t *testing.T) *bossed {
 			t.Fatal(err)
 		}
 		o.Guard = policy.NewGuard(home, o.DataDir)
+		o.AgentTools = &AgentTools{Command: "/opt/rift/riftd", Socket: "/s/riftd.sock"}
 		o.EnvVars = envVarsStub{map[string]string{"TOKEN": "token-value"}, nil}
 	})
 }
