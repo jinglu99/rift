@@ -217,12 +217,18 @@ var kindWords = map[protocol.MessageKind]string{
 // tell wakes t with the reports waiting for it, all in one message. While it works, waits for the user or was stopped
 // by them, they wait: the next time it comes to rest looks again. Caller holds t.mu.
 func (m *Manager) tell(ctx context.Context, t *task) error {
-	if t.t.Status != protocol.TaskIdle || t.paused || t.userStopped() || t.firstPending || t.t.Archived {
+	well := t.t.Status == protocol.TaskIdle && !t.paused
+	if !well && !m.hearsOn(t) || t.userStopped() || t.firstPending || t.t.Archived {
 		return nil
 	}
 	all, err := m.opt.Store.Reports(ctx, t.t.ID)
 	if err != nil || len(all) == 0 {
 		return err
+	}
+	if !well {
+		if ok, err := m.mayHearOn(ctx, t); err != nil || !ok {
+			return err
+		}
 	}
 	if !m.wake(ctx, t) {
 		return nil

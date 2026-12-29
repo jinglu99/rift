@@ -322,8 +322,11 @@ type task struct {
 	kin kin
 	// hubOK is what the user approved about reaching other tasks; only in memory, like envOK.
 	hubOK map[string]bool
-	// wakes counts how often the task went on by itself since the user last wrote.
-	wakes int
+	// wakes counts how often the task went on by itself since the user last wrote, and retries how often in a row it did
+	// so after a turn that failed.
+	wakes, retries int
+	// offline is set while word of others' work waits for a network.
+	offline bool
 	// byOthers is set while the turn is about something the user did not write.
 	byOthers bool
 	// said is what the user last wrote here; heard what others answered them here that the agent does not know of yet.
@@ -1120,7 +1123,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	if err := m.stays(t); err != nil {
 		return none, err
 	}
-	t.wakes = 0
+	t.wakes, t.retries = 0, 0
 	if err := m.restoreInit(ctx, t); err != nil {
 		return none, err
 	}
@@ -1604,7 +1607,7 @@ func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
 	if !t.paused {
 		return nil
 	}
-	t.paused = false
+	t.paused, t.retries = false, 0
 	if err := errors.Join(m.unstop(ctx, t), m.emitQueue(ctx, t)); err != nil {
 		return err
 	}
@@ -1628,6 +1631,9 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 		}
 		_, open := lastTurn(evs)
 		told = m.cutContext(c.Cause, open) + "\n【下面是这次的消息】\n" + told
+	}
+	if note := t.unfinished(); note != "" && len(from) > 0 {
+		told = note + "\n\n" + told
 	}
 	return m.hand(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs, From: from}, told)
 }
@@ -1930,6 +1936,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		case protocol.TaskError:
 			return m.pauseQueue(ctx, t)
 		}
+		t.retries = 0
 		m.autoTitle(t, sess, true)
 		return m.advance(ctx, t)
 	default:

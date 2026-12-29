@@ -182,7 +182,7 @@ func (m *Manager) Continue(ctx context.Context, task, id string) (protocol.Task,
 	if c == nil || c.ID != id || c.Going {
 		return t.t, nil
 	}
-	t.wakes = 0
+	t.wakes, t.retries = 0, 0
 	// After waiting in vain it is tried all the same: a model on this computer needs no network.
 	if c.Failed == "" && !m.online() && !m.closing.Load() {
 		next := *c
