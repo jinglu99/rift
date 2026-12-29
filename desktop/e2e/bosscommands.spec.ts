@@ -35,7 +35,7 @@ test('a boss runs a command once the user agrees, and without asking when its ta
     .getByRole('radio', { name: '完全放行' })
     .click();
   await expect(page.getByText(/总管自己运行命令也按这个/)).toBeVisible();
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await taskGroup(page, '总管')
     .locator('.boss-row .item')
     .filter({ hasText: '小北' })
