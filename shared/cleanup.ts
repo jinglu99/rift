@@ -122,6 +122,14 @@ export function stillPicked(
   return next;
 }
 
+// pickedAfter are those picked once some were cleaned: what is safe, but not what the user took out of it before.
+export const pickedAfter = (
+  known: ReadonlyMap<string, CleanRow>,
+  picked: ReadonlySet<string>,
+  first: ReadonlySet<string>,
+): Set<string> =>
+  new Set([...first].filter((k) => picked.has(k) || !known.has(k)));
+
 // dropping is whether the branch goes with it when the user has those that are not merged deleted.
 export const dropping = (r: CleanRow, drop: boolean): boolean =>
   drop && !!r.drops && !!r.item.branch_unmerged;

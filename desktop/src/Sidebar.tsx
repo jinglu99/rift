@@ -326,7 +326,11 @@ export function Sidebar(props: {
       .length,
   }));
   const empty =
-    list.waiting.length + list.pinned.length + list.sections.length === 0;
+    list.waiting.length +
+      list.pinned.length +
+      list.sections.length +
+      bosses.length ===
+    0;
   const menuTask =
     menu?.kind === 'task' ? tasks.find((t) => t.key === menu.key) : undefined;
   const menuProject =

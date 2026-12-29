@@ -1,4 +1,5 @@
 import type { Device, Event } from '@shared/types';
+import { router } from 'expo-router';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
 import { ScrollView, StyleSheet } from 'react-native';
@@ -346,6 +347,22 @@ describe('conversation', () => {
       client_msg_id: expect.any(String),
     });
     expect(screen.getByLabelText('消息')).toHaveDisplayValue('');
+  });
+
+  it('sends once when the reader comes back before it has gone', async () => {
+    const f = await open(undefined, '/task/nA/t1');
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+    );
+    f.client.send.mockReturnValueOnce(new Promise(() => {}));
+    await fireEvent.changeText(screen.getByLabelText('消息'), '只发一次');
+    await fireEvent.press(screen.getByLabelText('发送'));
+    await act(async () => router.replace('/'));
+    await act(async () => router.replace('/task/nA/t1'));
+    expect(screen.getByLabelText('消息')).toHaveDisplayValue('只发一次');
+    const again = screen.queryByLabelText('发送');
+    if (again) await fireEvent.press(again);
+    expect(f.client.send).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the text and says why when sending fails', async () => {

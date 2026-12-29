@@ -145,7 +145,7 @@ import {
   SelectionBar,
 } from './Quotes';
 import { agentCalled } from '../../shared/quotepick';
-import { fileOf, wholeOf } from '../../shared/wholechat';
+import { fileOf, wholeOf, wholeProblem } from '../../shared/wholechat';
 import { type ChatsToQuote, QuotePicker } from './QuotePicker';
 import { quotableBlocks, useQuoting } from './quoting';
 import { filesOf, type Quote, quoteFrom, thingQuote } from '../../shared/quote';
@@ -1484,9 +1484,14 @@ type Visit = {
   state: 'new' | 'looking' | 'over';
   // The event the line above what is new goes before (lineAt).
   line?: number | null;
+  // It began when the page went out of sight, with what they had been led to by then, and nothing new has shown yet.
+  hid?: { focus?: number; asked?: number };
 };
 
 const unreachable = '连不上任务所在的设备';
+
+// How long after the window is back what was missed may still be coming in; the same as on the phone.
+const CATCH_UP = 5000;
 
 export function TaskView(props: {
   task: DeviceTask;
@@ -1677,13 +1682,17 @@ export function TaskView(props: {
   const sendKey = useContext(SendKeys);
   const agent = findAgent(nowItems, agentPath);
   const [text, setText] = useDraft(`text ${task.key}`, '');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  // What was begun here may end when the page is on another task.
+  const onPage = useRef(task.key);
+  onPage.current = task.key;
+  const stillHere = () => onPage.current === task.key;
+  const [error, setError] = useDraft(`error ${task.key}`, '');
+  const [busy, setBusy] = useDraft(`busy ${task.key}`, false);
   // Kept with the draft: that is still there when the page comes back before the message has gone.
   const [sending, setSending] = useDraft(`sending ${task.key}`, false);
   useEffect(() => {
     if (online) setError((e) => (e === unreachable ? '' : e));
-  }, [online]);
+  }, [online, setError]);
   const [previewAtt, setPreviewAtt] = useState<AttachmentRef | null>(null);
   const mdImages = useTaskImages(task, events, setPreviewAtt);
   const git = useTaskGit(task, online, mdImages.gen);
@@ -1783,7 +1792,6 @@ export function TaskView(props: {
   const retryInit = firstPending && !active && !task.cut_off;
 
   useEffect(() => {
-    setError('');
     setRewindAt(null);
     setEditAt(null);
     setUnfolded(new Set());
@@ -1793,7 +1801,9 @@ export function TaskView(props: {
     setPreviewAtt(null);
     setFull(false);
     inputRef.current?.focus();
-  }, [task.id]);
+    // What goes wrong after they left is there when they are back.
+    return () => setError('');
+  }, [task.id, setError]);
 
   useEffect(() => {
     if (agentPath.length > 0 && !agent) setAgentPath([]);
@@ -1999,8 +2009,10 @@ export function TaskView(props: {
     };
   // Once it is known it stays there, whatever comes in.
   const view = opened.current;
-  if (view.line === undefined && view.key === task.key && historyReady)
-    view.line = lineAt(visible, view.until, complete, task.created_at);
+  if (view.line === undefined && view.key === task.key && historyReady) {
+    const at = lineAt(visible, view.until, complete, task.created_at);
+    if (at !== null || !view.hid) view.line = at;
+  }
   const { line } = view;
   const newFrom =
     typeof line === 'number' && visible.some((e) => e.seq === line)
@@ -2018,12 +2030,17 @@ export function TaskView(props: {
     const feed = feedRef.current;
     if (!feed || v.key !== task.key || v.state === 'over' || !historyReady)
       return;
-    const over = () => void (v.state = 'over');
+    const over = () => {
+      v.state = 'over';
+      if (v.hid) v.line ??= null;
+    };
     // Where they were led, or went by themselves meanwhile, goes before it.
-    if (props.focus || toAsk) return over();
-    if (v.state === 'looking' && !led()) return over();
+    // One who only put the window away was led there before.
+    if (props.focus && props.focus.n !== v.hid?.focus) return over();
+    if (toAsk && props.asked !== v.hid?.asked) return over();
+    if (v.state === 'looking' ? !led() : v.hid && away) return over();
     const first = firstUnseen(visible, v.until, complete, task.created_at);
-    if (!first) return over();
+    if (!first) return v.hid ? undefined : over();
     if (first.more) {
       // It says up there that older messages are loading, or why they could not.
       v.state = 'looking';
@@ -2038,7 +2055,7 @@ export function TaskView(props: {
         .slice(unseenIndex(items, first.seq))
         .map((b) => blockEl(feed, b.key))
         .find((e) => e !== null);
-    if (el) lead(topOf(feed, el));
+    if (el) lead(topOf(feed, el), el);
     else toBottom();
   });
   const asksBelow = useAsksBelow(feedRef, props.asks);
@@ -2051,7 +2068,7 @@ export function TaskView(props: {
     const v = opened.current;
     const feed = feedRef.current;
     if (!read || !feed?.clientHeight || v.key !== task.key) return;
-    if (v.state === 'over') {
+    if (v.state === 'over' && document.visibilityState !== 'hidden') {
       const { bottom } = feed.getBoundingClientRect();
       v.read = readOn(visible, items, v.read, atBottom(feed), (key) => {
         const el = blockEl(feed, key);
@@ -2087,6 +2104,43 @@ export function TaskView(props: {
     const onScroll = () => noteReadNow.current();
     feed.addEventListener('scroll', onScroll, { passive: true });
     return () => feed.removeEventListener('scroll', onScroll);
+  }, []);
+  // A window put away at the end of it is as good as left: what comes in meanwhile is new to them once they are back
+  // (decision 0231). Further up, they are left where they were.
+  const onShown = useRef(() => {});
+  onShown.current = () => {
+    const v = opened.current;
+    const feed = feedRef.current;
+    if (document.visibilityState !== 'hidden') {
+      // What they missed may still be on its way.
+      if (v.state === 'new')
+        setTimeout(() => {
+          if (opened.current !== v || v.state !== 'new') return;
+          if (document.visibilityState === 'hidden') return;
+          v.state = 'over';
+          v.line = null;
+          noteReadNow.current();
+        }, CATCH_UP);
+      return noteReadNow.current();
+    }
+    if (v.key !== task.key || v.state !== 'over' || !historyReady) return;
+    if (!feed || !atBottom(feed)) return;
+    // What others began has nothing new for them.
+    if (props.seenUntil === undefined || props.seenUntil === Infinity) return;
+    const last = Date.parse(visible[visible.length - 1]?.ts ?? '') || 0;
+    follow.toBottom();
+    opened.current = {
+      key: task.key,
+      until: last,
+      read: last,
+      state: 'new',
+      hid: { focus: props.focus?.n, asked: props.asked },
+    };
+  };
+  useEffect(() => {
+    const tell = () => onShown.current();
+    document.addEventListener('visibilitychange', tell);
+    return () => document.removeEventListener('visibilitychange', tell);
   }, []);
 
   const run = async (
@@ -2178,10 +2232,15 @@ export function TaskView(props: {
       files.size + quotes.filter((q) => q.raw).length,
     );
     if (tooMany) return setError(tooMany);
+    const now = quotes.map(upToNow);
+    const problem =
+      wholeProblem(now) ??
+      messageProblem(joinMessage({ text, pastes: pasted.pastes, quotes: now }));
+    if (problem) return setError(problem);
     const said: Quote[] = [];
     setBusy(true);
-    for (const q of quotes) {
-      const r = await sealed(upToNow(q), task);
+    for (const q of now) {
+      const r = await sealed(q, task);
       if ('error' in r) {
         setBusy(false);
         return setError(r.error);
@@ -2190,11 +2249,6 @@ export function TaskView(props: {
     }
     const t = joinMessage({ text, pastes: pasted.pastes, quotes: said });
     const ids = [...new Set([...own, ...said.flatMap(filesOf)])];
-    const problem = messageProblem(t);
-    if (problem) {
-      setBusy(false);
-      return setError(problem);
-    }
     const ok = await run(() =>
       window.rift.send(task.device, task.id, {
         text: t,
@@ -2208,8 +2262,11 @@ export function TaskView(props: {
       setText(clearSent(text.trim()));
       pasted.sent(pasted.pastes);
       quoting.sent(quotes);
-      if (props.back) props.onStopLooking();
       att.removeSent(ids);
+      if (!stillHere()) return;
+      if (props.back) props.onStopLooking();
+      Object.assign(opened.current, { state: 'over', hid: undefined });
+      opened.current.line ??= null;
       follow.toBottom();
     }
   };
@@ -2415,12 +2472,13 @@ export function TaskView(props: {
       },
     );
     setRewinding(false);
-    if (!went) return setRewindErr(why ?? '');
-    setEditAt(null);
+    if (!went)
+      return stillHere() ? setRewindErr(why ?? '') : setError(why ?? '');
+    if (stillHere()) setEditAt(null);
     setError(why ?? '');
-    if (why === null) follow.toBottom();
+    if (why === null) return stillHere() ? follow.toBottom() : undefined;
     // The message is gone from the conversation by now, so what was written must not be lost with it.
-    else intoComposer(message, refs);
+    intoComposer(message, refs);
   };
   const fork = async (seq: number, worktree?: ForkWorktree) => {
     setForking(true);

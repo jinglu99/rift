@@ -6,6 +6,7 @@ import {
   askText,
   cleanedRows,
   cleaners,
+  type CleanRow,
   cleanRows,
   doneText,
   dropping,
@@ -20,6 +21,7 @@ import {
   rowMeta,
   rowNotes,
   spaceText,
+  pickedAfter,
   stillPicked,
 } from '../../shared/cleanup';
 import type {
@@ -164,6 +166,18 @@ describe('cleaning up', () => {
         ...stillPicked(new Map(), new Set(), before, firstPicked(before)),
       ].sort(),
     ).toEqual(['desk/ready', 'desk/unpicked']);
+  });
+
+  it('leaves out what the user took out once others were cleaned', () => {
+    const rows = ['kept', 'out', 'new'].map((key) => ({ key }) as CleanRow);
+    const known = new Map(rows.slice(0, 2).map((r) => [r.key, r]));
+    expect([
+      ...pickedAfter(
+        known,
+        new Set(['kept', 'risky']),
+        new Set(['kept', 'out', 'new']),
+      ),
+    ]).toEqual(['kept', 'new']);
   });
 
   it('says what would be gone and what stays', () => {

@@ -55,6 +55,7 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
 
   await begin(page);
   await expect(page.locator('.head')).toContainText('工作');
+  await expect(page.getByText(/^还没有任务/)).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: '权限模式', exact: true }),
   ).toHaveCount(0);

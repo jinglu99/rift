@@ -1,7 +1,7 @@
 import type { Quote } from '@shared/quote';
 import { agentCalled } from '@shared/quotepick';
 import type { DeviceTask } from '@shared/state';
-import { fileOf, MAX_WHOLE_BYTES, TOO_LONG, wholeOf } from '@shared/wholechat';
+import { fileOf, wholeOf } from '@shared/wholechat';
 
 import { useBosses } from '@/components/bosses';
 
@@ -9,8 +9,8 @@ import { useRiftClient } from './context';
 import { copyOf, dropFile } from './files';
 import { useTaskStore } from './tasks';
 
-// useSeal makes a quote what is sent of it, or says why that cannot be. All of a conversation goes as it is by now, as
-// far as the phone knows it, and the full text of a long one ahead as a file.
+// useSeal is for the quotes of a message that is sent. upToNow has all of a conversation go as it is by now, as far as
+// the phone knows it; seal then sends the full text of a long one ahead as a file, or says why that cannot be.
 export function useSeal(here: DeviceTask) {
   const client = useRiftClient();
   const { state } = useTaskStore();
@@ -28,15 +28,17 @@ export function useSeal(here: DeviceTask) {
       new Date(),
     );
   };
-  return async (q: Quote): Promise<Quote | string> => {
-    const { raw, ...rest } = upToNow(q);
+  const seal = async (q: Quote): Promise<Quote | string> => {
+    const { raw, ...rest } = q;
     if (!raw) return rest;
-    const bytes = new TextEncoder().encode(raw);
-    if (bytes.length > MAX_WHOLE_BYTES) return TOO_LONG;
     if (!client) return '现在连不上那台设备';
     let uri = '';
     try {
-      const file = copyOf(fileOf(rest.chat ?? ''), 'text/markdown', bytes);
+      const file = copyOf(
+        fileOf(rest.chat ?? ''),
+        'text/markdown',
+        new TextEncoder().encode(raw),
+      );
       uri = file.uri;
       const ref = await client.upload(here.device, here.id, file);
       return { ...rest, file: ref.id };
@@ -46,4 +48,5 @@ export function useSeal(here: DeviceTask) {
       if (uri) dropFile(uri);
     }
   };
+  return { upToNow, seal };
 }

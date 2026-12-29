@@ -18,7 +18,7 @@ import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { ListLine } from '@/components/list-parts';
 import { OfflineBanner } from '@/components/offline-banner';
-import { Overview } from '@/components/overview';
+import { BoardEntry, Overview } from '@/components/overview';
 import { TaskList } from '@/components/task-list';
 import { useTaskList } from '@/components/use-task-list';
 import { open, openNew } from '@/layout/go';
@@ -96,7 +96,7 @@ export function Home() {
             <ListLine
               listing={listing}
               onOnly={setOnly}
-              end={view.group !== 'none' && <FoldAll listing={listing} />}
+              end={<FoldAll listing={listing} />}
             />
           )}
           {section ? (
@@ -106,7 +106,15 @@ export function Home() {
               onBack={() => setGroup(undefined)}
             />
           ) : view.group === 'none' ? (
-            <TaskList only={only} top={top} />
+            <TaskList
+              only={only}
+              top={
+                <>
+                  {top}
+                  <BoardEntry />
+                </>
+              }
+            />
           ) : (
             <Overview
               listing={listing}

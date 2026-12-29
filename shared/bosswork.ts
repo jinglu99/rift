@@ -107,7 +107,7 @@ export function bossWork(
   const going = others.filter((t) => online(t.device) && goes(t));
   const away = others.filter((t) => !online(t.device) && t.status !== 'idle');
   const stopped = others.filter(
-    (t) => online(t.device) && t.status === 'interrupted',
+    (t) => online(t.device) && t.status === 'interrupted' && !goes(t),
   );
   const listed = new Set([...going, ...away, ...stopped]);
   const over = others.filter((t) => !listed.has(t));

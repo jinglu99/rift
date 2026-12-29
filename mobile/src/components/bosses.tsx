@@ -100,12 +100,15 @@ export function Face(props: { name?: string; avatar?: Avatar; size: number }) {
   );
 }
 
+// useBossesOn are those that live on the one device to show, or all of them.
+export const useBossesOn = (only: string | undefined) =>
+  useBosses().filter((b) => only === undefined || b.device === only);
+
 // FoldAll shuts the work of all bosses, or opens it once all of it is shut. Projects do not open in the list here
 // (decision 0148).
 export function FoldAll({ listing }: { listing: TaskListing }) {
   const { boards, deviceOnline, folded, keepFolded, seen } = useTaskStore();
-  const keys = useBosses()
-    .filter((b) => listing.only === undefined || b.device === listing.only)
+  const keys = useBossesOn(listing.only)
     .filter(
       (b) =>
         bossWork(b, boards, deviceOnline).first.length > 0 ||
@@ -134,9 +137,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
   const fresh = useFresh(split ? shown : undefined);
   // Those of which the user wants to see all.
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
-  const bosses = useBosses().filter(
-    (b) => listing.only === undefined || b.device === listing.only,
-  );
+  const bosses = useBossesOn(listing.only);
   if (bosses.length === 0) return null;
   const turnRest = (fold: string) =>
     setWhole((keys) => {

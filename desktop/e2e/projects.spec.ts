@@ -381,7 +381,8 @@ test('a project group is made from git addresses, and a new task gets a worktree
   await page.getByLabel('要做的事').press('Enter');
 
   const cwd = page.locator('.feed').getByText(/^cwd: /);
-  await expect(cwd).toBeVisible({ timeout: 15_000 });
+  // All of it: the answer comes in piece by piece.
+  await expect(cwd).toHaveText(/rift-team$/, { timeout: 15_000 });
   const dir = (await cwd.textContent())!.slice('cwd: '.length).trim();
   expect(fs.readdirSync(dir).sort()).toEqual(['agent.md', 'api']);
   expect(fs.readFileSync(path.join(dir, 'agent.md'), 'utf8')).toBe('规范\n');

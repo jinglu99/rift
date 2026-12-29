@@ -70,6 +70,16 @@ describe('bossWork', () => {
     });
   });
 
+  it('lists what waits for the network to go on once', () => {
+    const cut = t('c', {
+      status: 'interrupted',
+      cut_off: { id: 'c1', cause: 'sleep', at: '', break: 'n', going: true },
+    });
+    const w = work([cut]);
+    expect(ids(w.first)).toEqual(['c']);
+    expect(ids(w.open)).toEqual(['c']);
+  });
+
   it('shows three that go on, and says how many more do', () => {
     expect(work(going(3)).more).toBe('');
     const w = work(going(4));

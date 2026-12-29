@@ -1,5 +1,6 @@
 import { MAX_ATTACHMENTS } from '@shared/attachments';
 import { joinMessage, messageProblem } from '@shared/pasted';
+import { wholeProblem } from '@shared/wholechat';
 import { filesOf, type Quote, quoteFrom } from '@shared/quote';
 import type { DeviceTask } from '@shared/state';
 import type { AttachmentRef, SendMode } from '@shared/types';
@@ -72,7 +73,7 @@ export function Composer({
   const [text, setText] = useKept(`draft:${task.key}`, () => '');
   const [pastes, setPastes] = useKept<string[]>(`pastes:${task.key}`, () => []);
   const quoting = useQuotes(task.key);
-  const seal = useSeal(task);
+  const { upToNow, seal } = useSeal(task);
   const draft = drafting({ text, pastes }, (to) => {
     setText(to.text);
     setPastes(to.pastes);
@@ -91,17 +92,21 @@ export function Composer({
     ready: !blocked,
     text,
   });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  // Kept with the draft: that is still there when the page comes back before the message has gone.
+  const [busy, setBusy] = useKept(`sending:${task.key}`, () => false);
+  const [error, setError] = useKept(`send-error:${task.key}`, () => '');
   const [picking, setPicking] = useState(false);
 
   const run = async (fn: () => Promise<string | null>) => {
     setBusy(true);
     setError('');
-    const err = await fn();
-    setBusy(false);
-    if (err) setError(err);
-    return err === null;
+    try {
+      const err = await fn();
+      if (err) setError(err);
+      return err === null;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const send = async (mode?: SendMode) => {
@@ -116,22 +121,26 @@ export function Composer({
       return setError(
         `一条消息最多带 ${MAX_ATTACHMENTS} 个附件，引用里的图也算，先去掉一些`,
       );
+    const now = quotes.map(upToNow);
+    const long =
+      wholeProblem(now) ??
+      messageProblem(joinMessage({ text, pastes, quotes: now }));
+    if (long) return setError(long);
     let ids: string[] = [];
     const sent = await run(async () => {
       const got = await files.ids();
       if (!got) return '附件没有传上去，先重试或移除它';
       ids = got;
       const said: Quote[] = [];
-      for (const q of quotes) {
+      for (const q of now) {
         const r = await seal(q);
         if (typeof r === 'string') return r;
         said.push(r);
       }
       const whole = joinMessage({ text, pastes, quotes: said });
-      return (
-        messageProblem(whole) ??
-        onSend(whole, mode, [...new Set([...ids, ...said.flatMap(filesOf)])])
-      );
+      return onSend(whole, mode, [
+        ...new Set([...ids, ...said.flatMap(filesOf)]),
+      ]);
     });
     if (!sent) return;
     // More may have been written while it was on its way.
