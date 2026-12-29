@@ -1,0 +1,220 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-29T07:00:00Z"
+ },
+ "title": "清理规则可以自己改",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1180,
+   "h": 780,
+   "title": "打开以后，规则都没改过（整个窗口）"
+  },
+  "set-off.dc.html": {
+   "x": 1260,
+   "y": 0,
+   "w": 760,
+   "h": 228,
+   "title": "默认：关着"
+  },
+  "set-open.dc.html": {
+   "x": 2100,
+   "y": 0,
+   "w": 760,
+   "h": 408,
+   "title": "打开以后，展开“更多规则”"
+  },
+  "set-changed.dc.html": {
+   "x": 2940,
+   "y": 0,
+   "w": 760,
+   "h": 470,
+   "title": "改过的样子（黑点是改过的）"
+  },
+  "set-changed-closed.dc.html": {
+   "x": 3780,
+   "y": 0,
+   "w": 760,
+   "h": 307,
+   "title": "改过，但收着"
+  },
+  "ask-idle.dc.html": {
+   "x": 0,
+   "y": 1160,
+   "w": 760,
+   "h": 445,
+   "title": "第 2 条：选“7 天后清”"
+  },
+  "ask-match.dc.html": {
+   "x": 840,
+   "y": 1160,
+   "w": 760,
+   "h": 498,
+   "title": "第 4 条：选“比对内容”"
+  },
+  "clean.dc.html": {
+   "x": 0,
+   "y": 2038,
+   "w": 760,
+   "h": 954,
+   "title": "改过规则后，打开清理窗口"
+  },
+  "clean-branch.dc.html": {
+   "x": 840,
+   "y": 2038,
+   "w": 760,
+   "h": 467,
+   "title": "第 5 条：没合并的分支，这一次一起删"
+  },
+  "clean-sure.dc.html": {
+   "x": 1680,
+   "y": 2038,
+   "w": 560,
+   "h": 324,
+   "title": "点“清理”后再确认一次"
+  },
+  "clean-records.dc.html": {
+   "x": 2320,
+   "y": 2038,
+   "w": 760,
+   "h": 435,
+   "title": "清理记录：怎么找回，留底到哪天"
+  },
+  "place-fold.dc.html": {
+   "x": 0,
+   "y": 3372,
+   "w": 1500,
+   "h": 522,
+   "title": "少改的规则：收起来，还是全摊开"
+  },
+  "place-branch.dc.html": {
+   "x": 1580,
+   "y": 3372,
+   "w": 1240,
+   "h": 271,
+   "title": "第 5 条放哪里：清理窗口，还是设置"
+  },
+  "rules.dc.html": {
+   "x": 0,
+   "y": 4274,
+   "w": 1080,
+   "h": 395,
+   "title": "六条规则一览"
+  },
+  "undo.dc.html": {
+   "x": 1160,
+   "y": 4274,
+   "w": 820,
+   "h": 616,
+   "title": "反悔，和几台设备"
+  },
+  "gone-set.dc.html": {
+   "x": 0,
+   "y": 5270,
+   "w": 760,
+   "h": 302,
+   "title": "设置里多一行"
+  },
+  "gone-ask.dc.html": {
+   "x": 840,
+   "y": 5270,
+   "w": 580,
+   "h": 342,
+   "title": "选“满 1 年删”"
+  },
+  "gone-records.dc.html": {
+   "x": 1500,
+   "y": 5270,
+   "w": 760,
+   "h": 323,
+   "title": "删之前 7 天，清理记录里先提醒"
+  },
+  "dark.dc.html": {
+   "x": 0,
+   "y": 5992,
+   "w": 760,
+   "h": 470,
+   "title": "改过的样子"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "set-off.dc.html",
+  "set-open.dc.html",
+  "set-changed.dc.html",
+  "set-changed-closed.dc.html",
+  "ask-idle.dc.html",
+  "ask-match.dc.html",
+  "clean.dc.html",
+  "clean-branch.dc.html",
+  "clean-sure.dc.html",
+  "clean-records.dc.html",
+  "place-fold.dc.html",
+  "place-branch.dc.html",
+  "rules.dc.html",
+  "undo.dc.html",
+  "gone-set.dc.html",
+  "gone-ask.dc.html",
+  "gone-records.dc.html",
+  "dark.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -230,
+   "text": "先看这里：设置 → 总管 → 结束以后",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "t2": {
+   "x": 0,
+   "y": 930,
+   "text": "选的时候：先列出会影响哪些，再决定",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "t3": {
+   "x": 0,
+   "y": 1808,
+   "text": "清理窗口里的变化",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "t4": {
+   "x": 0,
+   "y": 3142,
+   "text": "两种放法，左边是推荐的",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "t5": {
+   "x": 0,
+   "y": 4044,
+   "text": "六条规则的建议，和怎么反悔",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "t6": {
+   "x": 0,
+   "y": 5040,
+   "text": "第 6 条如果要做，是这样（建议先不做）",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "t7": {
+   "x": 0,
+   "y": 5762,
+   "text": "深色",
+   "kind": "title1",
+   "maxW": 1800
+  }
+ },
+ "designSystems": []
+}

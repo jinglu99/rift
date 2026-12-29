@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>改过规则后，打开清理窗口</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/boss.css">
+<link rel="stylesheet" href="./css/new.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 760px; height: 954px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div class="scr" style="--zoom:1;width:760px;height:954px"><div class="dialog clean"><header class="clean-h"><div class="dialog-title grow">清理小北派出去的任务</div><div class="pv-seg"><button class="on">已结束的</button><button>清理记录</button></div><button class="ibtn icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header><div class="clean-b"><p class="clean-p">清理后会话进“已归档”，随时能找回；它单独的文件夹和已经合并的分支会删掉。任务板上的记录不动。</p><section><div class="gh">可以放心清 <small>3 个</small><span class="gh-v">代码都合并了，没有落下的改动</span><button class="clean-all">都不选</button></div><div class="grp"><div class="gr clean-r"><label><input type="checkbox" checked><span class="grow"><b>修好“登录一会儿就掉线”</b><small>web-app · 办公 Mac · 2 小时前结束 · 约 430 MB</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr clean-r"><label><input type="checkbox" checked><span class="grow"><b>搜索结果按时间排</b><small>api-server · 开发机 · 3 天前结束 · 约 380 MB</small><small class="why">比对内容认出来的：和主线里 12 月 26 日的「搜索：默认按时间排序」一样。分支会留底 30 天</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr clean-r"><label><input type="checkbox" checked><span class="grow"><b>查一下上周为什么变慢</b><small>api-server · 开发机 · 昨天结束 · 只有会话</small></span></label><button class="btn ghost sm">看会话</button></div></div></section><section><div class="gh">不会丢东西，但事情可能还没完 <small>2 个</small><span class="gh-v">要清就自己勾上</span><button class="clean-all">全选</button></div><div class="grp"><div class="gr clean-r"><label><input type="checkbox"><span class="grow"><b>导出的表格，中文不再是乱码</b><small>web-app · 办公 Mac · 4 天前结束 · 约 430 MB</small><small class="why">你还没在任务板上点“没问题”，1 月 1 日会自动清。想留着就把它置顶</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr clean-r"><label><input type="checkbox"><span class="grow"><b>邮件里的链接能直接打开</b><small>web-app · 办公 Mac · 5 天前结束 · 约 430 MB</small><small class="why">你把它置顶了，不会自动清</small></span></label><button class="btn ghost sm">看会话</button></div></div></section><section><div class="gh">还有没合并或没提交的改动 <small>2 个</small><span class="gh-v">勾之前先看清楚会丢什么</span></div><div class="grp"><div class="gr w"><div class="gr-l">没合并的分支<div class="gr-d">只删文件夹，里面的提交不会丢。</div></div><span class="grow"></span><div class="pv-seg"><button class="on">留下</button><button>一起删</button></div></div><div class="gr clean-r"><label><input type="checkbox" ><span class="grow"><b>首页换成新的大图</b><small>web-app · 办公 Mac · 6 天前结束 · 约 430 MB</small><small class="">3 个提交还没合进主线：换大图、压缩图片、调间距</small><small class="">分支 rift/new-hero 会留着，里面的提交不会丢</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr clean-r"><label><input type="checkbox"><span class="grow"><b>试一下新的图表</b><small>web-app · 开发机 · 8 天前结束 · 约 410 MB</small><small class="lost">会找不回来：没提交的新文件 2 个：chart.tsx、数据.csv</small><small class="">1 个提交还没合进主线：先画个折线图</small><small class="">分支 rift/try-chart 会留着，里面的提交不会丢</small></span></label><button class="btn ghost sm">看会话</button></div></div></section></div><footer class="clean-f"><span class="grow">已选 3 个，能腾出约 810 MB</span><button class="btn ghost">取消</button><button class="btn primary">清理 3 个</button></footer></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":954}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

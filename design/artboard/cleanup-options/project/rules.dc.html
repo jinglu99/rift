@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>六条规则一览</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/boss.css">
+<link rel="stylesheet" href="./css/new.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1080px; height: 395px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div class="bd" style="--zoom:1;width:1080px;height:395px"><h2>六条规则：现在怎样，能改成什么，我的建议</h2><table class="tb"><tr><th style="width:210px">规则</th><th style="width:200px">默认（都不变）</th><th style="width:230px">能改成</th><th>建议</th></tr>
+<tr><td>1. 自动清理</td><td>关着，打开时先列出来看</td><td>打开</td><td>已经有了，不用加</td></tr>
+<tr><td>2. 合并了，没点“没问题”</td><td>等我点</td><td>7 天后清、30 天后清</td><td><b>做。</b>代码在主线里，清了能完整找回</td></tr>
+<tr><td>3. 不在任务板上的合并、检查</td><td>代码都合并后，1 天</td><td>3 天、7 天</td><td>已经有了，和“查资料”是同一个设定。只把名字写清楚</td></tr>
+<tr><td>4. 认不出合没合并的</td><td>等我清</td><td>比对内容</td><td><b>做，默认不开。</b>有很小可能认错，靠分支留底 30 天兜住</td></tr>
+<tr><td>5. 自己清时，没合并的分支</td><td>留下</td><td>一起删</td><td><b>做，但放在清理窗口里当次选，</b>不做成一直生效的设置</td></tr>
+<tr><td>6. 已归档的会话</td><td>一直留着</td><td>满 1 年、满半年永久删除</td><td><b>先不做。</b>唯一找不回来的，又省不了多少：这台电脑全部会话约 190 MB，一个任务的文件夹就有约 430 MB</td></tr></table></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1080,"height":395}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
