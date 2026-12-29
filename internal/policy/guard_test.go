@@ -180,7 +180,7 @@ func TestGuardReadsCommandsAsTheShellDoes(t *testing.T) {
 		{proj, `echo "$(echo "$(cat ~/.rift/device.key)")"`}, {proj, `cat $(echo x) ~/.rift/device.key`}, {proj, `diff <(cat ~/.rift/device.key) x`},
 		{proj, "cat > x <<EOF\nhi\nEOF\ncat ~/.rift/device.key"}, {proj, "git commit -m \"$(cat <<'EOF'\nit's\nEOF\n)\" && cat ~/.rift/device.key"}, {proj, "# it's\ncat ~/.rift/device.key"},
 
-		{proj, "cd; cat .rift/device.key"}, {proj, "cd && cat .rift/device.key"}, {proj, "cd ~ && cat .rift/device.key"}, {proj, `cd "$HOME" && cat .rift/device.key`}, {proj, "cd -P ~/.rift; cat device.key"},
+		{proj, "cd; cat .rift/device.key"}, {proj, "cd && cat .rift/device.key"}, {proj, "cd ~ && cat .rift/device.key"}, {proj, `cd "$HOME" && cat .rift/device.key`}, {proj, "cd -P ~/.rift; cat device.key"}, {proj, "cd -P ../.rift; cat device.key"},
 		{proj, "cd -L -- ~/.rift && cat device.key"}, {proj, "cd ~/.rift; cd /; cd -; cat device.key"}, {proj, "cd ~/.rift 2>/dev/null && cat device.key"}, {proj, "cd 2>/dev/null; cat .rift/device.key"},
 		{proj, "if cd ~/.rift; then cat device.key; fi"}, {rift, "(cd /); cat device.key"}, {rift, "cat device.key 2>&1 | head -1"}, {rift, "cat 0<device.key"},
 	} {
