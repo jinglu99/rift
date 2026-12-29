@@ -2,8 +2,11 @@ package tasks
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -53,9 +56,14 @@ type taped struct {
 	spec agent.SessionSpec
 	mu   sync.Mutex
 	got  []string
+	// refuse has it not take what it is sent.
+	refuse atomic.Bool
 }
 
 func (s *taped) Send(_ context.Context, in agent.UserInput) error {
+	if s.refuse.Load() {
+		return errors.New("broken pipe")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.got = append(s.got, in.Text)
@@ -472,6 +480,109 @@ func TestAnAgentThatDoesNotStartLeavesItCutOff(t *testing.T) {
 	s.ad.fail = nil
 	if got := s.goOn(t, cut); got.Status != protocol.TaskRunning {
 		t.Fatalf("a second try: %+v", got)
+	}
+}
+
+func TestGoingOnceTheNetworkIsBackFails(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		breaks func(t *testing.T, s *sleeper, id string) (mend func())
+	}{
+		{"the agent does not take it", func(t *testing.T, s *sleeper, id string) func() {
+			s.ad.last().refuse.Store(true)
+			return func() { s.ad.last().refuse.Store(false) }
+		}},
+		{"its history cannot be read", func(t *testing.T, s *sleeper, id string) func() {
+			db, err := sql.Open("sqlite", filepath.Join(os.Getenv("HOME"), "riftd.db")+"?_pragma=busy_timeout(5000)")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { db.Close() })
+			var was string
+			if err := db.QueryRow(`SELECT data FROM events WHERE task_id=? AND seq=1`, id).Scan(&was); err != nil {
+				t.Fatal(err)
+			}
+			set := func(data string) {
+				if _, err := db.Exec(`UPDATE events SET data=? WHERE task_id=? AND seq=1`, data, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			set(`"x"`)
+			return func() { set(was) }
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSleeper(t)
+			s.opt.OnlineWait = time.Minute
+			s.m.Close()
+			s.m = s.newManager(t)
+			cut := s.cut(t, s.create(t, protocol.PermissionAuto, "做").ID)
+			s.net.Store(false)
+			if got := s.goOn(t, cut); !got.CutOff.Going {
+				t.Fatalf("%+v", got.CutOff)
+			}
+			mend := c.breaks(t, s, cut.ID)
+			s.net.Store(true)
+			eventuallyTrue(t, "it says that it did not go on", func() bool {
+				got := s.now(t, cut.ID)
+				return got.Status == protocol.TaskInterrupted && got.CutOff != nil && !got.CutOff.Going && got.CutOff.Failed != ""
+			})
+			mend()
+			if got := s.goOn(t, s.now(t, cut.ID)); got.Status != protocol.TaskRunning || got.CutOff != nil {
+				t.Fatalf("a second try: %+v", got)
+			}
+		})
+	}
+}
+
+// agy streams the error of its model service as if it said it, in pieces, and never tells of a retry.
+func TestAgyIsCutOffToo(t *testing.T) {
+	s := newSleeper(t)
+	s.m.Close()
+	s.ad.kind = protocol.AgentAntigravity
+	s.m = s.newManager(t)
+	fails := func(pieces ...string) []protocol.Event {
+		var evs []protocol.Event
+		for _, p := range pieces {
+			evs = append(evs, protocol.Event{Type: protocol.EventTextDelta, Text: p})
+		}
+		all := strings.TrimSpace(strings.Join(pieces, ""))
+		return append(evs, protocol.Event{Type: protocol.EventAssistantText, Text: all}, protocol.Event{Type: protocol.EventError, Text: all}, badEnd)
+	}
+	task, err := s.m.Create(context.Background(), protocol.CreateTaskRequest{Workdir: s.workdir, Agent: protocol.AgentAntigravity,
+		PermissionMode: protocol.PermissionAsk, Prompt: "做", ClientMsgID: "agy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.sleep(8 * time.Hour)
+	s.bed.awake(3 * time.Minute)
+	s.say(t, task.ID, fails("\n", "⚠", " dial tcp:", " no such host")...)
+	cut := s.wait(t, task.ID, protocol.TaskInterrupted)
+	if cut.CutOff == nil {
+		t.Fatalf("%+v", cut)
+	}
+	s.bed.awake(time.Minute)
+	s.goOn(t, cut)
+	s.say(t, task.ID, fails("⚠ dial", " tcp: no such host")...)
+	again := s.wait(t, task.ID, protocol.TaskInterrupted)
+	if c := again.CutOff; c == nil || c.Failed != noModel || c.Break != cut.CutOff.Break {
+		t.Fatalf("%+v after %+v", again.CutOff, cut.CutOff)
+	}
+	// The service answered, so the network is not what is wrong.
+	s.goOn(t, again)
+	s.say(t, task.ID, fails("⚠", " NOT_FOUND (code 404)")...)
+	if got := s.wait(t, task.ID, protocol.TaskError); got.CutOff != nil {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAWarningInTheMiddleIsSomethingSaid(t *testing.T) {
+	s := newSleeper(t)
+	cut := s.cut(t, s.create(t, protocol.PermissionAuto, "做").ID)
+	s.goOn(t, cut)
+	s.say(t, cut.ID, protocol.Event{Type: protocol.EventTextDelta, Text: "好"}, protocol.Event{Type: protocol.EventTextDelta, Text: "⚠"}, noAnswer, apiError, badEnd)
+	if got := s.wait(t, cut.ID, protocol.TaskError); got.CutOff != nil {
+		t.Fatalf("%+v", got)
 	}
 }
 
