@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>选「比对内容」：写明和主线里哪个提交一样</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cut/app.css">
+<link rel="stylesheet" href="./clean/boss.css">
+<link rel="stylesheet" href="./clean/new.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 760px; height: 498px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div class="scr" style="--zoom:1;width:760px;height:498px"><div class="dialog clean"><header class="clean-h"><div class="dialog-title grow">比对内容，认出合没合并</div><button class="ibtn icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></header><div class="clean-b"><p class="clean-p">Rift 会拿任务改过的内容，和主线里的每次提交对。一字不差才算合并了；合并时又改过的，还是认不出来，照样留着等你。</p><div class="warnbox"><b>有很小的可能认错</b>，比如别人正好做了一模一样的改动。所以这样清掉的，分支会留底 30 天，这期间能完整找回。</div><section><div class="gh">现在就对上了的 <small>2 个</small><span class="gh-v">看看认得对不对。勾上的现在清，不勾的以后也不自动清</span></div><div class="grp"><div class="gr clean-r"><label><input type="checkbox"><span class="grow"><b>搜索结果按时间排</b><small>api-server · 开发机 · 3 天前结束 · 约 380 MB</small><small class="why">比对内容认出来的：和主线里 12 月 26 日的「搜索：默认按时间排序」一样，改了 4 个文件</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr clean-r"><label><input type="checkbox"><span class="grow"><b>上传大图不再卡住</b><small>api-server · 开发机 · 5 天前结束 · 约 390 MB</small><small class="why">比对内容认出来的：和主线里 12 月 24 日的「大图分段上传」一样，改了 7 个文件</small></span></label><button class="btn ghost sm">看会话</button></div></div></section></div><footer class="clean-f"><span class="grow">还没有勾选</span><button class="btn ghost">不改了</button><button class="btn primary">改成比对内容</button></footer></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":498}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
