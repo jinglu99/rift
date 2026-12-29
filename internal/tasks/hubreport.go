@@ -8,16 +8,17 @@ import (
 	"strings"
 	"time"
 
+	"rift/internal/policy"
 	"rift/internal/protocol"
 )
 
 const (
 	// reportLen bounds, in characters, what one report takes over of an answer.
-	reportLen = 4000
+	reportLen = 20000
 	// saidLen bounds the user's words with what they quoted, which goes along whole.
 	saidLen = 60_000
 	// reportsLen bounds all that one message carries.
-	reportsLen = 20000
+	reportsLen = 60000
 )
 
 // rested has id looked at once it has come to rest: it may owe word on its work, or have word of others waiting.
@@ -40,7 +41,7 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	done, err := m.finished(ctx, t)
 	var parent string
 	var word protocol.MessageFrom
-	if err == nil && done {
+	if err == nil && m.atRest(t) {
 		parent, word, err = m.report(ctx, t)
 	}
 	if err == nil && done {
@@ -82,11 +83,17 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	}
 }
 
+// atRest is whether t has come to rest and may report now, even with more work to come in the background or the queue.
+// Caller holds t.mu.
+func (m *Manager) atRest(t *task) bool {
+	return !active(t) && t.t.CutOff == nil && !(t.firstPending && t.t.Status == protocol.TaskIdle)
+}
+
 // finished is whether t is really done with what it was at, with nothing going on in the background and nothing left to
 // start on. Caller holds t.mu.
 func (m *Manager) finished(ctx context.Context, t *task) (bool, error) {
 	// What was cut off is not done: the user decides whether it goes on.
-	if active(t) || t.t.CutOff != nil || t.firstPending && t.t.Status == protocol.TaskIdle || t.backgroundRunning() {
+	if !m.atRest(t) || t.backgroundRunning() {
 		return false, nil
 	}
 	if t.t.Status == protocol.TaskIdle && !t.paused {
@@ -102,35 +109,89 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 	if t.kin.parent == "" {
 		return "", from, nil
 	}
+	since, owed, err := m.opt.Store.OwesSince(ctx, t.t.ID)
+	if err != nil || !owed {
+		return "", from, err
+	}
 	from = protocol.MessageFrom{TaskID: t.t.ID, Title: t.t.Title, Kind: protocol.MessageDone}
-	talk, err := m.opt.Store.Talk(ctx, t.t.ID)
+	talk, err := m.opt.Store.ReportTalk(ctx, t.t.ID)
 	if err != nil {
 		return "", from, err
 	}
-	text := lastAnswer(talk)
+	text := reportText(talk, since)
+	more := false
+	if t.t.Status == protocol.TaskIdle && !t.paused {
+		q, err := m.opt.Store.Queue(ctx, t.t.ID)
+		if err != nil {
+			return "", from, err
+		}
+		more = len(q) > 0
+	}
+	from.Waits = t.backgroundRunning() && t.t.Status == protocol.TaskIdle
+	from.More = more || from.Waits
+	if text == "" && from.More {
+		// Nothing new to tell, and more is to come: it goes on owing.
+		return "", from, nil
+	}
 	switch t.t.Status {
 	case protocol.TaskError:
 		from.Kind, text = protocol.MessageFailed, "原因："+orElse(t.t.LastError, "不清楚")+"\n\n"+text
 	case protocol.TaskInterrupted:
 		from.Kind, text = protocol.MessageStopped, orElse(t.t.LastError, "用户停下了它")+"\n\n"+text
 	default:
-		text = orElse(text, "它没有写结论，用 read_task 看看它做了什么。")
+		text = orElse(text, "它没有写新的结论，用 read_task 看看它做了什么。")
 	}
 	device, to := m.hears(t.kin)
 	if device != "" {
-		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), device, to, from, clippedShowing(text, reportLen))
+		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), device, to, from, clippedShowing(text, reportLen), from.More)
 		t.told = t.told || ok
 		if ok && err == nil {
 			m.pumps.Go(func() { m.sendOut(context.Background()) })
 		}
 		return "", from, err
 	}
-	ok, err := m.opt.Store.Report(ctx, to, from, clippedShowing(text, reportLen))
+	ok, err := m.opt.Store.Report(ctx, to, from, clippedShowing(text, reportLen), from.More)
 	t.told = t.told || ok
 	if !ok || err != nil {
 		return "", from, err
 	}
 	return to, from, nil
+}
+
+// reportText is all the agent said since it began to owe this report, with the images it handed over and did not show in
+// its words. What it only looked at itself stays out (decision 0225). An empty since is from before that was kept: then
+// it is the last answer alone, not the whole conversation.
+func reportText(talk []protocol.Event, since string) string {
+	cut, _ := time.Parse(time.RFC3339Nano, since)
+	var parts, images []string
+	sends := map[string]bool{}
+	for _, ev := range talk {
+		if at, err := time.Parse(time.RFC3339Nano, ev.TS); err == nil && at.Before(cut) {
+			continue
+		}
+		switch ev.Type {
+		case protocol.EventAssistantText:
+			if s := strings.TrimSpace(ev.Text); s != "" {
+				parts = append(parts, s)
+			}
+		case protocol.EventToolCall:
+			sends[ev.ToolUseID] = ev.Tool == policy.SendImage
+		case protocol.EventToolResult:
+			if img := shownImage.FindString(ev.Text); img != "" && sends[ev.ToolUseID] && !ev.IsError {
+				images = append(images, img)
+			}
+		}
+	}
+	if since == "" && len(parts) > 0 {
+		parts, images = parts[len(parts)-1:], nil
+	}
+	text := strings.Join(parts, "\n\n")
+	for _, img := range images {
+		if !strings.Contains(text, imagesIn(img)[0]) {
+			text += "\n\n" + img
+		}
+	}
+	return strings.TrimSpace(text)
 }
 
 func orElse(s, other string) string {
@@ -167,6 +228,7 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 	var b strings.Builder
 	b.WriteString("【来自 Rift，不是用户说的】你派出的任务有结果了。\n")
 	var from []protocol.MessageFrom
+	at := map[string]int{}
 	last, used := int64(0), 0
 	for _, r := range all {
 		if used += len([]rune(r.Text)); used > reportsLen && len(from) > 0 || bossWord(r.From.Kind) || r.From.Answer != nil {
@@ -176,8 +238,18 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 		if r.From.DeviceID != "" {
 			where = "，在「" + m.deviceName(r.From.DeviceID) + "」上"
 		}
-		fmt.Fprintf(&b, "\n## 「%s」（%s%s）%s\n%s\n", r.From.Title, r.From.TaskID, where, kindWords[r.From.Kind], m.pointed(ctx, t.t.ID, strings.TrimSpace(r.Text)))
-		from, last = append(from, r.From), r.Seq
+		word := kindWords[r.From.Kind]
+		if r.From.Waits {
+			word = "还没做完，后台还在跑"
+		}
+		fmt.Fprintf(&b, "\n## 「%s」（%s%s）%s\n%s\n", r.From.Title, r.From.TaskID, where, word, m.pointed(ctx, t.t.ID, strings.TrimSpace(r.Text)))
+		if i, ok := at[r.From.TaskID]; ok {
+			from[i] = r.From
+		} else {
+			at[r.From.TaskID] = len(from)
+			from = append(from, r.From)
+		}
+		last = r.Seq
 	}
 	b.WriteString("\n" + notOrders)
 	if err := m.opt.Store.QueueReports(ctx, t.t.ID, last, "q_"+randHex(8), b.String(), from); err != nil {

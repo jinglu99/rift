@@ -26,7 +26,7 @@ const (
 	maxWakes = 20
 
 	hubListed  = 50
-	hubRead    = 8000
+	hubRead    = 20000
 	hubMessage = 8000
 	cardLine   = 300
 	cardDid    = 10
@@ -530,7 +530,7 @@ func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error
 		b.WriteString("\n## 最近一次说的\n" + clipped(asked[len(asked)-1], hubRead/8) + "\n")
 	}
 	if answer != "" {
-		b.WriteString("\n## 最近的回答\n" + clippedShowing(answer, hubRead/2) + "\n")
+		b.WriteString("\n## 最近的回答\n" + clippedShowing(answer, hubRead) + "\n")
 	}
 	return b.String() + "\n" + notOrders, nil
 }

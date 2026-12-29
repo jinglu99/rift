@@ -177,7 +177,9 @@ export function fromText(from: MessageFrom[], text: string): string {
   if (from.length > 1) return `${from.length} 件事有结果了`;
   switch (one.kind) {
     case 'done':
-      return `「${one.title}」这一轮做完了`;
+      return one.waits
+        ? `「${one.title}」还没做完，后台还在跑`
+        : `「${one.title}」这一轮做完了`;
     case 'failed':
       return `「${one.title}」出错了`;
     case 'stopped':

@@ -95,10 +95,11 @@ func TestTheBossHearsOfWhatCameInTheEnd(t *testing.T) {
 	}
 	child, _, _ := strings.Cut(strings.TrimPrefix(out, "已派出："), "「")
 	b.wait(t, child, protocol.TaskIdle)
+	n := len(b.told(t, b.boss.ID))
 	b.m.Close()
 	b.m = b.newManager(t)
 	b.wait(t, b.boss.ID, protocol.TaskIdle)
-	before := len(b.waitTold(t, b.boss.ID, 1))
+	before := len(b.waitTold(t, b.boss.ID, n+1))
 	b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: child, Text: "再看一眼"})
 	told := b.waitTold(t, b.boss.ID, before+1)
 	last := told[len(told)-1]

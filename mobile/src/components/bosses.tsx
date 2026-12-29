@@ -460,7 +460,15 @@ export function FromOthers(props: {
         style={styles.fromHead}
       >
         <Icon
-          name={bad ? 'alert' : given ? 'message' : 'check'}
+          name={
+            bad
+              ? 'alert'
+              : given
+                ? 'message'
+                : from.some((f) => f.waits)
+                  ? 'play'
+                  : 'check'
+          }
           size={16}
           color={bad ? c.textAttention : c.textSecondary}
         />
