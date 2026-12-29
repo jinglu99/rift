@@ -1,3 +1,4 @@
+import { moreText } from '@shared/bosswork';
 import { ago } from '@shared/devices';
 import type { Row, Section } from '@shared/sessionlist';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -235,7 +236,7 @@ function Rest(props: { more: number; all: boolean; onPress(): void }) {
       style={styles.rest}
     >
       <Text style={[styles.restText, { color: c.textSecondary }]}>
-        {props.more ? `还有 ${props.more} 个` : '收起'}
+        {props.more ? moreText(props.more, '个') : '收起'}
       </Text>
     </Pressable>
   );

@@ -5,12 +5,13 @@ import {
   loadRecentHours,
   loadView,
   RECENT_KEY,
+  saveFolded,
   saveRecentHours,
   saveView,
-  toggleFolded,
   VIEW_KEY,
   viewMenu,
 } from './listview';
+import { withFolds } from '../../shared/foldall';
 import { viewLabel } from '../../shared/sessionlist';
 import type { MenuItem } from './Menu';
 
@@ -102,12 +103,10 @@ describe('how long a task stays under 最近', () => {
 describe('folded groups', () => {
   it('remembers what was folded across loads', () => {
     const s = memory();
-    let c = toggleFolded(s, loadFolded(s), 'dev:nA');
-    c = toggleFolded(s, c, 'repo:x/rift#');
-    expect([...loadFolded(s)].sort()).toEqual(['dev:nA', 'repo:x/rift#']);
-    c = toggleFolded(s, c, 'dev:nA');
+    saveFolded(s, new Set(['dev:nA', 'repo:x/rift#']));
+    expect([...loadFolded(s)]).toEqual(['dev:nA', 'repo:x/rift#']);
+    saveFolded(s, withFolds(loadFolded(s), [['dev:nA']], false));
     expect([...loadFolded(s)]).toEqual(['repo:x/rift#']);
-    expect(c.has('dev:nA')).toBe(false);
   });
 
   it('starts open after an update: what was folded by device and folder no longer fits', () => {
@@ -120,6 +119,6 @@ describe('folded groups', () => {
       expect([...loadFolded(memory({ [FOLDED_KEY]: bad }))]).toEqual(
         bad === '[1,"x"]' ? ['x'] : [],
       );
-    expect(toggleFolded(full, new Set(), 'dev:').has('dev:')).toBe(true);
+    expect(saveFolded(full, new Set(['dev:'])).has('dev:')).toBe(true);
   });
 });

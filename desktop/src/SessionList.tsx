@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext } from 'react';
 import { unchecked } from '../../shared/board';
+import { moreText } from '../../shared/bosswork';
 import { relativeTime } from '../../shared/format';
 import {
   isPinned,
@@ -252,6 +253,9 @@ export function Group(props: {
   icon?: string;
   muted?: boolean;
   off?: boolean;
+  // Told by the heading while it is folded: the task on screen is in it, or something the user has not looked at.
+  here?: boolean;
+  unseen?: boolean;
   // What stands at the end of the heading; the actions take its place under the mouse.
   aside?: ReactNode;
   actions?: ReactNode;
@@ -261,7 +265,9 @@ export function Group(props: {
 }) {
   return (
     <section aria-label={props.label ?? props.name}>
-      <div className={`sec-row${props.busy ? ' pinned' : ''}`}>
+      <div
+        className={`sec-row${props.busy ? ' pinned' : ''}${props.here && !props.open ? ' here' : ''}`}
+      >
         <button
           className={`sec dev${props.open ? ' open' : ''}${props.off ? ' off' : ''}`}
           aria-expanded={props.open}
@@ -275,6 +281,7 @@ export function Group(props: {
             <ProjectIcon name={props.icon} size={14} />
           )}
           <span className="name">{props.name}</span>
+          {props.unseen && !props.open && <UnseenDot />}
           {props.muted && (
             <span
               className="sec-muted"
@@ -309,7 +316,8 @@ export function SectionRows(props: {
       ))}
       {s.more > 0 ? (
         <button className="rest" onClick={props.onExpand}>
-          显示其余 {s.more} 个
+          {s.moreUnseen && <UnseenDot />}
+          {moreText(s.more, '个')}
         </button>
       ) : (
         props.expanded && (

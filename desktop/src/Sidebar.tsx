@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
-import type { Boss } from '../../shared/bosses';
 import { archiveAll } from '../../shared/archive';
 import { ago } from '../../shared/devices';
+import {
+  bossFolds,
+  type Fold,
+  foldAllText,
+  isFolded,
+  withFolds,
+} from '../../shared/foldall';
 import type { Place, SameProject } from '../../shared/sameproject';
 import {
   needsYou,
@@ -14,7 +20,7 @@ import { recentRows } from '../../shared/recent';
 import { isUnseen, type Seen } from '../../shared/seen';
 import type { DeviceTask } from '../../shared/state';
 import type { Device } from '../../shared/types';
-import { Bosses } from './Bosses';
+import { Bosses, type SideBoss } from './Bosses';
 import { UpdateBanner } from './AppUpdate';
 import { ConfirmDialog } from './ConfirmDialog';
 import { type CutActions, CutOffCard } from './CutOff';
@@ -23,9 +29,9 @@ import { Icon } from './Icon';
 import {
   loadFolded,
   loadView,
+  saveFolded,
   saveView,
   toggled,
-  toggleFolded,
   viewMenu,
 } from './listview';
 import { Menu } from './Menu';
@@ -49,7 +55,7 @@ export function Sidebar(props: {
   // The user's own id, '' until known.
   me: string;
   devices: Device[];
-  bosses: Boss[];
+  bosses: SideBoss[];
   // The devices tasks can be on, in the order to show them; '' is this one.
   order: string[];
   deviceName: (device: string) => string;
@@ -89,6 +95,8 @@ export function Sidebar(props: {
   // How many things on the board wait for the user.
   boardWaiting: number;
   onBoard: () => void;
+  // Opens it at what is over.
+  onOlder: () => void;
   settingsOpen: boolean;
   onSettings: () => void;
   onFold: () => void;
@@ -177,8 +185,18 @@ export function Sidebar(props: {
     onEdited: () => setEditing(null),
   });
   const c = rowsIn(false);
-  const toggle = (key: string) =>
-    setFolded((f) => toggleFolded(window.localStorage, f, key));
+  const shut = (folds: Fold[], on: boolean) =>
+    setFolded((f) => saveFolded(window.localStorage, withFolds(f, folds, on)));
+  const toggle = (fold: Fold) => shut([fold], !isFolded(folded, fold));
+  const bosses = archived
+    ? []
+    : props.bosses.filter((b) => only === undefined || b.device === only);
+  // All on screen that folds; days do not.
+  const folds: Fold[] = [
+    ...bosses.filter((b) => b.shown.first.length).map(bossFolds),
+    ...list.sections.filter((s) => s.kind !== 'day').map((s): Fold => [s.key]),
+  ];
+  const anyOpen = folds.some((f) => !isFolded(folded, f));
 
   const aside = (s: Section) => {
     if (s.kind === 'device') {
@@ -276,7 +294,9 @@ export function Sidebar(props: {
         key={s.key}
         name={s.name}
         open={!folded.has(s.key)}
-        onToggle={() => toggle(s.key)}
+        onToggle={() => toggle([s.key])}
+        here={s.rows.some((r) => r.task.key === selected)}
+        unseen={s.unseen}
         title={s.places
           ?.map((p) =>
             several ? `${deviceName(p.device)}：${p.path}` : p.path,
@@ -384,6 +404,16 @@ export function Sidebar(props: {
           <Icon name="sort" size={13} />
           {viewLabel(view)}
         </button>
+        {folds.length > 0 && (
+          <button
+            className="sec-act"
+            aria-label={foldAllText(anyOpen)}
+            title={foldAllText(anyOpen)}
+            onClick={() => shut(folds, anyOpen)}
+          >
+            <Icon name={anyOpen ? 'fold-all' : 'unfold-all'} size={14} />
+          </button>
+        )}
       </div>
       <nav
         className="side-list"
@@ -405,16 +435,15 @@ export function Sidebar(props: {
           onDecide={props.onDecide}
         />
         <CutOffCard rows={list.cut} c={c} actions={props.cutActions} />
-        {!archived && (
-          <Bosses
-            bosses={props.bosses.filter(
-              (b) => only === undefined || b.device === only,
-            )}
-            c={c}
-            folded={folded}
-            onFold={toggle}
-          />
-        )}
+        <Bosses
+          bosses={bosses}
+          c={c}
+          folded={folded}
+          onFold={toggle}
+          expanded={expanded}
+          onExpand={(key) => setExpanded((e) => toggled(e, key))}
+          onOlder={props.onOlder}
+        />
         {!archived && (
           <Recent
             rows={recentRows(list, hidden)}

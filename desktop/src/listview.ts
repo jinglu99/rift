@@ -54,14 +54,9 @@ export function loadFolded(s: Store): Set<string> {
   );
 }
 
-export function toggleFolded(
-  s: Store,
-  current: ReadonlySet<string>,
-  key: string,
-): Set<string> {
-  const next = toggled(current, key);
-  writeJSON(s, FOLDED_KEY, [...next]);
-  return next;
+export function saveFolded(s: Store, folded: Set<string>): Set<string> {
+  writeJSON(s, FOLDED_KEY, [...folded]);
+  return folded;
 }
 
 export function toggled(

@@ -80,6 +80,9 @@ export type Section<T extends DeviceTask = DeviceTask> = {
   // How many rows are left out of rows, and how many there are with them.
   more: number;
   total: number;
+  // Whether any of them ended and was not looked at yet, and whether one of those left out did.
+  unseen?: boolean;
+  moreUnseen?: boolean;
 };
 
 export type SessionList<T extends DeviceTask = DeviceTask> = {
@@ -245,8 +248,11 @@ export function sessionList<T extends DeviceTask>(
     const shown = p.expanded.has(s.key)
       ? tasks
       : tasks.filter((t, i) => i < limit || stays(t));
+    const fresh = tasks.filter((t) => isUnseen(t, me, p.seen));
     return {
       ...s,
+      ...(fresh.length ? { unseen: true } : {}),
+      ...(fresh.some((t) => !shown.includes(t)) ? { moreUnseen: true } : {}),
       devices: manyDevices
         ? [...new Set((tasks.length ? tasks : all).map((t) => t.device))].sort(
             (a, b) => rank(a) - rank(b),

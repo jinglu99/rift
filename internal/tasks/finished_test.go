@@ -85,6 +85,9 @@ func TestWhereTheWorkOfABossShows(t *testing.T) {
 			}
 		})
 	}
+	if _, err := os.Stat(filepath.Join(d.blog, "b.go")); err != nil {
+		t.Errorf("nothing was written in the project of others: %v", err)
+	}
 }
 
 // Everything about what is finished: how it gets to the user, goes on, and is put aside.

@@ -2,7 +2,8 @@ import { faceOf } from '@shared/avatar';
 import { placeOf, taskPlaces } from '@shared/board';
 import { type Boss, bossesOf, bossNote } from '@shared/bosses';
 import { sentLine, sentState } from '@shared/bosspanel';
-import { bossFold, type BossRow, bossWork } from '@shared/bosswork';
+import { type BossRow, bossWork, olderText } from '@shared/bosswork';
+import { foldAllText, openedBoss } from '@shared/foldall';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
 import { isUnseen } from '@shared/seen';
 import { taskOf } from '@shared/state';
@@ -22,6 +23,7 @@ import {
 
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { Icon } from '@/components/icon';
+import { IconButton } from '@/components/icon-button';
 import { QuoteButton } from '@/components/quotes';
 import { RightClick } from '@/components/input-view';
 import { Line } from '@/components/list-parts';
@@ -29,7 +31,8 @@ import { Spinner } from '@/components/spinner';
 import { TaskRow } from '@/components/task-row';
 import { UnseenDot } from '@/components/unseen-dot';
 import type { TaskListing } from '@/components/use-task-list';
-import { useTight } from '@/layout/panes';
+import { open as openPage } from '@/layout/go';
+import { usePanes, useTight } from '@/layout/panes';
 import { Markdown } from '@/markdown/markdown';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -94,13 +97,33 @@ export function Face(props: { name?: string; avatar?: Avatar; size: number }) {
   );
 }
 
-// BossRows leads to each boss, with the first of what goes on under it (decision 0204), which the user can fold away
-// (decision 0227).
+// FoldAll shuts the work of all bosses, or opens it once all of it is shut. Projects do not open in the list here
+// (decision 0148).
+export function FoldAll({ listing }: { listing: TaskListing }) {
+  const { boards, deviceOnline, folded, keepFolded } = useTaskStore();
+  const keys = useBosses()
+    .filter((b) => listing.only === undefined || b.device === listing.only)
+    .filter((b) => bossWork(b, boards, deviceOnline).first.length > 0)
+    .map(openedBoss);
+  if (keys.length === 0) return null;
+  const anyOpen = keys.some((k) => folded.includes(k));
+  return (
+    <IconButton
+      icon={anyOpen ? 'fold-all' : 'unfold-all'}
+      label={foldAllText(anyOpen)}
+      onPress={() => keepFolded(keys, !anyOpen)}
+    />
+  );
+}
+
+// BossRows leads to each boss, with the first of what goes on under it (decision 0204), which stays folded until the user
+// opens it (decisions 0227, 0237).
 export function BossRows({ listing }: { listing: TaskListing }) {
   const c = usePalette();
   const { boards, deviceName, deviceOnline, folded, me, seen, toggleFolded } =
     useTaskStore();
   const tight = useTight();
+  const { split } = usePanes();
   // Those of which the user wants to see all.
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const bosses = useBosses().filter(
@@ -140,10 +163,12 @@ export function BossRows({ listing }: { listing: TaskListing }) {
         const says = offline ? '离线' : bossNote({ ...b, ...work });
         // Stands out, as it is all there is to see of it while the work is folded.
         const calls = !offline && waiting ? `${waiting} 件等你` : '';
-        const fold = bossFold(b);
-        const open = !folded.includes(fold);
+        const fold = openedBoss(b);
+        const open = folded.includes(fold);
         const all = whole.has(fold);
-        const some = work.first.length + work.rest.length > 0;
+        const some = work.first.length > 0;
+        const news = (rows: BossRow[]) =>
+          rows.some((r) => isUnseen(r.task, me, seen));
         return (
           <View key={b.key}>
             {i > 0 && <Line />}
@@ -205,6 +230,9 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                   ) : (
                     !offline && b.task.status === 'running' && <Spinner />
                   )}
+                  {some && !open && news([...work.first, ...work.rest]) && (
+                    <UnseenDot />
+                  )}
                 </Pressable>
               </RightClick>
               {some && (
@@ -244,6 +272,21 @@ export function BossRows({ listing }: { listing: TaskListing }) {
               >
                 {work.first.map(row)}
                 {all && work.rest.map(row)}
+                {all && work.older > 0 && (
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() => openPage('/board?ended=1', split)}
+                    style={({ pressed }) => [
+                      styles.rest,
+                      { opacity: pressed ? 0.5 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.restText, { color: c.textSecondary }]}>
+                      {olderText}
+                    </Text>
+                    <Icon name="chevron" size={16} color={c.textTertiary} />
+                  </Pressable>
+                )}
                 {work.more !== '' && (
                   <Pressable
                     accessibilityRole="button"
@@ -254,10 +297,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                       { opacity: pressed ? 0.5 : 1 },
                     ]}
                   >
-                    {!all &&
-                      work.rest.some((r) => isUnseen(r.task, me, seen)) && (
-                        <UnseenDot />
-                      )}
+                    {!all && news(work.rest) && <UnseenDot />}
                     <Text
                       numberOfLines={2}
                       style={[styles.restText, { color: c.textSecondary }]}
