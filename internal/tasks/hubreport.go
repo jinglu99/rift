@@ -222,8 +222,11 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 		return nil
 	}
 	all, err := m.opt.Store.Reports(ctx, t.t.ID)
-	if err != nil || len(all) == 0 {
+	if err != nil {
 		return err
+	}
+	if len(all) == 0 {
+		return m.hearsNot(ctx, t)
 	}
 	if !well {
 		if ok, err := m.mayHearOn(ctx, t); err != nil || !ok {
@@ -231,7 +234,10 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 		}
 	}
 	if !m.wake(ctx, t) {
-		return nil
+		return m.hearsNot(ctx, t)
+	}
+	if !well {
+		t.retries++
 	}
 	t.paused = false
 	if bossWord(all[0].From.Kind) {

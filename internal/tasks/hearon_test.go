@@ -262,6 +262,10 @@ func TestWhoDoesNotHearOn(t *testing.T) {
 		l.ends(t, l.h.boss.ID, badEnd)
 		l.wait(t, l.h.boss.ID, protocol.TaskInterrupted)
 	}
+	sleeps := func(t *testing.T, l *listening) {
+		l.night(t, 3*time.Minute)
+		l.wait(t, l.h.boss.ID, protocol.TaskInterrupted)
+	}
 	for _, c := range []struct {
 		name string
 		role protocol.TaskRole
@@ -269,6 +273,7 @@ func TestWhoDoesNotHearOn(t *testing.T) {
 	}{
 		{"a task that is no boss, after a restart", "", func(t *testing.T, l *listening) { l.restart(t) }},
 		{"a task that is no boss, after a failure", "", fails},
+		{"a task that is no boss, after a sleep", "", sleeps},
 		{"a boss the user stopped", protocol.RoleBoss, stops},
 		{"a boss the user stopped, after a restart", protocol.RoleBoss, func(t *testing.T, l *listening) { stops(t, l); l.restart(t) }},
 		{"a boss whose queue the user holds", protocol.RoleBoss, func(t *testing.T, l *listening) {
@@ -279,6 +284,14 @@ func TestWhoDoesNotHearOn(t *testing.T) {
 			l.send(t, l.h.boss.ID, "说别的")
 			fails(t, l)
 		}},
+		{"a boss that slept, whose queue the user holds", protocol.RoleBoss, func(t *testing.T, l *listening) {
+			if _, err := l.m.Send(context.Background(), l.h.boss.ID, protocol.SendMessageRequest{Text: "先放着", ClientMsgID: "held", Mode: protocol.SendQueue}); err != nil {
+				t.Fatal(err)
+			}
+			stops(t, l)
+			l.send(t, l.h.boss.ID, "说别的")
+			sleeps(t, l)
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			l := newListening(t, c.role)
@@ -286,6 +299,9 @@ func TestWhoDoesNotHearOn(t *testing.T) {
 			c.end(t, l)
 			l.again(t, "第二次的结果")
 			l.toldTimes(t, 1)
+			if strings.Contains(c.name, "sle") {
+				l.reminds(t, true)
+			}
 			if strings.HasSuffix(c.name, "holds") {
 				if q := queuedTexts(t, l.env, l.h.boss.ID); len(q) != 1 || q[0] != "先放着" {
 					t.Errorf("queued: %q", q)
@@ -309,5 +325,163 @@ func TestABossHearsAgainAfterItWasToldSomethingElse(t *testing.T) {
 	l.ends(t, boss, says, goodEnd)
 	l.wait(t, boss, protocol.TaskIdle)
 	l.again(t, "第二次的结果")
+	l.h.waitTold(t, boss, 2)
+}
+
+// night has the computer sleep and be up again for up, with whose the boss's connection to its model is found lost.
+func (l *listening) night(t *testing.T, up time.Duration) {
+	t.Helper()
+	l.sleep(8 * time.Hour)
+	l.bed.awake(up)
+	l.ends(t, l.h.boss.ID, noAnswer, apiError, badEnd)
+}
+
+// reminders is how often clients were sent the boss as something to have go on; it is asked at the end.
+func (l *listening) reminders(t *testing.T) func() int {
+	t.Helper()
+	ch, stop := l.m.Subscribe(1024)
+	return func() (n int) {
+		time.Sleep(50 * time.Millisecond)
+		stop()
+		for x := range ch {
+			if x.Task != nil && x.Task.ID == l.h.boss.ID && x.Task.CutOff != nil && !x.Task.CutOff.Later {
+				n++
+			}
+		}
+		return n
+	}
+}
+
+func (l *listening) reminds(t *testing.T, want bool) {
+	t.Helper()
+	got := l.now(t, l.h.boss.ID)
+	if got.CutOff == nil || got.CutOff.Later == want || got.CutOff.Going == want {
+		t.Fatalf("reminds the user: want %v, got %s %+v", want, got.Status, got.CutOff)
+	}
+}
+
+func TestABossHearsOnAfterASleep(t *testing.T) {
+	l := newListening(t, protocol.RoleBoss)
+	boss := l.h.boss.ID
+	l.send(t, boss, "看看进度")
+	l.again(t, "第二次的结果")
+	reminders := l.reminders(t)
+	l.night(t, 3*time.Minute)
+	l.h.waitTold(t, boss, 2)
+	mentions(t, l.session(t, boss).told(), "第二次的结果", "电脑睡眠", "接着做完")
+	if n := reminders(); n != 0 {
+		t.Errorf("the user was asked %d times to have it go on", n)
+	}
+	// With nothing to tell it is for the user, until there is.
+	l.night(t, 3*time.Minute)
+	l.wait(t, boss, protocol.TaskInterrupted)
+	l.toldTimes(t, 2)
+	l.reminds(t, true)
+	l.again(t, "第三次的结果")
+	l.h.waitTold(t, boss, 3)
+	l.ends(t, boss, goodEnd)
+	if got := l.wait(t, boss, protocol.TaskIdle); got.CutOff != nil {
+		t.Errorf("%+v", got.CutOff)
+	}
+}
+
+func TestABossDoesNotGoOnWhileTheComputerIsUpForAMoment(t *testing.T) {
+	l := newListening(t, protocol.RoleBoss)
+	boss := l.h.boss.ID
+	l.send(t, boss, "看看进度")
+	l.night(t, 20*time.Second)
+	l.wait(t, boss, protocol.TaskInterrupted)
+	l.again(t, "第二次的结果")
+	for range 3 {
+		time.Sleep(l.opt.OnlineWait)
+		l.toldTimes(t, 1)
+		l.reminds(t, false)
+		l.sleep(time.Hour)
+		l.bed.awake(20 * time.Second)
+	}
+	l.bed.awake(awake)
+	l.h.waitTold(t, boss, 2)
+	l.toldTimes(t, 2)
+}
+
+func TestABossDoesNotGoOnWhileTheNetworkComesAndGoes(t *testing.T) {
+	l := newListening(t, protocol.RoleBoss)
+	boss := l.h.boss.ID
+	l.send(t, boss, "看看进度")
+	l.night(t, 3*time.Minute)
+	l.wait(t, boss, protocol.TaskInterrupted)
+	l.net.Store(false)
+	l.again(t, "第二次的结果")
+	l.reminds(t, false)
+	for range 3 {
+		l.net.Store(true)
+		time.Sleep(l.opt.OnlineWait / 10)
+		l.net.Store(false)
+		time.Sleep(l.opt.OnlineWait / 5)
+	}
+	l.toldTimes(t, 1)
+	// A restart in between changes nothing.
+	l.restart(t)
+	eventuallyTrue(t, "it is about to go on", func() bool { c := l.now(t, boss).CutOff; return c != nil && c.Going && c.Later })
+	l.net.Store(true)
+	l.h.waitTold(t, boss, 2)
+}
+
+func TestABossThatIsCutOffAgainAndAgainStops(t *testing.T) {
+	l := newListening(t, protocol.RoleBoss)
+	boss := l.h.boss.ID
+	l.send(t, boss, "看看进度")
+	l.night(t, 3*time.Minute)
+	l.wait(t, boss, protocol.TaskInterrupted)
+	for i := range maxRetries {
+		l.again(t, "新的结果")
+		l.h.waitTold(t, boss, 2+i)
+		l.night(t, 3*time.Minute)
+		l.wait(t, boss, protocol.TaskInterrupted)
+	}
+	l.net.Store(false)
+	l.again(t, "攒着的结果")
+	l.net.Store(true)
+	l.toldTimes(t, 1+maxRetries)
+	l.reminds(t, true)
+	notes := find(l.events(t, boss), protocol.EventNotice)
+	if len(notes) != 1 {
+		t.Fatalf("%d notices: %+v", len(notes), notes)
+	}
+	mentions(t, notes[0].Text, "先停下来", "电脑睡眠", "你说句话")
+	// The user's click counts as a word from them.
+	if _, err := l.m.Continue(context.Background(), boss, l.now(t, boss).CutOff.ID); err != nil {
+		t.Fatal(err)
+	}
+	l.ends(t, boss, goodEnd)
+	mentions(t, l.h.waitTold(t, boss, 2+maxRetries)[1+maxRetries].Text, "攒着的结果")
+}
+
+// A try that was not made for another reason does not count as one that failed.
+func TestWhatWasNotTriedDoesNotCountAsAFailure(t *testing.T) {
+	l := newListening(t, protocol.RoleBoss)
+	boss := l.h.boss.ID
+	l.send(t, boss, "看看进度")
+	l.ends(t, boss, badEnd)
+	l.wait(t, boss, protocol.TaskError)
+	set := func(wakes int) (retries int) {
+		t.Helper()
+		x, err := l.m.lock(boss)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer x.mu.Unlock()
+		x.wakes = wakes
+		return x.retries
+	}
+	set(maxWakes)
+	for range maxRetries + 1 {
+		l.again(t, "新的结果")
+	}
+	l.toldTimes(t, 1)
+	if n := set(0); n != 0 {
+		t.Errorf("counts %d failures", n)
+	}
+	l.again(t, "又一个")
 	l.h.waitTold(t, boss, 2)
 }

@@ -325,8 +325,11 @@ type task struct {
 	// wakes counts how often the task went on by itself since the user last wrote, and retries how often in a row it did
 	// so after a turn that failed.
 	wakes, retries int
-	// offline is set while word of others' work waits for a network.
+	// offline is set while word of others' work waits for a network, or for the computer to be up for good.
 	offline bool
+	// hearing is set while t, cut off, is to go on by itself, so that the user is not reminded of it; dismissed is
+	// whether they did not want to be before that.
+	hearing, dismissed bool
 	// byOthers is set while the turn is about something the user did not write.
 	byOthers bool
 	// said is what the user last wrote here; heard what others answered them here that the agent does not know of yet.
@@ -509,6 +512,10 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		t.paused = len(q) > 0
 		if pt.CutOff != nil {
 			c := *pt.CutOff
+			if c.Going && c.Later {
+				// It was to go on by itself; if it still is, that comes in a moment.
+				c.Later = false
+			}
 			c.Going = false
 			if t.paused && !c.HeldQueue {
 				// What came after it was cut off is only held by this start, unless the user had stopped the queue before.
@@ -1654,6 +1661,7 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 		t.hush = nil
 	}
 	m.begins(t)
+	t.hearing = false
 	t.silent, t.leftover, t.told = true, false, false
 	atts, err := m.agentAttachments(ctx, t.t.ID, ev.Attachments)
 	if err != nil {

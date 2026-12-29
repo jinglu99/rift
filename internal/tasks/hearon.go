@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -9,11 +10,17 @@ import (
 	"rift/internal/protocol"
 )
 
-// maxRetries is how often in a row a boss goes on by itself after a turn that failed.
-const maxRetries = 3
+const (
+	// maxRetries is how often in a row a boss goes on by itself after a turn that did not end well.
+	maxRetries = 3
+	// awake is how long a computer has to be up after a nap before that: at night it wakes for moments only.
+	awake = 2 * time.Minute
+	// steady is for how many looks in a row, a second apart, there has to be a network once there was none.
+	steady = 5
+)
 
-// hearsOn is whether t is a boss that hears of the work it gave away although its last turn did not end well: riftd was
-// restarted in it, or while it waited for the user, or it failed. Everyone would wait for the other otherwise, as only
+// hearsOn is whether t is a boss that hears of the work it gave away although its last turn did not end well: a sleep or a
+// restart cut it off, riftd was restarted while it waited for the user, or it failed. Everyone would wait for the other otherwise, as only
 // the boss tells the user what came of the work (decision 0252). Caller holds t.mu.
 func (m *Manager) hearsOn(t *task) bool {
 	if !t.kin.bossy() || t.stop != nil {
@@ -24,51 +31,95 @@ func (m *Manager) hearsOn(t *task) bool {
 		return true
 	case protocol.TaskInterrupted:
 		if c := t.t.CutOff; c != nil {
-			return c.Cause == protocol.CutRestart && !c.Going
+			return !c.Going || t.hearing
 		}
 		return t.t.LastError == askGone
 	}
 	return false
 }
 
-// mayHearOn is whether it may do so now. A pause that is not only from the end of that turn holds it. Caller holds t.mu,
-// and something waits to be told.
-func (m *Manager) mayHearOn(ctx context.Context, t *task) (bool, error) {
+// barred is whether t, cut off by c if by anything, must not hear on before the user does something: another boss is to
+// hear of it, or its queue was held already before that turn ended. Caller holds t.mu.
+func (m *Manager) barred(ctx context.Context, t *task, c *protocol.CutOff) (bool, error) {
 	if b := m.opt.Bosses; b != nil && (m.off(t.kin.category) || b.HandedOver(t.kin.category, t.t.ID)) {
-		// Another one is to hear of it.
+		return true, nil
+	}
+	if !t.paused {
 		return false, nil
 	}
-	if t.paused {
-		if c := t.t.CutOff; c != nil && !c.HeldQueue {
-			return false, nil
-		} else if c == nil {
-			evs, err := m.opt.Store.Events(ctx, t.t.ID, 0, 0)
-			if err != nil || !heldByEnd(evs) {
-				return false, err
-			}
-		}
+	if c != nil {
+		return !c.HeldQueue, nil
 	}
-	if !m.online() {
-		m.hearOnline(t)
-		return false, nil
+	evs, err := m.opt.Store.Events(ctx, t.t.ID, 0, 0)
+	return err != nil || !heldByEnd(evs), err
+}
+
+// willHearOn is whether t, about to be cut off by c, goes on by itself, at once or when there is a network: the user is
+// not to be asked to have it go on then. Caller holds t.mu.
+func (m *Manager) willHearOn(ctx context.Context, t *task, c *protocol.CutOff) bool {
+	if !t.kin.bossy() || t.stop != nil || t.t.Archived || t.firstPending || t.retries >= maxRetries || t.wakes >= maxWakes || !m.ready.Load() || m.closing.Load() {
+		return false
 	}
-	if t.t.Status == protocol.TaskError {
-		if t.retries >= maxRetries {
-			if t.retries == maxRetries {
-				t.retries++
-				return false, m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: fmt.Sprintf("收结果时连续 %d 次出错，先停下来，没看的结果都留着。原因：%s。你说句话，它就接着收", maxRetries, t.failure())})
-			}
-			return false, nil
+	if barred, err := m.barred(ctx, t, c); err != nil || barred {
+		return false
+	}
+	all, err := m.opt.Store.Reports(ctx, t.t.ID)
+	return err == nil && len(all) > 0
+}
+
+// mayHearOn is whether t may do so now. Caller holds t.mu, and something waits to be told.
+func (m *Manager) mayHearOn(ctx context.Context, t *task) (bool, error) {
+	if barred, err := m.barred(ctx, t, t.t.CutOff); err != nil || barred {
+		return false, errors.Join(err, m.hearsNot(ctx, t))
+	}
+	if t.retries >= maxRetries {
+		var err error
+		if t.retries == maxRetries {
+			t.retries++
+			err = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: fmt.Sprintf("收结果时连续 %d 次没做完，先停下来，没看的结果都留着。原因：%s。你说句话，它就接着收", maxRetries, t.failure())})
 		}
-		t.retries++
+		return false, errors.Join(err, m.hearsNot(ctx, t))
+	}
+	if t.offline || !m.online() || !m.isAwake() {
+		return false, m.hearsLater(ctx, t)
 	}
 	return true, nil
 }
 
-// hearOnline looks again once there is a network. Caller holds t.mu.
-func (m *Manager) hearOnline(t *task) {
+// isAwake is whether the computer is up for good, as far as can be told.
+func (m *Manager) isAwake() bool {
+	up, nap, slept := m.naps.Look()
+	return !slept || up-nap.Woke >= awake
+}
+
+// hearsNot has the user reminded again of what t was cut off from, if they were not since it was to go on by itself.
+// Caller holds t.mu.
+func (m *Manager) hearsNot(ctx context.Context, t *task) error {
+	c := t.t.CutOff
+	if !t.hearing || c == nil {
+		return nil
+	}
+	t.hearing = false
+	next := *c
+	next.Going, next.Later = false, t.dismissed
+	return m.setCut(ctx, t, &next)
+}
+
+// hearsLater looks again once there is a network and the computer is up for good; until then t shows as about to go on.
+// Caller holds t.mu.
+func (m *Manager) hearsLater(ctx context.Context, t *task) error {
+	if c := t.t.CutOff; c != nil && !c.Going {
+		if !t.hearing {
+			t.hearing, t.dismissed = true, c.Later
+		}
+		next := *c
+		next.Going, next.Later = true, true
+		if err := m.setCut(ctx, t, &next); err != nil {
+			return err
+		}
+	}
 	if t.offline {
-		return
+		return nil
 	}
 	t.offline = true
 	id := t.t.ID
@@ -76,14 +127,14 @@ func (m *Manager) hearOnline(t *task) {
 	m.cleanWG.Go(func() {
 		tick := time.NewTicker(min(time.Second, m.opt.OnlineWait/10))
 		defer tick.Stop()
-		for {
+		for seen := 0; seen < steady; {
 			select {
 			case <-m.stopClean:
 				return
 			case <-tick.C:
 			}
-			if m.online() {
-				break
+			if seen++; !m.online() || !m.isAwake() {
+				seen = 0
 			}
 		}
 		t.mu.Lock()
@@ -91,6 +142,7 @@ func (m *Manager) hearOnline(t *task) {
 		t.mu.Unlock()
 		m.rested(id)
 	})
+	return nil
 }
 
 // heldByEnd is whether the queue was paused only by how the last turn ended, not before.
