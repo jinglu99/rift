@@ -291,6 +291,8 @@ type task struct {
 	stop *store.Stop
 	// paused stops the queue from advancing after an interrupted or failed turn, until Resume.
 	paused bool
+	// next are the queued messages the user sent while the turn was being stopped: they go out as soon as it is over.
+	next   []string
 	idle   *time.Timer
 	killer *time.Timer
 	steps  map[string]*stepRun // by tool_use_id
@@ -1129,7 +1131,9 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	}
 	// Before the first message reaches the agent only queueing is possible (decision 0040).
 	initPending := t.firstPending
-	queue := req.Mode == protocol.SendQueue && (active(t) || initPending)
+	// A turn that is being stopped would take it down with it: it waits for the end of that, and goes out then.
+	ending := t.interrupting
+	queue := ending || req.Mode == protocol.SendQueue && (active(t) || initPending)
 	if !queue {
 		if err := initBlocked(t); err != nil {
 			return none, err
@@ -1161,6 +1165,9 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 		// A failed or interrupted init script holds the queue until it is rerun.
 		if initPending && !active(t) {
 			t.paused = true
+		}
+		if ending {
+			t.next = append(t.next, q.ID)
 		}
 		return protocol.SendMessageResponse{Queued: &q}, m.emitQueue(ctx, t)
 	}
@@ -1566,6 +1573,12 @@ func (m *Manager) steer(ctx context.Context, t *task, qid string, bySender bool)
 	} else if err != nil {
 		return err
 	}
+	if t.interrupting {
+		if !slices.Contains(t.next, qid) {
+			t.next = append(t.next, qid)
+		}
+		return nil
+	}
 	for i := range q.From {
 		q.From[i].Steered = bySender
 	}
@@ -1628,6 +1641,11 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	if err := m.unstop(ctx, t); err != nil {
 		return err
 	}
+	if t.hush != nil {
+		// It was for what was sent before.
+		t.hush.Stop()
+		t.hush = nil
+	}
 	m.begins(t)
 	t.silent, t.leftover, t.told = true, false, false
 	atts, err := m.agentAttachments(ctx, t.t.ID, ev.Attachments)
@@ -1670,6 +1688,10 @@ func (m *Manager) attach(t *task, sess agent.Session, release func()) {
 		defer close(pumped)
 		m.pump(t, sess, release)
 	})
+	if m.closing.Load() {
+		// Whoever ends the processes may have been past this task already, and would wait for this one.
+		go sess.Close()
+	}
 }
 
 // pump turns agent events into stored events and task state until the process exits.
@@ -2223,6 +2245,10 @@ func (m *Manager) interrupt(ctx context.Context, id string, by store.Stop) error
 		}
 	}
 	if t.interrupting {
+		if by.ByTask == "" {
+			// They stopped it once more: what they sent since is not to begin either.
+			t.next = nil
+		}
 		return nil
 	}
 	t.interrupting = true

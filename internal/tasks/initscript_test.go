@@ -447,3 +447,24 @@ func TestAgentFailsAfterInitScript(t *testing.T) {
 		t.Fatalf("after retry %v", e.types(t, task.ID))
 	}
 }
+
+// The script is over but what it left behind keeps its output open for a moment: a stop in between counts.
+func TestInterruptJustAfterTheScriptEnded(t *testing.T) {
+	e := setup(t)
+	e.withScript(t, "sleep 5 & echo ready")
+	id := e.create(t, protocol.PermissionAll, "干活").ID
+	e.waitEvent(t, id, "the script says something", isType(protocol.EventInitScriptOutput))
+	time.Sleep(300 * time.Millisecond)
+	if err := e.m.Interrupt(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, id, protocol.TaskInterrupted)
+	time.Sleep(200 * time.Millisecond)
+	if n := len(find(e.events(t, id), protocol.EventUserMessage)); n != 0 || e.is(t, id) != protocol.TaskInterrupted {
+		t.Fatalf("the agent got %d messages, %s", n, e.is(t, id))
+	}
+	if err := e.m.RetryInitScript(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, id, protocol.TaskIdle)
+}

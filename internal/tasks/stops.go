@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -92,13 +93,39 @@ func (m *Manager) unstop(ctx context.Context, t *task) error {
 	return nil
 }
 
-// stopped has t, whose turn was just ended by a stop, go on when whoever stopped it has already said with what;
-// otherwise what is queued waits. Caller holds t.mu.
+// stopped has t, whose turn was just ended by a stop, go on when whoever stopped it, or the user, has already said with
+// what; otherwise what is queued waits. Caller holds t.mu.
 func (m *Manager) stopped(ctx context.Context, t *task) error {
-	if t.stop == nil || !t.stop.Wanted || t.deleting.Load() || m.closing.Load() {
+	next := t.next
+	t.next = nil
+	if t.deleting.Load() || m.closing.Load() {
 		return m.pauseQueue(ctx, t)
 	}
-	return m.takeUp(ctx, t)
+	wanted := t.stop != nil && t.stop.Wanted
+	if len(next) == 0 && wanted {
+		return m.takeUp(ctx, t)
+	}
+	if !wanted {
+		if err := m.pauseQueue(ctx, t); err != nil {
+			return err
+		}
+	}
+	for _, id := range next {
+		q, err := m.opt.Store.Queued(ctx, t.t.ID, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue // withdrawn
+		}
+		if err == nil {
+			err = m.deliverQueued(ctx, t, q)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if wanted && !active(t) {
+		return m.takeUp(ctx, t)
+	}
+	return nil
 }
 
 // takeUp has a task at rest take up its queue again, first what it was made for if it never got to that. Caller holds
