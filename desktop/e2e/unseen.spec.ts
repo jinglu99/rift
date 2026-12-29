@@ -400,6 +400,38 @@ test('what comes in while the window is put away is new once it is back', async 
   await expect(t.latest).toHaveCount(0);
 });
 
+test('the reader stays where they were led to when the browser moves the page as more comes in', async () => {
+  const t = await start();
+  await t.leave();
+  await t.talk();
+  await t.row.click();
+  await expect(t.line).toBeInViewport();
+  // Its scroll anchoring moves the page together with what is put in, when it holds something further down still.
+  const moved = await t.feed.evaluateHandle((feed) => {
+    const count = { n: 0 };
+    for (const name of ['appendChild', 'insertBefore'] as const) {
+      const real = Node.prototype[name] as (...a: unknown[]) => Node;
+      Object.assign(Node.prototype, {
+        [name](this: Node, ...args: unknown[]) {
+          const put = real.apply(this, args);
+          if (feed.contains(this)) {
+            feed.scrollTop = feed.scrollHeight;
+            count.n++;
+          }
+          return put;
+        },
+      });
+    }
+    return count;
+  });
+  await t.say('后来又说的');
+  await expect(t.feed.getByText('收到：后来又说的')).toBeAttached();
+  await t.ends();
+  expect(await moved.evaluate((c) => c.n)).toBeGreaterThan(0);
+  await expect(t.line).toBeInViewport();
+  await expect(t.latest).toBeVisible();
+});
+
 test('a message that is slow to go leaves the conversation the user went on to alone', async () => {
   const { t, page, answers, count } = await withBoss();
   await openNewTask(page);
