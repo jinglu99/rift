@@ -22,7 +22,7 @@ import {
 } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
-import { BossRows } from '@/components/bosses';
+import { BossRows, useBossesOn } from '@/components/bosses';
 import { CutOffCard } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
@@ -59,6 +59,7 @@ export function Overview(props: {
   const { view, me, deviceName, deviceOnline, seen } = useTaskStore();
   const [start] = useState(() => peekKept<number>('home.at') || 0);
   const groups = list.sections.filter((s) => s.total);
+  const bosses = useBossesOn(only).length > 0;
   const muted = mutedProjects.useAll();
   const [menu, setMenu] = useState<Section | null>(null);
   // Beside a page they are rows: there is no room for cards, and a swipe there folds the list.
@@ -142,7 +143,7 @@ export function Overview(props: {
             )}
           </>
         }
-        ListEmptyComponent={<NoTasks only={only} />}
+        ListEmptyComponent={bosses ? undefined : <NoTasks only={only} />}
         ItemSeparatorComponent={Line}
         renderItem={({ item }) => (
           <GroupRow
@@ -167,7 +168,7 @@ export function Overview(props: {
 }
 
 // BoardEntry leads to the board, and says how much of it waits.
-function BoardEntry() {
+export function BoardEntry() {
   const c = usePalette();
   const { boards } = useTaskStore();
   const { split } = usePanes();

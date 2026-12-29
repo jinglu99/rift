@@ -167,6 +167,18 @@ describe('the panel of a boss', () => {
     expect(part('任务').getByText(/^没有派出去的事/)).toBeOnTheScreen();
   });
 
+  it('says how much of a talk is unread once it was opened', async () => {
+    await begin([
+      talk('c1', {
+        title: '要不要涨价',
+        unread: 2,
+        seen_at: new Date().toISOString(),
+      }),
+    ]);
+    await open();
+    expect(part('单独聊').getByLabelText('2 条没看过')).toBeOnTheScreen();
+  });
+
   it('puts talks of long ago behind a line', async () => {
     const at = new Date(Date.now() - 9 * 86_400_000).toISOString();
     await begin([

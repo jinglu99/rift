@@ -456,6 +456,15 @@ describe('answers of a boss that were not read', () => {
     expect(row().getByText('登录怎么改')).toBeTruthy();
   });
 
+  it('are there in a list without groups as well', async () => {
+    await begin({ size: phone, tasks: [boss({ unread: 3 })] });
+    await fireEvent.press(screen.getByLabelText(/^分组和排序：/));
+    await fireEvent.press(screen.getByRole('radio', { name: '不分组' }));
+    await wait();
+    expect(screen.queryByText('还没有任务')).toBeNull();
+    expect(screen.queryByLabelText('3 条没看过')).toBeTruthy();
+  });
+
   it('are put aside from its menu', async () => {
     await begin({ size: phone, tasks: [boss({ unread: 120 })] });
     await wait();

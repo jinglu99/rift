@@ -5,6 +5,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
+import { BossRows, useBossesOn } from '@/components/bosses';
 import { CutOffCard } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import {
@@ -61,6 +62,7 @@ export function TaskList(props: {
   });
   const { list, now, only } = listing;
   const { split } = usePanes();
+  const bosses = useBossesOn(only).length > 0 && !archived;
   // Where the reader was, for when the list moves beside a page or back.
   const place = archived ? '' : 'home.at';
   const [start] = useState(() => (place && peekKept<number>(place)) || 0);
@@ -140,10 +142,11 @@ export function TaskList(props: {
             {props.top}
             {!archived && <Waiting listing={listing} />}
             {!archived && <CutOffCard listing={listing} />}
+            {!archived && <BossRows listing={listing} />}
           </>
         }
         ListEmptyComponent={
-          list.waiting.length > 0 && !split ? undefined : (
+          bosses || (list.waiting.length > 0 && !split) ? undefined : (
             <NoTasks archived={archived} only={only} />
           )
         }

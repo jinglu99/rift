@@ -8,9 +8,14 @@ const svgData = /^data:image\/svg\+xml[^,]*;base64,([A-Za-z0-9+/=]+)$/;
 // movingSvg returns the base64 of an SVG data URL that is animated, or ''.
 export function movingSvg(url: string): string {
   const data = svgData.exec(url)?.[1] ?? '';
-  return /<(\w+:)?(animate|set\b)|@(-webkit-)?keyframes/.test(atob(data))
-    ? data
-    : '';
+  try {
+    return /<(\w+:)?(animate|set\b)|@(-webkit-)?keyframes/.test(atob(data))
+      ? data
+      : '';
+  } catch {
+    // Damaged: the image view says so, instead of the page failing.
+    return '';
+  }
 }
 
 // Nothing but the image, which as an <img> runs no script and loads nothing itself.

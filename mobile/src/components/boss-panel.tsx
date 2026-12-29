@@ -144,59 +144,60 @@ function BossPanel(props: {
       />
     );
   };
-  const talk = (r: TalkRow) => (
-    <RightClick
-      key={r.task.key}
-      onMenu={() => {
-        props.onClose();
-        openMenu(r.task);
-      }}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={[
-          r.task.title,
-          r.look === 'new' && '有新回复',
-          r.time,
-        ]
-          .filter(Boolean)
-          .join('，')}
-        onPress={() => go(r.task)}
-        onLongPress={() => {
+  const talk = (r: TalkRow) => {
+    // Opened but not read to its end, it is nothing new any more and still has some.
+    const n = unreadOf(r.task, seen);
+    return (
+      <RightClick
+        key={r.task.key}
+        onMenu={() => {
           props.onClose();
           openMenu(r.task);
         }}
-        style={({ pressed }) => [styles.talk, { opacity: pressed ? 0.5 : 1 }]}
       >
-        <View style={styles.mark}>
-          {r.look === 'asks' ? (
-            <AwaitingDot />
-          ) : r.look === 'goes' ? (
-            <Spinner />
-          ) : (
-            <Icon name="message" size={16} color={c.textTertiary} />
-          )}
-        </View>
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.talkText,
-            ['new', 'asks'].includes(r.look) && styles.strong,
-            { color: r.look === 'away' ? c.textTertiary : c.text },
-          ]}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={[
+            r.task.title,
+            n > 0 ? `${n} 条没看过` : r.look === 'new' && '有新回复',
+            r.time,
+          ]
+            .filter(Boolean)
+            .join('，')}
+          onPress={() => go(r.task)}
+          onLongPress={() => {
+            props.onClose();
+            openMenu(r.task);
+          }}
+          style={({ pressed }) => [styles.talk, { opacity: pressed ? 0.5 : 1 }]}
         >
-          {r.task.title}
-        </Text>
-        {r.look === 'new' &&
-          (unreadOf(r.task, seen) > 0 ? (
-            <UnreadCount n={unreadOf(r.task, seen)} />
-          ) : (
-            <UnseenDot />
-          ))}
-        <Text style={[styles.small, { color: c.textTertiary }]}>{r.time}</Text>
-      </Pressable>
-    </RightClick>
-  );
+          <View style={styles.mark}>
+            {r.look === 'asks' ? (
+              <AwaitingDot />
+            ) : r.look === 'goes' ? (
+              <Spinner />
+            ) : (
+              <Icon name="message" size={16} color={c.textTertiary} />
+            )}
+          </View>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.talkText,
+              ['new', 'asks'].includes(r.look) && styles.strong,
+              { color: r.look === 'away' ? c.textTertiary : c.text },
+            ]}
+          >
+            {r.task.title}
+          </Text>
+          {n > 0 ? <UnreadCount n={n} /> : r.look === 'new' && <UnseenDot />}
+          <Text style={[styles.small, { color: c.textTertiary }]}>
+            {r.time}
+          </Text>
+        </Pressable>
+      </RightClick>
+    );
+  };
   const none = (text: string) => (
     <Text style={[styles.none, { color: c.textTertiary }]}>{text}</Text>
   );
