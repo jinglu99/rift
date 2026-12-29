@@ -115,6 +115,22 @@ func TestBossCommandsAreHeldToWhatTasksAre(t *testing.T) {
 	if got, why := b.judges(t, b.boss.ID, "cat ~/.rift/provider-secrets.json"); got != policy.Deny || !strings.Contains(why, "密钥") {
 		t.Errorf("a file with keys: %s %q", got, why)
 	}
+	if err := os.WriteFile(filepath.Join(b.opt.DataDir, "provider-secrets.json"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Its own folder is in riftd's.
+	for cmd, want := range map[string]policy.Outcome{"cat ../../provider-secrets.json": policy.Deny, `find ../.. -type f -exec cat {} +`: policy.Deny, "cat notes.md": policy.Allow, `find . -type f -exec cat {} +`: policy.Allow} {
+		if got, _ := b.judges(t, b.boss.ID, cmd); got != want {
+			t.Errorf("%s: %s, want %s", cmd, got, want)
+		}
+	}
+	b.lockBoss(t, func(x *task) {
+		for path, want := range map[string]policy.Outcome{"": policy.Allow, b.opt.DataDir: policy.Deny} {
+			if got, _ := b.m.decide(x, "Grep", map[string]any{"pattern": "x", "path": path}); got != want {
+				t.Errorf("a search in %q: %s, want %s", path, got, want)
+			}
+		}
+	})
 	b.send(t, b.boss.ID, "[[slow 20000]]")
 	b.wait(t, b.boss.ID, protocol.TaskRunning)
 	c := b.calls(context.Background(), b.boss.ID)

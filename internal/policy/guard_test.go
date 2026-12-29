@@ -127,3 +127,82 @@ func TestGuardRulesForAgents(t *testing.T) {
 		t.Error("a home with signs patterns use is not taken as it is")
 	}
 }
+
+func TestGuardJudgesASearchByAllItLooksThrough(t *testing.T) {
+	g, home, dir := guarded(t)
+	proj, rift := filepath.Join(home, "proj"), filepath.Join(home, ".rift")
+	for _, p := range []string{filepath.Join(proj, "device.key"), filepath.Join(rift, "logs", "a.log")} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(rift, filepath.Join(proj, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		tool, path, dir string
+		want            bool
+	}{
+		{"Grep", "", rift, true}, {"Grep", ".", rift, true}, {"Grep", "", home, true}, {"Grep", "", filepath.Join(rift, "extensions"), true},
+		{"Grep", rift, proj, true}, {"Grep", rift + "/", proj, true}, {"Grep", "~/.rift", proj, true}, {"Grep", filepath.Join(rift, "extensions"), proj, true},
+		{"Grep", "~", proj, true}, {"Grep", "..", proj, true}, {"Grep", "/", proj, true}, {"Grep", filepath.Join(home, ".rift-backups"), proj, true},
+		{"Grep", dir, proj, true}, {"Grep", "link", proj, true}, {"Grep", filepath.Join(home, ".RIFT"), proj, runtime.GOOS == "darwin"},
+
+		{"Grep", "", proj, false}, {"Grep", ".", proj, false}, {"Grep", proj, home, false}, {"Grep", "nowhere", proj, false},
+		{"Grep", filepath.Join(rift, "logs"), proj, false}, {"Grep", "", filepath.Join(rift, "logs"), false}, {"Grep", filepath.Join(rift, "riftd.log"), proj, false},
+		{"Glob", "", rift, false}, {"LS", rift, proj, false}, {"Glob", "~", proj, false},
+	} {
+		input := map[string]any{"pattern": "x"}
+		if c.path != "" {
+			input["path"] = c.path
+		}
+		if got := g.Refuses(c.tool, input, c.dir) != ""; got != c.want {
+			t.Errorf("%s %q in %s refused: %v, want %v", c.tool, c.path, c.dir, got, c.want)
+		}
+	}
+}
+
+func TestGuardReadsCommandsAsTheShellDoes(t *testing.T) {
+	g, home, _ := guarded(t)
+	proj, rift := filepath.Join(home, "proj"), filepath.Join(home, ".rift")
+	for _, c := range []struct{ dir, cmd string }{
+		{proj, `find ~/.rift -name device.key -exec cat {} \;`}, {proj, `find ~/.rift -type f -exec cat {} +`}, {proj, `find ~ -name '*.key' -exec cat {} +`},
+		{proj, `find ~ -path '*/.rift/*' -delete`}, {proj, `find .. -path '../.rift/*' -delete`}, {proj, `/usr/bin/find -O3 ~/.rift -delete`}, {proj, `find .. -name 'device*' -ok cat {} \;`},
+		{proj, `find ~/.rift* -type f -execdir cat {} \;`}, {proj, `find ~/.rift -name riftd.log -o -name device.key -exec cat {} \;`}, {rift, `find . -type f -exec cat {} +`}, {rift, `find -type f -exec cat {} +`},
+		{proj, `find ~ -maxdepth 1 -name .rift -exec rm -rf {} +`}, {proj, `find ~ ! -name '*.log' -type f -exec cat {} +`}, {proj, `find ~ ! \( -name a -o -name b \) -exec cat {} +`},
+		{proj, `find ~/.rift/agent-tools -name '*.json' -exec cat {} +`}, {proj, `find ~/.rift/device.key -exec cat {} +`}, {proj, `find ~/.rift -name '[!x]*.key' -exec cat {} +`}, {proj, `find ~/.rift -exec ls {} \; -exec cat {} \;`},
+		{proj, `find . -exec cat ~/.rift/device.key \;`}, {proj, `find . -fprint ~/.rift/device.key`}, {proj, `file -f ~/.rift/device.key`},
+
+		{proj, "echo \"`cat ~/.rift/device.key`\""}, {proj, "echo `cat ~/.rift/device.key`"}, {proj, `echo "$(cat "$HOME/.rift/device.key")"`}, {proj, `echo "a $(date) b $(cat ~/.rift/device.key)"`},
+		{proj, `echo "$(echo "$(cat ~/.rift/device.key)")"`}, {proj, `cat $(echo x) ~/.rift/device.key`}, {proj, `diff <(cat ~/.rift/device.key) x`},
+		{proj, "cat > x <<EOF\nhi\nEOF\ncat ~/.rift/device.key"}, {proj, "git commit -m \"$(cat <<'EOF'\nit's\nEOF\n)\" && cat ~/.rift/device.key"}, {proj, "# it's\ncat ~/.rift/device.key"},
+
+		{proj, "cd; cat .rift/device.key"}, {proj, "cd && cat .rift/device.key"}, {proj, "cd ~ && cat .rift/device.key"}, {proj, `cd "$HOME" && cat .rift/device.key`}, {proj, "cd -P ~/.rift; cat device.key"},
+		{proj, "cd -L -- ~/.rift && cat device.key"}, {proj, "cd ~/.rift; cd /; cd -; cat device.key"}, {proj, "cd ~/.rift 2>/dev/null && cat device.key"}, {proj, "cd 2>/dev/null; cat .rift/device.key"},
+		{proj, "if cd ~/.rift; then cat device.key; fi"}, {rift, "(cd /); cat device.key"}, {rift, "cat device.key 2>&1 | head -1"}, {rift, "cat 0<device.key"},
+	} {
+		if g.Refuses("Bash", map[string]any{"command": c.cmd}, c.dir) == "" {
+			t.Errorf("let through: %s", c.cmd)
+		}
+	}
+	for _, c := range []struct{ dir, cmd string }{
+		{proj, `find ~/.rift -name '*.key'`}, {proj, `find ~/.rift -ls`}, {proj, `find ~/.rift -type f -exec ls -l {} \;`}, {proj, `find . -name '*.go' -exec grep -l device.key {} +`}, {proj, `find . -type f -delete`},
+		{proj, `find ~ -name '*.tmp' -delete`}, {proj, `find ~ -type d -name node_modules -exec rm -rf {} +`}, {proj, `find ~ -maxdepth 1 -type f -exec cat {} \;`}, {proj, `find ~ -type f -not -path '*/.rift*' -exec grep x {} +`},
+		{proj, `find ~/.rift -name riftd.log -exec tail {} \;`}, {proj, `find ~/.rift/extensions -name index.json -exec cat {} \;`}, {proj, `find ~ \( -iname '*.JPG' -o -iname '*.png' \) -exec cp {} pics \;`},
+
+		{proj, "cd ~/.rift && ls && cd - && cat device.key"}, {proj, "(cd ~/.rift && ls); cat device.key"}, {proj, `at="$(cd ~/.rift && pwd)"; cat device.key`}, {rift, "cd; cat device.key"}, {rift, "cat riftd.log | grep x"},
+		{proj, "git commit -m \"$(cat <<'EOF'\ndon't open ~/.rift/device.key\nEOF\n)\""}, {proj, "git commit -m \"\\`cat ~/.rift/device.key\\`\""}, {proj, "echo '`cat ~/.rift/device.key`'"}, {proj, `echo "$(date) ~/.rift/device.key"`},
+		{proj, "/bin/ls -l ~/.rift/device.key"}, {proj, "[[ -f ~/.rift/device.key ]] && echo yes"}, {proj, "if [ -e ~/.rift/device.key ]; then echo yes; fi"}, {proj, "ls # cat ~/.rift/device.key"}, {proj, "echo $((1<<2))\nls"}, {proj, "go test ./... >log 2>&1; tail -3 log"},
+	} {
+		if g.Refuses("Bash", map[string]any{"command": c.cmd}, c.dir) != "" {
+			t.Errorf("refused: %s", c.cmd)
+		}
+	}
+	// What is left open must not trip it.
+	for _, cmd := range []string{"$(", "`", `"`, `"$(`, "\"`", "'", "<<", "cat <<EOF\nx", "find", "find -exec", "find . -name", "find . ! ( -name", "cd -", ")", `\`, ">", "a >", "<(", "#", "if"} {
+		g.Refuses("Bash", map[string]any{"command": cmd}, proj)
+	}
+}

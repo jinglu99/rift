@@ -28,6 +28,7 @@ func TestAutoDoesNotAskToLook(t *testing.T) {
 	pr, _ := e.wd.ProjectFor(e.workdir)
 	base := protocol.Task{Workdir: pr.Path, PermissionMode: protocol.PermissionAuto}
 	with := func(change func(*protocol.Task)) protocol.Task { x := base; change(&x); return x }
+	agy := with(func(x *protocol.Task) { x.Agent = protocol.AgentAntigravity })
 	bash := func(cmd string) map[string]any { return map[string]any{"command": cmd} }
 	for _, c := range []struct {
 		name  string
@@ -46,8 +47,10 @@ func TestAutoDoesNotAskToLook(t *testing.T) {
 		{"in a chat, its own folder", with(func(x *protocol.Task) { x.Chat = true }), bash("ls"), policy.Allow},
 		{"in a chat, beyond it", with(func(x *protocol.Task) { x.Chat, x.Workdir = true, filepath.Join(pr.Path, "sub") }), bash("cat ../a.go"), policy.Ask},
 		{"from a folder of the project", with(func(x *protocol.Task) { x.Workdir = filepath.Join(pr.Path, "sub") }), bash("cat ../a.go"), policy.Allow},
-		{"agy, elsewhere", base, map[string]any{"command": "ls", "Cwd": other}, policy.Ask},
-		{"agy, here", base, map[string]any{"command": "ls", "Cwd": pr.Path}, policy.Allow},
+		{"agy, elsewhere", agy, map[string]any{"command": "ls", "Cwd": other}, policy.Ask},
+		{"agy, here", agy, map[string]any{"command": "ls", "Cwd": pr.Path}, policy.Allow},
+		{"agy, further in", agy, map[string]any{"command": "ls", "Cwd": "sub"}, policy.Allow},
+		{"agy, beside it", agy, map[string]any{"command": "ls", "Cwd": "../other"}, policy.Ask},
 	} {
 		x := &task{t: c.task, pending: map[string]pendingReq{}}
 		x.kin = kinOf(c.task)
