@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  hideTasks,
   replyParts,
   replyTurns,
   reportsOf,
   taskIn,
 } from '../../shared/bossreply';
 import { quoteLook } from '../../shared/quote';
+import { hideTasks } from '../../shared/tasklink';
 import type { Block } from '../../shared/state';
 import type { TurnEnd } from '../../shared/turns';
 import type { MessageFrom } from '../../shared/types';

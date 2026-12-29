@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import type { Thing } from '../../../shared/board';
 import type { Boss } from '../../../shared/bosses';
 import {
@@ -11,6 +11,7 @@ import {
   type TalkRow,
 } from '../../../shared/bosspanel';
 import type { BossRow, BossWork } from '../../../shared/bosswork';
+import { isCut } from '../../../shared/cutoff';
 import type { DeviceTask } from '../../../shared/state';
 import type { Event } from '../../../shared/types';
 import { OtherTasks } from '../Bosses';
@@ -256,12 +257,16 @@ function WorkRow(props: {
   // It stays off once it was done, until what comes of it is here.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { going, failed } = t.cut_off ?? {};
+  // How it goes on with what was cut off changes no time of the task.
+  useEffect(() => setError(''), [going, failed]);
   const run = async () => {
     setBusy(true);
     setError('');
     const why = await props.act();
-    if (why === null) return;
-    setError(why);
+    // It may fail to go on in the very same way, with nothing to tell; asked twice, it still goes on once.
+    if (why === null && !isCut(t)) return;
+    setError(why ?? '');
     setBusy(false);
   };
   const line = error || text;

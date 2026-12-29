@@ -52,6 +52,7 @@ function Card({ rows, c, actions }: CardProps) {
     );
     setBusy((b) => new Set([...b].filter((k) => !keys.includes(k))));
   };
+  // Those the user has not decided on yet.
   const idle = rows.filter(
     (r) => !busy.has(r.task.key) && !r.task.cut_off?.going,
   );
@@ -120,7 +121,8 @@ function Card({ rows, c, actions }: CardProps) {
         <div className="wait-acts">
           <button
             className="btn sm secondary"
-            onClick={() => void run(rows, actions.later)}
+            disabled={idle.length === 0}
+            onClick={() => void run(idle, actions.later)}
           >
             先不管
           </button>

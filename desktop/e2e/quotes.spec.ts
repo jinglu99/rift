@@ -168,3 +168,100 @@ test('takes all of another conversation along: short in full, long as an outline
   ]);
   expect(said.text).toContain('这是目录，不是全文');
 });
+
+test('a message goes once however often it is sent, and is kept when it could not go', async () => {
+  test.setTimeout(180_000);
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box } = rig;
+  const make = async (prompt: string, n: number) => {
+    await riftdCall(box.socket, 'POST', '/v1/tasks', {
+      agent: 'claude-code',
+      workdir: rig.workdir,
+      permission_mode: 'ask',
+      prompt,
+      client_msg_id: `o${n}`,
+    });
+  };
+  await make(
+    `首页改版怎么排？\n\n${'不做轮播，只放一张大图。'.repeat(500)}`,
+    1,
+  );
+  await make('写首页', 2);
+  await loginWeb(page);
+  await page.locator('.side-list .item', { hasText: '写首页' }).first().click();
+  await expect(page.getByText('收到：写首页')).toBeVisible({ timeout: 20_000 });
+
+  const input = page.getByLabel('消息', { exact: true });
+  const composer = page.locator('.composer');
+  const strip = composer.getByRole('list', { name: '引用' });
+  const alert = composer.getByRole('alert');
+  const quoteAll = async () => {
+    await page.getByRole('button', { name: '引用', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: '引用' });
+    await picker.getByRole('button', { name: /首页改版怎么排/ }).click();
+    await picker.getByRole('radio', { name: '整个对话' }).click();
+    await picker.getByRole('button', { name: '引用整个对话' }).click();
+    await expect(strip.getByRole('listitem')).toHaveCount(1);
+  };
+  const posts: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST')
+      posts.push(new URL(r.url()).pathname.split('/').pop()!);
+  });
+  const posted = (what: string) => posts.filter((p) => p === what).length;
+
+  // The file with all of it takes a while to get there.
+  let go = () => {};
+  const held = new Promise<void>((r) => (go = r));
+  await page.route('**/attachments', async (r) => {
+    await held;
+    await r.continue();
+  });
+  await quoteAll();
+  await input.fill('按这段来');
+  await input.press('Enter');
+  await input.press('Enter');
+  await expect.poll(() => posted('attachments')).toBeGreaterThan(0);
+  await input.press('Enter');
+  go();
+  await expect(strip).toHaveCount(0);
+  await expect(input).toHaveValue('');
+  await expect(page.getByText(/^收到：按这段来/)).toBeVisible();
+  expect([posted('attachments'), posted('messages')]).toEqual([1, 1]);
+  await expect(page.locator('.me', { hasText: '按这段来' })).toHaveCount(1);
+  await page.unroute('**/attachments');
+
+  // It could not go: all of it is still there, to be sent again.
+  await quoteAll();
+  await input.fill('还是按这段');
+  await page.route('**/messages', (r) =>
+    r.fulfill({ status: 502, json: { error: '设备没有回答' } }),
+  );
+  await input.press('Enter');
+  await expect(alert).toHaveText('设备没有回答');
+  await expect(input).toHaveValue('还是按这段');
+  await expect(strip.getByRole('listitem')).toHaveCount(1);
+  await page.unroute('**/messages');
+  await input.press('Enter');
+  await expect(strip).toHaveCount(0);
+  await expect(page.locator('.me', { hasText: '还是按这段' })).toHaveCount(1);
+
+  // While its device is away it says so instead of trying.
+  await box.stop();
+  // The page asks for the devices every 15 seconds.
+  await expect(
+    page.getByRole('status').filter({ hasText: 'box 离线' }),
+  ).toBeVisible({ timeout: 60_000 });
+  await input.fill('等你上线');
+  posts.length = 0;
+  await input.press('Enter');
+  await expect(alert).toHaveText('连不上任务所在的设备');
+  await expect(input).toHaveValue('等你上线');
+  expect(posted('messages')).toBe(0);
+  await box.restart();
+  await expect(alert).toHaveCount(0, { timeout: 60_000 });
+  await input.press('Enter');
+  await expect(page.locator('.me', { hasText: '等你上线' })).toHaveCount(1);
+  await expect(input).toHaveValue('');
+});

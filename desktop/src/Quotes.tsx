@@ -9,7 +9,6 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { bytesOf } from '../../shared/attachments';
-import { hideTasks } from '../../shared/bossreply';
 import { clockTime } from '../../shared/format';
 import {
   moveImages,
@@ -18,6 +17,7 @@ import {
   quoteLook,
   quoteWhen,
 } from '../../shared/quote';
+import { hideTasks } from '../../shared/tasklink';
 import type { AttachmentRef } from '../../shared/types';
 import { fileOf, MAX_WHOLE_BYTES, TOO_LONG } from '../../shared/wholechat';
 import { fetchAttachment } from './AttachmentViews';
@@ -155,6 +155,7 @@ export function QuotedText(props: {
   onClose: () => void;
 }) {
   const { q, onClose } = props;
+  const text = hideTasks(q.text);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -198,9 +199,7 @@ export function QuotedText(props: {
             type="button"
             className="btn secondary sm"
             onClick={() =>
-              void window.rift
-                .copy(hideTasks(q.text))
-                .then(() => setCopied(true))
+              void window.rift.copy(text).then(() => setCopied(true))
             }
           >
             {copied ? '已复制' : '复制'}
@@ -220,7 +219,7 @@ export function QuotedText(props: {
           </p>
         )}
         <div className="lb-body md">
-          <Markdown text={q.text} />
+          <Markdown text={text} />
         </div>
       </div>
     </div>,

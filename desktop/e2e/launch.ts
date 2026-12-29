@@ -237,7 +237,12 @@ export type Network = {
     name: string,
     body?: Record<string, string>,
     first?: (d: Device) => Promise<void>,
-  ) => Promise<Device>;
+  ) => Promise<AddedDevice>;
+};
+
+export type AddedDevice = Device & {
+  // Kills its riftd unless that is gone already, and starts it again with what it had.
+  restart: () => Promise<void>;
 };
 
 async function loginDevice(
@@ -335,11 +340,19 @@ async function startNetwork(
     addDevice: async (name, body, first) => {
       const home = path.join(dir, name);
       fs.mkdirSync(home);
-      const d = await startDevice(
-        home,
-        ['--fake-tailnet', tailnet, '--name', name, trustRefresh],
-        procs,
-      );
+      const start = () =>
+        startDevice(
+          home,
+          ['--fake-tailnet', tailnet, '--name', name, trustRefresh],
+          procs,
+        );
+      const d: AddedDevice = {
+        ...(await start()),
+        restart: async () => {
+          await d.stop();
+          Object.assign(d, await start());
+        },
+      };
       await first?.(d);
       await loginDevice(d.socket, body ?? asAdmin(base));
       return d;
@@ -635,7 +648,7 @@ export type WebRig = {
   page: Page;
   url: string;
   // The device the browser works on, with one allowed working directory.
-  box: Device;
+  box: AddedDevice;
   workdir: string;
   close: () => Promise<void>;
 };
@@ -646,7 +659,7 @@ export async function launchWeb({ withDevice = true } = {}): Promise<WebRig> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rift'));
   const procs: ChildProcess[] = [];
   const net = await startNetwork(dir, procs);
-  let box: Device | undefined;
+  let box: AddedDevice | undefined;
   let workdir = '';
   if (withDevice) {
     box = await net.addDevice('box');
