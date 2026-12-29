@@ -1,0 +1,34 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-29T12:10:00Z"
+ },
+ "title": "手机浏览器打开网页版：标题栏按钮出界",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 852,
+   "h": 550,
+   "title": "390 宽：现在和改后"
+  },
+  "w360.dc.html": {
+   "x": 0,
+   "y": 670,
+   "w": 792,
+   "h": 550,
+   "title": "360 宽：现在和改后"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "w360.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}
