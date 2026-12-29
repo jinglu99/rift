@@ -1,0 +1,245 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-30T04:00:00Z"
+  },
+  "title": "总管回复带上你说的那句",
+  "launch": {
+    "view": "canvas",
+    "page": "compare"
+  },
+  "pages": [
+    {
+      "id": "compare",
+      "name": "1 两种放法（先看这页）"
+    },
+    {
+      "id": "desk",
+      "name": "2 电脑（照放法一）"
+    },
+    {
+      "id": "phone",
+      "name": "3 手机（照放法一）"
+    },
+    {
+      "id": "rules",
+      "name": "4 等你定的、规则"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 2020,
+      "h": 986,
+      "title": "电脑 · 一次汇报几件事：现在、放法一、放法二",
+      "page": "compare"
+    },
+    "c-phone-many.dc.html": {
+      "x": 2100,
+      "y": 0,
+      "w": 1330,
+      "h": 1306,
+      "title": "手机 · 一次汇报几件事：现在、放法一、放法二",
+      "page": "compare"
+    },
+    "c-desk-one.dc.html": {
+      "x": 0,
+      "y": 1706,
+      "w": 2020,
+      "h": 578,
+      "title": "电脑 · 只汇报一件事",
+      "page": "compare"
+    },
+    "c-phone-one.dc.html": {
+      "x": 2100,
+      "y": 1706,
+      "w": 1330,
+      "h": 756,
+      "title": "手机 · 只汇报一件事",
+      "page": "compare"
+    },
+    "d-full.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 900,
+      "title": "改后 · 放法一在完整窗口里的样子",
+      "page": "desk"
+    },
+    "d-jump.dc.html": {
+      "x": 1260,
+      "y": 0,
+      "w": 780,
+      "h": 700,
+      "title": "改后 · 点引用，跳回你说这句话的地方",
+      "page": "desk"
+    },
+    "d-long.dc.html": {
+      "x": 0,
+      "y": 1360,
+      "w": 1360,
+      "h": 616,
+      "title": "改后 · 你说的那句很长时",
+      "page": "desk"
+    },
+    "d-none.dc.html": {
+      "x": 1440,
+      "y": 1360,
+      "w": 700,
+      "h": 690,
+      "title": "改后 · 没有你的原话时：和现在一样，什么都不加",
+      "page": "desk"
+    },
+    "d-cases.dc.html": {
+      "x": 0,
+      "y": 2370,
+      "w": 2020,
+      "h": 844,
+      "title": "改后 · 几种特别的情况（放法一）",
+      "page": "desk"
+    },
+    "p-one.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "改后 · 只汇报一件事",
+      "page": "phone"
+    },
+    "p-many.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 1070,
+      "title": "改后 · 一次汇报几件事（画长了，方便看全）",
+      "page": "phone"
+    },
+    "p-jump.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "改后 · 点引用，跳回你说这句话的地方",
+      "page": "phone"
+    },
+    "p-long.dc.html": {
+      "x": 0,
+      "y": 1430,
+      "w": 900,
+      "h": 826,
+      "title": "改后 · 你说的那句很长时",
+      "page": "phone"
+    },
+    "p-none.dc.html": {
+      "x": 980,
+      "y": 1430,
+      "w": 390,
+      "h": 844,
+      "title": "改后 · 没有你的原话时：第二件什么都不加",
+      "page": "phone"
+    },
+    "r-ok.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1360,
+      "h": 650,
+      "title": "等你定 · 你只回了「可以」，总管才开始做：引用哪一句",
+      "page": "rules"
+    },
+    "r-rules.dc.html": {
+      "x": 1440,
+      "y": 0,
+      "w": 860,
+      "h": 520,
+      "title": "什么时候引用、引用哪句",
+      "page": "rules"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "c-phone-many.dc.html",
+    "c-desk-one.dc.html",
+    "c-phone-one.dc.html",
+    "d-full.dc.html",
+    "d-jump.dc.html",
+    "d-long.dc.html",
+    "d-none.dc.html",
+    "d-cases.dc.html",
+    "p-one.dc.html",
+    "p-many.dc.html",
+    "p-jump.dc.html",
+    "p-long.dc.html",
+    "p-none.dc.html",
+    "r-ok.dc.html",
+    "r-rules.dc.html"
+  ],
+  "notes": {
+    "c0": {
+      "kind": "title1",
+      "x": 0,
+      "y": -240,
+      "text": "等你定：引用放在哪里。一次汇报几件事",
+      "maxW": 3430,
+      "page": "compare"
+    },
+    "c1": {
+      "kind": "title1",
+      "x": 0,
+      "y": 1466,
+      "text": "同样两种放法，只汇报一件事",
+      "maxW": 3430,
+      "page": "compare"
+    },
+    "d0": {
+      "kind": "title1",
+      "x": 0,
+      "y": -240,
+      "text": "电脑：放法一在整个窗口里，和点了以后",
+      "maxW": 2040,
+      "page": "desk"
+    },
+    "d1": {
+      "kind": "title1",
+      "x": 0,
+      "y": 1120,
+      "text": "很长的话，和没有原话",
+      "maxW": 2140,
+      "page": "desk"
+    },
+    "d2": {
+      "kind": "title1",
+      "x": 0,
+      "y": 2130,
+      "text": "几种特别的情况",
+      "maxW": 2020,
+      "page": "desk"
+    },
+    "p0": {
+      "kind": "title1",
+      "x": 0,
+      "y": -240,
+      "text": "手机：放法一",
+      "maxW": 1330,
+      "page": "phone"
+    },
+    "p1": {
+      "kind": "title1",
+      "x": 0,
+      "y": 1190,
+      "text": "很长的话，和没有原话",
+      "maxW": 1370,
+      "page": "phone"
+    },
+    "r0": {
+      "kind": "title1",
+      "x": 0,
+      "y": -240,
+      "text": "等你定的一处，和其他规则",
+      "maxW": 2300,
+      "page": "rules"
+    }
+  },
+  "designSystems": []
+}
