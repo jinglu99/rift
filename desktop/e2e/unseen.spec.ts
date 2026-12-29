@@ -53,9 +53,18 @@ function from(page: Page, box: WebRig['box'], id: string) {
         return (r.data as Task[]).find((x) => x.id === id)?.status;
       })
       .toMatch(/idle|interrupted/);
+  // arrived waits until riftd has so much of an answer, whether or not anybody looks at it.
+  const arrived = (text: string) =>
+    expect
+      .poll(async () => {
+        const at = `/v1/tasks/${id}/events?before=0&limit=100`;
+        return JSON.stringify((await riftdCall(box.socket, 'GET', at)).data);
+      })
+      .toContain(text);
   return {
     leave: () => openNewTask(page),
     say,
+    arrived,
     ends,
     // talk has it answer more than fits on the screen.
     talk: async () => {
@@ -92,6 +101,8 @@ test('a task with something new opens at the first of it, and output does not mo
   const t = await start();
   await t.leave();
   await t.say('[[stream]]');
+  // Opened with less than a screen of it there, the feed could not scroll far enough, and would not move later.
+  await t.arrived('第 60 段');
   await t.row.click();
   await expect(t.feed.getByText('第 60 段', { exact: true })).toBeAttached();
   // A little of what was there before stays above it.

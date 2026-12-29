@@ -10,7 +10,7 @@ import { isUnseen, unreadOf } from '@shared/seen';
 import { taskOf } from '@shared/state';
 import type { Avatar, MessageFrom } from '@shared/types';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -634,25 +634,68 @@ export function Aside(props: {
   );
 }
 
-// Whom is the choice of whom a new conversation is with; '' is a new agent.
+// Whom is the choice of whom a new conversation is with; '' is a new agent. small leaves only their faces, and the name
+// of the one that is chosen.
 export function Whom(props: {
   bosses: Boss[];
   value: string;
+  small?: boolean;
   onPick(key: string): void;
 }) {
   const c = usePalette();
   const { deviceName } = useTaskStore();
   const { width } = useWindowDimensions();
-  const { bosses } = props;
+  const strip = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { bosses, small } = props;
   const one = (key: string, name: string, sub: string, b?: Boss) => {
     const on = key === props.value;
+    const says = {
+      accessibilityRole: 'radio',
+      accessibilityState: { checked: on },
+      accessibilityLabel: `${name}，${sub}`,
+      onPress: () => props.onPick(key),
+    } as const;
+    if (small)
+      return (
+        <Pressable
+          key={key}
+          {...says}
+          // One of many may be out of sight, with the face before it to show that there are more.
+          onLayout={
+            on
+              ? (e) =>
+                  strip.current?.scrollTo({
+                    x: Math.max(0, e.nativeEvent.layout.x - 44),
+                    animated: false,
+                  })
+              : undefined
+          }
+          style={[
+            styles.face44,
+            on && [
+              styles.chosen,
+              { backgroundColor: c.surface, borderColor: c.text },
+            ],
+          ]}
+        >
+          <Face name={b?.name} avatar={b?.avatar} size={32} />
+          {on && (
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.title,
+                { color: c.text, maxWidth: Math.min(width * 0.4, 240) },
+              ]}
+            >
+              {name}
+            </Text>
+          )}
+        </Pressable>
+      );
     return (
       <Pressable
         key={key}
-        accessibilityRole="radio"
-        accessibilityState={{ checked: on }}
-        accessibilityLabel={`${name}，${sub}`}
-        onPress={() => props.onPick(key)}
+        {...says}
         style={[
           styles.whom,
           {
@@ -679,13 +722,14 @@ export function Whom(props: {
   };
   return (
     <ScrollView
+      ref={strip}
       horizontal
       accessibilityRole="radiogroup"
       accessibilityLabel="和谁聊"
       keyboardShouldPersistTaps="handled"
       showsHorizontalScrollIndicator={false}
-      style={styles.strip}
-      contentContainerStyle={styles.choices}
+      style={small ? styles.faces : styles.strip}
+      contentContainerStyle={small ? styles.facesIn : styles.choices}
     >
       {bosses.map((b) =>
         one(
@@ -815,7 +859,24 @@ const styles = StyleSheet.create({
   },
   toTaskText: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
   goText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  strip: { flexGrow: 0 },
+  strip: { flexGrow: 0, flexShrink: 0 },
+  faces: { flex: 1 },
+  facesIn: { gap: space.xs, paddingRight: space.md },
+  face44: {
+    minWidth: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chosen: {
+    flexDirection: 'row',
+    gap: space.sm,
+    paddingLeft: 5,
+    paddingRight: 14,
+    borderWidth: 2,
+    borderRadius: radius.pill,
+    boxShadow: shadow.token,
+  },
   choices: {
     gap: 10,
     paddingHorizontal: 20,

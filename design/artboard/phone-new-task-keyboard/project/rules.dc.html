@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>要你定的</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/new-task.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 560px; height: 979px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div class="rules" style="width:560px;height:979px"><h2>要你定的</h2><p>打字的时候，要 <b>A 收起来</b>，还是 <b>B 整页能滚</b>？推荐 A。</p><h3>为什么推荐 A</h3><ul><li>打字时最要紧的是看见自己写的字，A 留的地方是 B 的两倍。</li><li>设备、项目、权限、Agent 不用滚就看得到当前选的是什么。</li><li>代价：改选项要多点一下，先展开再选。</li></ul><h3>A 的规则</h3><ul><li>键盘弹出、又放不下时才收；收起键盘就恢复原样。平板地方够，不收。</li><li>上面的头像点一下就换人，不用先展开；总管多了可以左右滑。</li><li>选项那一块放不下就换行，权限不会被省略号截掉。</li><li>输入框最少留三行。加附件、打「/」出命令、有报错时，让别的地方缩，不缩它。</li><li>初始化脚本跑不跑，展开后才看得到。</li></ul><h3>两种都会做</h3><ul><li>去掉单独占一行的「，」和「里，」。</li><li>「＋」和「开始」一直贴在键盘上面。</li><li>选总管和选新的 Agent 用同一套规则。</li></ul></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":979}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
