@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -308,6 +309,18 @@ func relFiles(dir string, files []string) []string {
 		}
 	}
 	return out
+}
+
+// retire is detach for a process that may have left something running in the background, which ends with it. Caller holds
+// t.mu.
+func (m *Manager) retire(ctx context.Context, t *task) agent.Session {
+	if t.sess == nil {
+		return nil
+	}
+	if err := m.endSteps(ctx, t); err != nil {
+		log.Printf("task %s: %v", t.t.ID, err)
+	}
+	return m.detach(t)
 }
 
 // detach takes the process off t, so that the next message starts a new one; the caller closes it once t.mu is let

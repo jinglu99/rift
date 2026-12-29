@@ -742,6 +742,24 @@ func (m *Manager) lock(id string) (*task, error) {
 	return t, nil
 }
 
+// lockSettled is lock for a message of the user: it waits for a process that RelayFailed ends, which would take the
+// message with it.
+func (m *Manager) lockSettled(ctx context.Context, id string) (*task, error) {
+	for {
+		t, err := m.lock(id)
+		if err != nil || !t.interrupting || !t.routeLost {
+			return t, err
+		}
+		pumped := t.pumped
+		t.mu.Unlock()
+		select {
+		case <-pumped:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
 // lock takes t.mu, or fails when t is being deleted; for work that let go of the lock in between.
 func (t *task) lock() error {
 	t.mu.Lock()
@@ -1085,7 +1103,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	case req.Mode != "" && req.Mode != protocol.SendQueue && req.Mode != protocol.SendSteer:
 		return none, &UserError{"mode 只能是 queue 或 steer"}
 	}
-	t, err := m.lock(id)
+	t, err := m.lockSettled(ctx, id)
 	if err != nil {
 		return none, err
 	}
@@ -1405,7 +1423,9 @@ func (m *Manager) RelayFailed(ctx context.Context, id, why string) error {
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}
-	return t.sess.Close()
+	// Close waits for the process, whose pump needs t.mu.
+	go t.sess.Close()
+	return nil
 }
 
 // emitQueue records the task's current queue; an emptied queue is no longer paused. Caller holds t.mu.
@@ -1513,7 +1533,7 @@ func (m *Manager) withdraw(ctx context.Context, t *task, qid string) error {
 
 // SteerQueued takes a message out of the queue and hands it to the agent now.
 func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
-	t, err := m.lock(id)
+	t, err := m.lockSettled(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -1673,7 +1693,9 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 		return
 	}
 	t.sess = nil
-	t.dropPending()
+	if err := m.expireAll(ctx, t); err != nil {
+		log.Printf("task %s: %v", t.t.ID, err)
+	}
 	// The process is gone, so what it borrowed for its model requests is given back.
 	release()
 	if err := m.endSteps(ctx, t); err != nil {
@@ -1701,9 +1723,12 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	case t.turnErr != "":
 		err = errors.Join(m.setStatus(ctx, t, protocol.TaskError, t.turnErr), m.pauseQueue(ctx, t))
 	default:
-		why := ""
-		if t.lostAsk && m.closing.Load() {
+		why := "Agent 的进程自己结束了，没有说明原因"
+		switch {
+		case t.lostAsk && m.closing.Load():
 			why = askGone
+		case t.t.AgentDeviceID != "":
+			why = "另一台设备上的 Agent 会话结束了，没有说明原因"
 		}
 		err = errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, why), m.pauseQueue(ctx, t))
 	}
@@ -1862,6 +1887,10 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if r, ok := sess.(agent.ContextReader); ok {
 			id := t.t.ID
 			m.pumps.Go(func() { _, _ = m.readContext(context.Background(), id, t, r) })
+		}
+		if t.routeLost {
+			// RelayFailed is closing it.
+			m.retire(ctx, t)
 		}
 		if cut != nil {
 			return m.cutOff(ctx, t, cut)
@@ -2044,6 +2073,10 @@ func (m *Manager) armIdle(t *task, sess agent.Session) {
 		if quiet && !reap {
 			m.armIdle(t, sess)
 		}
+		if reap {
+			// A message that comes while it ends starts another one.
+			m.detach(t)
+		}
 		t.mu.Unlock()
 		if reap {
 			_ = sess.Close()
@@ -2170,8 +2203,9 @@ func (m *Manager) interrupt(ctx context.Context, id string, by store.Stop) error
 	if err := m.noteStop(ctx, t, by); err != nil {
 		return err
 	}
+	why := orElse(stopWord(by), "用户中断了任务")
 	for rid, p := range t.pending {
-		if err := t.answer(ctx, rid, p, protocol.DecisionDeny, "用户中断了任务", nil); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {
+		if err := t.answer(ctx, rid, p, protocol.DecisionDeny, why, nil); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {
 			return err
 		}
 		delete(t.pending, rid)
