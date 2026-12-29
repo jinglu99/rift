@@ -8,7 +8,6 @@ import {
   panelRow,
   panelTalks,
   panelTasks,
-  rowKey,
   type TalkRow,
 } from '@shared/bosspanel';
 import { type BossRow, bossWork } from '@shared/bosswork';
@@ -18,7 +17,7 @@ import { isUnseen, unreadOf } from '@shared/seen';
 import { type DeviceTask, pendingRequests } from '@shared/state';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
@@ -137,7 +136,8 @@ function BossPanel(props: {
     });
     return (
       <WorkRow
-        key={rowKey(r)}
+        // What was asked of it is over once it has changed.
+        key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
         row={p}
         onOpen={() => go(r.task, 'asked')}
         act={() => (p.act?.does === 'settle' ? settle(r) : goOnWith(r.task))}
@@ -328,6 +328,9 @@ function WorkRow(props: {
   // It stays off once it was done, until what comes of it is here.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { going, failed } = t.cut_off ?? {};
+  // How it goes on with what was cut off changes no time of the task.
+  useEffect(() => setError(''), [going, failed]);
   const run = async () => {
     setBusy(true);
     setError('');

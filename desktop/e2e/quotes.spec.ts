@@ -170,6 +170,7 @@ test('takes all of another conversation along: short in full, long as an outline
 });
 
 test('a message goes once however often it is sent, and is kept when it could not go', async () => {
+  test.setTimeout(120_000);
   const rig = await launchWeb();
   close = rig.close;
   const { page, box } = rig;

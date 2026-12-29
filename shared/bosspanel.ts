@@ -121,17 +121,6 @@ export function panelRow(r: BossRow, p: About): PanelRow {
   }
 }
 
-// rowKey is another one once what the user asked of a row is over. How it goes on with what was cut off changes no time of
-// the task.
-export const rowKey = ({ task, thing }: BossRow): string =>
-  [
-    task.key,
-    task.updated_at,
-    thing?.version,
-    task.cut_off?.going,
-    task.cut_off?.failed,
-  ].join(' ');
-
 // panelTasks is the work without the talks, which have a place of their own.
 export function panelTasks(w: BossWork): {
   open: BossRow[];

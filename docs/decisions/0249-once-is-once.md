@@ -11,4 +11,4 @@
 
 ## 影响
 
-`shared/tasklink.ts`（从 `bossreply.ts` 分出来，引用和总管的回复都用它）、`shared/quote.ts`、`shared/bosspanel.ts`；`desktop/src/` 的 `CutOff`、`TaskView`、`Quotes`、`QuotePicker`、`panels/BossPanel`；`mobile/src/components/` 的 `cut-off`、`boss-panel`、`quotes`、`quote-picker`。接口、`protocol.Version` 和数据库不变。
+`shared/tasklink.ts`（从 `bossreply.ts` 分出来，引用和总管的回复都用它）、`shared/quote.ts`；`desktop/src/` 的 `CutOff`、`TaskView`、`Quotes`、`QuotePicker`、`panels/BossPanel`；`mobile/src/components/` 的 `cut-off`、`boss-panel`、`quotes`、`quote-picker`。接口、`protocol.Version` 和数据库不变。

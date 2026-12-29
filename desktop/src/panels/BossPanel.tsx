@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import type { Thing } from '../../../shared/board';
 import type { Boss } from '../../../shared/bosses';
 import {
@@ -8,7 +8,6 @@ import {
   panelRow,
   panelTalks,
   panelTasks,
-  rowKey,
   type TalkRow,
 } from '../../../shared/bosspanel';
 import type { BossRow, BossWork } from '../../../shared/bosswork';
@@ -95,7 +94,8 @@ export function BossPanel(props: {
     });
     return (
       <WorkRow
-        key={rowKey(r)}
+        // What was asked of it is over once it has changed.
+        key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
         row={p}
         onOpen={() => go(r.task, 'asked')}
         act={() =>
@@ -257,6 +257,9 @@ function WorkRow(props: {
   // It stays off once it was done, until what comes of it is here.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { going, failed } = t.cut_off ?? {};
+  // How it goes on with what was cut off changes no time of the task.
+  useEffect(() => setError(''), [going, failed]);
   const run = async () => {
     setBusy(true);
     setError('');

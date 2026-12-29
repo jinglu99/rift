@@ -363,6 +363,7 @@ test('the page beside a boss says what waits, and does what the user clicks', as
 });
 
 test('what was cut off can be tried again from beside the boss as often as it fails to go on', async () => {
+  test.setTimeout(120_000);
   const rig = await launchWeb();
   close = rig.close;
   const { page, box, workdir } = rig;

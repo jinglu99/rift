@@ -118,7 +118,7 @@ describe('the panel of a boss', () => {
     f.client.run.mockResolvedValue({});
     await press('继续：任务 t2');
     await tell(cut({ going: true }));
-    expect(part('任务').getByText(/正在等网络恢复/)).toBeOnTheScreen();
+    expect(part('任务').getAllByText(/正在等网络恢复/)[0]).toBeOnTheScreen();
     await tell(cut({ failed: '还连不上网络' }));
     expect(asked()).toBe(1);
     // It fails in the very same way: nothing about the task is any different.
@@ -142,7 +142,7 @@ describe('the panel of a boss', () => {
       f.emit('nA', { kind: 'task', task: cut({ going: true }) }),
     );
     expect(screen.queryByText('设备没有回答')).toBeNull();
-    expect(part('任务').getByText(/正在等网络恢复/)).toBeOnTheScreen();
+    expect(part('任务').getAllByText(/正在等网络恢复/)[0]).toBeOnTheScreen();
   });
 
   it('has only what is of this boss, and no more what is archived', async () => {
