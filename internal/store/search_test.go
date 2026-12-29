@@ -114,6 +114,29 @@ func TestSearchSnippetLeavesOutPasteTags(t *testing.T) {
 	}
 }
 
+// The number of a task is for riftd and the agent, not for the user (decision 0239).
+func TestSearchSnippetLeavesOutTaskNumbers(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	id := "t_" + strings.Repeat("a1", 12)
+	for name, text := range map[string]string{
+		"link": "都好了。\n\n## [登录[首页]白屏](rift-task:" + id + ")\n旧缓存清掉了",
+		"bare": "都好了。\n\n## 登录[首页]白屏（rift-task:" + id + "）\n旧缓存清掉了",
+	} {
+		seed(t, s, name, "汇报", "/"+name, user(text))
+		hits, err := s.SearchTasks(ctx, "", "旧缓存", []string{"/" + name}, 10)
+		if err != nil || len(hits) != 1 || hits[0].Snippet != "都好了。 ## 登录[首页]白屏 旧缓存清掉了" {
+			t.Errorf("%s: hits = %+v, %v", name, hits, err)
+		}
+	}
+	// Where the excerpt ends within the link, no half of it is left.
+	seed(t, s, "long", "汇报", "/long", user(strings.Repeat("字", 70)+"[登录白屏](rift-task:"+id+")"+strings.Repeat("尾", 20)))
+	hits, err := s.SearchTasks(ctx, "", "字字", []string{"/long"}, 10)
+	if want := strings.Repeat("字", 70) + "登录白屏" + strings.Repeat("尾", 6) + "…"; err != nil || len(hits) != 1 || hits[0].Snippet != want {
+		t.Errorf("hits = %+v, %v, want %q", hits, err, want)
+	}
+}
+
 func TestSnippet(t *testing.T) {
 	long := strings.Repeat("前", 50) + "关键词" + strings.Repeat("后", 50)
 	for _, c := range []struct{ text, q, want string }{

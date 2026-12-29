@@ -113,7 +113,7 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 	if err != nil || !owed {
 		return "", from, err
 	}
-	from = protocol.MessageFrom{TaskID: t.t.ID, Title: t.t.Title, Kind: protocol.MessageDone}
+	from = protocol.MessageFrom{TaskID: t.t.ID, Title: m.boardTitle(ctx, t.t), Kind: protocol.MessageDone}
 	talk, err := m.opt.Store.ReportTalk(ctx, t.t.ID)
 	if err != nil {
 		return "", from, err
@@ -156,6 +156,14 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 		return "", from, err
 	}
 	return to, from, nil
+}
+
+// boardTitle is what the board calls the work of t, which is how the user knows it, or else its own title.
+func (m *Manager) boardTitle(ctx context.Context, t protocol.Task) string {
+	if todo, err := m.opt.Store.TodoOf(ctx, t.ID); err == nil {
+		return orElse(todo.Title, t.Title)
+	}
+	return t.Title
 }
 
 // reportText is all the agent said since it began to owe this report, with the images it handed over and did not show in

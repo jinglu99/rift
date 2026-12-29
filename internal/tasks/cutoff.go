@@ -375,7 +375,7 @@ func (m *Manager) owesCut(ctx context.Context, t *task) error {
 	if err != nil || !owes {
 		return err
 	}
-	from := protocol.MessageFrom{TaskID: t.t.ID, Title: t.t.Title, Kind: protocol.MessageCut}
+	from := protocol.MessageFrom{TaskID: t.t.ID, Title: m.boardTitle(ctx, t.t), Kind: protocol.MessageCut}
 	device, to := m.hears(t.kin)
 	if device != "" {
 		if m.opt.Peers == nil || !slices.ContainsFunc(m.opt.Peers.List(), func(d protocol.Device) bool { return d.Info.DeviceID == device && d.Info.CutNotes }) {

@@ -251,11 +251,14 @@ export function quoteLook(q: Quote): QuoteLook {
       more: `表格 ${lines.length} 行`,
       shape: 'table',
     };
+  // As much as may fit on a line: many an answer begins with a few words that say nothing yet.
+  const words = readable(q.text.slice(0, 2 * LONG));
+  // A heading runs into what is below it.
+  const line = /^#{1,6}\s/.test(first)
+    ? words.replace(/^(.*[^\p{P}])\n/u, '$1：')
+    : words;
   return {
-    // As much as may fit on a line: many an answer begins with a few words that say nothing yet.
-    line:
-      readable(q.text.slice(0, 2 * LONG)).replace(/\n/g, ' ') ||
-      (q.images?.length ? '图片' : ''),
+    line: line.replace(/\n/g, ' ') || (q.images?.length ? '图片' : ''),
     more: long,
     shape: q.images?.length ? 'image' : 'words',
   };

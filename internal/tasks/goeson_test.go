@@ -95,7 +95,10 @@ func TestTheBossHearsOfWhatCameInTheEnd(t *testing.T) {
 	}
 	child, _, _ := strings.Cut(strings.TrimPrefix(out, "已派出："), "「")
 	b.wait(t, child, protocol.TaskIdle)
-	n := len(b.told(t, b.boss.ID))
+	// Word that it still runs in the background comes a moment later; counted before that, it would pass for what the
+	// restart brings.
+	n := len(b.waitTold(t, b.boss.ID, 1))
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
 	b.m.Close()
 	b.m = b.newManager(t)
 	b.wait(t, b.boss.ID, protocol.TaskIdle)

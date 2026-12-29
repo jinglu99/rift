@@ -212,13 +212,13 @@ func TestTalkingWithTheBossAside(t *testing.T) {
 	// What is given away here comes back here; the boss's own conversation has a line on it and is not woken.
 	b.must(t, chat.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "改成手机号登录", Project: "app", Title: "手机号登录"})
 	got := b.waitTold(t, chat.ID, 1)[0]
-	if got.From[0].Kind != protocol.MessageDone || got.From[0].Title != "改成手机号登录" {
+	if got.From[0].Kind != protocol.MessageDone || got.From[0].Title != "手机号登录" {
 		t.Fatalf("it is told %+v", got.From)
 	}
 	job := got.From[0].TaskID
 	line := func() (n int) {
 		for _, ev := range b.events(t, b.boss.ID) {
-			if ev.Type == protocol.EventNotice && len(ev.From) == 1 && ev.From[0].TaskID == chat.ID && strings.Contains(ev.Text, "「改成手机号登录」这一轮做完了") {
+			if ev.Type == protocol.EventNotice && len(ev.From) == 1 && ev.From[0].TaskID == chat.ID && strings.Contains(ev.Text, "「手机号登录」这一轮做完了") {
 				n++
 			}
 		}
