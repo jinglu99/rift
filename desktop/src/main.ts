@@ -879,8 +879,10 @@ app.whenReady().then(() => {
     (_e, device: string, id: string, req: StartBossRequest) =>
       call(routes.startBoss(device, id, req)),
   );
-  ipcMain.handle('riftd:cleanable', (_e, device: string, id: string) =>
-    call(routes.cleanable(device, id)),
+  ipcMain.handle(
+    'riftd:cleanable',
+    (_e, device: string, id: string, match?: boolean) =>
+      call(routes.cleanable(device, id, match)),
   );
   ipcMain.handle(
     'riftd:clean-tasks',
