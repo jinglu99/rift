@@ -26,8 +26,11 @@ type RemoteOptions struct {
 	Agent    protocol.AgentKind
 	Spec     agent.SessionSpec
 	// Endpoint overrides the default https://<DeviceID>:<Port>/v1/remote-agent URL (used in unit tests).
-	Endpoint   string
-	PollWait   time.Duration
+	Endpoint string
+	PollWait time.Duration
+	// GoneAfter is how long the agent device may be out of reach before the task gives it up; default 2 minutes, since a
+	// connection that broke unnoticed is back within one (decision 0244).
+	GoneAfter  time.Duration
 	Delegation *Delegation
 }
 
@@ -43,11 +46,12 @@ type approvalDecision struct {
 // Controller implements agent.Session (plus ModelController & PlanController) on execution device A,
 // driving a hosted CLI on device B over peerlink while executing all tools locally through Executor.
 type Controller struct {
-	client   *http.Client
-	endpoint string
-	runID    string
-	pollWait time.Duration
-	exec     *Executor
+	client    *http.Client
+	endpoint  string
+	runID     string
+	pollWait  time.Duration
+	goneAfter time.Duration
+	exec      *Executor
 	// delegation, when set, authorizes every request as the task's creator rather than this device's owner.
 	delegation *Delegation
 
@@ -78,6 +82,10 @@ func StartRemote(ctx context.Context, opt RemoteOptions) (agent.Session, error) 
 	if pollWait <= 0 {
 		pollWait = 15 * time.Second
 	}
+	goneAfter := opt.GoneAfter
+	if goneAfter <= 0 {
+		goneAfter = 2 * time.Minute
+	}
 	runID := "run_" + randHex(10)
 	projectFiles := collectProjectFiles(opt.Spec.Workdir)
 
@@ -87,6 +95,7 @@ func StartRemote(ctx context.Context, opt RemoteOptions) (agent.Session, error) 
 		endpoint:    endpoint,
 		runID:       runID,
 		pollWait:    pollWait,
+		goneAfter:   goneAfter,
 		delegation:  opt.Delegation,
 		ctx:         sctx,
 		cancel:      cancel,
@@ -382,7 +391,8 @@ func (c *Controller) handleMCPRequest(req MCPHTTPRequest) {
 }
 
 func (c *Controller) sendMCPReply(requestID string, resp MCPHTTPResponse) {
-	for attempt := 0; attempt < 5; attempt++ {
+	began := time.Now()
+	for attempt := 0; attempt < 5 || time.Since(began) < c.goneAfter; attempt++ {
 		if c.ctx.Err() != nil {
 			return
 		}
@@ -396,13 +406,13 @@ func (c *Controller) sendMCPReply(requestID string, resp MCPHTTPResponse) {
 			Body:        resp.Body,
 		})
 		cancel()
-		if err == nil {
+		if err == nil || final(err) {
 			return
 		}
 		select {
 		case <-c.ctx.Done():
 			return
-		case <-time.After(time.Duration(attempt+1) * 300 * time.Millisecond):
+		case <-time.After(min(time.Duration(attempt+1)*300*time.Millisecond, 5*time.Second)):
 		}
 	}
 }
@@ -431,6 +441,7 @@ func (c *Controller) pollLoop() {
 
 	var cursor int64
 	consecutiveErrs := 0
+	reached := time.Now()
 	for {
 		if c.ctx.Err() != nil {
 			return
@@ -452,18 +463,19 @@ func (c *Controller) pollLoop() {
 				c.events <- c.refused(err)
 				return
 			}
-			if consecutiveErrs >= 5 {
+			if consecutiveErrs >= 5 && time.Since(reached) >= c.goneAfter {
 				c.events <- protocol.Event{Type: protocol.EventError, Text: "与 Agent 设备的连接已断开：" + err.Error(), Broke: protocol.BrokeLink}
 				return
 			}
 			select {
 			case <-c.ctx.Done():
 				return
-			case <-time.After(time.Duration(consecutiveErrs) * 400 * time.Millisecond):
+			case <-time.After(min(time.Duration(consecutiveErrs)*400*time.Millisecond, 5*time.Second)):
 			}
 			continue
 		}
 		consecutiveErrs = 0
+		reached = time.Now()
 		if resp.NextCursor > cursor {
 			cursor = resp.NextCursor
 		}

@@ -28,8 +28,6 @@ const (
 	DefaultDialRatePerSec      = 50.0
 	DefaultDialBurst           = 200.0
 	DefaultAcceptTimeout       = 5 * time.Second
-	DefaultPingInterval        = 25 * time.Second
-	DefaultPingTimeout         = 10 * time.Second
 	DefaultIdleTimeout         = 10 * time.Minute
 	DefaultMaxStreamLifetime   = 24 * time.Hour
 )
@@ -55,12 +53,12 @@ type HubOptions struct {
 	MaxTargetStreams    int
 	MaxPendingPerTarget int
 	// PendingWait is how long a dial waits for a free pending slot before it is refused (decision 0233).
-	PendingWait       time.Duration
-	DialRatePerSec    float64
-	DialBurst         float64
-	AcceptTimeout     time.Duration
+	PendingWait    time.Duration
+	DialRatePerSec float64
+	DialBurst      float64
+	AcceptTimeout  time.Duration
+	// PingInterval is how often devices are pinged and streams get a beat; three of them in silence end a connection.
 	PingInterval      time.Duration
-	PingTimeout       time.Duration
 	IdleTimeout       time.Duration
 	MaxStreamLifetime time.Duration
 	// ObserveRelayed is an optional test hook called with every relayed byte slice (to verify only ciphertext passes).
@@ -151,9 +149,6 @@ func NewHub(opt HubOptions) *Hub {
 	if opt.PingInterval == 0 {
 		opt.PingInterval = DefaultPingInterval
 	}
-	if opt.PingTimeout == 0 {
-		opt.PingTimeout = DefaultPingTimeout
-	}
 	if opt.IdleTimeout == 0 {
 		opt.IdleTimeout = DefaultIdleTimeout
 	}
@@ -198,6 +193,30 @@ func (h *Hub) IsOnline(deviceID string) bool {
 	return ok
 }
 
+// accept upgrades a request and agrees on beats with a device that knows them.
+func (h *Hub) accept(w http.ResponseWriter, r *http.Request) (*link, error) {
+	l := &link{}
+	if r.Header.Get(beatHeader) != "" {
+		l.every = h.opt.PingInterval
+		w.Header().Set(beatHeader, l.every.String())
+	}
+	ws, err := websocket.Accept(hijack{ResponseWriter: w, link: l}, r, nil)
+	if err != nil {
+		return nil, err
+	}
+	l.Conn = ws
+	return l, nil
+}
+
+// carry makes a device's end of a stream a net.Conn that ends with ctx, or when the device falls silent.
+func (h *Hub) carry(ctx context.Context, l *link) net.Conn {
+	if l.every > 0 {
+		l.wire.arm(quietPings * l.every)
+		go l.beat()
+	}
+	return websocket.NetConn(ctx, l.Conn, websocket.MessageBinary)
+}
+
 // ServeListen handles GET /v1/relay/listen for computers and servers.
 func (h *Hub) ServeListen(w http.ResponseWriter, r *http.Request) {
 	caller, err := h.opt.Authenticate(r.Context(), bearerToken(r))
@@ -209,10 +228,13 @@ func (h *Hub) ServeListen(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusForbidden, "手机不接受中转连接")
 		return
 	}
-	ws, err := websocket.Accept(w, r, nil)
+	l, err := h.accept(w, r)
 	if err != nil {
 		return
 	}
+	ws := l.Conn
+	// Every version answers pings here, since it does nothing on this connection but read.
+	l.wire.arm(quietPings * h.opt.PingInterval)
 	ctx, cancel := context.WithCancel(r.Context())
 	cc := &controlConn{deviceID: caller.DeviceID, userID: caller.UserID, ws: ws, cancel: cancel}
 
@@ -257,27 +279,19 @@ func (h *Hub) ServeListen(w http.ResponseWriter, r *http.Request) {
 
 	ticker := time.NewTicker(h.opt.PingInterval)
 	defer ticker.Stop()
-	missed := 0
 	for {
 		select {
 		case <-ctx.Done():
 			<-readDone
+			if l.wire.silent.Load() {
+				log.Printf("relay control of %s closed: silent for too long", caller.DeviceID)
+			}
 			return
 		case <-ticker.C:
-			pctx, pcancel := context.WithTimeout(ctx, h.opt.PingTimeout)
-			err := ws.Ping(pctx)
+			// The answer is waited for only until the next ping: a late one still shows that the device is there.
+			pctx, pcancel := context.WithTimeout(ctx, h.opt.PingInterval)
+			_ = ws.Ping(pctx)
 			pcancel()
-			if err != nil {
-				missed++
-				if missed >= 2 || ctx.Err() != nil {
-					cancel()
-					_ = ws.Close(websocket.StatusGoingAway, "ping timeout")
-					<-readDone
-					return
-				}
-			} else {
-				missed = 0
-			}
 		}
 	}
 }
@@ -320,14 +334,14 @@ func (h *Hub) ServeDial(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Target accepted; upgrade caller and splice.
-	callerWS, err := websocket.Accept(w, r, nil)
+	callerLink, err := h.accept(w, r)
 	if err != nil {
 		_ = st.target.Close()
 		close(st.ps.done)
 		return
 	}
 	sctx, scancel := context.WithTimeout(context.Background(), h.opt.MaxStreamLifetime)
-	callerConn := websocket.NetConn(sctx, callerWS, websocket.MessageBinary)
+	callerConn := h.carry(sctx, callerLink)
 
 	var closeOnce sync.Once
 	closeBoth := func() {
@@ -596,12 +610,12 @@ func (h *Hub) ServeAccept(w http.ResponseWriter, r *http.Request) {
 	h.freedLocked()
 	h.mu.Unlock()
 
-	ws, err := websocket.Accept(w, r, nil)
+	l, err := h.accept(w, r)
 	if err != nil {
 		return
 	}
 	tctx, tcancel := context.WithTimeout(context.Background(), h.opt.MaxStreamLifetime)
-	conn := websocket.NetConn(tctx, ws, websocket.MessageBinary)
+	conn := h.carry(tctx, l)
 	select {
 	case ps.accepted <- conn:
 		<-ps.done

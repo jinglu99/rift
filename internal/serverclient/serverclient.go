@@ -247,9 +247,18 @@ type Client struct {
 	tokExp   time.Time
 }
 
+// NewHTTP is an HTTP client that gives up a connection on which nothing arrives for idle, nor within answer after asking
+// the other end. HTTP/2 sends every request over the same one, so all of them would fail until the system gives it up,
+// which takes a quarter of an hour (decision 0244).
+func NewHTTP(idle, answer time.Duration) *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.HTTP2 = &http.HTTP2Config{SendPingTimeout: idle, PingTimeout: answer}
+	return &http.Client{Transport: tr, Timeout: 15 * time.Second}
+}
+
 func New(s Saved, hc *http.Client) *Client {
 	if hc == nil {
-		hc = &http.Client{Timeout: 15 * time.Second}
+		hc = NewHTTP(15*time.Second, 20*time.Second)
 	}
 	return &Client{saved: s, hc: hc, now: time.Now}
 }

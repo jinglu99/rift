@@ -347,7 +347,7 @@ func (m *Manager) start(key ed25519.PrivateKey, pins *peerlink.PinStore, nw tail
 		sess.Relay = relay.Listen(ctx, relay.ListenerOptions{
 			ServerURL:      saved.ServerURL,
 			Credential:     saved.DeviceCredential,
-			HTTP:           m.opt.HTTP,
+			HTTP:           client.HTTP(),
 			OnOnline:       func(bool) { sess.notifyChange() },
 			OnTrustChanged: func() { go m.RefreshNow(sess) },
 			OnUnauthorized: func() { go m.removed(sess) },
