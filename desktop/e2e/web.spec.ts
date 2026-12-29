@@ -440,8 +440,12 @@ test('settings can be read and used in a browser as narrow as a phone', async ()
       await openSettings(page, category);
       const words = page.locator('.page').getByText(there).first();
       await expect(words).toBeVisible({ timeout: 20_000 });
-      for (const b of await page.getByRole('button', { name: /^展开：/ }).all())
-        await b.click();
+      // An open one is called something else, so the next is the first.
+      const shut = page.getByRole('button', { name: /^展开：/ });
+      for (let n = await shut.count(); n > 0; n--) {
+        await shut.first().click();
+        await expect(shut).toHaveCount(n - 1);
+      }
       await fits();
       // What a page is for is still there: the name of a task, and which device is shown.
       await page.setViewportSize({ width: 360, height: 800 });
