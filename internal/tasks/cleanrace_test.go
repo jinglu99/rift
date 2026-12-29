@@ -267,6 +267,38 @@ func TestAMessageWhileTheProcessEndsIsAnswered(t *testing.T) {
 	}
 }
 
+// A process closed for being idle is off its task before it has ended.
+func TestWhatAnIdleProcessDoesAsItEndsCounts(t *testing.T) {
+	d := newTidy(t)
+	a := &slowEnd{Adapter: d.opt.Adapters[0]}
+	d.opt.Adapters = []agent.Adapter{a}
+	d.restart(t)
+	x := d.over(t, "x")
+	ending, let := make(chan struct{}), make(chan struct{})
+	free := sync.OnceFunc(func() { close(let) })
+	t.Cleanup(free)
+	a.mu.Lock()
+	a.end = func() {
+		close(ending)
+		<-let
+		_ = os.WriteFile(filepath.Join(x.Workdir, "late.txt"), []byte("late"), 0o600)
+	}
+	a.mu.Unlock()
+	d.lockTask(t, x.ID, func(x *task) { x.idle.Reset(0) })
+	<-ending
+	o := d.m.cleanOne(context.Background(), "work", x.ID, protocol.CleanedByBoss, false, func(j judged, c protocol.Category) string {
+		why := d.m.keeps(j, c, protocol.CleanedByBoss)
+		if why == "" {
+			free()
+		}
+		return why
+	})
+	if o.Done || o.Why == "" {
+		t.Errorf("cleaned with a file just written: %+v", o)
+	}
+	d.intact(t, "written to as it ended", x)
+}
+
 func TestHelpersStillAtItKeepTheTask(t *testing.T) {
 	d := newTidy(t)
 	x, h := d.over(t, "x"), d.in(t, d.app, "hi")

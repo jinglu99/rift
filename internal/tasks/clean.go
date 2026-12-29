@@ -508,12 +508,12 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 	pumped := t.pumped
 	sess := m.detach(t)
 	t.mu.Unlock()
-	if sess != nil {
-		// What its process does to the folder as it ends counts too.
-		_ = sess.Close()
-		if pumped != nil {
-			<-pumped
+	if sess != nil || running(pumped) {
+		// What its process does to the folder as it ends counts too, also when it was taken off before for being idle.
+		if sess != nil {
+			_ = sess.Close()
 		}
+		<-pumped
 		if j, why, err = look(); err != nil {
 			return c, "", err
 		}
@@ -579,6 +579,19 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 	}
 	m.notePut(&c)
 	return c, "", nil
+}
+
+// running is whether the process whose last event closes pumped is still there; pumped is nil when there was none.
+func running(pumped <-chan struct{}) bool {
+	if pumped == nil {
+		return false
+	}
+	select {
+	case <-pumped:
+		return false
+	default:
+		return true
+	}
 }
 
 // notePut writes down that only the files of c are left to delete: whoever has its task go on by then is not to find it in
