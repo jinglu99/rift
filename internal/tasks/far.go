@@ -178,8 +178,13 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 		})
 		return "已转给「" + who.Title + "」（在「" + d.Info.Name + "」上），它的回答会直接显示给用户，不用你转述。现在可以结束这一轮。", nil
 	}
+	wait := doWait
+	if req.Action == protocol.HubMessage {
+		// Longer than it takes to give up a connection that broke (decision 0244): the second try goes over a new one.
+		wait = startWait
+	}
 	call := func() (protocol.HubAnswer, error) {
-		ctx, cancel := context.WithTimeout(ctx, doWait)
+		ctx, cancel := context.WithTimeout(ctx, wait)
 		defer cancel()
 		return m.opt.Peers.Call(ctx, d.Info.DeviceID, c)
 	}
