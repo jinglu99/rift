@@ -14,8 +14,10 @@
   - `assets/icon/*.svg`：各版本的 SVG 源稿，供查看和其他用途。
   - 手机端 `mobile/assets/images/`：`icon.png`（1024，全出血方形，iOS 和安卓旧版图标由系统切圆角）、安卓自适应图标的前景（闪电缩到 0.6 落在安全区内）/ 背景（石面）/ 单色（白色闪电），`splash-icon.png`（带圆角的整块图标），`favicon.png`。
   - 桌面端 `desktop/assets/`：`icon.icns`（macOS，按 Apple 824/1024 网格留边并带阴影）、`icon.ico`（Windows，PNG 条目）、`icon.png`（Linux 安装包）。
+  - 网页版 `desktop/assets/web/`（2026-12-29 补充）：正式版 `icon-*.png`、测试版 `icon-test-*.png`，各有标签页用的 16 和 32、安卓主屏幕用的 192、苹果主屏幕用的 180（全出血，系统切圆角）。标签页那两张的图形放大到 1.2 倍，16 像素下缝隙才看得清。`desktop/web.html` 引用正式版，`RIFT_APP_VARIANT=test` 构建时换成测试版；文件名带内容哈希，换图标后浏览器会取新的。图标嵌在 rift-server 里，升级服务端才生效。
+  - 安卓通知的小图标 `mobile/modules/rift-node/android/src/main/res/drawable/rift_notify.xml`（2026-12-29 补充）：单色矢量图。以前是手写的，0194 换图标时漏了，所以也改由脚本生成。
 - iOS 不再用 `expo.icon`，改用 `icon.png`；安卓自适应图标底色改为石面的 `#07080B`；启动图宽度 100。
-- 桌面端 `forge.config.mts` 的 `packagerConfig.icon` 指向 `desktop/assets/icon`（打包器按平台补扩展名），Squirrel 安装器用 `.ico`，deb / rpm 用 `.png`。
+- 桌面端 `forge.config.mts` 的 `packagerConfig.icon` 指向 `desktop/assets/icon`（打包器按平台补扩展名），Squirrel 安装器用 `.ico`，deb / rpm 用 `.png`（测试版用 `icon-test.png`）。
 
 ## 原因与取舍
 

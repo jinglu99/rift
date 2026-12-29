@@ -99,6 +99,30 @@ test('the web app signs in, runs and approves a task on a device, opens its term
   await expect(form).toBeVisible({ timeout: 30_000 });
 });
 
+test('the web app gives its browser tab and the home screen an icon, before anyone signs in', async () => {
+  const rig = await launchWeb({ withDevice: false });
+  close = rig.close;
+  // Loading them as images holds them to the same Content-Security-Policy as the browser's own request.
+  const icons = await rig.page.evaluate(() =>
+    Promise.all(
+      [...document.querySelectorAll<HTMLLinkElement>('link[rel$="icon"]')].map(
+        async (link) => {
+          const img = new Image();
+          img.src = link.href;
+          await img.decode();
+          return `${link.rel} ${link.sizes.value} ${img.naturalWidth}`;
+        },
+      ),
+    ),
+  );
+  expect(icons).toEqual([
+    'icon 16x16 16',
+    'icon 32x32 32',
+    'icon 192x192 192',
+    'apple-touch-icon 180x180 180',
+  ]);
+});
+
 test('the web app keeps the login page, and what was typed there, while rift-server does not answer', async () => {
   const rig = await launchWeb({ withDevice: false });
   close = rig.close;
