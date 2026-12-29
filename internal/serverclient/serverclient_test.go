@@ -151,7 +151,7 @@ func TestLoginRegisterTokenTrustLogout(t *testing.T) {
 		t.Fatalf("account = %+v %v", a, err)
 	}
 	devs, err := c.AccessibleDevices(ctx)
-	if err != nil || len(devs) != 1 || devs[0].NodeID != "nA" || !devs[0].Mine || devs[0].Protocol != protocol.Version {
+	if err != nil || len(devs) != 1 || devs[0].NodeID != "nA" || !devs[0].Mine || devs[0].Protocol != protocol.MinVersion {
 		t.Fatalf("accessible = %+v %v", devs, err)
 	}
 	if err := c.Logout(ctx); err != nil {

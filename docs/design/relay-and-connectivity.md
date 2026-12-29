@@ -131,7 +131,7 @@ M4.5 的令牌带 `uid`、`dev`（服务端设备 ID）、`node`（tailnet 节�
 9. **证书有效期 1 小时、每条连接重新生成**：即使证书被截获也没有用处（证书本身不含秘密，这一条主要防止实现上误把旧证书缓存复用）。
 10. **令牌只在握手完成、对端公钥核对通过之后发出**：令牌在 HTTP 头里，冒充的对端在 TLS 层就被断开，拿不到令牌。
 11. **启动时检查私钥文件权限**：`device.key` 不是 0600 或属主不是当前用户时，riftd 拒绝使用并提示（和 ssh 对私钥的做法一样），防止被其他系统用户读到。
-12. **ALPN 固定 `rift/1`**：协议不匹配直接断开；版本不兼容时在这里失败，设备卡片显示“这台设备的 riftd 版本不兼容”（版本号另从 `accessible-devices` 的 `protocol` 字段提前知道，见 9.1）。
+12. **ALPN 固定 `rift/1`**：协议不匹配直接断开；连接层不兼容时在这里失败，设备卡片显示“版本不兼容”。平时的版本判断看双方支持的协议范围有没有重叠（决策 0256）：本机太旧时从 `accessible-devices` 的 `protocol` 字段提前知道，对方太旧时握手后知道。
 
 考虑过但不采用：把私钥放进 macOS 钥匙串 / Linux 密钥服务——需要 cgo 或新依赖，且 riftd 作为后台服务在无图形界面的服务器上没有统一的密钥服务，以后单独评估；用 TLS 导出密钥做额外的通道绑定——令牌已经绑定对端公钥，再绑一层不增加安全性。
 
@@ -345,7 +345,7 @@ M4.5 的顶部提示改为：“服务端暂时连不上：只能经服务端中
 |---|---|
 | `LoginDevice` | 新增 `pubkey` |
 | `LoginResponse` | `auth_key` 改为可为空（服务端不支持 tailnet 时） |
-| `AccessibleDevice` | 新增 `pubkey`、`protocol`（这台设备 riftd 上报的协议版本）、`relay_online`（服务端看到它的控制连接在线） |
+| `AccessibleDevice` | 新增 `pubkey`、`protocol`（这台设备 riftd 上报的、它还支持的最旧协议版本，没上报过是 0，决策 0256）、`relay_online`（服务端看到它的控制连接在线） |
 | `Device`（设备目录项） | 新增 `path`（7.4）；`Info.device_id` 改为服务端设备 ID（M4.5 已是），不再是 tailnet 节点 ID |
 | 新增 `ServerInfo` | `{protocol, tailnet, relay}` |
 | 新增 `RelayControl` | 控制连接消息 `{type, stream?}` |

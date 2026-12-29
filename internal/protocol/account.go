@@ -131,12 +131,13 @@ type RenameDeviceRequest struct {
 
 // AccessibleDevice is a device I can run tasks on: mine, or shared with me (then Workdirs is my access).
 type AccessibleDevice struct {
-	DeviceID    string   `json:"device_id"`
-	Name        string   `json:"name"`
-	Kind        string   `json:"kind"`
-	Platform    string   `json:"platform"`
-	NodeID      string   `json:"node_id"`
-	Pubkey      string   `json:"pubkey"`
+	DeviceID string `json:"device_id"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Platform string `json:"platform"`
+	NodeID   string `json:"node_id"`
+	Pubkey   string `json:"pubkey"`
+	// Protocol is the oldest protocol the device speaks, as it last reported; 0 until it does (decision 0256).
 	Protocol    int      `json:"protocol"`
 	RelayOnline bool     `json:"relay_online"`
 	OwnerID     string   `json:"owner_id"`

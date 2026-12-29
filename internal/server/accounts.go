@@ -191,10 +191,11 @@ func (s *Server) newDevice(ctx context.Context, u user, d protocol.LoginDevice) 
 	if err != nil {
 		return protocol.LoginResponse{}, err
 	}
+	// The protocol stays 0 until the device reports its own with its first token; this server's may be another one.
 	if !resumed {
 		id = "d_" + randomString(9)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id, user_id, name, kind, platform, pubkey, protocol, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, u.id, strings.TrimSpace(d.Name), d.Kind, d.Platform, d.Pubkey, protocol.Version, s.stamp(), s.stamp()); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id, user_id, name, kind, platform, pubkey, protocol, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+			id, u.id, strings.TrimSpace(d.Name), d.Kind, d.Platform, d.Pubkey, s.stamp(), s.stamp()); err != nil {
 			return protocol.LoginResponse{}, fmt.Errorf("store device: %w", err)
 		}
 	}
@@ -242,9 +243,9 @@ func (s *Server) resumeDevice(ctx context.Context, tx *sql.Tx, id, userID string
 		WHERE o.user_id = ? AND o.id != devices.id AND o.removed_at IS NULL AND o.name = devices.name COLLATE NOCASE)`, id, userID); err != nil {
 		return false, fmt.Errorf("check device name: %w", err)
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE devices SET removed_at = NULL, logged_out = 0, tailnet_node_id = '', kind = ?, platform = ?, protocol = ?,
+	res, err := tx.ExecContext(ctx, `UPDATE devices SET removed_at = NULL, logged_out = 0, tailnet_node_id = '', kind = ?, platform = ?, protocol = 0,
 		last_seen_at = ?, name = CASE WHEN name_custom = 0 THEN ? ELSE name END WHERE id = ? AND logged_out = 1`,
-		d.Kind, d.Platform, protocol.Version, s.stamp(), strings.TrimSpace(d.Name), id)
+		d.Kind, d.Platform, s.stamp(), strings.TrimSpace(d.Name), id)
 	if err != nil {
 		return false, fmt.Errorf("resume device: %w", err)
 	}

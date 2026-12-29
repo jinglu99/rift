@@ -154,7 +154,8 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 ## 协议
 
 - 跨进程的数据结构只定义在 `internal/protocol`；JSON 字段用 snake_case。
-- 不兼容的改动要把 `protocol.Version` 加一。
+- 至少和往前 3 个正式版的设备一起用（决策 0256）：个数只在 `protocol.CompatibleReleases` 一处调，`make check` 按它核对。新字段、新接口、新消息都要考虑对方还没升级，新旧两个方向都看。
+- 不兼容的改动要把 `protocol.Version` 加一，同时保留旧做法；`protocol.MinVersion` 等更旧的版本都出了范围才往上调，并删掉旧做法。
 - `shared/types.ts` 是 `internal/protocol` 的 TypeScript 镜像，改一边必须同步另一边。
 
 ## 安全红线

@@ -40,6 +40,11 @@ func TestDirectory(t *testing.T) {
 	if dev, _ := d.Get("d_C"); !dev.Online || dev.Error == "" || dev.Path != protocol.PathDirect {
 		t.Fatalf("incompatible = %+v", dev)
 	}
+	// One that has moved on but still speaks our protocol works as before.
+	d.Online(protocol.Info{DeviceID: "d_C", Name: "old", Protocol: protocol.Version, ProtocolLatest: protocol.Version + 1}, Meta{})
+	if dev, _ := d.Get("d_C"); !dev.Online || dev.Error != "" {
+		t.Fatalf("newer but compatible = %+v", dev)
+	}
 	if l := d.List(); len(l) != 2 || l[0].Info.Name != "old" || l[1].Info.Name != "renamed" {
 		t.Fatalf("list = %+v", l)
 	}
@@ -505,7 +510,7 @@ func TestProxySaysWhy(t *testing.T) {
 	for _, c := range []struct{ method, path, want string }{
 		{http.MethodGet, "/v1/devices/d_Off/v1/info", "这台设备现在离线"},
 		{http.MethodGet, "/v1/devices/d_Refused/v1/info", "这台设备现在离线"},
-		{http.MethodGet, "/v1/devices/d_Old/v1/info", "这台设备的 riftd 版本不兼容"},
+		{http.MethodGet, "/v1/devices/d_Old/v1/info", "那台设备上的 Rift 太旧"},
 		{http.MethodGet, "/v1/devices/d_Nope/v1/info", "没有这台设备"},
 		{http.MethodPost, "/v1/devices/d_Off/v1/chat-root", "不支持转发这个请求"},
 	} {

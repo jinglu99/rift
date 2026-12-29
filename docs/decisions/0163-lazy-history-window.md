@@ -1,6 +1,6 @@
 # 0163 大对话分页懒加载
 
-> 日期：2026-12-24 ｜ 状态：生效 ｜ 级别：重要（负责人确认）｜ 来源：[plans/lazy-history-window.md](../plans/lazy-history-window.md)
+> 日期：2026-12-24 ｜ 状态：生效（“一起升级”已被 [0256](0256-three-releases-back.md) 取代）｜ 级别：重要（负责人确认）｜ 来源：[plans/lazy-history-window.md](../plans/lazy-history-window.md)
 
 ## 背景
 

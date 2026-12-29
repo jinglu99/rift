@@ -418,7 +418,7 @@ func (c *Client) Token(ctx context.Context) (string, error) {
 	var resp protocol.TokenResponse
 	s := c.Saved()
 	err := callHeaders(ctx, c.hc, http.MethodPost, s.ServerURL+"/v1/token", s.DeviceCredential,
-		map[string]string{"X-Rift-Protocol": strconv.Itoa(protocol.Version)}, nil, &resp)
+		map[string]string{"X-Rift-Protocol": strconv.Itoa(protocol.MinVersion)}, nil, &resp)
 	if err == nil {
 		var t time.Time
 		t, err = time.Parse(time.RFC3339, resp.ExpiresAt)

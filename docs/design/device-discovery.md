@@ -100,7 +100,8 @@ GET /v1/info
   "owner": "you",                   // 设备主人
   "platform": "linux/amd64",
   "riftd_version": "0.3.0",
-  "protocol": 1,                    // 协议版本，不兼容时提示升级
+  "protocol": 4,                    // 还支持的最旧协议版本；0.1.7 及更早的设备要求它和自己的相等（决策 0256）
+  "protocol_latest": 4,             // 支持的最新协议版本；双方范围有重叠就能连，否则提示更新哪一边
   "agents": [
     { "kind": "claude-code", "version": "2.3.1", "logged_in": true, "token_expires_at": "2027-07-14" },
     { "kind": "agy", "version": "1.5.30", "logged_in": false }
