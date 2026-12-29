@@ -1967,17 +1967,22 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 
 // guarded says why a tool may not open what it is pointed at, however the task is set (decision 0230).
 func (m *Manager) guarded(t *task, tool string, input map[string]any) string {
-	return m.opt.Guard.Refuses(tool, input, runsIn(t.t.Workdir, input))
+	return m.opt.Guard.Refuses(tool, input, runsIn(t, input))
 }
 
-// runsIn is the folder a tool runs in: agy says so for a command.
-func runsIn(dir string, input map[string]any) string {
+// runsIn is the folder a tool of t runs in. Only agy's commands can be told another one than the task's, before 1.6.5.
+func runsIn(t *task, input map[string]any) string {
+	if t.t.Agent != protocol.AgentAntigravity {
+		return t.t.Workdir
+	}
 	for _, k := range []string{"Cwd", "cwd"} {
-		if v, ok := input[k]; ok {
-			dir, _ = v.(string)
+		if v, _ := input[k].(string); filepath.IsAbs(v) {
+			return v
+		} else if v != "" {
+			return t.t.Workdir + "/" + v
 		}
 	}
-	return dir
+	return t.t.Workdir
 }
 
 func commandOf(input map[string]any) string {
@@ -1988,7 +1993,7 @@ func commandOf(input map[string]any) string {
 // look is what a command of the owner's task may do without asking: with "auto", to look at the task's own project or
 // folder; other projects a file tool may read are still asked for (decision 0210). Caller holds t.mu.
 func (m *Manager) look(t *task, input map[string]any, always []string) policy.Look {
-	l := policy.Look{Dir: runsIn(t.t.Workdir, input), Always: always}
+	l := policy.Look{Dir: runsIn(t, input), Always: always}
 	roots := []string{t.t.Workdir}
 	switch {
 	case t.kin.bossy():

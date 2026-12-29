@@ -346,12 +346,21 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 
 // HubCall does for a task on another of the account's devices what its agent asked for. What that device says of the
 // task is checked against the rules here: it may know them differently.
-func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall) (protocol.HubAnswer, error) {
+func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall) (ans protocol.HubAnswer, err error) {
+	defer func() {
+		keys := m.hidden()
+		for _, s := range []*string{&ans.Text, &ans.Title, &ans.Why} {
+			out, _, _ := keys.Replace([]byte(*s), true, stars)
+			*s = string(out)
+		}
+	}()
 	var none protocol.HubAnswer
 	w := c.Caller
 	if device == "" || w.TaskID == "" || !w.Mode.Valid() {
 		return none, &UserError{"请求格式不对"}
 	}
+	// The device that asks hides only the keys it has itself.
+	c.Request = m.hideRequest(c.Request)
 	from := protocol.Task{ID: w.TaskID, Title: w.Title, Role: w.Role, Agent: w.Agent, Model: w.Model, ProviderID: w.ProviderID, Effort: w.Effort, PermissionMode: w.Mode}
 	me := kin{owner: true, role: w.Role, category: w.CategoryID, device: device}
 	if w.CategoryID != "" {
@@ -433,7 +442,6 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		}
 		defer free()
 		ans.Text, err = answer(ctx)
-		ans.Text = m.hide(ans.Text)
 	case protocol.HubStart:
 		dir, perr := m.placeFor(ctx, me, c)
 		if perr != nil {
@@ -606,6 +614,10 @@ func (m *Manager) copyHere(ctx context.Context, source, id string) (string, erro
 
 // TakeReport takes word from another device on work that a task here gave to it.
 func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubReport) error {
+	if r.From.Answer == nil {
+		// The device it comes from hides only the keys it has itself. An answer is the user's own.
+		r.Text = m.hide(r.Text)
+	}
 	if device != "" && r.ID != "" && bossWord(r.From.Kind) {
 		r.From.DeviceID = orElse(r.From.DeviceID, device)
 		return m.takeBossWord(ctx, r)

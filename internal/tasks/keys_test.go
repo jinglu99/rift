@@ -90,9 +90,19 @@ func TestFilesWithKeysStayShutForEveryone(t *testing.T) {
 		}
 	}
 	// agy says where a command runs.
-	all := &madeUp{t: protocol.Task{ID: "t_a", Workdir: e.workdir, PermissionMode: protocol.PermissionAll}}
-	if got, _ := e.m.decide(all.task(), "Bash", map[string]any{"command": "cat " + keyFile, "Cwd": e.opt.DataDir}); got != policy.Deny {
-		t.Errorf("a command in the folder itself: %v", got)
+	all := &madeUp{t: protocol.Task{ID: "t_a", Agent: protocol.AgentAntigravity, Workdir: e.workdir, PermissionMode: protocol.PermissionAll}}
+	for _, at := range []string{e.opt.DataDir, ".."} {
+		if got, _ := e.m.decide(all.task(), "Bash", map[string]any{"command": "cat " + keyFile, "Cwd": at}); got != policy.Deny {
+			t.Errorf("a command in the folder itself, called %s: %v", at, got)
+		}
+	}
+	// Without saying so it runs where the task does, and no other agent can say so at all.
+	all.t.Workdir = e.opt.DataDir
+	for agent, at := range map[protocol.AgentKind]string{protocol.AgentAntigravity: "", protocol.AgentClaudeCode: e.workdir} {
+		all.t.Agent = agent
+		if got, _ := e.m.decide(all.task(), "Bash", map[string]any{"command": "cat " + keyFile, "cwd": at}); got != policy.Deny {
+			t.Errorf("a command of %s in the task's folder: %v", agent, got)
+		}
 	}
 	all.t.Workdir = t.TempDir()
 	if got, _ := e.m.decide(all.task(), "Bash", map[string]any{"command": "cat " + keyFile}); got != policy.Allow {
@@ -204,6 +214,7 @@ func TestWhereKeysAreHidden(t *testing.T) {
 	id := e.create(t, protocol.PermissionAll, "hi").ID
 	e.wait(t, id, protocol.TaskIdle)
 	input := map[string]any{"command": "curl -H " + fakeKey, "n": 1.5, "list": []any{fakeKey, map[string]any{"k": fakeKey}}}
+	queue := []protocol.QueuedMessage{{ID: "q_1", Text: "use " + fakeKey}, {ID: "q_2", Text: "got " + fakeKey, From: []protocol.MessageFrom{{TaskID: "t_x"}}}}
 	got := emitAll(t, e, id,
 		protocol.Event{Type: protocol.EventToolCall, Tool: "Bash", Input: input},
 		protocol.Event{Type: protocol.EventPermissionRequest, Input: input, SuggestedPrefix: "x " + fakeKey},
@@ -211,6 +222,7 @@ func TestWhereKeysAreHidden(t *testing.T) {
 		protocol.Event{Type: protocol.EventUserMessage, Text: fakeKey, From: []protocol.MessageFrom{{TaskID: "t_x"}}},
 		protocol.Event{Type: protocol.EventError, Text: "refused " + fakeKey},
 		protocol.Event{Type: protocol.EventUserMessage, Text: "use " + fakeKey},
+		protocol.Event{Type: protocol.EventQueue, Queue: queue},
 	)
 	if in := got[0].Input; in["command"] != "curl -H ***" || in["n"] != 1.5 || in["list"].([]any)[0] != starText || in["list"].([]any)[1].(map[string]any)["k"] != starText {
 		t.Errorf("input %v", in)
@@ -224,6 +236,9 @@ func TestWhereKeysAreHidden(t *testing.T) {
 	// The user put it there, and gets their words back as they were.
 	if got[5].Text != "use "+fakeKey {
 		t.Errorf("the user's own words: %q", got[5].Text)
+	}
+	if q := got[6].Queue; len(q) != 2 || q[0].Text != "use "+fakeKey || q[1].Text != "got ***" || queue[1].Text != "got "+fakeKey {
+		t.Errorf("queue %+v", q)
 	}
 
 	tk, _ := e.m.lock(id)
@@ -339,5 +354,60 @@ func TestAgentsHearWhichFilesAreShut(t *testing.T) {
 	b, _ := os.ReadFile(spec.Brief)
 	if !strings.Contains(string(b), "不要换脚本") || !strings.Contains(string(b), "rift-env") || spec.OwnMemoryOff {
 		t.Errorf("told %q, own memory off: %v", b, spec.OwnMemoryOff)
+	}
+}
+
+// Each device knows only its own keys, so what comes from another or goes there is looked at here.
+func TestKeysOfThisDeviceStayHere(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	box, ctx := l.devs["box"], context.Background()
+	box.opt.Keys = func() (map[string]string, error) { return map[string]string{fakeKey: keyName}, nil }
+	l.restart("box")
+	id := box.in(t, box.app, "用 "+fakeKey+" 试试").ID
+	todo := box.next(t, box.app, "换掉 "+fakeKey, protocol.TodoChange{})
+	call := func(c protocol.HubCall) protocol.HubAnswer {
+		t.Helper()
+		c.ID = "call_" + string(c.Request.Action)
+		c.Caller = protocol.HubCaller{TaskID: l.devs["desk"].boss.ID, Title: "小北", Role: protocol.RoleBoss, CategoryID: "work", Agent: protocol.AgentClaudeCode, Mode: protocol.PermissionAuto}
+		ans, err := box.m.HubCall(ctx, "d_desk", c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ans
+	}
+	words := "再看 " + fakeKey
+	for name, ans := range map[string]protocol.HubAnswer{
+		"read":  call(protocol.HubCall{Request: protocol.AgentHubRequest{Action: protocol.HubRead, TaskID: id}}),
+		"list":  call(protocol.HubCall{Request: protocol.AgentHubRequest{Action: protocol.HubList}}),
+		"todos": call(protocol.HubCall{Request: protocol.AgentHubRequest{Action: protocol.HubTodos}}),
+		"find":  call(protocol.HubCall{Find: todo.ID}),
+	} {
+		if all := ans.Text + ans.Title; strings.Contains(all, fakeKey) || !strings.Contains(all, starText) {
+			t.Errorf("%s: %q", name, all)
+		}
+	}
+	// The user's own words are still theirs.
+	if own := box.at(t, todo.ID); own.Title != "换掉 "+fakeKey {
+		t.Errorf("the thing is now called %q", own.Title)
+	}
+	call(protocol.HubCall{Request: protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: todo.ID, Todo: &protocol.TodoChange{Note: &words}}})
+	if note := box.at(t, todo.ID).Note; note != "再看 ***" {
+		t.Errorf("kept %q", note)
+	}
+
+	// While the boss is at work, word for it is kept as it will be read.
+	box.send(t, box.boss.ID, "[[slow 20000]]")
+	box.wait(t, box.boss.ID, protocol.TaskRunning)
+	for _, r := range []protocol.HubReport{
+		{ID: "r_1", ParentTaskID: box.boss.ID, From: protocol.MessageFrom{TaskID: "t_there", Title: "x", Kind: protocol.MessageDone}, Text: "结果 " + fakeKey},
+		{ID: "ask_1", ParentTaskID: bossOfPrefix + "work", From: protocol.MessageFrom{TaskID: "t_boss", Title: "阿满", Kind: protocol.MessageAsked, AskID: "ask_1", CategoryID: "personal"}, Text: "帮我看 " + fakeKey},
+	} {
+		if err := box.m.TakeReport(ctx, "d_desk", r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept, err := box.opt.Store.Reports(ctx, box.boss.ID)
+	if err != nil || len(kept) != 2 || kept[0].Text != "结果 ***" || kept[1].Text != "帮我看 ***" {
+		t.Errorf("kept %+v, %v", kept, err)
 	}
 }

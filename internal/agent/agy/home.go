@@ -44,7 +44,7 @@ func prepareHome(dir, realHome string, x *agent.Extensions, first map[string][]s
 				return fmt.Errorf("edit agy settings: %w", err)
 			}
 		}
-		if err := os.WriteFile(filepath.Join(cli, "settings.json"), b, 0o600); err != nil {
+		if err := replaceFile(filepath.Join(cli, "settings.json"), b); err != nil {
 			return fmt.Errorf("copy agy settings: %w", err)
 		}
 	}
@@ -78,6 +78,20 @@ func prepareHome(dir, realHome string, x *agent.Extensions, first map[string][]s
 		}
 	}
 	return nil
+}
+
+// replaceFile has path hold b, at no time only a part of it: the agy of another task may be reading it.
+func replaceFile(path string, b []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(b)
+	if err = errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path) // CreateTemp makes it 0600
 }
 
 // rules are what agy must ask about and what it may not do, whatever the user's settings allow.
