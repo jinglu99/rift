@@ -462,7 +462,7 @@ func (m *Manager) finishInit(ctx context.Context, t *task, failure string, inter
 func (m *Manager) deliverFirst(ctx context.Context, t *task) error {
 	sess, release, err := m.start(ctx, t, false)
 	if err != nil {
-		msg := err.Error()
+		msg := notStarted(t, err)
 		if errors.Is(err, agent.ErrNotImplemented) {
 			msg = "这个 Agent 还不能用来创建任务"
 		}

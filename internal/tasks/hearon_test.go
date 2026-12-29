@@ -173,7 +173,8 @@ func TestABossHearsOnAfterAFailureButNotForEver(t *testing.T) {
 	if len(notes) != 1 {
 		t.Fatalf("%d notices: %+v", len(notes), notes)
 	}
-	mentions(t, notes[0].Text, "先停下来", "529 overloaded", "你说句话")
+	mentions(t, notes[0].Text, "先停下来", "模型服务没有正常回应", "你说句话")
+	leavesOut(t, notes[0].Text, "API", "529")
 	l.send(t, boss, "再试试")
 	l.ends(t, boss, goodEnd)
 	mentions(t, l.h.waitTold(t, boss, 2+maxRetries)[1+maxRetries].Text, "攒着的结果", "又一个攒着的")

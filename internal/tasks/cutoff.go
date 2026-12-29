@@ -279,8 +279,7 @@ func (m *Manager) goOn(ctx context.Context, t *task) error {
 	if err == nil || t.t.CutOff == nil {
 		return err
 	}
-	log.Printf("task %s: go on: %v", t.t.ID, err)
-	c.Going, c.Failed = false, err.Error()
+	c.Going, c.Failed = false, notStarted(t, err)
 	return m.setCut(ctx, t, &c)
 }
 

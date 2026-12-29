@@ -1011,10 +1011,11 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	}
 	spec, release, err := m.spec(ctx, t, false)
 	if err != nil {
+		why := notStarted(t, err)
 		if t.t.Chat {
 			_ = os.Remove(t.t.Workdir)
 		}
-		return abandon(&UserError{err.Error()})
+		return abandon(&UserError{why})
 	}
 	if err := m.withExtensions(ctx, t, &spec, false); err != nil {
 		release()
@@ -1025,16 +1026,15 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	}
 	sess, err := ad.Start(ctx, spec)
 	if err != nil {
+		why := notStarted(t, err)
+		if errors.Is(err, agent.ErrNotImplemented) {
+			why = "这个 Agent 还不能用来创建任务"
+		}
 		release()
 		if t.t.Chat {
 			_ = os.Remove(t.t.Workdir)
 		}
-	}
-	if errors.Is(err, agent.ErrNotImplemented) {
-		return abandon(&UserError{"这个 Agent 还不能用来创建任务"})
-	}
-	if err != nil {
-		return abandon(&UserError{err.Error()})
+		return abandon(&UserError{why})
 	}
 	adoptSessionID(t, sess)
 	created, err := m.store(ctx, t)
@@ -1389,9 +1389,10 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 		if errors.As(err, &folder) {
 			return err
 		}
-		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
-		_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
-		return &UserError{err.Error()}
+		why := notStarted(t, err)
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: why})
+		_ = m.setStatus(ctx, t, protocol.TaskError, why)
+		return &UserError{why}
 	}
 	return m.send(ctx, t, text, refs, from...)
 }

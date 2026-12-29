@@ -544,7 +544,7 @@ func TestFolderThatCannotBeMovedStays(t *testing.T) {
 	}
 	defer os.Chmod(up, 0o700)
 	got, err := d.m.Clean(context.Background(), "work", []protocol.CleanPick{{TaskID: x.ID}})
-	if err != nil || got.Outcomes[0].Done || !strings.Contains(got.Outcomes[0].Why, "动不了") {
+	if err != nil || got.Outcomes[0].Done || got.Outcomes[0].Why != "它的文件夹现在动不了，可能正被别的程序用着" {
 		t.Fatalf("%+v %v", got, err)
 	}
 	d.intact(t, "stuck", x)

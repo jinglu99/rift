@@ -419,7 +419,7 @@ func TestAgentFailsAfterInitScript(t *testing.T) {
 		t.Fatalf("the script itself failed: %+v", done)
 	}
 	fails := find(evs, protocol.EventError)
-	if len(fails) != 1 || fails[0].Text != got.LastError || !strings.Contains(got.LastError, "rift-no-such-claude") {
+	if len(fails) != 1 || fails[0].Text != got.LastError || got.LastError != "这台设备上没有安装 Claude Code" {
 		t.Fatalf("last_error %q, error events %+v", got.LastError, fails)
 	}
 	if len(find(evs, protocol.EventUserMessage)) != 0 {

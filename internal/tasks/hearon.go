@@ -56,7 +56,7 @@ func (m *Manager) mayHearOn(ctx context.Context, t *task) (bool, error) {
 		if t.retries >= maxRetries {
 			if t.retries == maxRetries {
 				t.retries++
-				return false, m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: fmt.Sprintf("收结果时连续 %d 次出错，先停下来，没看的结果都留着。原因：%s。你说句话，它就接着收", maxRetries, orElse(t.t.LastError, "不清楚"))})
+				return false, m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: fmt.Sprintf("收结果时连续 %d 次出错，先停下来，没看的结果都留着。原因：%s。你说句话，它就接着收", maxRetries, t.failure())})
 			}
 			return false, nil
 		}

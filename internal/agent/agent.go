@@ -13,6 +13,8 @@ import (
 )
 
 var (
+	// ErrNotInstalled is in the error of a Start for want of the agent's program.
+	ErrNotInstalled   = errors.New("not installed")
 	ErrNotImplemented = errors.New("not implemented")
 	ErrUnknownRequest = errors.New("no pending permission request with this id")
 	ErrClosed         = errors.New("agent session closed")

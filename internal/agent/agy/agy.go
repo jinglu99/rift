@@ -125,7 +125,7 @@ func (a *Adapter) environ(cmd *exec.Cmd, base []string) (release func()) {
 func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Session, error) {
 	path, err := agent.LookPath(a.Bin)
 	if err != nil {
-		return nil, fmt.Errorf("本机没有安装 Antigravity (agy): %w", err)
+		return nil, fmt.Errorf("本机没有安装 Antigravity (agy): %w: %w", agent.ErrNotInstalled, err)
 	}
 	args := []string{"acp"}
 	notice := ""
