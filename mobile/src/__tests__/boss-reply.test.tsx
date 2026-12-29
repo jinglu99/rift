@@ -1,6 +1,7 @@
 import { splitMessage } from '@shared/pasted';
 import type { Category, Event, MessageFrom, Task } from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
+import { StyleSheet } from 'react-native';
 
 import { dev, task } from '@/test-utils/fixtures';
 import { openApp, wait } from '@/test-utils/open-app';
@@ -120,6 +121,12 @@ describe('what a boss says on the phone', () => {
     const first = within(screen.getByLabelText('登录修好了'));
     const second = within(screen.getByLabelText('短信换好了'));
     expect(first.getByText('登录页打开是白的')).toBeOnTheScreen();
+    // On a phone, one that may grow gets as high as the whole conversation. Heights are not worked out here.
+    const { style } = first.getByLabelText('你说的：登录页打开是白的').props;
+    expect(StyleSheet.flatten(style)).toMatchObject({
+      minHeight: 50,
+      flexGrow: 0,
+    });
     expect(second.queryByText('要便宜的')).toBeNull();
     await fireEvent.press(
       second.getByLabelText('你说的：短信换一家，后来又补充 1 句'),

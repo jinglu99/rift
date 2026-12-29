@@ -212,16 +212,15 @@ func TestWhatWasJustSaidIsNotShownAgain(t *testing.T) {
 }
 
 func TestWorkOnAnotherDeviceShowsWhatTheUserAskedFor(t *testing.T) {
-	l := newLan(t, "a", "b")
-	l.limit("d_a", "d_b")
-	a := l.devs["a"]
+	l := newLan(t, "desk", "box")
+	a := l.devs["desk"]
 	a.bids(t, "登录页打开是白的")
-	if _, err := l.boss("a", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查白屏", Project: "app", Device: "b"}); err != nil {
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查白屏", Project: "app", Device: "box"}); err != nil {
 		t.Fatal(err)
 	}
-	child := l.children("b", "a")[0]
+	child := l.children("box", "desk")[0]
 	wantWords(t, a.askedOf(t, child.ID, 1), "登录页打开是白的")
-	for _, ev := range l.devs["b"].events(t, child.ID) {
+	for _, ev := range l.devs["box"].events(t, child.ID) {
 		if ev.Type == protocol.EventAsked || ev.Asked != nil {
 			t.Errorf("the other device has %+v", ev)
 		}
