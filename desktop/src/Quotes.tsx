@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { bytesOf } from '../../shared/attachments';
+import { hideTasks } from '../../shared/bossreply';
 import { clockTime } from '../../shared/format';
 import {
   moveImages,
@@ -197,7 +198,9 @@ export function QuotedText(props: {
             type="button"
             className="btn secondary sm"
             onClick={() =>
-              void window.rift.copy(q.text).then(() => setCopied(true))
+              void window.rift
+                .copy(hideTasks(q.text))
+                .then(() => setCopied(true))
             }
           >
             {copied ? '已复制' : '复制'}

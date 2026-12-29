@@ -165,12 +165,13 @@ export function useFollow(
     },
     [state],
   );
-  // view is what one can see of it, from top to bottom, and whether that is all there is.
+  // view is what one can see of it, from top to bottom, how tall all of it is, and whether that is its end.
   const view = useCallback(() => {
     const bottom = state.y + state.height;
     return {
       top: state.y,
       bottom,
+      tall: state.tall,
       end: state.follow || (!!state.tall && bottom >= state.tall - 48),
     };
   }, [state]);

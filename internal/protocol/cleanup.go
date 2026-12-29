@@ -21,6 +21,30 @@ type CleanRule struct {
 	How AutoClean `json:"how"`
 }
 
+// CleanMore has more be cleaned than usual (decision 0241). What was over before the user said so is never cleaned by
+// itself for it: the two Since say when that was.
+type CleanMore struct {
+	// IdleHours is how long what is merged stays while the user has not said that it is right; 0 is until they do.
+	IdleHours int    `json:"idle_hours"`
+	IdleSince string `json:"idle_since,omitempty"`
+	// Match takes a branch for merged when the main branch has the very same changes in other commits.
+	Match      bool   `json:"match"`
+	MatchSince string `json:"match_since,omitempty"`
+}
+
+// CleanMoreChange changes some of it; what is missing stays.
+type CleanMoreChange struct {
+	IdleHours *int  `json:"idle_hours,omitempty"`
+	Match     *bool `json:"match,omitempty"`
+}
+
+// CleanMoreRule is what the user's devices tell each other of it. It has an N of its own: a Rift that does not know of it
+// passes CleanRule on without it.
+type CleanMoreRule struct {
+	N   int64     `json:"n"`
+	How CleanMore `json:"how"`
+}
+
 // CleanState says what a finished task's cleaning takes.
 type CleanState string
 
@@ -46,6 +70,14 @@ type CleanItem struct {
 	// Loses is what would be gone for good; Unmerged what is not in the main branch, whose branch stays.
 	Loses    []string `json:"loses"`
 	Unmerged []string `json:"unmerged"`
+	// BranchUnmerged means that some of that is on its own branch, which the user may have deleted as well.
+	BranchUnmerged bool `json:"branch_unmerged,omitempty"`
+	// Matched says which commits of the main branch have the same changes, where only that shows that it is merged.
+	Matched []string `json:"matched,omitempty"`
+	// Idle means that it is merged and only waits for the user to say that it is right; AutoAt is when it is cleaned all
+	// the same.
+	Idle   bool   `json:"idle,omitempty"`
+	AutoAt string `json:"auto_at,omitempty"`
 	// Folder is the one that goes with it, and Bytes about how much that holds; empty when only the conversation goes.
 	Folder string `json:"folder,omitempty"`
 	Bytes  int64  `json:"bytes,omitempty"`
@@ -64,11 +96,13 @@ type CleanRequest struct {
 	Tasks []CleanPick `json:"tasks"`
 }
 
-// CleanPick is one of them. Lose is the user's word that what Seen stands for may go.
+// CleanPick is one of them. Lose is the user's word that what Seen stands for may go, and DropBranch that its branch goes
+// with it although not all of that is merged.
 type CleanPick struct {
-	TaskID string `json:"task_id"`
-	Lose   bool   `json:"lose,omitempty"`
-	Seen   string `json:"seen,omitempty"`
+	TaskID     string `json:"task_id"`
+	Lose       bool   `json:"lose,omitempty"`
+	Seen       string `json:"seen,omitempty"`
+	DropBranch bool   `json:"drop_branch,omitempty"`
 }
 
 // CleanOutcome is what came of one; Why says why it was left alone.
@@ -109,4 +143,9 @@ type CleanRecord struct {
 	// Lost is what went for good, as the user agreed.
 	Lost       []string `json:"lost,omitempty"`
 	RestoredAt string   `json:"restored_at,omitempty"`
+	// KeptUntil is how long what was on the deleted branch can still be brought back, where the main branch may not have it.
+	KeptUntil string `json:"kept_until,omitempty"`
+	// Matched and Idle say which of the rules in CleanMore let it go.
+	Matched bool `json:"matched,omitempty"`
+	Idle    bool `json:"idle,omitempty"`
 }

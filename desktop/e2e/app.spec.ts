@@ -69,7 +69,7 @@ test('a device that is not logged in opens on the login page; after logging in, 
       .getByRole('navigation', { name: 'Agent' })
       .getByRole('button', { name: /Claude Code/ }),
   ).toHaveAttribute('aria-current', 'page');
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await expect(page.getByText('还没有任务')).toBeVisible();
 });
 

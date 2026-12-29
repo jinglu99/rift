@@ -502,7 +502,7 @@ export async function launch({
 
 // openNewTask opens a blank task from anywhere, settings included.
 export async function openNewTask(page: Page) {
-  const back = page.getByRole('button', { name: '返回任务' });
+  const back = page.getByRole('button', { name: '关闭设置' });
   if (await back.isVisible()) await back.click();
   await page.getByRole('button', { name: /^新建\s*⌘N/ }).click();
 }

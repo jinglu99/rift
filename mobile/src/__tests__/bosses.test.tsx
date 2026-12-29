@@ -60,6 +60,7 @@ const category = (over: Partial<Category> = {}): Category => ({
   ...over,
 });
 const idle = { boss_task_id: undefined, home_device_id: '', bosses: [] };
+const FOLDED = 'rift.tasklist.folded';
 const CATEGORIES = '/v1/devices/nA/v1/categories';
 const boss = (over: Partial<Task> = {}) =>
   task('b1', 'idle', {
@@ -76,8 +77,18 @@ const ev = (seq: number, over: Partial<Event>): Event =>
   ({ task_id: 'b1', seq, ts: '2026-12-26T08:00:00Z', ...over }) as Event;
 
 async function begin(
-  p: Parameters<typeof openApp>[0] & { list?: Category[]; tasks?: Task[] } = {},
+  p: Parameters<typeof openApp>[0] & {
+    list?: Category[];
+    tasks?: Task[];
+    // The bosses whose work the user had opened before, by what they are in charge of.
+    opened?: string[];
+  } = {},
 ): Promise<App> {
+  if (p.opened)
+    await AsyncStorage.setItem(
+      FOLDED,
+      JSON.stringify(p.opened.map((id) => `open:boss:${id}`)),
+    );
   const f = await openApp({
     devices: [dev('nA', 'mbp', true)],
     ...p,
@@ -106,6 +117,7 @@ describe('bosses on the first page', () => {
   ])('are above the projects on %s, with their work', async (_, size) => {
     await begin({
       size,
+      opened: ['work'],
       tasks: [
         boss(),
         job('t1', '修好登录'),
@@ -168,7 +180,12 @@ describe('folding the work of a boss', () => {
     ['a phone', phone],
     ['an unfolded phone', foldable],
   ])('folds one boss at a time on %s and leads nowhere', async (_, size) => {
-    await begin({ size, list: [category(), home], tasks: two() });
+    await begin({
+      size,
+      list: [category(), home],
+      tasks: two(),
+      opened: ['work', 'home'],
+    });
     expect(titles()).toEqual(['修好登录', '整理照片']);
     expect(knob()).toHaveProp('accessibilityState', { expanded: true });
     await fireEvent.press(knob()!);
@@ -187,15 +204,68 @@ describe('folding the work of a boss', () => {
       part().getByRole('button', { name: '小北，工作，1 件在做' }),
     );
     expect(screen).toHavePathname('/task/nA/b1');
-    expect(await AsyncStorage.getItem('rift.tasklist.folded')).toBeNull();
+    expect(await AsyncStorage.getItem(FOLDED)).toBeNull();
+  });
+
+  it('is folded until the user opens it', async () => {
+    await begin({ size: phone, list: [category(), home], tasks: two() });
+    expect(titles()).toEqual([]);
+    expect(knob()).toHaveProp('accessibilityState', { expanded: false });
+    expect(part().getAllByText('1 件在做')).toHaveLength(2);
+  });
+
+  it('opens and shuts all of them with one button', async () => {
+    await begin({
+      size: phone,
+      list: [category(), home],
+      tasks: two(),
+      opened: ['work'],
+    });
+    // As long as one is open it shuts them.
+    await fireEvent.press(screen.getByRole('button', { name: '全部收起' }));
+    expect(titles()).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: '全部展开' }));
+    expect(titles()).toEqual(['修好登录', '整理照片']);
+    expect(await AsyncStorage.getItem(FOLDED)).toBe(
+      '["open:boss:work","open:boss:home"]',
+    );
+  });
+
+  it('has no such button without work to fold', async () => {
+    await begin({ size: phone, tasks: [boss()] });
+    expect(screen.queryByRole('button', { name: /^全部/ })).toBeNull();
+  });
+
+  it('leads to what was over before on the board, once all shows', async () => {
+    await begin({
+      size: phone,
+      opened: ['work'],
+      tasks: [
+        boss(),
+        ...going(4),
+        job('old', '早做完的', {
+          status: 'idle',
+          active_at: new Date(Date.now() - 50 * 3_600_000).toISOString(),
+        }),
+      ],
+      prep: (f) =>
+        f.reply('GET', '/v1/devices/nA/v1/todos?q=&ended=1', {
+          todos: [
+            { id: 'x', title: '早做完的', task_id: 'old', column: 'done' },
+          ],
+        }),
+    });
+    expect(part().queryByText('更早结束的')).toBeNull();
+    await fireEvent.press(part().getByText('查看更多，还有 1 件'));
+    await fireEvent.press(part().getByText('更早结束的'));
+    expect(screen).toHavePathname('/board');
+    expect(screen.getByLabelText('搜索已结束的事')).toBeTruthy();
   });
 
   it('is remembered on this phone, for each boss', async () => {
     await begin({ size: phone, list: [category(), home], tasks: two() });
     await fireEvent.press(knob('阿满')!);
-    expect(await AsyncStorage.getItem('rift.tasklist.folded')).toBe(
-      '["boss:home"]',
-    );
+    expect(await AsyncStorage.getItem(FOLDED)).toBe('["open:boss:home"]');
     await screen.unmount();
     // The boss lives in another conversation by now.
     await begin({
@@ -209,17 +279,18 @@ describe('folding the work of a boss', () => {
             : t,
       ),
     });
-    expect(titles()).toEqual(['修好登录']);
-    expect(knob('阿满')).toHaveProp('accessibilityState', { expanded: false });
+    expect(titles()).toEqual(['整理照片']);
+    expect(knob('阿满')).toHaveProp('accessibilityState', { expanded: true });
   });
 
   it('says how many more there are and shows them on a tap', async () => {
     await begin({
       size: phone,
+      opened: ['work'],
       tasks: [boss(), ...going(4), job('d1', '做完的', { status: 'idle' })],
     });
     expect(titles()).toEqual(['在做 0', '在做 1', '在做 2']);
-    await fireEvent.press(part().getByText('还有 1 件在做，刚结束 1 件'));
+    await fireEvent.press(part().getByText('查看更多，还有 2 件'));
     expect(titles()).toEqual([
       '在做 0',
       '在做 1',
@@ -227,13 +298,14 @@ describe('folding the work of a boss', () => {
       '在做 3',
       '做完的',
     ]);
-    await fireEvent.press(part().getByText('收起多出的 2 件'));
+    await fireEvent.press(part().getByText('收起'));
     expect(titles()).toHaveLength(3);
   });
 
   it('shows all that wait for the user, and what failed', async () => {
     await begin({
       size: phone,
+      opened: ['work'],
       tasks: [
         boss(),
         ...going(1),
@@ -254,25 +326,28 @@ describe('folding the work of a boss', () => {
       '出错的',
     ]);
     expect(part().getByText('额度用完了')).toBeTruthy();
-    expect(part().getByText('还有 1 件在做')).toBeTruthy();
+    expect(part().getByText('查看更多，还有 1 件')).toBeTruthy();
     expect(
       part().getByRole('button', { name: '小北，工作，5 件等你，1 件在做' }),
     ).toBeTruthy();
   });
 
-  it('puts what is done in one line', async () => {
+  it('fills the first three with what is done', async () => {
     await begin({
       size: phone,
+      opened: ['work'],
       tasks: [
         boss(),
-        job('d1', '做完一', { status: 'idle' }),
-        job('d2', '做完二', { status: 'idle' }),
+        ...[1, 2, 3, 4].map((i) =>
+          job(`d${i}`, `做完 ${i}`, {
+            status: 'idle',
+            active_at: new Date(Date.now() - i * 1000).toISOString(),
+          }),
+        ),
       ],
     });
-    expect(titles()).toEqual([]);
-    await fireEvent.press(part().getByText('刚结束 2 件'));
-    expect([...titles()].sort()).toEqual(['做完一', '做完二']);
-    expect(part().getByText('收起')).toBeTruthy();
+    expect(titles()).toEqual(['做完 1', '做完 2', '做完 3']);
+    expect(part().getByText('查看更多，还有 1 件')).toBeTruthy();
   });
 
   it('has what is there to be looked at wait for the user', async () => {
@@ -285,6 +360,7 @@ describe('folding the work of a boss', () => {
     } as Todo;
     await begin({
       size: phone,
+      opened: ['work'],
       tasks: [boss(), job('d1', '做好的', { status: 'idle' })],
       prep: (f) =>
         f.reply('GET', '/v1/devices/nA/v1/todos?q=&ended=1', { todos: [todo] }),
@@ -298,7 +374,6 @@ describe('folding the work of a boss', () => {
 
   it('stays folded when something new waits, and says so', async () => {
     const f = await begin({ size: phone, tasks: [boss(), ...going(2)] });
-    await fireEvent.press(knob()!);
     await act(async () =>
       f.emit('nA', {
         kind: 'task',
@@ -320,6 +395,44 @@ describe('folding the work of a boss', () => {
     expect(
       part().getByRole('button', { name: '小北，工作，没有在做的事' }),
     ).toBeTruthy();
+  });
+});
+
+describe('answers of a boss that were not read', () => {
+  const row = () => within(screen.getByLabelText('总管'));
+  const talk = (over: Partial<Task> = {}) =>
+    task('c1', 'idle', {
+      title: '登录怎么改',
+      role: 'boss_chat',
+      category_id: 'work',
+      unread: 2,
+      ...over,
+    });
+
+  it('count at its face, those of a talk with it only while it is folded', async () => {
+    await begin({ size: phone, tasks: [boss({ unread: 3 }), talk()] });
+    expect(row().getByLabelText('5 条没看过')).toBeTruthy();
+    expect(row().queryByText('登录怎么改')).toBeNull();
+    await fireEvent.press(
+      row().getByRole('button', { name: '展开小北派出去的' }),
+    );
+    expect(row().getByLabelText('3 条没看过')).toBeTruthy();
+    expect(row().getByLabelText('2 条没看过')).toBeTruthy();
+    expect(row().getByText('登录怎么改')).toBeTruthy();
+  });
+
+  it('are put aside from its menu', async () => {
+    await begin({ size: phone, tasks: [boss({ unread: 120 })] });
+    await wait();
+    expect(row().getByText('99+')).toBeTruthy();
+    await fireEvent(
+      row().getByRole('button', { name: /^小北，工作/ }),
+      'longPress',
+    );
+    await wait();
+    await fireEvent.press(screen.getByText('标为看过'));
+    await wait();
+    expect(row().queryByLabelText(/条没看过/)).toBeNull();
   });
 });
 

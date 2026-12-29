@@ -8,6 +8,9 @@ import {
 } from 'react';
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
 import { sentLine, sentState } from '../../shared/bosspanel';
+import { type Report, reportsOf, taskIn } from '../../shared/bossreply';
+import { type BossRow, type BossWork, olderText } from '../../shared/bosswork';
+import { bossFolds, type Fold, isFolded } from '../../shared/foldall';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
@@ -21,15 +24,25 @@ import {
   type RowContext,
   SessionRow,
   Unchecked,
+  UnreadCount,
+  UnseenDot,
 } from './SessionList';
+
+// A boss with what shows below it.
+export type SideBoss = Boss & { finished?: number; shown: BossWork };
 
 // Bosses is the sidebar's way to each boss, with what goes on under it one level deep (decision 0204); the work is in
 // its project as well.
 export function Bosses(props: {
-  bosses: (Boss & { finished?: number })[];
+  bosses: SideBoss[];
   c: RowContext;
   folded: ReadonlySet<string>;
-  onFold: (key: string) => void;
+  onFold: (fold: Fold) => void;
+  // Those of which the user wants to see all, by the first key of their fold.
+  expanded: ReadonlySet<string>;
+  onExpand: (key: string) => void;
+  // Leads to what is over on the board.
+  onOlder: () => void;
 }) {
   const { bosses, c, folded } = props;
   if (bosses.length === 0) return null;
@@ -39,8 +52,19 @@ export function Bosses(props: {
         <span className="name">总管</span>
       </div>
       {bosses.map((b) => {
-        const fold = `boss:${b.key}`;
-        const open = !folded.has(fold);
+        const fold = bossFolds(b);
+        const open = !isFolded(folded, fold);
+        const { first, rest, older, more, less } = b.shown;
+        // A talk is not among its work, so one with something to read comes before that.
+        const talks = b.talks.filter(
+          (t) => c.unread(t) > 0 && !first.some((r) => r.task === t),
+        );
+        const some = first.length + talks.length > 0;
+        const unread =
+          c.unread(b.task) +
+          (open ? 0 : b.talks.reduce((n, t) => n + c.unread(t), 0));
+        const all = props.expanded.has(fold[0]);
+        const news = (rows: BossRow[]) => rows.some((r) => c.unseen(r.task));
         const offline = !c.deviceOnline(b.device);
         const twin = bosses.some((o) => o !== b && o.name === b.name);
         return (
@@ -55,7 +79,10 @@ export function Bosses(props: {
                   c.onMenu(b.task, e.clientX, e.clientY);
                 }}
               >
-                <BossDot boss={b} offline={offline} />
+                <span className="face-at">
+                  <BossDot boss={b} offline={offline} />
+                  <UnreadCount n={unread} />
+                </span>
                 <div style={{ minWidth: 0 }}>
                   <div className="t">
                     {b.name}
@@ -75,7 +102,12 @@ export function Bosses(props: {
                   </span>
                 </div>
               </button>
-              {b.under.length > 0 && (
+              {some && !open && news([...first, ...rest]) && (
+                <span className="boss-new">
+                  <UnseenDot />
+                </span>
+              )}
+              {some && (
                 <button
                   className={`boss-fold${open ? ' open' : ''}`}
                   aria-expanded={open}
@@ -86,9 +118,13 @@ export function Bosses(props: {
                 </button>
               )}
             </div>
-            {open && b.under.length > 0 && (
+            {open && some && (
               <div className="boss-under">
-                {b.under.map((t) => (
+                {[
+                  ...talks.map((task): BossRow => ({ task, yours: false })),
+                  ...first,
+                  ...(all ? rest : []),
+                ].map(({ task: t, ...r }) => (
                   <SessionRow
                     key={t.key}
                     row={{
@@ -96,10 +132,29 @@ export function Bosses(props: {
                       offline: !c.deviceOnline(t.device),
                       time: t.active_at || t.updated_at,
                     }}
-                    note={bossy(t) ? `和${b.name}单独聊的` : elsewhere(t, b, c)}
+                    note={
+                      bossy(t)
+                        ? `和${b.name}单独聊的`
+                        : (elsewhere(t, b, c) ?? (r.yours ? r.ask : undefined))
+                    }
                     c={c}
                   />
                 ))}
+                {all && older > 0 && (
+                  <button className="rest" onClick={props.onOlder}>
+                    {olderText}
+                  </button>
+                )}
+                {more !== '' && (
+                  <button
+                    className="rest"
+                    aria-expanded={all}
+                    onClick={() => props.onExpand(fold[0])}
+                  >
+                    {!all && news(rest) && <UnseenDot />}
+                    {all ? less : more}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -257,15 +312,8 @@ export function Answer(props: {
 }
 
 // FromOthers is a message the user did not write: one line, and the whole of it on a click.
-export function FromOthers(props: {
-  k: string;
-  from: MessageFrom[];
-  text: string;
-  device: string;
-  onQuote?: () => void;
-}) {
+export function FromOthers(props: Told & { k: string }) {
   const [open, setOpen] = useState(false);
-  const { find, open: go } = useContext(OtherTasks);
   const bad = props.from.some(
     (f) =>
       f.kind === 'failed' ||
@@ -283,7 +331,13 @@ export function FromOthers(props: {
         <span className={`ic${bad ? ' muted' : ' done'}`}>
           <Icon
             name={
-              bad ? 'alert' : isAssignment(props.text) ? 'message' : 'check'
+              bad
+                ? 'alert'
+                : isAssignment(props.text)
+                  ? 'message'
+                  : props.from.some((f) => f.waits)
+                    ? 'play'
+                    : 'check'
             }
           />
         </span>
@@ -292,27 +346,98 @@ export function FromOthers(props: {
           <Icon name="chevron" size={12} />
         </span>
       </button>
+      {open && <FromBody {...props} />}
+    </section>
+  );
+}
+
+type Told = {
+  from: MessageFrom[];
+  text: string;
+  device: string;
+  onQuote?: () => void;
+};
+
+// FromBody is the whole of such a message; of several tasks each has a line, with what it said on a click.
+export function FromBody(props: Told) {
+  const { find, open: go } = useContext(OtherTasks);
+  const { from, text, device, onQuote } = props;
+  const reports = reportsOf(from, text);
+  const quote = onQuote && <button onClick={onQuote}>引用</button>;
+  if (reports && reports.length > 1)
+    return (
+      <div className="fromcard-b reports">
+        {reports.map((r) => (
+          <ReportRow key={r.from.task_id} report={r} device={device} />
+        ))}
+        {quote && <div className="fromcard-go">{quote}</div>}
+      </div>
+    );
+  return (
+    <div className="fromcard-b">
+      <div className="md">
+        <Markdown text={reports ? reports[0].text : fromBody(text)} />
+      </div>
+      <div className="fromcard-go">
+        {quote}
+        {from.map((f) => {
+          const there = find(device, f.task_id);
+          return (
+            there && (
+              <button key={f.task_id} onClick={() => go(there.key)}>
+                打开「{f.title}」
+              </button>
+            )
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ReportRow({ report: r, device }: { report: Report; device: string }) {
+  const { find } = useContext(OtherTasks);
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="report">
+      <div className="report-n">
+        <button
+          aria-expanded={open}
+          title={open ? '收起' : '看它说了什么'}
+          onClick={() => setOpen(!open)}
+        >
+          <span>{r.from.title}</span>
+          {r.note && <small>{r.note}</small>}
+        </button>
+        <TaskButton ids={[r.from.task_id]} find={(id) => find(device, id)} />
+      </div>
       {open && (
-        <div className="fromcard-b">
-          <div className="md">
-            <Markdown text={fromBody(props.text)} />
-          </div>
-          <div className="fromcard-go">
-            {props.onQuote && <button onClick={props.onQuote}>引用</button>}
-            {props.from.map((f) => {
-              const there = find(props.device, f.task_id);
-              return (
-                there && (
-                  <button key={f.task_id} onClick={() => go(there.key)}>
-                    打开「{f.title}」
-                  </button>
-                )
-              );
-            })}
-          </div>
+        <div className="md">
+          <Markdown text={r.text} />
         </div>
       )}
-    </section>
+    </div>
+  );
+}
+
+// TaskButton leads to the task something is about, when that is one and it is there.
+export function TaskButton(props: {
+  ids: string[];
+  find: (id: string) => DeviceTask | undefined;
+}) {
+  const { open } = useContext(OtherTasks);
+  const there = taskIn(props.ids, props.find);
+  if (!there || bossy(there)) return null;
+  return (
+    <button
+      className="go-task"
+      aria-label={`打开任务「${there.title}」`}
+      title={`打开任务「${there.title}」`}
+      onClick={() => open(there.key)}
+    >
+      任务
+      <Icon name="chevron" size={12} />
+    </button>
   );
 }
 

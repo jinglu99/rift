@@ -39,9 +39,12 @@ type judged struct {
 	// busy says why it cannot be cleaned now, open what the user may not be done with.
 	busy string
 	open []string
-	// approved means that it is on the board and over there. edits, that it changed files right in the project's folder.
-	approved, edits bool
-	finished        time.Time
+	// approved means that it is on the board and over there. waits, that it is there for the user to say that it is right.
+	// edits, that it changed files right in the project's folder.
+	approved, waits, edits bool
+	// finished is when it was over. worked is when the task itself last did something, whatever the user said of it since;
+	// shown, when the user was last told that they can look at it.
+	finished, worked, shown time.Time
 	held
 }
 
@@ -77,14 +80,15 @@ func (m *Manager) idsWhere(is func(t *task) bool) []string {
 }
 
 // judge looks at one task without changing anything. Whatever it cannot find out keeps the task from being cleaned.
-func (m *Manager) judge(ctx context.Context, id string) (j judged, err error) {
+// match has the same changes in other commits count as merged.
+func (m *Manager) judge(ctx context.Context, id string, match bool) (j judged, err error) {
 	if j, err = m.standing(ctx, id); err != nil || j.busy != "" || j.t.WorktreeOf == "" {
 		return j, err
 	}
 	if j.busy, err = m.worktreeBlocked(ctx, j.t); err != nil || j.busy != "" {
 		return j, err
 	}
-	j.held = m.lookInto(ctx, j.t)
+	j.held = m.lookInto(ctx, j.t, match)
 	return j, ctx.Err()
 }
 
@@ -135,6 +139,7 @@ func (m *Manager) standing(ctx context.Context, id string) (j judged, err error)
 		return j, err
 	}
 	j.finished = laterOf(j.finished, j.t.ActiveAt)
+	j.worked, j.shown = j.finished, j.finished
 	for _, x := range todos {
 		switch {
 		case x.State == protocol.TodoDropped && x.ReplacedBy != nil:
@@ -144,7 +149,7 @@ func (m *Manager) standing(ctx context.Context, id string) (j judged, err error)
 		case x.State == protocol.TodoDone || x.State == protocol.TodoDropped:
 			j.approved, j.finished = true, laterOf(j.finished, x.DoneAt)
 		case x.Ready != "":
-			j.open = append(j.open, "你还没在任务板上点“没问题”")
+			j.waits, j.shown = true, laterOf(j.shown, x.UpdatedAt)
 		default:
 			j.open = append(j.open, "任务板上这件事还没结束")
 		}
@@ -197,10 +202,55 @@ func (m *Manager) helping(id string) bool {
 	return len(m.idsWhere(func(t *task) bool { return t.kin.parent == id && active(t) })) > 0
 }
 
+const (
+	saysWaits   = "你还没在任务板上点“没问题”"
+	saysMatched = "它在打开“比对内容”之前就结束了，认得对不对由你看"
+)
+
+// moreRules are the user's own rules of a category that let more go.
+func moreRules(c protocol.Category) protocol.CleanMore {
+	if c.CleanMore == nil {
+		return protocol.CleanMore{}
+	}
+	return *c.CleanMore
+}
+
+// since is whether the task did its work after the user said so; what was over before is for them to clean.
+func (j judged) since(stamps ...string) bool {
+	for _, s := range stamps {
+		at, err := time.Parse(time.RFC3339, s)
+		if err != nil || j.worked.Before(at) {
+			return false
+		}
+	}
+	return true
+}
+
+// idleAt is when j may be cleaned although the user did not say that it is right; not ok when never.
+func (j judged) idleAt(c protocol.Category) (at time.Time, ok bool) {
+	more := moreRules(c)
+	if !j.moved || c.Clean == nil || !c.Clean.On || more.IdleHours <= 0 || !j.since(c.Clean.Since, more.IdleSince) {
+		return at, false
+	}
+	return j.shown.Add(time.Duration(more.IdleHours) * time.Hour), true
+}
+
+// unsure is what of j only the user can tell: whether it is right, and whether what looks merged is.
+func (m *Manager) unsure(j judged, c protocol.Category) []string {
+	var out []string
+	if at, ok := j.idleAt(c); j.waits && (!ok || m.now().Before(at)) {
+		out = append(out, saysWaits)
+	}
+	if len(j.matched) > 0 && !j.since(moreRules(c).MatchSince) {
+		out = append(out, saysMatched)
+	}
+	return out
+}
+
 // keeps says why j is not to be cleaned without the user's own click; empty when it may be. A boss the user asked goes by
 // the same rules but for the time that has to pass.
-func (m *Manager) keeps(j judged, c protocol.AutoClean, by protocol.CleanedBy) string {
-	switch why := slices.Concat(j.open, j.loses, j.unmerged); {
+func (m *Manager) keeps(j judged, c protocol.Category, by protocol.CleanedBy) string {
+	switch why := slices.Concat(j.open, m.unsure(j, c), j.loses, j.unmerged); {
 	case j.busy != "":
 		return j.busy
 	case len(why) > 0:
@@ -212,14 +262,17 @@ func (m *Manager) keeps(j judged, c protocol.AutoClean, by protocol.CleanedBy) s
 	case by != protocol.CleanedByRift:
 		return ""
 	}
-	since, err := time.Parse(time.RFC3339, c.Since)
-	if !c.On || err != nil {
+	if c.Clean == nil || !c.Clean.On {
+		return "没有打开自动清理"
+	}
+	since, err := time.Parse(time.RFC3339, c.Clean.Since)
+	if err != nil {
 		return "没有打开自动清理"
 	}
 	if j.finished.Before(since) {
 		return "打开自动清理之前就结束了，等你来清"
 	}
-	wait := time.Duration(c.AfterHours) * time.Hour
+	wait := time.Duration(c.Clean.AfterHours) * time.Hour
 	if j.moved && j.approved {
 		wait = min(wait, cleanSettle)
 	}
@@ -240,12 +293,12 @@ func spanWord(d time.Duration) string {
 }
 
 // judgeAll looks at all that is done of a category, the latest first.
-func (m *Manager) judgeAll(ctx context.Context, category string) []judged {
+func (m *Manager) judgeAll(ctx context.Context, category string, match bool) []judged {
 	ids := m.workDone(category)
 	out := make([]judged, len(ids))
 	eachRepo(len(ids), func(i int) {
 		var err error
-		if out[i], err = m.judge(ctx, ids[i]); err != nil && !errors.Is(err, ErrNotFound) {
+		if out[i], err = m.judge(ctx, ids[i], match); err != nil && !errors.Is(err, ErrNotFound) {
 			log.Printf("task %s: see whether it can be cleaned: %v", ids[i], err)
 			out[i].busy = "没能核对，稍后再试"
 		}
@@ -255,25 +308,36 @@ func (m *Manager) judgeAll(ctx context.Context, category string) []judged {
 	return out
 }
 
-// Cleanable lists what is done of a category here, for the user to pick from, and what was cleaned before.
-func (m *Manager) Cleanable(ctx context.Context, category string) (protocol.CleanList, error) {
+// Cleanable lists what is done of a category here, for the user to pick from, and what was cleaned before. match shows how
+// it would be with the rule that the same changes count as merged, before the user has it so.
+func (m *Manager) Cleanable(ctx context.Context, category string, match bool) (protocol.CleanList, error) {
 	out := protocol.CleanList{Items: []protocol.CleanItem{}, Records: []protocol.CleanRecord{}}
 	if err := m.cleanFor(category); err != nil {
 		return out, err
 	}
-	all := m.judgeAll(ctx, category)
+	c, _ := m.opt.Bosses.Get(category)
+	all := m.judgeAll(ctx, category, match || moreRules(c).Match)
 	sctx, cancel := context.WithTimeout(ctx, sizeWait)
 	defer cancel()
 	out.Items = make([]protocol.CleanItem, len(all))
 	eachRepo(len(all), func(i int) {
 		j := all[i]
-		x := protocol.CleanItem{TaskID: j.t.ID, Title: j.t.Title, Project: m.projectOf(kinOf(j.t).place), Branch: j.t.Branch, State: stateOf(j),
-			Why: append([]string{}, j.open...), Loses: append([]string{}, j.loses...), Unmerged: append([]string{}, j.unmerged...), Seen: j.mark}
+		x := protocol.CleanItem{TaskID: j.t.ID, Title: j.t.Title, Project: m.projectOf(kinOf(j.t).place), Branch: j.t.Branch, State: m.stateOf(j, c),
+			Why: append(append([]string{}, j.open...), m.unsure(j, c)...), Loses: append([]string{}, j.loses...), Unmerged: append([]string{}, j.unmerged...), Seen: j.mark, BranchUnmerged: j.onBranch, Matched: j.matched}
 		if !j.finished.IsZero() && j.t.Status == protocol.TaskIdle {
 			x.FinishedAt = j.finished.UTC().Format(time.RFC3339)
 		}
 		if j.busy != "" {
 			x.Why = []string{j.busy}
+		}
+		if !moreRules(c).Match {
+			// They are asking what the rule would do: there is no before yet.
+			x.Why = slices.DeleteFunc(x.Why, func(s string) bool { return s == saysMatched })
+		}
+		if x.Idle = j.busy == "" && j.waits && j.moved && len(j.open)+len(j.loses)+len(j.unmerged) == 0; x.Idle {
+			if at, ok := j.idleAt(c); ok && (len(j.matched) == 0 || j.since(moreRules(c).MatchSince)) {
+				x.AutoAt = at.UTC().Format(time.RFC3339)
+			}
 		}
 		if j.t.WorktreeOf != "" && !missing(j.t.Workdir) {
 			x.Folder, x.Bytes = j.t.Workdir, spaceOf(sctx, j.t.Workdir)
@@ -291,13 +355,13 @@ func (m *Manager) Cleanable(ctx context.Context, category string) (protocol.Clea
 	return out, nil
 }
 
-func stateOf(j judged) protocol.CleanState {
+func (m *Manager) stateOf(j judged, c protocol.Category) protocol.CleanState {
 	switch {
 	case j.busy != "":
 		return protocol.CleanBusy
 	case len(j.loses)+len(j.unmerged) > 0:
 		return protocol.CleanCareful
-	case len(j.open) > 0:
+	case len(j.open)+len(m.unsure(j, c)) > 0:
 		return protocol.CleanOpen
 	}
 	return protocol.CleanReady
@@ -328,8 +392,8 @@ func (m *Manager) Clean(ctx context.Context, category string, picks []protocol.C
 			out.Outcomes = append(out.Outcomes, protocol.CleanOutcome{TaskID: p.TaskID, Why: "它不在已结束的任务里了，看一下最新的再清"})
 			continue
 		}
-		out.Outcomes = append(out.Outcomes, m.cleanOne(ctx, category, p.TaskID, protocol.CleanedByUser, func(j judged) string {
-			switch s := stateOf(j); {
+		out.Outcomes = append(out.Outcomes, m.cleanOne(ctx, category, p.TaskID, protocol.CleanedByUser, p.DropBranch, func(j judged, c protocol.Category) string {
+			switch s := m.stateOf(j, c); {
 			case s == protocol.CleanBusy:
 				return j.busy
 			case s == protocol.CleanCareful && !p.Lose:
@@ -343,11 +407,11 @@ func (m *Manager) Clean(ctx context.Context, category string, picks []protocol.C
 	return out, nil
 }
 
-// cleanOne puts away one task if keep, asked right before with what is known then, has nothing against it: its folder and
-// merged branch go, its conversation to the archive.
-func (m *Manager) cleanOne(ctx context.Context, category, id string, by protocol.CleanedBy, keep func(judged) string) protocol.CleanOutcome {
+// cleanOne puts away one task if keep, asked right before with what is known and in force then, has nothing against it: its
+// folder and merged branch go, its conversation to the archive. drop has its branch go although not all of it is merged.
+func (m *Manager) cleanOne(ctx context.Context, category, id string, by protocol.CleanedBy, drop bool, keep func(judged, protocol.Category) string) protocol.CleanOutcome {
 	out := protocol.CleanOutcome{TaskID: id}
-	c, why, err := m.setAside(ctx, category, id, by, keep)
+	c, why, err := m.setAside(ctx, category, id, by, drop, keep)
 	out.Title = c.Title
 	switch {
 	case err != nil:
@@ -367,15 +431,27 @@ func (m *Manager) cleanOne(ctx context.Context, category, id string, by protocol
 }
 
 // setAside does all of it but deleting the files, which takes long and hurts nobody.
-func (m *Manager) setAside(ctx context.Context, category, id string, by protocol.CleanedBy, keep func(judged) string) (c cleaning, why string, err error) {
+func (m *Manager) setAside(ctx context.Context, category, id string, by protocol.CleanedBy, drop bool, keep func(judged, protocol.Category) string) (c cleaning, why string, err error) {
 	m.dirMu.Lock()
 	defer m.dirMu.Unlock()
-	j, err := m.judge(ctx, id)
+	look := func() (judged, string, error) {
+		// The user may have changed the rules since this began.
+		rules, ok := m.opt.Bosses.Get(category)
+		if !ok {
+			return judged{}, "", boss.ErrNotFound
+		}
+		j, err := m.judge(ctx, id, moreRules(rules).Match)
+		if err != nil {
+			return j, "", err
+		}
+		return j, keep(j, rules), nil
+	}
+	j, why, err := look()
 	c.Title = j.t.Title
 	if err != nil {
 		return c, "", err
 	}
-	if why := keep(j); why != "" {
+	if why != "" {
 		return c, why, nil
 	}
 	if by == protocol.CleanedByUser && m.opt.Terminals != nil {
@@ -393,10 +469,10 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 		if pumped != nil {
 			<-pumped
 		}
-		if j, err = m.judge(ctx, id); err != nil {
+		if j, why, err = look(); err != nil {
 			return c, "", err
 		}
-		if why := keep(j); why != "" {
+		if why != "" {
 			return c, why, nil
 		}
 	}
@@ -410,9 +486,13 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 		return c, "它刚刚又有了动静，先不清", nil
 	}
 	c = cleaning{CleanRecord: protocol.CleanRecord{ID: "clean_" + randHex(8), TaskID: id, CategoryID: category, Title: j.t.Title, Project: m.projectOf(t.kin.place),
-		Branch: j.t.Branch, At: m.now().UTC().Format(time.RFC3339), By: by, Lost: j.loses}, Tips: j.tips}
+		Branch: j.t.Branch, At: m.now().UTC().Format(time.RFC3339), By: by, Lost: j.loses,
+		Matched: len(j.matched) > 0, Idle: j.waits && by != protocol.CleanedByUser}, Tips: j.tips}
 	if j.t.WorktreeOf != "" {
 		for i := range c.Tips {
+			if p := &c.Tips[i]; drop && p.Commit != "" && !p.Drop {
+				p.Drop, p.Keep = true, true
+			}
 			c.Tips[i].Drop = c.Tips[i].Drop && onBranch == 0
 		}
 		if !missing(j.t.Workdir) {
@@ -434,9 +514,13 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 }
 
 // unhook has git forget the worktrees whose folder is gone, and deletes their branches if they are still where they were.
+// What may be nowhere else is held on to first.
 func (m *Manager) unhook(ctx context.Context, c *cleaning) {
-	c.BranchKept = false
-	for _, p := range c.Tips {
+	c.BranchKept, c.KeptUntil = false, ""
+	// The log has those as well.
+	c.Tips = slices.Clone(c.Tips)
+	for i := range c.Tips {
+		p := &c.Tips[i]
 		if missing(p.Repo) {
 			continue
 		}
@@ -448,9 +532,26 @@ func (m *Manager) unhook(ctx context.Context, c *cleaning) {
 		if p.Commit == "" {
 			continue
 		}
-		if !p.Drop || !dropBranch(ctx, p) {
-			c.BranchKept = c.BranchKept || hasLocalBranch(ctx, p.Repo, p.Branch)
+		if p.Keep = p.Keep && p.Drop; p.Keep {
+			if err := keepTip(ctx, *p, c.ID); err != nil {
+				log.Printf("task %s: its branch stays, as what is on it cannot be kept: %v", c.TaskID, err)
+				p.Drop, p.Keep = false, false
+			}
 		}
+		if (!p.Drop || !dropBranch(ctx, *p)) && hasLocalBranch(ctx, p.Repo, p.Branch) {
+			c.BranchKept = true
+			if p.Keep {
+				letGoTip(ctx, *p, c.ID)
+				p.Keep = false
+			}
+		}
+		if p.Keep {
+			c.KeptUntil = keptUntil(*c)
+		}
+	}
+	// Deleting the folder may take more than one go, and by then this is all there is to know of its branches.
+	if err := m.cleans.note(*c); err != nil {
+		log.Printf("task %s: note what came of its branches: %v", c.TaskID, err)
 	}
 }
 
@@ -551,21 +652,23 @@ func (m *Manager) autoClean(ctx context.Context) {
 			m.throwAway(&c)
 		}
 	}
+	m.endKeeping(ctx)
 	for _, c := range m.opt.Bosses.List() {
 		if c.Off || c.Clean == nil || !c.Clean.On || m.outside(c.ID, "", "") != nil {
 			continue
 		}
 		var gone []protocol.CleanOutcome
+		rule := func(j judged, now protocol.Category) string { return m.keeps(j, now, protocol.CleanedByRift) }
 		for _, id := range m.workDone(c.ID) {
 			if ctx.Err() != nil || m.closing.Load() {
 				return
 			}
 			j, err := m.standing(ctx, id)
 			// The folder is only worth a look when all else is settled; until then it may have commits, which wait less.
-			if j.moved = true; err != nil || m.keeps(j, *c.Clean, protocol.CleanedByRift) != "" {
+			if j.moved = true; err != nil || rule(j, c) != "" {
 				continue
 			}
-			o := m.cleanOne(context.WithoutCancel(ctx), c.ID, id, protocol.CleanedByRift, func(j judged) string { return m.keeps(j, *c.Clean, protocol.CleanedByRift) })
+			o := m.cleanOne(context.WithoutCancel(ctx), c.ID, id, protocol.CleanedByRift, false, rule)
 			if o.Done {
 				gone = append(gone, o)
 			}
@@ -643,15 +746,28 @@ func (m *Manager) Restore(ctx context.Context, category, id string) (protocol.Ta
 	if err != nil {
 		return none, err
 	}
-	if c.Folder != "" {
-		if err := bringBack(ctx, t, c); err != nil {
+	// Past that time only the conversation is sure to be there.
+	if !m.keptOver(c) {
+		if c.Folder != "" {
+			if err := bringBack(ctx, t, c); err != nil {
+				return none, err
+			}
+		}
+		if err := branchesBack(ctx, c); err != nil {
 			return none, err
 		}
 	}
 	if t, err = m.SetArchived(ctx, c.TaskID, false, false); err != nil {
 		return none, err
 	}
-	return t, m.cleans.restored(c.ID, m.now().UTC().Format(time.RFC3339))
+	if err := m.cleans.restored(c.ID, m.now().UTC().Format(time.RFC3339)); err != nil {
+		return t, err
+	}
+	if !m.keptOver(c) {
+		// Its branches hold it again.
+		letGo(ctx, c)
+	}
+	return t, nil
 }
 
 // bringBack makes the worktrees of c anew, each at the commit it was at.
@@ -687,6 +803,9 @@ func bringBack(ctx context.Context, t protocol.Task, c cleaning) (err error) {
 		switch {
 		case p.Commit == "":
 		case hasLocalBranch(ctx, p.Repo, p.Branch):
+			if p.Keep && !p.there(ctx) {
+				return errTaken(p)
+			}
 			args = []string{"worktree", "add", "--", p.Dir, p.Branch}
 		default:
 			args = []string{"worktree", "add", "--no-track", "-b", p.Branch, "--", p.Dir, p.Commit}

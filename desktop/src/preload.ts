@@ -247,7 +247,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:undo-category', device, id),
   startBoss: (device, id, req) =>
     ipcRenderer.invoke('riftd:start-boss', device, id, req),
-  cleanable: (device, id) => ipcRenderer.invoke('riftd:cleanable', device, id),
+  cleanable: (device, id, match) =>
+    ipcRenderer.invoke('riftd:cleanable', device, id, match),
   cleanTasks: (device, id, tasks) =>
     ipcRenderer.invoke('riftd:clean-tasks', device, id, tasks),
   restoreCleaned: (device, id, record) =>
@@ -323,6 +324,7 @@ const rift: Rift = {
     ),
   watchDevices: (ids) => ipcRenderer.invoke('riftd:watch-devices', ids),
   notify: (note) => ipcRenderer.invoke('rift:notify', note),
+  setBadge: (text) => ipcRenderer.invoke('rift:badge', text),
   onOpenTask: (fn) => {
     const h = (_e: IpcRendererEvent, key: string) => fn(key);
     ipcRenderer.on('rift:open-task', h);

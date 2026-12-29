@@ -1,6 +1,8 @@
 import { createContext, type ReactNode, useContext } from 'react';
 import { unchecked } from '../../shared/board';
+import { moreText } from '../../shared/bosswork';
 import { relativeTime } from '../../shared/format';
+import { unreadText } from '../../shared/seen';
 import {
   isPinned,
   type Row,
@@ -95,6 +97,14 @@ export const UnseenDot = () => (
   <i className="unseen" role="img" aria-label="还没看过" title="还没看过" />
 );
 
+// UnreadCount is how many answers of a boss the user has not read (decision 0235); nothing for none.
+export const UnreadCount = ({ n }: { n: number }) =>
+  n > 0 ? (
+    <b className="unread" role="img" aria-label={`${n} 条没看过`}>
+      {unreadText(n)}
+    </b>
+  ) : null;
+
 // What every row needs to know besides its own task.
 export type RowContext = {
   me: string;
@@ -110,6 +120,8 @@ export type RowContext = {
   forkedFrom: (t: DeviceTask) => string | undefined;
   // It ended and the user has not looked since.
   unseen: (t: DeviceTask) => boolean;
+  // How many answers of a boss, or in a talk with one, they have not read; 0 for any other task.
+  unread: (t: DeviceTask) => number;
   // asked leads to what the task waits for.
   onSelect: (key: string, at?: 'asked') => void;
   onMenu: (t: DeviceTask, x: number, y: number) => void;
@@ -229,7 +241,11 @@ export function SessionRow({
         <RowNotes row={row} note={note} c={c} />
       </div>
       <span className="time">
-        {c.unseen(t) && <UnseenDot />}
+        {c.unread(t) > 0 ? (
+          <UnreadCount n={c.unread(t)} />
+        ) : (
+          c.unseen(t) && <UnseenDot />
+        )}
         {isPinned(t, c.me) && (
           <span role="img" aria-label="已置顶" title="已置顶">
             <Icon name="pin" size={11} />
@@ -252,6 +268,9 @@ export function Group(props: {
   icon?: string;
   muted?: boolean;
   off?: boolean;
+  // Told by the heading while it is folded: the task on screen is in it, or something the user has not looked at.
+  here?: boolean;
+  unseen?: boolean;
   // What stands at the end of the heading; the actions take its place under the mouse.
   aside?: ReactNode;
   actions?: ReactNode;
@@ -261,7 +280,9 @@ export function Group(props: {
 }) {
   return (
     <section aria-label={props.label ?? props.name}>
-      <div className={`sec-row${props.busy ? ' pinned' : ''}`}>
+      <div
+        className={`sec-row${props.busy ? ' pinned' : ''}${props.here && !props.open ? ' here' : ''}`}
+      >
         <button
           className={`sec dev${props.open ? ' open' : ''}${props.off ? ' off' : ''}`}
           aria-expanded={props.open}
@@ -275,6 +296,7 @@ export function Group(props: {
             <ProjectIcon name={props.icon} size={14} />
           )}
           <span className="name">{props.name}</span>
+          {props.unseen && !props.open && <UnseenDot />}
           {props.muted && (
             <span
               className="sec-muted"
@@ -309,7 +331,8 @@ export function SectionRows(props: {
       ))}
       {s.more > 0 ? (
         <button className="rest" onClick={props.onExpand}>
-          显示其余 {s.more} 个
+          {s.moreUnseen && <UnseenDot />}
+          {moreText(s.more, '个')}
         </button>
       ) : (
         props.expanded && (

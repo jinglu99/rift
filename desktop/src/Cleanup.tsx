@@ -10,6 +10,9 @@ import {
 import type { DeviceCategories } from '../../shared/bosses';
 import type { OwnDevice } from '../../shared/bosspage';
 import {
+  askRows,
+  askText,
+  type CleanAsk,
   cleanedRows,
   cleaners,
   cleanGroups,
@@ -17,22 +20,28 @@ import {
   cleanRows,
   cleanText,
   doneText,
+  dropping,
   firstPicked,
+  keptOver,
+  keptText,
+  olderText,
   pickedText,
   pickOf,
   recordMeta,
+  recordNotes,
   rowMeta,
   rowNotes,
 } from '../../shared/cleanup';
 import type { CleanList, CleanOutcome } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
-import { Segmented } from './SettingRow';
+import { Segmented, SettingRow } from './SettingRow';
 
-type Got = { own: OwnDevice; list: CleanList };
+type Got = { own: OwnDevice; list: CleanList; drops: boolean };
 
 // Cleanup is the window in which the user cleans up what a boss's tasks are done with, on all of their devices, and brings
-// back what was cleaned (decision 0222). With onTurnOn it also has Rift do so by itself from now on.
+// back what was cleaned (decision 0222). With onTurnOn it also has Rift do so by itself from now on, and with ask by one
+// rule more, once they saw what that would let go (decision 0241).
 export function Cleanup(props: {
   id: string;
   name: string;
@@ -41,10 +50,15 @@ export function Cleanup(props: {
   now: Date;
   // Resolves with why it did not work, or ''.
   onTurnOn?: () => Promise<string>;
+  // onAgree puts the rule in force, on those devices at once.
+  ask?: { rule: CleanAsk; onAgree: (on: OwnDevice[]) => Promise<string> };
   onOpenTask: (device: string, id: string) => void;
   onClose: () => void;
 }) {
   const { id, own, categories, now, onTurnOn } = props;
+  const rule = props.ask?.rule;
+  const said = rule && askText(rule);
+  const match = !!rule && 'match' in rule;
   const titled = useId();
   const [tab, setTab] = useState<'todo' | 'done'>('todo');
   const [got, setGot] = useState<Got[]>();
@@ -54,20 +68,25 @@ export function Cleanup(props: {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [came, setCame] = useState<CleanOutcome[]>([]);
-  const { ask, away } = cleaners(own, categories, id);
-  const devices = useRef(ask);
-  devices.current = ask;
+  // What is not merged keeps its branch unless the user says otherwise, each time anew.
+  const [drop, setDrop] = useState(false);
+  const { ask: all, more, away } = cleaners(own, categories, id);
+  const ask = rule ? more : all;
+  const devices = useRef({ ask, more });
+  devices.current = { ask, more };
   const names = ask.map((o) => o.at).join('\n');
 
   const load = useCallback(async () => {
     const all = await Promise.all(
-      devices.current.map(async (o) => ({
+      devices.current.ask.map(async (o) => ({
         own: o,
-        r: await window.rift.cleanable(o.at, id),
+        r: await window.rift.cleanable(o.at, id, match),
       })),
     );
     const list = all.flatMap(({ own, r }) =>
-      r.ok ? [{ own, list: r.data }] : [],
+      r.ok
+        ? [{ own, list: r.data, drops: devices.current.more.includes(own) }]
+        : [],
     );
     setFailed(
       all.flatMap(({ own, r }) =>
@@ -75,10 +94,12 @@ export function Cleanup(props: {
       ),
     );
     setGot(list);
-    setPicked(firstPicked(cleanRows(list)));
-  }, [id]);
+    setDrop(false);
+    // What a rule would let go is for the user to pick.
+    setPicked(rule ? new Set() : firstPicked(cleanRows(list)));
+  }, [id, match, !!rule]);
   useEffect(() => {
-    if (names || devices.current.length) void load();
+    if (names || devices.current.ask.length) void load();
     else setGot([]);
   }, [names, load]);
 
@@ -104,7 +125,10 @@ export function Cleanup(props: {
     };
   }, []);
 
-  const rows = useMemo(() => cleanRows(got ?? []), [got]);
+  const rows = useMemo(() => {
+    const all = cleanRows(got ?? []);
+    return rule ? askRows(rule, all) : all;
+  }, [got, rule]);
   const cleaned = useMemo(() => cleanedRows(got ?? []), [got]);
   const chosen = rows.filter((r) => picked.has(r.key));
   const careful = chosen.filter((r) => r.item.state === 'careful');
@@ -123,10 +147,21 @@ export function Cleanup(props: {
         return;
       }
     }
+    if (props.ask) {
+      setBusy('正在改…');
+      const said = await props.ask.onAgree([
+        ...new Set(chosen.map((r) => r.own)),
+      ]);
+      if (said) {
+        setBusy('');
+        setError(said);
+        return;
+      }
+    }
     // One at a time: a folder may take a while to delete.
     for (const [i, r] of chosen.entries()) {
       setBusy(`正在清理 ${i + 1} / ${chosen.length}…`);
-      const a = await window.rift.cleanTasks(r.own.at, id, [pickOf(r)]);
+      const a = await window.rift.cleanTasks(r.own.at, id, [pickOf(r, drop)]);
       out.push(
         a.ok && a.data.outcomes[0]
           ? { ...a.data.outcomes[0], title: r.item.title }
@@ -138,7 +173,7 @@ export function Cleanup(props: {
             },
       );
     }
-    if (onTurnOn && out.every((o) => o.done)) {
+    if ((onTurnOn || rule) && out.every((o) => o.done)) {
       setBusy('');
       props.onClose();
       return;
@@ -165,11 +200,10 @@ export function Cleanup(props: {
       return next;
     });
 
-  const label = onTurnOn
-    ? chosen.length
-      ? `打开，并清理 ${chosen.length} 个`
-      : '打开'
-    : `清理${chosen.length ? ` ${chosen.length} 个` : ''}`;
+  const label =
+    onTurnOn || said
+      ? `${said?.ok ?? '打开'}${chosen.length ? `，并清理 ${chosen.length} 个` : ''}`
+      : `清理${chosen.length ? ` ${chosen.length} 个` : ''}`;
   return (
     <>
       <div className="dialog-scrim" onMouseDown={() => close.current()}>
@@ -184,9 +218,10 @@ export function Cleanup(props: {
         >
           <header className="clean-h">
             <div className="dialog-title grow" id={titled}>
-              {onTurnOn ? '打开自动清理' : `清理${props.name}派出去的任务`}
+              {said?.title ??
+                (onTurnOn ? '打开自动清理' : `清理${props.name}派出去的任务`)}
             </div>
-            {!onTurnOn && (
+            {!onTurnOn && !rule && (
               <Segmented
                 label="看哪些"
                 value={tab}
@@ -208,8 +243,11 @@ export function Cleanup(props: {
           </header>
           <div className="clean-b">
             {tab === 'todo' && (
-              <p className="clean-p">{cleanText(props.name, !!onTurnOn)}</p>
+              <p className="clean-p">
+                {said?.text ?? cleanText(props.name, !!onTurnOn)}
+              </p>
             )}
+            {said?.warn && <p className="clean-warn">{said.warn}</p>}
             {came.length > 0 && tab === 'todo' && <Came list={came} />}
             {!got && (
               <div className="clean-none" role="status">
@@ -219,9 +257,25 @@ export function Cleanup(props: {
             {got && tab === 'todo' && (
               <>
                 {rows.length === 0 && (
-                  <div className="clean-none">没有已结束、等着清的任务。</div>
+                  <div className="clean-none">
+                    {said?.none ?? '没有已结束、等着清的任务。'}
+                  </div>
                 )}
-                {cleanGroups.map((g) => (
+                {said && (
+                  <Group
+                    name={said.group}
+                    note={said.note}
+                    rows={rows}
+                    fixed={!!busy}
+                    all
+                    picked={picked}
+                    several={several}
+                    now={now}
+                    onPick={pick}
+                    onOpenTask={props.onOpenTask}
+                  />
+                )}
+                {(said ? [] : cleanGroups).map((g) => (
                   <Group
                     key={g.state}
                     name={g.name}
@@ -233,6 +287,8 @@ export function Cleanup(props: {
                     picked={picked}
                     several={several}
                     now={now}
+                    drop={g.state === 'careful' ? drop : undefined}
+                    onDrop={setDrop}
                     onPick={pick}
                     onOpenTask={props.onOpenTask}
                   />
@@ -258,11 +314,11 @@ export function Cleanup(props: {
                           <div className="gr-d">
                             {recordMeta({ key, own, record: r }, several, now)}
                           </div>
-                          {!!r.lost?.length && (
-                            <div className="gr-d">
-                              没留下：{r.lost.join('；')}
+                          {recordNotes(r, now).map((n) => (
+                            <div key={n} className="gr-d">
+                              {n}
                             </div>
-                          )}
+                          ))}
                         </div>
                         {r.restored_at ? (
                           <span className="boss-how">已找回</span>
@@ -273,7 +329,7 @@ export function Cleanup(props: {
                             disabled={!!busy}
                             onClick={() => void restore(own.at, r.id)}
                           >
-                            找回
+                            {keptOver(r, now) ? '只找回会话' : '找回'}
                           </button>
                         )}
                       </div>
@@ -287,11 +343,17 @@ export function Cleanup(props: {
                 )}
               </>
             )}
-            {[...failed, ...away].map((s) => (
-              <div key={s} className="gh-note">
-                {s}
-              </div>
-            ))}
+            {[
+              ...failed,
+              ...away,
+              ...(rule ? [olderText(own, categories, id)] : []),
+            ]
+              .filter(Boolean)
+              .map((s) => (
+                <div key={s} className="gh-note">
+                  {s}
+                </div>
+              ))}
           </div>
           {(tab === 'todo' || error || busy) && (
             <footer className="clean-f">
@@ -310,12 +372,14 @@ export function Cleanup(props: {
                     disabled={!!busy}
                     onClick={() => close.current()}
                   >
-                    {came.length ? '完成' : '取消'}
+                    {came.length ? '完成' : rule ? '不改了' : '取消'}
                   </button>
                   <button
                     className="btn primary"
                     disabled={
-                      !!busy || !got || (!onTurnOn && chosen.length === 0)
+                      !!busy ||
+                      !got ||
+                      (!onTurnOn && !rule && chosen.length === 0)
                     }
                     onClick={() =>
                       careful.length ? setAsking(true) : void run()
@@ -332,6 +396,8 @@ export function Cleanup(props: {
       {asking && (
         <Sure
           rows={careful}
+          drop={drop}
+          now={now}
           onConfirm={() => void run()}
           onCancel={() => setAsking(false)}
         />
@@ -349,6 +415,9 @@ function Group(props: {
   picked: ReadonlySet<string>;
   several: boolean;
   now: Date;
+  // Whether branches that are not merged go as well; missing where there are none to ask about.
+  drop?: boolean;
+  onDrop?: (on: boolean) => void;
   onPick: (keys: string[], on: boolean) => void;
   onOpenTask: (device: string, id: string) => void;
 }) {
@@ -372,11 +441,33 @@ function Group(props: {
         )}
       </div>
       <div className="grp">
+        {props.drop !== undefined && rows.some((r) => dropping(r, true)) && (
+          <SettingRow
+            label="没合并的分支"
+            desc={
+              props.drop
+                ? '只管这一次。删掉的留底 30 天，这期间能找回。'
+                : '只删文件夹，里面的提交不会丢。'
+            }
+          >
+            <Segmented
+              label="没合并的分支"
+              value={props.drop ? 'drop' : 'keep'}
+              options={[
+                ['keep', '留下'],
+                ['drop', '一起删'],
+              ]}
+              disabled={props.fixed}
+              onPick={(v) => props.onDrop?.(v === 'drop')}
+            />
+          </SettingRow>
+        )}
         {rows.map((r) => (
           <Row
             key={r.key}
             row={r}
             meta={rowMeta(r, props.several, props.now)}
+            notes={rowNotes(r.item, props.now, dropping(r, !!props.drop))}
             checked={picked.has(r.key)}
             fixed={props.fixed}
             onPick={(on) => props.onPick([r.key], on)}
@@ -391,6 +482,7 @@ function Group(props: {
 function Row(props: {
   row: CleanRow;
   meta: string;
+  notes: ReturnType<typeof rowNotes>;
   checked: boolean;
   fixed: boolean;
   onPick: (on: boolean) => void;
@@ -410,7 +502,7 @@ function Row(props: {
         <span className="grow">
           <b>{item.title}</b>
           <small>{props.meta}</small>
-          {rowNotes(item).map((n) => (
+          {props.notes.map((n) => (
             <small key={n.text} className={n.lost ? 'lost' : 'why'}>
               {n.text}
             </small>
@@ -448,14 +540,45 @@ function Came({ list }: { list: CleanOutcome[] }) {
 }
 
 // Sure names, once more and one by one, what the user is about to lose.
-function Sure(props: {
+export function Sure(props: {
   rows: CleanRow[];
+  // Branches that are not merged go as well.
+  drop: boolean;
+  now: Date;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   const lost = props.rows.filter((r) => r.item.loses.length);
+  const dropped = props.rows.filter((r) => dropping(r, props.drop));
   let body: ReactNode = '它们的代码还没合并。文件夹会删掉，分支和提交留着。';
-  if (lost.length)
+  let title = `有 ${props.rows.length} 个任务还没合并，还要清吗？`;
+  if (dropped.length) {
+    title = `${dropped.length} 个任务的分支会一起删，还要清吗？`;
+    body = (
+      <>
+        <div className="clean-lost">
+          <b>留底 30 天，{keptText(props.now)}前能找回</b>
+          {dropped.map((r) => (
+            <span key={r.key}>
+              {r.item.title}：{r.item.unmerged.join('；')}
+            </span>
+          ))}
+        </div>
+        {lost.length > 0 && (
+          <div className="clean-lost red">
+            <b>删掉就找不回来</b>
+            {lost.map((r) => (
+              <span key={r.key}>
+                {r.item.title}：{r.item.loses.join('；')}
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="dialog-note">推到远程的分支不动。</div>
+      </>
+    );
+  } else if (lost.length) {
+    title = `有 ${lost.length} 个任务会丢东西，还要清吗？`;
     body = (
       <>
         下面这些只在它们的文件夹里，删掉就找不回来了：
@@ -468,16 +591,19 @@ function Sure(props: {
         </ul>
       </>
     );
+  }
   return (
     <ConfirmDialog
       danger
-      title={
-        lost.length
-          ? `有 ${lost.length} 个任务会丢东西，还要清吗？`
-          : `有 ${props.rows.length} 个任务还没合并，还要清吗？`
-      }
+      title={title}
       body={body}
-      confirmLabel={lost.length ? '清理，丢了也没关系' : '清理'}
+      confirmLabel={
+        lost.length
+          ? '清理，丢了也没关系'
+          : dropped.length
+            ? '清理，分支也删'
+            : '清理'
+      }
       onConfirm={props.onConfirm}
       onCancel={props.onCancel}
     />

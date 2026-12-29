@@ -466,8 +466,12 @@ export const routes = {
     r('POST', category(device, id, '/boss'), req),
   startBossChat: (device: unknown, id: unknown) =>
     r('POST', category(device, id, '/chats')),
-  cleanable: (device: unknown, id: unknown) =>
-    r('GET', category(device, id, '/cleanup')),
+  // match shows how it would be if the same changes in other commits counted as merged.
+  cleanable: (device: unknown, id: unknown, match?: unknown) =>
+    r(
+      'GET',
+      category(device, id, `/cleanup${match === true ? '?match=1' : ''}`),
+    ),
   cleanTasks: (device: unknown, id: unknown, tasks: CleanPick[]) =>
     r('POST', category(device, id, '/cleanup'), { tasks }),
   restoreCleaned: (device: unknown, id: unknown, record: unknown) =>
@@ -512,6 +516,7 @@ export const routes = {
     r('PUT', `${taskPath(device, id)}/seen`, {
       ...(req?.seen_at ? { seen_at: s(req.seen_at) } : {}),
       ...(req?.opened_at ? { opened_at: s(req.opened_at) } : {}),
+      ...(req?.read_to ? { read_to: s(req.read_to) } : {}),
     }),
   deleteTask: (device: unknown, id: unknown, opt?: DeleteOptions) => {
     const params = new URLSearchParams();

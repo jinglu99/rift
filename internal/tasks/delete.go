@@ -84,15 +84,15 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 	if t.kin.parent != "" {
 		away, parent = m.hears(t.kin)
 	}
-	gone := protocol.MessageFrom{TaskID: id, Title: snap.Title, Kind: protocol.MessageGone}
+	gone := protocol.MessageFrom{TaskID: id, Title: m.boardTitle(ctx, snap), Kind: protocol.MessageGone}
 	if away != "" {
-		if _, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), away, parent, gone, "它没有交出结果。"); err != nil {
+		if _, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), away, parent, gone, "它没有交出结果。", false); err != nil {
 			log.Printf("task %s: tell whoever gave it its work: %v", id, err)
 		}
 		parent = ""
 		defer m.pumps.Go(func() { m.sendOut(context.Background()) })
 	} else if parent != "" {
-		if ok, err := m.opt.Store.Report(ctx, parent, gone, "它没有交出结果。"); err != nil || !ok {
+		if ok, err := m.opt.Store.Report(ctx, parent, gone, "它没有交出结果。", false); err != nil || !ok {
 			parent = ""
 		}
 	}

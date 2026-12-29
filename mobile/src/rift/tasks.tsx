@@ -83,11 +83,14 @@ export type TaskStore = {
   // What there is to do, by device.
   boards: Boards;
   putTodo(device: string, t: Todo): void;
-  // How the task list is grouped and sorted, and which of its groups are folded, by key.
+  // How the task list is grouped and sorted, and which of its groups are folded, by key. A boss is there while it is
+  // open, by openedBoss (decision 0237).
   view: ListView;
   setView(view: ListView): void;
   folded: string[];
   toggleFolded(key: string): void;
+  // Puts all of keys there, or takes them away.
+  keepFolded(keys: string[], there: boolean): void;
   // How many hours a task stays among the recent ones.
   recentHours: number;
   setRecentHours(hours: number): void;
@@ -308,6 +311,11 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         changeFolded((keys) =>
           keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key],
         ),
+      keepFolded: (of, there) =>
+        changeFolded((keys) => [
+          ...keys.filter((k) => !of.includes(k)),
+          ...(there ? of : []),
+        ]),
       recentHours,
       setRecentHours: (hours) => changeRecentHours(() => hours),
       history: (device, taskId) => histories[taskKey(device, taskId)] ?? idle,

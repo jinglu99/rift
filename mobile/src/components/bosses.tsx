@@ -1,10 +1,12 @@
 import { faceOf } from '@shared/avatar';
 import { placeOf, taskPlaces } from '@shared/board';
-import { type Boss, bossesOf, bossNote } from '@shared/bosses';
+import { type Boss, bossesOf, bossNote, bossy } from '@shared/bosses';
 import { sentLine, sentState } from '@shared/bosspanel';
-import { bossFold, type BossRow, bossWork } from '@shared/bosswork';
+import { type Report, reportsOf, taskIn } from '@shared/bossreply';
+import { type BossRow, bossWork, olderText } from '@shared/bosswork';
+import { foldAllText, openedBoss } from '@shared/foldall';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
-import { isUnseen } from '@shared/seen';
+import { isUnseen, unreadOf } from '@shared/seen';
 import { taskOf } from '@shared/state';
 import type { Avatar, MessageFrom } from '@shared/types';
 import { router } from 'expo-router';
@@ -22,14 +24,17 @@ import {
 
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { Icon } from '@/components/icon';
+import { IconButton } from '@/components/icon-button';
 import { QuoteButton } from '@/components/quotes';
 import { RightClick } from '@/components/input-view';
 import { Line } from '@/components/list-parts';
 import { Spinner } from '@/components/spinner';
 import { TaskRow } from '@/components/task-row';
+import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
 import type { TaskListing } from '@/components/use-task-list';
-import { useTight } from '@/layout/panes';
+import { open as openPage } from '@/layout/go';
+import { usePanes, useTight } from '@/layout/panes';
 import { Markdown } from '@/markdown/markdown';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -94,13 +99,37 @@ export function Face(props: { name?: string; avatar?: Avatar; size: number }) {
   );
 }
 
-// BossRows leads to each boss, with the first of what goes on under it (decision 0204), which the user can fold away
-// (decision 0227).
+// FoldAll shuts the work of all bosses, or opens it once all of it is shut. Projects do not open in the list here
+// (decision 0148).
+export function FoldAll({ listing }: { listing: TaskListing }) {
+  const { boards, deviceOnline, folded, keepFolded, seen } = useTaskStore();
+  const keys = useBosses()
+    .filter((b) => listing.only === undefined || b.device === listing.only)
+    .filter(
+      (b) =>
+        bossWork(b, boards, deviceOnline).first.length > 0 ||
+        b.talks.some((t) => unreadOf(t, seen) > 0),
+    )
+    .map(openedBoss);
+  if (keys.length === 0) return null;
+  const anyOpen = keys.some((k) => folded.includes(k));
+  return (
+    <IconButton
+      icon={anyOpen ? 'fold-all' : 'unfold-all'}
+      label={foldAllText(anyOpen)}
+      onPress={() => keepFolded(keys, !anyOpen)}
+    />
+  );
+}
+
+// BossRows leads to each boss, with the first of what goes on under it (decision 0204), which stays folded until the user
+// opens it (decisions 0227, 0237).
 export function BossRows({ listing }: { listing: TaskListing }) {
   const c = usePalette();
   const { boards, deviceName, deviceOnline, folded, me, seen, toggleFolded } =
     useTaskStore();
   const tight = useTight();
+  const { split } = usePanes();
   // Those of which the user wants to see all.
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const bosses = useBosses().filter(
@@ -140,10 +169,19 @@ export function BossRows({ listing }: { listing: TaskListing }) {
         const says = offline ? '离线' : bossNote({ ...b, ...work });
         // Stands out, as it is all there is to see of it while the work is folded.
         const calls = !offline && waiting ? `${waiting} 件等你` : '';
-        const fold = bossFold(b);
-        const open = !folded.includes(fold);
+        const fold = openedBoss(b);
+        const open = folded.includes(fold);
         const all = whole.has(fold);
-        const some = work.first.length + work.rest.length > 0;
+        // A talk is not among its work, so one with something to read comes before that.
+        const talks = b.talks.filter(
+          (t) => unreadOf(t, seen) > 0 && !work.first.some((r) => r.task === t),
+        );
+        const some = work.first.length + talks.length > 0;
+        const unread =
+          unreadOf(b.task, seen) +
+          (open ? 0 : b.talks.reduce((n, t) => n + unreadOf(t, seen), 0));
+        const news = (rows: BossRow[]) =>
+          rows.some((r) => isUnseen(r.task, me, seen));
         return (
           <View key={b.key}>
             {i > 0 && <Line />}
@@ -154,7 +192,13 @@ export function BossRows({ listing }: { listing: TaskListing }) {
               >
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={[b.name, b.title, place, says]
+                  accessibilityLabel={[
+                    b.name,
+                    b.title,
+                    place,
+                    says,
+                    unread > 0 && `${unread} 条没看过`,
+                  ]
                     .filter(Boolean)
                     .join('，')}
                   onPress={() => listing.openTask(b.task)}
@@ -165,11 +209,14 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                     pressed && { backgroundColor: c.selected },
                   ]}
                 >
-                  <Face
-                    name={b.name}
-                    avatar={b.avatar}
-                    size={tight ? 32 : 40}
-                  />
+                  <View>
+                    <Face
+                      name={b.name}
+                      avatar={b.avatar}
+                      size={tight ? 32 : 40}
+                    />
+                    <UnreadCount n={unread} at={split ? c.side : c.bg} />
+                  </View>
                   <View style={styles.words}>
                     <Text numberOfLines={1} style={styles.line}>
                       <Text
@@ -204,6 +251,9 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                     <AwaitingDot />
                   ) : (
                     !offline && b.task.status === 'running' && <Spinner />
+                  )}
+                  {some && !open && news([...work.first, ...work.rest]) && (
+                    <UnseenDot />
                   )}
                 </Pressable>
               </RightClick>
@@ -242,8 +292,24 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                   { borderLeftColor: c.separator },
                 ]}
               >
+                {talks.map((task) => row({ task, yours: false }))}
                 {work.first.map(row)}
                 {all && work.rest.map(row)}
+                {all && work.older > 0 && (
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() => openPage('/board?ended=1', split)}
+                    style={({ pressed }) => [
+                      styles.rest,
+                      { opacity: pressed ? 0.5 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.restText, { color: c.textSecondary }]}>
+                      {olderText}
+                    </Text>
+                    <Icon name="chevron" size={16} color={c.textTertiary} />
+                  </Pressable>
+                )}
                 {work.more !== '' && (
                   <Pressable
                     accessibilityRole="button"
@@ -254,10 +320,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                       { opacity: pressed ? 0.5 : 1 },
                     ]}
                   >
-                    {!all &&
-                      work.rest.some((r) => isUnseen(r.task, me, seen)) && (
-                        <UnseenDot />
-                      )}
+                    {!all && news(work.rest) && <UnseenDot />}
                     <Text
                       numberOfLines={2}
                       style={[styles.restText, { color: c.textSecondary }]}
@@ -406,6 +469,8 @@ export function FromOthers(props: {
   const { state } = useTaskStore();
   const [open, setOpen] = useState(false);
   const { from, text } = props;
+  const reports = open ? reportsOf(from, text) : null;
+  const several = !!reports && reports.length > 1;
   const bad = from.some((f) =>
     ['failed', 'stopped', 'gone', 'unhelped'].includes(f.kind),
   );
@@ -420,7 +485,15 @@ export function FromOthers(props: {
         style={styles.fromHead}
       >
         <Icon
-          name={bad ? 'alert' : given ? 'message' : 'check'}
+          name={
+            bad
+              ? 'alert'
+              : given
+                ? 'message'
+                : from.some((f) => f.waits)
+                  ? 'play'
+                  : 'check'
+          }
           size={16}
           color={bad ? c.textAttention : c.textSecondary}
         />
@@ -433,7 +506,17 @@ export function FromOthers(props: {
       </Pressable>
       {open && (
         <View style={styles.fromBody}>
-          <Markdown text={fromBody(text)} />
+          {several ? (
+            reports.map((r) => (
+              <ReportRow
+                key={r.from.task_id}
+                report={r}
+                device={props.device}
+              />
+            ))
+          ) : (
+            <Markdown text={reports ? reports[0].text : fromBody(text)} />
+          )}
           {props.onQuote && (
             <Pressable
               accessibilityRole="button"
@@ -446,6 +529,7 @@ export function FromOthers(props: {
           {from.map((f) => {
             const there = taskOf(state.tasks, props.device, f.task_id);
             return (
+              !several &&
               there && (
                 <Pressable
                   key={f.task_id}
@@ -463,6 +547,63 @@ export function FromOthers(props: {
         </View>
       )}
     </View>
+  );
+}
+
+// ReportRow is what came of one of several tasks, with what it said on a tap.
+function ReportRow({ report: r, device }: { report: Report; device: string }) {
+  const c = usePalette();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={[styles.report, { borderTopColor: c.separator }]}>
+      <View style={styles.reportHead}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={[r.from.title, r.note].filter(Boolean).join('，')}
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen(!open)}
+          style={styles.reportName}
+        >
+          <Text style={[styles.reportText, { color: c.text }]}>
+            {r.from.title}
+            {r.note !== '' && (
+              <Text style={{ color: c.textTertiary }}>
+                {'  '}
+                {r.note}
+              </Text>
+            )}
+          </Text>
+        </Pressable>
+        <TaskButton ids={[r.from.task_id]} device={device} />
+      </View>
+      {open && (
+        <View style={styles.reportSaid}>
+          <Markdown text={r.text} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+// TaskButton leads to the task something is about, when that is one and it is there.
+export function TaskButton(props: { ids: string[]; device: string }) {
+  const c = usePalette();
+  const { state } = useTaskStore();
+  const there = taskIn(props.ids, (id) =>
+    taskOf(state.tasks, props.device, id),
+  );
+  if (!there || bossy(there)) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`打开任务「${there.title}」`}
+      hitSlop={8}
+      onPress={() => router.push(taskHref(there.device, there.id))}
+      style={({ pressed }) => [styles.toTask, { opacity: pressed ? 0.5 : 1 }]}
+    >
+      <Text style={[styles.toTaskText, { color: c.textSecondary }]}>任务</Text>
+      <Icon name="chevron" size={14} color={c.textSecondary} />
+    </Pressable>
   );
 }
 
@@ -651,6 +792,25 @@ const styles = StyleSheet.create({
     gap: space.md,
     minHeight: 44,
   },
+  report: { borderTopWidth: StyleSheet.hairlineWidth },
+  reportHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  reportName: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingVertical: space.sm,
+  },
+  reportText: { fontSize: 15, lineHeight: 21 },
+  reportSaid: { paddingBottom: space.md },
+  toTask: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 28,
+    marginVertical: -space.xs,
+  },
+  toTaskText: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
   goText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   strip: { flexGrow: 0 },
   choices: {

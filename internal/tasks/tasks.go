@@ -421,7 +421,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		opt.CleanEvery = cleanEvery
 	}
 	if opt.ReportDelay == 0 {
-		opt.ReportDelay = 3 * time.Second
+		opt.ReportDelay = 15 * time.Second
 	}
 	if opt.SideTimeout == 0 {
 		opt.SideTimeout = 5 * time.Minute
@@ -1807,6 +1807,9 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 			return err
 		}
 		if err := m.emit(ctx, t, ev); err != nil {
+			return err
+		}
+		if err := m.countUnread(ctx, t); err != nil {
 			return err
 		}
 		if t.killer != nil {

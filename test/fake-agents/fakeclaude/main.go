@@ -1069,8 +1069,11 @@ func (f *fake) turn(text string) {
 		f.reply("已执行")
 	case strings.HasPrefix(text, "[[edit "):
 		rel, content, _ := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(text, "[[edit "), "]]"), " ")
-		wd, _ := os.Getwd()
-		p := filepath.Join(wd, rel)
+		p := rel
+		if !filepath.IsAbs(p) {
+			wd, _ := os.Getwd()
+			p = filepath.Join(wd, rel)
+		}
 		id := f.nextToolID()
 		f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
 			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": id, "name": "Write",

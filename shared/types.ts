@@ -716,6 +716,10 @@ export type Task = {
   // (decision 0191); riftd before it omits both.
   seen_at?: string;
   opened_at?: string;
+  // Up to when the user has read the conversation of a boss, and how many of its answers came after that (decision 0235);
+  // riftd omits both for any other task, and before it always.
+  read_to?: string;
+  unread?: number;
   // How many commands and sub-agents run in the background, also after a turn ended (decision 0162); riftd omits 0, and
   // riftd before it always does.
   background_running?: number;
@@ -766,6 +770,10 @@ export type MessageFrom = {
   category_id?: string;
   // What the user said, with approved and declined.
   answer?: TodoAnswer;
+  // Set on done while commands or sub-agents still run in the background.
+  waits?: boolean;
+  // Set when the task will go on and report again.
+  more?: boolean;
 };
 
 // What a task's agent says about its work; riftd does not check it.
@@ -1002,6 +1010,8 @@ export type Category = {
   reach?: Record<string, BossReach>;
   // Whether what its tasks are done with is put away by itself; missing from a riftd that cannot.
   clean?: AutoClean;
+  // What is cleaned beyond the usual; missing from a riftd that knows no such rules.
+  clean_more?: CleanMore;
   // Two devices changed those at the same time; the stricter is in force until the user has looked.
   clash?: boolean;
 };
@@ -1023,6 +1033,7 @@ export type CategoryChange = {
   off?: boolean;
   reach?: Record<string, ReachMode>;
   clean?: CleanChange;
+  clean_more?: CleanMoreChange;
 };
 
 // Rift puts away by itself what is done; what changed no code stays that many hours. since is when it was turned on: what
@@ -1043,6 +1054,27 @@ export type CleanChange = {
   after_hours?: number;
 };
 
+// More is cleaned than usual: what is merged but still waits for the user's yes, after idle_hours, 0 for never; and what
+// the main branch has the very same changes of in other commits. What was over before since is never cleaned by itself for
+// it (decision 0241).
+export type CleanMore = {
+  idle_hours: number;
+  idle_since?: string;
+  match: boolean;
+  match_since?: string;
+};
+
+// It counts its changes apart from CleanRule: a Rift that does not know of it passes that on without it.
+export type CleanMoreRule = {
+  n: number;
+  how: CleanMore;
+};
+
+export type CleanMoreChange = {
+  idle_hours?: number;
+  match?: boolean;
+};
+
 // ready loses nothing; open loses nothing either, but the user may not be done with it; careful has what is not merged or
 // would be gone for good; busy cannot be cleaned now.
 export type CleanState = 'ready' | 'open' | 'careful' | 'busy';
@@ -1059,6 +1091,13 @@ export type CleanItem = {
   why: string[];
   loses: string[];
   unmerged: string[];
+  // Some of unmerged is on its own branch, which the user may have deleted as well.
+  branch_unmerged?: boolean;
+  // Which commits of the main branch have the same changes, where only that shows that it is merged.
+  matched?: string[];
+  // Merged, and only waits for the user to say that it is right; auto_at is when it is cleaned all the same.
+  idle?: boolean;
+  auto_at?: string;
   // The folder that goes with it and about how much that holds.
   folder?: string;
   bytes?: number;
@@ -1076,6 +1115,8 @@ export type CleanPick = {
   // The user's word that what seen stands for may go.
   lose?: boolean;
   seen?: string;
+  // Its branch goes with it although not all of that is merged.
+  drop_branch?: boolean;
 };
 
 export type CleanRequest = {
@@ -1110,6 +1151,11 @@ export type CleanRecord = {
   bytes?: number;
   lost?: string[];
   restored_at?: string;
+  // How long what was on the deleted branch can still be brought back, where the main branch may not have it.
+  kept_until?: string;
+  // Which of the rules in CleanMore let it go.
+  matched?: boolean;
+  idle?: boolean;
 };
 
 // A device begins what is next on the board, one thing at a time, while it has nothing to do.
@@ -1146,6 +1192,7 @@ export type BossRule = {
   off?: OffRule;
   reach?: ReachRule;
   clean?: CleanRule;
+  clean_more?: CleanMoreRule;
 };
 
 // What happens before a boss writes to another: the user reads it, it is sent, or it is not.
@@ -1709,6 +1756,7 @@ export type SetPinnedRequest = {
 export type SetSeenRequest = {
   seen_at?: string;
   opened_at?: string;
+  read_to?: string;
 };
 
 // Optional body of POST /v1/tasks/{id}/archive; riftd archives a chat only with delete_chat_folder.

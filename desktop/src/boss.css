@@ -23,6 +23,15 @@
   background: transparent;
   color: var(--color-ink-3);
 }
+.boss-new {
+  position: absolute;
+  top: 13px;
+  right: 32px;
+  display: grid;
+}
+.boss-row:has(> .boss-new) .item {
+  padding-right: 44px;
+}
 .boss-fold:hover {
   background: var(--color-fill);
   color: var(--color-ink);
@@ -240,6 +249,17 @@
 }
 .face > .spin {
   background: var(--color-bg);
+}
+.face-at {
+  position: relative;
+  display: inline-grid;
+}
+.face-at > .unread {
+  position: absolute;
+  top: -4px;
+  /* It grows over the face, never over the name. */
+  right: -6px;
+  box-shadow: 0 0 0 2px var(--color-bg);
 }
 .item.with-face {
   grid-template-columns: 28px 1fr auto;
@@ -823,4 +843,48 @@
   border-top: 0.5px solid var(--color-separator);
   font: 400 13px/20px var(--font-sans);
   color: var(--color-ink-2);
+}
+
+/* Rules the user changed, and what they are asked before that (decision 0241). */
+.gr-changed {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 2px 0;
+  border-radius: 50%;
+  background: var(--color-ink);
+}
+.clean-back {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.clean-warn {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-code);
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.clean-lost {
+  margin-top: 12px;
+  padding-left: 12px;
+  border-left: 3px solid var(--color-separator);
+}
+.clean-lost.red {
+  border-color: var(--color-error);
+}
+.clean-lost b {
+  display: block;
+}
+.dialog-body .clean-lost.red > b {
+  color: var(--color-error);
+}
+.clean-lost span {
+  display: block;
 }

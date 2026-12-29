@@ -1,4 +1,10 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   AccountSection,
   DeviceAccountSection,
@@ -17,6 +23,7 @@ import type { MemoryAt } from '../../shared/memory';
 import { modeName } from '../../shared/format';
 import { sendDesc, type SendKey, sendKeys } from './sendkey';
 import { Segmented, SettingRow } from './SettingRow';
+import { useWindowWidth } from './SideHandle';
 import { EnvVarPage, EnvVarsSection } from './EnvVars';
 import { Icon, type IconName } from './Icon';
 import { AppVersion } from './AppUpdate';
@@ -208,6 +215,9 @@ function RootSections({ online }: { online: boolean }) {
 function GeneralSection(props: {
   notify: boolean;
   onNotify: (on: boolean) => void;
+  // Whether the icon in the Dock has how many answers of bosses are unread.
+  dock: boolean;
+  onDock: (on: boolean) => void;
 }) {
   const web = isWeb() && typeof Notification !== 'undefined';
   const [permission, setPermission] = useState(() =>
@@ -232,6 +242,17 @@ function GeneralSection(props: {
             }}
           />
         </label>
+        {!isWeb() && navigator.userAgent.includes('Mac') && (
+          <label className="gr">
+            程序坞图标上显示总管的未读数
+            <input
+              className="v"
+              type="checkbox"
+              checked={props.dock}
+              onChange={(e) => props.onDock(e.target.checked)}
+            />
+          </label>
+        )}
       </div>
       {web && props.notify && permission === 'denied' && (
         <div className="gh-note">
@@ -322,11 +343,16 @@ const ownHead = new Set<SettingsCategory>([
   'envvars',
 ]);
 
+// Narrower than this, the navigation is a column of icons; the same as in app.css.
+const RAIL = 860;
+
 // The settings view takes the place of the task sidebar: category navigation on the left, the category on the right.
 export function SettingsView(props: {
   at: SettingsAt;
   onGo: (at: SettingsAt) => void;
-  onBack: () => void;
+  onClose: () => void;
+  // The buttons in the row of the window's own.
+  nav: ReactNode;
   waiting: number;
   info: Info | null;
   online: boolean;
@@ -351,6 +377,9 @@ export function SettingsView(props: {
   onUnhide: (p: ProjectRef) => void;
   notify: boolean;
   onNotify: (on: boolean) => void;
+  // Whether the icon in the Dock has how many answers of bosses are unread.
+  dock: boolean;
+  onDock: (on: boolean) => void;
   sendKey: SendKey;
   onSendKey: (k: SendKey) => void;
   defaultMode: PermissionMode;
@@ -373,6 +402,8 @@ export function SettingsView(props: {
   const [query, setQuery] = useState('');
   // In the narrow icon rail the magnifier expands the navigation over the page to search.
   const [expanded, setExpanded] = useState(false);
+  // Its icons are too narrow for the window's buttons, which get a row of their own above it all.
+  const rail = useWindowWidth() < RAIL;
   const find = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (expanded) find.current?.focus();
@@ -553,7 +584,12 @@ export function SettingsView(props: {
   } else if (at.cat === 'general')
     page = (
       <>
-        <GeneralSection notify={props.notify} onNotify={props.onNotify} />
+        <GeneralSection
+          notify={props.notify}
+          onNotify={props.onNotify}
+          dock={props.dock}
+          onDock={props.onDock}
+        />
         <section aria-label="输入">
           <div className="gh">输入</div>
           <div className="grp">
@@ -734,19 +770,20 @@ export function SettingsView(props: {
 
   return (
     <>
+      {rail && <div className="set-top">{props.nav}</div>}
       <aside
         className={`side snav${expanded ? ' open' : ''}`}
         aria-label="设置导航"
       >
-        <div className="drag" />
+        {!rail && <div className="drag">{props.nav}</div>}
         <button
           className="snav-back"
-          aria-label="返回任务"
-          title="返回任务（Esc）"
-          onClick={props.onBack}
+          aria-label="关闭设置"
+          title="关闭设置（Esc）"
+          onClick={props.onClose}
         >
-          <Icon name="back" size={15} />
-          <span className="lbl">返回任务</span>
+          <Icon name="close" size={15} />
+          <span className="lbl">关闭设置</span>
           {props.waiting > 0 && (
             <>
               <span className="snav-wait lbl">
@@ -829,7 +866,7 @@ export function SettingsView(props: {
             })}
           </nav>
         )}
-        <div className="snav-foot lbl">⌘, 打开设置 · Esc 返回</div>
+        <div className="snav-foot lbl">⌘, 打开设置 · Esc 关闭</div>
       </aside>
       <main className="main">
         <div className={`head${crumb ? '' : ' bare'}`}>

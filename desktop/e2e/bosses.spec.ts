@@ -11,7 +11,7 @@ import {
   riftdCall,
   taskGroup,
 } from './launch';
-import type { TodoList } from '../../shared/types';
+import type { Task, TodoList } from '../../shared/types';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -99,7 +99,7 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
   ).toBeVisible();
 
   await openSettings(page, '总管');
-  await page.getByRole('button', { name: '展开：更多' }).click();
+  await page.getByRole('button', { name: '展开：更多', exact: true }).click();
   await expect(
     page.getByRole('group', { name: '同时最多做几件' }),
   ).toContainText('8');
@@ -755,4 +755,113 @@ test('something major is asked in the conversation, the same as on the board, an
     timeout: 20_000,
   });
   await expect(move).toHaveCount(0);
+});
+
+test('the work below a boss begins with three, and one button folds the whole list', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await begin(page);
+  const bosses = taskGroup(page, '总管');
+  const under = bosses.locator('.boss-under .item');
+  for (const n of [1, 2, 3, 4]) {
+    // Off the board, or each would wait for the user and none could be put behind the line.
+    await say(
+      page,
+      `[[rift start_task {"text":"第${n}件","project":"proj","off_board":true}]]`,
+    );
+    await expect(
+      page.getByRole('button', { name: `「第${n}件」这一轮做完了` }),
+    ).toBeVisible({ timeout: 20_000 });
+  }
+  await expect(under).toHaveCount(3);
+  await bosses.getByRole('button', { name: '查看更多，还有 1 件' }).click();
+  await expect(under).toHaveCount(4);
+
+  // The task on screen folds away as well; its project tells where it is.
+  await taskGroup(page, 'proj').locator('.item').first().click();
+  await page.getByRole('button', { name: '全部收起' }).click();
+  await expect(page.locator('.side-list .item:not(.with-face)')).toHaveCount(0);
+  await expect(taskGroup(page, 'proj').locator('.sec-row.here')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: '全部展开' }).click();
+  await expect(under).toHaveCount(3);
+});
+
+test('what a boss said that was not read is a number at its face, which goes once it is read', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await begin(page);
+  const bosses = taskGroup(page, '总管');
+  const number = bosses.locator('.face-at .unread');
+  await expect(number).toHaveCount(0);
+  const { data } = await riftdCall(rig.box.socket, 'GET', '/v1/tasks');
+  const { id } = (data as Task[]).find((t) => t.role === 'boss')!;
+  await openNewTask(page);
+  // The user writes to it from somewhere else.
+  for (const n of [1, 2]) {
+    await riftdCall(rig.box.socket, 'POST', `/v1/tasks/${id}/messages`, {
+      text: `第${n}句`,
+      client_msg_id: `m${n}`,
+    });
+    await expect(number).toHaveText(`${n}`);
+  }
+  await bosses.locator('.boss-row .item').click();
+  await expect(number).toHaveCount(0);
+  // Its device knows as well, and so do the other clients.
+  await expect
+    .poll(async () => {
+      const r = await riftdCall(rig.box.socket, 'GET', '/v1/tasks');
+      return (r.data as Task[]).find((t) => t.id === id)?.unread ?? 0;
+    })
+    .toBe(0);
+});
+
+test('each thing a boss reports has a bubble of its own, to quote alone and to go on from', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await begin(page);
+  const name = '排查 login SSR 白屏';
+  await say(
+    page,
+    `[[rift start_task {"text":"${name}","project":"proj","title":"登录页白屏"}]]`,
+  );
+  // The line goes by the name on the board.
+  await expect(
+    page.getByRole('button', { name: '「登录页白屏」这一轮做完了' }),
+  ).toBeVisible({ timeout: 20_000 });
+  const tasks = await riftdCall(rig.box.socket, 'GET', '/v1/tasks');
+  const { id } = (tasks.data as { id: string; title: string }[]).find(
+    (t) => t.title === name,
+  )!;
+
+  await say(
+    page,
+    `两件都有结果了。\n\n## [白屏修好了](rift-task:${id})\n每次更新会清掉旧缓存。\n\n## [短信可以换](rift-task:t_0)\n便宜一半。`,
+  );
+  const first = page.getByRole('region', { name: '白屏修好了' });
+  const second = page.getByRole('region', { name: '短信可以换' });
+  await expect(first).toContainText('每次更新会清掉旧缓存。');
+  await expect(first).not.toContainText('rift-task');
+  // There is no such task.
+  await expect(second.getByRole('button', { name: /^打开任务/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole('button', { name: '引用全部' }).last(),
+  ).toBeVisible();
+
+  await second.getByRole('button', { name: '引用这一件' }).click();
+  const strip = page.locator('.composer').getByRole('list', { name: '引用' });
+  await expect(strip.getByRole('listitem')).toHaveCount(1);
+  await expect(strip).toContainText('短信可以换');
+  await expect(strip).not.toContainText('白屏修好了');
+
+  await first.getByRole('button', { name: `打开任务「${name}」` }).click();
+  await expect(page.locator('.head .title')).toHaveText(name);
 });

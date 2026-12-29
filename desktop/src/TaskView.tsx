@@ -6,6 +6,8 @@ import {
   isHubTool,
 } from '../../shared/hub';
 import { letterOf } from '../../shared/bosspage';
+import { type Foot, replyTurns } from '../../shared/bossreply';
+import { BossFoot, BossReply, type Speaker } from './BossReply';
 import { Face } from './Face';
 import {
   Answer,
@@ -78,6 +80,7 @@ import {
 } from './AttachmentViews';
 import {
   canSendMessage,
+  type DraftAttachment,
   hasUploading,
   readyAttachmentIds,
   MAX_ATTACHMENTS,
@@ -88,16 +91,18 @@ import { MemoryLine } from './Memory';
 import { asksForEnvVar } from '../../shared/envvars';
 import { passedOver, type Thing } from '../../shared/board';
 import { Answered, Asks } from './Consent';
+import { useDraft } from './drafts';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
+import { AsksBelow, useAsksBelow } from './asksbelow';
 import { atBottom, useFollow } from './follow';
 import { jumpTarget } from '../../shared/search';
 import { blockEl, showBlock, topOf } from './locate';
 import type { Spot } from '../../shared/spot';
 import { backTo, spotOf } from './spot';
 import {
-  asksNew,
   firstUnseen,
+  lineAt,
   readOn,
   unseenIndex,
   watched,
@@ -910,13 +915,23 @@ type BlocksProps = {
     has: (endSeq: number) => boolean;
     loading: number | null;
     turn: (endSeq: number) => void;
-    block: (key: string) => void;
+    block: (key: string, part?: string) => void;
     open: (q: Quote, from: number) => void;
   };
+  // boss is the one who answers here, when it is a boss.
+  boss?: Speaker;
+  // The block that what is new to the reader starts with, by its key.
+  newFrom?: string;
 };
 
 export function Blocks(props: BlocksProps) {
   const now = new Date();
+  const { items, ends, boss } = props;
+  const speaks = !!boss;
+  const replies = useMemo(
+    () => (speaks ? replyTurns(items, ends ?? new Map()) : undefined),
+    [speaks, items, ends],
+  );
   return props.items.map((b) => {
     const block = (
       <BlockView
@@ -924,27 +939,44 @@ export function Blocks(props: BlocksProps) {
         b={b}
         newest={props.items[props.items.length - 1]}
         now={now}
+        heads={replies?.heads}
         {...props}
       />
     );
     const end = props.ends?.get(b.key);
-    if (!end) return block;
+    const starts = b.key === props.newFrom;
+    if (!end && !starts) return block;
     return [
+      starts && <NewLine key="new" />,
       block,
-      <TurnFooter
-        key={`end:${b.key}`}
-        end={end}
-        now={now}
-        onFork={props.onFork}
-        forkBlocked={
-          props.hidden?.has(end.endSeq)
-            ? '这一轮已经回退掉了，不能从这里分叉'
-            : props.forkBlocked
-        }
-        quoting={props.quoting}
-      />,
+      end && (
+        <TurnFooter
+          key={`end:${b.key}`}
+          end={end}
+          now={now}
+          onFork={props.onFork}
+          forkBlocked={
+            props.hidden?.has(end.endSeq)
+              ? '这一轮已经回退掉了，不能从这里分叉'
+              : props.forkBlocked
+          }
+          quoting={props.quoting}
+          boss={replies?.feet.get(end.endSeq)}
+          device={props.device}
+        />
+      ),
     ];
   });
+}
+
+// NewLine stands above what is new to the reader.
+function NewLine() {
+  const says = '以下是新消息';
+  return (
+    <div className="newline" role="separator" aria-label={says}>
+      {says}
+    </div>
+  );
 }
 
 // TurnFooter closes a turn with when it ended, how long it ran and, for a finished turn, a way to fork from it.
@@ -954,12 +986,16 @@ function TurnFooter({
   onFork,
   forkBlocked,
   quoting,
+  boss,
+  device,
 }: {
   end: TurnEnd;
   now: Date;
   onFork?: (seq: number) => void;
   forkBlocked?: string;
   quoting?: BlocksProps['quoting'];
+  boss?: Foot;
+  device?: string;
 }) {
   const at = clockTime(end.end, now);
   const fork = onFork && end.fork;
@@ -969,13 +1005,27 @@ function TurnFooter({
     forkBlocked ??
     (fork && !fork.ok ? '这一轮早于分叉功能，不能从这里分叉' : undefined);
   return (
-    <div className="turn-end">
+    <div className={`turn-end${boss ? ' boss' : ''}`}>
       <span title={fullTime(end.end)}>
         {at}
         {at && end.ms !== undefined && ' · '}
         {end.ms !== undefined && `用时 ${duration(end.ms)}`}
       </span>
-      {quotes && (
+      {boss && (
+        <BossFoot
+          foot={boss}
+          device={device ?? ''}
+          quote={
+            quotes
+              ? {
+                  busy: quoting!.loading !== null,
+                  go: () => quoting!.turn(end.endSeq),
+                }
+              : undefined
+          }
+        />
+      )}
+      {quotes && !boss && (
         <QuoteButton
           label="引用这次回复"
           disabled={quoting!.loading !== null}
@@ -1052,7 +1102,15 @@ function BlockView({
   onToggleRewound,
   onLegacyMemory,
   quoting,
-}: BlocksProps & { b: Block; newest?: Block; now: Date }) {
+  boss,
+  heads,
+}: BlocksProps & {
+  b: Block;
+  newest?: Block;
+  now: Date;
+  // The replies of a boss that its face stands above.
+  heads?: ReadonlySet<string>;
+}) {
   switch (b.kind) {
     case 'user': {
       if (b.from)
@@ -1152,6 +1210,17 @@ function BlockView({
     case 'handed':
       return <Handed key={b.key} ids={b.ids} device={device ?? ''} />;
     case 'say':
+      if (boss)
+        return (
+          <BossReply
+            key={b.key}
+            k={b.key}
+            text={b.text}
+            device={device ?? ''}
+            speaker={heads?.has(b.key) ? boss : undefined}
+            onQuote={quoting && ((part) => quoting.block(b.key, part))}
+          />
+        );
       return (
         <div key={b.key} className="say md" data-key={b.key}>
           <Markdown text={b.text} />
@@ -1403,14 +1472,18 @@ const filesProblem = (n: number) =>
 // the reader was before a quote led them away from that message. n changes for every jump, even to the same message.
 export type Focus = { seq: number; n: number; spot?: Spot };
 
+// Place is where the reader left a conversation; seq is for when what was there is drawn another way since.
+export type Place = { seq: number; spot: Spot };
+
 // Visit is what the user knew of the task when they opened it, how far leading them on from there is, and how far they
 // have read by now.
 type Visit = {
   key: string;
   until: number;
   read: number;
-  began: number;
   state: 'new' | 'looking' | 'over';
+  // The event the line above what is new goes before (lineAt).
+  line?: number | null;
 };
 
 export function TaskView(props: {
@@ -1440,6 +1513,8 @@ export function TaskView(props: {
   asked?: number;
   // How far the user read, by the task's key, for as long as that is not all of it; the page keeps it.
   read?: Map<string, number>;
+  // Where the user is in it, by the task's key, to come back to; the page keeps it.
+  places?: Map<string, Place>;
   // Up to when the user knows what happened in it (seenUntil), before they opened it; undefined while not known.
   seenUntil?: number;
   // Shown at the start of the head.
@@ -1599,7 +1674,7 @@ export function TaskView(props: {
   );
   const sendKey = useContext(SendKeys);
   const agent = findAgent(nowItems, agentPath);
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`text ${task.key}`, '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [previewAtt, setPreviewAtt] = useState<AttachmentRef | null>(null);
@@ -1666,8 +1741,17 @@ export function TaskView(props: {
     () => ({ device: task.device, taskId: task.id, onOpen: setPreviewAtt }),
     [task.device, task.id],
   );
-  const att = useDraftAttachments(task.device, task.id, setError);
-  const pasted = usePastes(att.onPaste);
+  const att = useDraftAttachments(
+    task.device,
+    task.id,
+    setError,
+    useDraft<DraftAttachment[]>(`files ${task.key}`, []),
+  );
+  const pasted = usePastes(
+    att.onPaste,
+    [],
+    useDraft<string[]>(`pastes ${task.key}`, []),
+  );
   const setPastes = pasted.set;
   const feedRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1692,8 +1776,6 @@ export function TaskView(props: {
   const retryInit = firstPending && !active && !task.cut_off;
 
   useEffect(() => {
-    setText('');
-    setPastes([]);
     setError('');
     setRewindAt(null);
     setEditAt(null);
@@ -1796,6 +1878,7 @@ export function TaskView(props: {
   });
   const jumped = useRef(0);
   const quoting = useQuoting({
+    kept: useDraft<Quote[]>(`quotes ${task.key}`, []),
     reset: task.key,
     items,
     ends,
@@ -1871,7 +1954,8 @@ export function TaskView(props: {
   useEffect(() => {
     if (canOpen) return window.rift.panelWindows?.onCommand(task.key, carryOut);
   }, [canOpen, task.key, carryOut]);
-  useEffect(() => {
+  // With the commit, so that the end does not show for a moment first.
+  useLayoutEffect(() => {
     const f = props.focus;
     if (!f || jumped.current === f.n || !historyReady) return;
     if (f.spot === 'end') {
@@ -1897,7 +1981,6 @@ export function TaskView(props: {
     key: '',
     until: 0,
     read: 0,
-    began: 0,
     state: 'over',
   });
   if (opened.current.key !== task.key && props.seenUntil !== undefined)
@@ -1905,9 +1988,17 @@ export function TaskView(props: {
       key: task.key,
       until: props.seenUntil,
       read: props.seenUntil,
-      began: Date.now(),
       state: 'new',
     };
+  // Once it is known it stays there, whatever comes in.
+  const view = opened.current;
+  if (view.line === undefined && view.key === task.key && historyReady)
+    view.line = lineAt(visible, view.until, complete, task.created_at);
+  const { line } = view;
+  const newFrom =
+    typeof line === 'number' && visible.some((e) => e.seq === line)
+      ? items[unseenIndex(items, line)]?.key
+      : undefined;
   // What came in before the history shows only once it is known where to start.
   const unplaced =
     opened.current.state !== 'over' &&
@@ -1934,20 +2025,20 @@ export function TaskView(props: {
       return;
     }
     over();
-    const el = items
-      .slice(unseenIndex(items, first.seq))
-      .map((b) => blockEl(feed, b.key))
-      .find((e) => e !== null);
+    const el =
+      feed.querySelector<HTMLElement>('.newline') ??
+      items
+        .slice(unseenIndex(items, first.seq))
+        .map((b) => blockEl(feed, b.key))
+        .find((e) => e !== null);
     if (el) lead(topOf(feed, el));
     else toBottom();
   });
-  // The board can come later than the conversation.
-  useLayoutEffect(() => {
-    const { until, began, state } = opened.current;
-    const feed = feedRef.current;
-    if (!feed || state !== 'over' || !led() || atBottom(feed)) return;
-    if (!props.focus && asksNew(props.asks, until, began)) toBottom();
-  });
+  const asksBelow = useAsksBelow(feedRef, props.asks);
+  const toAsks = () => {
+    opened.current.state = 'over';
+    asksBelow.go(follow);
+  };
   const { read } = props;
   const noteRead = () => {
     const v = opened.current;
@@ -1964,8 +2055,24 @@ export function TaskView(props: {
     if (v.read === Infinity || v.read >= last) read.delete(task.key);
     else read.set(task.key, v.read);
   };
+  const { places } = props;
+  const notePlace = () => {
+    const { key, state } = opened.current;
+    const feed = feedRef.current;
+    if (!places || !feed?.clientHeight || !historyReady) return;
+    // Not before they are where they came for.
+    if (key !== task.key || state !== 'over') return;
+    if (props.focus && jumped.current !== props.focus.n) return;
+    const spot = spotOf(feed, away);
+    if (!spot) return;
+    const seq = spot === 'end' ? 0 : Number(/\d+$/.exec(spot.key)?.[0] ?? 0);
+    places.set(task.key, { seq, spot });
+  };
   const noteReadNow = useRef(noteRead);
-  noteReadNow.current = noteRead;
+  noteReadNow.current = () => {
+    noteRead();
+    notePlace();
+  };
   useLayoutEffect(() => noteReadNow.current());
   useEffect(() => {
     const feed = feedRef.current;
@@ -2216,7 +2323,7 @@ export function TaskView(props: {
   const headWidth =
     sideWidth.beside -
     (panels.open && panelPlace === 'side' && !poppedOut ? sideWidth.width : 0) -
-    (props.lead ? 60 : 0);
+    (props.lead ? (isWeb() ? 114 : 184) : 0);
   const tight = isBoss && tightHead(headWidth, !!call || poppedOut);
   const forkBlocked =
     task.agent !== 'claude-code' || task.agent_device_id
@@ -2564,6 +2671,15 @@ export function TaskView(props: {
                           block: quoting.quoteBlock,
                           open: openQuote,
                         }}
+                        boss={
+                          isBoss
+                            ? {
+                                name: props.boss?.name ?? task.title,
+                                avatar: props.boss?.avatar,
+                              }
+                            : undefined
+                        }
+                        newFrom={newFrom}
                       />
                     </Detail.Provider>
                     {waitingReply && <Thinking />}
@@ -2576,12 +2692,15 @@ export function TaskView(props: {
                       onQuote={(t) => quoting.add([thingQuote(t)])}
                     />
                   </div>
-                  {follow.away && (
-                    <ToLatest
-                      unread={follow.unread}
-                      onClick={() => follow.toBottom(true)}
-                    />
-                  )}
+                  {follow.away &&
+                    (asksBelow.count > 0 ? (
+                      <AsksBelow count={asksBelow.count} onClick={toAsks} />
+                    ) : (
+                      <ToLatest
+                        unread={follow.unread}
+                        onClick={() => follow.toBottom(true)}
+                      />
+                    ))}
                 </div>
                 <div className="composer">
                   {(looking || props.back) && (
@@ -2675,6 +2794,7 @@ export function TaskView(props: {
                       {req && card === 'ask' && (
                         <AskCard
                           key={req.request_id}
+                          on={`${task.key} ${req.request_id}`}
                           input={req.input ?? {}}
                           more={pending.length - 1}
                           disabled={disabled}
@@ -2974,7 +3094,13 @@ export function TaskView(props: {
                                 )
                               }
                               onManage={props.onManageAgent}
-                              onNewTask={(p) => props.onNewTask(p, elsewhere())}
+                              onNewTask={(p) => {
+                                props.onNewTask(p, elsewhere());
+                                // It is written on there.
+                                setText('');
+                                setPastes([]);
+                                quoting.set([]);
+                              }}
                             />
                             {!isBoss && (
                               <PickMenu

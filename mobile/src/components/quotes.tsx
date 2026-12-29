@@ -1,3 +1,4 @@
+import { hideTasks } from '@shared/bossreply';
 import { clockTime } from '@shared/format';
 import {
   partsOf,
@@ -175,7 +176,7 @@ export function QuotedText(props: {
       {!!q.file && props.onFile && (
         <TextButton label="看完整原文" onPress={props.onFile} />
       )}
-      <TextButton label="复制" onPress={() => void copy(q.text)} />
+      <TextButton label="复制" onPress={() => void copy(hideTasks(q.text))} />
     </Sheet>
   );
 }

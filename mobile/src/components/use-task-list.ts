@@ -1,5 +1,5 @@
 import { recentRows } from '@shared/recent';
-import { isUnseen } from '@shared/seen';
+import { isUnseen, unreadOf } from '@shared/seen';
 import { needsYou, type Row, sessionList } from '@shared/sessionlist';
 import { askText, type DeviceTask, pendingRequests } from '@shared/state';
 import type { Decision } from '@shared/types';
@@ -138,6 +138,7 @@ export function useTaskList(p: {
       problem: problem(row.task),
       selected: split && row.task.key === shown,
       unseen: isUnseen(row.task, me, seen),
+      unread: unreadOf(row.task, seen),
       deviceName,
       now,
       onOpen: openTask,

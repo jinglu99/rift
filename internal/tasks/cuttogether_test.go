@@ -34,12 +34,12 @@ func TestCleaningAsksAboutWhatWasCutOff(t *testing.T) {
 	d.send(t, x.ID, "[[retry 0 10 100]]")
 	cut := d.slept(t, b, x.ID)
 	c, _ := d.cats.Get("work")
-	j, err := d.m.judge(ctx, x.ID)
+	j, err := d.m.judge(ctx, x.ID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, by := range []protocol.CleanedBy{protocol.CleanedByRift, protocol.CleanedByBoss} {
-		if why := d.m.keeps(j, *c.Clean, by); !strings.Contains(why, "被打断") {
+		if why := d.m.keeps(j, c, by); !strings.Contains(why, "被打断") {
 			t.Errorf("%s keeps it because %q", by, why)
 		}
 	}
@@ -72,7 +72,7 @@ func TestCleaningAsksAboutWhatWasCutOff(t *testing.T) {
 	if !d.gone(t, x) || !missing(x.Workdir) {
 		t.Error("it is still there")
 	}
-	list, err := d.m.Cleanable(ctx, "work")
+	list, err := d.m.Cleanable(ctx, "work", false)
 	if err != nil || len(list.Records) != 1 {
 		t.Fatalf("%+v %v", list, err)
 	}

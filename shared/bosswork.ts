@@ -37,6 +37,8 @@ export type BossWork = {
   // What always shows, and what is behind the line until the user asks for it.
   first: BossRow[];
   rest: BossRow[];
+  // How much of what is not here the board has among what is over.
+  older: number;
   // The same by whether it is over, for where there is room for all.
   open: BossRow[];
   unchecked: BossRow[];
@@ -132,36 +134,37 @@ export function bossWork(
     };
   };
   const open = [...going, ...away, ...stopped];
+  const behind = [...open, ...finished, ...over];
   const room = Math.max(0, FIRST - yours.length);
-  const hidden = open.slice(room);
-  const count = (of: DeviceTask[]) =>
-    of.filter((t) => hidden.includes(t)).length;
-  const left = [
-    count(going) && `${count(going)} 件在做`,
-    count(away) && `${count(away)} 件离线`,
-    count(stopped) && `${count(stopped)} 件停下了`,
-  ].filter(Boolean);
-  const rest = [...hidden, ...finished, ...over];
+  const rest = behind.slice(room);
+  const known = new Set([...yours, ...behind]);
   return {
     // The boss itself may ask as well, which is no row below it.
     waiting: b.waiting - asks.size + yours.length,
     running: going.length,
     finished: finished.length,
-    first: [...yours, ...open.slice(0, room)].map(row),
+    first: [...yours, ...behind.slice(0, room)].map(row),
     rest: rest.map(row),
+    // A board that is not here in full may have the rest.
+    older: b.work.filter(
+      (t) =>
+        !known.has(t) &&
+        (placed(t) === 'done' || !!boards[t.device]?.more_done),
+    ).length,
     open: [...yours, ...open].map(row),
     unchecked: finished.map(row),
     done: over.map(row),
-    more: [
-      left.length && `还有 ${left.join('，')}`,
-      finished.length && `${finished.length} 件已完成`,
-      over.length && `刚结束 ${over.length} 件`,
-    ]
-      .filter(Boolean)
-      .join('，'),
-    less: hidden.length ? `收起多出的 ${rest.length} 件` : '收起',
+    more: rest.length ? moreText(rest.length, '件') : '',
+    less: '收起',
   };
 }
+
+// moreText is the line that shows the rest of a long list, the same below a boss and in a project (decision 0237).
+export const moreText = (n: number, unit: '件' | '个'): string =>
+  `查看更多，还有 ${n} ${unit}`;
+
+// What leads from the work of a boss to what was over before that, on the board.
+export const olderText = '更早结束的';
 
 // bossFold is where a client keeps that the user folded the work of a boss: by what it is in charge of, so that it stays
 // when the boss moves to another device.

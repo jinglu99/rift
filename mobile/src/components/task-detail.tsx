@@ -1,6 +1,7 @@
 import { asksIn } from '@shared/board';
 import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
 import { bossFor, bossy } from '@shared/bosses';
+import { replyTurns } from '@shared/bossreply';
 import { letterOf } from '@shared/bosspage';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
@@ -42,14 +43,7 @@ import type {
   Task,
 } from '@shared/types';
 import { router } from 'expo-router';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useLayoutEffect,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   ScrollView,
@@ -82,8 +76,9 @@ import { TextButton } from '@/components/text-button';
 import { after } from '@/components/draft-strip';
 import { useOpenAttachment } from '@/components/media';
 import { QuotedText } from '@/components/quotes';
-import { ToLatest, WayBack } from '@/components/to-latest';
+import { AsksBelow, ToLatest, WayBack } from '@/components/to-latest';
 import { useQuotes, useQuoting } from '@/rift/use-quoting';
+import { useAsksBelow } from '@/components/use-asks-below';
 import { useFollow } from '@/components/use-follow';
 import { useTail } from '@/components/use-tail';
 import { ABOVE, useUnseen } from '@/components/use-unseen';
@@ -303,16 +298,8 @@ export function TaskDetail(props: {
     },
     [leading, stay, feed],
   );
-  // The board can come later than the conversation.
-  const toEnd =
-    !!unseen.target && follow.away && follow.led() && unseen.waits(asks);
-  const { latest } = follow;
   const { clear } = unseen;
-  useLayoutEffect(() => {
-    if (!toEnd) return;
-    clear();
-    latest(false);
-  }, [toEnd, clear, latest]);
+  const asksBelow = useAsksBelow(asks, follow);
   const agentIs = task ? agentCalled(task, bosses) : '';
   const quoting = useQuoting({
     key,
@@ -421,6 +408,10 @@ export function TaskDetail(props: {
   const quiet = { color: c.textTertiary };
   const isBoss = !!task && bossy(task);
   const boss = isBoss ? bossFor(bosses, task) : undefined;
+  const replies = useMemo(
+    () => (isBoss ? replyTurns(items, ends) : undefined),
+    [isBoss, items, ends],
+  );
   const talkAside = async () => {
     const r = await askDevice<Task>(
       routes.startBossChat(device, task?.category_id),
@@ -574,6 +565,11 @@ export function TaskDetail(props: {
                   follow.props.onScroll(e);
                   tail.onScroll(e);
                   unseen.noteRead();
+                  asksBelow.check();
+                }}
+                onLayout={(e) => {
+                  follow.props.onLayout(e);
+                  asksBelow.check();
                 }}
                 // What is added above moves nothing under the reader.
                 maintainVisibleContentPosition={keepPlace}
@@ -657,7 +653,15 @@ export function TaskDetail(props: {
                   }}
                   fork={isBoss ? undefined : { why: forkWhy, go: setForkAt }}
                   memory={memory}
+                  boss={
+                    replies && {
+                      name: boss?.name ?? task.title,
+                      avatar: boss?.avatar,
+                      replies,
+                    }
+                  }
                   onPlace={onPlace}
+                  newFrom={unseen.newFrom}
                   target={
                     unseen.target
                       ? { ...unseen.target, quiet: true, found: unseen.found }
@@ -681,6 +685,7 @@ export function TaskDetail(props: {
                   list={asks}
                   events={events ?? noEvents}
                   onQuote={(t) => quoting.add([thingQuote(t)])}
+                  onPlace={asksBelow.place}
                 />
                 {firstPending && !active && !task.cut_off && (
                   <View style={styles.rerun}>
@@ -724,14 +729,24 @@ export function TaskDetail(props: {
                   if (seq !== undefined) jumpTo(seq);
                 }}
               />
-              <ToLatest
-                away={follow.away}
-                unread={follow.unread}
-                onPress={() => {
-                  unseen.clear();
-                  follow.latest();
-                }}
-              />
+              {follow.away && asksBelow.count > 0 ? (
+                <AsksBelow
+                  count={asksBelow.count}
+                  onPress={() => {
+                    unseen.clear();
+                    asksBelow.go();
+                  }}
+                />
+              ) : (
+                <ToLatest
+                  away={follow.away}
+                  unread={follow.unread}
+                  onPress={() => {
+                    unseen.clear();
+                    follow.latest();
+                  }}
+                />
+              )}
             </View>
             <BackgroundBar
               items={nowItems}

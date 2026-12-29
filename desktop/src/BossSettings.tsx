@@ -21,7 +21,19 @@ import {
   withDevice,
   withText,
 } from '../../shared/bosspage';
-import { autoCleanText, cleanWaits, waitOf } from '../../shared/cleanup';
+import {
+  autoCleanText,
+  type CleanAsk,
+  cleanWaits,
+  idleWaits,
+  matchWays,
+  moreClean,
+  moreDesc,
+  moreText,
+  olderText,
+  usualMore,
+  waitOf,
+} from '../../shared/cleanup';
 import { modeName } from '../../shared/format';
 import { autoText, styles, workerNote } from '../../shared/hub';
 import type { ListedProject } from '../../shared/projects';
@@ -44,6 +56,8 @@ import type {
   BossStyle,
   Category,
   CategoryChange,
+  CleanMore,
+  CleanMoreChange,
   Device,
   Extension,
   PermissionMode,
@@ -150,7 +164,7 @@ export function BossSettings(props: {
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<Move>();
   const [stopping, setStopping] = useState(false);
-  const [cleaning, setCleaning] = useState<'' | 'on' | 'now'>('');
+  const [cleaning, setCleaning] = useState<'' | 'on' | 'now' | CleanAsk>('');
   const online = own
     .filter((o) => o.online)
     .map((o) => o.at)
@@ -454,7 +468,15 @@ export function BossSettings(props: {
               </Fold>
             </div>
           </Part>
-          <Part title="结束以后">
+          <Part
+            title="结束以后"
+            aside={`只管${c.ways.name}派出去的，每个总管各设各的`}
+            note={
+              c.clean_more && !usualMore(c.clean_more)
+                ? olderText(own, categories, c.id)
+                : undefined
+            }
+          >
             <div className="grp">
               {c.clean ? (
                 <>
@@ -476,6 +498,7 @@ export function BossSettings(props: {
                     <SettingRow
                       label={autoCleanText.wait}
                       desc={autoCleanText.waitNote}
+                      changed={waitOf(c.clean) !== cleanWaits[0][0]}
                     >
                       <Segmented
                         label={autoCleanText.wait}
@@ -486,6 +509,14 @@ export function BossSettings(props: {
                         }
                       />
                     </SettingRow>
+                  )}
+                  {c.clean_more && (
+                    <CleanRules
+                      more={c.clean_more}
+                      on={c.clean.on}
+                      onAsk={setCleaning}
+                      onChange={(clean_more) => void change({ clean_more })}
+                    />
                   )}
                   <SettingRow
                     label={autoCleanText.now}
@@ -514,6 +545,32 @@ export function BossSettings(props: {
               onTurnOn={
                 cleaning === 'on'
                   ? () => change({ clean: { on: true } })
+                  : undefined
+              }
+              ask={
+                typeof cleaning === 'object'
+                  ? {
+                      rule: cleaning,
+                      onAgree: async (on) => {
+                        const clean_more =
+                          'match' in cleaning
+                            ? { match: true }
+                            : { idle_hours: cleaning.idle };
+                        const said = await change({ clean_more });
+                        if (said) return said;
+                        // Those that are to clean by it at once do not wait to hear of it from this one.
+                        for (const o of on) {
+                          if (o.at === read.at) continue;
+                          const r = await window.rift.updateCategory(
+                            o.at,
+                            c.id,
+                            { clean_more },
+                          );
+                          if (!r.ok) return `${o.name}：${r.error}`;
+                        }
+                        return '';
+                      },
+                    }
                   : undefined
               }
               onOpenTask={props.onOpenTask}
@@ -641,6 +698,69 @@ const wishesText = (list: string[]) =>
     : list.length === 1
       ? list[0]
       : `${list[0]}，等 ${list.length} 条`;
+
+// CleanRules are those seldom changed. One that has more be cleaned is only asked for: the user first sees what it would
+// let go (decision 0241).
+export function CleanRules(props: {
+  more: CleanMore;
+  // Whether Rift cleans by itself; without that only what the user cleans is left to have a rule for.
+  on: boolean;
+  onAsk: (rule: CleanAsk) => void;
+  onChange: (req: CleanMoreChange) => void;
+}) {
+  const { more, on } = props;
+  return (
+    <Fold label={moreText.label} desc={moreDesc(more, on)} open="展开">
+      <div className="grp">
+        {on && (
+          <SettingRow
+            label={moreText.idle}
+            desc={moreText.idleNote}
+            changed={more.idle_hours > 0}
+          >
+            <Segmented
+              label={moreText.idle}
+              value={String(more.idle_hours)}
+              options={idleWaits}
+              onPick={(v) => {
+                const idle = Number(v);
+                if (moreClean(more, idle)) props.onAsk({ idle });
+                else if (idle !== more.idle_hours)
+                  props.onChange({ idle_hours: idle });
+              }}
+            />
+          </SettingRow>
+        )}
+        <SettingRow
+          label={moreText.match}
+          desc={moreText.matchNote}
+          changed={more.match}
+        >
+          <Segmented
+            label={moreText.match}
+            value={more.match ? '1' : ''}
+            options={matchWays}
+            onPick={(v) => {
+              if (v && !more.match) props.onAsk({ match: true });
+              if (!v && more.match) props.onChange({ match: false });
+            }}
+          />
+        </SettingRow>
+      </div>
+      {!usualMore(more) && (
+        <div className="clean-back">
+          {moreText.backNote}
+          <button
+            className="btn ghost sm"
+            onClick={() => props.onChange({ idle_hours: 0, match: false })}
+          >
+            {moreText.back}
+          </button>
+        </div>
+      )}
+    </Fold>
+  );
+}
 
 // Fold is a row that opens to more settings.
 function Fold(props: {

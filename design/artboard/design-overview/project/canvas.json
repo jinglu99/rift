@@ -593,12 +593,12 @@
       "page": "settings"
     },
     "d-set-narrow.dc.html": {
-      "x": 2720,
-      "y": 644,
+      "x": 2770,
+      "y": 28030,
       "w": 720,
       "h": 800,
-      "title": "窗口窄于 860px：导航收成图标栏，悬停显示名称",
-      "page": "settings"
+      "title": "旧版 · 窄窗口的设置：左上角是返回箭头，和圆点挤在一起",
+      "page": "history"
     },
     "d-set-projects.dc.html": {
       "x": 0,
@@ -1341,19 +1341,19 @@
       "y": 19992,
       "w": 1280,
       "h": 800,
-      "title": "左侧栏 · 拖右边线改宽度，右上角按钮或 ⌘B 收起",
+      "title": "左侧栏 · 拖右边线改宽度，⌘B 收起（收起按钮现在在左上角，见「后退和前进」）",
       "page": "desktop"
     },
     "d-lay-folded.dc.html": {
-      "x": 1360,
-      "y": 19992,
+      "x": 1410,
+      "y": 28030,
       "w": 1280,
       "h": 800,
-      "title": "左侧栏收起 · 左上角留展开和新建，有任务等你处理时带圆点；对话宽度设为“宽”",
-      "page": "desktop"
+      "title": "旧版 · 左侧栏收起：左上角只有展开和新建",
+      "page": "history"
     },
     "d-lay-panel.dc.html": {
-      "x": 2720,
+      "x": 1360,
       "y": 19992,
       "w": 1280,
       "h": 800,
@@ -1361,7 +1361,7 @@
       "page": "desktop"
     },
     "d-lay-full.dc.html": {
-      "x": 4080,
+      "x": 2720,
       "y": 19992,
       "w": 1280,
       "h": 800,
@@ -1369,7 +1369,7 @@
       "page": "desktop"
     },
     "d-lay-window.dc.html": {
-      "x": 5440,
+      "x": 4080,
       "y": 19992,
       "w": 1280,
       "h": 800,
@@ -2434,27 +2434,27 @@
     },
     "fold-phone-open.dc.html": {
       "x": 0,
-      "y": 11745,
+      "y": 28030,
       "w": 390,
       "h": 844,
-      "title": "首页：每位总管右边一个按钮，单独折叠",
-      "page": "mobile"
+      "title": "旧版 · 手机首页：每位总管默认展开",
+      "page": "history"
     },
     "fold-phone-shut.dc.html": {
       "x": 470,
-      "y": 11745,
+      "y": 28030,
       "w": 390,
       "h": 844,
-      "title": "都收起：仍看得到几件在做、几件等你",
-      "page": "mobile"
+      "title": "旧版 · 都收起",
+      "page": "history"
     },
     "fold-phone-more.dc.html": {
       "x": 940,
-      "y": 11745,
+      "y": 28030,
       "w": 390,
       "h": 1060,
-      "title": "等你的都露出来，其余收成一行",
-      "page": "mobile"
+      "title": "旧版 · 其余写成「还有几件在做」一行",
+      "page": "history"
     },
     "beside-main.dc.html": {
       "x": 0,
@@ -2719,6 +2719,262 @@
       "h": 844,
       "title": "手机：发出后，整个对话和几条可以一起用",
       "page": "mobile"
+    },
+    "nav-open.dc.html": {
+      "x": 0,
+      "y": 34160,
+      "w": 1180,
+      "h": 760,
+      "title": "后退、前进、收起左侧栏挨在一起，紧跟窗口的三个圆点；快捷键 ⌘[ 和 ⌘]",
+      "page": "desktop"
+    },
+    "nav-folded.dc.html": {
+      "x": 1260,
+      "y": 34160,
+      "w": 1180,
+      "h": 760,
+      "title": "收起左侧栏：三个按钮不挪位；红色数字是没看过的，青点是有事等你",
+      "page": "desktop"
+    },
+    "list-unread.dc.html": {
+      "x": 0,
+      "y": 35120,
+      "w": 640,
+      "h": 760,
+      "title": "头像上的数字是没看过的回复；总管下面先露 3 条，任务一行右边能一键收起",
+      "page": "desktop"
+    },
+    "list-all.dc.html": {
+      "x": 720,
+      "y": 35120,
+      "w": 640,
+      "h": 900,
+      "title": "点了「查看更多」：全都列出来，更早结束的去任务板看",
+      "page": "desktop"
+    },
+    "list-shut.dc.html": {
+      "x": 1440,
+      "y": 35120,
+      "w": 640,
+      "h": 760,
+      "title": "一键全部收起：数字把单独聊的也算上，收起的地方有没看过的带蓝点",
+      "page": "desktop"
+    },
+    "report-main.dc.html": {
+      "x": 0,
+      "y": 36220,
+      "w": 1180,
+      "h": 980,
+      "title": "一次汇报几件事：每件一个气泡，能单独引用、一点打开它的任务",
+      "page": "desktop"
+    },
+    "report-quote.dc.html": {
+      "x": 1260,
+      "y": 36220,
+      "w": 780,
+      "h": 760,
+      "title": "点某一件的引号：只引用这一件",
+      "page": "desktop"
+    },
+    "report-one.dc.html": {
+      "x": 2120,
+      "y": 36220,
+      "w": 780,
+      "h": 760,
+      "title": "只说一件事：「引用」和「任务」都在时间那一行",
+      "page": "desktop"
+    },
+    "report-steps.dc.html": {
+      "x": 2980,
+      "y": 36220,
+      "w": 780,
+      "h": 800,
+      "title": "步骤在气泡外；宽表格在气泡里左右滑",
+      "page": "desktop"
+    },
+    "report-bar.dc.html": {
+      "x": 3840,
+      "y": 36220,
+      "w": 556,
+      "h": 250,
+      "title": "结果横条用任务板上的名字，点开能看每件、去它的任务",
+      "page": "desktop"
+    },
+    "new-line.dc.html": {
+      "x": 0,
+      "y": 37400,
+      "w": 620,
+      "h": 610,
+      "title": "打开停在第一条没看过的，上面有「以下是新消息」",
+      "page": "desktop"
+    },
+    "new-ask.dc.html": {
+      "x": 700,
+      "y": 37400,
+      "w": 620,
+      "h": 610,
+      "title": "有事等批准也先停在没看过的，按钮写着有几件",
+      "page": "desktop"
+    },
+    "new-ask-card.dc.html": {
+      "x": 1400,
+      "y": 37400,
+      "w": 620,
+      "h": 610,
+      "title": "点一下到批准卡片，按钮消失",
+      "page": "desktop"
+    },
+    "clean-rules.dc.html": {
+      "x": 0,
+      "y": 29040,
+      "w": 760,
+      "h": 408,
+      "title": "结束以后：「更多规则」展开，都是默认值",
+      "page": "settings"
+    },
+    "clean-rules-changed.dc.html": {
+      "x": 840,
+      "y": 29040,
+      "w": 760,
+      "h": 470,
+      "title": "改过的规则前面有黑点，能一次都改回默认",
+      "page": "settings"
+    },
+    "clean-ask-idle.dc.html": {
+      "x": 1680,
+      "y": 29040,
+      "w": 760,
+      "h": 445,
+      "title": "选「7 天后清」：先列出现在就符合的，默认都不勾",
+      "page": "settings"
+    },
+    "clean-ask-match.dc.html": {
+      "x": 2520,
+      "y": 29040,
+      "w": 760,
+      "h": 498,
+      "title": "选「比对内容」：写明和主线里哪个提交一样",
+      "page": "settings"
+    },
+    "clean-window.dc.html": {
+      "x": 0,
+      "y": 29618,
+      "w": 760,
+      "h": 954,
+      "title": "清理窗口：没合并的分支每次都从「留下」开始",
+      "page": "settings"
+    },
+    "clean-branch.dc.html": {
+      "x": 840,
+      "y": 29618,
+      "w": 760,
+      "h": 467,
+      "title": "选「一起删」：只管这一次，删掉的留底 30 天",
+      "page": "settings"
+    },
+    "clean-sure.dc.html": {
+      "x": 1680,
+      "y": 29618,
+      "w": 560,
+      "h": 340,
+      "title": "再确认一次：能找回的和找不回来的分开写",
+      "page": "settings"
+    },
+    "clean-records.dc.html": {
+      "x": 2320,
+      "y": 29618,
+      "w": 760,
+      "h": 435,
+      "title": "清理记录：写明留底到哪天，能找回",
+      "page": "settings"
+    },
+    "home-shut.dc.html": {
+      "x": 0,
+      "y": 11745,
+      "w": 390,
+      "h": 844,
+      "title": "首页：总管派出去的默认收起，右上角一键全部展开",
+      "page": "mobile"
+    },
+    "home-unread.dc.html": {
+      "x": 470,
+      "y": 11745,
+      "w": 390,
+      "h": 844,
+      "title": "头像上的数字是没看过的回复，收起时把单独聊的也算上",
+      "page": "mobile"
+    },
+    "home-open.dc.html": {
+      "x": 940,
+      "y": 11745,
+      "w": 390,
+      "h": 844,
+      "title": "展开一位总管：先露 3 条，单独聊有自己的数字",
+      "page": "mobile"
+    },
+    "home-more.dc.html": {
+      "x": 1410,
+      "y": 11745,
+      "w": 390,
+      "h": 844,
+      "title": "点了「查看更多」：其余的都列出来",
+      "page": "mobile"
+    },
+    "report-phone.dc.html": {
+      "x": 0,
+      "y": 15964,
+      "w": 390,
+      "h": 1060,
+      "title": "几件事各一个气泡，引用和任务在标题右边",
+      "page": "mobile"
+    },
+    "report-phone-one.dc.html": {
+      "x": 470,
+      "y": 15964,
+      "w": 390,
+      "h": 844,
+      "title": "只说一件事：引用和任务在时间那一行",
+      "page": "mobile"
+    },
+    "new-phone-line.dc.html": {
+      "x": 0,
+      "y": 17224,
+      "w": 390,
+      "h": 844,
+      "title": "没看过的上面有「以下是新消息」",
+      "page": "mobile"
+    },
+    "new-phone-ask.dc.html": {
+      "x": 470,
+      "y": 17224,
+      "w": 390,
+      "h": 844,
+      "title": "还有事等批准：按钮写着有几件，大小和「回到最新」一样",
+      "page": "mobile"
+    },
+    "new-phone-card.dc.html": {
+      "x": 940,
+      "y": 17224,
+      "w": 390,
+      "h": 844,
+      "title": "点一下到批准卡片",
+      "page": "mobile"
+    },
+    "nav-narrow.dc.html": {
+      "x": 2720,
+      "y": 644,
+      "w": 720,
+      "h": 720,
+      "title": "窗口最窄时的设置：圆点和后退、前进单独占一行，图标列从下面开始",
+      "page": "settings"
+    },
+    "nav-settings.dc.html": {
+      "x": 3520,
+      "y": 644,
+      "w": 1180,
+      "h": 760,
+      "title": "设置：左上角也有后退、前进，「返回任务」改成「✕ 关闭设置」",
+      "page": "settings"
     }
   },
   "order": [
@@ -3057,7 +3313,39 @@
     "quote-w-sent.dc.html",
     "quote-pw-long.dc.html",
     "quote-pw-boss.dc.html",
-    "quote-pw-sent.dc.html"
+    "quote-pw-sent.dc.html",
+    "nav-open.dc.html",
+    "nav-folded.dc.html",
+    "list-unread.dc.html",
+    "list-all.dc.html",
+    "list-shut.dc.html",
+    "report-main.dc.html",
+    "report-quote.dc.html",
+    "report-one.dc.html",
+    "report-steps.dc.html",
+    "report-bar.dc.html",
+    "new-line.dc.html",
+    "new-ask.dc.html",
+    "new-ask-card.dc.html",
+    "clean-rules.dc.html",
+    "clean-rules-changed.dc.html",
+    "clean-ask-idle.dc.html",
+    "clean-ask-match.dc.html",
+    "clean-window.dc.html",
+    "clean-branch.dc.html",
+    "clean-sure.dc.html",
+    "clean-records.dc.html",
+    "home-shut.dc.html",
+    "home-unread.dc.html",
+    "home-open.dc.html",
+    "home-more.dc.html",
+    "report-phone.dc.html",
+    "report-phone-one.dc.html",
+    "new-phone-line.dc.html",
+    "new-phone-ask.dc.html",
+    "new-phone-card.dc.html",
+    "nav-narrow.dc.html",
+    "nav-settings.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -3181,7 +3469,7 @@
       "kind": "section",
       "x": -40,
       "y": 604,
-      "w": 3520,
+      "w": 4780,
       "h": 880,
       "name": "通用、关于、窄窗口",
       "page": "settings"
@@ -3345,7 +3633,7 @@
       "x": 0,
       "y": 110,
       "w": 720,
-      "text": "来自 mobile-ui。三栏：左侧任务列表（最上面是“等你处理”和“置顶”，下面默认按项目分组，决策 0130）、中间对话、右侧面板；权限请求直接出现在对话里。",
+      "text": "来自 mobile-ui。三栏：左侧任务列表（最上面是“等你处理”和“置顶”，下面默认按项目分组，决策 0130）、中间对话、右侧面板；权限请求直接出现在对话里。早先画的页面还没有左上角的后退、前进（决策 0236），总管的回复也还没有头像和气泡（决策 0239），以最下面几组为准。",
       "page": "desktop"
     },
     "t-t-settings": {
@@ -3360,7 +3648,7 @@
       "x": 0,
       "y": 110,
       "w": 720,
-      "text": "设置页改版后的版本（反馈 #21）：左侧设置导航，分类为通用、项目、任务和对话、设备、Agent 配置、模型供应商｜账号、用户（管理员）｜关于；按 Agent 分的 Agent 配置（模型、启动环境、技能和 MCP，决策 0123）、模型供应商（来自 provider-settings，模型选择已定方案 A 勾选列表）。 设置页方向 A、设备详情第 2 轮和拓扑（devices-and-providers）在最下面一组；被它取代的旧设备页、Agent 配置列表和供应商列表移到「没选的方案和旧版」。",
+      "text": "设置页改版后的版本（反馈 #21）：左侧设置导航，分类为通用、项目、任务和对话、设备、Agent 配置、模型供应商｜账号、用户（管理员）｜关于；按 Agent 分的 Agent 配置（模型、启动环境、技能和 MCP，决策 0123）、模型供应商（来自 provider-settings，模型选择已定方案 A 勾选列表）。 设置页方向 A、设备详情第 2 轮和拓扑（devices-and-providers）在最下面一组；被它取代的旧设备页、Agent 配置列表和供应商列表移到「没选的方案和旧版」。早先画的页面左上角还写着「返回任务」，现在是「✕ 关闭设置」（决策 0236）。",
       "page": "settings"
     },
     "t-t-history": {
@@ -3460,7 +3748,7 @@
       "kind": "section",
       "x": -40,
       "y": 19952,
-      "w": 6800,
+      "w": 5440,
       "h": 880,
       "name": "可调布局：左侧栏收起和拖宽、右侧栏全屏和独立窗口（决策 0143）"
     },
@@ -3728,9 +4016,9 @@
       "kind": "section",
       "x": -40,
       "y": 11705,
-      "w": 1410,
-      "h": 1140,
-      "name": "首页的总管能折叠（决策 0227）",
+      "w": 1880,
+      "h": 924,
+      "name": "首页：一键收起或展开、「查看更多」和未读数（决策 0227、0235、0237）",
       "page": "mobile"
     },
     "beside-d": {
@@ -3786,6 +4074,78 @@
       "h": 924,
       "name": "引用以前的消息（决策 0232）",
       "page": "mobile"
+    },
+    "nav-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 34120,
+      "w": 2520,
+      "h": 840,
+      "name": "左侧栏顶上的后退和前进（决策 0236）",
+      "page": "desktop"
+    },
+    "list-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 35080,
+      "w": 2160,
+      "h": 980,
+      "name": "总管的未读数、列表一键收起和「查看更多」（决策 0235、0237）",
+      "page": "desktop"
+    },
+    "report-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 36180,
+      "w": 4476,
+      "h": 1060,
+      "name": "总管一次汇报几件事：每件一个气泡（决策 0239）",
+      "page": "desktop"
+    },
+    "new-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 37360,
+      "w": 2100,
+      "h": 690,
+      "name": "「以下是新消息」和「有几件等你批准」（决策 0240）",
+      "page": "desktop"
+    },
+    "clean-s": {
+      "kind": "section",
+      "x": -40,
+      "y": 29000,
+      "w": 3360,
+      "h": 1612,
+      "name": "总管：清理规则可以自己改、清理窗口（决策 0222、0241）",
+      "page": "settings"
+    },
+    "report-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 15924,
+      "w": 940,
+      "h": 1140,
+      "name": "总管一次汇报几件事：每件一个气泡（决策 0239）",
+      "page": "mobile"
+    },
+    "new-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 17184,
+      "w": 1410,
+      "h": 924,
+      "name": "「以下是新消息」和「有几件等你批准」（决策 0240）",
+      "page": "mobile"
+    },
+    "g-h-batch5": {
+      "kind": "section",
+      "x": -40,
+      "y": 27990,
+      "w": 3570,
+      "h": 1140,
+      "name": "旧版手机首页的总管、收起后的左侧栏、窄窗口设置（已被一键收起、后退和前进取代，决策 0236、0237）",
+      "page": "history"
     }
   },
   "designSystems": []

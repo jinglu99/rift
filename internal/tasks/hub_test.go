@@ -204,7 +204,7 @@ func TestFailedStoppedAndDeletedWorkIsReportedToo(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, protocol.MessageStopped},
-		// Something still going on in the background keeps it from reporting that it is done.
+		// Something still going on in the background reports that it is not done yet, and later that it is gone.
 		{"[[longtask bash 60000 bg]]", func(id string) {
 			h.wait(t, id, protocol.TaskIdle)
 			if _, err := h.m.Delete(ctx, id, DeleteOptions{StopBackground: true}); err != nil {
@@ -214,11 +214,24 @@ func TestFailedStoppedAndDeletedWorkIsReportedToo(t *testing.T) {
 	} {
 		n := len(h.told(t, h.boss.ID))
 		c.act(h.begin(t, protocol.PermissionAll, c.prompt, lineage{parent: h.boss.ID}).ID)
-		got := h.waitTold(t, h.boss.ID, n+1)
-		h.wait(t, h.boss.ID, protocol.TaskIdle)
-		if last := h.told(t, h.boss.ID); last[len(last)-1].From[len(last[len(last)-1].From)-1].Kind != c.want {
-			t.Errorf("case %d: told %+v, want %s", i, got[len(got)-1].From, c.want)
+		deadline := time.Now().Add(10 * time.Second)
+		found := false
+		for !found {
+			all := h.told(t, h.boss.ID)
+			for _, ev := range all[min(n, len(all)):] {
+				if ev.From[len(ev.From)-1].Kind == c.want {
+					found = true
+				}
+			}
+			if !found {
+				if time.Now().After(deadline) {
+					t.Errorf("case %d: told %+v, want %s", i, all[min(n, len(all)):], c.want)
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
 		}
+		h.wait(t, h.boss.ID, protocol.TaskIdle)
 	}
 }
 

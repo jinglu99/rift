@@ -4,11 +4,16 @@ import type { ReactNode } from 'react';
 export function SettingRow(props: {
   label: string;
   desc?: string;
+  // It is not as it usually is.
+  changed?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="gr">
       <div className="gr-l">
+        {props.changed && (
+          <i className="gr-changed" role="img" aria-label="改过" title="改过" />
+        )}
         {props.label}
         {props.desc && <div className="gr-d">{props.desc}</div>}
       </div>

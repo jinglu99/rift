@@ -879,8 +879,10 @@ app.whenReady().then(() => {
     (_e, device: string, id: string, req: StartBossRequest) =>
       call(routes.startBoss(device, id, req)),
   );
-  ipcMain.handle('riftd:cleanable', (_e, device: string, id: string) =>
-    call(routes.cleanable(device, id)),
+  ipcMain.handle(
+    'riftd:cleanable',
+    (_e, device: string, id: string, match?: boolean) =>
+      call(routes.cleanable(device, id, match)),
   );
   ipcMain.handle(
     'riftd:clean-tasks',
@@ -962,6 +964,9 @@ app.whenReady().then(() => {
     'riftd:commands',
     (_e, device: string, agent: string, workdir: string) =>
       call(routes.commands(device, agent, workdir)),
+  );
+  ipcMain.handle('rift:badge', (_e, text: unknown) =>
+    app.dock?.setBadge(/^\d{1,2}\+?$/.test(String(text)) ? String(text) : ''),
   );
   ipcMain.handle('rift:notify', (e, v: unknown) => {
     const note = checkNote(v);

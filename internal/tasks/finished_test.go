@@ -85,6 +85,9 @@ func TestWhereTheWorkOfABossShows(t *testing.T) {
 			}
 		})
 	}
+	if _, err := os.Stat(filepath.Join(d.blog, "b.go")); err != nil {
+		t.Errorf("nothing was written in the project of others: %v", err)
+	}
 }
 
 // Everything about what is finished: how it gets to the user, goes on, and is put aside.
@@ -274,7 +277,7 @@ func TestReplacedThings(t *testing.T) {
 	d.merge(t, old)
 	d.later(0)
 	d.intact(t, "replaced", old)
-	if j, err := d.m.judge(ctx, old.ID); err != nil || j.approved || !strings.Contains(strings.Join(j.open, ""), "取代") {
+	if j, err := d.m.judge(ctx, old.ID, false); err != nil || j.approved || !strings.Contains(strings.Join(j.open, ""), "取代") {
 		t.Errorf("%+v %v", j.open, err)
 	}
 

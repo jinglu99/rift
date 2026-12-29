@@ -362,6 +362,7 @@ describe('BossPanel', () => {
             me: '',
             now,
             unseen: () => false,
+            unread: () => 0,
             asks: () => undefined,
             onAct: () => {},
             settle: async () => null,

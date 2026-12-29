@@ -468,7 +468,12 @@ export type Rift = {
   // A conversation with the boss about one thing, beside its own.
   startBossChat(device: string, id: string): Promise<Reply<Task>>;
   // What a boss's tasks on a device are done with, to clean up or bring back (decision 0222).
-  cleanable(device: string, id: string): Promise<Reply<CleanList>>;
+  // match shows how it would be if the same changes in other commits counted as merged (decision 0241).
+  cleanable(
+    device: string,
+    id: string,
+    match?: boolean,
+  ): Promise<Reply<CleanList>>;
   cleanTasks(
     device: string,
     id: string,
@@ -569,6 +574,8 @@ export type Rift = {
   watchDevices(ids: string[]): Promise<void>;
   // Shows a system notification; clicking it comes back through onOpenTask with its key.
   notify(note: Note): Promise<void>;
+  // Puts a number on the icon in the Dock; '' takes it away. Only macOS has one.
+  setBadge(text: string): Promise<void>;
   onOpenTask(fn: (key: string) => void): () => void;
   subscribe(
     onNotice: (n: DeviceNotice) => void,

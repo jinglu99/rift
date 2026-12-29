@@ -37,11 +37,14 @@ export function Asks({
   list,
   events,
   onQuote,
+  onPlace,
 }: {
   list: Thing[];
   events: Event[];
   // Has the message being written say it is about this one, which approves nothing.
   onQuote?(t: Thing): void;
+  // Told of where they are, and of where each one is from there, by its key.
+  onPlace?(y: number, key?: string): void;
 }) {
   const c = usePalette();
   const [flipped, setFlipped] = useState<Record<string, boolean>>({});
@@ -49,7 +52,11 @@ export function Asks({
   const waiting = list.filter((t) => t.wait === 'major');
   const first = waiting.find((t) => !passedOver(t, events));
   return (
-    <View accessibilityLabel="等你批准" style={styles.asks}>
+    <View
+      accessibilityLabel="等你批准"
+      onLayout={(e) => onPlace?.(e.nativeEvent.layout.y)}
+      style={styles.asks}
+    >
       {waiting.length > 1 && (
         <Text style={[styles.small, { color: c.textTertiary }]}>
           有 {waiting.length} 件事等你批准，互不影响
@@ -64,6 +71,7 @@ export function Asks({
             open={open}
             onFlip={() => setFlipped((f) => ({ ...f, [t.key]: !open }))}
             onQuote={onQuote && (() => onQuote(t))}
+            onPlace={(y) => onPlace?.(y, t.key)}
           />
         ) : (
           <View
@@ -91,6 +99,7 @@ function AskCard(props: {
   open: boolean;
   onFlip(): void;
   onQuote?(): void;
+  onPlace(y: number): void;
 }) {
   const { t, open } = props;
   const c = usePalette();
@@ -128,6 +137,8 @@ function AskCard(props: {
   const label = [styles.label, { color: c.textSecondary }];
   return (
     <View
+      testID={`ask ${t.id}`}
+      onLayout={(e) => props.onPlace(e.nativeEvent.layout.y)}
       style={[
         styles.card,
         { backgroundColor: c.surface, borderColor: colors.status.awaiting },

@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AwaitingDot } from '@/components/awaiting-dot';
 import { Icon } from '@/components/icon';
 import { Spinner } from '@/components/spinner';
 import { colors, radius, shadow } from '@/theme/tokens';
@@ -31,6 +32,33 @@ export function ToLatest(props: {
         <Icon name="down" size={17} color={c.text} />
         <Text style={[styles.text, { color: c.text }]}>回到最新</Text>
         {props.unread && <View style={styles.dot} />}
+      </Pressable>
+    </View>
+  );
+}
+
+// AsksBelow takes the place of ToLatest while something further down waits for the user's yes.
+export function AsksBelow(props: { count: number; onPress(): void }) {
+  const c = usePalette();
+  return (
+    <View pointerEvents="box-none" style={styles.place}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={props.onPress}
+        style={({ pressed }) => [
+          styles.btn,
+          {
+            backgroundColor: c.surface,
+            boxShadow: shadow.dock,
+            opacity: pressed ? 0.7 : 1,
+          },
+        ]}
+      >
+        <AwaitingDot />
+        <Text style={[styles.text, { color: c.text }]}>
+          有 {props.count} 件等你批准
+        </Text>
+        <Icon name="down" size={17} color={c.text} />
       </Pressable>
     </View>
   );

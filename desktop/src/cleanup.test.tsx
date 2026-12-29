@@ -2,14 +2,21 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ownDevices } from '../../shared/bosspage';
 import {
+  askRows,
+  askText,
   cleanedRows,
   cleaners,
   cleanRows,
   doneText,
+  dropping,
   firstPicked,
+  moreClean,
+  moreDesc,
+  olderText,
   pickedText,
   pickOf,
   recordMeta,
+  recordNotes,
   rowMeta,
   rowNotes,
   spaceText,
@@ -17,10 +24,14 @@ import {
 import type {
   Category,
   CleanItem,
+  CleanMore,
+  CleanRecord,
   CleanState,
   Device,
 } from '../../shared/types';
 import { BossHead } from './Bosses';
+import { CleanRules } from './BossSettings';
+import { Sure } from './Cleanup';
 import { aTask } from './testtask';
 
 const now = new Date('2026-12-28T12:00:00Z');
@@ -79,6 +90,7 @@ describe('cleaning up', () => {
     // One that has not answered yet is neither.
     expect(cleaners(own.slice(0, 1), {}, 'work')).toEqual({
       ask: [],
+      more: [],
       away: [],
     });
   });
@@ -122,6 +134,7 @@ describe('cleaning up', () => {
           loses: ['没提交的新文件 1 个：草稿.txt'],
           unmerged: ['2 个提交还没合进主线：甲、乙'],
         }),
+        now,
       ),
     ).toEqual([
       { text: '会找不回来：没提交的新文件 1 个：草稿.txt', lost: true },
@@ -199,5 +212,136 @@ describe('cleaning up', () => {
       );
     expect(head(() => {})).toContain('>清理</button>');
     expect(head()).not.toContain('清理');
+  });
+});
+
+describe("rules of the user's own", () => {
+  const usual: CleanMore = { idle_hours: 0, match: false };
+  const rowsOf = (items: CleanItem[], drops = true) =>
+    cleanRows([{ own: at('desk'), list: { items, records: [] }, drops }]);
+
+  it('says how they are while folded, and asks before one that has more go', () => {
+    expect(moreDesc(usual, true)).toBe(
+      '没点“没问题”的、认不出合没合并的，都留着等你',
+    );
+    expect(moreDesc({ idle_hours: 168, match: true }, true)).toBe(
+      '改过 2 项：没点“没问题”的，7 天后也清；认不出的，比对内容',
+    );
+    // Without cleaning by itself, only what the user cleans has a rule.
+    expect(moreDesc({ idle_hours: 168, match: false }, false)).toBe(
+      '认不出合没合并的，留着等你清',
+    );
+    expect(moreClean(usual, 168)).toBe(true);
+    expect(moreClean({ ...usual, idle_hours: 720 }, 168)).toBe(true);
+    expect(moreClean({ ...usual, idle_hours: 168 }, 720)).toBe(false);
+    expect(moreClean({ ...usual, idle_hours: 168 }, 0)).toBe(false);
+  });
+
+  it('shows what a rule would let go, and none of it picked', () => {
+    const rows = rowsOf([
+      item('waits', 'open', { idle: true }),
+      item('same', 'open', { matched: ['和主线里 12 月 26 日的「甲」一样'] }),
+      item('same but busy', 'busy', { matched: ['x'] }),
+      item('same with a draft', 'careful', { matched: ['x'], loses: ['y'] }),
+      item('pinned', 'open', { why: ['你把它置顶了'] }),
+    ]);
+    const ids = (r: ReturnType<typeof askRows>) => r.map((x) => x.item.task_id);
+    expect(ids(askRows({ idle: 168 }, rows))).toEqual(['waits']);
+    expect(ids(askRows({ match: true }, rows))).toEqual(['same']);
+    expect(firstPicked(rows).size).toBe(0);
+    expect(askText({ match: true }).warn).toContain('认错');
+    expect(askText({ idle: 720 }).ok).toBe('改成 30 天后清');
+  });
+
+  it('has a branch that is not merged go only when the user said so, where that can be taken back', () => {
+    const open = item('c', 'careful', {
+      branch: 'feat/home',
+      unmerged: ['1 个提交还没合进主线：甲'],
+      branch_unmerged: true,
+    });
+    const [row] = rowsOf([open]);
+    const [old] = rowsOf([open], false);
+    expect(pickOf(row)).not.toHaveProperty('drop_branch');
+    expect(pickOf(row, true)).toMatchObject({ lose: true, drop_branch: true });
+    expect(pickOf(old, true)).not.toHaveProperty('drop_branch');
+    const [stash] = rowsOf([
+      item('s', 'careful', { unmerged: ['储藏了 1 份改动（git stash）'] }),
+    ]);
+    expect(dropping(stash, true)).toBe(false);
+    expect(rowNotes(open, now, true).at(-1)?.text).toBe(
+      '分支 feat/home 也会删，留底到 1 月 27 日',
+    );
+    const sure = (drop: boolean) =>
+      renderToStaticMarkup(
+        <Sure
+          rows={[
+            row,
+            { ...row, key: 'd', item: { ...open, loses: ['草稿.md'] } },
+          ]}
+          drop={drop}
+          now={now}
+          onConfirm={() => {}}
+          onCancel={() => {}}
+        />,
+      );
+    expect(sure(true)).toContain('2 个任务的分支会一起删');
+    expect(sure(true)).toMatch(/能找回.*甲.*找不回来.*草稿\.md/);
+    expect(sure(false)).toContain('有 1 个任务会丢东西');
+    expect(sure(false)).not.toContain('留底');
+  });
+
+  it('says when one goes by itself and how long it can come back', () => {
+    expect(
+      rowNotes(
+        item('w', 'open', {
+          idle: true,
+          auto_at: '2026-12-31T12:00:00Z',
+          why: ['你还没在任务板上点“没问题”'],
+        }),
+        now,
+      )[0].text,
+    ).toBe('你还没在任务板上点“没问题”，12 月 31 日会自动清。想留着就把它置顶');
+    const record = (over: Partial<CleanRecord>): CleanRecord => ({
+      id: '1',
+      task_id: 'a',
+      category_id: 'work',
+      title: 'a',
+      at: '2026-12-28T11:30:00Z',
+      by: 'user',
+      ...over,
+    });
+    const kept_until = '2027-01-27T11:30:00Z';
+    expect(recordNotes(record({ kept_until }), now)).toEqual([
+      '没合并的分支也删了，留底到 1 月 27 日',
+    ]);
+    expect(recordNotes(record({ kept_until, matched: true }), now)).toEqual([
+      '比对内容认出来的，留底到 1 月 27 日',
+    ]);
+    expect(
+      recordNotes(record({ kept_until: '2026-12-01T00:00:00Z' }), now)[0],
+    ).toContain('找不回来了');
+    expect(recordNotes(record({ idle: true, lost: ['x'] }), now)).toEqual([
+      '合并了，你一直没点“没问题”',
+      '没留下：x',
+    ]);
+  });
+
+  it('leaves out devices that do not know the rules, and names them', () => {
+    const knows = [{ ...work()[0], clean_more: usual }];
+    const categories = { desk: knows, box: work(), old: work(false) };
+    const c = cleaners(own, categories, 'work');
+    expect(c.ask.map((o) => o.at)).toEqual(['box', 'desk']);
+    expect(c.more.map((o) => o.at)).toEqual(['desk']);
+    expect(olderText(own, categories, 'work')).toMatch(/^box、old 的 Rift/);
+    expect(olderText(own.slice(0, 1), {}, 'work')).toBe('');
+  });
+
+  it('keeps them folded, and marks nothing while all is as usual', () => {
+    const html = renderToStaticMarkup(
+      <CleanRules more={usual} on onAsk={() => {}} onChange={() => {}} />,
+    );
+    expect(html).toContain('更多规则');
+    expect(html).not.toContain('比对内容');
+    expect(html).not.toContain('改过');
   });
 });

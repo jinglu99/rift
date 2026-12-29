@@ -1019,3 +1019,34 @@ func TestTheDatabaseIsItsUsersAlone(t *testing.T) {
 		t.Errorf("tasks %+v, %v", got, err)
 	}
 }
+
+// What bosses said before their unread answers were counted counts as read.
+func TestOldAnswersOfABossCountAsRead(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "riftd.db")
+	at := slices.IndexFunc(migrations, func(m string) bool { return strings.Contains(m, "ADD COLUMN unread") })
+	db, err := OpenSQLite(ctx, path, migrations[:at], "riftd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const then = "2026-12-28T01:02:03Z"
+	for id, role := range map[string]string{"t_boss": "boss", "t_work": ""} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO tasks (id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, role)
+			VALUES (?, 'x', 'claude-code', '/w', 'ask', 'idle', '', '', ?, ?, ?)`, id, then, then, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for id, want := range map[string]string{"t_boss": then, "t_work": ""} {
+		if got, err := s.Task(ctx, id); err != nil || got.ReadTo != want || got.Unread != 0 {
+			t.Errorf("%s: read to %q, %d unread, %v; want %q", id, got.ReadTo, got.Unread, err, want)
+		}
+	}
+}
