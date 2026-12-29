@@ -185,6 +185,32 @@ func TestABossHearsOnAfterAFailureButNotForEver(t *testing.T) {
 	l.h.waitTold(t, boss, 3+maxRetries)
 }
 
+// One that has gone on by itself too often leaves its queue as the user sees it: held, until they have it go on.
+func TestABossThatWentOnTooOftenKeepsItsQueueHeld(t *testing.T) {
+	l := newListening(t, protocol.RoleBoss)
+	boss := l.h.boss.ID
+	l.send(t, boss, "看看进度")
+	if _, err := l.m.Send(context.Background(), boss, protocol.SendMessageRequest{Text: "再问一句", ClientMsgID: "q1", Mode: protocol.SendQueue}); err != nil {
+		t.Fatal(err)
+	}
+	l.ends(t, boss, badEnd)
+	l.wait(t, boss, protocol.TaskError)
+	x, err := l.m.lock(boss)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.wakes = maxWakes
+	x.mu.Unlock()
+	l.again(t, "第二次的结果")
+	eventuallyTrue(t, "it says that it stops", func() bool { return len(find(l.events(t, boss), protocol.EventNotice)) == 1 })
+	l.toldTimes(t, 1)
+	if err := l.m.ResumeQueue(context.Background(), boss); err != nil {
+		t.Fatal(err)
+	}
+	l.wait(t, boss, protocol.TaskRunning)
+	mentions(t, l.session(t, boss).told(), "再问一句")
+}
+
 func TestABossWaitsForTheNetworkBeforeItHearsOn(t *testing.T) {
 	for _, role := range []protocol.TaskRole{protocol.RoleBoss, protocol.RoleBossChat} {
 		l := newListening(t, role)

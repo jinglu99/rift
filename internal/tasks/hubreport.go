@@ -233,6 +233,7 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 	if !m.wake(ctx, t) {
 		return nil
 	}
+	t.paused = false
 	if bossWord(all[0].From.Kind) {
 		return m.tellOfBoss(ctx, t, all[0])
 	}

@@ -31,8 +31,8 @@ func (m *Manager) hearsOn(t *task) bool {
 	return false
 }
 
-// mayHearOn is whether it may do so now, and lifts the pause that only the end of that turn put on its queue. Caller
-// holds t.mu, and something waits to be told.
+// mayHearOn is whether it may do so now. A pause that is not only from the end of that turn holds it. Caller holds t.mu,
+// and something waits to be told.
 func (m *Manager) mayHearOn(ctx context.Context, t *task) (bool, error) {
 	if b := m.opt.Bosses; b != nil && (m.off(t.kin.category) || b.HandedOver(t.kin.category, t.t.ID)) {
 		// Another one is to hear of it.
@@ -62,7 +62,6 @@ func (m *Manager) mayHearOn(ctx context.Context, t *task) (bool, error) {
 		}
 		t.retries++
 	}
-	t.paused = false
 	return true, nil
 }
 
