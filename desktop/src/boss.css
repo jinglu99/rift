@@ -888,3 +888,27 @@
 .clean-lost span {
   display: block;
 }
+@media (max-width: 560px) {
+  .phead > .boss-tabs {
+    margin-left: 0;
+  }
+  .boss-start,
+  .boss-top {
+    flex-wrap: wrap;
+  }
+  .boss-start > .grow,
+  .boss-top > .grow {
+    flex: 1 0 calc(100% - 58px);
+  }
+  .gr > .boss-line {
+    flex: 1 0 100%;
+  }
+  .boss-c1,
+  .boss-c2 {
+    width: 60px;
+    text-align: center;
+  }
+  .boss-c2 {
+    width: 44px;
+  }
+}
