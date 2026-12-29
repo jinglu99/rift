@@ -30,6 +30,7 @@ const feedOf = (page: Page) => {
       return box!.y - (await feed.boundingBox())!.y;
     },
     latest: page.getByRole('button', { name: '回到最新' }),
+    line: feed.getByRole('separator', { name: '以下是新消息' }),
   };
 };
 
@@ -116,6 +117,36 @@ test('a task with something new opens at the first of it, and output does not mo
   await t.row.click();
   await expect.poll(t.gap).toBeLessThanOrEqual(1);
   await expect(t.latest).toHaveCount(0);
+});
+
+test('a line stands above what is new for as long as the reader is there, and is gone the next time', async () => {
+  const t = await start();
+  await expect(t.line).toHaveCount(0);
+  await t.leave();
+  await t.talk();
+  await t.row.click();
+  await expect(t.line).toBeInViewport();
+  const above = async () => {
+    const line = (await t.line.boundingBox())!;
+    const next = (await t.feed
+      .getByText('第 1 段', { exact: true })
+      .boundingBox())!;
+    return next.y - (line.y + line.height);
+  };
+  expect(await above()).toBeGreaterThan(0);
+  expect(await above()).toBeLessThan(40);
+  // Neither going on nor what comes in moves it.
+  await t.latest.click();
+  await t.say('看着的时候说的');
+  await expect(t.feed.getByText('收到：看着的时候说的')).toBeInViewport();
+  await t.ends();
+  await expect(t.line).toHaveCount(1);
+  expect(await above()).toBeLessThan(40);
+
+  await t.leave();
+  await t.row.click();
+  await expect(t.feed.getByText('收到：看着的时候说的')).toBeInViewport();
+  await expect(t.line).toHaveCount(0);
 });
 
 test('something short that is new does not take the reader along once more comes', async () => {
@@ -218,7 +249,7 @@ test('what needs a yes stays in sight above, and is where its card leads', async
   await expect.poll(t.gap).toBeLessThanOrEqual(1);
 });
 
-test('a new card for something major is not left out of sight at the end of a boss', async () => {
+test('something major that waits below is told of, and one click away', async () => {
   rig = await launchWeb();
   const { page, box } = rig;
   await loginWeb(page);
@@ -231,27 +262,61 @@ test('a new card for something major is not left out of sight at the end of a bo
   const [{ id }] = list.data as { id: string }[];
   const t = from(page, box, id);
   await t.ends();
+  await t.say('先说一句');
+  await expect(t.feed.getByText('收到：先说一句')).toBeVisible();
+  await t.ends();
   const row = taskGroup(page, '总管')
     .locator('.boss-row .item')
     .filter({ hasText: '小北' });
-  const card = page.getByRole('article', { name: '删掉旧的登录方式' });
+  const card = (title: string) => page.getByRole('article', { name: title });
+  const ask = async (title: string) => {
+    await t.say(
+      `[[rift add_todo {"title":"${title}","text":"要重新登录","major":"收不回来","project":"proj"}]]`,
+    );
+    await t.ends();
+  };
 
   await t.leave();
   await t.talk();
-  await t.say(
-    '[[rift add_todo {"title":"删掉旧的登录方式","text":"要重新登录","major":"收不回来","project":"proj"}]]',
-  );
-  await t.ends();
+  await ask('删掉旧的登录方式');
   await row.click();
-  await expect(card).toBeInViewport();
+  // What is new comes first, and nothing of it is passed over.
+  await expect(t.line).toBeInViewport();
+  expect(await t.below('第 1 段')).toBeLessThan(160);
+  const one = page.getByRole('button', { name: '有 1 件等你批准' });
+  await expect(one).toBeVisible();
   await expect(t.latest).toHaveCount(0);
+  await expect(card('删掉旧的登录方式')).not.toBeInViewport();
+  await one.click();
+  await expect(card('删掉旧的登录方式')).toBeInViewport();
+  await expect(one).toHaveCount(0);
+  // It only leads there.
+  await expect(
+    card('删掉旧的登录方式').getByRole('button', { name: '批准', exact: true }),
+  ).toBeVisible();
 
-  // Seen by now, it does not keep them from what is new.
+  // Seen before or not, both wait.
   await t.leave();
   await t.talk();
+  await ask('换掉域名');
+  await page.setViewportSize({ width: 1280, height: 480 });
   await row.click();
+  await page.getByRole('button', { name: '有 2 件等你批准' }).click();
+  await expect(card('删掉旧的登录方式')).toBeInViewport();
+  await expect(page.getByRole('button', { name: /件等你批准/ })).toHaveCount(0);
+
+  // With all of them settled there is only the way to the latest.
+  for (const title of ['删掉旧的登录方式', '换掉域名']) {
+    const c = card(title);
+    if (await c.locator('.ask-b').isHidden())
+      await c.getByRole('button', { name: title }).click();
+    await c.getByRole('button', { name: '批准', exact: true }).click();
+    await expect(c).toHaveCount(0);
+  }
+  await t.feed.hover();
+  await page.mouse.wheel(0, -2000);
   await expect(t.latest).toBeVisible();
-  await expect(card).not.toBeInViewport();
+  await expect(page.getByRole('button', { name: /件等你批准/ })).toHaveCount(0);
 });
 
 // words is an answer that takes a few lines, more of them the narrower the window.
@@ -380,5 +445,6 @@ test('older pages are loaded until the first new message is there', async () => 
   await expect(t.feed.getByText('[[thinksteps]]')).toBeInViewport({
     timeout: 20_000,
   });
-  await expect(t.feed.getByText('收到：第一句')).toBeInViewport();
+  await expect(t.line).toBeInViewport();
+  await expect(t.feed.getByText('收到：第一句')).toBeAttached();
 });

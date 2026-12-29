@@ -1015,6 +1015,26 @@ button.sec:hover {
   border-radius: 50%;
   background: var(--color-attention);
 }
+.tolatest-btn .aw {
+  margin: 0 3px 0 1px;
+}
+/* Above what is new to the reader. */
+.newline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  font: 500 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  user-select: none;
+}
+.newline::before,
+.newline::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-separator);
+}
 .me {
   position: relative;
   align-self: flex-end;

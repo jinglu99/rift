@@ -1,4 +1,3 @@
-import type { Thing } from './board';
 import type { Block, DeviceTask } from './state';
 import type { Seen } from './seen';
 import type { Event } from './types';
@@ -86,15 +85,22 @@ export function firstUnseen(
   return first ? { seq: first.seq, more: !reaches } : null;
 }
 
-// asksNew is whether something that waits for the user's yes came since they last looked and before they opened the
-// conversation. Its card is at the very end, so they are not kept further up, where nothing would tell of it.
-export const asksNew = (asks: Thing[], until: number, opened: number) =>
-  asks.some(
-    (t) =>
-      t.wait === 'major' &&
-      ms(t.updated_at) > until &&
-      ms(t.updated_at) <= opened,
+// lineAt is the event the line above what is new goes before: the first the user has not seen, with something above it
+// that they have. null is that there is to be no line, undefined that older pages have to be loaded to know.
+export function lineAt(
+  events: Event[],
+  until: number,
+  complete: boolean,
+  created?: string,
+): number | null | undefined {
+  const first = firstUnseen(events, until, complete, created);
+  if (!first) return null;
+  if (first.more) return undefined;
+  const known = events.some(
+    (e) => e.seq < first.seq && (e.type === 'forked' || ms(e.ts) <= until),
   );
+  return known ? first.seq : null;
+}
 
 // unseenIndex is the block that event is in: the last one that starts at or before it, as an answer the user saw the
 // beginning of goes on in the same block.

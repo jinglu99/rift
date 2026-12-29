@@ -197,6 +197,52 @@ it('counts all that was said while the page was open as seen, though the task it
   expect(screen.queryByTestId('target')).toBeNull();
 });
 
+describe('the line above what is new', () => {
+  const line = () => screen.queryByText('以下是新消息');
+  type Node = ReturnType<typeof feed>;
+  const texts = (e: Node | string): string[] =>
+    typeof e === 'string' ? [e] : e.children.flatMap(texts);
+  // The answers and the line, from the top.
+  const order = () =>
+    texts(feed()).filter((s) => /^(答.|以下是新消息)$/.test(s));
+
+  it('stays while they read and more comes in, and is gone the next time', async () => {
+    const f = await open(talk(), { status: 'running' });
+    expect(order()).toEqual(['答一', '以下是新消息', '答二', '答三']);
+    await found(900);
+    await more(f, says(31, '答四'));
+    await fireEvent.press(screen.getByText('回到最新'));
+    expect(order()).toEqual(['答一', '以下是新消息', '答二', '答三', '答四']);
+    await fireEvent.press(screen.getByLabelText('返回'));
+    await act(async () => router.push('/task/nA/t1'));
+    expect(screen.getByText('答四')).toBeOnTheScreen();
+    expect(line()).toBeNull();
+  });
+
+  it('is not there when nothing is new, nor for what comes in while they look', async () => {
+    const f = await open(talk().slice(0, 2), { status: 'running' });
+    await more(f, says(31, '看着它说的'));
+    expect(screen.getByText('看着它说的')).toBeOnTheScreen();
+    expect(line()).toBeNull();
+  });
+
+  it('is there as well for who was led elsewhere', async () => {
+    await open(talk(), { status: 'waiting' }, '/task/nA/t1?at=asked');
+    expect(screen.queryByTestId('target')).toBeNull();
+    expect(order()).toEqual(['答一', '以下是新消息', '答二', '答三']);
+  });
+
+  it('is above what was missed while the app was in the background', async () => {
+    app = fakeAppState();
+    const f = await open(talk().slice(0, 2), { status: 'running' });
+    await app.set('background');
+    await wait(60_000);
+    await app.set('active');
+    await more(f, says(61, '答二'));
+    expect(order()).toEqual(['答一', '以下是新消息', '答二']);
+  });
+});
+
 describe('left before all of it was read', () => {
   // The feed shows 600 of 3000, and each answer takes 400.
   const lay = async (blocks: Record<string, number>, y: number) => {
@@ -342,58 +388,104 @@ it('stops at the head of folded steps, not within them', async () => {
 });
 
 describe('something major that waits for a yes, at the end', () => {
-  const ask = (min: number) =>
-    ({
-      id: 'x',
-      title: '删掉旧的登录方式',
-      text: '',
-      major: '收不回来',
-      state: 'next',
-      created_at: at(min),
-      updated_at: at(min),
-      version: 2,
-      column: 'you',
-      wait: 'major',
-      ask: { task_id: 't1' },
-    }) satisfies Todo;
-  const boss = async (min: number, tall: number) => {
+  const ask = (id: string, title: string, min: number): Todo => ({
+    id,
+    title,
+    text: '',
+    major: '收不回来',
+    state: 'next',
+    created_at: at(min),
+    updated_at: at(min),
+    version: 2,
+    column: 'you',
+    wait: 'major',
+    ask: { task_id: 't1' },
+  });
+  const layout = (y: number, height: number) => ({
+    nativeEvent: { layout: { x: 0, y, width: 390, height } },
+  });
+  // The feed shows 600, what is new starts at 900 and the cards at cards.
+  const boss = async (
+    todos: Todo[],
+    { tall, cards }: { tall: number; cards: number },
+  ) => {
     const events = talk();
     const f = await openInW({
       devices: [dev('nA', 'mbp', true)],
       url: '/task/nA/t1',
       prep: (f) => {
         f.history('nA', 't1', events);
-        f.reply('GET', '/v1/devices/nA/v1/todos?q=&ended=1', {
-          todos: [ask(min)],
-        });
+        f.reply('GET', '/v1/devices/nA/v1/todos?q=&ended=1', { todos });
         f.reply('GET', '/v1/devices/nA/v1/categories', []);
       },
     });
     await tell(f, { role: 'boss', category_id: 'work' });
     await wait();
-    await fireEvent(feed(), 'layout', {
-      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } },
-    });
+    await fireEvent(feed(), 'layout', layout(0, 600));
     await fireEvent(feed(), 'contentSizeChange', 390, tall);
+    await fireEvent(
+      screen.getByLabelText('等你批准'),
+      'layout',
+      layout(cards, 900),
+    );
+    for (const [i, t] of todos.entries())
+      await fireEvent(
+        screen.getByTestId(`ask ${t.id}`),
+        'layout',
+        layout(30 + i * 400, 380),
+      );
     await found(900);
+    return f;
   };
+  const one = [ask('x', '删掉旧的登录方式', 25)];
+  const two = [...one, ask('y', '换掉域名', 26)];
 
-  it('is not left out of sight when it is new', async () => {
-    await boss(25, 3000);
+  it('leaves them at the first new message, and says how many there are below', async () => {
+    await boss(one, { tall: 3000, cards: 2600 });
+    expect(screen.getByTestId('target')).toHaveTextContent('答二');
+    expect(
+      screen.getByRole('button', { name: '有 1 件等你批准' }),
+    ).toBeTruthy();
     expect(screen.queryByText('回到最新')).toBeNull();
-    expect(screen.queryByTestId('target')).toBeNull();
+    // Once its card is in sight, it is as ever.
+    await fireEvent.scroll(feed(), moved(2150, 3000));
+    expect(screen.queryByText('有 1 件等你批准')).toBeNull();
+    expect(screen.getByText('回到最新')).toBeOnTheScreen();
   });
 
-  it('leaves them at the first new message when both fit', async () => {
-    await boss(25, 1440);
-    expect(screen.getByTestId('target')).toHaveTextContent('答二');
+  it('is there for what they saw before as well', async () => {
+    await boss([ask('x', '删掉旧的登录方式', 5)], { tall: 3000, cards: 2600 });
+    expect(screen.getByText('有 1 件等你批准')).toBeOnTheScreen();
+  });
+
+  it('does not ask for a way down when the card is in sight', async () => {
+    await boss(one, { tall: 1420, cards: 1040 });
+    expect(screen.queryByText('有 1 件等你批准')).toBeNull();
     expect(screen.queryByText('回到最新')).toBeNull();
   });
 
-  it('does not take them on when they saw it before', async () => {
-    await boss(5, 3000);
-    expect(screen.getByTestId('target')).toHaveTextContent('答二');
-    expect(screen.getByLabelText('回到最新，有新输出')).toBeOnTheScreen();
+  it('leads to the first of several, and approves nothing', async () => {
+    const f = await boss(two, { tall: 3600, cards: 2600 });
+    const to = jest
+      .spyOn(ScrollView.prototype, 'scrollTo')
+      .mockImplementation(() => {});
+    await fireEvent.press(
+      screen.getByRole('button', { name: '有 2 件等你批准' }),
+    );
+    expect(to).toHaveBeenCalledWith({ y: 2550, animated: true });
+    to.mockRestore();
+    const asked = (f.client.run.mock.calls as [{ method: string }][]).filter(
+      ([r]) => r.method !== 'GET' && JSON.stringify(r).includes('todos'),
+    );
+    expect(asked).toEqual([]);
+    expect(screen.getByText('以下是新消息')).toBeOnTheScreen();
+  });
+
+  it('goes to the end, and along from there, when the card is at the very end', async () => {
+    await boss(one, { tall: 3000, cards: 2600 });
+    await fireEvent.press(screen.getByText('有 1 件等你批准'));
+    expect(screen.queryByText('有 1 件等你批准')).toBeNull();
+    expect(screen.queryByText('回到最新')).toBeNull();
   });
 });
 
