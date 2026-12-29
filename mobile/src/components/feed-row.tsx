@@ -434,6 +434,9 @@ function BlockRow({
             speaker={ctx.boss.replies.heads.has(b.key) ? ctx.boss : undefined}
             onQuote={quote}
             onHold={ctx.onHold}
+            asks={ctx.boss.replies.asks.get(b.key)}
+            taskId={ctx.taskId}
+            onOpen={quoting && ((q) => quoting.open(q, Number(b.key)))}
           />
         );
       return (

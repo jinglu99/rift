@@ -87,6 +87,7 @@
 | [agent-hub.md](plans/agent-hub.md) | 神经中枢：Agent 跨设备互相感知、派活和沟通；工作的事只在工作设备上做，需要的工具在哪就去哪（第 1 至 6 步都已写完，决策 0203 至 0209；各步的开发步骤见 [agent-hub-step2.md](plans/agent-hub-step2.md)、[agent-hub-step3.md](plans/agent-hub-step3.md)、[agent-hub-step4.md](plans/agent-hub-step4.md)、[agent-hub-step5.md](plans/agent-hub-step5.md)、[agent-hub-step6.md](plans/agent-hub-step6.md)） |
 | [one-boss-per-category.md](plans/one-boss-per-category.md) | 每类事一个总管，所有设备共用：设置同步、换设备、升级后选一个、设置页改版，单独聊也能派活（已写完，决策 0213） |
 | [bosses-together.md](plans/bosses-together.md) | 界面上去掉分类、只留总管；总管能指定头像、能停用、能互相请求帮忙；几个总管一起负责一个项目（已写完，决策 0214、0215） |
+| [boss-quotes-request.md](plans/boss-quotes-request.md) | 总管汇报时引用用户的原话：怎么记下是哪句、各种情况怎么显示（负责人已定，决策 0257） |
 | [auto-update.md](plans/auto-update.md) | 自动更新：riftd 空闲时自己更新，Mac 桌面端和安卓下载好后点一下更新（已开发完成，待发版后验收） |
 | [auto-update-step1.md](plans/auto-update-step1.md) | 自动更新第 1 步的实施计划：发布流程、检查和下载（已完成） |
 | [auto-update-step2.md](plans/auto-update-step2.md) | 自动更新第 2 步的实施计划：服务器上的 riftd 空闲时自动更新，可改成手动（已完成） |

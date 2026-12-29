@@ -1,4 +1,4 @@
-import { attachmentUrlPrefix } from './types';
+import { attachmentUrlPrefix, type AskedWords } from './types';
 import type { Block } from './state';
 import type { TurnEnd } from './turns';
 import { fromBody } from './hub';
@@ -223,7 +223,7 @@ export function quoteLook(q: Quote): QuoteLook {
   const text = hideTasks(q.text);
   const lines = text.split('\n').filter((l) => l.trim());
   const first = lines[0]?.trim() ?? '';
-  const chars = [...text].length;
+  const chars = q.chars ?? [...text].length;
   const long = chars > LONG ? `共 ${chars.toLocaleString('en-US')} 字` : '';
   if (/^(```|~~~)/.test(first)) {
     const body = lines.slice(1).filter((l) => !/^\s*(```|~~~)/.test(l));
@@ -405,3 +405,17 @@ export const thingQuote = (t: { title: string; text?: string }): Quote => ({
   kind: 'approval',
   text: [t.title, t.text].filter(Boolean).join('\n'),
 });
+
+// askedQuote is what the user asked for, as a quote of it shows above what came of that (decision 0257). riftd adds it for
+// the user to see: no agent is sent it.
+export function askedQuote(w: AskedWords): Quote {
+  const at = localTime(w.ts);
+  return {
+    by: USER,
+    ...(at ? { at } : {}),
+    ...(w.chat_id ? { chat: w.chat || '另一段对话', task: w.chat_id } : {}),
+    seq: w.seq,
+    ...(w.chars ? { chars: w.chars } : {}),
+    text: w.text,
+  };
+}

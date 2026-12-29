@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import { bytesOf } from '../../shared/attachments';
 import { clockTime } from '../../shared/format';
 import {
+  askedQuote,
   moveImages,
   type Quote,
   quoteFrom,
@@ -18,7 +19,7 @@ import {
   quoteWhen,
 } from '../../shared/quote';
 import { hideTasks } from '../../shared/tasklink';
-import type { AttachmentRef } from '../../shared/types';
+import type { AskedWords, AttachmentRef } from '../../shared/types';
 import { fileOf } from '../../shared/wholechat';
 import { fetchAttachment } from './AttachmentViews';
 import { Icon, type IconName } from './Icon';
@@ -59,7 +60,7 @@ const iconOf = (q: Quote): IconName =>
         ? 'message'
         : 'quote';
 
-function Lines({ q, home }: { q: Quote; home: Home }) {
+function Lines({ q, home, also }: { q: Quote; home: Home; also?: string }) {
   const look = quoteLook(q);
   const at = quoteWhen(q, new Date());
   return (
@@ -71,7 +72,7 @@ function Lines({ q, home }: { q: Quote; home: Home }) {
       <span className="q-w">
         <small>
           <b>{quoteFrom(q)}</b>
-          {[at, look.more].filter(Boolean).map((s) => ` · ${s}`)}
+          {[at, look.more, also].filter(Boolean).map((s) => ` · ${s}`)}
         </small>
         <span className={`q-t${look.shape === 'code' ? ' mono' : ''}`}>
           {look.line}
@@ -142,6 +143,57 @@ export function QuoteCards(props: {
           </button>
         </div>
       ))}
+    </div>
+  );
+}
+
+// AskedCards is what the user asked for, above what came of it (decision 0257). When they said more, it lists all of that
+// first, each leading to where it was said.
+export function AskedCards(props: {
+  words: AskedWords[];
+  home: Home;
+  onOpen?: (q: Quote) => void;
+}) {
+  const { words, home, onOpen } = props;
+  const [open, setOpen] = useState(false);
+  const several = words.length > 1;
+  return (
+    <div className="asked">
+      {several && !open ? (
+        <div className="qs">
+          <div className="q">
+            <button
+              type="button"
+              className="q-open"
+              aria-expanded={false}
+              title="看你说过的每一句"
+              onClick={() => setOpen(true)}
+            >
+              <Lines
+                q={askedQuote(words[0])}
+                home={home}
+                also={`后来又补充 ${words.length - 1} 句`}
+              />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <QuoteCards
+          quotes={words.map(askedQuote)}
+          home={home}
+          onOpen={onOpen}
+        />
+      )}
+      {several && open && (
+        <button
+          type="button"
+          className="asked-less"
+          aria-expanded
+          onClick={() => setOpen(false)}
+        >
+          收起
+        </button>
+      )}
     </div>
   );
 }

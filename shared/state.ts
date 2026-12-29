@@ -14,6 +14,7 @@ import { memoryToolLabel } from './memory';
 import type { Connection, DeviceNotice } from './notice';
 import { rewoundText } from './rewind';
 import type {
+  AskedFor,
   Answers,
   AttachmentRef,
   Event,
@@ -286,6 +287,7 @@ export type FeedItem =
       text: string;
       attachments?: AttachmentRef[];
       from?: MessageFrom[];
+      asked?: AskedFor[];
     }
   // Another task's own answer to the user.
   | {
@@ -295,7 +297,13 @@ export type FeedItem =
       text: string;
       isError: boolean;
     }
-  | { kind: 'say'; key: string; text: string; streaming: boolean }
+  | {
+      kind: 'say';
+      key: string;
+      text: string;
+      streaming: boolean;
+      asked?: AskedFor[];
+    }
   | {
       kind: 'tool';
       key: string;
@@ -400,6 +408,7 @@ export function feed(events: Event[]): FeedItem[] {
           text: e.text ?? '',
           ...(e.attachments?.length ? { attachments: e.attachments } : {}),
           ...(e.from?.length ? { from: e.from } : {}),
+          ...(e.asked?.length ? { asked: e.asked } : {}),
         });
         break;
       case 'text_delta':
@@ -413,12 +422,14 @@ export function feed(events: Event[]): FeedItem[] {
         if (live) {
           live.text = e.text ?? '';
           live.streaming = false;
+          if (e.asked?.length) live.asked = e.asked;
         } else {
           items.push({
             kind: 'say',
             key: key(e),
             text: e.text ?? '',
             streaming: false,
+            ...(e.asked?.length ? { asked: e.asked } : {}),
           });
         }
         live = null;
@@ -740,6 +751,7 @@ export function conversation(events: Event[]): Block[] {
           text: e.text ?? '',
           ...(e.attachments?.length ? { attachments: e.attachments } : {}),
           ...(e.from?.length ? { from: e.from } : {}),
+          ...(e.asked?.length ? { asked: e.asked } : {}),
         });
         break;
       case 'thinking_delta': {
@@ -780,12 +792,14 @@ export function conversation(events: Event[]): Block[] {
         if (b.live) {
           b.live.text = e.text ?? '';
           b.live.streaming = false;
+          if (e.asked?.length) b.live.asked = e.asked;
         } else {
           b.items.push({
             kind: 'say',
             key: key(e),
             text: e.text ?? '',
             streaming: false,
+            ...(e.asked?.length ? { asked: e.asked } : {}),
           });
         }
         b.live = null;

@@ -1,6 +1,7 @@
 import { splitMessage } from '@shared/pasted';
 import type { Category, Event, MessageFrom, Task } from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
+import { StyleSheet } from 'react-native';
 
 import { dev, task } from '@/test-utils/fixtures';
 import { openApp, wait } from '@/test-utils/open-app';
@@ -92,6 +93,55 @@ describe('what a boss says on the phone', () => {
 
     await press('打开任务「登录」');
     expect(screen).toHavePathname('/task/nA/t_a1');
+  });
+
+  it('shows what the user had asked for above each thing, and leads there and back', async () => {
+    const said = ev('user_message', { text: '登录页打开是白的' });
+    const more = ev('user_message', { text: '短信换一家' });
+    const last = ev('user_message', { text: '要便宜的' });
+    const words = (e: Event) => ({ seq: e.seq, ts: e.ts, text: e.text! });
+    const [report, ...rest] = turn(TWO, [
+      done('t_a1', '登录'),
+      done('t_ff', '短信'),
+    ]);
+    await open([
+      said,
+      more,
+      last,
+      ev('turn_done'),
+      {
+        ...report,
+        asked: [
+          { task_id: 't_a1', words: [words(said)] },
+          { task_id: 't_ff', words: [words(more), words(last)] },
+        ],
+      },
+      ...rest,
+    ]);
+    const first = within(screen.getByLabelText('登录修好了'));
+    const second = within(screen.getByLabelText('短信换好了'));
+    expect(first.getByText('登录页打开是白的')).toBeOnTheScreen();
+    // On a phone, one that may grow gets as high as the whole conversation. Heights are not worked out here.
+    const style = StyleSheet.flatten(
+      first.getByLabelText('你说的：登录页打开是白的').props.style,
+    );
+    expect(style).toMatchObject({ minHeight: 50 });
+    expect(style.flexGrow ?? 0).toBe(0);
+    expect(style.flex).toBeUndefined();
+    expect(second.queryByText('要便宜的')).toBeNull();
+    await fireEvent.press(
+      second.getByLabelText('你说的：短信换一家，后来又补充 1 句'),
+    );
+    expect(second.getByText('要便宜的')).toBeOnTheScreen();
+
+    expect(screen.queryByText('回到刚才的位置')).toBeNull();
+    await fireEvent.press(first.getByLabelText('你说的：登录页打开是白的'));
+    await fireEvent.press(screen.getByText('回到刚才的位置'));
+  });
+
+  it('shows none when nobody knows of any', async () => {
+    await open(turn(TWO, [done('t_a1', '登录'), done('t_ff', '短信')]));
+    expect(screen.queryByLabelText(/^你说的/)).toBeNull();
   });
 
   it('takes only the thing that is held, and copies it without the number of its task', async () => {

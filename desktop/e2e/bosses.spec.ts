@@ -1007,6 +1007,13 @@ test('each thing a boss reports has a bubble of its own, to quote alone and to g
   );
   const first = page.getByRole('region', { name: '白屏修好了' });
   const second = page.getByRole('region', { name: '短信可以换' });
+  // Above it stands what the user had said that led to it, and leads there; of the other nobody knows any.
+  const asked = first.getByTitle('看原来的消息');
+  await expect(asked).toContainText('rift start_task');
+  await expect(second.getByTitle('看原来的消息')).toHaveCount(0);
+  await asked.click();
+  await expect(page.locator('.me.msg-flash')).toContainText('rift start_task');
+  await page.getByRole('button', { name: '回到刚才的位置' }).click();
   await expect(first).toContainText('每次更新会清掉旧缓存。');
   await expect(first).not.toContainText('rift-task');
   // There is no such task.

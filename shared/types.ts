@@ -45,7 +45,8 @@ export type EventType =
   | 'answer'
   | 'notice'
   | 'memory_saved'
-  | 'legacy_memory';
+  | 'legacy_memory'
+  | 'asked';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
@@ -780,6 +781,26 @@ export type MessageFrom = {
   more?: boolean;
 };
 
+// Which words of the user led to the work of a task, or, until they approve it, to a thing on the board (decision 0257).
+// Without words nobody knows of any.
+export type AskedFor = {
+  task_id?: string;
+  todo_id?: string;
+  words?: AskedWords[];
+};
+
+// A message the user wrote to a boss: where it is and what it says.
+export type AskedWords = {
+  seq: number;
+  ts: string;
+  text: string;
+  // How long it is, when text is only the beginning.
+  chars?: number;
+  // The conversation it is in, when that is another one.
+  chat_id?: string;
+  chat?: string;
+};
+
 // What a task's agent says about its work; riftd does not check it.
 export type TaskCard = {
   did?: string[];
@@ -1441,6 +1462,9 @@ export type Event = {
   memory?: MemoryNote;
   // user_message the user did not write: the tasks it comes from.
   from?: MessageFrom[];
+  // Which words of the user led to the work a report, or what a boss says, is about; on asked events, to the work it just
+  // gave away.
+  asked?: AskedFor[];
   // On answer events.
   question?: string;
   // On the status event of a turn that was cut off.

@@ -289,10 +289,19 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	from, me, byOthers, said := t.t, t.kin, t.byOthers, ""
 	var sent []protocol.AttachmentRef
 	var quotes []protocol.Quote
+	var words []protocol.AskedWords
 	if me.bossy() && !byOthers {
 		said, sent, quotes = saidWith(t.said), t.sent, protocol.Quotes(t.said)
+		words = t.asks
 	}
 	t.mu.Unlock()
+	if len(words) > 0 && (req.Action == protocol.HubStart || req.Action == protocol.HubMessage && !onlyTakesBack(req)) {
+		defer func() {
+			if err == nil {
+				m.noteAsked(ctx, t, words, req, out)
+			}
+		}()
+	}
 	// No key goes to another task, nor comes from one: what is on record may be from before they were hidden.
 	req = m.hideRequest(req)
 	defer func() { out = m.hide(out) }()

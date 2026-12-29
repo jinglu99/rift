@@ -1,6 +1,7 @@
-import { type Foot, replyParts } from '@shared/bossreply';
+import { type SaidFor, type Foot, replyParts } from '@shared/bossreply';
+import type { Quote } from '@shared/quote';
 import { hideTasks } from '@shared/tasklink';
-import type { Avatar } from '@shared/types';
+import type { AskedWords, Avatar } from '@shared/types';
 import { type ReactNode, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -8,7 +9,7 @@ import { Face, TaskButton } from '@/components/bosses';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import type { Held } from '@/components/message-menu';
-import { QuoteButton } from '@/components/quotes';
+import { AskedCards, QuoteButton } from '@/components/quotes';
 import { Markdown } from '@/markdown/markdown';
 import { useSized } from '@/theme/look';
 import { space } from '@/theme/tokens';
@@ -26,12 +27,24 @@ export function BossReply(props: {
   // Quotes all of it, or a part.
   onQuote?(part?: string): void;
   onHold?(h: Held): void;
+  // What the user had asked for, and the way to where they did.
+  asks?: SaidFor;
+  taskId?: string;
+  onOpen?(q: Quote): void;
 }) {
   const c = usePalette();
   const sized = useSized();
-  const { text, speaker, onQuote, onHold } = props;
+  const { text, speaker, onQuote, onHold, asks } = props;
   const cut = useMemo(() => replyParts(text), [text]);
   const lead = cut ? cut.lead : text;
+  const asked = (words?: AskedWords[]) =>
+    words && (
+      <AskedCards
+        words={words}
+        home={{ device: props.device, id: props.taskId ?? '' }}
+        onOpen={props.onOpen}
+      />
+    );
   // Held, a bubble offers what is in it.
   const hold = (part?: string) =>
     onHold &&
@@ -54,6 +67,7 @@ export function BossReply(props: {
       )}
       {(!!lead.trim() || (!cut && !!props.cursor)) && (
         <Bubble onHold={hold(cut ? lead : undefined)}>
+          {asked(asks?.all)}
           <Markdown
             text={hideTasks(lead)}
             cursor={cut ? undefined : props.cursor}
@@ -62,6 +76,7 @@ export function BossReply(props: {
       )}
       {cut?.parts.map((p, i) => (
         <Bubble key={i} label={p.title} onHold={hold(p.text)}>
+          {asked(asks?.parts?.[i])}
           <View style={styles.head}>
             <Text
               accessibilityRole="header"

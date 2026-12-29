@@ -1,5 +1,6 @@
 import { clockTime } from '@shared/format';
 import {
+  askedQuote,
   partsOf,
   type Quote,
   quoteFrom,
@@ -8,6 +9,7 @@ import {
   readable,
 } from '@shared/quote';
 import { hideTasks } from '@shared/tasklink';
+import type { AskedWords } from '@shared/types';
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -34,13 +36,22 @@ const iconOf = (q: Quote): IconName =>
         ? 'message'
         : 'quote';
 
-function Lines({ q, home }: { q: Quote; home: Home }) {
+function Lines(props: {
+  q: Quote;
+  home: Home;
+  also?: string;
+  // How many lines what was said may take.
+  lines?: number;
+}) {
+  const { q, home } = props;
   const c = usePalette();
   const client = useRiftClient();
   const look = quoteLook(q);
   const picture = q.images?.[0];
   const src = picture && client?.attachment(home.device, home.id, picture);
-  const meta = [quoteWhen(q, new Date()), look.more].filter(Boolean);
+  const meta = [quoteWhen(q, new Date()), look.more, props.also].filter(
+    Boolean,
+  );
   return (
     <>
       <View style={styles.icon}>
@@ -59,7 +70,7 @@ function Lines({ q, home }: { q: Quote; home: Home }) {
         </Text>
         <Text
           // What goes along of a whole conversation is to be read in full.
-          numberOfLines={q.kind === 'chat' ? 2 : 1}
+          numberOfLines={q.kind === 'chat' ? 2 : (props.lines ?? 1)}
           style={[
             styles.line,
             look.shape === 'code' && styles.mono,
@@ -139,6 +150,54 @@ export function QuoteCards(props: {
           <Lines q={q} home={props.home} />
         </Pressable>
       ))}
+    </View>
+  );
+}
+
+// AskedCards is what the user asked for, above what came of it (decision 0257). When they said more, it lists all of that
+// first, each leading to where it was said.
+export function AskedCards(props: {
+  words: AskedWords[];
+  home: Home;
+  onOpen?(q: Quote): void;
+}) {
+  const c = usePalette();
+  const { words, home } = props;
+  const [open, setOpen] = useState(false);
+  const several = words.length > 1;
+  const folded = several && !open;
+  const more = `后来又补充 ${words.length - 1} 句`;
+  return (
+    <View style={styles.asked}>
+      {(folded ? words.slice(0, 1) : words).map((w) => {
+        const q = askedQuote(w);
+        return (
+          <Pressable
+            key={w.seq}
+            accessibilityRole="button"
+            accessibilityLabel={`你说的：${quoteLook(q).line}${folded ? `，${more}` : ''}`}
+            accessibilityHint={folded ? '看你说过的每一句' : '看原来的消息'}
+            accessibilityState={folded ? { expanded: false } : undefined}
+            disabled={!folded && !props.onOpen}
+            onPress={() => (folded ? setOpen(true) : props.onOpen?.(q))}
+            style={({ pressed }) => [
+              styles.quote,
+              styles.open,
+              { backgroundColor: c.fill, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Lines
+              q={q}
+              home={home}
+              also={folded ? more : undefined}
+              lines={2}
+            />
+          </Pressable>
+        );
+      })}
+      {several && open && (
+        <TextButton label="收起" onPress={() => setOpen(false)} />
+      )}
     </View>
   );
 }
@@ -259,6 +318,7 @@ export function Mark({ on }: { on: boolean }) {
 
 const styles = StyleSheet.create({
   list: { gap: 6, alignSelf: 'stretch' },
+  asked: { gap: 6, marginHorizontal: -3, marginBottom: 10 },
   quote: {
     flexDirection: 'row',
     alignItems: 'center',

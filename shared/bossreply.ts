@@ -2,7 +2,7 @@ import { reportText } from './hub';
 import { readable } from './quote';
 import type { Block } from './state';
 import type { TurnEnd } from './turns';
-import type { MessageFrom } from './types';
+import type { AskedFor, AskedWords, MessageFrom } from './types';
 
 // How what a boss says is laid out in a conversation with it (decision 0239): each thing it reports in a bubble of its
 // own, which can be quoted and leads to its task.
@@ -94,14 +94,55 @@ const results = new Set<MessageFrom['kind']>([
   'cut',
 ]);
 
+// SaidFor are the words of the user that led to what a reply is about: above all of it, or above its parts, one for each
+// (decision 0257).
+export type SaidFor = {
+  all?: AskedWords[];
+  parts?: (AskedWords[] | undefined)[];
+};
+
+const wordsKey = (words: AskedWords[]) =>
+  words.map((w) => `${w.chat_id ?? ''}/${w.seq}`).join();
+
+// shared are the words when all of them are the same ones; one of which nobody knows any is not.
+function shared(all: (AskedWords[] | undefined)[]): AskedWords[] | undefined {
+  const [first] = all;
+  return first?.length &&
+    all.every((w) => w?.length && wordsKey(w) === wordsKey(first))
+    ? first
+    : undefined;
+}
+
+function asksOf(text: string, turn: AskedFor[], own: AskedFor[]): SaidFor {
+  const cut = replyParts(text);
+  if (!cut)
+    return { all: shared((own.length ? own : turn).map((a) => a.words)) };
+  const known = new Map(
+    [...turn, ...own]
+      .filter((a) => a.words?.length)
+      .map((a) => [a.task_id, a.words]),
+  );
+  const parts = cut.parts.map((p) => taskIn(p.ids, (id) => known.get(id)));
+  const all = cut.lead ? shared(parts) : undefined;
+  return all ? { all } : { parts };
+}
+
 // replyTurns says where the face of the boss stands, above the first it says after a turn began or someone else spoke,
-// and what goes on the line at the end of each turn, by the event that ended it.
+// what goes on the line at the end of each turn, by the event that ended it, and which words of the user each reply shows,
+// by its block. What a turn has shown it does not show again further down.
 export function replyTurns(
   items: Block[],
   ends: ReadonlyMap<string, TurnEnd>,
-): { heads: Set<string>; feet: Map<number, Foot> } {
+): {
+  heads: Set<string>;
+  feet: Map<number, Foot>;
+  asks: Map<string, SaidFor>;
+} {
   const heads = new Set<string>();
   const feet = new Map<number, Foot>();
+  const asks = new Map<string, SaidFor>();
+  let asked: AskedFor[] = [];
+  let shown = new Set<string>();
   let speaking = false;
   let parts = 0;
   let about = new Set<string>();
@@ -110,10 +151,22 @@ export function replyTurns(
     if (b.kind === 'user')
       for (const f of b.from ?? [])
         if (results.has(f.kind)) about.add(f.task_id);
+    if (b.kind === 'user' && b.from) {
+      asked = b.asked ?? [];
+      shown = new Set();
+    }
     if (b.kind === 'say' && b.text.trim()) {
       if (!speaking) heads.add(b.key);
       speaking = true;
       parts += replyParts(b.text)?.parts.length ?? 0;
+      const a = asksOf(b.text, asked, b.asked ?? []);
+      const fresh = (w?: AskedWords[]) =>
+        w && !shown.has(wordsKey(w)) ? w : undefined;
+      const all = fresh(a.all);
+      const each = a.parts?.map(fresh);
+      if (all) asks.set(b.key, { all });
+      else if (each?.some(Boolean)) asks.set(b.key, { parts: each });
+      for (const w of [all, ...(each ?? [])]) if (w) shown.add(wordsKey(w));
     }
     const end = ends.get(b.key);
     if (!end) continue;
@@ -127,8 +180,10 @@ export function replyTurns(
     speaking = false;
     parts = 0;
     about = new Set();
+    asked = [];
+    shown = new Set();
   }
-  return { heads, feet };
+  return { heads, feet, asks };
 }
 
 export type Report = { from: MessageFrom; text: string; note: string };

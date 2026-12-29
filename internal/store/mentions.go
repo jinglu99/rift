@@ -10,8 +10,18 @@ import (
 
 // Mentions are the messages, answers and tool results of a task's conversation with text in them, oldest first.
 func (s *Store) Mentions(ctx context.Context, taskID, text string) ([]protocol.Event, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT data FROM events WHERE task_id=? AND instr(data, ?)
-		AND json_extract(data, '$.type') IN ('user_message', 'assistant_text', 'answer', 'tool_result') ORDER BY seq`, taskID, text)
+	return s.mentions(ctx, taskID, text, `json_extract(data, '$.type') IN ('user_message', 'assistant_text', 'answer', 'tool_result')`)
+}
+
+// AskedOf are the events of a boss's conversation that tell what the user asked of a task or of a thing on the board, by
+// its id, and what came of that, oldest first.
+func (s *Store) AskedOf(ctx context.Context, taskID, id string) ([]protocol.Event, error) {
+	return s.mentions(ctx, taskID, id, `(json_extract(data, '$.type') = 'asked'
+		OR json_extract(data, '$.type') IN ('user_message', 'notice') AND json_extract(data, '$.from') IS NOT NULL)`)
+}
+
+func (s *Store) mentions(ctx context.Context, taskID, text, which string) ([]protocol.Event, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT data FROM events WHERE task_id=? AND instr(data, ?) AND `+which+` ORDER BY seq`, taskID, text)
 	if err != nil {
 		return nil, fmt.Errorf("look for a mention: %w", err)
 	}
