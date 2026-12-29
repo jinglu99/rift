@@ -130,6 +130,12 @@ func (f *fakeStdin) lines() int {
 	return strings.Count(f.buf.String(), "\n")
 }
 
+func (f *fakeStdin) has(text string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return strings.Contains(f.buf.String(), text)
+}
+
 func (f *fakeStdin) first() map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -145,9 +151,10 @@ func loneSession() (*session, *fakeStdin) {
 	return &session{stdin: in, done: make(chan struct{}), replies: map[string]chan controlReply{}, pending: map[string]map[string]any{}}, in
 }
 
-// answerWhenSent waits until riftd has written its request and then plays back the CLI's answer.
+// answerWhenSent waits until riftd has written the request with this id and then plays back the CLI's answer. One that
+// came before the request would be dropped, and the request would wait for ever.
 func answerWhenSent(s *session, in *fakeStdin, id string, r controlReply) {
-	for in.lines() == 0 {
+	for !in.has(`"request_id":"` + id + `"`) {
 		time.Sleep(time.Millisecond)
 	}
 	s.deliver(id, r)
