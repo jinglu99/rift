@@ -1184,6 +1184,7 @@ export type BossRule = {
   off?: OffRule;
   reach?: ReachRule;
   clean?: CleanRule;
+  clean_more?: CleanMoreRule;
 };
 
 // What happens before a boss writes to another: the user reads it, it is sent, or it is not.

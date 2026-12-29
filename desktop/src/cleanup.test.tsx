@@ -90,6 +90,7 @@ describe('cleaning up', () => {
     // One that has not answered yet is neither.
     expect(cleaners(own.slice(0, 1), {}, 'work')).toEqual({
       ask: [],
+      more: [],
       away: [],
     });
   });

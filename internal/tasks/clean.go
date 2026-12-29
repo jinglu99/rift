@@ -323,7 +323,7 @@ func (m *Manager) Cleanable(ctx context.Context, category string, match bool) (p
 	eachRepo(len(all), func(i int) {
 		j := all[i]
 		x := protocol.CleanItem{TaskID: j.t.ID, Title: j.t.Title, Project: m.projectOf(kinOf(j.t).place), Branch: j.t.Branch, State: m.stateOf(j, c),
-			Why: slices.Concat([]string{}, j.open, m.unsure(j, c)), Loses: append([]string{}, j.loses...), Unmerged: append([]string{}, j.unmerged...), Seen: j.mark, BranchUnmerged: j.onBranch, Matched: j.matched}
+			Why: append(append([]string{}, j.open...), m.unsure(j, c)...), Loses: append([]string{}, j.loses...), Unmerged: append([]string{}, j.unmerged...), Seen: j.mark, BranchUnmerged: j.onBranch, Matched: j.matched}
 		if !j.finished.IsZero() && j.t.Status == protocol.TaskIdle {
 			x.FinishedAt = j.finished.UTC().Format(time.RFC3339)
 		}
