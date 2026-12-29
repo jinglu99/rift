@@ -80,11 +80,11 @@ func TestWhatComesUpWhileLookingKeepsTheTask(t *testing.T) {
 			check(t, err)
 		},
 		"queued": func(t *testing.T, x protocol.Task) {
-			_, err := d.st.Enqueue(ctx, x.ID, "q_late", "还有一件事")
+			_, err := d.st.Enqueue(ctx, x.ID, "q_"+x.ID, "还有一件事")
 			check(t, err)
 		},
 		"told of others' work": func(t *testing.T, x protocol.Task) {
-			_, err := d.st.Take(ctx, "r_late", x.ID, protocol.MessageFrom{TaskID: "t_far", DeviceID: "d_box", Title: "帮手", Kind: protocol.MessageDone}, "好了")
+			_, err := d.st.Take(ctx, "r_"+x.ID, x.ID, protocol.MessageFrom{TaskID: "far_" + x.ID, DeviceID: "d_box", Title: "帮手", Kind: protocol.MessageDone}, "好了")
 			check(t, err)
 		},
 		"not begun": func(t *testing.T, x protocol.Task) {

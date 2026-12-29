@@ -159,9 +159,11 @@ describe('cleaning up', () => {
       [...stillPicked(known(before), said, now, firstPicked(now))].sort(),
     ).toEqual(['box/away', 'desk/careful', 'desk/new', 'desk/ready']);
     // The first time only what is safe is picked.
-    expect([
-      ...stillPicked(new Map(), new Set(), before, firstPicked(before)),
-    ]).toEqual(['desk/ready', 'desk/unpicked']);
+    expect(
+      [
+        ...stillPicked(new Map(), new Set(), before, firstPicked(before)),
+      ].sort(),
+    ).toEqual(['desk/ready', 'desk/unpicked']);
   });
 
   it('says what would be gone and what stays', () => {
