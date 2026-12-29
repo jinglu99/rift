@@ -130,7 +130,7 @@ func TestOneAtATimeAndSoManyADay(t *testing.T) {
 	b.opt.AutoEvery = time.Hour
 	b.m = b.newManager(t)
 	day := time.Now()
-	b.m.now = func() time.Time { return day }
+	b.setNow(func() time.Time { return day })
 	if err := b.m.autoNext(context.Background()); err != nil || b.at(t, three.ID).TaskID != "" {
 		t.Fatalf("a third began: %v", err)
 	}

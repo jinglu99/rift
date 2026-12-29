@@ -200,18 +200,17 @@ func TestDoingWithoutTheBoss(t *testing.T) {
 	}
 	before, during := add("做好的"), add("在做的")
 	for id, by := range map[string]string{before.ID: earlier.ID, during.ID: child.ID} {
-		if _, err := desk.m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {
+		now, err := desk.m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {
 			x.State, x.TaskID = protocol.TodoDoing, by
 			if by == earlier.ID {
 				x.Result = "好了"
 			}
 			return nil
-		}); err != nil {
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := desk.m.loadBoard(ctx); err != nil {
-		t.Fatal(err)
+		desk.m.boardChanged(now)
 	}
 	// Told on box, where the boss is not.
 	off := true

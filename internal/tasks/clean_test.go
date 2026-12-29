@@ -123,7 +123,7 @@ func (d *bossed) turnOn(t *testing.T) {
 
 // later has riftd clean by itself after some time went by.
 func (d *tidy) later(by time.Duration) {
-	d.m.now = func() time.Time { return time.Now().Add(by) }
+	d.setNow(func() time.Time { return time.Now().Add(by) })
 	d.m.autoClean(context.Background())
 }
 
@@ -677,9 +677,9 @@ func TestEachDeviceCleansItsOwn(t *testing.T) {
 		t.Fatalf("box does not know: %+v", c.Clean)
 	}
 	newer := give("box")
-	b := l.devs["box"].m
-	b.now = func() time.Time { return time.Now().Add(48 * time.Hour) }
-	b.autoClean(ctx)
+	b := l.devs["box"]
+	b.setNow(func() time.Time { return time.Now().Add(48 * time.Hour) })
+	b.m.autoClean(ctx)
 	if archived("box", again) || !archived("box", newer) {
 		t.Errorf("done before %v, after %v", archived("box", again), archived("box", newer))
 	}

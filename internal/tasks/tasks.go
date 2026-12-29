@@ -140,8 +140,9 @@ type Options struct {
 	Memory Memory
 	// MemoryOn is the device's switch for Memory; nil means on.
 	MemoryOn func() bool
-	// Clock tells sleep from time passing; nil is the real one.
+	// Clock tells sleep from time passing, and Now what time it is; nil are the real ones.
 	Clock wake.Clock
+	Now   func() time.Time
 	// Online is whether this device has a network; nil means always. A cut off task that is to go on waits for it, but
 	// not longer than OnlineWait, 0 meaning a minute.
 	Online     func() bool
@@ -429,11 +430,14 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.Clock == nil {
 		opt.Clock = wake.System()
 	}
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
 	if opt.OnlineWait == 0 {
 		opt.OnlineWait = time.Minute
 	}
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
-		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
+		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
 		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {

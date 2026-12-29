@@ -100,7 +100,7 @@ func TestIdleTasksWaitForTheUserUnlessTheySaidOtherwise(t *testing.T) {
 	if _, err := d.m.SetPinned(context.Background(), pinned.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	d.m.now = time.Now
+	d.setNow(time.Now)
 	at, err := time.Parse(time.RFC3339, d.item(t, idle.ID).AutoAt)
 	if left := time.Until(at); err != nil || left < 7*day-time.Hour || left > 7*day {
 		t.Errorf("it is to be cleaned at %v: %v", at, err)

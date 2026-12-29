@@ -141,13 +141,13 @@ func TestProjectsNameTheirRepository(t *testing.T) {
 	remote(mono, "git@github.com:makecindy/moved.git")
 	wantRepos(t, "right after a change", e.reposOf(t), want)
 	now := time.Now()
-	e.m.now = func() time.Time { return now.Add(repoTTL + time.Second) }
+	e.setNow(func() time.Time { return now.Add(repoTTL + time.Second) })
 	want["mono"], want["linked"], want["web"] = "github.com/makecindy/moved", "github.com/makecindy/moved", "github.com/makecindy/moved apps/web"
 	wantRepos(t, "later", e.reposOf(t), want)
 	if _, err := git(ctx, mono, nil, "config", "--unset", "remote.origin.url"); err != nil {
 		t.Fatal(err)
 	}
-	e.m.now = func() time.Time { return now.Add(2*repoTTL + 2*time.Second) }
+	e.setNow(func() time.Time { return now.Add(2*repoTTL + 2*time.Second) })
 	want["mono"], want["linked"], want["web"] = "", "", ""
 	wantRepos(t, "without a remote", e.reposOf(t), want)
 }
@@ -173,7 +173,7 @@ func TestProjectsDoNotWaitForGit(t *testing.T) {
 	t.Setenv("PATH", slow+string(os.PathListSeparator)+path)
 	e.m.repoTimeout = 300 * time.Millisecond
 	start := time.Now()
-	e.m.now = func() time.Time { return start.Add(repoTTL + time.Second) }
+	e.setNow(func() time.Time { return start.Add(repoTTL + time.Second) })
 	wantRepos(t, "while git hangs", e.reposOf(t), known)
 	if d := time.Since(start); d > 10*time.Second {
 		t.Errorf("the list took %s", d)
@@ -184,7 +184,7 @@ func TestProjectsDoNotWaitForGit(t *testing.T) {
 	e.m.repoTimeout = repoTimeout
 	remote("git@github.com:makecindy/moved.git")
 	wantRepos(t, "right after git hung", e.reposOf(t), known)
-	e.m.now = func() time.Time { return start.Add(2*repoTTL + 2*time.Second) }
+	e.setNow(func() time.Time { return start.Add(2*repoTTL + 2*time.Second) })
 	wantRepos(t, "later", e.reposOf(t), map[string]string{"proj": "github.com/makecindy/moved"})
 }
 
@@ -215,7 +215,7 @@ func TestProjectsDoNotWaitForAGitThatCannotBeEnded(t *testing.T) {
 	}
 	list("first", 3*time.Second)
 	now := time.Now()
-	e.m.now = func() time.Time { return now.Add(repoTTL + time.Second) }
+	e.setNow(func() time.Time { return now.Add(repoTTL + time.Second) })
 	list("while the first is still at it", 500*time.Millisecond)
 	if b, err := os.ReadFile(runs); err != nil || strings.Count(string(b), "x") != 1 {
 		t.Errorf("git ran %d times (%v), want once", strings.Count(string(b), "x"), err)
@@ -239,7 +239,7 @@ func TestProjectsOutsideARepositoryDoNotRunGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	e.m.now = func() time.Time { return now.Add(repoTTL + time.Second) }
+	e.setNow(func() time.Time { return now.Add(repoTTL + time.Second) })
 	e.reposOf(t)
 	if !exists(t, ran) {
 		t.Error("git did not run in a repository")

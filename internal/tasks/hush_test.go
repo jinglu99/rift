@@ -48,13 +48,13 @@ func TestWhatDoesNotDisturbTheUser(t *testing.T) {
 		{"the boss asks by night", b.boss, waiting, "23:00", false},
 		{"what a task that is gone gave away", protocol.Task{ID: "t_x", ParentTaskID: "t_gone"}, idle, "23:00", false},
 	} {
-		b.m.now = at(c.clock)
+		b.setNow(at(c.clock))
 		c.task.Status = c.status
 		if got := b.m.hushed(c.task); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}
-	b.m.now = at("12:00")
+	b.setNow(at("12:00"))
 	// Its first turn has to be over: what is sent into it would begin another one just as the list is read.
 	b.wait(t, job.ID, protocol.TaskIdle)
 	ch, stop := b.m.Subscribe(64)

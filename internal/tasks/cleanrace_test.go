@@ -483,7 +483,7 @@ func TestWhatIsRefusedHereIsNotAskedOfOthers(t *testing.T) {
 		return err == nil && len(owed) == 0
 	})
 	desk.wait(t, desk.boss.ID, protocol.TaskIdle)
-	box.m.now = func() time.Time { return time.Now().Add(48 * time.Hour) }
+	box.setNow(func() time.Time { return time.Now().Add(48 * time.Hour) })
 	if c, _ := desk.cats.Get("work"); c.Clean.On {
 		t.Fatal("desk knows of it")
 	}
