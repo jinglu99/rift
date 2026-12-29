@@ -108,7 +108,8 @@ func (s *Store) AddTodo(ctx context.Context, t protocol.Todo) (protocol.Todo, er
 }
 
 // ChangeTodo has change edit the one with id and stores it, all in one step, so that of two who take it at once one
-// fails. version, unless 0, has to be what it is at.
+// fails. version, unless 0, has to be what it is at. change has the only connection to the database: it must neither use
+// that nor wait for a lock whose holder may.
 func (s *Store) ChangeTodo(ctx context.Context, id string, version int64, change func(*protocol.Todo) error) (protocol.Todo, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
