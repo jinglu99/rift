@@ -199,7 +199,7 @@ function Options(
       <AttachItems files={props.files} onClose={onClose} />
       <SheetItem
         label="引用"
-        icon="quote"
+        icon="messages"
         note="这段对话，或以前的对话"
         onPress={() => {
           onClose();
