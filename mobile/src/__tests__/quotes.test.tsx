@@ -317,7 +317,7 @@ describe('quoting from another conversation', () => {
     await wait();
     await fireEvent.press(screen.getByLabelText('整个对话'));
     await wait();
-    await fireEvent.press(screen.getByText('带整个对话，2 条'));
+    await fireEvent.press(screen.getByText('引用整个对话'));
     await wait();
     await type('按这个写');
     await press('发送');

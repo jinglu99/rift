@@ -9,6 +9,7 @@ import {
   taskGroup,
   type WebRig,
 } from './launch';
+import type { Task } from '../../shared/types';
 
 let rig: WebRig | undefined;
 test.afterEach(async () => {
@@ -49,7 +50,7 @@ function from(page: Page, box: WebRig['box'], id: string) {
     expect
       .poll(async () => {
         const r = await riftdCall(box.socket, 'GET', '/v1/tasks');
-        return (r.data as { status: string }[])[0].status;
+        return (r.data as Task[]).find((x) => x.id === id)?.status;
       })
       .toMatch(/idle|interrupted/);
   return {
@@ -320,6 +321,10 @@ test('something major that waits below is told of, and one click away', async ()
   await expect(page.getByRole('button', { name: /件等你批准/ })).toHaveCount(0);
 });
 
+// words is an answer that takes a few lines, more of them the narrower the window.
+const words = (n: string) =>
+  `${n}：${'这一段很长，窗口变窄以后会多占几行。'.repeat(12)}`;
+
 // away has the window out of the user's sight, as one that is hidden or closed on a Mac, or back.
 const away = (page: Page, on: boolean) =>
   page.evaluate((on) => {
@@ -347,20 +352,27 @@ async function withBoss() {
   const [{ id }] = list.data as { id: string }[];
   const t = from(page, box, id);
   await t.ends();
-  return { t, page, count: page.getByLabel(/条没看过$/).first() };
-}
-
-test('what comes in while the window is put away is new once it is back', async () => {
-  const { t, page, count } = await withBoss();
   await t.say('先说一句');
   await expect(t.feed.getByText('收到：先说一句')).toBeInViewport();
   await t.ends();
+  // answers has it answer more than fits on the screen. One that was broken off counts for nothing.
+  const answers = async () => {
+    for (const n of ['甲', '乙', '丙', '丁', '戊', '己']) {
+      await t.say(words(n));
+      await t.ends();
+    }
+  };
+  return { t, page, answers, count: page.getByLabel(/条没看过$/).first() };
+}
+
+test('what comes in while the window is put away is new once it is back', async () => {
+  const { t, page, answers, count } = await withBoss();
   await away(page, true);
-  await t.talk();
+  await answers();
   await expect(count).toBeVisible();
   await away(page, false);
   await expect(t.line).toBeInViewport();
-  expect(await t.below('第 1 段')).toBeLessThan(200);
+  await expect(t.feed.getByText(/^收到：甲/)).toBeInViewport();
   await expect(t.latest).toBeVisible();
   // Past the second in which how far they read is told.
   await page.waitForTimeout(2_500);
@@ -378,7 +390,7 @@ test('what comes in while the window is put away is new once it is back', async 
 });
 
 test('a message that is slow to go leaves the conversation the user went on to alone', async () => {
-  const { t, page, count } = await withBoss();
+  const { t, page, answers, count } = await withBoss();
   await openNewTask(page);
   await page
     .getByRole('radiogroup', { name: '和谁聊' })
@@ -387,7 +399,7 @@ test('a message that is slow to go leaves the conversation the user went on to a
   await page.getByLabel('要做的事').fill('另一件事');
   await page.getByLabel('要做的事').press('Enter');
   await expect(page.getByText('收到：另一件事')).toBeVisible();
-  await t.talk();
+  await answers();
   const other = page.locator('.side-list .item', { hasText: '另一件事' });
   const boss = page.locator('.boss-row').getByText('小北').first();
   let ends = () => {};
@@ -431,10 +443,6 @@ test('a message that is slow to go leaves the conversation the user went on to a
   expect(await t.top()).toBe(again);
   await expect(count).toBeVisible();
 });
-
-// words is an answer that takes a few lines, more of them the narrower the window.
-const words = (n: string) =>
-  `${n}：${'这一段很长，窗口变窄以后会多占几行。'.repeat(12)}`;
 
 test('left before all of it was read, it opens where the reader stopped, also after going back and forth', async () => {
   const t = await start();
