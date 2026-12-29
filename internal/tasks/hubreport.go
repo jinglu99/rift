@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"rift/internal/policy"
 	"rift/internal/protocol"
 )
 
@@ -128,8 +129,8 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 	}
 	from.Waits = t.backgroundRunning() && t.t.Status == protocol.TaskIdle
 	from.More = more || from.Waits
-	if text == "" && from.More && !from.Waits {
-		// The next round will say something; keep owing and wait for it.
+	if text == "" && from.More {
+		// Nothing new to tell, and more is to come: it goes on owing.
 		return "", from, nil
 	}
 	switch t.t.Status {
@@ -138,11 +139,7 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 	case protocol.TaskInterrupted:
 		from.Kind, text = protocol.MessageStopped, orElse(t.t.LastError, "用户停下了它")+"\n\n"+text
 	default:
-		if text == "" && from.Waits {
-			text = "它还没有写结论，后台还在跑。"
-		} else {
-			text = orElse(text, "它没有写结论，用 read_task 看看它做了什么。")
-		}
+		text = orElse(text, "它没有写新的结论，用 read_task 看看它做了什么。")
 	}
 	device, to := m.hears(t.kin)
 	if device != "" {
@@ -161,20 +158,15 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 	return to, from, nil
 }
 
-// reportText is everything the task's agent said since it began to owe this report, with the images and files it
-// handed over that the words do not name. An empty since is from before the record was kept: only the last answer.
+// reportText is all the agent said since it began to owe this report, with the images it handed over and did not show in
+// its words. What it only looked at itself stays out (decision 0225). An empty since is from before that was kept: then
+// it is the last answer alone, not the whole conversation.
 func reportText(talk []protocol.Event, since string) string {
 	cut, _ := time.Parse(time.RFC3339Nano, since)
-	var parts []string
-	var refs []protocol.AttachmentRef
-	var urls []string
+	var parts, images []string
+	sends := map[string]bool{}
 	for _, ev := range talk {
-		if since != "" && ev.TS != "" {
-			if at, err := time.Parse(time.RFC3339Nano, ev.TS); err == nil && at.Before(cut) {
-				continue
-			}
-		}
-		if ev.ParentToolUseID != "" {
+		if at, err := time.Parse(time.RFC3339Nano, ev.TS); err == nil && at.Before(cut) {
 			continue
 		}
 		switch ev.Type {
@@ -182,51 +174,22 @@ func reportText(talk []protocol.Event, since string) string {
 			if s := strings.TrimSpace(ev.Text); s != "" {
 				parts = append(parts, s)
 			}
-			urls = append(urls, attachmentURL.FindAllString(ev.Text, -1)...)
-			refs = append(refs, ev.Attachments...)
+		case protocol.EventToolCall:
+			sends[ev.ToolUseID] = ev.Tool == policy.SendImage
 		case protocol.EventToolResult:
-			urls = append(urls, attachmentURL.FindAllString(ev.Text, -1)...)
-			refs = append(refs, ev.Attachments...)
+			if img := shownImage.FindString(ev.Text); img != "" && sends[ev.ToolUseID] && !ev.IsError {
+				images = append(images, img)
+			}
 		}
+	}
+	if since == "" && len(parts) > 0 {
+		parts, images = parts[len(parts)-1:], nil
 	}
 	text := strings.Join(parts, "\n\n")
-	if text == "" && since == "" {
-		for i := len(talk) - 1; i >= 0; i-- {
-			if talk[i].Type == protocol.EventAssistantText && strings.TrimSpace(talk[i].Text) != "" {
-				text = talk[i].Text
-				break
-			}
+	for _, img := range images {
+		if !strings.Contains(text, imagesIn(img)[0]) {
+			text += "\n\n" + img
 		}
-	}
-	seen := map[string]bool{}
-	add := func(url, name string) {
-		id := strings.TrimPrefix(url, protocol.AttachmentURLPrefix)
-		if id == "" || seen[id] || strings.Contains(text, url) {
-			return
-		}
-		seen[id] = true
-		if strings.TrimSpace(name) == "" {
-			name = "图"
-		}
-		text += "\n\n![" + strings.NewReplacer("[", "（", "]", "）").Replace(name) + "](" + url + ")"
-	}
-	for _, url := range urls {
-		add(url, "")
-	}
-	var files []string
-	seenFile := map[string]bool{}
-	for _, r := range refs {
-		if r.Kind == protocol.AttachmentFile {
-			if !seenFile[r.ID] {
-				seenFile[r.ID] = true
-				files = append(files, "- "+r.Name+"（"+protocol.AttachmentURLPrefix+r.ID+"）")
-			}
-			continue
-		}
-		add(protocol.AttachmentURLPrefix+r.ID, r.Name)
-	}
-	if len(files) > 0 {
-		text += "\n\n## 附的文件\n" + strings.Join(files, "\n")
 	}
 	return strings.TrimSpace(text)
 }

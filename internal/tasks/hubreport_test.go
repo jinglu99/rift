@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"rift/internal/policy"
 	"rift/internal/protocol"
 )
 
@@ -44,13 +45,63 @@ func TestReportWhileBackgroundStillRuns(t *testing.T) {
 	}
 }
 
-// An image the task handed over without writing its address in the answer still reaches the boss.
-func TestImageShownWithoutAddressIsInTheReport(t *testing.T) {
+// What the agent only looked at itself it has shown to nobody, so it does not go along (decision 0225).
+func TestImagesOnlyLookedAtStayOutOfTheReport(t *testing.T) {
 	h := newHub(t)
 	h.begin(t, protocol.PermissionAll, "[[image_result png]]", lineage{parent: h.boss.ID})
 	got := h.waitTold(t, h.boss.ID, 1)[0]
-	if len(imagesIn(got.Text)) == 0 || !strings.Contains(got.Text, "看完了") {
+	if len(imagesIn(got.Text)) != 0 || !strings.Contains(got.Text, "看完了") {
 		t.Fatalf("told %q", got.Text)
+	}
+}
+
+// As long as nothing new was said, looking again tells the boss nothing.
+func TestWaitingForTheBackgroundIsToldOnce(t *testing.T) {
+	h := newHub(t)
+	child := h.begin(t, protocol.PermissionAll, "[[longtask bash 60000 bg]]", lineage{parent: h.boss.ID})
+	h.waitTold(t, h.boss.ID, 1)
+	h.wait(t, h.boss.ID, protocol.TaskIdle)
+	for range 3 {
+		h.m.rested(child.ID)
+		time.Sleep(60 * time.Millisecond)
+	}
+	h.wait(t, h.boss.ID, protocol.TaskIdle)
+	if n := len(h.told(t, h.boss.ID)); n != 1 {
+		t.Fatalf("told %d times", n)
+	}
+	if owes, err := h.st.Owes(context.Background(), child.ID); err != nil || !owes {
+		t.Fatalf("owes %v %v: what comes of it in the end would get lost", owes, err)
+	}
+}
+
+func TestReportText(t *testing.T) {
+	const early, since, late = "2026-12-29T01:00:00Z", "2026-12-29T02:00:00Z", "2026-12-29T03:00:00Z"
+	say := func(ts, text string) protocol.Event {
+		return protocol.Event{Type: protocol.EventAssistantText, TS: ts, Text: text}
+	}
+	const image = "![设计稿](rift-attachment://a_1)"
+	call := protocol.Event{Type: protocol.EventToolCall, TS: late, Tool: policy.SendImage, ToolUseID: "u1"}
+	sent := protocol.Event{Type: protocol.EventToolResult, TS: late, ToolUseID: "u1", Text: "Image ready: rift-attachment://a_1\nInclude it:\n" + image}
+	other := sent
+	other.ToolUseID = "u2"
+	failed := sent
+	failed.IsError = true
+	for name, c := range map[string]struct {
+		talk  []protocol.Event
+		since string
+		want  string
+	}{
+		"every round since":              {[]protocol.Event{say(early, "旧"), say(late, "一"), say(late, "二")}, since, "一\n\n二"},
+		"owed from before the record":    {[]protocol.Event{say(early, "旧"), say(late, "一"), say(late, "二")}, "", "二"},
+		"nothing new":                    {[]protocol.Event{say(early, "旧")}, since, ""},
+		"an image left out of the words": {[]protocol.Event{call, sent, say(late, "画好了")}, since, "画好了\n\n" + image},
+		"an image in the words":          {[]protocol.Event{call, sent, say(late, "看 "+image)}, since, "看 " + image},
+		"an address another tool showed": {[]protocol.Event{call, other, say(late, "好")}, since, "好"},
+		"an image that was not sent":     {[]protocol.Event{call, failed, say(late, "好")}, since, "好"},
+	} {
+		if got := reportText(c.talk, c.since); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
 	}
 }
 
