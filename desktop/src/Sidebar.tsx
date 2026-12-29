@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
+import type { Boss } from '../../shared/bosses';
 import { archiveAll } from '../../shared/archive';
 import { ago } from '../../shared/devices';
 import {
@@ -99,7 +100,8 @@ export function Sidebar(props: {
   onOlder: () => void;
   settingsOpen: boolean;
   onSettings: () => void;
-  onFold: () => void;
+  // The buttons in the row of the window's own.
+  nav: ReactNode;
   now: Date;
 }) {
   const { tasks, me, deviceOnline: online, deviceName, only } = props;
@@ -338,16 +340,7 @@ export function Sidebar(props: {
 
   return (
     <aside className="side">
-      <div className="drag">
-        <button
-          className="side-fold"
-          aria-label="收起左侧栏"
-          title="收起左侧栏（⌘B）"
-          onClick={props.onFold}
-        >
-          <Icon name="sidebar" size={16} />
-        </button>
-      </div>
+      <div className="drag">{props.nav}</div>
       <div className="side-top">
         <button className="side-btn" onClick={props.onNew}>
           <Icon name="plus" size={15} />

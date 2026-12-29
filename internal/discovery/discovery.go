@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"rift/internal/devices"
@@ -19,6 +20,12 @@ import (
 )
 
 const incompatibleVersionMsg = "这台设备的 riftd 版本不兼容，请把两边都升级到最新版本"
+
+// refusedRetry is how soon a device that turned this one down is asked again: one that logged in again is refused by
+// the others until they have read that it is back (decision 0159).
+const refusedRetry = time.Second
+
+var errRefused = errors.New("对方拒绝了请求")
 
 type Server interface {
 	AccessibleDevices(ctx context.Context) ([]protocol.AccessibleDevice, error)
@@ -61,7 +68,8 @@ func (d *Discoverer) capabilities() (serverTailnet, tryDirect bool) {
 	return d.ServerCapabilities()
 }
 
-// Run refreshes on connectivity changes and on each heartbeat until ctx ends.
+// Run refreshes on connectivity changes and on each heartbeat until ctx ends, and sooner, less and less often, while a
+// device refuses this one.
 func (d *Discoverer) Run(ctx context.Context) {
 	hb := d.Heartbeat
 	if hb == 0 {
@@ -69,8 +77,9 @@ func (d *Discoverer) Run(ctx context.Context) {
 	}
 	t := time.NewTicker(hb)
 	defer t.Stop()
+	retry := refusedRetry
 	for {
-		d.Refresh(ctx)
+		refused := d.Refresh(ctx)
 		if d.Refreshed != nil {
 			d.Refreshed(ctx)
 		}
@@ -78,11 +87,22 @@ func (d *Discoverer) Run(ctx context.Context) {
 		if nw := d.net(); nw != nil {
 			netCh = nw.Changes()
 		}
+		var again <-chan time.Time
+		switch {
+		case !refused:
+			retry = refusedRetry
+		case retry < hb:
+			again = time.After(retry)
+			retry *= 2
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-netCh:
+			retry = refusedRetry
 		case <-d.Changes:
+			retry = refusedRetry
+		case <-again:
 		case <-t.C:
 		}
 	}
@@ -101,7 +121,8 @@ func (d *Discoverer) serverDevices(ctx context.Context) []protocol.AccessibleDev
 	return list
 }
 
-func (d *Discoverer) Refresh(ctx context.Context) {
+// Refresh brings the directory up to date once, and says whether a device refused this one.
+func (d *Discoverer) Refresh(ctx context.Context) bool {
 	byNode := map[string]tailnet.Peer{}
 	localTailnet := false
 	if nw := d.net(); nw != nil {
@@ -149,6 +170,7 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 
 	keep := map[string]bool{}
 	var wg sync.WaitGroup
+	var refused atomic.Bool
 	for _, sd := range list {
 		if sd.DeviceID == "" || sd.DeviceID == d.SelfDeviceID {
 			continue
@@ -193,6 +215,9 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 			started := time.Now()
 			info, err := d.handshake(ctx, sd.DeviceID)
 			if err != nil {
+				if errors.Is(err, errRefused) {
+					refused.Store(true)
+				}
 				reason := err.Error()
 				switch {
 				case errors.Is(err, peerlink.ErrIdentityChanged):
@@ -218,6 +243,7 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 	}
 	wg.Wait()
 	d.Dir.Retain(keep)
+	return refused.Load()
 }
 
 func (d *Discoverer) handshake(ctx context.Context, deviceID string) (protocol.Info, error) {
@@ -233,7 +259,7 @@ func (d *Discoverer) handshake(ctx context.Context, deviceID string) (protocol.I
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return protocol.Info{}, fmt.Errorf("对方拒绝了请求（%d）", resp.StatusCode)
+		return protocol.Info{}, fmt.Errorf("%w（%d）", errRefused, resp.StatusCode)
 	}
 	var info protocol.Info
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {

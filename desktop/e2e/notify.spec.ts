@@ -122,7 +122,7 @@ test('the notification switch in settings turns every notification off and stays
   await expect(box).not.toBeChecked();
 
   const quiet = await waitingTask(r, r.workdir, 'echo quiet');
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await expect(tasks(page)).toContainText('[[bash echo quiet]]');
   await openSettings(page, '通用');
   await box.check();

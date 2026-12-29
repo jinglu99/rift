@@ -16,6 +16,7 @@ import {
 } from './attachments';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
+import type { SetDraft } from './drafts';
 import { gutter, sizeText } from '../../shared/files';
 import { newId } from './uuid';
 
@@ -53,8 +54,11 @@ export function useDraftAttachments(
   device: string,
   taskId: string,
   onError: (msg: string) => void,
+  // Where they are kept for this message while its page is away; without it they go with the page.
+  kept?: [DraftAttachment[], SetDraft<DraftAttachment[]>],
 ) {
-  const [drafts, setDrafts] = useState<DraftAttachment[]>([]);
+  const own = useState<DraftAttachment[]>([]);
+  const [drafts, setDrafts] = kept ?? own;
   const [dragging, setDragging] = useState(false);
   const genRef = useRef(0);
   const draftsRef = useRef(drafts);
@@ -64,37 +68,61 @@ export function useDraftAttachments(
     genRef.current += 1;
     setDrafts([]);
     setDragging(false);
-  }, []);
+  }, [setDrafts]);
 
+  const keeps = !!kept;
   useEffect(() => {
-    reset();
-  }, [device, taskId, reset]);
+    if (!keeps) reset();
+  }, [device, taskId, reset, keeps]);
 
-  const remove = useCallback((localId: string) => {
-    setDrafts((list) => list.filter((d) => d.localId !== localId));
-  }, []);
+  // What goes wrong with a file is told on it; in words only while its message is the one on the page.
+  const on = `${device}/${taskId}`;
+  const shown = useRef(on);
+  useEffect(() => {
+    shown.current = on;
+    return () => void (shown.current = '');
+  }, [on]);
+  const tell = useCallback(
+    (msg: string) => {
+      if (shown.current === on) onError(msg);
+    },
+    [on, onError],
+  );
 
-  const removeSent = useCallback((ids: string[]) => {
-    setDrafts((list) => dropSent(list, ids));
-  }, []);
+  const remove = useCallback(
+    (localId: string) => {
+      setDrafts((list) => list.filter((d) => d.localId !== localId));
+    },
+    [setDrafts],
+  );
+
+  const removeSent = useCallback(
+    (ids: string[]) => {
+      setDrafts((list) => dropSent(list, ids));
+    },
+    [setDrafts],
+  );
 
   // addRefs puts attachments the task already has back on the draft, as a rewound message had them.
-  const addRefs = useCallback((refs: AttachmentRef[]) => {
-    setDrafts((list) => [
-      ...list,
-      ...refs
-        .filter((r) => !list.some((d) => d.ref?.id === r.id))
-        .map((r) => ({
-          localId: `ref-${r.id}`,
-          name: r.name,
-          size: r.size,
-          mime: r.mime,
-          kind: r.kind,
-          status: 'ready' as const,
-          ref: r,
-        })),
-    ]);
-  }, []);
+  const addRefs = useCallback(
+    (refs: AttachmentRef[]) => {
+      setDrafts((list) => [
+        ...list,
+        ...refs
+          .filter((r) => !list.some((d) => d.ref?.id === r.id))
+          .map((r) => ({
+            localId: `ref-${r.id}`,
+            name: r.name,
+            size: r.size,
+            mime: r.mime,
+            kind: r.kind,
+            status: 'ready' as const,
+            ref: r,
+          })),
+      ]);
+    },
+    [setDrafts],
+  );
 
   const addFiles = useCallback(
     async (files: File[]) => {
@@ -200,7 +228,7 @@ export function useDraftAttachments(
               ),
             );
           } else {
-            onError(`${item.name}：${r.error || '上传失败'}`);
+            tell(`${item.name}：${r.error || '上传失败'}`);
             setDrafts((list) =>
               list.map((d) =>
                 d.localId === item.localId
@@ -212,7 +240,7 @@ export function useDraftAttachments(
         }),
       );
     },
-    [device, taskId, onError],
+    [device, taskId, onError, tell, setDrafts],
   );
 
   const pick = useCallback(async () => {
@@ -224,7 +252,7 @@ export function useDraftAttachments(
     }
     const res = await window.rift.pickAttachments(device, taskId, slots);
     if (!res || genRef.current !== gen) return;
-    if (res.errors.length > 0) onError(res.errors.join('；'));
+    if (res.errors.length > 0) tell(res.errors.join('；'));
     if (res.uploaded.length > 0) {
       setDrafts((list) => [
         ...list,
@@ -242,7 +270,7 @@ export function useDraftAttachments(
         ),
       ]);
     }
-  }, [device, taskId, onError]);
+  }, [device, taskId, onError, tell, setDrafts]);
 
   const onPaste = useCallback(
     (e: React.ClipboardEvent) => {

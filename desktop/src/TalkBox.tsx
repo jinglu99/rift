@@ -21,6 +21,10 @@ export function TalkBox(props: {
   // The long texts pasted into it.
   pastes: string[];
   onPastes: (to: string[] | ((all: string[]) => string[])) => void;
+  // How many files are with it.
+  onFiles: (n: number) => void;
+  // False while another page covers it.
+  shown: boolean;
   // It was said.
   onSaid: () => void;
 }) {
@@ -31,7 +35,15 @@ export function TalkBox(props: {
   const sendKey = useContext(SendKeys);
   const att = useDraftAttachments(boss.device, boss.task.id, setError);
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => ref.current?.focus(), [boss.key]);
+  const { shown, onFiles } = props;
+  useEffect(() => {
+    if (shown) ref.current?.focus();
+  }, [boss.key, shown]);
+  const files = att.drafts.length;
+  useEffect(() => {
+    onFiles(files);
+    return () => onFiles(0);
+  }, [files, onFiles]);
   const disabled = busy || !props.online;
 
   const start = async () => {

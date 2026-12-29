@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -285,6 +286,11 @@ func TestRefreshVersionMismatchAndIdentityChanged(t *testing.T) {
 
 // garbagePeer is a mutual-TLS peer whose /v1/info answer is not JSON.
 func garbagePeer(t *testing.T) fakePeer {
+	return peer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("not json")) })
+}
+
+// peer is a mutual-TLS peer that answers with h.
+func peer(t *testing.T, h http.HandlerFunc) fakePeer {
 	t.Helper()
 	key, err := peerlink.GenerateKey()
 	if err != nil {
@@ -294,7 +300,7 @@ func garbagePeer(t *testing.T) fakePeer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("not json")) })}
+	srv := &http.Server{Handler: h}
 	go func() { _ = srv.Serve(peerlink.NewTLSListener(rawLn, peerlink.ServerTLS(key, nil))) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return fakePeer{addr: rawLn.Addr().String(), pub: peerlink.EncodePubkey(key.Public().(ed25519.PublicKey))}
@@ -436,6 +442,25 @@ func TestRunRefreshesOnEachHeartbeat(t *testing.T) {
 	// Nothing is signalled on the tailnet: only the heartbeat can pick this up.
 	srv.set()
 	waitFor(t, "the heartbeat refresh", func() bool { return len(dir.List()) == 0 })
+}
+
+// A device that logged in again is refused until the others have read that it is back; it asks again well before the next
+// heartbeat, with nothing signalled.
+func TestRunSoonAsksADeviceAgainThatRefused(t *testing.T) {
+	var asked atomic.Int32
+	p := peer(t, func(w http.ResponseWriter, _ *http.Request) {
+		if asked.Add(1) == 1 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(protocol.Info{Name: "desk", Protocol: protocol.Version})
+	})
+	srv := &listServer{list: []protocol.AccessibleDevice{{DeviceID: "d1", Name: "desk", Mine: true, Pubkey: p.pub, RelayOnline: true, Protocol: protocol.Version}}}
+	dir := devices.NewDirectory(nil)
+	run(t, newDiscoverer(&memNet{}, srv, p.addr, dir, time.Hour))
+
+	waitFor(t, "the refusal", func() bool { x, _ := dir.Get("d1"); return strings.Contains(x.Error, "对方拒绝了请求（403）") })
+	waitFor(t, "the device that no longer refuses", func() bool { x, _ := dir.Get("d1"); return x.Online })
 }
 
 // Each refresh tells the services that depend on which devices are online, such as the key sync (decision 0108), once

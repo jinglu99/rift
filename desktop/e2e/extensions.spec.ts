@@ -142,7 +142,7 @@ test('scan, import, switch off and on, remove, and the host switch sticks', asyn
     )
     .toEqual({ 'claude-code': true, agy: false });
 
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   detail = await openLibrary(page);
   await expect(detail.getByRole('switch', { name: hostSwitch })).toBeChecked();
   await expect(detail.locator('.ext-row', { hasText: 'feishu' })).toBeVisible();

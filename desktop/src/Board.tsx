@@ -52,12 +52,15 @@ import type {
 } from '../../shared/types';
 import type { Reply } from './rift';
 import { ConfirmDialog } from './ConfirmDialog';
+import { useDraft } from './drafts';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { Menu } from './Menu';
 
 const VIEW = 'rift.board.view';
 const TAB = 'rift.board.tab';
+// The thing open on the board, which is there again on the way back to it.
+export const BOARD_AT = 'board';
 
 const remembered = (key: string) => {
   try {
@@ -110,7 +113,7 @@ export function BoardPage(props: {
   const [view, setView] = useState(() =>
     remembered(VIEW) === 'cards' ? 'cards' : 'list',
   );
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useDraft<string | null>(BOARD_AT, null);
   const [history, setHistory] = useState(!!props.ended);
   const [adding, setAdding] = useState(false);
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -616,7 +619,7 @@ function ThingDetail(props: {
 }) {
   const { thing: t } = props;
   const [talk, setTalk] = useState<TodoTalk[]>([]);
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`thing ${t.key}`, '');
   const [error, setError] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const end = useRef<HTMLDivElement>(null);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   buildAnswers,
   type Choice,
@@ -11,6 +11,7 @@ import {
 } from '../../shared/ask';
 import type { Step } from '../../shared/state';
 import type { Answers } from '../../shared/types';
+import { useDraft } from './drafts';
 import './cards.css';
 
 function QuestionBlock(props: {
@@ -73,6 +74,8 @@ function QuestionBlock(props: {
 
 // AskCard is where the user answers Claude's AskUserQuestion; every question must be answered to submit.
 export function AskCard(props: {
+  // Which request it is, to keep what is picked and written while the user is on another page.
+  on: string;
   input: Record<string, unknown>;
   more: number;
   disabled: boolean;
@@ -80,7 +83,8 @@ export function AskCard(props: {
   onSkip: () => void;
 }) {
   const qs = useMemo(() => questionsOf(props.input), [props.input]);
-  const [choices, setChoices] = useState<Choice[]>(() =>
+  const [choices, setChoices] = useDraft<Choice[]>(
+    `ask ${props.on}`,
     qs.map(() => emptyChoice),
   );
   const answers = buildAnswers(qs, choices);

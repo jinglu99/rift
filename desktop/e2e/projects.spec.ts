@@ -82,7 +82,7 @@ test('a renamed project shows its name in new task and the sidebar, and can go b
   await expect(page.getByText('已保存')).toBeVisible();
   await expect(page.getByLabel('名称')).toHaveValue('');
   await expect(page.locator('.head .title:visible')).toHaveText('proj');
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await expect(taskGroup(page, 'proj')).toBeVisible();
 });
 
@@ -110,7 +110,7 @@ test('a failing init script stops the task with its output; fixed and rerun, the
 
   await openProject(page, 'proj');
   await setScript(page, 'echo 依赖装好了');
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await groups(page).getByText('开始干活').click();
   await rerun.click();
   await expect(init).toContainText('已完成');
@@ -244,7 +244,7 @@ test('a hidden project leaves the sidebar and comes back from the settings proje
   await expect(projects).toContainText('已从左侧栏隐藏');
   await projects.getByRole('button', { name: '取消隐藏 proj' }).click();
   await expect(projects).not.toContainText('已从左侧栏隐藏');
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await expect(dir).toBeVisible();
   await expect(groups(page).getByText('你好')).toBeVisible();
 });

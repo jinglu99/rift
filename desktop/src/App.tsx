@@ -1,5 +1,7 @@
 import {
+  type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useReducer,
@@ -33,7 +35,7 @@ import {
 } from '../../shared/state';
 import { checkTitle } from './rename';
 import { projectsToLoad } from './remoteprojects';
-import { type Focus, TaskView } from './TaskView';
+import { type Focus, type Place, TaskView } from './TaskView';
 import { panelTask } from './panels/command';
 import { isWeb } from './platform';
 import {
@@ -99,7 +101,10 @@ import {
   things,
   uncheckedTasks,
 } from '../../shared/board';
-import { BoardPage } from './Board';
+import { BOARD_AT, BoardPage } from './Board';
+import { DraftsHere } from './drafts';
+import { TopNav } from './TopNav';
+import { begin, pageKey, step, visit } from './visits';
 import { useBoards } from './useboard';
 import { useBosses } from './categories';
 import { Cleanup } from './Cleanup';
@@ -241,6 +246,16 @@ export function App(props: { onAppearance: () => void }) {
     setFocus(typeof at === 'number' ? { seq: at, n, spot } : undefined);
     setToAsk(at === 'asked' ? n : 0);
   }, []);
+  // Where the user left the conversations they were in, by key, and what they have written and not sent.
+  const [places] = useState(() => new Map<string, Place>());
+  const drafts = useContext(DraftsHere);
+  // Whether some of that is on the new-task page.
+  const [drafted, setDrafted] = useState(false);
+  // The pages the user has been at. What brought them to the one that shows now makes no difference.
+  const page = { selected, board, settings };
+  const [been, setBeen] = useState(() => begin(page));
+  const visits = visit(been, page);
+  if (visits !== been) setBeen(visits);
   // Where a quote led the reader away from, now that at is open: where they were in the conversation from, or else the
   // message at seq that has the quote.
   const [left, setLeft] = useState<{
@@ -435,9 +450,46 @@ export function App(props: { onAppearance: () => void }) {
       ),
     );
 
+  // comeBack puts the reader where they left the conversation; at its end that is what they have not seen since.
+  const comeBack = (key: string | null) => {
+    const at = key === null ? undefined : places.get(key);
+    if (!at || at.spot === 'end') lookAt();
+    else lookAt(at.seq, at.spot);
+  };
+  const closeSettings = () => {
+    if (settings === null) return;
+    setSettings(null);
+    comeBack(selected);
+  };
+  const goThrough = (by: -1 | 1) => {
+    const i = step(
+      visits,
+      by,
+      (p) =>
+        p.settings !== null ||
+        p.board ||
+        p.selected === null ||
+        !!state.tasks[p.selected],
+    );
+    if (i === null) return undefined;
+    return () => {
+      const to = visits.all[i];
+      // The one behind settings or the board may be gone.
+      const key = to.selected && state.tasks[to.selected] ? to.selected : null;
+      setBeen({ ...visits, at: i });
+      setLeft(undefined);
+      setSelected(key);
+      setBoard(to.board);
+      setSettings(to.settings);
+      if (to.settings) lastSettings.current = to.settings;
+      comeBack(key);
+    };
+  };
+
   // newTask opens the new-task page, for a device and project when they are given.
   const newTask = (device?: string, workdir?: string) => {
-    setDraft({ device, workdir });
+    // What is written there stays with where it was for.
+    if (device !== undefined || !drafted) setDraft({ device, workdir });
     select(null);
   };
   // With one device in the list, a new task is for that one.
@@ -461,6 +513,7 @@ export function App(props: { onAppearance: () => void }) {
         ? 'local'
         : ''
     : undefined;
+  const signedIn = !!user && !account?.account?.must_change_password;
   const looked = useSeen(user);
   // A window of panels does not show the conversation.
   useSeeing(
@@ -664,6 +717,16 @@ export function App(props: { onAppearance: () => void }) {
   useEffect(() => {
     if (panelsFor !== null) return;
     const onKey = (e: KeyboardEvent) => {
+      const by = pageKey(e);
+      if (by && !e.defaultPrevented && signedIn) {
+        // Also with nowhere to go: a browser would leave the app.
+        e.preventDefault();
+        // What lies over the page belongs to it.
+        const over = document.querySelector(
+          '[aria-modal="true"], [role="menu"]',
+        );
+        if (!e.isComposing && !over) goThrough(by)?.();
+      }
       if (e.metaKey && e.key === 'k' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         setSearch((s) => (s ? s : { n: 1, scope: null }));
@@ -684,7 +747,7 @@ export function App(props: { onAppearance: () => void }) {
         e.preventDefault();
         openSettings();
       } else if (e.key === 'Escape' && !e.defaultPrevented && !typing(e))
-        setSettings(null);
+        closeSettings();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -867,6 +930,7 @@ export function App(props: { onAppearance: () => void }) {
     now: tick,
   });
   const inSettings = settings !== null;
+  const onNew = !inSettings && !board && !task && !deleted;
   const prefs = useAgentPrefs(account?.account?.user_id ?? '');
   const reloadPrefs = prefs.reload;
   // Read again on the way back from settings, when the server comes back, and for each new task, which
@@ -875,6 +939,11 @@ export function App(props: { onAppearance: () => void }) {
     if (!inSettings) void reloadPrefs();
   }, [inSettings, online, serverOnline, draft, reloadPrefs]);
 
+  const nav = (more?: ReactNode) => (
+    <TopNav onBack={goThrough(-1)} onForward={goThrough(1)}>
+      {more}
+    </TopNav>
+  );
   const sidebar = (
     <Sidebar
       tasks={tasks}
@@ -912,18 +981,30 @@ export function App(props: { onAppearance: () => void }) {
       boardOpen={board}
       boardWaiting={boardWaiting}
       onBoard={() => {
+        // Not where it was left: what is most urgent.
+        drafts.set(BOARD_AT, undefined);
         setBoard(true);
         setBoardEnded(0);
         setSettings(null);
       }}
       onOlder={() => {
+        drafts.set(BOARD_AT, undefined);
         setBoard(true);
         setBoardEnded((n) => n + 1);
         setSettings(null);
       }}
       settingsOpen={false}
       onSettings={() => openSettings()}
-      onFold={() => changeSide({ ...side, folded: true })}
+      nav={nav(
+        <button
+          className="nb"
+          aria-label="收起左侧栏"
+          title="收起左侧栏（⌘B）"
+          onClick={() => changeSide({ ...side, folded: true })}
+        >
+          <Icon name="sidebar" size={16} />
+        </button>,
+      )}
       now={now}
     />
   );
@@ -931,34 +1012,37 @@ export function App(props: { onAppearance: () => void }) {
   // What the page's head starts with while the sidebar is folded away.
   const calls =
     waiting + tasks.filter((t) => asksToGoOn(t, me, deviceOnline)).length;
-  const lead = side.folded && !inSettings && (
-    <>
-      <button
-        className="hbtn icon plain"
-        aria-label={[
-          '展开左侧栏',
-          calls > 0 && `${calls} 个等你处理`,
-          unread && `${unread} 条没看过`,
-        ]
-          .filter(Boolean)
-          .join('，')}
-        title="展开左侧栏（⌘B）"
-        onClick={() => changeSide({ ...side, folded: false })}
-      >
-        <Icon name="sidebar" size={16} />
-        {calls > 0 && <i className="lead-dot" />}
-        {unread && <b className="unread">{unread}</b>}
-      </button>
-      <button
-        className="hbtn icon plain"
-        aria-label="新建"
-        title="新建（⌘N）"
-        onClick={newTaskHere}
-      >
-        <Icon name="plus" size={16} />
-      </button>
-    </>
-  );
+  const lead =
+    side.folded &&
+    !inSettings &&
+    nav(
+      <>
+        <button
+          className="nb"
+          aria-label={[
+            '展开左侧栏',
+            calls > 0 && `${calls} 个等你处理`,
+            unread && `${unread} 条没看过`,
+          ]
+            .filter(Boolean)
+            .join('，')}
+          title="展开左侧栏（⌘B）"
+          onClick={() => changeSide({ ...side, folded: false })}
+        >
+          <Icon name="sidebar" size={16} />
+          {calls > 0 && <i className="lead-dot" />}
+          {unread && <b className="unread">{unread}</b>}
+        </button>
+        <button
+          className="nb"
+          aria-label="新建"
+          title="新建（⌘N）"
+          onClick={newTaskHere}
+        >
+          <Icon name="plus" size={16} />
+        </button>
+      </>,
+    );
 
   const bossAsks = useMemo(
     () => (task && bossy(task) ? asksIn(boards, task, self) : noThings),
@@ -984,6 +1068,7 @@ export function App(props: { onAppearance: () => void }) {
       focus={focus}
       asked={toAsk}
       read={read}
+      places={places}
       seenUntil={seenUntil(task, me, looked.seen)}
       lead={lead}
       leftWidth={leftWidth}
@@ -1131,7 +1216,8 @@ export function App(props: { onAppearance: () => void }) {
               <SettingsView
                 at={settings}
                 onGo={goSettings}
-                onBack={() => setSettings(null)}
+                onClose={closeSettings}
+                nav={nav()}
                 waiting={waiting}
                 hidden={hidden}
                 onUnhide={(p) => hide(wholeProject(same, p), false)}
@@ -1235,18 +1321,17 @@ export function App(props: { onAppearance: () => void }) {
                 </div>
               </main>
             )}
-            {/* Kept mounted behind settings so a draft survives a trip to "管理项目…". */}
-            {!task && !deleted && (
-              <div
-                style={{ display: inSettings || board ? 'none' : 'contents' }}
-              >
+            {/* Kept mounted behind the other pages for as long as something is written on it. */}
+            {(drafted || (!task && !deleted)) && (
+              <div style={{ display: onNew ? 'contents' : 'none' }}>
                 <NewTask
                   key={added}
                   initial={draft}
                   info={info}
                   devices={devices}
                   online={online}
-                  shown={!inSettings && !board}
+                  shown={onNew}
+                  onDraft={setDrafted}
                   lead={lead}
                   defaultMode={defaultMode}
                   projects={projects}
@@ -1254,10 +1339,16 @@ export function App(props: { onAppearance: () => void }) {
                   bosses={bosses.filter(
                     (b) => b.category && deviceOnline(b.device),
                   )}
-                  onBoss={(b) => select(b.key)}
+                  onBoss={(b) => {
+                    setDrafted(false);
+                    select(b.key);
+                  }}
                   deviceName={deviceName}
                   onProjects={loadProjects}
                   onCreated={(t, device) => {
+                    setDraft({});
+                    // Sent: the page goes as the conversation comes, not a moment later.
+                    setDrafted(false);
                     void loadProjects(device);
                     select(taskKey(device, t.id));
                   }}

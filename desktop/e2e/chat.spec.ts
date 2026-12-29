@@ -114,7 +114,7 @@ test('chats from every device gather in the top group, each with its device name
     '空闲',
     { timeout: 20_000 },
   );
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
 
   await openChat(page);
   await say(page, '本机上聊');

@@ -298,6 +298,8 @@ export function NewTask(props: {
     todo?: string;
   };
   onManageProjects: () => void;
+  // Whether something is written here that is not sent yet: the page then stays while another one shows.
+  onDraft: (has: boolean) => void;
   // The account's model settings per agent; empty when the server has none or is too old.
   prefs: AgentPrefs[];
   onManageAgent: (agent: AgentKind) => void;
@@ -305,6 +307,10 @@ export function NewTask(props: {
   const { initial } = props;
   const [begun] = useState(() => splitMessage(initial.prompt ?? ''));
   const [prompt, setPrompt] = useState(begun.text);
+  // What the page wrote there for the user, which is no draft of theirs until they change it.
+  const [filled, setFilled] = useState(
+    initial.todo ? initial.prompt?.trim() : '',
+  );
   const [device, setDevice] = useState(initial.device ?? '');
   // Whom this is for: a boss, or '' for a new agent, as whoever opens the page with a place or a model means.
   const [whom, setWhom] = useState(() =>
@@ -353,8 +359,8 @@ export function NewTask(props: {
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    ref.current?.focus();
-  }, []);
+    if (props.shown) ref.current?.focus();
+  }, [props.shown]);
 
   const options = choices(props.info, props.devices);
   const none = options.length === 0;
@@ -364,6 +370,11 @@ export function NewTask(props: {
   const att = useDraftAttachments(chosen.id, '', setError);
   const pasted = usePastes(att.onPaste, begun.pastes);
   const message = joinMessage({ text: prompt, pastes: pasted.pastes });
+  const [talkFiles, setTalkFiles] = useState(0);
+  const has =
+    (message !== '' && message !== filled) || att.drafts.length + talkFiles > 0;
+  const { onDraft } = props;
+  useEffect(() => onDraft(has), [has, onDraft]);
 
   // A device that went offline falls back to this one.
   const target = chosen.id;
@@ -479,11 +490,15 @@ export function NewTask(props: {
     if (placed.current === initial || initial.device === undefined) return;
     placed.current = initial;
     if (initial.device !== chosen.id) pickDevice(initial.device);
-    if (initial.todo) {
+    if (initial.pick) setUserPick(initial.pick);
+    if (initial.prompt) {
       setWhom('');
-      const said = splitMessage(initial.prompt ?? '');
-      setPrompt(said.text);
-      pasted.set(said.pastes);
+      const said = splitMessage(initial.prompt);
+      // What the user wrote themselves stays below it.
+      const mine = message !== '' && message !== filled;
+      setPrompt(mine && prompt ? `${said.text}\n\n${prompt}` : said.text);
+      pasted.set(mine ? [...said.pastes, ...pasted.pastes] : said.pastes);
+      setFilled(initial.todo ? initial.prompt.trim() : '');
     }
     if (initial.workdir) {
       setWhom('');
@@ -584,6 +599,8 @@ export function NewTask(props: {
         // Without storage the agent's default is picked next time.
       }
       att.reset();
+      setPrompt('');
+      pasted.set([]);
       props.onCreated(r.data, chosen.id);
     } else setError(r.error);
   };
@@ -614,6 +631,8 @@ export function NewTask(props: {
               onText={setPrompt}
               pastes={pasted.pastes}
               onPastes={pasted.set}
+              onFiles={setTalkFiles}
+              shown={props.shown}
               onSaid={() => props.onBoss(boss)}
             />
           </>

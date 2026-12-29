@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isLongPaste, PASTED, pasteSize } from '../../shared/pasted';
+import type { SetDraft } from './drafts';
 import { Icon } from './Icon';
 
 // typed puts a pasted text after what is in the input.
@@ -26,8 +27,11 @@ export const pasteInto =
 export function usePastes(
   files: (e: React.ClipboardEvent) => void,
   initial: string[] = [],
+  // Where they are kept while the page is away; without it they go with the page.
+  kept?: [string[], SetDraft<string[]>],
 ) {
-  const [pastes, set] = useState(initial);
+  const own = useState(initial);
+  const [pastes, set] = kept ?? own;
   const onPaste = pasteInto(files, set);
   // More may have been pasted while the message was on its way.
   const sent = (what: string[]) =>

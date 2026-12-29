@@ -47,7 +47,7 @@ test('a logged-in device shows up online, and offline after it stops', async () 
   const counts = page.locator('.dsum');
   await expect(counts).toHaveText('2台在线');
   // The sidebar offers to show only one of them.
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await expect(
     page.getByRole('group', { name: '只看一台设备' }).getByRole('button'),
   ).toHaveText(['全部', '本机', 'box']);
