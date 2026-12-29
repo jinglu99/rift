@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   freshSeen,
+  hold,
   isUnseen,
   lastOpened,
   see,
@@ -33,6 +34,25 @@ const full = {
   },
   removeItem: () => {},
 };
+
+describe('the task before the user', () => {
+  const none = { key: '', fresh: false };
+
+  it('has news from when they came to it until they leave it', () => {
+    const came = hold(none, 'a', true);
+    // Being there they have looked at it.
+    expect(hold(came, 'a', false)).toBe(came);
+    expect(came).toEqual({ key: 'a', fresh: true });
+    expect(hold(came, 'b', false)).toEqual({ key: 'b', fresh: false });
+    expect(hold(came, '', false)).toEqual(none);
+  });
+
+  it('has news as well when it ends while they are there', () => {
+    const came = hold(none, 'a', false);
+    expect(hold(came, 'a', false)).toBe(came);
+    expect(hold(came, 'a', true)).toEqual({ key: 'a', fresh: true });
+  });
+});
 
 describe('what was looked at on this computer', () => {
   it('starts with everything from before as seen, and remembers where it started', () => {

@@ -53,6 +53,14 @@ export function isUnseen(t: DeviceTask, me: string, seen?: Seen): boolean {
   );
 }
 
+// Held is the task before the user, and whether it had news for them when they came to it or since.
+export type Held = { key: string; fresh: boolean };
+
+// hold keeps up with which task that is. It goes on having news until they leave it, or its row would move away from
+// under their eyes as soon as they opened it (decision 0246).
+export const hold = (was: Held, key: string, unseen: boolean): Held =>
+  was.key !== key || (unseen && !was.fresh) ? { key, fresh: unseen } : was;
+
 // unreadOf is how many answers of a boss the user has not read (decision 0235). What they read here counts at once,
 // before its device knows.
 export function unreadOf(t: DeviceTask, seen?: Seen): number {

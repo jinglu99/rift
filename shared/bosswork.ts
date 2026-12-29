@@ -48,14 +48,17 @@ export type BossWork = {
   less: string;
 };
 
-// bossWork is what a client shows below a boss (decision 0227): what waits for the user, then what goes on, then what is
-// stuck on a device that is away or was stopped, then what is finished, and at last what is over. What is on the board
+// bossWork is what a client shows below a boss (decision 0227): what waits for the user, then what goes on, then what has
+// news for them (decision 0246), then what is stuck on a device that is away or was stopped, then what is finished, and
+// at last what is over. What is on the board
 // is where the board has it, so that the same waits for the user everywhere (decision 0229); what is not goes by its
 // state.
 export function bossWork(
   b: Boss,
   boards: Boards,
   online: (device: string) => boolean,
+  // It came to an end the user has not looked at yet.
+  fresh: (t: DeviceTask) => boolean = () => false,
 ): BossWork {
   const places = taskPlaces(boards);
   const thingOf = (t: DeviceTask) => places.get(t.id);
@@ -134,7 +137,9 @@ export function bossWork(
     };
   };
   const open = [...going, ...away, ...stopped];
-  const behind = [...open, ...finished, ...over];
+  const calm = [...away, ...stopped, ...finished, ...over];
+  const news = calm.filter(fresh).sort(later);
+  const behind = [...going, ...news, ...calm.filter((t) => !news.includes(t))];
   const room = Math.max(0, FIRST - yours.length);
   const rest = behind.slice(room);
   const known = new Set([...yours, ...behind]);

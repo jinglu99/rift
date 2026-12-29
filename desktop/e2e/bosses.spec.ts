@@ -789,6 +789,44 @@ test('the work below a boss begins with three, and one button folds the whole li
   await expect(under).toHaveCount(3);
 });
 
+test('what is new below a boss comes before what was stopped, and stays put while it is looked at', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await begin(page);
+  const under = taskGroup(page, '总管').locator('.boss-under .item');
+  const give = (text: string) =>
+    say(
+      page,
+      `[[rift start_task ${JSON.stringify({ text, project: 'proj', off_board: true })}]]`,
+    );
+  const all = async () =>
+    (await riftdCall(rig.box.socket, 'GET', '/v1/tasks')).data as Task[];
+  for (const n of [1, 2, 3]) {
+    await give(`[[slow 6000${n}]]`);
+    const running = async () =>
+      (await all()).find((t) => t.status === 'running' && !t.role);
+    await expect.poll(async () => !!(await running())).toBe(true);
+    const { id } = (await running())!;
+    await riftdCall(rig.box.socket, 'POST', `/v1/tasks/${id}/interrupt`);
+    await expect
+      .poll(async () => (await all()).find((t) => t.id === id)?.status)
+      .toBe('interrupted');
+  }
+  await give('刚做完的');
+  await expect(under.first()).toContainText('刚做完的', { timeout: 20_000 });
+  await expect(under).toHaveCount(3);
+  await under.first().click();
+  await expect(page.locator('.head .title')).toHaveText('刚做完的');
+  // Looked at by now, it is still where it was clicked.
+  await expect(under.first().getByLabel('还没看过')).toHaveCount(0);
+  await expect(under.first()).toContainText('刚做完的');
+  await under.nth(1).click();
+  await expect(under.first()).not.toContainText('刚做完的');
+  await expect(under).toHaveCount(3);
+});
+
 test('what a boss said that was not read is a number at its face, which goes once it is read', async () => {
   const rig = await launchWeb();
   close = rig.close;
