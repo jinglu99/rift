@@ -212,6 +212,8 @@ export function App(props: { onAppearance: () => void }) {
   }>({});
   // The board shows instead of a task or the new-task page.
   const [board, setBoard] = useState(false);
+  // Counts how often the board was opened at what is over; 0 is at its beginning.
+  const [boardEnded, setBoardEnded] = useState(0);
   // The boss whose finished tasks the user is cleaning up, by its category.
   const [cleaning, setCleaning] = useState('');
   // n remounts the dialog so each opening starts empty with its own scope.
@@ -567,6 +569,7 @@ export function App(props: { onAppearance: () => void }) {
           waiting: w.waiting,
           running: w.running,
           finished: w.finished,
+          shown: w,
         };
       }),
     [living, works],
@@ -896,6 +899,12 @@ export function App(props: { onAppearance: () => void }) {
       boardWaiting={boardWaiting}
       onBoard={() => {
         setBoard(true);
+        setBoardEnded(0);
+        setSettings(null);
+      }}
+      onOlder={() => {
+        setBoard(true);
+        setBoardEnded((n) => n + 1);
         setSettings(null);
       }}
       settingsOpen={false}
@@ -1172,6 +1181,8 @@ export function App(props: { onAppearance: () => void }) {
             )}
             {board && !inSettings && (
               <BoardPage
+                key={boardEnded}
+                ended={boardEnded > 0}
                 boards={boards}
                 categories={categories}
                 devices={Object.keys(boards).filter(deviceOnline)}

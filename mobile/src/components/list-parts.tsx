@@ -1,6 +1,6 @@
 import { viewLabel } from '@shared/sessionlist';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DeviceFilter, Drop } from '@/components/device-filter';
@@ -20,6 +20,8 @@ import { usePalette } from '@/theme/use-palette';
 export function ListLine(props: {
   listing: TaskListing;
   onOnly(device: string | undefined): void;
+  // Stands at the very end of the line.
+  end?: ReactNode;
 }) {
   const c = usePalette();
   const { only, waitingOn } = props.listing;
@@ -74,6 +76,7 @@ export function ListLine(props: {
             {status}
           </Text>
         )}
+        {props.end && <View style={styles.end}>{props.end}</View>}
       </View>
       {devicesError && (
         <Text
@@ -172,6 +175,8 @@ const styles = StyleSheet.create({
   // The list beside a page can be too narrow for both choices in one line.
   wrap: { flexWrap: 'wrap', alignContent: 'center', rowGap: 0 },
   own: { flexBasis: 'auto', minHeight: 22 },
+  // The sign itself is in line with what is below it; the button around it is wider.
+  end: { marginLeft: 'auto', marginRight: -10 },
   status: { flex: 1, fontSize: 13, lineHeight: 18, textAlign: 'right' },
   p: { fontSize: 15, lineHeight: 21 },
   error: { paddingHorizontal: 20, paddingBottom: space.sm },

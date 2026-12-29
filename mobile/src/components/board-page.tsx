@@ -56,7 +56,7 @@ import { useAsk } from '@/rift/use-ask';
 import { useNow } from '@/rift/use-now';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 
 const VIEW = 'rift.board.view';
 const TAB = 'rift.board.tab';
@@ -76,7 +76,9 @@ export function BoardPage() {
   const [view, setView] = useState(() =>
     local.getItem(VIEW) === 'cards' ? 'cards' : 'list',
   );
-  const [history, setHistory] = useState(false);
+  // Led here for what is over.
+  const { ended } = useLocalSearchParams<{ ended?: string }>();
+  const [history, setHistory] = useState(!!ended);
   const [adding, setAdding] = useState(false);
   const { act, dialog, error } = useBoardActs();
   const keep = (t: Thing) => at === ALL || kindOf(t, categories) === at;

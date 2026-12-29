@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { UpdateBanner } from '@/components/app-update';
+import { FoldAll } from '@/components/bosses';
 import { Button } from '@/components/button';
 import { GroupView, RECENT, startIn } from '@/components/group-view';
 import { Icon } from '@/components/icon';
@@ -91,7 +92,13 @@ export function Home() {
       {ready ? (
         // Inside the edges of the screen, which the page keeps clear of by its padding.
         <View style={styles.main}>
-          {!section && <ListLine listing={listing} onOnly={setOnly} />}
+          {!section && (
+            <ListLine
+              listing={listing}
+              onOnly={setOnly}
+              end={view.group !== 'none' && <FoldAll listing={listing} />}
+            />
+          )}
           {section ? (
             <GroupView
               section={section}
