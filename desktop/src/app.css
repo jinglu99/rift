@@ -3667,6 +3667,15 @@ textarea.inp {
     max-width: 56px;
   }
 }
+/* The name of a task goes before where it is and how it stands. */
+@container (max-width: 420px) {
+  .ses-t col.c-where,
+  .ses-t col.c-st,
+  .ses-t tr > :nth-child(3),
+  .ses-t tr > :nth-child(4) {
+    display: none;
+  }
+}
 
 /* The conversation of a task, to read only (artboard session-list, record-view). */
 .dialog.rec {
@@ -6318,13 +6327,15 @@ input.pv-fi:focus,
 }
 /* On a phone the choices would leave the words beside them a column one or two characters wide. */
 @media (max-width: 560px) {
-  .gr:has(> .gr-l + .grow + .pv-seg) {
+  .gr:has(> .gr-l + .grow + :is(.pv-seg, .swatches, .stepper, .boss-line)) {
     flex-wrap: wrap;
   }
-  .gr:has(> .gr-l + .grow + .pv-seg) > .gr-l {
+  .gr:has(> .gr-l + .grow + :is(.pv-seg, .swatches, .stepper, .boss-line))
+    > .gr-l {
     flex: 1 0 100%;
   }
-  .gr:has(> .gr-l + .grow + .pv-seg) > .grow {
+  .gr:has(> .gr-l + .grow + :is(.pv-seg, .swatches, .stepper, .boss-line))
+    > .grow {
     display: none;
   }
 }
@@ -6505,4 +6516,85 @@ input.pv-fi:focus,
   color: var(--color-ink-3);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Settings in a phone's browser: what stands beside the words goes below them, and long words wrap. */
+@media (max-width: 560px) {
+  .phead {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .phead > .phead-t {
+    flex: 1 0 100%;
+  }
+  .phead .btn,
+  .phead .pv-seg,
+  .phead > select {
+    margin-left: 0;
+  }
+  .gh {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .gh > .sc {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .gh > .ext-acts {
+    order: 2;
+    margin-left: 0;
+  }
+  .gr > .pv-seg {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .gr > .pv-seg button {
+    padding: 0 8px;
+  }
+  .swatches {
+    gap: 5px;
+  }
+  .gr:has(> .v),
+  .ip-row {
+    white-space: nowrap;
+  }
+  .gr > .v,
+  .ip-row > .ips {
+    white-space: normal;
+  }
+  .gr > .pv-dev {
+    flex: 1 1 0;
+  }
+  .gr > .pv-dev + .grow {
+    display: none;
+  }
+  .gr > .pv-dev > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .gr:has(> .pv-dev ~ .btn) {
+    flex-wrap: wrap;
+  }
+  .gr:has(> .pv-dev ~ .btn) > .pv-dev {
+    flex: 1 0 calc(100% - 40px);
+  }
+  .as-list > button {
+    flex-direction: column;
+    gap: 0;
+  }
+  .as-list > button > span {
+    white-space: nowrap;
+  }
+  .aenv-inherit-row {
+    flex-wrap: wrap;
+  }
+  .aenv-inherit-row > .grow {
+    flex: 1 0 calc(100% - 56px);
+  }
+  .pfield .mono.grow {
+    overflow-wrap: anywhere;
+  }
+  .pfield > .drop {
+    width: 100%;
+    min-width: 0;
+  }
 }

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type net from 'node:net';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import {
   admin,
   launchWeb,
@@ -356,4 +356,111 @@ test('the web app opens a page served on a device in a tab of its own, out of re
     null,
   ]);
   await tab.close();
+});
+
+// cramped names what of a settings page cannot be read or reached: words in a column of a few characters, a control that
+// sticks out of its card or the window, and words that run below a control.
+const cramped = (page: Page) =>
+  page.evaluate(() => {
+    const bad: string[] = [];
+    const meets = (a: DOMRect, b: DOMRect) =>
+      Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    const seen = (r: DOMRect) => r.width > 0 && r.height > 0;
+    const root = document.querySelector('.page')!;
+    for (const el of root.querySelectorAll('button, input, select, .pv-seg')) {
+      const r = el.getBoundingClientRect();
+      if (!seen(r)) continue;
+      const card = el.closest('.grp, .boss-start')?.getBoundingClientRect();
+      const name = el.getAttribute('aria-label') || el.textContent;
+      if (r.right > innerWidth || (card && r.right > card.right + 1))
+        bad.push(`out: ${name}`);
+    }
+    for (const el of root.querySelectorAll<HTMLElement>('*')) {
+      const own = [...el.childNodes].filter(
+        (n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim(),
+      );
+      if (own.length === 0 || el.closest('button, select, textarea')) continue;
+      const lines = own.flatMap((n) => {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        return [...range.getClientRects()].filter(seen);
+      });
+      const text = el.textContent!.trim();
+      const wide = Math.max(0, ...lines.map((l) => l.width));
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      const rows = new Set(lines.map((l) => Math.round(l.top))).size;
+      if (rows > 2 && wide < 6 * size) bad.push(`narrow: ${text}`);
+      for (const c of el
+        .closest('.gr')
+        ?.querySelectorAll('button, input, select') ?? [])
+        if (lines.some((l) => meets(l, c.getBoundingClientRect())))
+          bad.push(`below a control: ${text}`);
+    }
+    return bad;
+  });
+
+test('settings can be read and used in a browser as narrow as a phone', async () => {
+  test.setTimeout(120_000);
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box, workdir } = rig;
+  await riftdCall(box.socket, 'POST', '/v1/tasks', {
+    agent: 'claude-code',
+    workdir,
+    permission_mode: 'ask',
+    prompt: '会员中心换一版首页',
+    client_msg_id: 'm1',
+  });
+  await loginWeb(page);
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '展开没有总管的项目' }).click();
+  await page.getByRole('button', { name: 'proj归小北' }).click();
+  await page.getByRole('button', { name: '让小北开始工作' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+
+  const fits = async () => {
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(() => cramped(page)).toEqual([]);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+  for (const [category, there] of [
+    ['通用', '“最近”保留多久'],
+    ['界面', '浅色模式'],
+    ['项目', '添加项目…'],
+    ['任务和对话', '会员中心换一版首页'],
+    ['Agent 配置', '默认推理强度'],
+    ['总管', '小北在工作'],
+    ['模型供应商', '设备上登录的 Agent 账号'],
+    ['记忆', '让 Agent 使用记忆'],
+  ])
+    await test.step(category, async () => {
+      await openSettings(page, category);
+      const words = page.locator('.page').getByText(there).first();
+      await expect(words).toBeVisible({ timeout: 20_000 });
+      for (const b of await page.getByRole('button', { name: /^展开：/ }).all())
+        await b.click();
+      await fits();
+      // What a page is for is still there: the name of a task, and which device is shown.
+      await page.setViewportSize({ width: 360, height: 800 });
+      await expect(words).toBeVisible();
+      await page.setViewportSize({ width: 1280, height: 800 });
+    });
+  await openSettings(page, '设备');
+  await page.locator('.drow').first().click();
+  await expect(
+    page
+      .getByText('插着电源时保持唤醒')
+      .or(page.getByText('对话文件夹'))
+      .first(),
+  ).toBeVisible({ timeout: 20_000 });
+  await fits();
+  await openSettings(page, '项目');
+  await page.locator('.prow').first().click();
+  await expect(page.getByText('继承设备默认').first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await fits();
 });
