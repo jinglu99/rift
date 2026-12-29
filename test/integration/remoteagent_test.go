@@ -157,6 +157,54 @@ func TestRemoteAgentAcrossOwnDevices(t *testing.T) {
 	}
 }
 
+// A restart of the device a task is on cuts it off like any other, though its agent is on another one, which hears that
+// it is no longer needed.
+func TestARestartCutsOffABorrowedAgent(t *testing.T) {
+	b := buildRiftd(t, "rifttest")
+	base := startRelayOnlyServer(t)
+	devs := map[string]*riftd{}
+	for _, name := range []string{"desk", "box"} {
+		devs[name] = prepareRiftd(t, b, []string{"--name", name, "--trust-refresh=200ms"})
+		devs[name].start()
+		login(t, devs[name], base)
+	}
+	desk, box := devs["desk"], devs["box"]
+	var info protocol.Info
+	box.do("GET", "/v1/info", nil, &info)
+	seesBox := func() bool {
+		var list []protocol.Device
+		desk.do("GET", "/v1/devices", nil, &list)
+		d, ok := device(list, info.DeviceID)
+		return ok && d.Online
+	}
+	eventually(t, "desk sees box", seesBox)
+	var task protocol.Task
+	if code := desk.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: desk.addProject(), Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAuto,
+		Prompt: "记住 42", ClientMsgID: "rc1", AgentDeviceID: info.DeviceID}, &task); code != 200 {
+		t.Fatalf("create = %d", code)
+	}
+	desk.wait(task.ID, protocol.TaskIdle)
+	send(t, desk, "", task.ID, "[[slow 60000]]", "rc2")
+	eventually(t, "it is at it", func() bool { return lastOf(desk.events(task.ID), protocol.EventTextDelta).Text != "" })
+
+	desk.stop()
+	logs := filepath.Join(box.home(), ".rift", "remote-runs", "logs")
+	eventually(t, "box drops the hosted run", func() bool {
+		entries, _ := os.ReadDir(logs)
+		return len(entries) == 0
+	})
+	desk.start()
+	got := desk.wait(task.ID, protocol.TaskInterrupted)
+	if got.CutOff == nil || got.CutOff.Cause != protocol.CutRestart {
+		t.Fatalf("%+v", got)
+	}
+	eventually(t, "desk sees box again", seesBox)
+	if code := desk.do("POST", "/v1/tasks/"+task.ID+"/continue", protocol.ContinueTaskRequest{CutOffID: got.CutOff.ID}, &task); code != 200 || task.CutOff != nil {
+		t.Fatalf("go on: %d %+v", code, task)
+	}
+	desk.wait(task.ID, protocol.TaskIdle)
+}
+
 // TestDelegatedRemoteAgent: X shares box with amy; amy runs a task on box with the Claude Code on her own laptop (decision 0072).
 func TestDelegatedRemoteAgent(t *testing.T) {
 	base := startRelayOnlyServer(t)
