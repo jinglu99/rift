@@ -17,13 +17,14 @@ const icon = path.resolve(__dirname, 'assets', 'icon');
 // RIFT_APP_VARIANT=test packages the test edition, which installs and runs beside the release one (decision 0156).
 const test = Boolean(process.env.RIFT_APP_VARIANT);
 const variant = variantNamed(process.env.RIFT_APP_VARIANT);
+const editionIcon = test ? `${icon}-test` : icon;
 
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
     name: variant.title,
     appBundleId: variant.appId,
-    icon: test ? `${icon}-test` : icon,
+    icon: editionIcon,
     extraResource: [riftd],
   },
   rebuildConfig: {},
@@ -44,8 +45,8 @@ const config: ForgeConfig = {
   makers: [
     new MakerSquirrel({ setupIcon: `${icon}.ico` }),
     new MakerZIP({}, ['darwin']),
-    new MakerRpm({ options: { icon: `${icon}.png` } }),
-    new MakerDeb({ options: { icon: `${icon}.png` } }),
+    new MakerRpm({ options: { icon: `${editionIcon}.png` } }),
+    new MakerDeb({ options: { icon: `${editionIcon}.png` } }),
   ],
   plugins: [
     new VitePlugin({
