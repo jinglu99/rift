@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import type { Boards } from '../../shared/board';
 import { type Boss, bossesOf } from '../../shared/bosses';
 import { bossWork } from '../../shared/bosswork';
 import { bossFolds, isFolded, withFolds } from '../../shared/foldall';
 import type { DeviceTask } from '../../shared/state';
-import type { Task } from '../../shared/types';
+import type { Task, Todo } from '../../shared/types';
 import { Bosses } from './Bosses';
 import { Group, type RowContext } from './SessionList';
 import { aTask } from './testtask';
@@ -62,11 +63,12 @@ const show = (p: {
   folded?: string[];
   all?: boolean;
   unseen?: string[];
+  boards?: Boards;
 }) => {
   const b = bossOf(p.tasks ?? five);
   return renderToStaticMarkup(
     <Bosses
-      bosses={[{ ...b, shown: bossWork(b, {}, () => true) }]}
+      bosses={[{ ...b, shown: bossWork(b, p.boards ?? {}, () => true) }]}
       c={context({ unseen: (x) => !!p.unseen?.includes(x.id) })}
       folded={new Set(p.folded)}
       onFold={none}
@@ -107,9 +109,13 @@ describe('the work below a boss in the sidebar', () => {
       active_at: '2026-12-20T11:00:00Z',
       updated_at: '2026-12-20T11:00:00Z',
     });
-    expect(show({ tasks: [...five, old] })).not.toContain('更早结束的');
-    expect(show({ tasks: [...five, old], all: true })).toContain('更早结束的');
-    expect(show({ all: true })).not.toContain('更早结束的');
+    const tasks = [...five, old];
+    const todo = { id: 'x', title: 'x', task_id: 'old', column: 'done' };
+    const boards = { '': { todos: [todo as Todo] } };
+    expect(show({ tasks, boards })).not.toContain('更早结束的');
+    expect(show({ tasks, boards, all: true })).toContain('更早结束的');
+    // It is not on the board, which would have nothing to show.
+    expect(show({ tasks, all: true })).not.toContain('更早结束的');
   });
 
   it('marks what was not looked at where it is out of sight', () => {

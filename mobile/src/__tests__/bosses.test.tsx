@@ -237,7 +237,7 @@ describe('folding the work of a boss', () => {
   });
 
   it('leads to what was over before on the board, once all shows', async () => {
-    const f = await begin({
+    await begin({
       size: phone,
       opened: ['work'],
       tasks: [
@@ -249,9 +249,12 @@ describe('folding the work of a boss', () => {
         }),
       ],
       prep: (f) =>
-        f.reply('GET', '/v1/devices/nA/v1/todos?q=&ended=1', { todos: [] }),
+        f.reply('GET', '/v1/devices/nA/v1/todos?q=&ended=1', {
+          todos: [
+            { id: 'x', title: '早做完的', task_id: 'old', column: 'done' },
+          ],
+        }),
     });
-    expect(f).toBeTruthy();
     expect(part().queryByText('更早结束的')).toBeNull();
     await fireEvent.press(part().getByText('查看更多，还有 1 件'));
     await fireEvent.press(part().getByText('更早结束的'));

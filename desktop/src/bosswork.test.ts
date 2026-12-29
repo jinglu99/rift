@@ -129,9 +129,17 @@ describe('bossWork', () => {
     const w = work([...going(4), t('d1'), t('d2'), t('stale', { hours: 30 })]);
     expect(ids(w.first)).toEqual(['g0', 'g1', 'g2']);
     expect(ids(w.rest)).toEqual(['g3', 'd1', 'd2']);
-    expect([w.more, w.older]).toEqual(['查看更多，还有 3 件', 1]);
+    expect(w.more).toBe('查看更多，还有 3 件');
     const over = work([t('d1'), t('d2')]);
     expect([ids(over.first), over.more]).toEqual([['d1', 'd2'], '']);
+  });
+
+  it('has what was over before only as far as the board has it', () => {
+    const tasks = [t('d'), t('stale', { hours: 30 })];
+    expect(work(tasks).older).toBe(0);
+    expect(work(tasks, ready('stale', { column: 'done' })).older).toBe(1);
+    // It came with the newest alone.
+    expect(work(tasks, { '': { todos: [], more_done: true } }).older).toBe(1);
   });
 
   it('does not take what is away or was stopped for done or going on', () => {

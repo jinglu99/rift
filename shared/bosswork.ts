@@ -37,7 +37,7 @@ export type BossWork = {
   // What always shows, and what is behind the line until the user asks for it.
   first: BossRow[];
   rest: BossRow[];
-  // How much was over before that, which is only on the board.
+  // How much of what is not here the board has among what is over.
   older: number;
   // The same by whether it is over, for where there is room for all.
   open: BossRow[];
@@ -145,7 +145,12 @@ export function bossWork(
     finished: finished.length,
     first: [...yours, ...behind.slice(0, room)].map(row),
     rest: rest.map(row),
-    older: b.work.filter((t) => !known.has(t)).length,
+    // A board that is not here in full may have the rest.
+    older: b.work.filter(
+      (t) =>
+        !known.has(t) &&
+        (placed(t) === 'done' || !!boards[t.device]?.more_done),
+    ).length,
     open: [...yours, ...open].map(row),
     unchecked: finished.map(row),
     done: over.map(row),
