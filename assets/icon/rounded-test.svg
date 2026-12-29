@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><clipPath id="tile"><path d="M23 0H77A23 23 0 0 1 100 23V77A23 23 0 0 1 77 100H23A23 23 0 0 1 0 77V23A23 23 0 0 1 23 0Z"/></clipPath><g clip-path="url(#tile)"><defs><linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbb740"/><stop offset="1" stop-color="#f08c00"/></linearGradient></defs><rect width="100" height="100" fill="url(#ground)"/><defs><linearGradient id="right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#fff3dc"/></linearGradient>
+    <clipPath id="left-half"><path d="M-9 -9H58L36 109H-9Z"/></clipPath><clipPath id="right-half"><path d="M64 -9H109V109H42Z"/></clipPath></defs>
+  <g clip-path="url(#left-half)"><rect x="17" y="27" width="66" height="54" rx="11" fill="#0f0f0f"/></g>
+  <g clip-path="url(#right-half)"><rect x="17" y="19" width="66" height="54" rx="11" fill="url(#right)"/></g>
+  <path d="M23 0H77A23 23 0 0 1 100 23V77A23 23 0 0 1 77 100H23A23 23 0 0 1 0 77V23A23 23 0 0 1 23 0Z" fill="none" stroke="#0f0f0f" stroke-opacity="0.14" stroke-width="1.6"/></g></svg>

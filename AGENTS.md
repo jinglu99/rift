@@ -106,7 +106,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make web` | 构建网页版并拷进 `internal/server/web/dist`，之后编译的 rift-server 就带网页；`make dist`、`make e2e` 会先跑它 |
 | `make dist` | 编译 Linux amd64、Linux arm64 和 macOS arm64 的 riftd、rift-server 到 `bin/<系统>-<架构>/`，用于部署 |
 | `make release` | 在 `make dist` 基础上把二进制、`install.sh` 和 `SHA256SUMS` 整理到 `bin/release/`；`install.sh` 和 rift-server 生成的安装命令都指向 `RELEASE_TAG`（默认 `dev-build` 测试包页面，推送 `v<版本>` 标签后 GitHub Actions 传 `v<版本>` 发布正式 Release，决策 0094）。正式版的签名清单由 `release.yml` 在安装包传齐后生成，之后才公开 Release（决策 0171） |
-| `make icons` | 按 `scripts/icons.cjs` 里的设计重新生成桌面端（`desktop/assets/`）和手机端（`mobile/assets/images/`）的全部图标，仅 macOS |
+| `make icons` | 按 `scripts/icons.cjs` 里的设计重新生成桌面端和网页版（`desktop/assets/`）、手机端（`mobile/assets/images/` 和安卓通知小图标）的全部图标，仅 macOS |
 | `make dev-riftd` | 启动本机 riftd（本地 socket `~/.rift/riftd.sock` + 调试端口 `127.0.0.1:17443`） |
 | `make mobile-native` | 用 gomobile 把手机节点打成 AAR（需要 Android SDK/NDK、JDK 17；不进 check 和 CI，下载不通时设 `GOPROXY`） |
 | `make mobile-apk` | 打出签名的 Android release 安装包 `bin/rift-<版本>-android-arm64.apk`；签名配置由 `RIFT_ANDROID_SIGNING` 指定（本地和 `release.yml` 共用，正式版 CI 用 `ANDROID_RELEASE_*` Secrets，决策 0026、0117），不进 check；正式版的证书和 `mobile/release-cert.sha256` 登记的不一致就报错，公开前还会和上一个正式版再比一次（决策 0224）；`RIFT_APP_VARIANT=test` 时打包名独立的测试版 `bin/rift-<版本>-test-android-arm64.apk`（`dev-build.yml` 强制用 `ANDROID_TEST_*` 专用测试密钥签名，本地不传 `RIFT_ANDROID_SIGNING` 时才退回调试密钥，决策 0075、0117） |
