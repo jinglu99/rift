@@ -26,6 +26,7 @@ import { routes } from '@shared/routes';
 import { type DeviceResult, merge } from '@shared/search';
 import { conversation, type DeviceTask, taskKey } from '@shared/state';
 import { turnEnds, turnTimes } from '@shared/turns';
+import { hideTasks } from '@shared/tasklink';
 import type { TaskSearchHit } from '@shared/types';
 import {
   facts,
@@ -596,7 +597,7 @@ function Inside(props: {
                   numberOfLines={6}
                   style={[styles.said, { color: c.text }]}
                 >
-                  {readable(l.quote.text) || l.quote.text}
+                  {readable(l.quote.text) || hideTasks(l.quote.text)}
                 </Text>
               </View>
             </Pressable>

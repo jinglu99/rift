@@ -8,6 +8,7 @@ import {
   panelRow,
   panelTalks,
   panelTasks,
+  rowKey,
   type TalkRow,
 } from '@shared/bosspanel';
 import { type BossRow, bossWork } from '@shared/bosswork';
@@ -136,8 +137,7 @@ function BossPanel(props: {
     });
     return (
       <WorkRow
-        // What was asked of it is over once it has changed.
-        key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
+        key={rowKey(r)}
         row={p}
         onOpen={() => go(r.task, 'asked')}
         act={() => (p.act?.does === 'settle' ? settle(r) : goOnWith(r.task))}
@@ -332,8 +332,9 @@ function WorkRow(props: {
     setBusy(true);
     setError('');
     const why = await props.act();
-    if (why === null) return;
-    setError(why);
+    // It may fail to go on in the very same way, with nothing to tell; asked twice, it still goes on once.
+    if (why === null && !isCut(t)) return;
+    setError(why ?? '');
     setBusy(false);
   };
   const dim = ['away', 'done', 'still', 'finished'].includes(look);

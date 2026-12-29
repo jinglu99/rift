@@ -1486,6 +1486,8 @@ type Visit = {
   line?: number | null;
 };
 
+const unreachable = '连不上任务所在的设备';
+
 export function TaskView(props: {
   task: DeviceTask;
   // Name of the device running the task; '本机' for this one.
@@ -1677,6 +1679,11 @@ export function TaskView(props: {
   const [text, setText] = useDraft(`text ${task.key}`, '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Kept with the draft: that is still there when the page comes back before the message has gone.
+  const [sending, setSending] = useDraft(`sending ${task.key}`, false);
+  useEffect(() => {
+    if (online) setError((e) => (e === unreachable ? '' : e));
+  }, [online]);
   const [previewAtt, setPreviewAtt] = useState<AttachmentRef | null>(null);
   const mdImages = useTaskImages(task, events, setPreviewAtt);
   const git = useTaskGit(task, online, mdImages.gen);
@@ -2154,9 +2161,18 @@ export function TaskView(props: {
   // What the user wrote; a quote alone says nothing.
   const words = joinMessage({ text, pastes: pasted.pastes });
   const send = async (mode?: SendMode) => {
+    if (sending || !canSend) return;
+    if (!online) return setError(unreachable);
+    setSending(true);
+    try {
+      await deliver(mode);
+    } finally {
+      setSending(false);
+    }
+  };
+  const deliver = async (mode?: SendMode) => {
     const { quotes } = quoting;
     const own = readyAttachmentIds(att.drafts);
-    if (hasUploading(att.drafts) || (!words && own.length === 0)) return;
     const files = new Set([...own, ...quotes.flatMap(filesOf)]);
     const tooMany = filesProblem(
       files.size + quotes.filter((q) => q.raw).length,
@@ -2294,7 +2310,7 @@ export function TaskView(props: {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const disabled = busy || !online;
+  const disabled = busy || sending || !online;
   const looking =
     focusSeq !== undefined &&
     !complete &&

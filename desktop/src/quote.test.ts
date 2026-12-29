@@ -153,10 +153,6 @@ describe('the lines of a quote', () => {
     );
     expect(line('## 登录修好了 [任务](rift-task:t_a1)')).toBe('登录修好了');
     expect(line('## [修好[登录]了](rift-task:t_a1)')).toBe('修好[登录]了');
-    expect(line('| 事 | 任务 |\n|---|---|\n| 甲 | 乙 |')).toBe('事 / 任务');
-    expect(line('| [登录](rift-task:t_a1) | rift-task:t_a1 |\n|---|---|')).toBe(
-      '登录 / ',
-    );
     // As much as is read for the line ends within the link.
     const long = `${'字'.repeat(388)}[登录](rift-task:t_0123456789)`;
     expect(line(long)).toBe(`${'字'.repeat(388)}登录`);

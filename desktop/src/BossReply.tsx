@@ -1,6 +1,7 @@
 import './bossreply.css';
 import { useContext, useMemo } from 'react';
-import { type Foot, hideTasks, replyParts } from '../../shared/bossreply';
+import { type Foot, replyParts } from '../../shared/bossreply';
+import { hideTasks } from '../../shared/tasklink';
 import type { Avatar } from '../../shared/types';
 import { OtherTasks, TaskButton } from './Bosses';
 import { Face } from './Face';

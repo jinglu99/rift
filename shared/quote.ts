@@ -3,6 +3,7 @@ import type { Block } from './state';
 import type { TurnEnd } from './turns';
 import { fromBody } from './hub';
 import { clockTime } from './format';
+import { hideTasks } from './tasklink';
 
 // Something said before that the user quotes in a message (decision 0232). It goes along whole, in the text of the
 // message, so that any agent gets it, also one that no longer remembers it. internal/protocol/quoted.go reads the same
@@ -159,7 +160,7 @@ const plain = (line: string) =>
 
 // readable is an answer without the marks it is written with, for where it is listed.
 export const readable = (text: string) =>
-  text
+  hideTasks(text)
     .split('\n')
     .filter((l) => !/^\s*(```|~~~|\|[\s:|-]+\|\s*$)/.test(l))
     .map(plain)
@@ -219,9 +220,10 @@ export function quoteLook(q: Quote): QuoteLook {
       more: '',
       shape: 'words',
     };
-  const lines = q.text.split('\n').filter((l) => l.trim());
+  const text = hideTasks(q.text);
+  const lines = text.split('\n').filter((l) => l.trim());
   const first = lines[0]?.trim() ?? '';
-  const chars = [...q.text].length;
+  const chars = [...text].length;
   const long = chars > LONG ? `共 ${chars.toLocaleString('en-US')} 字` : '';
   if (/^(```|~~~)/.test(first)) {
     const body = lines.slice(1).filter((l) => !/^\s*(```|~~~)/.test(l));
@@ -252,7 +254,7 @@ export function quoteLook(q: Quote): QuoteLook {
       shape: 'table',
     };
   // As much as may fit on a line: many an answer begins with a few words that say nothing yet.
-  const words = readable(q.text.slice(0, 2 * LONG));
+  const words = readable(text.slice(0, 2 * LONG));
   // A heading runs into what is below it.
   const line = /^#{1,6}\s/.test(first)
     ? words.replace(/^(.*[^\p{P}])\n/u, '$1：')

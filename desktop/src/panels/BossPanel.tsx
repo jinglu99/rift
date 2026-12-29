@@ -8,9 +8,11 @@ import {
   panelRow,
   panelTalks,
   panelTasks,
+  rowKey,
   type TalkRow,
 } from '../../../shared/bosspanel';
 import type { BossRow, BossWork } from '../../../shared/bosswork';
+import { isCut } from '../../../shared/cutoff';
 import type { DeviceTask } from '../../../shared/state';
 import type { Event } from '../../../shared/types';
 import { OtherTasks } from '../Bosses';
@@ -93,8 +95,7 @@ export function BossPanel(props: {
     });
     return (
       <WorkRow
-        // What was asked of it is over once it has changed.
-        key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
+        key={rowKey(r)}
         row={p}
         onOpen={() => go(r.task, 'asked')}
         act={() =>
@@ -260,8 +261,9 @@ function WorkRow(props: {
     setBusy(true);
     setError('');
     const why = await props.act();
-    if (why === null) return;
-    setError(why);
+    // It may fail to go on in the very same way, with nothing to tell; asked twice, it still goes on once.
+    if (why === null && !isCut(t)) return;
+    setError(why ?? '');
     setBusy(false);
   };
   const line = error || text;
