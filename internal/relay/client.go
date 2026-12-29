@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -22,7 +23,10 @@ import (
 
 const (
 	DefaultBackoffBase = time.Second
-	DefaultBackoffMax  = 60 * time.Second
+	DefaultBackoffMax  = 30 * time.Second
+
+	// dialTimeout bounds opening the control connection, which nothing else does.
+	dialTimeout = 15 * time.Second
 )
 
 type relayAddr string
@@ -65,10 +69,25 @@ func wsEndpoint(serverURL, path string) string {
 	}
 }
 
-func dialWS(ctx context.Context, hc *http.Client, serverURL, path, cred string) (*websocket.Conn, error) {
+func dialWS(ctx context.Context, hc *http.Client, serverURL, path, cred string) (*link, error) {
+	l := &link{quiet: DefaultQuiet}
+	client := http.Client{}
+	if hc != nil {
+		client = *hc
+	}
+	base := client.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	client.Transport = upgrade{base: base, link: l}
 	opts := &websocket.DialOptions{
-		HTTPClient: hc,
-		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + cred}},
+		HTTPClient: &client,
+		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + cred}, beatHeader: []string{"1"}},
+		// Only a control connection is pinged, and by every version of rift-server.
+		OnPingReceived: func(context.Context, []byte) bool {
+			l.wire.arm(l.quiet)
+			return true
+		},
 	}
 	ws, resp, err := websocket.Dial(ctx, wsEndpoint(serverURL, path), opts)
 	if err != nil {
@@ -84,7 +103,12 @@ func dialWS(ctx context.Context, hc *http.Client, serverURL, path, cred string) 
 		}
 		return nil, err
 	}
-	return ws, nil
+	l.Conn = ws
+	if every, err := time.ParseDuration(resp.Header.Get(beatHeader)); err == nil && every >= time.Millisecond {
+		l.every = every
+		l.wire.arm(quietPings * every)
+	}
+	return l, nil
 }
 
 // dialRetries are the waits after a relay dial is refused because the target has too many pending streams (decision 0233).
@@ -97,7 +121,7 @@ func Dial(ctx context.Context, hc *http.Client, serverURL, cred, targetDeviceID 
 		ws, err := dialWS(ctx, hc, serverURL, path, cred)
 		if err == nil {
 			// Stream lifetime outlives the dial context; the caller closes the returned net.Conn when done.
-			return streamConn(ws, relayAddr(targetDeviceID)), nil
+			return ws.stream(relayAddr(targetDeviceID)), nil
 		}
 		var se *StatusError
 		if !errors.As(err, &se) || se.Status != http.StatusTooManyRequests || attempt >= len(dialRetries) {
@@ -115,11 +139,13 @@ func Dial(ctx context.Context, hc *http.Client, serverURL, cred, targetDeviceID 
 
 // ListenerOptions configures the riftd-side relay control connection and inbound stream listener.
 type ListenerOptions struct {
-	ServerURL      string
-	Credential     string
-	HTTP           *http.Client
-	BackoffBase    time.Duration
-	BackoffMax     time.Duration
+	ServerURL   string
+	Credential  string
+	HTTP        *http.Client
+	BackoffBase time.Duration
+	BackoffMax  time.Duration
+	// Quiet is how long a rift-server that does not say how often it pings may be silent.
+	Quiet          time.Duration
 	OnOnline       func(bool)
 	OnTrustChanged func()
 	OnUnauthorized func()
@@ -146,6 +172,9 @@ func Listen(ctx context.Context, opt ListenerOptions) *Listener {
 	}
 	if opt.BackoffMax == 0 {
 		opt.BackoffMax = DefaultBackoffMax
+	}
+	if opt.Quiet == 0 {
+		opt.Quiet = DefaultQuiet
 	}
 	lctx, cancel := context.WithCancel(ctx)
 	l := &Listener{
@@ -183,7 +212,9 @@ func (l *Listener) run() {
 
 	backoff := l.opt.BackoffBase
 	for l.ctx.Err() == nil {
-		ws, err := dialWS(l.ctx, l.opt.HTTP, l.opt.ServerURL, "/v1/relay/listen", l.opt.Credential)
+		dctx, cancel := context.WithTimeout(l.ctx, dialTimeout)
+		ws, err := dialWS(dctx, l.opt.HTTP, l.opt.ServerURL, "/v1/relay/listen", l.opt.Credential)
+		cancel()
 		if err != nil {
 			if errors.Is(err, ErrUnauthorized) {
 				if l.opt.OnUnauthorized != nil {
@@ -198,9 +229,13 @@ func (l *Listener) run() {
 			continue
 		}
 
-		backoff = l.opt.BackoffBase
+		ws.quiet = l.opt.Quiet
+		began := time.Now()
 		l.setOnline(true)
-		replaced := l.serveControl(ws)
+		replaced := l.serveControl(ws.Conn)
+		if ws.wire.silent.Load() {
+			log.Print("和服务端的连接没有动静，已断开，准备重连")
+		}
 		_ = ws.Close(websocket.StatusNormalClosure, "")
 		l.setOnline(false)
 		if replaced {
@@ -208,6 +243,10 @@ func (l *Listener) run() {
 				l.opt.OnReplaced()
 			}
 			return
+		}
+		// One that does not last is no reason to start over at once, again and again.
+		if time.Since(began) >= l.opt.BackoffMax {
+			backoff = l.opt.BackoffBase
 		}
 		if !l.sleep(backoff) {
 			return
@@ -266,7 +305,7 @@ func (l *Listener) acceptStream(streamID string) {
 	if err != nil {
 		return
 	}
-	c := streamConn(ws, relayAddr(streamID))
+	c := ws.stream(relayAddr(streamID))
 	select {
 	case l.ch <- c:
 	case <-l.ctx.Done():

@@ -121,6 +121,62 @@ func TestControllerEndsWhenHostedRunIsGone(t *testing.T) {
 	}
 }
 
+// A connection that broke unnoticed is back within a minute. The task goes on after that instead of ending with the first
+// few polls that fail, and only gives up when the agent device stays away (decision 0244).
+func TestControllerOutlastsALostConnection(t *testing.T) {
+	const failing = 6
+	for _, tc := range []struct {
+		name      string
+		goneAfter time.Duration
+		survives  bool
+	}{{"back in time", time.Minute, true}, {"stays away", time.Millisecond, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var polls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req Request
+				_ = json.NewDecoder(r.Body).Decode(&req)
+				if req.Op == OpPoll && polls.Add(1) <= failing {
+					panic(http.ErrAbortHandler)
+				}
+				resp := Response{OK: true, RunID: req.RunID}
+				if req.Op == OpPoll {
+					resp.Closed = true
+					resp.Entries = []LogEntry{{Kind: EntryEvent, Event: &protocol.Event{Type: protocol.EventAssistantText, Text: "still here"}}}
+				}
+				_ = json.NewEncoder(w).Encode(resp)
+			}))
+			defer srv.Close()
+			sess, err := StartRemote(context.Background(), RemoteOptions{Client: srv.Client(), Endpoint: srv.URL,
+				Agent: protocol.AgentClaudeCode, Spec: agentSpec(t.TempDir()), GoneAfter: tc.goneAfter})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var evs []protocol.Event
+			timeout := time.After(20 * time.Second)
+			for done := false; !done; {
+				select {
+				case ev, ok := <-sess.Events():
+					if done = !ok; ok {
+						evs = append(evs, ev)
+					}
+				case <-timeout:
+					t.Fatal("the session neither went on nor ended")
+				}
+			}
+			if len(evs) != 1 {
+				t.Fatalf("events = %+v", evs)
+			}
+			if tc.survives && evs[0].Text != "still here" {
+				t.Fatalf("the task ended with %q", evs[0].Text)
+			}
+			if !tc.survives && evs[0].Broke != protocol.BrokeLink {
+				t.Fatalf("the task did not say that the connection was lost: %+v", evs[0])
+			}
+		})
+	}
+}
+
 func agentSpec(workdir string) agent.SessionSpec {
 	return agent.SessionSpec{SessionID: "sess1", Workdir: workdir}
 }

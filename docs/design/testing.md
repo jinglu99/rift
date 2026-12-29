@@ -44,6 +44,7 @@
 - **假供应商接口**：`test/fake-anthropic` 是零依赖的 Go 程序，只监听回环地址（`--addr`，默认随机端口，启动后在标准输出打印地址），`--key` 指定唯一认可的密钥，`--models` 指定模型；`GET /v1/models` 分两页返回（测翻页），`POST /v1/messages` 在密钥不对时回 401、模型不在列表里时回 400。`TestProviderProbeThroughRiftd` 经真实 riftd 覆盖获取列表、测试、错误密钥、未知模型、用已保存的供应商测试、地址改了被拒，并检查日志和 home 目录里没有密钥（决策 0084）。
 - **socket 路径**：macOS 上 unix socket 路径不能超过 104 字节，`t.TempDir()` 太深，用 `os.MkdirTemp("", "rift")`。
 - **睡眠和断网**：不让真实设备睡眠。`internal/tasks` 的 `Options.Clock` 换成假时钟（墙上时间往前跳、单调时间不动就是睡过），`Options.Online` 换成开关；连接断开用 `[[retry 0 10 100]]`（决策 0223）。
+- **半断的连接**（决策 0244）：不碰真实网络。`internal/relay/relaytest` 是夹在设备和服务端之间的一段路，`Break` 让已有连接两头都还开着、但什么都传不过去，`Slow` 限速。单测把间隔缩短；`TestRealtimeBrokenConnectionsAreBackWithinAMinute`（`-tags realtime`）用正式编译的程序按真实时间跑，约 2 分钟，`-v` 打印每一步用了几秒。
 - **Agent 会话**：假 Agent 输出的消息格式以 `test/fake-agents/fixtures/` 里的录制和手写素材为准（录制来源是真实 CLI 的输出，录制时去掉其中的令牌和个人路径）；适配器的解析单测直接回放这些素材。
 - **tailnet**：鉴权逻辑的单测注入 WhoIs 结果。多设备集成测试用 `-tags rifttest` 编译 riftd，经 `--fake-tailnet <目录>` 接入假 tailnet（决策 0014，正式构建不含它，由 `TestReleaseBuildHasNoFakeTailnet` 检查）。
 - **rift-server**：集成测试启动真实的 `rift-server` 二进制（要用假 Tailscale API 的用 `-tags rifttest` 编译，正式编译不读 Tailscale 配置，决策 0157；`init` 从标准输入读两次管理员密码），Tailscale API 用 `internal/server/tsapi/tsapitest` 假冒，加入密钥里带着标签，假 tailnet 据此给设备打标签。`RIFT_TEST_PASSWORD_ITERATIONS` 降低密码哈希次数；riftd 的 `--trust-refresh`（只在 `rifttest` 构建里）缩短拉信任快照和设备列表的间隔（决策 0061）。Go 单测用 `internal/server/servertest` 在进程内起服务端。

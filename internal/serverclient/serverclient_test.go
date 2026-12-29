@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/relay/relaytest"
 	"rift/internal/server/servertest"
 	"rift/internal/token"
 )
@@ -392,5 +393,51 @@ func TestAnswersWithoutWhatWasAskedFor(t *testing.T) {
 	}
 	if _, _, err := Login(context.Background(), nil, broken.URL, protocol.LoginRequest{Login: "bob", Password: "bob password", Device: d}); err == nil || !strings.Contains(err.Error(), "rift-server response") {
 		t.Fatalf("answer that is not a login = %v", err)
+	}
+}
+
+// HTTP/2 keeps one connection for everything asked of rift-server. When it breaks without a word, only asking the other
+// end shows it; the client without that is here to show that the connection really was broken.
+func TestBrokenServerConnectionIsReplaced(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	const wait = 200 * time.Millisecond
+	for _, tc := range []struct {
+		name string
+		hc   *http.Client
+		back bool
+	}{
+		{"asking", NewHTTP(wait, wait), true},
+		{"not asking", NewHTTP(0, 0), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := relaytest.New(t, srv.Listener.Addr().String())
+			tr := tc.hc.Transport.(*http.Transport)
+			tr.TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+			tc.hc.Timeout = wait
+			defer tc.hc.CloseIdleConnections()
+			url := strings.Replace(path.URL, "http://", "https://", 1)
+			resp, err := tc.hc.Get(url)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.ProtoMajor != 2 {
+				t.Fatalf("spoke %s", resp.Proto)
+			}
+			path.Break()
+			back := false
+			for end := time.Now().Add(3 * time.Second); !back && time.Now().Before(end); {
+				if resp, err := tc.hc.Get(url); err == nil {
+					resp.Body.Close()
+					back = true
+				}
+			}
+			if back != tc.back {
+				t.Fatalf("reached rift-server again = %v, want %v", back, tc.back)
+			}
+		})
 	}
 }

@@ -8,9 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"net/http"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"rift/internal/devices"
@@ -21,11 +21,13 @@ import (
 
 const incompatibleVersionMsg = "这台设备的 riftd 版本不兼容，请把两边都升级到最新版本"
 
-// refusedRetry is how soon a device that turned this one down is asked again: one that logged in again is refused by
-// the others until they have read that it is back (decision 0159).
-const refusedRetry = time.Second
-
-var errRefused = errors.New("对方拒绝了请求")
+// A device that is lost is asked for again after retryFirst, then less and less often but at least every retryMost, until
+// it has been gone for a heartbeat. One whose connection to rift-server broke is back within a minute (decision 0244),
+// and one that logged in again is refused until the others have read that (decision 0159).
+const (
+	retryFirst = time.Second
+	retryMost  = 10 * time.Second
+)
 
 type Server interface {
 	AccessibleDevices(ctx context.Context) ([]protocol.AccessibleDevice, error)
@@ -52,6 +54,8 @@ type Discoverer struct {
 
 	mu    sync.Mutex
 	cache []protocol.AccessibleDevice
+	// lost is since when a device that could be reached, or that rift-server says is there, cannot be.
+	lost map[string]time.Time
 }
 
 func (d *Discoverer) net() tailnet.Network {
@@ -68,8 +72,7 @@ func (d *Discoverer) capabilities() (serverTailnet, tryDirect bool) {
 	return d.ServerCapabilities()
 }
 
-// Run refreshes on connectivity changes and on each heartbeat until ctx ends, and sooner, less and less often, while a
-// device refuses this one.
+// Run refreshes on connectivity changes and on each heartbeat until ctx ends, and sooner after a device was lost.
 func (d *Discoverer) Run(ctx context.Context) {
 	hb := d.Heartbeat
 	if hb == 0 {
@@ -77,9 +80,9 @@ func (d *Discoverer) Run(ctx context.Context) {
 	}
 	t := time.NewTicker(hb)
 	defer t.Stop()
-	retry := refusedRetry
+	retry := retryFirst
 	for {
-		refused := d.Refresh(ctx)
+		d.Refresh(ctx)
 		if d.Refreshed != nil {
 			d.Refreshed(ctx)
 		}
@@ -88,24 +91,56 @@ func (d *Discoverer) Run(ctx context.Context) {
 			netCh = nw.Changes()
 		}
 		var again <-chan time.Time
-		switch {
-		case !refused:
-			retry = refusedRetry
-		case retry < hb:
-			again = time.After(retry)
-			retry *= 2
+		if d.lostWithin(hb) {
+			// Not all devices ask at the same moment for one that all of them lost.
+			again = time.After(time.Duration(float64(retry) * (0.8 + rand.Float64()*0.4)))
+			retry = min(retry*2, retryMost)
+		} else {
+			retry = retryFirst
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-netCh:
-			retry = refusedRetry
+			retry = retryFirst
 		case <-d.Changes:
-			retry = refusedRetry
+			retry = retryFirst
 		case <-again:
 		case <-t.C:
 		}
 	}
+}
+
+// lose notes that a device cannot be reached. Being told by rift-server that it is away is news only when it was not.
+func (d *Discoverer) lose(id string, told bool) {
+	if dev, ok := d.Dir.Get(id); told && !(ok && dev.Online) {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.lost == nil {
+		d.lost = map[string]time.Time{}
+	}
+	if _, ok := d.lost[id]; !ok {
+		d.lost[id] = time.Now()
+	}
+}
+
+func (d *Discoverer) found(id string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.lost, id)
+}
+
+func (d *Discoverer) lostWithin(span time.Duration) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, since := range d.lost {
+		if time.Since(since) < span {
+			return true
+		}
+	}
+	return false
 }
 
 // serverDevices falls back to the last good list so a server outage does not empty the directory.
@@ -121,8 +156,8 @@ func (d *Discoverer) serverDevices(ctx context.Context) []protocol.AccessibleDev
 	return list
 }
 
-// Refresh brings the directory up to date once, and says whether a device refused this one.
-func (d *Discoverer) Refresh(ctx context.Context) bool {
+// Refresh brings the directory up to date once.
+func (d *Discoverer) Refresh(ctx context.Context) {
 	byNode := map[string]tailnet.Peer{}
 	localTailnet := false
 	if nw := d.net(); nw != nil {
@@ -170,7 +205,6 @@ func (d *Discoverer) Refresh(ctx context.Context) bool {
 
 	keep := map[string]bool{}
 	var wg sync.WaitGroup
-	var refused atomic.Bool
 	for _, sd := range list {
 		if sd.DeviceID == "" || sd.DeviceID == d.SelfDeviceID {
 			continue
@@ -191,6 +225,7 @@ func (d *Discoverer) Refresh(ctx context.Context) bool {
 			if d.Dialer != nil {
 				d.Dialer.ClearPath(sd.DeviceID)
 			}
+			d.lose(sd.DeviceID, true)
 			d.Dir.Offline(fallback, meta, "")
 			continue
 		}
@@ -215,15 +250,14 @@ func (d *Discoverer) Refresh(ctx context.Context) bool {
 			started := time.Now()
 			info, err := d.handshake(ctx, sd.DeviceID)
 			if err != nil {
-				if errors.Is(err, errRefused) {
-					refused.Store(true)
-				}
 				reason := err.Error()
 				switch {
 				case errors.Is(err, peerlink.ErrIdentityChanged):
 					reason = peerlink.ErrIdentityChanged.Error()
 				case peerlink.IsALPNError(err):
 					reason = incompatibleVersionMsg
+				default:
+					d.lose(sd.DeviceID, false)
 				}
 				d.Dir.Offline(fallback, meta, reason)
 				return
@@ -237,13 +271,20 @@ func (d *Discoverer) Refresh(ctx context.Context) bool {
 					meta.DirectAddr = tsPeer.DirectAddr
 				}
 			}
+			d.found(sd.DeviceID)
 			meta.RTTMS = max(int(time.Since(started).Milliseconds()), 1)
 			d.Dir.Online(info, meta)
 		}()
 	}
 	wg.Wait()
 	d.Dir.Retain(keep)
-	return refused.Load()
+	d.mu.Lock()
+	for id := range d.lost {
+		if !keep[id] {
+			delete(d.lost, id)
+		}
+	}
+	d.mu.Unlock()
 }
 
 func (d *Discoverer) handshake(ctx context.Context, deviceID string) (protocol.Info, error) {
@@ -259,7 +300,7 @@ func (d *Discoverer) handshake(ctx context.Context, deviceID string) (protocol.I
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return protocol.Info{}, fmt.Errorf("%w（%d）", errRefused, resp.StatusCode)
+		return protocol.Info{}, fmt.Errorf("对方拒绝了请求（%d）", resp.StatusCode)
 	}
 	var info protocol.Info
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {

@@ -463,6 +463,70 @@ func TestRunSoonAsksADeviceAgainThatRefused(t *testing.T) {
 	waitFor(t, "the device that no longer refuses", func() bool { x, _ := dir.Get("d1"); return x.Online })
 }
 
+// A device whose connection to rift-server broke cannot be reached until it notices and connects again; it is asked for
+// well before the next heartbeat then, also when rift-server had it down as offline in between (decision 0244).
+func TestRunSoonFindsALostDeviceAgain(t *testing.T) {
+	var broken atomic.Bool
+	p := peer(t, func(w http.ResponseWriter, _ *http.Request) {
+		if broken.Load() {
+			panic(http.ErrAbortHandler)
+		}
+		_ = json.NewEncoder(w).Encode(protocol.Info{Name: "box", Protocol: protocol.Version})
+	})
+	there := protocol.AccessibleDevice{DeviceID: "d1", Name: "box", Mine: true, Pubkey: p.pub, RelayOnline: true, Protocol: protocol.Version}
+	away := there
+	away.RelayOnline = false
+	online := func(dir *devices.Directory) func() bool {
+		return func() bool { x, _ := dir.Get("d1"); return x.Online }
+	}
+	for _, tc := range []struct {
+		name string
+		lose func(srv *listServer)
+		find func(srv *listServer)
+	}{
+		{"cannot be reached", func(*listServer) { broken.Store(true) }, func(*listServer) { broken.Store(false) }},
+		{"offline at rift-server", func(srv *listServer) { srv.set(away) }, func(srv *listServer) { srv.set(there) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := &listServer{list: []protocol.AccessibleDevice{there}}
+			dir := devices.NewDirectory(nil)
+			d := newDiscoverer(&memNet{}, srv, p.addr, dir, time.Hour)
+			changes := make(chan struct{})
+			d.Changes = changes
+			run(t, d)
+			waitFor(t, "the device", online(dir))
+			tc.lose(srv)
+			changes <- struct{}{}
+			waitFor(t, "the loss", func() bool { return !online(dir)() })
+			tc.find(srv)
+			waitFor(t, "the device again", online(dir))
+		})
+	}
+}
+
+// A device that stays away is not asked for more often than the others once it has been gone for a heartbeat, and one
+// that was never there is no reason to ask more often at all.
+func TestADeviceGoneForLongIsLeftToTheHeartbeat(t *testing.T) {
+	d := &Discoverer{Dir: devices.NewDirectory(nil)}
+	d.lose("d1", true)
+	if d.lostWithin(time.Hour) {
+		t.Fatal("a device that was never online counts as lost")
+	}
+	d.lose("d1", false)
+	if !d.lostWithin(time.Hour) {
+		t.Fatal("a device that could not be reached does not count as lost")
+	}
+	time.Sleep(20 * time.Millisecond)
+	d.lose("d1", false)
+	if d.lostWithin(10 * time.Millisecond) {
+		t.Fatal("failing again made the loss new")
+	}
+	d.found("d1")
+	if d.lostWithin(time.Hour) {
+		t.Fatal("a device that is back still counts as lost")
+	}
+}
+
 // Each refresh tells the services that depend on which devices are online, such as the key sync (decision 0108), once
 // the directory says the new thing.
 func TestRunTellsOfEachRefresh(t *testing.T) {
