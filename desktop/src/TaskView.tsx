@@ -90,14 +90,15 @@ import { passedOver, type Thing } from '../../shared/board';
 import { Answered, Asks } from './Consent';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
+import { AsksBelow, useAsksBelow } from './asksbelow';
 import { atBottom, useFollow } from './follow';
 import { jumpTarget } from '../../shared/search';
 import { blockEl, showBlock, topOf } from './locate';
 import type { Spot } from '../../shared/spot';
 import { backTo, spotOf } from './spot';
 import {
-  asksNew,
   firstUnseen,
+  lineAt,
   readOn,
   unseenIndex,
   watched,
@@ -913,6 +914,8 @@ type BlocksProps = {
     block: (key: string) => void;
     open: (q: Quote, from: number) => void;
   };
+  // The block that what is new to the reader starts with, by its key.
+  newFrom?: string;
 };
 
 export function Blocks(props: BlocksProps) {
@@ -928,23 +931,37 @@ export function Blocks(props: BlocksProps) {
       />
     );
     const end = props.ends?.get(b.key);
-    if (!end) return block;
+    const starts = b.key === props.newFrom;
+    if (!end && !starts) return block;
     return [
+      starts && <NewLine key="new" />,
       block,
-      <TurnFooter
-        key={`end:${b.key}`}
-        end={end}
-        now={now}
-        onFork={props.onFork}
-        forkBlocked={
-          props.hidden?.has(end.endSeq)
-            ? '这一轮已经回退掉了，不能从这里分叉'
-            : props.forkBlocked
-        }
-        quoting={props.quoting}
-      />,
+      end && (
+        <TurnFooter
+          key={`end:${b.key}`}
+          end={end}
+          now={now}
+          onFork={props.onFork}
+          forkBlocked={
+            props.hidden?.has(end.endSeq)
+              ? '这一轮已经回退掉了，不能从这里分叉'
+              : props.forkBlocked
+          }
+          quoting={props.quoting}
+        />
+      ),
     ];
   });
+}
+
+// NewLine stands above what is new to the reader.
+function NewLine() {
+  const says = '以下是新消息';
+  return (
+    <div className="newline" role="separator" aria-label={says}>
+      {says}
+    </div>
+  );
 }
 
 // TurnFooter closes a turn with when it ended, how long it ran and, for a finished turn, a way to fork from it.
@@ -1409,8 +1426,9 @@ type Visit = {
   key: string;
   until: number;
   read: number;
-  began: number;
   state: 'new' | 'looking' | 'over';
+  // The event the line above what is new goes before (lineAt).
+  line?: number | null;
 };
 
 export function TaskView(props: {
@@ -1897,7 +1915,6 @@ export function TaskView(props: {
     key: '',
     until: 0,
     read: 0,
-    began: 0,
     state: 'over',
   });
   if (opened.current.key !== task.key && props.seenUntil !== undefined)
@@ -1905,9 +1922,17 @@ export function TaskView(props: {
       key: task.key,
       until: props.seenUntil,
       read: props.seenUntil,
-      began: Date.now(),
       state: 'new',
     };
+  // Once it is known it stays there, whatever comes in.
+  const view = opened.current;
+  if (view.line === undefined && view.key === task.key && historyReady)
+    view.line = lineAt(visible, view.until, complete, task.created_at);
+  const { line } = view;
+  const newFrom =
+    typeof line === 'number' && visible.some((e) => e.seq === line)
+      ? items[unseenIndex(items, line)]?.key
+      : undefined;
   // What came in before the history shows only once it is known where to start.
   const unplaced =
     opened.current.state !== 'over' &&
@@ -1934,20 +1959,20 @@ export function TaskView(props: {
       return;
     }
     over();
-    const el = items
-      .slice(unseenIndex(items, first.seq))
-      .map((b) => blockEl(feed, b.key))
-      .find((e) => e !== null);
+    const el =
+      feed.querySelector<HTMLElement>('.newline') ??
+      items
+        .slice(unseenIndex(items, first.seq))
+        .map((b) => blockEl(feed, b.key))
+        .find((e) => e !== null);
     if (el) lead(topOf(feed, el));
     else toBottom();
   });
-  // The board can come later than the conversation.
-  useLayoutEffect(() => {
-    const { until, began, state } = opened.current;
-    const feed = feedRef.current;
-    if (!feed || state !== 'over' || !led() || atBottom(feed)) return;
-    if (!props.focus && asksNew(props.asks, until, began)) toBottom();
-  });
+  const asksBelow = useAsksBelow(feedRef, props.asks);
+  const toAsks = () => {
+    opened.current.state = 'over';
+    asksBelow.go(follow);
+  };
   const { read } = props;
   const noteRead = () => {
     const v = opened.current;
@@ -2564,6 +2589,7 @@ export function TaskView(props: {
                           block: quoting.quoteBlock,
                           open: openQuote,
                         }}
+                        newFrom={newFrom}
                       />
                     </Detail.Provider>
                     {waitingReply && <Thinking />}
@@ -2576,12 +2602,15 @@ export function TaskView(props: {
                       onQuote={(t) => quoting.add([thingQuote(t)])}
                     />
                   </div>
-                  {follow.away && (
-                    <ToLatest
-                      unread={follow.unread}
-                      onClick={() => follow.toBottom(true)}
-                    />
-                  )}
+                  {follow.away &&
+                    (asksBelow.count > 0 ? (
+                      <AsksBelow count={asksBelow.count} onClick={toAsks} />
+                    ) : (
+                      <ToLatest
+                        unread={follow.unread}
+                        onClick={() => follow.toBottom(true)}
+                      />
+                    ))}
                 </div>
                 <div className="composer">
                   {(looking || props.back) && (

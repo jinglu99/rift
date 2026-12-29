@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { freshSeen, isUnseen, see } from '../../shared/seen';
 import { conversation, type DeviceTask } from '../../shared/state';
 import type { Event } from '../../shared/types';
-import type { Thing } from '../../shared/board';
 import {
-  asksNew,
   asOf,
   firstUnseen,
+  lineAt,
   readOn,
   seenUntil,
   unseenIndex,
@@ -174,19 +173,25 @@ describe('asOf', () => {
   });
 });
 
-describe('asksNew', () => {
-  const ask = (min: number, wait = 'major') =>
-    ({ wait, updated_at: at(min) }) as Thing;
-
-  it('is what waits for a yes since the user last looked', () => {
-    expect(asksNew([ask(3)], ms(2), ms(5))).toBe(true);
-    expect(asksNew([ask(1)], ms(2), ms(5))).toBe(false);
-    expect(asksNew([], ms(2), ms(5))).toBe(false);
+describe('lineAt', () => {
+  it('is above the first the user has not seen, below what they have', () => {
+    const events = [asks(0), says(1), says(3), says(4)];
+    expect(lineAt(events, ms(2), true)).toBe(events[2].seq);
   });
 
-  it('is not what was settled, nor what comes while they read', () => {
-    expect(asksNew([ask(3, '')], ms(2), ms(5))).toBe(false);
-    expect(asksNew([ask(6)], ms(2), ms(5))).toBe(false);
+  it('is nowhere when nothing is new, or all of it', () => {
+    expect(lineAt([asks(0), says(1)], ms(2), true)).toBeNull();
+    // Made on another device and not looked at yet: there is nothing old to tell it from.
+    expect(lineAt([asks(3), says(4)], ms(2), true, at(3))).toBeNull();
+  });
+
+  it('is below what a fork was made from, as the user knows that', () => {
+    const events = [asks(3), says(4), ev(5, { type: 'forked' }), says(6)];
+    expect(lineAt(events, ms(2), true, at(3))).toBe(events[3].seq);
+  });
+
+  it('is not known while an older page may hold an earlier one', () => {
+    expect(lineAt([says(3), says(4)], ms(2), false)).toBeUndefined();
   });
 });
 

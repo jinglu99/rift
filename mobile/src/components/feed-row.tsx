@@ -138,6 +138,8 @@ type Ctx = {
     quiet?: boolean;
     found(y: number): void;
   };
+  // The block that what is new to the reader starts with, by its key.
+  newFrom?: string;
 };
 
 const toolIcon = (tool: string): IconName => {
@@ -185,6 +187,7 @@ export function Blocks(props: Ctx & { items: Block[] }) {
     const end = ctx.ends?.get(b.key);
     return (
       <Fragment key={b.key}>
+        {b.key === ctx.newFrom && <NewLine />}
         <Place
           key={ctx.target?.key === b.key ? `to ${ctx.target.n}` : ''}
           k={b.key}
@@ -197,6 +200,21 @@ export function Blocks(props: Ctx & { items: Block[] }) {
       </Fragment>
     );
   });
+}
+
+// NewLine stands above what is new to the reader.
+function NewLine() {
+  const c = usePalette();
+  const rule = [styles.rule, { backgroundColor: c.separator }];
+  return (
+    <View style={styles.newLine}>
+      <View style={rule} />
+      <Text style={[styles.meta, { color: c.textSecondary }]}>
+        以下是新消息
+      </Text>
+      <View style={rule} />
+    </View>
+  );
 }
 
 const MARKED = 1800;
@@ -1158,6 +1176,8 @@ function InitRow({ block }: { block: InitBlock }) {
 }
 
 const styles = StyleSheet.create({
+  newLine: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth },
   target: {
     margin: -space.sm,
     padding: space.sm,

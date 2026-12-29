@@ -1,9 +1,8 @@
-import type { Thing } from '@shared/board';
 import type { Block, DeviceTask } from '@shared/state';
 import type { Event } from '@shared/types';
 import {
-  asksNew,
   firstUnseen,
+  lineAt,
   readOn,
   seenUntil,
   unseenIndex,
@@ -19,12 +18,16 @@ import {
 import type { useFollow } from '@/components/use-follow';
 import { useSeeing } from '@/components/use-seeing';
 import { useTaskStore } from '@/rift/tasks';
+import { space } from '@/theme/tokens';
 
 // How long after the user is back on a page that stayed open what they missed may still be coming in.
 const CATCH_UP = 5000;
 
 // How much of what came before stays in sight above what the reader is led to.
 export const ABOVE = 80;
+
+// How much the line above what is new takes, with the space below it.
+const LINE = 18 + space.md;
 
 // Visit is one time the page is on screen: what the user knew when it began, how far leading them on from there is, and
 // how far they have read by now.
@@ -37,6 +40,8 @@ type Visit = {
   state: 'new' | 'looking' | 'over';
   // They were taken to the top, where it says why there is no more.
   told?: boolean;
+  // The event the line above what is new goes before (lineAt).
+  line?: number | null;
 };
 
 // useUnseen has the page start at the block the user has not seen first, each time it comes on screen: when it is
@@ -114,6 +119,21 @@ export function useUnseen(p: {
           };
   }
 
+  // Once it is known it stays there, whatever comes in. For one who is back, what they missed can still be on its way.
+  const v = visit.current;
+  if (v.line === undefined && looking && p.ready && task) {
+    const late = v.n > 1 && Date.now() - v.began > CATCH_UP;
+    const line = late
+      ? null
+      : lineAt(p.visible, v.until, p.complete, task.created_at);
+    if (line !== null || v.n === 1 || late) v.line = line;
+  }
+  const { line } = v;
+  const newFrom =
+    typeof line === 'number' && p.visible.some((e) => e.seq === line)
+      ? p.items[unseenIndex(p.items, line)]?.key
+      : undefined;
+
   const settle = useCallback(() => {
     visit.current.state = 'over';
     setPlaced(true);
@@ -170,9 +190,10 @@ export function useUnseen(p: {
       if (ledTo.current === n) return;
       ledTo.current = n;
       setPlaced(true);
-      leadTo(Math.max(0, y - ABOVE));
+      const line = target?.key === newFrom ? LINE : 0;
+      leadTo(Math.max(0, y - line - ABOVE));
     },
-    [target, leadTo],
+    [target, newFrom, leadTo],
   );
   // drop is for when they go somewhere by themselves.
   const drop = useCallback(() => {
@@ -183,11 +204,6 @@ export function useUnseen(p: {
     drop();
     setTarget(undefined);
   }, [drop]);
-  // waits is whether one of asks is new to them in this visit.
-  const waits = useCallback((asks: Thing[]) => {
-    const { until, began, state } = visit.current;
-    return state === 'over' && asksNew(asks, until, began);
-  }, []);
   const noteRead = useCallback(() => void read.current(), []);
   return {
     target,
@@ -197,7 +213,8 @@ export function useUnseen(p: {
     // Not known yet where it starts; nothing is to show before, which would only jump.
     unplaced: looking && !placed && !p.failed,
     searching: visit.current.state === 'looking' && !p.failed,
-    waits,
+    // The block that what is new to them starts with, by its key.
+    newFrom,
     drop,
     clear,
   };
