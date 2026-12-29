@@ -374,6 +374,9 @@ test('in a browser as narrow as a phone the head has the name and every button',
     page,
     '[[rift start_task {"text":"看一下首页","title":"看一下首页","project":"proj"}]]',
   );
+  await expect(
+    page.getByRole('button', { name: '「看一下首页」这一轮做完了' }),
+  ).toBeVisible({ timeout: 20_000 });
   await say(
     page,
     '[[rift start_task {"text":"[[slow 60000]]","title":"换图片","project":"proj"}]]',
@@ -444,7 +447,7 @@ test('in a browser as narrow as a phone the head has the name and every button',
   await page.getByRole('button', { name: '收起左侧栏', exact: true }).click();
   await fits(390);
   await fits(360);
-  await page.keyboard.press('Meta+BracketLeft');
+  await page.keyboard.press('Meta+[');
   await expect(title).toHaveText('小北');
   await expect(page.getByLabel('消息', { exact: true })).toHaveValue(
     '没写完的话',
