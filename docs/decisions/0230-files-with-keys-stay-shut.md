@@ -1,6 +1,6 @@
 # 0230 存密钥的文件任何档位都不给任务打开；密钥进了对话就遮掉并提醒更换
 
-> 日期：2026-12-28 ｜ 状态：生效 ｜ 级别：重要（安全红线，负责人 2026-12-28 批准做[方案](../plans/provider-key-storage.md)的第 1 步，并选了“直接拒绝、不弹窗”）｜ 修改 [0142](0142-full-access-never-asks.md) 第 1 条，补充 [0203](0203-agents-need-leave-for-riftd.md)、[0220](0220-provider-keys-stay-out-of-conversations.md)
+> 日期：2026-12-28 ｜ 状态：生效（检查由 [0248](0248-the-guard-looks-again.md) 补全）｜ 级别：重要（安全红线，负责人 2026-12-28 批准做[方案](../plans/provider-key-storage.md)的第 1 步，并选了“直接拒绝、不弹窗”）｜ 修改 [0142](0142-full-access-never-asks.md) 第 1 条，补充 [0203](0203-agents-need-leave-for-riftd.md)、[0220](0220-provider-keys-stay-out-of-conversations.md)
 
 ## 背景
 
