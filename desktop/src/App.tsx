@@ -1305,11 +1305,16 @@ export function App(props: { onAppearance: () => void }) {
                   bosses={bosses.filter(
                     (b) => b.category && deviceOnline(b.device),
                   )}
-                  onBoss={(b) => select(b.key)}
+                  onBoss={(b) => {
+                    setDrafted(false);
+                    select(b.key);
+                  }}
                   deviceName={deviceName}
                   onProjects={loadProjects}
                   onCreated={(t, device) => {
                     setDraft({});
+                    // Sent: the page goes as the conversation comes, not a moment later.
+                    setDrafted(false);
                     void loadProjects(device);
                     select(taskKey(device, t.id));
                   }}

@@ -142,9 +142,20 @@ test('what is written stays in each conversation and on the new-task page, where
   await openNewTask(page);
   await expect(what(page)).toHaveValue('新任务没写完');
 
-  // Sent, it is gone for good.
+  // Sent, it is gone for good, and at no moment is the page there beside the conversation.
+  await page.evaluate(() => {
+    const count = () =>
+      document.querySelectorAll('.main > .head .title').length;
+    new MutationObserver(() => {
+      const { most = '0' } = document.body.dataset;
+      document.body.dataset.most = `${Math.max(Number(most), count())}`;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await what(page).press('Enter');
-  await expect(title(page)).toHaveText('新任务没写完');
+  await expect(
+    page.locator('.main > .head .title', { hasText: '新任务没写完' }),
+  ).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-most', '1');
   await openNewTask(page);
   await expect(what(page)).toHaveValue('');
   await open('第二段');
