@@ -1335,7 +1335,7 @@ func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
 		spec.ToolsConfig = m.toolsConfig(t)
 	}
 	if t.kin.bossy() {
-		spec.DisallowedTools = bossNever
+		spec.DisallowedTools, spec.AskAllCommands = bossNever, true
 	}
 	return spec
 }
@@ -1892,13 +1892,14 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 		return m.decideHub(t, req), ""
 	}
 	if t.kin.bossy() {
-		return m.decideBoss(t, tool, input)
+		if tool != "Bash" {
+			return m.decideBoss(t, tool, input)
+		}
+		if why := m.bossOpens(t, input); why != "" {
+			return policy.Deny, why
+		}
 	}
-	mode := t.t.PermissionMode
-	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
-	if t.t.PlanMode {
-		mode = protocol.PermissionAsk
-	}
+	mode := m.modeOf(t)
 	names, inner := m.envUse(t, tool, input)
 	sets := m.envSets(t, tool, input)
 	if len(sets) > 0 && len(m.secretsOf(sets)) < len(sets) {
@@ -1948,11 +1949,14 @@ func commandOf(input map[string]any) string {
 func (m *Manager) look(t *task, input map[string]any, always []string) policy.Look {
 	l := policy.Look{Dir: runsIn(t.t.Workdir, input), Always: always}
 	roots := []string{t.t.Workdir}
-	if !t.t.Chat {
+	switch {
+	case t.kin.bossy():
+		roots = append(roots, m.projectsOf(t.kin.category)...)
+	case !t.t.Chat:
 		roots = append(roots, m.projectDir(t))
 	}
 	may := func(p string) bool { return workdirs.Within(p, t.t.Workdir, roots) }
-	if t.t.PermissionMode == protocol.PermissionAuto && !t.t.PlanMode && may(l.Dir) {
+	if m.modeOf(t) == protocol.PermissionAuto && may(l.Dir) {
 		l.May = may
 	}
 	return l

@@ -153,6 +153,6 @@ func (m *Manager) askNew(ctx context.Context, t protocol.Todo, q string) (func(c
 	if err != nil {
 		return nil, err
 	}
-	spec.SessionID, spec.Resume, spec.Plan, spec.DisallowedTools = tmp.t.AgentSessionID, false, false, bossNever
+	spec.SessionID, spec.Resume, spec.Plan, spec.DisallowedTools = tmp.t.AgentSessionID, false, false, answerNever
 	return m.askOnce(ad, spec, release, tmp, "（只回答下面的问题，可以看项目里的文件，不要改任何东西。）\n\n"+q), nil
 }

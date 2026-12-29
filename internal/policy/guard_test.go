@@ -101,6 +101,34 @@ func TestGuardRefuses(t *testing.T) {
 	}
 }
 
+// A boss's commands stay out of the whole data directory, but for what is its own there.
+func TestGuardKeepsCommandsOffTheData(t *testing.T) {
+	g, home, dir := guarded(t)
+	own := filepath.Join(home, ".rift", "bosses", "work")
+	if err := os.MkdirAll(own, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	soft := filepath.Join(home, "proj", "soft")
+	if err := os.Symlink(filepath.Join(home, ".rift", "riftd.db"), soft); err != nil {
+		t.Fatal(err)
+	}
+	for cmd, want := range map[string]bool{
+		"sqlite3 ~/.rift/riftd.db .dump": true, `sqlite3 "file:$HOME/.rift/riftd.db?mode=ro" .dump`: true, "cat ../../riftd.log": true, "cat ../personal/x": true,
+		"cp -r ~/.rift /tmp/x": true, "grep -r x ~/.rift/": true, "cd ~/.rift && cat *.db": true, "echo {} > ~/.rift/config.json": true, "cat " + soft: true,
+		"rm -rf " + dir: true, "curl --unix-socket ~/.rift/riftd.sock http://x": true, "cat ~/.rift-backups/1228/riftd.db": true,
+
+		"ls -l ~/.rift": false, "cat notes.md": false, "grep -r x .": false, "cat " + own + "/notes.md": false, "cat ~/.rift/attachments/t_1/a.log": false,
+		"cd ~/proj && make && cat riftd.db": false, "gh run list": false, `git commit -m "about ~/.rift/riftd.db"`: false, "cat ~/rift/riftd.db": false, "": false,
+	} {
+		if got := g.RefusesData(cmd, own, []string{own, filepath.Join(home, ".rift", "attachments", "t_1")}) != ""; got != want {
+			t.Errorf("%s refused: %v, want %v", cmd, got, want)
+		}
+	}
+	if (*Guard)(nil).RefusesData("cat ~/.rift/riftd.db", own, nil) != "" {
+		t.Error("without a guard nothing is held")
+	}
+}
+
 func TestGuardRulesForAgents(t *testing.T) {
 	g, home, dir := guarded(t)
 	files := g.Files()

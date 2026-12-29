@@ -341,6 +341,7 @@ describe('what other tasks bring into a conversation', () => {
     for (const mode of ['ask', 'auto', 'all'] as const) {
       expect(workerNote(mode)).toContain('只管之后新派的任务');
       expect(workerNote(mode)).toContain('用更严的');
+      expect(workerNote(mode)).toContain('总管自己运行命令也按这个');
     }
   });
 
@@ -363,6 +364,7 @@ describe('what other tasks bring into a conversation', () => {
     expect(text).toContain('同时最多做 6 件');
     expect(text).toContain('完全放行，都不用你批准');
     expect(text).toContain('派到你的其他设备也一样');
+    expect(text).toContain('总管自己运行命令也按这个');
     expect(permissionTitle('mcp__rift__create_boss')).toBe(
       '要新建这个总管吗？',
     );

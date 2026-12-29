@@ -23,6 +23,9 @@ const refusal = "这里存着 Rift 的密钥或登录凭证，打开后会留在
 const GuardBrief = "## Rift 的密钥文件\nRift 的数据文件夹（主目录下 .rift 开头的）里，存密钥和登录凭证的文件不能打开、修改或复制，“完全放行”也一样：内容会留在对话里，也会发给模型供应商。" +
 	"被拒绝时不要换脚本或别的办法绕过。要用凭证请用 rift-env；确实要看或改，请用户自己来。同一个文件夹里的日志等其他文件照常能看。"
 
+const dataRefusal = "这里是 Rift 自己的数据，总管的命令不能打开或修改，不要换脚本、复制等办法绕过。" +
+	"看任务和记忆用 list_tasks、read_task、search_memory；批准事情和改设置请用户自己来；要查 Rift 自己的问题，派一个任务去看"
+
 // Guard keeps agents from the files riftd has credentials in, whatever a task may do otherwise (decision 0230). It stops
 // what names such a file, not a program that opens it by itself. nil keeps them from nothing.
 type Guard struct {
@@ -57,8 +60,34 @@ func (g *Guard) Refuses(tool string, input map[string]any, dir string) string {
 			return refusal
 		}
 	}
-	if cmd, _ := input["command"].(string); tool == "Bash" && g.opens(cmd, dir) {
+	if cmd, _ := input["command"].(string); tool == "Bash" && g.opens(cmd, dir, g.Holds) {
 		return refusal
+	}
+	return ""
+}
+
+// RefusesData says why a command may not touch anything in the data directories; free are the folders in there that are not
+// meant. It sees as much as Refuses does.
+func (g *Guard) RefusesData(cmd, dir string, free []string) string {
+	if g == nil {
+		return ""
+	}
+	open := make([]string, 0, 2*len(free))
+	for _, f := range free {
+		open = append(open, filepath.Clean(f), follow(f))
+	}
+	shut := func(p, dir string) bool {
+		p = g.abs(p, dir)
+		return slices.ContainsFunc([]string{filepath.Clean(p), follow(p)}, func(at string) bool {
+			// The directory itself counts as well.
+			if _, ok := g.inside(at + "/x"); !ok {
+				return false
+			}
+			return !slices.ContainsFunc(open, func(f string) bool { _, in := below(at+"/x", f); return in })
+		})
+	}
+	if g.opens(cmd, dir, shut) {
+		return dataRefusal
 	}
 	return ""
 }
@@ -244,9 +273,9 @@ func literal(p string) string {
 // tellNames are commands that say something about what they are pointed at, or repeat it, and do not open it.
 var tellNames = strings.Fields("ls stat du test [ file find basename dirname realpath readlink echo printf")
 
-// opens is whether a shell command names one of the files where it may open it. Only what is plain to see counts: a
+// opens is whether a shell command names something shut where it may open it. Only what is plain to see counts: a
 // variable, a script or another shell in it is not looked into.
-func (g *Guard) opens(cmd, dir string) bool {
+func (g *Guard) opens(cmd, dir string, shut func(p, dir string) bool) bool {
 	name := ""
 	for _, w := range commandWords(cmd) {
 		switch {
@@ -269,15 +298,20 @@ func (g *Guard) opens(cmd, dir string) bool {
 		if i := strings.LastIndexAny(w.text, "=@"); i >= 0 {
 			words = append(words, w.text[i+1:])
 		}
+		// sqlite3 takes a file this way too.
+		if p, ok := strings.CutPrefix(w.text, "file:"); ok {
+			p, _, _ = strings.Cut(p, "?")
+			words = append(words, p)
+		}
 		for _, p := range words {
-			if g.Holds(p, dir) {
+			if shut(p, dir) {
 				return true
 			}
 			if at := g.abs(p, dir); strings.ContainsAny(p, "*?[") {
 				if _, ok := g.inside(follow(filepath.Dir(at)) + "/x"); !ok {
 					continue
 				}
-				if found, _ := filepath.Glob(at); slices.ContainsFunc(found, func(f string) bool { return g.Holds(f, dir) }) {
+				if found, _ := filepath.Glob(at); slices.ContainsFunc(found, func(f string) bool { return shut(f, dir) }) {
 					return true
 				}
 			}

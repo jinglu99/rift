@@ -147,12 +147,17 @@ func settingsJSON(spec agent.SessionSpec) string {
 		s["env"] = env
 	}
 	perms := map[string]any{}
-	if len(spec.AskCommands) > 0 {
-		// Claude Code runs what the user's settings allow without a word to riftd; an ask rule goes before those.
-		ask := make([]string, len(spec.AskCommands))
-		for i, c := range spec.AskCommands {
-			ask[i] = "Bash(" + c + ":*)"
-		}
+	// Claude Code runs what the user's settings allow without a word to riftd; an ask rule goes before those.
+	var ask []string
+	for _, c := range spec.AskCommands {
+		ask = append(ask, "Bash("+c+":*)")
+	}
+	if spec.AskAllCommands {
+		ask = append(ask, "Bash")
+		// In the user's sandbox it would pass over that rule.
+		s["sandbox"] = map[string]any{"autoAllowBashIfSandboxed": false}
+	}
+	if len(ask) > 0 {
 		perms["ask"] = ask
 	}
 	if keep := spec.Guard.Patterns(); len(keep) > 0 {

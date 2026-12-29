@@ -696,6 +696,22 @@ func TestSettingsAskCommands(t *testing.T) {
 	}
 }
 
+func TestSettingsAskAllCommands(t *testing.T) {
+	var s struct {
+		Permissions struct{ Ask []string }
+		Sandbox     map[string]any
+	}
+	if err := json.Unmarshal([]byte(settingsJSON(agent.SessionSpec{AskCommands: []string{"rift-env"}, AskAllCommands: true})), &s); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(s.Permissions.Ask, "Bash") || s.Sandbox["autoAllowBashIfSandboxed"] != false {
+		t.Errorf("settings = %+v", s)
+	}
+	if got := settingsJSON(agent.SessionSpec{AskCommands: []string{"rift-env"}}); strings.Contains(got, "sandbox") || strings.Contains(got, `"Bash"`) {
+		t.Errorf("other tasks: %s", got)
+	}
+}
+
 func TestSettingsKeepFilesShut(t *testing.T) {
 	var s struct {
 		Permissions struct{ Ask, Deny []string }

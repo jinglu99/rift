@@ -25,7 +25,7 @@ type bossed struct {
 	app, blog string
 }
 
-func newBossed(t *testing.T) *bossed {
+func newBossed(t *testing.T, change ...func(*Options)) *bossed {
 	t.Helper()
 	e := setup(t)
 	e.m.Close()
@@ -36,6 +36,9 @@ func newBossed(t *testing.T) *bossed {
 	e.opt.AgentTools = &AgentTools{Command: "/bin/true", Socket: "/nowhere"}
 	e.opt.ReportDelay = 20 * time.Millisecond
 	e.opt.Bosses = cats
+	for _, c := range change {
+		c(&e.opt)
+	}
 	b := &bossed{hubEnv: &hubEnv{env: e}, cats: cats}
 	for name, to := range map[string]*string{"app": &b.app, "blog": &b.blog} {
 		dir := filepath.Join(filepath.Dir(e.workdir), name)
@@ -129,7 +132,8 @@ func TestBossDoesNotDoTheWorkItself(t *testing.T) {
 			input map[string]any
 			want  policy.Outcome
 		}{
-			{"Bash", map[string]any{"command": "ls"}, policy.Deny},
+			{"Bash", map[string]any{"command": "ls"}, policy.Allow},
+			{"Bash", map[string]any{"command": "touch a.go"}, policy.Ask},
 			{"Write", map[string]any{"file_path": filepath.Join(b.app, "a.go")}, policy.Deny},
 			{"Edit", map[string]any{"file_path": filepath.Join(b.app, "a.go")}, policy.Deny},
 			{"Agent", map[string]any{}, policy.Deny},
@@ -146,7 +150,7 @@ func TestBossDoesNotDoTheWorkItself(t *testing.T) {
 			}
 		}
 		spec := b.m.specOf(x, false)
-		if !slices.Contains(spec.DisallowedTools, "Bash") || !slices.Contains(spec.DisallowedTools, "Edit") {
+		if !slices.Contains(spec.DisallowedTools, "Edit") {
 			t.Errorf("Claude Code keeps %v", spec.DisallowedTools)
 		}
 	})
