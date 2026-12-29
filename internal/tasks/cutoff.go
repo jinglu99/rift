@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/store"
 )
 
 const (
@@ -378,11 +379,7 @@ func (m *Manager) owesCut(ctx context.Context, t *task) error {
 	from := protocol.MessageFrom{TaskID: t.t.ID, Title: m.boardTitle(ctx, t.t), Kind: protocol.MessageCut}
 	device, to := m.hears(t.kin)
 	if device != "" {
-		if m.opt.Peers == nil || !slices.ContainsFunc(m.opt.Peers.List(), func(d protocol.Device) bool { return d.Info.DeviceID == device && d.Info.CutNotes }) {
-			// An older riftd would take it for the end of the work.
-			return nil
-		}
-		if err := m.opt.Store.PassOn(ctx, "c_"+t.t.CutOff.ID, device, to, from, ""); err != nil {
+		if err := m.opt.Store.PassOn(ctx, cutReport(t.t.CutOff), device, to, from, ""); err != nil {
 			return err
 		}
 		m.pumps.Go(func() { m.sendOut(context.Background()) })
@@ -392,6 +389,15 @@ func (m *Manager) owesCut(ctx context.Context, t *task) error {
 	c := *t.t.CutOff
 	c.Noted = true
 	return m.setCut(ctx, t, &c)
+}
+
+// cutReport is the id of the word another device gets of c.
+func cutReport(c *protocol.CutOff) string { return "c_" + c.ID }
+
+// stillCut is whether what o tells of a task here is so now: it may have waited long, and the task gone on meanwhile.
+func (m *Manager) stillCut(ctx context.Context, o store.Outgoing) bool {
+	t, err := m.Task(ctx, o.From.TaskID)
+	return err == nil && t.CutOff != nil && cutReport(t.CutOff) == o.ID
 }
 
 // noteCut leaves one line in the conversation of id on work it gave away, and has its agent know of it when it is next

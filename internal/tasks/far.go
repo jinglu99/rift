@@ -699,19 +699,19 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		log.Printf("reports for other devices: %v", err)
 		return
 	}
-	online, deaf := map[string]bool{}, map[string]bool{}
+	online := map[string]protocol.Info{}
 	if len(out) > 0 {
 		for _, d := range m.opt.Peers.List() {
-			online[d.Info.DeviceID], deaf[d.Info.DeviceID] = d.Online, d.Online && !d.Info.TodoAsks
+			if d.Online {
+				online[d.Info.DeviceID] = d.Info
+			}
 		}
 	}
 	for _, o := range out {
-		if o.From.Answer != nil && deaf[o.DeviceID] {
-			// A Rift from before would turn it down for good; its boss sees on the board how things are.
-			if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
-				log.Print(err)
-				return
-			}
+		// One that came from yet another device is passed on as it is.
+		ownCut := o.From.Kind == protocol.MessageCut && o.From.DeviceID == ""
+		if ownCut && !m.stillCut(ctx, o) {
+			// Kept all the same: it is cut off again when it goes on and breaks before it says anything.
 			continue
 		}
 		if o.From.Kind == protocol.MessageAsked {
@@ -746,7 +746,20 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 			}
 			o.DeviceID, o.ParentTaskID = device, task
 		}
-		if !online[o.DeviceID] {
+		to, ok := online[o.DeviceID]
+		if !ok {
+			continue
+		}
+		if o.From.Answer != nil && !to.TodoAsks || o.From.Kind == protocol.MessageCut && !to.CutNotes {
+			// A Rift from before turns it down. Of a cut its boss is told once that device is updated, if it still is so;
+			// otherwise it sees how things are when it looks at the board or the task.
+			if ownCut {
+				continue
+			}
+			if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
+				log.Print(err)
+				return
+			}
 			continue
 		}
 		rctx, cancel := context.WithTimeout(ctx, doWait)
@@ -754,7 +767,11 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		cancel()
 		if err != nil {
 			log.Printf("task %s: its result did not reach %s: %v", o.From.TaskID, o.DeviceID, err)
-			online[o.DeviceID] = false
+			// Turned down, it was reached: what comes after may be taken.
+			var no *UserError
+			if !errors.As(err, &no) {
+				delete(online, o.DeviceID)
+			}
 			continue
 		}
 		if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
