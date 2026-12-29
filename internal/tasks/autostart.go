@@ -92,7 +92,7 @@ func (m *Manager) autoNext(ctx context.Context) error {
 // yes of the user. What the user's own tasks wait for does not count: that may take days.
 func (m *Manager) idle(todos []protocol.Todo, tasks map[string]protocol.Task) bool {
 	for _, t := range tasks {
-		if t.Status == protocol.TaskRunning || t.BackgroundRunning > 0 {
+		if t.Status == protocol.TaskRunning || t.BackgroundRunning > 0 || t.CutOff != nil && t.CutOff.Going {
 			return false
 		}
 		if at, err := time.Parse(time.RFC3339Nano, t.ActiveAt); err == nil && m.now().Sub(at) < m.opt.AutoIdle {
@@ -123,7 +123,7 @@ func (m *Manager) autoStart(ctx context.Context, t protocol.Todo, c protocol.Cat
 		"动手前先看一遍：其实是重大的（发版、部署、推主分支、删数据、改方向、碰安全和凭证），或者说得不够清楚，就不要做，写清要用户决定什么，然后停下。")
 	placed(task.ID)
 	if err != nil {
-		why := "没能自动开始：" + clipped(err.Error(), 200)
+		why := "没能自动开始：" + clipped(inWords(err, "没能建好任务"), 200)
 		now, cerr := m.opt.Store.ChangeTodo(ctx, t.ID, 0, func(t *protocol.Todo) error { t.Note = why; return nil })
 		if cerr == nil {
 			m.boardChanged(now)

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -399,5 +400,34 @@ func TestRepoWithoutCode(t *testing.T) {
 				d.git(t, d.app, "branch", "-D", "else")
 			}
 		})
+	}
+}
+
+// The board is changed with the only connection to the database in hand. Whoever holds the task may need that, too.
+func TestTheBoardDoesNotWaitForATaskThatStoresSomething(t *testing.T) {
+	d := newTidy(t)
+	old, by := d.give(t, "a/old", "改 old"), d.give(t, "a/new", "改 new")
+	was, instead := d.thing(t, old.ID), d.thing(t, by.ID)
+	x, err := d.m.lock(old.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := make(chan error, 1)
+	go func() {
+		_, err := d.says(t, was.ID, protocol.TodoChange{ReplacedBy: &instead.ID, Note: ptr("换了")})
+		said <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+	within(t, "the task stores an event", func() {
+		defer x.mu.Unlock()
+		if err := d.m.emit(context.Background(), x, protocol.Event{Type: protocol.EventNotice, Text: "一条"}); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := <-said; err != nil {
+		t.Error(err)
+	}
+	if x := d.thing(t, by.ID); x.ID != instead.ID {
+		t.Errorf("%+v", x)
 	}
 }

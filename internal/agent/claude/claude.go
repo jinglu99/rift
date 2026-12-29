@@ -233,7 +233,7 @@ func buildArgs(spec agent.SessionSpec, p prepared) []string {
 func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Session, error) {
 	path, err := agent.LookPath(a.Bin)
 	if err != nil {
-		return nil, fmt.Errorf("本机没有安装 Claude Code: %w", err)
+		return nil, fmt.Errorf("本机没有安装 Claude Code: %w: %w", agent.ErrNotInstalled, err)
 	}
 	cmd := exec.Command(path)
 	cmd.Dir = spec.Workdir

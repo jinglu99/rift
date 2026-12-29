@@ -49,12 +49,13 @@ func (m *Manager) onlyLeftovers(t *task, sess agent.Session, ev protocol.Event) 
 	if t.hush != nil {
 		t.hush.Stop()
 	}
-	t.hush = time.AfterFunc(m.opt.HushTimeout, func() {
+	var hush *time.Timer
+	hush = time.AfterFunc(m.opt.HushTimeout, func() {
 		if t.lock() != nil {
 			return
 		}
 		defer t.mu.Unlock()
-		if t.sess != sess || !t.silent || !active(t) {
+		if t.hush != hush || t.sess != sess || !t.silent || !active(t) {
 			return
 		}
 		t.leftover = false
@@ -62,5 +63,6 @@ func (m *Manager) onlyLeftovers(t *task, sess agent.Session, ev protocol.Event) 
 			log.Printf("task %s: %v", t.t.ID, err)
 		}
 	})
+	t.hush = hush
 	return true
 }

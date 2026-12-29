@@ -392,7 +392,7 @@ func TestDeletingAWorktreeLeavesThoseOnAMissingDisk(t *testing.T) {
 		if err := os.Chmod(above, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		wantFolder(t, got, protocol.FolderKept, "读不了这个文件夹：")
+		wantFolder(t, got, protocol.FolderKept, "读不了它的文件夹")
 		works(t, task.Workdir)
 	})
 }

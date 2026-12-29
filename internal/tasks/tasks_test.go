@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -45,7 +46,12 @@ type env struct {
 	wd      *workdirs.List
 	workdir string
 	opt     Options
+	// clock is what the tasks take for the time, nil for the real one.
+	clock *atomic.Pointer[func() time.Time]
 }
+
+// setNow has the manager there is now take the time from now.
+func (e *env) setNow(now func() time.Time) { e.clock.Store(&now) }
 
 func setup(t *testing.T, adapters ...agent.Adapter) *env {
 	t.Helper()
@@ -69,7 +75,14 @@ func setup(t *testing.T, adapters ...agent.Adapter) *env {
 	if len(adapters) == 0 {
 		adapters = []agent.Adapter{&claude.Adapter{Bin: fakeBin}}
 	}
-	e := &env{st: st, wd: wd, workdir: workdir, opt: Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: home, IdleTimeout: time.Minute, InterruptGrace: 300 * time.Millisecond}}
+	clock := &atomic.Pointer[func() time.Time]{}
+	now := func() time.Time {
+		if f := clock.Load(); f != nil {
+			return (*f)()
+		}
+		return time.Now()
+	}
+	e := &env{st: st, wd: wd, workdir: workdir, clock: clock, opt: Options{Now: now, Store: st, Workdirs: wd, Adapters: adapters, DataDir: home, IdleTimeout: time.Minute, InterruptGrace: 300 * time.Millisecond}}
 	e.m = e.newManager(t)
 	t.Cleanup(func() { e.m.Close(); st.Close() })
 	return e
@@ -77,6 +90,7 @@ func setup(t *testing.T, adapters ...agent.Adapter) *env {
 
 func (e *env) newManager(t *testing.T) *Manager {
 	t.Helper()
+	e.clock.Store(nil)
 	m, err := New(context.Background(), e.opt)
 	if err != nil {
 		t.Fatal(err)
@@ -753,7 +767,7 @@ func (e *env) probes(t *testing.T) int {
 func TestCommandsAreCachedPerWorkdir(t *testing.T) {
 	e := setup(t)
 	now := time.Now()
-	e.m.now = func() time.Time { return now }
+	e.setNow(func() time.Time { return now })
 	ctx := context.Background()
 	got, err := e.m.Commands(ctx, protocol.AgentClaudeCode, e.workdir)
 	if err != nil || len(got) != 4 || got[0].Name != "compact" {

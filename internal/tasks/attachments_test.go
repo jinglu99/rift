@@ -208,7 +208,7 @@ func TestAttachmentStagingOwnershipAndTTL(t *testing.T) {
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	e.opt.StagingTTL = 30 * time.Minute
 	e.m = e.newManager(t)
-	e.m.now = func() time.Time { return now }
+	e.setNow(func() time.Time { return now })
 
 	alice := Creator{UserID: "u_alice", Name: "Alice"}
 	bob := Creator{UserID: "u_bob", Name: "Bob"}
@@ -780,7 +780,7 @@ func TestCleanStagingSweepsAbandonedUploads(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	now := time.Now()
-	e.m.now = func() time.Time { return now }
+	e.setNow(func() time.Time { return now })
 	staging := filepath.Join(e.opt.DataDir, "attachments", "_staging", "owner")
 	if err := os.MkdirAll(staging, 0o700); err != nil {
 		t.Fatal(err)

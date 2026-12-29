@@ -477,9 +477,39 @@ func TestAnAgentThatDoesNotStartLeavesItCutOff(t *testing.T) {
 	if got.Status != protocol.TaskInterrupted || got.CutOff == nil || got.CutOff.Failed != errNoClaude.Error() {
 		t.Fatalf("%+v", got)
 	}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("本机没有安装 Claude Code: %w: %w", agent.ErrNotInstalled, errors.New("exec: \"claude\": executable file not found in $PATH")), "这台设备上没有安装 Claude Code"},
+		{errors.New("start claude: fork/exec /opt/claude: permission denied"), "没能启动 Agent"},
+		{&UserError{"「box」离线，用不了它上面的 Agent"}, "「box」离线，用不了它上面的 Agent"},
+	} {
+		s.ad.fail = c.err
+		if got := s.goOn(t, got); got.CutOff == nil || got.CutOff.Failed != c.want {
+			t.Errorf("%v: %+v", c.err, got.CutOff)
+		}
+	}
+	s.lose(t, got.Workdir, func() {
+		if got := s.goOn(t, got); got.CutOff == nil || got.CutOff.Failed != "它工作的文件夹已经不在了" {
+			t.Errorf("without its folder: %+v", got.CutOff)
+		}
+	})
 	s.ad.fail = nil
 	if got := s.goOn(t, cut); got.Status != protocol.TaskRunning {
 		t.Fatalf("a second try: %+v", got)
+	}
+}
+
+// lose does something while a folder is not there.
+func (s *sleeper) lose(t *testing.T, dir string, do func()) {
+	t.Helper()
+	if err := os.Rename(dir, dir+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	do()
+	if err := os.Rename(dir+"-away", dir); err != nil {
+		t.Fatal(err)
 	}
 }
 

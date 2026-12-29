@@ -369,7 +369,7 @@ func TestWhatCannotBeginIsSaid(t *testing.T) {
 	}
 	b.say(t, b.at(t, x.ID), protocol.TodoChange{Approved: ptr(true)})
 	eventuallyTrue(t, "the boss knows", func() bool { return b.heard(t, "没能开工") })
-	if a := b.answers(t); len(a) != 1 || !a[0].Failed || a[0].Note == "" {
+	if a := b.answers(t); len(a) != 1 || !a[0].Failed || a[0].Note == "" || raw.MatchString(a[0].Note) {
 		t.Errorf("shown %+v", a)
 	}
 	if got := b.at(t, x.ID); got.State != protocol.TodoNext || !got.Approved || !strings.HasPrefix(got.Note, "没能开始") {

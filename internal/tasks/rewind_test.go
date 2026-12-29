@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -277,5 +278,33 @@ func TestFindRewindPoint(t *testing.T) {
 		if err != nil || p.resumeAt != c.resumeAt || p.turns != c.turns || p.convReason != c.convReason || p.codeReason != c.reason {
 			t.Errorf("%s: %+v %v", c.name, p, err)
 		}
+	}
+}
+
+func TestWhatWasGoneBackOnIsNotReported(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	id := e.create(t, protocol.PermissionAll, "hi").ID
+	e.wait(t, id, protocol.TaskIdle)
+	since := time.Now().UTC().Format(time.RFC3339Nano)
+	add := func(ev protocol.Event) protocol.Event {
+		t.Helper()
+		ev.TaskID = id
+		ev, err := e.st.AppendEvent(ctx, ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ev
+	}
+	first := add(protocol.Event{Type: protocol.EventUserMessage, Text: "问"})
+	add(protocol.Event{Type: protocol.EventAssistantText, Text: "旧答案"})
+	add(protocol.Event{Type: protocol.EventRewound, Rewind: &protocol.RewindInfo{ToSeq: first.Seq, Conversation: true}})
+	add(protocol.Event{Type: protocol.EventAssistantText, Text: "新答案"})
+	talk, err := e.st.ReportTalk(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reportText(talk, since); got != "新答案" {
+		t.Errorf("reported %q", got)
 	}
 }

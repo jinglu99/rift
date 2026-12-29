@@ -130,7 +130,7 @@ func TestOneAtATimeAndSoManyADay(t *testing.T) {
 	b.opt.AutoEvery = time.Hour
 	b.m = b.newManager(t)
 	day := time.Now()
-	b.m.now = func() time.Time { return day }
+	b.setNow(func() time.Time { return day })
 	if err := b.m.autoNext(context.Background()); err != nil || b.at(t, three.ID).TaskID != "" {
 		t.Fatalf("a third began: %v", err)
 	}
@@ -281,5 +281,18 @@ func TestSaysWhyItCannotBegin(t *testing.T) {
 	}
 	if got := b.at(t, x.ID); got.State != protocol.TodoNext || got.TaskID != "" || got.Approved || got.Note != "" {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestATaskAboutToGoOnCounts(t *testing.T) {
+	b := newBossed(t)
+	at := func(c *protocol.CutOff) map[string]protocol.Task {
+		return map[string]protocol.Task{"t_x": {ID: "t_x", Status: protocol.TaskInterrupted, CutOff: c}}
+	}
+	if b.m.idle(nil, at(&protocol.CutOff{Going: true})) {
+		t.Error("nothing goes on, although a task only waits for the network")
+	}
+	if !b.m.idle(nil, at(&protocol.CutOff{})) {
+		t.Error("one that waits for the user counts")
 	}
 }

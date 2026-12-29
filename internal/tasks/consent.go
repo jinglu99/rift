@@ -216,7 +216,8 @@ func (m *Manager) answeredTodo(ctx context.Context, id string) error {
 			break
 		}
 		if a.TaskID, a.DeviceID, failed = m.beginKept(ctx, t); failed != nil {
-			a.Failed, a.Note = true, clipped(failed.Error(), 300)
+			log.Printf("begin %s: %v", id, failed)
+			a.Failed, a.Note = true, clipped(inWords(failed, "没能建好任务"), 300)
 		}
 	}
 	m.passOnAnswer(ctx, t, a)
@@ -373,7 +374,7 @@ func (m *Manager) hearAnswer(ctx context.Context, r protocol.HubReport) error {
 		return err
 	}
 	// The user's click is a word from them.
-	t.wakes = 0
+	t.wakes, t.retries = 0, 0
 	err = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: answerLine(*r.From.Answer), From: []protocol.MessageFrom{r.From}})
 	t.mu.Unlock()
 	if err != nil {

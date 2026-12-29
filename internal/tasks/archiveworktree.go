@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 
 	"rift/internal/protocol"
@@ -59,7 +60,8 @@ func (m *Manager) worktreeBlocked(ctx context.Context, snap protocol.Task) (stri
 	case errors.Is(err, fs.ErrNotExist):
 		return folderAway, nil
 	case err != nil:
-		return "读不了这个文件夹：" + err.Error(), nil
+		log.Printf("task %s: look at its folder: %v", snap.ID, err)
+		return "读不了它的文件夹", nil
 	case !fi.IsDir():
 		return "worktree 目录被换成了别的东西，没有删除", nil
 	}

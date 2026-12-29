@@ -460,10 +460,10 @@ func (s *Store) Talk(ctx context.Context, taskID string) ([]protocol.Event, erro
 		AND json_extract(data, '$.type') IN ('user_message', 'assistant_text', 'turn_done', 'rewound') ORDER BY seq LIMIT ?`, taskID, 0, 0)
 }
 
-// ReportTalk returns what a task's own agent said and the tools it called with what came of them, oldest first.
+// ReportTalk returns what a task's own agent said, the tools it called with what came of them, and rewinds, oldest first.
 func (s *Store) ReportTalk(ctx context.Context, taskID string) ([]protocol.Event, error) {
 	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>?
-		AND json_extract(data, '$.type') IN ('assistant_text', 'tool_call', 'tool_result')
+		AND json_extract(data, '$.type') IN ('assistant_text', 'tool_call', 'tool_result', 'rewound')
 		AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = '' ORDER BY seq LIMIT ?`, taskID, 0, 0)
 }
 

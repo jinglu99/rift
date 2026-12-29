@@ -340,6 +340,10 @@ func (m *Manager) startInit(ctx context.Context, t *task, proj protocol.Project,
 	}
 	rctx, cancel := context.WithTimeout(context.Background(), m.opt.InitScriptTimeout)
 	t.scriptCancel = cancel
+	if m.closing.Load() {
+		// See attach.
+		cancel()
+	}
 	m.pumps.Go(func() { m.runInit(rctx, cancel, t, proj, script) })
 	return nil
 }
@@ -423,7 +427,12 @@ func (m *Manager) runInit(ctx context.Context, cancel context.CancelFunc, t *tas
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.scriptCancel = nil
-	if err := m.finishInit(bg, t, outcome, stopped == "初始化脚本被中断"); err != nil {
+	// The script may have ended just before it was told to: the stop counts all the same.
+	interrupted := errors.Is(ctx.Err(), context.Canceled)
+	if interrupted {
+		outcome = "初始化脚本被中断"
+	}
+	if err := m.finishInit(bg, t, outcome, interrupted); err != nil {
 		log.Printf("task %s: %v", t.t.ID, err)
 	}
 }
@@ -453,7 +462,7 @@ func (m *Manager) finishInit(ctx context.Context, t *task, failure string, inter
 func (m *Manager) deliverFirst(ctx context.Context, t *task) error {
 	sess, release, err := m.start(ctx, t, false)
 	if err != nil {
-		msg := err.Error()
+		msg := notStarted(t, err)
 		if errors.Is(err, agent.ErrNotImplemented) {
 			msg = "这个 Agent 还不能用来创建任务"
 		}

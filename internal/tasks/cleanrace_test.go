@@ -483,7 +483,7 @@ func TestWhatIsRefusedHereIsNotAskedOfOthers(t *testing.T) {
 		return err == nil && len(owed) == 0
 	})
 	desk.wait(t, desk.boss.ID, protocol.TaskIdle)
-	box.m.now = func() time.Time { return time.Now().Add(48 * time.Hour) }
+	box.setNow(func() time.Time { return time.Now().Add(48 * time.Hour) })
 	if c, _ := desk.cats.Get("work"); c.Clean.On {
 		t.Fatal("desk knows of it")
 	}
@@ -494,5 +494,37 @@ func TestWhatIsRefusedHereIsNotAskedOfOthers(t *testing.T) {
 	}
 	if l.archived("box", x.ID) {
 		t.Error("cleaned on the other device all the same")
+	}
+}
+
+// Another program may save something in the folder right after it was looked into.
+func TestWhatIsSavedAfterTheLookIsKept(t *testing.T) {
+	for _, by := range []protocol.CleanedBy{protocol.CleanedByBoss, protocol.CleanedByUser} {
+		d := newTidy(t)
+		x := d.over(t, "a/late")
+		late := filepath.Join(x.Workdir, "deep", "late.txt")
+		out := d.cleanWhile(t, x, by, func() {
+			if err := os.Mkdir(filepath.Dir(late), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, late, "刚写的")
+		})
+		if out.Done || !strings.Contains(out.Why, "又有了动静") {
+			t.Fatalf("%s: %+v", by, out)
+		}
+		d.intact(t, "something was just saved in it", x)
+		if b, err := os.ReadFile(late); err != nil || string(b) != "刚写的" {
+			t.Errorf("%s: %q %v", by, b, err)
+		}
+		if n := len(d.m.cleans.read().Doing); n != 0 {
+			t.Errorf("%s: %d still under way", by, n)
+		}
+		// Without it there is nothing against cleaning.
+		if err := os.RemoveAll(filepath.Dir(late)); err != nil {
+			t.Fatal(err)
+		}
+		if out := d.m.cleanOne(context.Background(), "work", x.ID, by, false, func(judged, protocol.Category) string { return "" }); !out.Done {
+			t.Errorf("%s: %+v", by, out)
+		}
 	}
 }

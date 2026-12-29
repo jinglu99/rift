@@ -708,12 +708,14 @@ func (m *Manager) hubTodoReplace(ctx context.Context, from protocol.Task, me kin
 		}
 	}
 	own := was.AddedBy != nil && m.gaveAway(from.ID, me, was.AddedBy.TaskID)
+	// Asked before the board is changed: see Store.ChangeTodo.
+	busy := was.State == protocol.TodoDoing && m.atIt(was.TaskID)
 	said := ""
 	now, err := m.opt.Store.ChangeTodo(ctx, was.ID, 0, func(t *protocol.Todo) error {
 		if t.State == protocol.TodoDone || t.State == protocol.TodoDropped {
 			return &UserError{"这件事已经结束了"}
 		}
-		if t.State == protocol.TodoDoing && m.atIt(t.TaskID) {
+		if t.State == protocol.TodoDoing && (busy || t.TaskID != was.TaskID) {
 			return &UserError{"做它的任务还没停。先用 stop_task 叫停，再标"}
 		}
 		ref := &protocol.TodoRef{ID: by.ID, Title: by.Title}

@@ -206,3 +206,27 @@ func TestGuardReadsCommandsAsTheShellDoes(t *testing.T) {
 		g.Refuses("Bash", map[string]any{"command": cmd}, proj)
 	}
 }
+
+func TestGuardLooksAtOtherToolsToo(t *testing.T) {
+	g, home, _ := guarded(t)
+	proj, key := filepath.Join(home, "proj"), filepath.Join(home, ".rift", "device.key")
+	for _, c := range []struct {
+		tool  string
+		input map[string]any
+		no    bool
+	}{
+		{"Monitor", map[string]any{"command": "while read -r l; do echo $l; done < ~/.rift/device.key"}, true},
+		{"Monitor", map[string]any{"command": "tail -f ~/.rift/riftd.log"}, false},
+		{"mcp__files__read_file", map[string]any{"path": key}, true},
+		{"mcp__files__read_file", map[string]any{"path": "../.rift/device.key"}, true},
+		{"mcp__files__read_many", map[string]any{"paths": []any{"a.txt", key}}, true},
+		{"mcp__files__open", map[string]any{"at": map[string]any{"uri": "file://" + key}}, true},
+		{"mcp__files__read_file", map[string]any{"path": filepath.Join(home, ".rift", "riftd.log"), "lines": 3.0}, false},
+		{"mcp__notes__add", map[string]any{"text": "别打开 " + key}, false},
+		{"mcp__rift__message_task", map[string]any{"text": key}, false},
+	} {
+		if why := g.Refuses(c.tool, c.input, proj); (why != "") != c.no {
+			t.Errorf("%s %v: %q", c.tool, c.input, why)
+		}
+	}
+}

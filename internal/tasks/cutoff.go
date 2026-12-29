@@ -182,7 +182,7 @@ func (m *Manager) Continue(ctx context.Context, task, id string) (protocol.Task,
 	if c == nil || c.ID != id || c.Going {
 		return t.t, nil
 	}
-	t.wakes = 0
+	t.wakes, t.retries = 0, 0
 	// After waiting in vain it is tried all the same: a model on this computer needs no network.
 	if c.Failed == "" && !m.online() && !m.closing.Load() {
 		next := *c
@@ -279,8 +279,7 @@ func (m *Manager) goOn(ctx context.Context, t *task) error {
 	if err == nil || t.t.CutOff == nil {
 		return err
 	}
-	log.Printf("task %s: go on: %v", t.t.ID, err)
-	c.Going, c.Failed = false, err.Error()
+	c.Going, c.Failed = false, notStarted(t, err)
 	return m.setCut(ctx, t, &c)
 }
 

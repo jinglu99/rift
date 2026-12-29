@@ -452,11 +452,8 @@ func (m *Manager) cleanOne(ctx context.Context, category, id string, by protocol
 	out.Title = c.Title
 	switch {
 	case err != nil:
-		var ue *UserError
-		if !errors.As(err, &ue) {
-			log.Printf("task %s: clean it: %v", id, err)
-		}
-		out.Why = "没清成：" + err.Error()
+		log.Printf("task %s: clean it: %v", id, err)
+		out.Why = inWords(err, "没能清理，稍后再试")
 		return out
 	case why != "":
 		out.Why = why
@@ -472,7 +469,9 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 	m.dirMu.Lock()
 	defer m.dirMu.Unlock()
 	const stirred = "它刚刚又有了动静，先不清"
+	var began time.Time
 	look := func() (judged, string, error) {
+		began = time.Now()
 		// The user may have changed the rules since this began.
 		rules, ok := m.opt.Bosses.Get(category)
 		if !ok {
@@ -568,7 +567,14 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 		}
 		if c.Aside != "" {
 			if err := os.Rename(c.Folder, c.Aside); err != nil {
-				return c, "", errors.Join(&UserError{"文件夹动不了：" + err.Error()}, m.cleans.drop(c.ID))
+				return c, "", errors.Join(&UserError{"它的文件夹现在动不了，可能正被别的程序用着"}, err, m.cleans.drop(c.ID))
+			}
+			// Nobody can save anything there by its name any more. What was saved since the look began it may have missed.
+			if changedSince(c.Aside, began) {
+				if err := os.Rename(c.Aside, c.Folder); err != nil {
+					return c, "", errors.Join(&UserError{"里面刚有新的改动，没有清。文件都在，但没能放回原来的位置，现在的位置写在 Rift 的日志里"}, err, m.cleans.drop(c.ID))
+				}
+				return c, stirred, m.cleans.drop(c.ID)
 			}
 		}
 		m.unhook(ctx, &c)
@@ -812,7 +818,7 @@ func (m *Manager) sayCleaned(ctx context.Context, category string, gone []protoc
 		return
 	}
 	defer t.mu.Unlock()
-	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: "自动清理了" + cleanedText(gone) + "。右上角“清理”里能找回"}); err != nil {
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: "自动清理了" + cleanedText(gone) + "。在电脑上点右上角“清理”能找回"}); err != nil {
 		log.Printf("task %s: note what was cleaned: %v", id, err)
 	}
 }

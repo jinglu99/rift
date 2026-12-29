@@ -123,7 +123,7 @@ func (d *bossed) turnOn(t *testing.T) {
 
 // later has riftd clean by itself after some time went by.
 func (d *tidy) later(by time.Duration) {
-	d.m.now = func() time.Time { return time.Now().Add(by) }
+	d.setNow(func() time.Time { return time.Now().Add(by) })
 	d.m.autoClean(context.Background())
 }
 
@@ -544,7 +544,7 @@ func TestFolderThatCannotBeMovedStays(t *testing.T) {
 	}
 	defer os.Chmod(up, 0o700)
 	got, err := d.m.Clean(context.Background(), "work", []protocol.CleanPick{{TaskID: x.ID}})
-	if err != nil || got.Outcomes[0].Done || !strings.Contains(got.Outcomes[0].Why, "动不了") {
+	if err != nil || got.Outcomes[0].Done || got.Outcomes[0].Why != "它的文件夹现在动不了，可能正被别的程序用着" {
 		t.Fatalf("%+v %v", got, err)
 	}
 	d.intact(t, "stuck", x)
@@ -677,9 +677,9 @@ func TestEachDeviceCleansItsOwn(t *testing.T) {
 		t.Fatalf("box does not know: %+v", c.Clean)
 	}
 	newer := give("box")
-	b := l.devs["box"].m
-	b.now = func() time.Time { return time.Now().Add(48 * time.Hour) }
-	b.autoClean(ctx)
+	b := l.devs["box"]
+	b.setNow(func() time.Time { return time.Now().Add(48 * time.Hour) })
+	b.m.autoClean(ctx)
 	if archived("box", again) || !archived("box", newer) {
 		t.Errorf("done before %v, after %v", archived("box", again), archived("box", newer))
 	}

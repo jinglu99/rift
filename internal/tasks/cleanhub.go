@@ -78,7 +78,7 @@ func (m *Manager) hubClean(ctx context.Context, from protocol.Task, me kin, aske
 	return b.String() + cleanEnd, nil
 }
 
-const cleanEnd = "\n清理后会话在“已归档”里，能找回。因为会丢东西而没清的，只有用户能清：请用户点你对话右上角的“清理”，在那里自己勾选。"
+const cleanEnd = "\n清理后会话在“已归档”里，能找回。因为会丢东西而没清的，只有用户能清：请用户在电脑上点你对话右上角的“清理”，在那里自己勾选。"
 
 // hubCleanHere is that for the tasks on this device.
 func (m *Manager) hubCleanHere(ctx context.Context, me kin, req protocol.AgentHubRequest) (string, error) {
@@ -145,7 +145,7 @@ func (m *Manager) hubCleanHere(ctx context.Context, me kin, req protocol.AgentHu
 		}
 		parts = append(parts, "先不清的，和原因：\n"+strings.Join(list, "\n"))
 	}
-	auto := "自动清理没有打开，用户可以在“设置 → 总管”里打开。"
+	auto := "自动清理没有打开，用户可以在电脑上的“设置 → 总管”里打开。"
 	if c.Clean.On {
 		auto = "自动清理开着。"
 	}

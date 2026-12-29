@@ -140,8 +140,9 @@ type Options struct {
 	Memory Memory
 	// MemoryOn is the device's switch for Memory; nil means on.
 	MemoryOn func() bool
-	// Clock tells sleep from time passing; nil is the real one.
+	// Clock tells sleep from time passing, and Now what time it is; nil are the real ones.
 	Clock wake.Clock
+	Now   func() time.Time
 	// Online is whether this device has a network; nil means always. A cut off task that is to go on waits for it, but
 	// not longer than OnlineWait, 0 meaning a minute.
 	Online     func() bool
@@ -290,6 +291,8 @@ type task struct {
 	stop *store.Stop
 	// paused stops the queue from advancing after an interrupted or failed turn, until Resume.
 	paused bool
+	// next are the queued messages the user sent while the turn was being stopped: they go out as soon as it is over.
+	next   []string
 	idle   *time.Timer
 	killer *time.Timer
 	steps  map[string]*stepRun // by tool_use_id
@@ -319,8 +322,11 @@ type task struct {
 	kin kin
 	// hubOK is what the user approved about reaching other tasks; only in memory, like envOK.
 	hubOK map[string]bool
-	// wakes counts how often the task went on by itself since the user last wrote.
-	wakes int
+	// wakes counts how often the task went on by itself since the user last wrote, and retries how often in a row it did
+	// so after a turn that failed.
+	wakes, retries int
+	// offline is set while word of others' work waits for a network.
+	offline bool
 	// byOthers is set while the turn is about something the user did not write.
 	byOthers bool
 	// said is what the user last wrote here; heard what others answered them here that the agent does not know of yet.
@@ -429,11 +435,14 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.Clock == nil {
 		opt.Clock = wake.System()
 	}
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
 	if opt.OnlineWait == 0 {
 		opt.OnlineWait = time.Minute
 	}
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
-		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
+		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
 		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
@@ -1002,10 +1011,11 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	}
 	spec, release, err := m.spec(ctx, t, false)
 	if err != nil {
+		why := notStarted(t, err)
 		if t.t.Chat {
 			_ = os.Remove(t.t.Workdir)
 		}
-		return abandon(&UserError{err.Error()})
+		return abandon(&UserError{why})
 	}
 	if err := m.withExtensions(ctx, t, &spec, false); err != nil {
 		release()
@@ -1016,16 +1026,15 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	}
 	sess, err := ad.Start(ctx, spec)
 	if err != nil {
+		why := notStarted(t, err)
+		if errors.Is(err, agent.ErrNotImplemented) {
+			why = "这个 Agent 还不能用来创建任务"
+		}
 		release()
 		if t.t.Chat {
 			_ = os.Remove(t.t.Workdir)
 		}
-	}
-	if errors.Is(err, agent.ErrNotImplemented) {
-		return abandon(&UserError{"这个 Agent 还不能用来创建任务"})
-	}
-	if err != nil {
-		return abandon(&UserError{err.Error()})
+		return abandon(&UserError{why})
 	}
 	adoptSessionID(t, sess)
 	created, err := m.store(ctx, t)
@@ -1114,7 +1123,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	if err := m.stays(t); err != nil {
 		return none, err
 	}
-	t.wakes = 0
+	t.wakes, t.retries = 0, 0
 	if err := m.restoreInit(ctx, t); err != nil {
 		return none, err
 	}
@@ -1125,7 +1134,9 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	}
 	// Before the first message reaches the agent only queueing is possible (decision 0040).
 	initPending := t.firstPending
-	queue := req.Mode == protocol.SendQueue && (active(t) || initPending)
+	// A turn that is being stopped would take it down with it: it waits for the end of that, and goes out then.
+	ending := t.interrupting
+	queue := ending || req.Mode == protocol.SendQueue && (active(t) || initPending)
 	if !queue {
 		if err := initBlocked(t); err != nil {
 			return none, err
@@ -1157,6 +1168,9 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 		// A failed or interrupted init script holds the queue until it is rerun.
 		if initPending && !active(t) {
 			t.paused = true
+		}
+		if ending {
+			t.next = append(t.next, q.ID)
 		}
 		return protocol.SendMessageResponse{Queued: &q}, m.emitQueue(ctx, t)
 	}
@@ -1375,9 +1389,10 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 		if errors.As(err, &folder) {
 			return err
 		}
-		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
-		_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
-		return &UserError{err.Error()}
+		why := notStarted(t, err)
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: why})
+		_ = m.setStatus(ctx, t, protocol.TaskError, why)
+		return &UserError{why}
 	}
 	return m.send(ctx, t, text, refs, from...)
 }
@@ -1562,6 +1577,12 @@ func (m *Manager) steer(ctx context.Context, t *task, qid string, bySender bool)
 	} else if err != nil {
 		return err
 	}
+	if t.interrupting {
+		if !slices.Contains(t.next, qid) {
+			t.next = append(t.next, qid)
+		}
+		return nil
+	}
 	for i := range q.From {
 		q.From[i].Steered = bySender
 	}
@@ -1587,7 +1608,7 @@ func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
 	if !t.paused {
 		return nil
 	}
-	t.paused = false
+	t.paused, t.retries = false, 0
 	if err := errors.Join(m.unstop(ctx, t), m.emitQueue(ctx, t)); err != nil {
 		return err
 	}
@@ -1612,6 +1633,9 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 		_, open := lastTurn(evs)
 		told = m.cutContext(c.Cause, open) + "\n【下面是这次的消息】\n" + told
 	}
+	if note := t.unfinished(); note != "" && len(from) > 0 {
+		told = note + "\n\n" + told
+	}
 	return m.hand(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs, From: from}, told)
 }
 
@@ -1623,6 +1647,11 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	}
 	if err := m.unstop(ctx, t); err != nil {
 		return err
+	}
+	if t.hush != nil {
+		// It was for what was sent before.
+		t.hush.Stop()
+		t.hush = nil
 	}
 	m.begins(t)
 	t.silent, t.leftover, t.told = true, false, false
@@ -1666,6 +1695,10 @@ func (m *Manager) attach(t *task, sess agent.Session, release func()) {
 		defer close(pumped)
 		m.pump(t, sess, release)
 	})
+	if m.closing.Load() {
+		// Whoever ends the processes may have been past this task already, and would wait for this one.
+		go sess.Close()
+	}
 }
 
 // pump turns agent events into stored events and task state until the process exits.
@@ -1904,6 +1937,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		case protocol.TaskError:
 			return m.pauseQueue(ctx, t)
 		}
+		t.retries = 0
 		m.autoTitle(t, sess, true)
 		return m.advance(ctx, t)
 	default:
@@ -2219,6 +2253,10 @@ func (m *Manager) interrupt(ctx context.Context, id string, by store.Stop) error
 		}
 	}
 	if t.interrupting {
+		if by.ByTask == "" {
+			// They stopped it once more: what they sent since is not to begin either.
+			t.next = nil
+		}
 		return nil
 	}
 	t.interrupting = true
