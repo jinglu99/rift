@@ -19,21 +19,15 @@ var (
 // SetArchived archives or unarchives one task; a task that is running or waiting cannot be archived.
 // A chat is archived only when deleteChatFolder confirms that its folder goes with it.
 func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteChatFolder bool) (protocol.Task, error) {
+	if !archived {
+		// Once it is out of the archive its folder is in use, which must not come about while that is being deleted.
+		m.dirMu.Lock()
+		defer m.dirMu.Unlock()
+		return m.unarchive(ctx, id)
+	}
 	t, err := m.lock(id)
 	if err != nil {
 		return protocol.Task{}, err
-	}
-	if !archived {
-		defer t.mu.Unlock()
-		if chatArchived(t) {
-			return protocol.Task{}, ErrChatArchived
-		}
-		back := t.t.Archived && t.kin.parent != "" && m.cleans != nil
-		saved, err := m.saveArchived(ctx, t, false)
-		if err == nil && back {
-			err = m.cleans.back(id)
-		}
-		return saved, err
 	}
 	if t.t.Chat && !t.t.Archived && !deleteChatFolder {
 		t.mu.Unlock()
@@ -74,6 +68,24 @@ func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteCh
 	m.dropChatFolder(saved.Workdir, maker, inUse)
 	m.forgetFolder(ctx, saved.Workdir)
 	return saved, nil
+}
+
+// unarchive takes one task out of the archive. Caller holds dirMu.
+func (m *Manager) unarchive(ctx context.Context, id string) (protocol.Task, error) {
+	t, err := m.lock(id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	defer t.mu.Unlock()
+	if chatArchived(t) {
+		return protocol.Task{}, ErrChatArchived
+	}
+	back := t.t.Archived && t.kin.parent != "" && m.cleans != nil
+	saved, err := m.saveArchived(ctx, t, false)
+	if err == nil && back {
+		err = m.cleans.back(id)
+	}
+	return saved, err
 }
 
 // archivable says why a task cannot be archived now, if it cannot. Caller holds t.mu.

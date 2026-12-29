@@ -94,20 +94,30 @@ func (m *Manager) judge(ctx context.Context, id string, match bool) (j judged, e
 
 // standing is judge without a look at the folder.
 func (m *Manager) standing(ctx context.Context, id string) (j judged, err error) {
+	helps, err := m.helping(ctx, id)
+	if err != nil {
+		return j, err
+	}
 	t, err := m.lock(id)
 	if err != nil {
 		return j, err
 	}
+	defer t.mu.Unlock()
+	return m.standingOf(ctx, t, helps)
+}
+
+// standingOf is standing with what is known of t's helpers. Caller holds t.mu.
+func (m *Manager) standingOf(ctx context.Context, t *task, helps helpers) (j judged, err error) {
+	id := t.t.ID
 	j.t = t.t
 	working := active(t)
 	rests, err := m.finished(ctx, t)
-	pending, asked, cut := t.firstPending, t.sideBusy.Load(), t.t.CutOff
-	// What was cut off never counts as finished; without this it would pass for a command that still runs.
-	rests = rests || cut != nil && !working && !t.backgroundRunning()
-	t.mu.Unlock()
 	if err != nil {
 		return j, err
 	}
+	pending, asked, cut := t.firstPending, t.sideBusy.Load(), t.t.CutOff
+	// What was cut off never counts as finished; without this it would pass for a command that still runs.
+	rests = rests || cut != nil && !working && !t.backgroundRunning()
 	queue, err := m.opt.Store.Queue(ctx, id)
 	if err != nil {
 		return j, err
@@ -131,8 +141,11 @@ func (m *Manager) standing(ctx context.Context, id string) (j judged, err error)
 		j.busy = "后台还有命令在跑"
 	case asked:
 		j.busy = "正在回答你的追问"
-	case m.helping(id):
+	case helps.busy:
 		j.busy = "它派出的帮手还在做"
+	}
+	if helps.unheard != "" {
+		j.open = append(j.open, helps.unheard)
 	}
 	todos, err := m.opt.Store.TodosOf(ctx, id)
 	if err != nil {
@@ -197,9 +210,33 @@ func laterOf(t time.Time, stamp string) time.Time {
 	return t
 }
 
-// helping is whether a task that id gave work to is at it.
-func (m *Manager) helping(id string) bool {
-	return len(m.idsWhere(func(t *task) bool { return t.kin.parent == id && active(t) })) > 0
+// helpers is how the work stands that a task gave away: busy while some of it goes on here, unheard when word of its end
+// has not come from another device. That may never come, so it is for the user to say.
+type helpers struct {
+	busy    bool
+	unheard string
+}
+
+// helping looks after those id gave work to. It locks them in turn, so no task's mu may be held.
+func (m *Manager) helping(ctx context.Context, id string) (h helpers, err error) {
+	h.busy = len(m.idsWhere(func(t *task) bool {
+		return t.kin.parent == id && (active(t) || t.backgroundRunning() || t.t.CutOff != nil && t.t.CutOff.Going)
+	})) > 0
+	away, err := m.opt.Store.AwayOf(ctx, id)
+	if err != nil {
+		return h, err
+	}
+	for _, a := range away {
+		if a.Busy {
+			h.unheard = "它派到「" + m.deviceName(a.DeviceID) + "」上的帮手还没说做完"
+		}
+	}
+	return h, nil
+}
+
+// movedOn is whether something came up with j's task since it was looked at as was.
+func (j judged) movedOn(was judged) bool {
+	return j.t.LastSeq != was.t.LastSeq || slices.ContainsFunc(j.open, func(s string) bool { return !slices.Contains(was.open, s) })
 }
 
 const (
@@ -434,6 +471,7 @@ func (m *Manager) cleanOne(ctx context.Context, category, id string, by protocol
 func (m *Manager) setAside(ctx context.Context, category, id string, by protocol.CleanedBy, drop bool, keep func(judged, protocol.Category) string) (c cleaning, why string, err error) {
 	m.dirMu.Lock()
 	defer m.dirMu.Unlock()
+	const stirred = "它刚刚又有了动静，先不清"
 	look := func() (judged, string, error) {
 		// The user may have changed the rules since this began.
 		rules, ok := m.opt.Bosses.Get(category)
@@ -447,6 +485,7 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 		return j, keep(j, rules), nil
 	}
 	j, why, err := look()
+	first := j
 	c.Title = j.t.Title
 	if err != nil {
 		return c, "", err
@@ -461,10 +500,16 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 	if err != nil {
 		return c, "", err
 	}
-	sess, pumped := t.sess, t.pumped
+	if active(t) || t.backgroundRunning() || t.sideBusy.Load() || t.t.LastSeq != first.t.LastSeq {
+		t.mu.Unlock()
+		return c, stirred, nil
+	}
+	// Taken off first: a message that comes while the process ends starts another one instead of being lost with it.
+	pumped := t.pumped
+	sess := m.detach(t)
 	t.mu.Unlock()
 	if sess != nil {
-		// What its process does as it ends counts too.
+		// What its process does to the folder as it ends counts too.
 		_ = sess.Close()
 		if pumped != nil {
 			<-pumped
@@ -476,14 +521,34 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 			return c, why, nil
 		}
 	}
-	// Counted before taking t.mu: worktreeSharers locks the other tasks.
-	_, onBranch := m.worktreeSharers(j.t)
+	// The look at the folder took a while: how all else stands is asked again, now with nothing able to change it. These
+	// two lock the other tasks, so they come before t.mu.
+	inDir, onBranch := m.worktreeSharers(j.t)
+	if j.t.WorktreeOf != "" && inDir > 0 {
+		return c, sharedText(inDir), nil
+	}
+	helps, err := m.helping(ctx, id)
+	if err != nil {
+		return c, "", err
+	}
+	rules, ok := m.opt.Bosses.Get(category)
+	if !ok {
+		return c, "", boss.ErrNotFound
+	}
 	if err := t.lock(); err != nil {
 		return c, "", err
 	}
 	defer t.mu.Unlock()
-	if active(t) || t.sess != nil || t.t.Archived || t.t.LastSeq != j.t.LastSeq {
-		return c, "它刚刚又有了动静，先不清", nil
+	now, err := m.standingOf(ctx, t, helps)
+	if err != nil {
+		return c, "", err
+	}
+	now.held = j.held
+	if why := keep(now, rules); why != "" {
+		return c, why, nil
+	}
+	if t.sess != nil || t.t.Archived || now.movedOn(first) {
+		return c, stirred, nil
 	}
 	c = cleaning{CleanRecord: protocol.CleanRecord{ID: "clean_" + randHex(8), TaskID: id, CategoryID: category, Title: j.t.Title, Project: m.projectOf(t.kin.place),
 		Branch: j.t.Branch, At: m.now().UTC().Format(time.RFC3339), By: by, Lost: j.loses,
@@ -509,8 +574,20 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 		m.unhook(ctx, &c)
 		m.forgetFolder(ctx, j.t.Workdir)
 	}
-	_, err = m.saveArchived(ctx, t, true)
-	return c, "", err
+	if _, err := m.saveArchived(ctx, t, true); err != nil {
+		return c, "", err
+	}
+	m.notePut(&c)
+	return c, "", nil
+}
+
+// notePut writes down that only the files of c are left to delete: whoever has its task go on by then is not to find it in
+// the archive again.
+func (m *Manager) notePut(c *cleaning) {
+	c.Put = true
+	if err := m.cleans.note(*c); err != nil {
+		log.Printf("task %s: note that it is in the archive: %v", c.TaskID, err)
+	}
 }
 
 // unhook has git forget the worktrees whose folder is gone, and deletes their branches if they are still where they were.
@@ -603,30 +680,56 @@ func (m *Manager) goOnCleaning(ctx context.Context) error {
 		return nil
 	}
 	for _, c := range m.cleans.read().Doing {
-		back := c.Folder != "" && !missing(c.Folder)
-		moved := c.Aside == "" || !missing(c.Aside) || folderGone(c.Folder)
-		switch {
-		case back && missing(c.Aside):
-			if err := m.cleans.drop(c.ID); err != nil {
-				return err
-			}
-			continue
-		case !moved:
-			// The disk it is on is away.
-			continue
-		case !back:
-			m.unhook(ctx, &c)
-			if t, err := m.lock(c.TaskID); err == nil {
-				_, err = m.saveArchived(ctx, t, true)
-				t.mu.Unlock()
-				if err != nil {
-					return err
-				}
-			}
+		c, ok, err := m.carryOn(ctx, c.ID)
+		if err != nil {
+			return err
 		}
-		m.cleanWG.Go(func() { m.throwAway(&c) })
+		if ok {
+			m.cleanWG.Go(func() { m.throwAway(&c) })
+		}
 	}
 	return nil
+}
+
+// carryOn does what is still to do of one under way, up to deleting its files; ok means that those may go.
+func (m *Manager) carryOn(ctx context.Context, id string) (c cleaning, ok bool, err error) {
+	m.dirMu.Lock()
+	defer m.dirMu.Unlock()
+	doing := m.cleans.read().Doing
+	i := slices.IndexFunc(doing, func(c cleaning) bool { return c.ID == id })
+	if i < 0 {
+		return c, false, nil
+	}
+	c = doing[i]
+	back := c.Folder != "" && !missing(c.Folder)
+	moved := c.Aside == "" || !missing(c.Aside) || folderGone(c.Folder)
+	switch {
+	case back && missing(c.Aside):
+		return c, false, m.cleans.drop(c.ID)
+	case !moved:
+		// The disk it is on is away.
+		return c, false, nil
+	case back || c.Put:
+		return c, true, nil
+	}
+	t, err := m.lock(c.TaskID)
+	if errors.Is(err, ErrNotFound) {
+		m.unhook(ctx, &c)
+		return c, true, nil
+	}
+	if err != nil {
+		return c, false, err
+	}
+	defer t.mu.Unlock()
+	if active(t) || t.sess != nil {
+		return c, false, nil
+	}
+	m.unhook(ctx, &c)
+	if _, err := m.saveArchived(ctx, t, true); err != nil {
+		return c, false, err
+	}
+	m.notePut(&c)
+	return c, true, nil
 }
 
 func (m *Manager) cleanLoop(every time.Duration) {
@@ -648,7 +751,15 @@ func (m *Manager) autoClean(ctx context.Context) {
 		return
 	}
 	for _, c := range m.cleans.read().Doing {
-		if c.Aside != "" && !missing(c.Aside) && ctx.Err() == nil {
+		if ctx.Err() != nil || c.Put && missing(c.Aside) {
+			// Whoever deletes its files is about to write down that it is done.
+			continue
+		}
+		c, ok, err := m.carryOn(context.WithoutCancel(ctx), c.ID)
+		if err != nil {
+			log.Printf("task %s: go on cleaning it: %v", c.TaskID, err)
+		}
+		if ok {
 			m.throwAway(&c)
 		}
 	}
@@ -747,27 +858,37 @@ func (m *Manager) Restore(ctx context.Context, category, id string) (protocol.Ta
 		return none, err
 	}
 	// Past that time only the conversation is sure to be there.
-	if !m.keptOver(c) {
+	over := m.keptOver(c)
+	// A folder left there by a try that failed would be in the way of the next one.
+	undo := func() {}
+	if !over {
+		if err := branchesFree(ctx, c); err != nil {
+			return none, err
+		}
 		if c.Folder != "" {
 			if err := bringBack(ctx, t, c); err != nil {
 				return none, err
 			}
+			undo = func() { unmake(ctx, t, c) }
 		}
 		if err := branchesBack(ctx, c); err != nil {
+			undo()
 			return none, err
 		}
 	}
-	if t, err = m.SetArchived(ctx, c.TaskID, false, false); err != nil {
+	back, err := m.unarchive(ctx, c.TaskID)
+	if err != nil {
+		undo()
 		return none, err
 	}
 	if err := m.cleans.restored(c.ID, m.now().UTC().Format(time.RFC3339)); err != nil {
-		return t, err
+		return back, err
 	}
-	if !m.keptOver(c) {
+	if !over {
 		// Its branches hold it again.
 		letGo(ctx, c)
 	}
-	return t, nil
+	return back, nil
 }
 
 // bringBack makes the worktrees of c anew, each at the commit it was at.
@@ -785,14 +906,8 @@ func bringBack(ctx context.Context, t protocol.Task, c cleaning) (err error) {
 		}
 	}
 	defer func() {
-		if err == nil {
-			return
-		}
-		for _, p := range c.Tips {
-			_, _ = git(ctx, p.Repo, nil, "worktree", "remove", "--force", "--", p.Dir)
-		}
-		if group {
-			_ = os.RemoveAll(c.Folder)
+		if err != nil {
+			unmake(ctx, t, c)
 		}
 	}()
 	for _, p := range c.Tips {
@@ -818,6 +933,17 @@ func bringBack(ctx context.Context, t protocol.Task, c cleaning) (err error) {
 		return linkGroup(t.WorktreeOf, c.Folder)
 	}
 	return nil
+}
+
+// unmake takes back what bringBack has just made, so that it can be tried again. Its branches stay: they are where they
+// were.
+func unmake(ctx context.Context, t protocol.Task, c cleaning) {
+	for _, p := range c.Tips {
+		_, _ = git(ctx, p.Repo, nil, "worktree", "remove", "--force", "--", p.Dir)
+	}
+	if len(t.WorktreeRepos) > 0 {
+		_ = os.RemoveAll(c.Folder)
+	}
 }
 
 // Unarchive takes a task out of the archive; one that was cleaned up gets its folder and branch back with it.

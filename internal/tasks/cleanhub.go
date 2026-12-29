@@ -17,13 +17,16 @@ const (
 	cleanDoWait   = 3 * time.Minute
 )
 
+var errNotAsked = &UserError{"这一轮不是用户说的话引起的，用户也没有打开自动清理，现在不能清"}
+
 // hubClean shows a boss what its tasks are done with on all of the user's devices, and cleans what the rules let go. Each
 // device looks after its own: one that is away or too old is left as it is.
 func (m *Manager) hubClean(ctx context.Context, from protocol.Task, me kin, asked bool, req protocol.AgentHubRequest) (string, error) {
 	req.Asked = asked
 	here, err := m.hubCleanHere(ctx, me, req)
 	var no *UserError
-	if err != nil && (m.opt.Peers == nil || !errors.As(err, &no)) {
+	// What may not be cleaned here may not be elsewhere: another device may not know yet that it was turned off.
+	if err != nil && (m.opt.Peers == nil || !errors.As(err, &no) || errors.Is(err, errNotAsked)) {
 		return "", err
 	}
 	if err != nil {
@@ -83,13 +86,16 @@ func (m *Manager) hubCleanHere(ctx context.Context, me kin, req protocol.AgentHu
 	if err := m.cleanFor(category); err != nil || !me.bossy() {
 		return "", errNoClean
 	}
-	c, _ := m.opt.Bosses.Get(category)
+	c, ok := m.opt.Bosses.Get(category)
+	if !ok || c.Clean == nil {
+		return "", errNoClean
+	}
 	by := protocol.CleanedByRift
 	if req.Asked {
 		by = protocol.CleanedByBoss
 	}
 	if req.Clean && !req.Asked && !c.Clean.On {
-		return "", &UserError{"这一轮不是用户说的话引起的，用户也没有打开自动清理，现在不能清"}
+		return "", errNotAsked
 	}
 	// What only looks tells how it would go if the user asked for it.
 	rule := by
