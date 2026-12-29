@@ -7,7 +7,12 @@ import { keep } from '@/rift/kept';
 import { dev, task } from '@/test-utils/fixtures';
 import { hideKeyboard, showKeyboard } from '@/test-utils/keyboard';
 import { openApp } from '@/test-utils/open-app';
-import { foldable, resize, tablet } from '@/test-utils/pages';
+import { resize, tablet } from '@/test-utils/pages';
+
+// Android asks it for a photo that was taken while the app was closed.
+jest.mock('expo-image-picker', () => ({
+  getPendingResultAsync: async () => null,
+}));
 
 beforeEach(() => void jest.useFakeTimers());
 afterEach(async () => {
@@ -80,9 +85,17 @@ const open = async (p?: {
   return f;
 };
 
+// Also behind a sheet, where a screen reader does not go.
 const token = (what: string) =>
-  screen.queryByRole('button', { name: new RegExp(`^${what}：`) });
-const folded = () => screen.queryByRole('button', { name: /^选项，/ });
+  screen.queryByRole('button', {
+    name: new RegExp(`^${what}：`),
+    includeHiddenElements: true,
+  });
+const folded = () =>
+  screen.queryByRole('button', {
+    name: /^选项，/,
+    includeHiddenElements: true,
+  });
 const input = () => screen.getByLabelText(/^(要做的事|告诉小北的事)$/);
 
 it('puts what can be chosen into one line while the keyboard is there', async () => {
@@ -186,7 +199,7 @@ it('leaves them open where there is room for all of it', async () => {
 });
 
 it('puts them away on an unfolded phone too', async () => {
-  await open({ size: foldable });
+  await open({ size: [720, 800] });
   await showKeyboard(320);
   expect(folded()).toBeOnTheScreen();
 });
@@ -217,7 +230,7 @@ it('gives the commands the place of the options while there are some', async () 
 
 it('keeps three lines for what is written, however large the text is', async () => {
   await open();
-  const box = () => screen.getByTestId('enter-sends');
+  const box = () => screen.getAllByTestId('enter-sends').at(-1)!;
   expect(box()).toHaveStyle({ minHeight: 121 });
   await resize([390, 844], 2);
   expect(box()).toHaveStyle({ minHeight: 226 });

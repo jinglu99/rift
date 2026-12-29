@@ -19,11 +19,14 @@ import type { PermissionMode, Project } from '@shared/types';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,6 +46,7 @@ import { ProjectIcon } from '@/components/project-icon';
 import { Choice, Sheet } from '@/components/sheet';
 import { WorktreeSheet } from '@/components/worktree-sheet';
 import { goBack } from '@/layout/go';
+import { useKeyboardTop } from '@/layout/keyboard';
 import { useSplit } from '@/layout/size';
 import type { RiftClient } from '@/rift/client';
 import { useRiftClient } from '@/rift/context';
@@ -112,6 +116,65 @@ function Token(props: {
   );
 }
 
+// Chosen is what the sentence says in as little room as there is above the keyboard; a tap puts the keyboard away, which
+// brings the sentence back.
+function Chosen(props: {
+  // Where it is done and what it may do; none of it is ever cut.
+  first: string[];
+  model: string;
+  worktree: boolean;
+  label: string;
+}) {
+  const c = usePalette();
+  const { first } = props;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      accessibilityHint="收起键盘，展开后可以改"
+      accessibilityState={{ expanded: false }}
+      onPress={() => Keyboard.dismiss()}
+      style={({ pressed }) => [
+        styles.chosen,
+        { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 },
+      ]}
+    >
+      <View style={styles.words}>
+        <View style={styles.first}>
+          {first.map((x, i) => (
+            <Text key={i} style={[styles.firstText, { color: c.text }]}>
+              {i < first.length - 1 ? `${x} ·` : x}
+            </Text>
+          ))}
+        </View>
+        <View style={styles.second}>
+          <Text
+            numberOfLines={1}
+            style={[styles.secondText, styles.gives, { color: c.textTertiary }]}
+          >
+            {props.model}
+          </Text>
+          {props.worktree && (
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.secondText,
+                styles.stays,
+                { color: c.textTertiary },
+              ]}
+            >
+              {' · 新 worktree'}
+            </Text>
+          )}
+        </View>
+      </View>
+      <View style={styles.up}>
+        <Icon name="chevron-down" size={18} color={c.textTertiary} />
+      </View>
+    </Pressable>
+  );
+}
+
 export type Form = {
   prompt: string;
   pastes: string[];
@@ -146,12 +209,22 @@ export const blank: Form = {
 
 export const FORM = 'new.form';
 
+const LINE = 35;
+// How high the page has to be to show all there is to choose, with three lines to write in: beside a keyboard hardly any
+// phone has that, a tablet held upright does. As a card it is never higher than CARD.
+const CARD = 560;
+const ROOM = { page: 660, card: 510 };
+// The way out, the bosses and the button, with a little of the rest.
+const AROUND = 255;
+
 // NewTask asks what to do and says where and how in one sentence. device is the one to start with, when it is online,
 // and dir the folder on it.
 export function NewTask(props: { device?: string; dir?: string }) {
   const c = usePalette();
   const split = useSplit();
   const inset = useSafeAreaInsets();
+  const { height, fontScale } = useWindowDimensions();
+  const keyboard = useKeyboardTop();
   const client = useRiftClient();
   const { devices, deviceOnline, reloadProjects, state } = useTaskStore();
   const [form, change] = useKept<Form>(FORM, () => blank);
@@ -360,6 +433,51 @@ export function NewTask(props: { device?: string; dir?: string }) {
     }
   };
 
+  const pageHeight = (screen: number) =>
+    split ? Math.min(CARD, screen - 2 * space.xl) : screen;
+  // Behind a sheet it stays as it is: what is written is written there.
+  const tight =
+    keyboard !== null &&
+    !choosing &&
+    pageHeight(keyboard) < (split ? ROOM.card : ROOM.page) * fontScale;
+  // Three lines are kept for what is written, but for a phone on its side, where the button below has to stay in sight.
+  const line = LINE * fontScale + 2 * space.sm;
+  const written = Math.max(
+    line,
+    Math.min(
+      line + 2 * LINE * fontScale,
+      pageHeight(keyboard ?? height) - AROUND,
+    ),
+  );
+  const deviceText = chosen?.info.name ?? '';
+  const projectText =
+    projects === null
+      ? '正在读取…'
+      : chat
+        ? '只是聊聊'
+        : project
+          ? (names.get(project.path) ?? project.name)
+          : '选项目';
+  const modelText = pick ? pickLabel(pick, place) : '选一个模型';
+  const modeText = form.plan ? `${modeName[mode]}，先出计划` : modeName[mode];
+  const treeText = worktree.on
+    ? `新 worktree ${worktree.form.branch}`
+    : '原目录';
+  const scriptText = form.runInit ? '先跑初始化脚本' : '不跑初始化脚本';
+  const commanding = !boss && commands.items.length > 0;
+  const whomRow = bosses.length > 0 && (
+    <Whom
+      bosses={bosses}
+      value={boss?.key ?? ''}
+      small={tight}
+      onPick={(key) => {
+        const b = bosses.find((x) => x.key === key);
+        set({ whom: b ? whomOf(b) : '' });
+        setError('');
+      }}
+    />
+  );
+
   const say = (words: string) => (
     <Text style={[styles.say, { color: c.textTertiary }]}>{words}</Text>
   );
@@ -405,21 +523,12 @@ export function NewTask(props: { device?: string; dir?: string }) {
         >
           <View style={styles.nav}>
             <IconButton icon="close" label="取消" onPress={goBack} />
+            {tight && whomRow}
           </View>
-          {bosses.length > 0 && (
-            <Whom
-              bosses={bosses}
-              value={boss?.key ?? ''}
-              onPick={(key) => {
-                const b = bosses.find((x) => x.key === key);
-                set({ whom: b ? whomOf(b) : '' });
-                setError('');
-              }}
-            />
-          )}
+          {!tight && whomRow}
           <EnterSends
             onSend={(boss || chosen) && !busy ? () => void start() : undefined}
-            style={styles.fill}
+            style={[styles.fill, { minHeight: written }]}
           >
             <TextInput
               accessibilityLabel={boss ? `告诉${boss.name}的事` : '要做的事'}
@@ -436,116 +545,124 @@ export function NewTask(props: { device?: string; dir?: string }) {
               ]}
             />
           </EnterSends>
-          {!boss && commands.items.length > 0 && (
-            <View style={styles.files}>
+          {commanding && (
+            <View style={[styles.files, styles.gives]}>
               <CommandList
                 items={commands.items}
                 onPick={(x) => set({ prompt: commands.complete(x) })}
               />
             </View>
           )}
-          {form.pastes.length > 0 && (
-            <View style={styles.files}>
-              <PastedStrip
-                pastes={form.pastes}
-                onRemove={draft.remove}
-                onOpen={draft.open}
-              />
-            </View>
-          )}
-          {files.drafts.length > 0 && (
-            <View style={styles.files}>
-              <DraftStrip files={files} {...to} />
-            </View>
-          )}
-          {boss ? (
-            <Text style={[styles.p, { color: c.textTertiary }]}>
-              发到你和{boss.name}的主对话里，它接着上次的说，说定了就派活。
-            </Text>
-          ) : !chosen ? (
-            <Text style={[styles.p, { color: c.textTertiary }]}>
-              {devices === null
-                ? '正在读取设备…'
-                : list.length
-                  ? '你的电脑都离线了，等其中一台上线后才能新建任务。'
-                  : '还没有设备。在电脑上安装 Rift 并加入后，就能在它上面运行任务。'}
-            </Text>
-          ) : (
-            <View style={styles.sentence}>
-              {say('在')}
-              <Token
-                what="设备"
-                text={chosen.info.name}
-                mark={
-                  <Icon
-                    name={deviceIcon(chosen.kind)}
-                    size={18}
-                    color={c.text}
-                  />
-                }
-                onPress={() => setChoosing('device')}
-              />
-              {say(chat ? '上' : '的')}
-              <Token
-                what="项目"
-                text={
-                  projects === null
-                    ? '正在读取…'
-                    : chat
-                      ? '只是聊聊'
-                      : project
-                        ? (names.get(project.path) ?? project.name)
-                        : '选项目'
-                }
-                mark={project && <ProjectIcon name={project.name} size={20} />}
-                onPress={() => setChoosing('project')}
-              />
-              {say(chat ? '，' : '里，')}
-              {/* A word does not stay behind when what it belongs to moves to the next line. */}
-              <View style={styles.pair}>
-                {say('用')}
-                <Token
-                  what="模型"
-                  text={pick ? pickLabel(pick, place) : '选一个模型'}
-                  onPress={() => setChoosing('model')}
+          <ScrollView keyboardShouldPersistTaps="handled" style={styles.rest}>
+            {form.pastes.length > 0 && (
+              <View style={styles.files}>
+                <PastedStrip
+                  pastes={form.pastes}
+                  onRemove={draft.remove}
+                  onOpen={draft.open}
                 />
               </View>
-              <View style={styles.pair}>
-                {say('权限')}
+            )}
+            {files.drafts.length > 0 && (
+              <View style={styles.files}>
+                <DraftStrip files={files} {...to} />
+              </View>
+            )}
+            {tight && commanding ? null : boss ? (
+              <Text style={[styles.p, { color: c.textTertiary }]}>
+                {tight
+                  ? `发到你和${boss.name}的主对话里`
+                  : `发到你和${boss.name}的主对话里，它接着上次的说，说定了就派活。`}
+              </Text>
+            ) : !chosen ? (
+              <Text style={[styles.p, { color: c.textTertiary }]}>
+                {devices === null
+                  ? '正在读取设备…'
+                  : list.length
+                    ? '你的电脑都离线了，等其中一台上线后才能新建任务。'
+                    : '还没有设备。在电脑上安装 Rift 并加入后，就能在它上面运行任务。'}
+              </Text>
+            ) : tight ? (
+              <Chosen
+                first={[deviceText, projectText, modeText]}
+                model={modelText}
+                worktree={worktree.on}
+                label={[
+                  '选项',
+                  `设备 ${deviceText}`,
+                  chat ? projectText : `项目 ${projectText}`,
+                  `模型 ${modelText}`,
+                  `权限 ${modeText}`,
+                  ...(worktree.offered ? [treeText] : []),
+                  ...(hasScript ? [scriptText] : []),
+                ].join('，')}
+              />
+            ) : (
+              <View style={styles.sentence}>
+                {say('在')}
                 <Token
-                  what="权限"
-                  text={
-                    form.plan ? `${modeName[mode]}，先出计划` : modeName[mode]
+                  what="设备"
+                  text={deviceText}
+                  mark={
+                    <Icon
+                      name={deviceIcon(chosen.kind)}
+                      size={18}
+                      color={c.text}
+                    />
                   }
-                  onPress={() => setChoosing('mode')}
+                  onPress={() => setChoosing('device')}
                 />
-              </View>
-              {worktree.offered && (
+                {say(chat ? '上' : '的')}
+                <Token
+                  what="项目"
+                  text={projectText}
+                  mark={
+                    project && <ProjectIcon name={project.name} size={20} />
+                  }
+                  onPress={() => setChoosing('project')}
+                />
+                {/* A word does not stay behind when what it belongs to moves to the next line. */}
                 <View style={styles.pair}>
-                  {say('改动放在')}
+                  {say('用')}
                   <Token
-                    what="worktree"
-                    text={
-                      worktree.on
-                        ? `新 worktree ${worktree.form.branch}`
-                        : '原目录'
-                    }
-                    onPress={() => setChoosing('worktree')}
+                    what="模型"
+                    text={modelText}
+                    onPress={() => setChoosing('model')}
                   />
                 </View>
-              )}
-              {hasScript && (
-                <Token
-                  what="初始化脚本"
-                  text={form.runInit ? '先跑初始化脚本' : '不跑初始化脚本'}
-                  onPress={() => set({ runInit: !form.runInit })}
-                />
-              )}
-            </View>
-          )}
-          {!boss && error === '' && notice !== '' && (
-            <Text style={[styles.p, { color: c.textAttention }]}>{notice}</Text>
-          )}
+                <View style={styles.pair}>
+                  {say('权限')}
+                  <Token
+                    what="权限"
+                    text={modeText}
+                    onPress={() => setChoosing('mode')}
+                  />
+                </View>
+                {worktree.offered && (
+                  <View style={styles.pair}>
+                    {say('改动放在')}
+                    <Token
+                      what="worktree"
+                      text={treeText}
+                      onPress={() => setChoosing('worktree')}
+                    />
+                  </View>
+                )}
+                {hasScript && (
+                  <Token
+                    what="初始化脚本"
+                    text={scriptText}
+                    onPress={() => set({ runInit: !form.runInit })}
+                  />
+                )}
+              </View>
+            )}
+            {!boss && error === '' && notice !== '' && (
+              <Text style={[styles.p, { color: c.textAttention }]}>
+                {notice}
+              </Text>
+            )}
+          </ScrollView>
           {error !== '' && (
             <Text
               accessibilityRole="alert"
@@ -687,16 +804,16 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     flexGrow: 0,
     flexShrink: 1,
-    flexBasis: 560,
+    flexBasis: CARD,
     borderRadius: radius.sheet,
     overflow: 'hidden',
     boxShadow: shadow.card,
   },
-  nav: { flexDirection: 'row', padding: space.sm },
+  nav: { flexDirection: 'row', gap: space.xs, padding: space.sm },
   prompt: {
     flex: 1,
     fontSize: 24,
-    lineHeight: 35,
+    lineHeight: LINE,
     fontWeight: '500',
     paddingHorizontal: 20,
     paddingVertical: space.sm,
@@ -718,6 +835,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: space.md,
   },
+  // What is written keeps its three lines; the rest is moved to what there is left.
+  rest: { flexGrow: 0, flexShrink: 1 },
+  gives: { flexShrink: 1 },
+  stays: { flexShrink: 0 },
+  chosen: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 58,
+    marginHorizontal: 20,
+    marginTop: space.xs,
+    marginBottom: space.md,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 14,
+    boxShadow: shadow.token,
+  },
+  words: { flex: 1, minWidth: 0 },
+  first: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 5 },
+  firstText: {
+    maxWidth: '100%',
+    fontSize: 16,
+    lineHeight: 23,
+    fontWeight: '600',
+  },
+  second: { flexDirection: 'row' },
+  secondText: { fontSize: 14, lineHeight: 20 },
+  up: { transform: [{ rotate: '180deg' }] },
   say: { fontSize: 17, lineHeight: 24 },
   pair: {
     flexDirection: 'row',
