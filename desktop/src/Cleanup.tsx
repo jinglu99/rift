@@ -31,6 +31,7 @@ import {
   recordNotes,
   rowMeta,
   rowNotes,
+  stillPicked,
 } from '../../shared/cleanup';
 import type { CleanList, CleanOutcome } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -38,6 +39,8 @@ import { Icon } from './Icon';
 import { Segmented, SettingRow } from './SettingRow';
 
 type Got = { own: OwnDevice; list: CleanList; drops: boolean };
+// Batch is what the user has cleaned, as it was when they said so.
+type Batch = { rows: CleanRow[]; drop: boolean };
 
 // Cleanup is the window in which the user cleans up what a boss's tasks are done with, on all of their devices, and brings
 // back what was cleaned (decision 0222). With onTurnOn it also has Rift do so by itself from now on, and with ask by one
@@ -64,7 +67,7 @@ export function Cleanup(props: {
   const [got, setGot] = useState<Got[]>();
   const [failed, setFailed] = useState<string[]>([]);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<Batch>();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [came, setCame] = useState<CleanOutcome[]>([]);
@@ -74,34 +77,59 @@ export function Cleanup(props: {
   const ask = rule ? more : all;
   const devices = useRef({ ask, more });
   devices.current = { ask, more };
-  const names = ask.map((o) => o.at).join('\n');
+  const names = JSON.stringify(ask.map((o) => o.at));
+  const known = useRef<ReadonlyMap<string, CleanRow>>(new Map());
+  // Only the last of several looks counts; loaded is what devices the list on show is of.
+  const looks = useRef(0);
+  const loaded = useRef('');
 
-  const load = useCallback(async () => {
-    const all = await Promise.all(
-      devices.current.ask.map(async (o) => ({
-        own: o,
-        r: await window.rift.cleanable(o.at, id, match),
-      })),
-    );
-    const list = all.flatMap(({ own, r }) =>
-      r.ok
-        ? [{ own, list: r.data, drops: devices.current.more.includes(own) }]
-        : [],
-    );
-    setFailed(
-      all.flatMap(({ own, r }) =>
-        r.ok ? [] : [`${own.name} 没有回应：${r.error}`],
-      ),
-    );
-    setGot(list);
-    setDrop(false);
-    // What a rule would let go is for the user to pick.
-    setPicked(rule ? new Set() : firstPicked(cleanRows(list)));
-  }, [id, match, !!rule]);
+  // load reads the list; anew also forgets what the user picked.
+  const load = useCallback(
+    async (anew: boolean) => {
+      const look = ++looks.current;
+      const of = JSON.stringify(devices.current.ask.map((o) => o.at));
+      const all = await Promise.all(
+        devices.current.ask.map(async (o) => ({
+          own: o,
+          r: await window.rift.cleanable(o.at, id, match),
+        })),
+      );
+      if (look !== looks.current) return;
+      loaded.current = of;
+      const list = all.flatMap(({ own, r }) =>
+        r.ok
+          ? [
+              {
+                own,
+                list: r.data,
+                // By its address: what stands for a device is made anew all the time.
+                drops: devices.current.more.some((o) => o.at === own.at),
+              },
+            ]
+          : [],
+      );
+      setFailed(
+        all.flatMap(({ own, r }) =>
+          r.ok ? [] : [`${own.name} 没有回应：${r.error}`],
+        ),
+      );
+      setGot(list);
+      const rows = cleanRows(list);
+      // What a rule would let go is for the user to pick.
+      const first = rule ? new Set<string>() : firstPicked(rows);
+      const before = known.current;
+      const now = rows.map((r) => [r.key, r] as const);
+      known.current = new Map(anew ? now : [...before, ...now]);
+      if (anew) setDrop(false);
+      setPicked((p) => (anew ? first : stillPicked(before, p, rows, first)));
+    },
+    [id, match, !!rule],
+  );
+  // Devices come and go: the list follows, but not while the user is asked about it or it is being cleaned.
+  const held = !!asking || !!busy;
   useEffect(() => {
-    if (names || devices.current.ask.length) void load();
-    else setGot([]);
-  }, [names, load]);
+    if (!held && loaded.current !== names) void load(false);
+  }, [held, names, load]);
 
   const close = useRef(props.onClose);
   close.current = () => {
@@ -134,8 +162,13 @@ export function Cleanup(props: {
   const careful = chosen.filter((r) => r.item.state === 'careful');
   const several = ask.length > 1;
 
-  const run = async () => {
-    setAsking(false);
+  // hold has a look that is still under way not change what the user is looking at.
+  const hold = () => {
+    looks.current++;
+  };
+  const run = async ({ rows: chosen, drop }: Batch) => {
+    hold();
+    setAsking(undefined);
     setError('');
     const out: CleanOutcome[] = [];
     if (onTurnOn) {
@@ -179,7 +212,7 @@ export function Cleanup(props: {
       return;
     }
     setCame(out);
-    await load();
+    await load(true);
     setBusy('');
   };
   const restore = async (at: string, record: string) => {
@@ -188,7 +221,7 @@ export function Cleanup(props: {
     const r = await window.rift.restoreCleaned(at, id, record);
     if (r.ok) props.onOpenTask(at, r.data.id);
     else setError(r.error);
-    await load();
+    await load(false);
     setBusy('');
   };
   const pick = (keys: string[], on: boolean) =>
@@ -381,9 +414,12 @@ export function Cleanup(props: {
                       !got ||
                       (!onTurnOn && !rule && chosen.length === 0)
                     }
-                    onClick={() =>
-                      careful.length ? setAsking(true) : void run()
-                    }
+                    onClick={() => {
+                      const batch = { rows: chosen, drop };
+                      if (!careful.length) return void run(batch);
+                      hold();
+                      setAsking(batch);
+                    }}
                   >
                     {label}
                   </button>
@@ -395,11 +431,11 @@ export function Cleanup(props: {
       </div>
       {asking && (
         <Sure
-          rows={careful}
-          drop={drop}
+          rows={asking.rows.filter((r) => r.item.state === 'careful')}
+          drop={asking.drop}
           now={now}
-          onConfirm={() => void run()}
-          onCancel={() => setAsking(false)}
+          onConfirm={() => void run(asking)}
+          onCancel={() => setAsking(undefined)}
         />
       )}
     </>

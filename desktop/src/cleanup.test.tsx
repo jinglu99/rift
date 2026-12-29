@@ -20,6 +20,7 @@ import {
   rowMeta,
   rowNotes,
   spaceText,
+  stillPicked,
 } from '../../shared/cleanup';
 import type {
   Category,
@@ -124,6 +125,45 @@ describe('cleaning up', () => {
       lose: true,
       seen: 'seen-c',
     });
+  });
+
+  it('keeps what the user picked when the list is read anew, unless it is no longer what they saw', () => {
+    const rows = (...items: CleanItem[]) =>
+      cleanRows([{ own: at('desk'), list: { items, records: [] } }]);
+    const known = (list: ReturnType<typeof rows>) =>
+      new Map(list.map((r) => [r.key, r]));
+    const before = rows(
+      item('ready', 'ready'),
+      item('unpicked', 'ready'),
+      item('careful', 'careful', { loses: ['草稿.md'] }),
+      item('changed', 'careful', { loses: ['草稿.md'] }),
+      item('pinned', 'open'),
+    );
+    const said = new Set([
+      'desk/ready',
+      'desk/careful',
+      'desk/changed',
+      'desk/pinned',
+      'box/away',
+    ]);
+    const now = rows(
+      item('ready', 'ready'),
+      item('unpicked', 'ready'),
+      item('careful', 'careful', { loses: ['草稿.md'] }),
+      item('changed', 'careful', { loses: ['草稿.md'], seen: 'more' }),
+      item('pinned', 'open', { why: ['你把它置顶了'] }),
+      item('new', 'ready'),
+      item('new and careful', 'careful'),
+    );
+    expect(
+      [...stillPicked(known(before), said, now, firstPicked(now))].sort(),
+    ).toEqual(['box/away', 'desk/careful', 'desk/new', 'desk/ready']);
+    // The first time only what is safe is picked.
+    expect(
+      [
+        ...stillPicked(new Map(), new Set(), before, firstPicked(before)),
+      ].sort(),
+    ).toEqual(['desk/ready', 'desk/unpicked']);
   });
 
   it('says what would be gone and what stays', () => {

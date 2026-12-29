@@ -119,6 +119,7 @@ type Hub struct {
 	rates        map[string]*rateBucket
 	freed        chan struct{}
 	closed       bool
+	closing      chan struct{} // closed together with closed being set
 }
 
 func NewHub(opt HubOptions) *Hub {
@@ -165,6 +166,7 @@ func NewHub(opt HubOptions) *Hub {
 		targetCount:  map[string]int{},
 		rates:        map[string]*rateBucket{},
 		freed:        make(chan struct{}),
+		closing:      make(chan struct{}),
 	}
 }
 
@@ -535,6 +537,8 @@ func (h *Hub) open(ctx context.Context, caller Caller, targetID string) (*opened
 		if ctx.Err() == nil {
 			return &opened{ps: ps, target: conn, targetOwner: targetOwner}, nil
 		}
+	case <-h.closing:
+		return giveUp(http.StatusServiceUnavailable, "中转服务正在关闭")
 	case <-timer.C:
 	case <-ctx.Done():
 	}
@@ -598,6 +602,11 @@ func (h *Hub) ServeAccept(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		writeJSONError(w, http.StatusServiceUnavailable, "中转服务正在关闭")
+		return
+	}
 	ps := h.pending[sid]
 	if ps == nil || ps.claimed || ps.targetDeviceID != caller.DeviceID || h.opt.Now().After(ps.expiresAt) {
 		h.mu.Unlock()
@@ -783,7 +792,8 @@ func (h *Hub) Close() {
 	h.mu.Lock()
 	if !h.closed {
 		h.closed = true
-		close(h.freed)
+		close(h.closing)
+		h.freedLocked()
 	}
 	ctrls := make([]*controlConn, 0, len(h.controls))
 	for _, c := range h.controls {

@@ -3,6 +3,7 @@ package agy
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"rift/internal/policy"
@@ -364,5 +365,38 @@ func TestSettingsKeepFilesShut(t *testing.T) {
 	}
 	if len(s.Permissions.Allow) != 1 || len(s.Permissions.Ask) != 0 {
 		t.Errorf("permissions %+v", s.Permissions)
+	}
+}
+
+// Whoever reads the settings while another task starts gets all of them, the old or the new.
+func TestSettingsAreReplacedAsAWhole(t *testing.T) {
+	home := loggedInHome(t)
+	dir := filepath.Join(t.TempDir(), "agy")
+	prepare := func() {
+		t.Helper()
+		if err := prepareHome(dir, home, &agent.Extensions{}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prepare()
+	path := filepath.Join(dir, "antigravity-cli", "settings.json")
+	reading, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reading.Close()
+	write(t, filepath.Join(home, ".gemini", "antigravity-cli", "settings.json"), `{"model":"another"}`)
+	prepare()
+	if b, _ := io.ReadAll(reading); string(b) != `{"model":"m"}` {
+		t.Errorf("who was reading got %q", b)
+	}
+	if b, _ := os.ReadFile(path); string(b) != `{"model":"another"}` {
+		t.Errorf("now %q", b)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("%v %v", fi, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".settings*")); len(left) != 0 {
+		t.Errorf("left behind %v", left)
 	}
 }

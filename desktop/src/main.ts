@@ -37,6 +37,7 @@ import { StreamHub } from './hub';
 import { panelHash } from './panels/command';
 import { PanelWindows } from './panelwindows';
 import { type DeleteOptions, type Route, routes } from '../../shared/routes';
+import { hideOnClose } from './closing';
 import { checkNote, electronNotifier, type Notifier } from './notifier';
 import { fileNotifier } from './filenotifier';
 import { variant } from './variant';
@@ -118,6 +119,11 @@ const appWindow = (
 };
 
 let mainWindow: BrowserWindow | null = null;
+// Set by all that ends the app: the menu, a shutdown and an update.
+let quitting = false;
+app.on('before-quit', () => {
+  quitting = true;
+});
 const createWindow = () => {
   const win = appWindow({
     width: 1280,
@@ -126,6 +132,7 @@ const createWindow = () => {
     minHeight: 500,
   });
   mainWindow = win;
+  if (process.platform === 'darwin') hideOnClose(win, () => quitting);
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
     panelWindows.closeAll();
@@ -1124,7 +1131,9 @@ app.whenReady().then(() => {
   createWindow();
 
   app.on('activate', () => {
-    if (!mainWindow) createWindow();
+    if (!mainWindow) return createWindow();
+    // It is hidden once closed, also while windows with panels are still there.
+    if (!mainWindow.isVisible() && !mainWindow.isMinimized()) mainWindow.show();
   });
 });
 

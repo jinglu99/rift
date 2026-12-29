@@ -99,6 +99,29 @@ export const cleanGroups: { state: CleanState; name: string; note: string }[] =
 export const firstPicked = (rows: CleanRow[]): Set<string> =>
   new Set(rows.filter((r) => r.item.state === 'ready').map((r) => r.key));
 
+// stillPicked are those picked once the list was read anew. What the user said of a task stands for as long as it is what
+// they said it of; known are the tasks as they last saw them, and first those that would be picked by themselves.
+export function stillPicked(
+  known: ReadonlyMap<string, CleanRow>,
+  picked: ReadonlySet<string>,
+  rows: CleanRow[],
+  first: ReadonlySet<string>,
+): Set<string> {
+  const said = ({ item: i }: CleanRow) =>
+    JSON.stringify([i.state, i.seen, i.why]);
+  // One whose device is away for a moment is not on the list, and as it was once that is back.
+  const next = new Set(picked);
+  for (const r of rows) {
+    const was = known.get(r.key);
+    const on = was
+      ? picked.has(r.key) && (said(was) === said(r) || first.has(r.key))
+      : first.has(r.key);
+    if (on) next.add(r.key);
+    else next.delete(r.key);
+  }
+  return next;
+}
+
 // dropping is whether the branch goes with it when the user has those that are not merged deleted.
 export const dropping = (r: CleanRow, drop: boolean): boolean =>
   drop && !!r.drops && !!r.item.branch_unmerged;

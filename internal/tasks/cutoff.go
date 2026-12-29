@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/store"
 )
 
 const (
@@ -23,12 +25,16 @@ const (
 	lookEvery = 5 * time.Second
 
 	offline  = "还连不上网络"
+	noModel  = "还是连不上模型服务"
 	askGone  = "Rift 重启时它在等你处理，那次请求已经失效。发条消息，它就接着做"
 	resumed  = "接着做上次没做完的"
 	wasCut   = "被打断了"
 	openStep = 5
 	stepLen  = 300
 )
+
+// answered is in what agy says of an error its model service answered with, unlike one that was never reached.
+var answered = regexp.MustCompile(`\(code \d{3}\)`)
 
 var errCutOffID = &UserError{"缺少 cut_off_id"}
 
@@ -40,6 +46,8 @@ type trouble struct {
 	retried   bool
 	gotStatus int
 	broke     protocol.Broke
+	// opening is what the reply that is coming in pieces began with, up to its first word.
+	opening string
 	// routeLost is set when the process was ended because its model requests can no longer go the way they started.
 	routeLost bool
 	// lostAsk is set when the process went while the user was asked something.
@@ -76,8 +84,19 @@ func (m *Manager) watch(t *task, ev protocol.Event) {
 	case protocol.EventPermissionResolved:
 		t.lostAsk = t.lostAsk || ev.Reason == protocol.ResolvedByExpiry
 	case protocol.EventAssistantText, protocol.EventTextDelta, protocol.EventThinking, protocol.EventThinkingDelta, protocol.EventToolCall:
+		text := strings.TrimSpace(ev.Text)
+		if ev.Type != protocol.EventTextDelta {
+			t.opening = ""
+		} else {
+			if t.opening == "" {
+				t.opening = text
+			}
+			if text = t.opening; text == "" {
+				return
+			}
+		}
 		// agy passes on errors of its model service as something it says.
-		if strings.HasPrefix(strings.TrimSpace(ev.Text), "⚠") {
+		if strings.HasPrefix(text, "⚠") {
 			return
 		}
 		up, nap, slept := m.naps.Look()
@@ -115,6 +134,10 @@ func (m *Manager) cutBy(t *task) *protocol.CutOff {
 	// It could not even begin to go on.
 	if t.again != nil && (silent || noWay) {
 		return &protocol.CutOff{Cause: t.again.Cause, Break: t.again.Break, Failed: offline}
+	}
+	// agy does not tell of its retries, only of the error in the end.
+	if t.again != nil && t.t.Agent == protocol.AgentAntigravity && strings.HasPrefix(t.turnErr, "⚠") && !answered.MatchString(t.turnErr) {
+		return &protocol.CutOff{Cause: t.again.Cause, Break: t.again.Break, Failed: noModel}
 	}
 	return nil
 }
@@ -252,6 +275,17 @@ func (m *Manager) goOnOnline(task, id string) {
 // cut off and says why. Caller holds t.mu.
 func (m *Manager) goOn(ctx context.Context, t *task) error {
 	c := *t.t.CutOff
+	err := m.pickUp(ctx, t, c)
+	if err == nil || t.t.CutOff == nil {
+		return err
+	}
+	log.Printf("task %s: go on: %v", t.t.ID, err)
+	c.Going, c.Failed = false, err.Error()
+	return m.setCut(ctx, t, &c)
+}
+
+// pickUp fails with t still cut off by c when its agent was not told to go on. Caller holds t.mu.
+func (m *Manager) pickUp(ctx context.Context, t *task, c protocol.CutOff) error {
 	if err := m.restoreInit(ctx, t); err != nil {
 		return err
 	}
@@ -270,13 +304,11 @@ func (m *Manager) goOn(ctx context.Context, t *task) error {
 	}
 	last, open := lastTurn(evs)
 	// Checked for a process that is still up, too: the rule may have changed since it started.
-	err = m.stays(t)
-	if err == nil {
-		err = m.rouse(ctx, t)
+	if err := m.stays(t); err != nil {
+		return err
 	}
-	if err != nil {
-		c.Going, c.Failed = false, err.Error()
-		return m.setCut(ctx, t, &c)
+	if err := m.rouse(ctx, t); err != nil {
+		return err
 	}
 	// It is still about what it was about, also for what only the user's own words allow.
 	t.byOthers = !byUser(last.From)
@@ -284,7 +316,10 @@ func (m *Manager) goOn(ctx context.Context, t *task) error {
 		t.said, t.sent = last.Text, last.Attachments
 	}
 	if err := m.hand(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: resumed, Resumed: true}, "【来自 Rift】用户点了“继续”，请接着做原来那件事。\n\n"+m.cutContext(c.Cause, open)); err != nil {
-		return err
+		if back := m.setState(ctx, t, protocol.TaskInterrupted, cutText(c.Cause), &c); back != nil {
+			return errors.Join(err, back)
+		}
+		return &UserError{"没能交给 Agent：" + err.Error()}
 	}
 	t.again = &c
 	if id := t.t.ID; t.kin.parent != "" && t.kin.parentDevice == "" {
@@ -378,11 +413,7 @@ func (m *Manager) owesCut(ctx context.Context, t *task) error {
 	from := protocol.MessageFrom{TaskID: t.t.ID, Title: m.boardTitle(ctx, t.t), Kind: protocol.MessageCut}
 	device, to := m.hears(t.kin)
 	if device != "" {
-		if m.opt.Peers == nil || !slices.ContainsFunc(m.opt.Peers.List(), func(d protocol.Device) bool { return d.Info.DeviceID == device && d.Info.CutNotes }) {
-			// An older riftd would take it for the end of the work.
-			return nil
-		}
-		if err := m.opt.Store.PassOn(ctx, "c_"+t.t.CutOff.ID, device, to, from, ""); err != nil {
+		if err := m.opt.Store.PassOn(ctx, cutReport(t.t.CutOff), device, to, from, ""); err != nil {
 			return err
 		}
 		m.pumps.Go(func() { m.sendOut(context.Background()) })
@@ -392,6 +423,15 @@ func (m *Manager) owesCut(ctx context.Context, t *task) error {
 	c := *t.t.CutOff
 	c.Noted = true
 	return m.setCut(ctx, t, &c)
+}
+
+// cutReport is the id of the word another device gets of c.
+func cutReport(c *protocol.CutOff) string { return "c_" + c.ID }
+
+// stillCut is whether what o tells of a task here is so now: it may have waited long, and the task gone on meanwhile.
+func (m *Manager) stillCut(ctx context.Context, o store.Outgoing) bool {
+	t, err := m.Task(ctx, o.From.TaskID)
+	return err == nil && t.CutOff != nil && cutReport(t.CutOff) == o.ID
 }
 
 // noteCut leaves one line in the conversation of id on work it gave away, and has its agent know of it when it is next

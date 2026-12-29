@@ -346,12 +346,21 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 
 // HubCall does for a task on another of the account's devices what its agent asked for. What that device says of the
 // task is checked against the rules here: it may know them differently.
-func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall) (protocol.HubAnswer, error) {
+func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall) (ans protocol.HubAnswer, err error) {
+	defer func() {
+		keys := m.hidden()
+		for _, s := range []*string{&ans.Text, &ans.Title, &ans.Why} {
+			out, _, _ := keys.Replace([]byte(*s), true, stars)
+			*s = string(out)
+		}
+	}()
 	var none protocol.HubAnswer
 	w := c.Caller
 	if device == "" || w.TaskID == "" || !w.Mode.Valid() {
 		return none, &UserError{"请求格式不对"}
 	}
+	// The device that asks hides only the keys it has itself.
+	c.Request = m.hideRequest(c.Request)
 	from := protocol.Task{ID: w.TaskID, Title: w.Title, Role: w.Role, Agent: w.Agent, Model: w.Model, ProviderID: w.ProviderID, Effort: w.Effort, PermissionMode: w.Mode}
 	me := kin{owner: true, role: w.Role, category: w.CategoryID, device: device}
 	if w.CategoryID != "" {
@@ -433,7 +442,6 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		}
 		defer free()
 		ans.Text, err = answer(ctx)
-		ans.Text = m.hide(ans.Text)
 	case protocol.HubStart:
 		dir, perr := m.placeFor(ctx, me, c)
 		if perr != nil {
@@ -606,6 +614,10 @@ func (m *Manager) copyHere(ctx context.Context, source, id string) (string, erro
 
 // TakeReport takes word from another device on work that a task here gave to it.
 func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubReport) error {
+	if r.From.Answer == nil {
+		// The device it comes from hides only the keys it has itself. An answer is the user's own.
+		r.Text = m.hide(r.Text)
+	}
 	if device != "" && r.ID != "" && bossWord(r.From.Kind) {
 		r.From.DeviceID = orElse(r.From.DeviceID, device)
 		return m.takeBossWord(ctx, r)
@@ -699,15 +711,19 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		log.Printf("reports for other devices: %v", err)
 		return
 	}
-	online, deaf := map[string]bool{}, map[string]bool{}
+	online := map[string]protocol.Info{}
 	if len(out) > 0 {
 		for _, d := range m.opt.Peers.List() {
-			online[d.Info.DeviceID], deaf[d.Info.DeviceID] = d.Online, d.Online && !d.Info.TodoAsks
+			if d.Online {
+				online[d.Info.DeviceID] = d.Info
+			}
 		}
 	}
 	for _, o := range out {
-		if o.From.Answer != nil && deaf[o.DeviceID] {
-			// A Rift from before would turn it down for good; its boss sees on the board how things are.
+		// One that came from yet another device is passed on as it is.
+		ownCut := o.From.Kind == protocol.MessageCut && o.From.DeviceID == ""
+		if ownCut && !m.stillCut(ctx, o) {
+			// It went on or was deleted; being cut off once more has an id of its own.
 			if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
 				log.Print(err)
 				return
@@ -746,7 +762,20 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 			}
 			o.DeviceID, o.ParentTaskID = device, task
 		}
-		if !online[o.DeviceID] {
+		to, ok := online[o.DeviceID]
+		if !ok {
+			continue
+		}
+		if o.From.Answer != nil && !to.TodoAsks || o.From.Kind == protocol.MessageCut && !to.CutNotes {
+			// A Rift from before turns it down. Of a cut its boss is told once that device is updated, if it still is so;
+			// otherwise it sees how things are when it looks at the board or the task.
+			if ownCut {
+				continue
+			}
+			if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
+				log.Print(err)
+				return
+			}
 			continue
 		}
 		rctx, cancel := context.WithTimeout(ctx, doWait)
@@ -754,7 +783,11 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		cancel()
 		if err != nil {
 			log.Printf("task %s: its result did not reach %s: %v", o.From.TaskID, o.DeviceID, err)
-			online[o.DeviceID] = false
+			// Turned down, it was reached: what comes after may be taken.
+			var no *UserError
+			if !errors.As(err, &no) {
+				delete(online, o.DeviceID)
+			}
 			continue
 		}
 		if err := m.opt.Store.Sent(ctx, o.ID); err != nil {

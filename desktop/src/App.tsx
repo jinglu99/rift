@@ -75,7 +75,7 @@ import type { CutActions } from './CutOff';
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { useHistories } from './history';
-import { useSeeing, useSeen } from './seen';
+import { useFresh, useSeeing, useSeen } from './seen';
 import {
   isUnseen,
   seenTeller,
@@ -522,6 +522,11 @@ export function App(props: { onAppearance: () => void }) {
     viewing ? state.events[viewing] : undefined,
     read,
   );
+  const fresh = useFresh(
+    viewing ? state.tasks[viewing] : undefined,
+    me,
+    looked.seen,
+  );
   const lastNames = useLastSeen({
     user,
     tasks: state.tasks,
@@ -623,8 +628,10 @@ export function App(props: { onAppearance: () => void }) {
   // How much waits is the same below the boss, beside its conversation and on the phone (decision 0228).
   const works = useMemo(
     () =>
-      new Map(living.map((b) => [b.key, bossWork(b, boards, deviceOnline)])),
-    [living, boards, deviceOnline],
+      new Map(
+        living.map((b) => [b.key, bossWork(b, boards, deviceOnline, fresh)]),
+      ),
+    [living, boards, deviceOnline, fresh],
   );
   const bosses = useMemo(
     () =>

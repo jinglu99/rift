@@ -23,6 +23,8 @@ type cleaning struct {
 	// Aside is where the folder waits to be deleted; empty when there was none.
 	Aside string `json:"aside,omitempty"`
 	Tips  []tip  `json:"tips,omitempty"`
+	// Put means that its task is in the archive and its branches are seen to: only files are left to delete.
+	Put bool `json:"put,omitempty"`
 }
 
 // cleanLog keeps what was cleaned in cleanups.json. What is under way is written down before anything is touched, so that

@@ -34,8 +34,11 @@ const boss = (over: Over = {}) =>
 const online = (d: string) => d !== 'away';
 const theBoss = (tasks: DeviceTask[]) =>
   bossesOf({ tasks, categories: {}, order: [''], online, now })[0];
-const work = (tasks: DeviceTask[], boards: Boards = {}) =>
-  bossWork(theBoss([boss(), ...tasks]), boards, online);
+const work = (
+  tasks: DeviceTask[],
+  boards: Boards = {},
+  fresh?: (t: DeviceTask) => boolean,
+) => bossWork(theBoss([boss(), ...tasks]), boards, online, fresh);
 const ids = (rows: { task: DeviceTask }[]) => rows.map((r) => r.task.id);
 // The board says of the task that it is done and there to be looked at.
 const ready = (task_id: string, over: Partial<Todo> = {}): Boards => ({
@@ -132,6 +135,34 @@ describe('bossWork', () => {
     expect(w.more).toBe('查看更多，还有 3 件');
     const over = work([t('d1'), t('d2')]);
     expect([ids(over.first), over.more]).toEqual([['d1', 'd2'], '']);
+  });
+
+  it('has what the user has not looked at before what was stopped, the last one first', () => {
+    const tasks = [
+      t('asks', { status: 'waiting' }),
+      ...going(1),
+      t('off', { on: 'away', status: 'interrupted' }),
+      t('stopped', { status: 'interrupted' }),
+      t('checked', { hours: 1 }),
+      t('d1', { hours: 5 }),
+      t('d2', { hours: 3 }),
+      t('d0', { hours: 0 }),
+    ];
+    const boards = ready('checked', { column: 'now', shows: 'finished' });
+    const w = work(tasks, boards, (x) =>
+      ['d1', 'd2', 'checked', 'g0', 'asks'].includes(x.id),
+    );
+    // What waits and what goes on stay where they are.
+    expect(ids(w.first)).toEqual(['asks', 'g0', 'checked']);
+    expect(ids(w.rest)).toEqual(['d2', 'd1', 'off', 'stopped', 'd0']);
+    // Once they have looked at all, it is as before.
+    const calm = work(tasks, boards);
+    const all = ['asks', 'g0', 'off', 'stopped', 'checked', 'd0', 'd2', 'd1'];
+    expect(ids([...calm.first, ...calm.rest])).toEqual(all);
+    // Beside the conversation each kind has its own place.
+    expect(ids(w.open)).toEqual(ids(calm.open));
+    expect(ids(w.unchecked)).toEqual(ids(calm.unchecked));
+    expect(ids(w.done)).toEqual(ids(calm.done));
   });
 
   it('has what was over before only as far as the board has it', () => {

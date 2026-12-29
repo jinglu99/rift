@@ -742,6 +742,24 @@ func (m *Manager) lock(id string) (*task, error) {
 	return t, nil
 }
 
+// lockSettled is lock for a message of the user: it waits for a process that RelayFailed ends, which would take the
+// message with it.
+func (m *Manager) lockSettled(ctx context.Context, id string) (*task, error) {
+	for {
+		t, err := m.lock(id)
+		if err != nil || !t.interrupting || !t.routeLost {
+			return t, err
+		}
+		pumped := t.pumped
+		t.mu.Unlock()
+		select {
+		case <-pumped:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
 // lock takes t.mu, or fails when t is being deleted; for work that let go of the lock in between.
 func (t *task) lock() error {
 	t.mu.Lock()
@@ -1085,7 +1103,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	case req.Mode != "" && req.Mode != protocol.SendQueue && req.Mode != protocol.SendSteer:
 		return none, &UserError{"mode 只能是 queue 或 steer"}
 	}
-	t, err := m.lock(id)
+	t, err := m.lockSettled(ctx, id)
 	if err != nil {
 		return none, err
 	}
@@ -1405,7 +1423,9 @@ func (m *Manager) RelayFailed(ctx context.Context, id, why string) error {
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}
-	return t.sess.Close()
+	// Close waits for the process, whose pump needs t.mu.
+	go t.sess.Close()
+	return nil
 }
 
 // emitQueue records the task's current queue; an emptied queue is no longer paused. Caller holds t.mu.
@@ -1513,7 +1533,7 @@ func (m *Manager) withdraw(ctx context.Context, t *task, qid string) error {
 
 // SteerQueued takes a message out of the queue and hands it to the agent now.
 func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
-	t, err := m.lock(id)
+	t, err := m.lockSettled(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -1673,7 +1693,9 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 		return
 	}
 	t.sess = nil
-	t.dropPending()
+	if err := m.expireAll(ctx, t); err != nil {
+		log.Printf("task %s: %v", t.t.ID, err)
+	}
 	// The process is gone, so what it borrowed for its model requests is given back.
 	release()
 	if err := m.endSteps(ctx, t); err != nil {
@@ -1701,9 +1723,12 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	case t.turnErr != "":
 		err = errors.Join(m.setStatus(ctx, t, protocol.TaskError, t.turnErr), m.pauseQueue(ctx, t))
 	default:
-		why := ""
-		if t.lostAsk && m.closing.Load() {
+		why := "Agent 的进程自己结束了，没有说明原因"
+		switch {
+		case t.lostAsk && m.closing.Load():
 			why = askGone
+		case t.t.AgentDeviceID != "":
+			why = "另一台设备上的 Agent 会话结束了，没有说明原因"
 		}
 		err = errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, why), m.pauseQueue(ctx, t))
 	}
@@ -1863,6 +1888,10 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 			id := t.t.ID
 			m.pumps.Go(func() { _, _ = m.readContext(context.Background(), id, t, r) })
 		}
+		if t.routeLost {
+			// RelayFailed is closing it.
+			m.retire(ctx, t)
+		}
 		if cut != nil {
 			return m.cutOff(ctx, t, cut)
 		}
@@ -1938,17 +1967,22 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 
 // guarded says why a tool may not open what it is pointed at, however the task is set (decision 0230).
 func (m *Manager) guarded(t *task, tool string, input map[string]any) string {
-	return m.opt.Guard.Refuses(tool, input, runsIn(t.t.Workdir, input))
+	return m.opt.Guard.Refuses(tool, input, runsIn(t, input))
 }
 
-// runsIn is the folder a tool runs in: agy says so for a command.
-func runsIn(dir string, input map[string]any) string {
+// runsIn is the folder a tool of t runs in. Only agy's commands can be told another one than the task's, before 1.6.5.
+func runsIn(t *task, input map[string]any) string {
+	if t.t.Agent != protocol.AgentAntigravity {
+		return t.t.Workdir
+	}
 	for _, k := range []string{"Cwd", "cwd"} {
-		if v, ok := input[k]; ok {
-			dir, _ = v.(string)
+		if v, _ := input[k].(string); filepath.IsAbs(v) {
+			return v
+		} else if v != "" {
+			return t.t.Workdir + "/" + v
 		}
 	}
-	return dir
+	return t.t.Workdir
 }
 
 func commandOf(input map[string]any) string {
@@ -1959,7 +1993,7 @@ func commandOf(input map[string]any) string {
 // look is what a command of the owner's task may do without asking: with "auto", to look at the task's own project or
 // folder; other projects a file tool may read are still asked for (decision 0210). Caller holds t.mu.
 func (m *Manager) look(t *task, input map[string]any, always []string) policy.Look {
-	l := policy.Look{Dir: runsIn(t.t.Workdir, input), Always: always}
+	l := policy.Look{Dir: runsIn(t, input), Always: always}
 	roots := []string{t.t.Workdir}
 	switch {
 	case t.kin.bossy():
@@ -2043,6 +2077,10 @@ func (m *Manager) armIdle(t *task, sess agent.Session) {
 		reap := quiet && !t.backgroundRunning() && !t.sideBusy.Load()
 		if quiet && !reap {
 			m.armIdle(t, sess)
+		}
+		if reap {
+			// A message that comes while it ends starts another one.
+			m.detach(t)
 		}
 		t.mu.Unlock()
 		if reap {
@@ -2170,8 +2208,9 @@ func (m *Manager) interrupt(ctx context.Context, id string, by store.Stop) error
 	if err := m.noteStop(ctx, t, by); err != nil {
 		return err
 	}
+	why := orElse(stopWord(by), "用户中断了任务")
 	for rid, p := range t.pending {
-		if err := t.answer(ctx, rid, p, protocol.DecisionDeny, "用户中断了任务", nil); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {
+		if err := t.answer(ctx, rid, p, protocol.DecisionDeny, why, nil); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {
 			return err
 		}
 		delete(t.pending, rid)

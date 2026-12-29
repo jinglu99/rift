@@ -47,14 +47,21 @@ func errTaken(p tip) error {
 	return &UserError{"已经有一个同名的分支「" + p.Branch + "」了，先给它改个名字，再来找回"}
 }
 
+// branchesFree refuses when a branch of c that is to come back has its name taken by another one.
+func branchesFree(ctx context.Context, c cleaning) error {
+	for _, p := range c.Tips {
+		if p.Keep && !p.there(ctx) && hasLocalBranch(ctx, p.Repo, p.Branch) {
+			return errTaken(p)
+		}
+	}
+	return nil
+}
+
 // branchesBack makes the branches of c that were held on to anew, where that has not come with their folder.
 func branchesBack(ctx context.Context, c cleaning) error {
 	for _, p := range c.Tips {
 		if !p.Keep || p.there(ctx) {
 			continue
-		}
-		if hasLocalBranch(ctx, p.Repo, p.Branch) {
-			return errTaken(p)
 		}
 		if _, err := git(ctx, p.Repo, nil, "branch", "--no-track", "--", p.Branch, p.Commit); err != nil {
 			return err

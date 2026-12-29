@@ -927,7 +927,7 @@ func up(v variant.Variant, args []string) error {
 			})
 		},
 		Start: func(s *account.Session) error {
-			return serveRemote(s, &sess, trust, info, remoteSvc, *refresh)
+			return serveRemote(ctx, s, &sess, trust, info, remoteSvc, *refresh)
 		},
 	})
 	if err != nil {
@@ -935,6 +935,9 @@ func up(v variant.Variant, args []string) error {
 	}
 	acct.Store(m)
 	defer m.Close()
+	// Before the account goes: a task that uses another device would otherwise fail for want of it, instead of being cut
+	// off by the restart.
+	defer tm.Close()
 
 	localSvc := &localsettings.Service{Store: kept, ImportProviders: provSvc.Import, Account: func() (localsettings.AccountPrefs, bool) {
 		if s := m.Session(); s != nil {
@@ -985,7 +988,8 @@ func goOnAs(path string) error {
 }
 
 // serveRemote starts discovery and the mutual-TLS-1.3 listener (tailnet + relay) for a session; every remote request goes through auth.Remote.
-func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Trust, bool), info api.InfoFunc, svc api.Services, heartbeat time.Duration) error {
+// Once ctx is done it takes no more of them, while the session still reaches other devices.
+func serveRemote(ctx context.Context, s *account.Session, sess *sessionHolder, trust func() (auth.Trust, bool), info api.InfoFunc, svc api.Services, heartbeat time.Duration) error {
 	multi := peerlink.NewMultiListener()
 	if nw := s.Network(); nw != nil {
 		ln, err := nw.Listen(protocol.Port)
@@ -1043,7 +1047,10 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 	}
 	srv := &http.Server{Handler: auth.Remote(cfg, api.Handler(info, svc)), ConnContext: peerlink.ConnContext, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
-		<-s.Ctx.Done()
+		select {
+		case <-ctx.Done():
+		case <-s.Ctx.Done():
+		}
 		_ = srv.Close()
 		_ = multi.Close()
 	}()

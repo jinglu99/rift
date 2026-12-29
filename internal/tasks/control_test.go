@@ -30,6 +30,8 @@ type controlSession struct {
 	background func(context.Context, string) (bool, error)
 	respond    func(string, protocol.Decision)
 	send       func() error
+	// why gets what the agent is told with a decision.
+	why func(message string)
 }
 
 func (s *controlSession) Send(context.Context, agent.UserInput) error {
@@ -45,7 +47,10 @@ func (s *controlSession) StopTask(ctx context.Context, taskID string) error {
 func (s *controlSession) BackgroundTask(ctx context.Context, toolUseID string) (bool, error) {
 	return s.background(ctx, toolUseID)
 }
-func (s *controlSession) Respond(_ context.Context, rid string, d protocol.Decision, _ string, _ map[string]any) error {
+func (s *controlSession) Respond(_ context.Context, rid string, d protocol.Decision, message string, _ map[string]any) error {
+	if s.why != nil {
+		s.why(message)
+	}
 	if s.respond != nil {
 		s.respond(rid, d)
 	}

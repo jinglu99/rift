@@ -302,6 +302,41 @@ describe('folding the work of a boss', () => {
     expect(titles()).toHaveLength(3);
   });
 
+  it('has what is new before what was stopped, and leaves it there while it shows', async () => {
+    const now = Date.now();
+    const halted = [1, 2, 3].map((i) =>
+      job(`s${i}`, `停下的 ${i}`, {
+        status: 'interrupted',
+        active_at: new Date(now - i * 60_000).toISOString(),
+      }),
+    );
+    const f = await begin({
+      size: foldable,
+      opened: ['work'],
+      tasks: [boss(), ...halted, job('n', '刚做完的')],
+    });
+    const at = new Date(now + 60_000).toISOString();
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'task',
+        task: job('n', '刚做完的', {
+          status: 'idle',
+          active_at: new Date(now - 3_600_000).toISOString(),
+          updated_at: at,
+        }),
+      }),
+    );
+    const fresh = ['刚做完的', '停下的 1', '停下的 2'];
+    expect(titles()).toEqual(fresh);
+    await fireEvent.press(part().getByText('刚做完的'));
+    await wait();
+    expect(screen).toHavePathname('/task/nA/n');
+    expect(titles()).toEqual(fresh);
+    await fireEvent.press(part().getByText('停下的 2'));
+    await wait();
+    expect(titles()).toEqual(['停下的 1', '停下的 2', '停下的 3']);
+  });
+
   it('shows all that wait for the user, and what failed', async () => {
     await begin({
       size: phone,

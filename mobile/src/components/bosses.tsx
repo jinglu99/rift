@@ -32,6 +32,7 @@ import { Spinner } from '@/components/spinner';
 import { TaskRow } from '@/components/task-row';
 import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
+import { useFresh } from '@/components/use-fresh';
 import type { TaskListing } from '@/components/use-task-list';
 import { open as openPage } from '@/layout/go';
 import { usePanes, useTight } from '@/layout/panes';
@@ -129,7 +130,8 @@ export function BossRows({ listing }: { listing: TaskListing }) {
   const { boards, deviceName, deviceOnline, folded, me, seen, toggleFolded } =
     useTaskStore();
   const tight = useTight();
-  const { split } = usePanes();
+  const { split, task: shown } = usePanes();
+  const fresh = useFresh(split ? shown : undefined);
   // Those of which the user wants to see all.
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const bosses = useBosses().filter(
@@ -163,7 +165,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
       {bosses.map((b, i) => {
         const offline = !deviceOnline(b.device);
         const twin = bosses.some((o) => o !== b && o.name === b.name);
-        const work = bossWork(b, boards, deviceOnline);
+        const work = bossWork(b, boards, deviceOnline, fresh);
         const { waiting } = work;
         const place = twin ? deviceName(b.device) : '';
         const says = offline ? '离线' : bossNote({ ...b, ...work });

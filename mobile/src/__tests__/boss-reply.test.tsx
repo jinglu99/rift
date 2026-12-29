@@ -3,7 +3,7 @@ import type { Category, Event, MessageFrom, Task } from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
 import { dev, task } from '@/test-utils/fixtures';
-import { openApp } from '@/test-utils/open-app';
+import { openApp, wait } from '@/test-utils/open-app';
 
 const mockCopied = jest.fn();
 jest.mock('expo-clipboard', () => ({
@@ -103,6 +103,48 @@ describe('what a boss says on the phone', () => {
     );
     await fireEvent.press(screen.getByText('复制'));
     expect(mockCopied).toHaveBeenLastCalledWith('## 登录修好了\n旧缓存清掉了');
+  });
+
+  it('shows no number of a task in a quote, in full or in the list to choose from', async () => {
+    const f = await open(
+      turn(
+        '## 登录修好了（rift-task:t_a1）\n\n1. 旧缓存清掉了（rift-task:t_a1）\n\n## 短信换好了 [任务](rift-task:t_ff)\n便宜一半',
+        [],
+      ),
+    );
+    await press('引用全部');
+    expect(screen.queryByText(/rift-task/)).toBeNull();
+    await fireEvent.press(
+      screen.getByLabelText(
+        '引用，小北：登录修好了：1. 旧缓存清掉了 短信换好了 便宜一半',
+      ),
+    );
+    const whole = within(screen.getByLabelText('引用的内容'));
+    expect(whole.getByText('旧缓存清掉了')).toBeOnTheScreen();
+    expect(whole.queryByText(/rift-task|任务/)).toBeNull();
+    await press('关闭弹窗');
+
+    // The agent still gets it as it was written.
+    await fireEvent.changeText(screen.getByLabelText('消息'), '可以');
+    await press('发送');
+    const [, , req] = f.client.send.mock.lastCall as unknown as [
+      string,
+      string,
+      { text: string },
+    ];
+    expect(req.text).toContain('（rift-task:t_a1）');
+
+    await press('附件和设置');
+    await fireEvent.press(screen.getByText('引用'));
+    await wait();
+    await press('小北，这段对话，你正在看的');
+    await wait();
+    const said = screen.getByLabelText(/^小北：登录修好了/);
+    expect(said.props.accessibilityLabel).not.toMatch(/rift-task|任务/);
+    expect(screen.queryByText(/rift-task/)).toBeNull();
+    await fireEvent(said, 'longPress');
+    expect(screen.getByLabelText(/^1\. 旧缓存清掉了/)).toBeOnTheScreen();
+    expect(screen.queryByText(/rift-task/)).toBeNull();
   });
 
   it('is one bubble for one thing, with the way to it by the time', async () => {

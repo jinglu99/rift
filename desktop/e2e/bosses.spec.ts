@@ -362,6 +362,51 @@ test('the page beside a boss says what waits, and does what the user clicks', as
   await expect.poll(head).toEqual({ past: false, scrolls: false, cut: false });
 });
 
+test('what was cut off can be tried again from beside the boss as often as it fails to go on', async () => {
+  test.setTimeout(120_000);
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box, workdir } = rig;
+  await loginWeb(page);
+  await begin(page);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  const beside = page.getByRole('complementary', { name: '右侧栏' });
+  await say(
+    page,
+    '[[rift start_task {"text":"[[slow 60000]]","title":"修好登录","project":"proj"}]]',
+  );
+  // Only the work is to be cut off, not the boss at its turn.
+  await expect
+    .poll(
+      async () =>
+        ((await riftdCall(box.socket, 'GET', '/v1/tasks')).data as Task[])
+          .map((t) => t.status)
+          .sort(),
+      { timeout: 20_000 },
+    )
+    .toEqual(['idle', 'running']);
+  await box.restart();
+  const goOn = beside.getByRole('button', { name: /^继续：/ });
+  await expect(goOn).toBeEnabled({ timeout: 30_000 });
+
+  // Its agent cannot start in a folder that is not there.
+  fs.renameSync(workdir, `${workdir}-away`);
+  await goOn.click();
+  await expect(beside).toContainText('没能继续');
+  const again = beside.getByRole('button', { name: /^再试一次：/ });
+  await expect(again).toBeEnabled();
+  // It fails in the very same way: nothing about the task is any different.
+  const answered = page.waitForResponse((r) => r.url().endsWith('/continue'));
+  await again.click();
+  await answered;
+  await expect(again).toBeEnabled();
+
+  fs.renameSync(`${workdir}-away`, workdir);
+  await again.click();
+  await expect(again).toHaveCount(0);
+  await expect(beside).not.toContainText('没能继续');
+});
+
 test('there is one boss for all devices, and it can move', async () => {
   const rig = await launch();
   close = rig.close;
@@ -789,6 +834,44 @@ test('the work below a boss begins with three, and one button folds the whole li
   await expect(under).toHaveCount(3);
 });
 
+test('what is new below a boss comes before what was stopped, and stays put while it is looked at', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await begin(page);
+  const under = taskGroup(page, '总管').locator('.boss-under .item');
+  const give = (text: string) =>
+    say(
+      page,
+      `[[rift start_task ${JSON.stringify({ text, project: 'proj', off_board: true })}]]`,
+    );
+  const all = async () =>
+    (await riftdCall(rig.box.socket, 'GET', '/v1/tasks')).data as Task[];
+  for (const n of [1, 2, 3]) {
+    await give(`[[slow 6000${n}]]`);
+    const running = async () =>
+      (await all()).find((t) => t.status === 'running' && !t.role);
+    await expect.poll(async () => !!(await running())).toBe(true);
+    const { id } = (await running())!;
+    await riftdCall(rig.box.socket, 'POST', `/v1/tasks/${id}/interrupt`);
+    await expect
+      .poll(async () => (await all()).find((t) => t.id === id)?.status)
+      .toBe('interrupted');
+  }
+  await give('刚做完的');
+  await expect(under.first()).toContainText('刚做完的', { timeout: 20_000 });
+  await expect(under).toHaveCount(3);
+  await under.first().click();
+  await expect(page.locator('.head .title')).toHaveText('刚做完的');
+  // Looked at by now, it is still where it was clicked.
+  await expect(under.first().getByLabel('还没看过')).toHaveCount(0);
+  await expect(under.first()).toContainText('刚做完的');
+  await under.nth(1).click();
+  await expect(under.first()).not.toContainText('刚做完的');
+  await expect(under).toHaveCount(3);
+});
+
 test('what a boss said that was not read is a number at its face, which goes once it is read', async () => {
   const rig = await launchWeb();
   close = rig.close;
@@ -842,7 +925,7 @@ test('each thing a boss reports has a bubble of its own, to quote alone and to g
 
   await say(
     page,
-    `两件都有结果了。\n\n## [白屏修好了](rift-task:${id})\n每次更新会清掉旧缓存。\n\n## [短信可以换](rift-task:t_0)\n便宜一半。`,
+    `两件都有结果了。\n\n## [白屏修好了](rift-task:${id})\n每次更新会清掉旧缓存。\n\n## 短信可以换（rift-task:t_0）\n便宜一半。`,
   );
   const first = page.getByRole('region', { name: '白屏修好了' });
   const second = page.getByRole('region', { name: '短信可以换' });
@@ -861,6 +944,14 @@ test('each thing a boss reports has a bubble of its own, to quote alone and to g
   await expect(strip.getByRole('listitem')).toHaveCount(1);
   await expect(strip).toContainText('短信可以换');
   await expect(strip).not.toContainText('白屏修好了');
+  // Nor does a quote show the number of a task, folded or in full.
+  await expect(strip).not.toContainText('rift-task');
+  await strip.getByRole('button', { name: /短信可以换/ }).click();
+  const whole = page.getByRole('dialog', { name: '引用的内容' });
+  await expect(whole).toContainText('便宜一半。');
+  await expect(whole).not.toContainText('rift-task');
+  await page.keyboard.press('Escape');
+  await expect(whole).toHaveCount(0);
 
   await first.getByRole('button', { name: `打开任务「${name}」` }).click();
   await expect(page.locator('.head .title')).toHaveText(name);

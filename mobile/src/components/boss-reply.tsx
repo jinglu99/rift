@@ -1,4 +1,5 @@
-import { type Foot, hideTasks, replyParts } from '@shared/bossreply';
+import { type Foot, replyParts } from '@shared/bossreply';
+import { hideTasks } from '@shared/tasklink';
 import type { Avatar } from '@shared/types';
 import { type ReactNode, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';

@@ -1,4 +1,3 @@
-import { hideTasks } from '@shared/bossreply';
 import { clockTime } from '@shared/format';
 import {
   partsOf,
@@ -8,6 +7,7 @@ import {
   quoteWhen,
   readable,
 } from '@shared/quote';
+import { hideTasks } from '@shared/tasklink';
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -153,6 +153,7 @@ export function QuotedText(props: {
 }) {
   const c = usePalette();
   const { q } = props;
+  const text = hideTasks(q.text);
   return (
     <Sheet label="引用的内容" title={quoteFrom(q)} onClose={props.onClose}>
       {!!q.at && (
@@ -171,12 +172,12 @@ export function QuotedText(props: {
         </Text>
       )}
       <View style={styles.whole}>
-        <Markdown text={q.text} />
+        <Markdown text={text} />
       </View>
       {!!q.file && props.onFile && (
         <TextButton label="看完整原文" onPress={props.onFile} />
       )}
-      <TextButton label="复制" onPress={() => void copy(hideTasks(q.text))} />
+      <TextButton label="复制" onPress={() => void copy(text)} />
     </Sheet>
   );
 }
@@ -218,13 +219,13 @@ export function Parts(props: { text: string; onPick(part: string): void }) {
             key={i}
             accessibilityRole="radio"
             accessibilityState={{ checked: at === i }}
-            accessibilityLabel={readable(p) || p}
+            accessibilityLabel={readable(p) || hideTasks(p)}
             onPress={() => setAt(i)}
             style={[styles.part, at === i && { backgroundColor: c.fill }]}
           >
             <Mark on={at === i} />
             <Text style={[styles.partText, { color: c.text }]}>
-              {/^\s*\d+[.)]\s/.test(p) ? p : readable(p) || p}
+              {(!/^\s*\d+[.)]\s/.test(p) && readable(p)) || hideTasks(p)}
             </Text>
           </Pressable>
         ))}

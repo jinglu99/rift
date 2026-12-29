@@ -2,8 +2,11 @@ package tasks
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -53,9 +56,14 @@ type taped struct {
 	spec agent.SessionSpec
 	mu   sync.Mutex
 	got  []string
+	// refuse has it not take what it is sent.
+	refuse atomic.Bool
 }
 
 func (s *taped) Send(_ context.Context, in agent.UserInput) error {
+	if s.refuse.Load() {
+		return errors.New("broken pipe")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.got = append(s.got, in.Text)
@@ -475,6 +483,109 @@ func TestAnAgentThatDoesNotStartLeavesItCutOff(t *testing.T) {
 	}
 }
 
+func TestGoingOnceTheNetworkIsBackFails(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		breaks func(t *testing.T, s *sleeper, id string) (mend func())
+	}{
+		{"the agent does not take it", func(t *testing.T, s *sleeper, id string) func() {
+			s.ad.last().refuse.Store(true)
+			return func() { s.ad.last().refuse.Store(false) }
+		}},
+		{"its history cannot be read", func(t *testing.T, s *sleeper, id string) func() {
+			db, err := sql.Open("sqlite", filepath.Join(os.Getenv("HOME"), "riftd.db")+"?_pragma=busy_timeout(5000)")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { db.Close() })
+			var was string
+			if err := db.QueryRow(`SELECT data FROM events WHERE task_id=? AND seq=1`, id).Scan(&was); err != nil {
+				t.Fatal(err)
+			}
+			set := func(data string) {
+				if _, err := db.Exec(`UPDATE events SET data=? WHERE task_id=? AND seq=1`, data, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			set(`"x"`)
+			return func() { set(was) }
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSleeper(t)
+			s.opt.OnlineWait = time.Minute
+			s.m.Close()
+			s.m = s.newManager(t)
+			cut := s.cut(t, s.create(t, protocol.PermissionAuto, "做").ID)
+			s.net.Store(false)
+			if got := s.goOn(t, cut); !got.CutOff.Going {
+				t.Fatalf("%+v", got.CutOff)
+			}
+			mend := c.breaks(t, s, cut.ID)
+			s.net.Store(true)
+			eventuallyTrue(t, "it says that it did not go on", func() bool {
+				got := s.now(t, cut.ID)
+				return got.Status == protocol.TaskInterrupted && got.CutOff != nil && !got.CutOff.Going && got.CutOff.Failed != ""
+			})
+			mend()
+			if got := s.goOn(t, s.now(t, cut.ID)); got.Status != protocol.TaskRunning || got.CutOff != nil {
+				t.Fatalf("a second try: %+v", got)
+			}
+		})
+	}
+}
+
+// agy streams the error of its model service as if it said it, in pieces, and never tells of a retry.
+func TestAgyIsCutOffToo(t *testing.T) {
+	s := newSleeper(t)
+	s.m.Close()
+	s.ad.kind = protocol.AgentAntigravity
+	s.m = s.newManager(t)
+	fails := func(pieces ...string) []protocol.Event {
+		var evs []protocol.Event
+		for _, p := range pieces {
+			evs = append(evs, protocol.Event{Type: protocol.EventTextDelta, Text: p})
+		}
+		all := strings.TrimSpace(strings.Join(pieces, ""))
+		return append(evs, protocol.Event{Type: protocol.EventAssistantText, Text: all}, protocol.Event{Type: protocol.EventError, Text: all}, badEnd)
+	}
+	task, err := s.m.Create(context.Background(), protocol.CreateTaskRequest{Workdir: s.workdir, Agent: protocol.AgentAntigravity,
+		PermissionMode: protocol.PermissionAsk, Prompt: "做", ClientMsgID: "agy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.sleep(8 * time.Hour)
+	s.bed.awake(3 * time.Minute)
+	s.say(t, task.ID, fails("\n", "⚠", " dial tcp:", " no such host")...)
+	cut := s.wait(t, task.ID, protocol.TaskInterrupted)
+	if cut.CutOff == nil {
+		t.Fatalf("%+v", cut)
+	}
+	s.bed.awake(time.Minute)
+	s.goOn(t, cut)
+	s.say(t, task.ID, fails("⚠ dial", " tcp: no such host")...)
+	again := s.wait(t, task.ID, protocol.TaskInterrupted)
+	if c := again.CutOff; c == nil || c.Failed != noModel || c.Break != cut.CutOff.Break {
+		t.Fatalf("%+v after %+v", again.CutOff, cut.CutOff)
+	}
+	// The service answered, so the network is not what is wrong.
+	s.goOn(t, again)
+	s.say(t, task.ID, fails("⚠", " NOT_FOUND (code 404)")...)
+	if got := s.wait(t, task.ID, protocol.TaskError); got.CutOff != nil {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAWarningInTheMiddleIsSomethingSaid(t *testing.T) {
+	s := newSleeper(t)
+	cut := s.cut(t, s.create(t, protocol.PermissionAuto, "做").ID)
+	s.goOn(t, cut)
+	s.say(t, cut.ID, protocol.Event{Type: protocol.EventTextDelta, Text: "好"}, protocol.Event{Type: protocol.EventTextDelta, Text: "⚠"}, noAnswer, apiError, badEnd)
+	if got := s.wait(t, cut.ID, protocol.TaskError); got.CutOff != nil {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestARestartCutsOff(t *testing.T) {
 	ctx := context.Background()
 	asks := protocol.Event{Type: protocol.EventPermissionResolved, RequestID: "r1", Decision: protocol.DecisionDeny, Reason: protocol.ResolvedByExpiry}
@@ -786,6 +897,177 @@ func TestWorkOnAnotherDeviceIsCutOff(t *testing.T) {
 			}
 			eventuallyTrue(t, "the boss is told that it is done", func() bool { return strings.Contains(l.told("desk"), "d_box done") })
 		})
+	}
+}
+
+// lines is how many the boss of a device has in its conversation about work that was cut off.
+func (l *lan) lines(n string) int {
+	l.t.Helper()
+	c := 0
+	for _, ev := range find(l.devs[n].events(l.t, l.devs[n].boss.ID), protocol.EventNotice) {
+		if strings.Contains(ev.Text, "被打断了") {
+			c++
+		}
+	}
+	return c
+}
+
+// A riftd that has just started, as after the restart that cut its work off, has not seen the others yet.
+func TestWordOfACutWaitsForADeviceNotSeenYet(t *testing.T) {
+	for _, goesOn := range []bool{false, true} {
+		t.Run(fmt.Sprint("it has gone on by then: ", goesOn), func(t *testing.T) {
+			l := newLan(t, "desk", "box")
+			b := &bed{wall: time.Now()}
+			box, boss := l.devs["box"], l.devs["desk"].boss.ID
+			box.opt.Clock = b.clock
+			l.restart("box")
+			child := box.begin(t, protocol.PermissionAuto, "[[retry 0 10 100]]", lineage{parent: boss, device: "d_desk", giver: protocol.RoleBoss})
+			if err := l.devs["desk"].st.PutAway(context.Background(), store.Away{TaskID: child.ID, ParentID: boss, DeviceID: "d_box"}); err != nil {
+				t.Fatal(err)
+			}
+			l.set(l.gone, "desk", true)
+			cut := box.slept(t, b, child.ID)
+			eventuallyTrue(t, "it is on its record", func() bool {
+				got, err := box.m.Task(context.Background(), child.ID)
+				return err == nil && got.CutOff != nil && got.CutOff.Noted
+			})
+			if goesOn {
+				if _, err := box.m.Continue(context.Background(), child.ID, cut.CutOff.ID); err != nil {
+					t.Fatal(err)
+				}
+				box.wait(t, child.ID, protocol.TaskIdle)
+			}
+			l.set(l.gone, "desk", false)
+			if goesOn {
+				eventuallyTrue(t, "the boss is told that it is done", func() bool { box.m.Seen(context.Background()); return strings.Contains(l.told("desk"), "d_box done") })
+				if n := l.lines("desk"); n != 0 {
+					t.Fatalf("told %d times of what is over", n)
+				}
+				eventuallyTrue(t, "nothing is left to be sent", func() bool {
+					out, err := box.st.Out(context.Background(), time.Hour)
+					return err == nil && len(out) == 0
+				})
+				return
+			}
+			box.m.Seen(context.Background())
+			eventuallyTrue(t, "the boss has a line about it", func() bool { return l.lines("desk") == 1 })
+			box.m.Seen(context.Background())
+			time.Sleep(200 * time.Millisecond)
+			if n := l.lines("desk"); n != 1 {
+				t.Fatalf("told %d times", n)
+			}
+		})
+	}
+}
+
+// The boss moves to a device with an older riftd while word of a cut waits for it: that must not hold up the results
+// behind it, and the boss gets it once its device is updated.
+func TestWhatAnOlderDeviceRefusesHoldsNothingUp(t *testing.T) {
+	l := one(t, "desk", "box", "rack")
+	b, ctx := &bed{wall: time.Now()}, context.Background()
+	box, rack := l.devs["box"], l.devs["rack"]
+	box.opt.Clock = b.clock
+	l.has("box", docs)
+	give := func(text string) protocol.Task {
+		t.Helper()
+		before := l.children("box", "desk")
+		if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: text, Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range l.children("box", "desk") {
+			if !slices.ContainsFunc(before, func(y protocol.Task) bool { return y.ID == x.ID }) {
+				return x
+			}
+		}
+		t.Fatal("not given")
+		return protocol.Task{}
+	}
+	waiting := func(n int) func() bool {
+		return func() bool { out, err := box.st.Out(ctx, time.Hour); return err == nil && len(out) == n }
+	}
+	// Giving it away adds words, which the last argument takes.
+	first := give("[[retry 0 10 100 x]]")
+	l.set(l.off, "desk", true)
+	box.slept(t, b, first.ID)
+	eventuallyTrue(t, "word of the cut waits", waiting(1))
+	second := give("查文档")
+	box.wait(t, second.ID, protocol.TaskIdle)
+	eventuallyTrue(t, "so does the result", waiting(2))
+
+	next, err := rack.m.StartBoss(ctx, "work", protocol.StartBossRequest{Fresh: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rack.boss = next
+	l.set(l.old, "rack", true)
+	l.agree("rack", "desk")
+	l.agree("rack", "box")
+	t.Setenv("HOME", rack.opt.DataDir)
+	rack.send(t, next.ID, "你好")
+	rack.wait(t, next.ID, protocol.TaskIdle)
+	box.m.Seen(ctx)
+	eventuallyTrue(t, "the result gets through", func() bool { return strings.Contains(l.told("rack"), "d_box done") })
+	l.mu.Lock()
+	sent := slices.ContainsFunc(l.calls, func(s string) bool { return strings.HasPrefix(s, "rack ") && strings.Contains(s, `"kind":"cut"`) })
+	l.mu.Unlock()
+	if sent || l.lines("rack") != 0 {
+		t.Fatal("an older riftd was sent what it does not know")
+	}
+
+	l.set(l.old, "rack", false)
+	box.m.Seen(ctx)
+	eventuallyTrue(t, "the boss has a line about the other", func() bool { return l.lines("rack") == 1 })
+	eventuallyTrue(t, "nothing is left to be sent", waiting(0))
+}
+
+// Whatever a device turns down, for reasons of its own, the rest for it goes on.
+func TestOneRefusedReportHoldsNothingUp(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	ctx := context.Background()
+	box, boss := l.devs["box"], l.devs["desk"].boss.ID
+	for i, kind := range []protocol.MessageKind{"of-a-later-version", protocol.MessageDone} {
+		if err := box.st.PassOn(ctx, fmt.Sprint("r_", i), "d_desk", boss, protocol.MessageFrom{TaskID: fmt.Sprint("t_", i), Title: "x", Kind: kind}, "结果"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	box.m.Seen(ctx)
+	eventuallyTrue(t, "the other gets through", func() bool { return strings.Contains(l.told("desk"), "d_box done") })
+	if out, err := box.st.Out(ctx, time.Hour); err != nil || len(out) != 1 || out[0].ID != "r_0" {
+		t.Fatalf("still to be sent: %+v %v", out, err)
+	}
+}
+
+// The answer that work was begun on box may have been lost, so that desk knows of it only from what box says.
+func TestACutIsToldOnceOfWorkNotKnownHere(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	desk, ctx := l.devs["desk"], context.Background()
+	for _, c := range []struct {
+		id   string
+		want int
+	}{{"c_1", 1}, {"c_1", 1}, {"c_2", 2}} {
+		r := protocol.HubReport{ID: c.id, ParentTaskID: desk.boss.ID, From: protocol.MessageFrom{TaskID: "t_far", Title: "x", Kind: protocol.MessageCut}}
+		if err := desk.m.TakeReport(ctx, "d_box", r); err != nil {
+			t.Fatal(err)
+		}
+		if n := l.lines("desk"); n != c.want {
+			t.Fatalf("after %s: %d lines, want %d", c.id, n, c.want)
+		}
+	}
+	if busy, err := desk.st.AwayAtWork(ctx); err != nil || len(busy) != 0 {
+		t.Fatalf("it counts as at work: %+v %v", busy, err)
+	}
+	r := protocol.HubReport{ID: "r_1", ParentTaskID: desk.boss.ID, From: protocol.MessageFrom{TaskID: "t_far", Title: "x", Kind: protocol.MessageDone}, Text: "做好了"}
+	if err := desk.m.TakeReport(ctx, "d_box", r); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "its result is told all the same", func() bool { return strings.Contains(l.told("desk"), "d_box done") })
+	// The user deleted the one that gave it.
+	r = protocol.HubReport{ID: "c_3", ParentTaskID: "t_nobody", From: protocol.MessageFrom{TaskID: "t_far2", Title: "x", Kind: protocol.MessageCut}}
+	if err := desk.m.TakeReport(ctx, "d_box", r); err != nil {
+		t.Fatal(err)
+	}
+	if _, known, err := desk.st.AwayTask(ctx, "t_far2"); err != nil || known {
+		t.Fatalf("noted for nobody: %v %v", known, err)
 	}
 }
 

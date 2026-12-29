@@ -100,6 +100,18 @@ func (t *task) dropPending() {
 	t.pending = map[string]pendingReq{}
 }
 
+// expireAll settles the open requests of a process that is gone. Caller holds t.mu.
+func (m *Manager) expireAll(ctx context.Context, t *task) error {
+	open := t.pending
+	t.dropPending()
+	var err error
+	for rid := range open {
+		t.lostAsk = true
+		err = errors.Join(err, m.expire(ctx, t, rid))
+	}
+	return err
+}
+
 // expire settles a request of riftd's own that nobody can answer any more. Caller holds t.mu.
 func (m *Manager) expire(ctx context.Context, t *task, rid string) error {
 	delete(t.pending, rid)
