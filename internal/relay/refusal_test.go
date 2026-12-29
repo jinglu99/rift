@@ -187,6 +187,8 @@ func TestAStreamOutlivesTheConnectionItWasToldOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.CloseNow()
+	// It answers when the other end hangs up.
+	go func() { _, _, _ = l.Read(context.Background()) }()
 	if err := <-done; err != nil {
 		t.Errorf("not connected: %v", err)
 	}
