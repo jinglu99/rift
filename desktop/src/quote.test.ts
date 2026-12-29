@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   joinMessage,
@@ -27,7 +29,7 @@ import { conversation, type DeviceTask } from '../../shared/state';
 import { turnEnds, turnTimes } from '../../shared/turns';
 import type { Event, EventType } from '../../shared/types';
 import { fileOf, wholeOf } from '../../shared/wholechat';
-import { linesOf } from './QuotePicker';
+import { linesOf, QuotePicker } from './QuotePicker';
 
 const quote = (over: Partial<Quote> = {}): Quote => ({
   by: '小北',
@@ -142,6 +144,30 @@ describe('the lines of a quote', () => {
       ...(shape === 'image' ? { images: ['a_1'] } : {}),
     });
     expect(quoteLook(q)).toEqual({ line, more, shape });
+  });
+
+  it('never shows the number of a task, also where the text is cut short', () => {
+    const line = (text: string) => quoteLook(quote({ text })).line;
+    expect(line('## 登录修好了（rift-task:t_a1）\n旧缓存')).toBe(
+      '登录修好了：旧缓存',
+    );
+    expect(line('## 登录修好了 [任务](rift-task:t_a1)')).toBe('登录修好了');
+    expect(line('## [修好[登录]了](rift-task:t_a1)')).toBe('修好[登录]了');
+    expect(line('| 事 | 任务 |\n|---|---|\n| 甲 | 乙 |')).toBe('事 / 任务');
+    expect(line('| [登录](rift-task:t_a1) | rift-task:t_a1 |\n|---|---|')).toBe(
+      '登录 / ',
+    );
+    // As much as is read for the line ends within the link.
+    const long = `${'字'.repeat(388)}[登录](rift-task:t_0123456789)`;
+    expect(line(long)).toBe(`${'字'.repeat(388)}登录`);
+    expect(quoteLook(quote({ text: long })).more).toBe('共 390 字');
+  });
+
+  it('keeps the number of a task in what the agent gets', () => {
+    const text = '## 登录修好了（rift-task:t_a1）';
+    expect(
+      joinMessage({ text: '好', pastes: [], quotes: [quote({ text })] }),
+    ).toContain(text);
   });
 
   it('can be taken apart into what one can point at', () => {
@@ -268,6 +294,54 @@ describe('a whole answer', () => {
       ['会员页', 'task', '丙'],
     ]);
     expect(lines.every((q) => q.at && q.seq)).toBe(true);
+  });
+});
+
+describe('the window to choose from', () => {
+  it('shows no number of a task', () => {
+    const here = {
+      key: 'b',
+      id: 'b',
+      device: '',
+      title: '小北',
+      agent: 'claude-code',
+    } as DeviceTask;
+    const events = turn(
+      '怎么样了',
+      '## 登录修好了（rift-task:t_a1）\n好了\n\n## 短信换了 [任务](rift-task:t_b2)\n便宜',
+    );
+    const out = renderToStaticMarkup(
+      createElement(QuotePicker, {
+        here,
+        had: 0,
+        onQuote: () => {},
+        onClose: () => {},
+        chats: {
+          tasks: [here],
+          me: 'u',
+          bosses: [],
+          online: () => true,
+          deviceName: () => '',
+          place: () => '',
+          events: () => events,
+          complete: () => true,
+          history: () => ({
+            ready: true,
+            loading: false,
+            error: '',
+            retry: () => {},
+            earlier: { loading: false, error: '' },
+            ensureEarlier: () => {},
+            retryEarlier: () => {},
+          }),
+          look: () => {},
+        },
+      }),
+    );
+    expect(out).toContain('登录修好了');
+    expect(out).toContain('短信换了');
+    expect(out).not.toContain('rift-task');
+    expect(out).not.toContain('任务');
   });
 });
 

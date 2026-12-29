@@ -1,4 +1,4 @@
-import type { Category, Task, Todo } from '@shared/types';
+import type { Category, CutOff, Task, Todo } from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
 import { RiftError } from '@/rift/client';
@@ -101,6 +101,48 @@ describe('the panel of a boss', () => {
     await press('去看看：任务 t3');
     expect(screen).toHavePathname('/task/nA/t3');
     expect(f.client.respond).not.toHaveBeenCalled();
+  });
+
+  it('can be asked to go on again each time it could not', async () => {
+    const cut = (over: Partial<CutOff> = {}) =>
+      job('t2', 'interrupted', {
+        cut_off: { id: 'c2', cause: 'sleep', at: '', break: 'night', ...over },
+      });
+    const f = await begin([cut()]);
+    const tell = (t: Task) =>
+      act(async () => f.emit('nA', { kind: 'task', task: t }));
+    const asked = () =>
+      f.client.run.mock.calls.filter(([r]) => r.path.endsWith('/t2/continue'))
+        .length;
+    await open();
+    f.client.run.mockResolvedValue({});
+    await press('继续：任务 t2');
+    await tell(cut({ going: true }));
+    expect(part('任务').getByText(/正在等网络恢复/)).toBeOnTheScreen();
+    await tell(cut({ failed: '还连不上网络' }));
+    expect(asked()).toBe(1);
+    // It fails in the very same way: nothing about the task is any different.
+    await press('再试一次：任务 t2');
+    expect(asked()).toBe(2);
+    await press('再试一次：任务 t2');
+    expect(asked()).toBe(3);
+  });
+
+  it('no longer says that it was not heard once it is', async () => {
+    const cut = (over: Partial<CutOff> = {}) =>
+      job('t2', 'interrupted', {
+        cut_off: { id: 'c2', cause: 'sleep', at: '', break: 'night', ...over },
+      });
+    const f = await begin([cut()]);
+    await open();
+    f.client.run.mockRejectedValueOnce(new RiftError(502, '设备没有回答'));
+    await press('继续：任务 t2');
+    expect(screen.getByRole('alert')).toHaveTextContent('设备没有回答');
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: cut({ going: true }) }),
+    );
+    expect(screen.queryByText('设备没有回答')).toBeNull();
+    expect(part('任务').getByText(/正在等网络恢复/)).toBeOnTheScreen();
   });
 
   it('has only what is of this boss, and no more what is archived', async () => {

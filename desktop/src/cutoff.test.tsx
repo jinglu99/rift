@@ -171,8 +171,9 @@ describe('CutOffCard', () => {
     expect(count(out, '>再试一次<')).toBe(1);
     expect(words(out)).toContain('正在等网络恢复…');
     expect(count(out, '>继续<')).toBe(0);
-    // Nothing is left to have go on while the only one waits.
-    expect(card(row(task('b', {}, { going: true })))).toContain('disabled');
+    // Nothing is left to have go on or to put off while the only one waits.
+    const waits = card(row(task('b', {}, { going: true })));
+    expect(count(waits, 'disabled=""')).toBe(2);
   });
 });
 

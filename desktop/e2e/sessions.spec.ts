@@ -8,6 +8,8 @@ import {
   expectPicked,
   groups,
   launch,
+  launchWeb,
+  loginWeb,
   openNewTask,
   openProjectMenu,
   openSettings,
@@ -699,4 +701,52 @@ test('a batch takes a worktree along only when asked to, and goes on after setti
   }
   await expect(page.locator('.toast')).toContainText('删掉了 1 个。');
   await expect(groups(page).locator('.item .t')).toHaveText(['这里的']);
+});
+
+test('先不管 leaves alone what was already told to go on', async () => {
+  const web = await launchWeb();
+  try {
+    const { page, box } = web;
+    for (const name of ['甲', '乙'])
+      await riftdCall(box.socket, 'POST', '/v1/tasks', {
+        agent: 'claude-code',
+        workdir: web.workdir,
+        permission_mode: 'ask',
+        prompt: `[[slow 60000]] ${name}`,
+        client_msg_id: name,
+      });
+    const all = async () =>
+      (await riftdCall(box.socket, 'GET', '/v1/tasks')).data as Task[];
+    await expect
+      .poll(async () => (await all()).map((t) => t.status))
+      .toEqual(['running', 'running']);
+    await box.restart();
+    await loginWeb(page);
+    const card = page.getByRole('region', { name: '上次没做完' });
+    await expect(card).toContainText('2 个任务上次没做完', { timeout: 30_000 });
+
+    const later: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/continue/later')) later.push(r.url());
+    });
+    let go = () => {};
+    const held = new Promise<void>((r) => (go = r));
+    await page.route('**/continue', async (r) => {
+      await held;
+      await r.continue();
+    });
+    await card.getByRole('button', { name: /^继续：.*甲$/ }).click();
+    const off = card.getByRole('button', { name: '先不管' });
+    await off.click();
+    await expect(card).toContainText('1 个任务上次没做完');
+    const second = (await all()).find((t) => t.title.endsWith('乙'))!;
+    expect(later.map((u) => u.split('/').at(-3))).toEqual([second.id]);
+    // The only one left is on its way already.
+    await expect(off).toBeDisabled();
+    go();
+    await expect(card).toHaveCount(0);
+    expect((await all()).find((t) => t.id !== second.id)?.cut_off).toBeFalsy();
+  } finally {
+    await web.close();
+  }
 });

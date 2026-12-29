@@ -3,7 +3,7 @@ import { act, fireEvent, screen } from 'expo-router/testing-library';
 
 import { RiftError } from '@/rift/client';
 import { dev, task } from '@/test-utils/fixtures';
-import { openApp } from '@/test-utils/open-app';
+import { later, openApp } from '@/test-utils/open-app';
 
 type App = Awaited<ReturnType<typeof openApp>>;
 
@@ -71,6 +71,29 @@ describe('the first page', () => {
     ]);
     await tell(f, cut('t1', { later: true }));
     expect(screen.queryByText(/个任务上次没做完/)).toBeNull();
+  });
+
+  it('puts off only what was not told to go on yet', async () => {
+    const f = await openApp({ devices: [dev('nA', 'mbp', true)] });
+    f.client.run.mockResolvedValue({});
+    await tell(f, cut('t1', { going: true }), cut('t2'));
+    // Its answer is still on the way.
+    const slow = later<object>();
+    f.client.run.mockReturnValueOnce(slow.answer);
+    await tell(f, cut('t3'));
+    await press('继续：任务 t3');
+    await press('先不管');
+    expect(calls(f).map(([path]) => path)).toEqual([
+      '/v1/devices/nA/v1/tasks/t3/continue',
+      '/v1/devices/nA/v1/tasks/t2/continue/later',
+    ]);
+    await tell(f, cut('t2', { later: true }));
+    // Nothing is left that could be put off.
+    expect(screen.getByText('2 个任务上次没做完')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: '先不管' })).toBeDisabled();
+    await press('先不管');
+    expect(calls(f)).toHaveLength(2);
+    await slow.done({});
   });
 
   it('says why one could not go on', async () => {
