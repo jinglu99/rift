@@ -114,7 +114,7 @@ describe('a message with quotes', () => {
 
 describe('the lines of a quote', () => {
   it.each([
-    ['words', '# 标题 **粗**\n正文', '标题 粗 正文', '', 'words'],
+    ['words', '# 标题 **粗**\n正文', '标题 粗：正文', '', 'words'],
     [
       'code',
       '```ts\nconst a = 1;\nconst b = 2;\n```',
