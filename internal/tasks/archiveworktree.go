@@ -44,10 +44,14 @@ func (m *Manager) worktreeSharers(snap protocol.Task) (inDir, onBranch int) {
 	return inDir, onBranch
 }
 
+func sharedText(n int) string {
+	return fmt.Sprintf("还有 %d 个任务在用这个 worktree，不能删除", n)
+}
+
 // worktreeBlocked says why snap's worktree must not be deleted, or "" when it may.
 func (m *Manager) worktreeBlocked(ctx context.Context, snap protocol.Task) (string, error) {
 	if inDir, _ := m.worktreeSharers(snap); inDir > 0 {
-		return fmt.Sprintf("还有 %d 个任务在用这个 worktree，不能删除", inDir), nil
+		return sharedText(inDir), nil
 	}
 	switch fi, err := os.Lstat(snap.Workdir); {
 	case folderGone(snap.Workdir):
