@@ -140,7 +140,7 @@ describe('what the user had asked for', () => {
         words: [words(2, '短信换一家'), words(3, '要便宜的')],
       },
     ]);
-    const [, first, second] = out.split('<section');
+    const [, first, second] = out.split('<section class="bubble"');
     expect(first).toContain('登录页打开是白的');
     expect(first.indexOf('登录页打开是白的')).toBeLessThan(
       first.indexOf('<h3>'),
