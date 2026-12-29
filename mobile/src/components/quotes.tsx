@@ -183,7 +183,6 @@ export function AskedCards(props: {
             style={({ pressed }) => [
               styles.quote,
               styles.open,
-              styles.stacked,
               { backgroundColor: c.fill, opacity: pressed ? 0.7 : 1 },
             ]}
           >
@@ -320,8 +319,6 @@ export function Mark({ on }: { on: boolean }) {
 const styles = StyleSheet.create({
   list: { gap: 6, alignSelf: 'stretch' },
   asked: { gap: 6, marginHorizontal: -3, marginBottom: 10 },
-  // Under each other, one that may grow gets as high as the whole conversation.
-  stacked: { flexGrow: 0, flexShrink: 0 },
   quote: {
     flexDirection: 'row',
     alignItems: 'center',

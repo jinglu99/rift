@@ -122,11 +122,12 @@ describe('what a boss says on the phone', () => {
     const second = within(screen.getByLabelText('短信换好了'));
     expect(first.getByText('登录页打开是白的')).toBeOnTheScreen();
     // On a phone, one that may grow gets as high as the whole conversation. Heights are not worked out here.
-    const { style } = first.getByLabelText('你说的：登录页打开是白的').props;
-    expect(StyleSheet.flatten(style)).toMatchObject({
-      minHeight: 50,
-      flexGrow: 0,
-    });
+    const style = StyleSheet.flatten(
+      first.getByLabelText('你说的：登录页打开是白的').props.style,
+    );
+    expect(style).toMatchObject({ minHeight: 50 });
+    expect(style.flexGrow ?? 0).toBe(0);
+    expect(style.flex).toBeUndefined();
     expect(second.queryByText('要便宜的')).toBeNull();
     await fireEvent.press(
       second.getByLabelText('你说的：短信换一家，后来又补充 1 句'),
