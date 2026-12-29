@@ -638,6 +638,8 @@ export type Info = {
   cleans?: boolean;
   // It takes word of work that was cut off.
   cut_notes?: boolean;
+  // A boss's message can be said into a turn on it, and taken back.
+  steers?: boolean;
   hub?: boolean;
 };
 
@@ -759,6 +761,8 @@ export type MessageFrom = {
   task_id: string;
   title: string;
   kind: MessageKind;
+  // It was said into a turn instead of after it, as the sender wanted.
+  steered?: boolean;
   // The device that task is on when it is another one than where this is read.
   device_id?: string;
   // The request for help it is about, and what the boss it comes from looks after.
@@ -806,6 +810,9 @@ export type AgentHubRequest = {
   query?: string;
   project?: string;
   text?: string;
+  // A boss's message is said into the turn that is going on; what it wrote before and was not seen yet is taken back.
+  steer?: boolean;
+  withdraw?: boolean;
   // The attachments of the calling task that go along with text.
   images?: string[];
   agent?: AgentKind;

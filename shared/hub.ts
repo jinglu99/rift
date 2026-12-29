@@ -136,10 +136,14 @@ export function hubDetail(
   }
   const needs = Array.isArray(input.needs) ? input.needs.join('、') : '';
   const where = [
+    input.steer === true && '立即插话，不等它做完这一轮',
+    input.withdraw === true && '先撤回之前发的、它还没看到的消息',
     say('device') && `在「${say('device')}」上做`,
     needs && `需要 ${needs}`,
   ].filter(Boolean);
-  return say('text') + (where.length ? `\n\n（${where.join('；')}）` : '');
+  return (
+    say('text') + (where.length ? `\n\n（${where.join('；')}）` : '')
+  ).trimStart();
 }
 
 // betweenBosses is whether a call has one boss write to another.
@@ -200,7 +204,9 @@ export function fromText(from: MessageFrom[], text: string): string {
     default:
       return isAssignment(text)
         ? `${one.title}派来的事`
-        : `「${one.title}」带来的话`;
+        : one.steered
+          ? `「${one.title}」插话`
+          : `「${one.title}」带来的话`;
   }
 }
 

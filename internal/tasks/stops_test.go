@@ -23,6 +23,11 @@ func (h *hubEnv) stop(t *testing.T, id string) {
 	h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStop, TaskID: id})
 }
 
+func (h *hubEnv) steerTo(t *testing.T, id, text string) string {
+	t.Helper()
+	return h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: id, Text: text, Steer: true})
+}
+
 func (h *hubEnv) tellTo(t *testing.T, id, text string) string {
 	t.Helper()
 	return h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: id, Text: text})

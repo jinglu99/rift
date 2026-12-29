@@ -34,6 +34,8 @@ type Info struct {
 	Cleans bool `json:"cleans,omitempty"`
 	// CutNotes means that it takes word of work that was cut off (decision 0223).
 	CutNotes bool `json:"cut_notes,omitempty"`
+	// Steers means that a boss's message can be said into a turn on it, and taken back (decision 0243).
+	Steers bool `json:"steers,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

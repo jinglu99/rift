@@ -825,6 +825,7 @@ func up(v variant.Variant, args []string) error {
 			TodoAsks:        true,
 			Cleans:          true,
 			CutNotes:        true,
+			Steers:          true,
 			Protocol:        protocol.Version,
 			Workdirs:        wd.All(),
 			Load:            load(r.Context(), tm, sampler),

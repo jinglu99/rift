@@ -325,6 +325,9 @@ describe('what other tasks bring into a conversation', () => {
       '修好登录\n\n（这件事由 Rift 里的任务「小北」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）';
     expect(fromText([f('note')], brief)).toBe('小北派来的事');
     expect(fromText([f('note')], '改成 30 天')).toBe('「小北」带来的话');
+    expect(fromText([{ ...f('note'), steered: true }], '先停一下')).toBe(
+      '「小北」插话',
+    );
     expect(fromBody(brief)).toBe('修好登录');
     expect(
       fromBody(
@@ -405,6 +408,14 @@ describe('what other tasks bring into a conversation', () => {
         needs: ['command:adb'],
       }),
     ).toBe('测一下\n\n（在「开发机」上做；需要 command:adb）');
+    const tell = 'mcp__rift__message_task';
+    expect(say(tell, { text: '改右边' })).toBe('改右边');
+    expect(say(tell, { text: '改右边', steer: true })).toBe(
+      '改右边\n\n（立即插话，不等它做完这一轮）',
+    );
+    expect(say(tell, { withdraw: true })).toBe(
+      '（先撤回之前发的、它还没看到的消息）',
+    );
   });
 });
 

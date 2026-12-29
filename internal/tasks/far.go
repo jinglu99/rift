@@ -161,6 +161,10 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 	if err != nil {
 		return "", err
 	}
+	deaf := me.bossy() && req.Action == protocol.HubMessage && !d.Info.Steers
+	if deaf && onlyTakesBack(req) {
+		return "", &UserError{"没有撤回：「" + d.Info.Name + "」上的 Rift 是旧版，不能替你撤回。请用户在那个任务里撤回排着的那条，或者更新那台设备上的 Rift"}
+	}
 	c := protocol.HubCall{ID: "call_" + randHex(12), Caller: callerOf(from, me, m.categoryOf(me), said), Request: req}
 	if req.Action == protocol.HubAsk {
 		who := protocol.MessageFrom{TaskID: id, Title: orElse(title, id), Kind: protocol.MessageAnswer, DeviceID: d.Info.DeviceID}
@@ -183,7 +187,13 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 	if req.Action == protocol.HubMessage && ans.Text == oldQueued {
 		ans.Text += "不过「" + d.Info.Name + "」上的 Rift 是旧版，分不清它是在做还是已经停下：停下的话它不会自己接着做。先用 read_task 看看；停着就请用户在那个任务里说一句“继续”，或者更新那台设备上的 Rift。"
 	}
-	if req.Action == protocol.HubMessage && !ans.Held {
+	if deaf && req.Steer {
+		ans.Text += "「" + d.Info.Name + "」上的 Rift 是旧版，不能立即插话，这条是按排队发的。"
+	}
+	if deaf && req.Withdraw {
+		ans.Text += "「" + d.Info.Name + "」上的 Rift 是旧版，没有撤回：你更早发的要是还排着，它会先看到那些。"
+	}
+	if req.Action == protocol.HubMessage && !ans.Held && !onlyTakesBack(req) {
 		if err := m.opt.Store.AwayBusy(ctx, id); err != nil {
 			return "", err
 		}

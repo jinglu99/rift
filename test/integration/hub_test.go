@@ -95,6 +95,21 @@ func TestWorkGoesToAnotherDevice(t *testing.T) {
 	a.desk.start()
 	eventually(t, "the boss hears of it once it is back", func() bool { return heard(2) })
 
+	a.desk.wait(boss.ID, protocol.TaskIdle)
+	a.box.wait(child.ID, protocol.TaskIdle)
+	a.box.say(child.ID, "[[slow 8000]]")
+	a.desk.say(boss.ID, `[[rift message_task {"task_id":"`+child.ID+`","text":"not that way","steer":true}]]`)
+	eventually(t, "it is said into the turn on box", func() bool {
+		return slices.ContainsFunc(a.box.events(child.ID), func(e protocol.Event) bool {
+			return e.Type == protocol.EventUserMessage && len(e.From) == 1 && e.From[0].Steered && strings.Contains(e.Text, "not that way")
+		})
+	})
+	eventually(t, "the boss is told so", func() bool {
+		return slices.ContainsFunc(a.desk.events(boss.ID), func(e protocol.Event) bool {
+			return e.Type == protocol.EventAssistantText && strings.Contains(e.Text, "已经插话") && !strings.Contains(e.Text, "旧版")
+		})
+	})
+
 	if where := holdsAny(a.serverData, words, "真机"); where != "" {
 		t.Errorf("rift-server's files hold some of it: %s", where)
 	}

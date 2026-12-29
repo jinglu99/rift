@@ -226,6 +226,10 @@ func (m *Manager) bossOf(k kin) (protocol.Category, bool) {
 func hubKey(req protocol.AgentHubRequest) string {
 	switch req.Action {
 	case protocol.HubMessage, protocol.HubStop:
+		if req.Steer {
+			// To let it write is not to let it speak into a turn.
+			return string(req.Action) + " steer " + req.TaskID
+		}
 		return string(req.Action) + " " + req.TaskID
 	case protocol.HubWays:
 		return string(req.Action) + " " + waysKey(req.Ways)
@@ -275,8 +279,8 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		t.mu.Unlock()
 		return "", &UserError{"这一步要先经用户批准"}
 	}
-	if req.Action != protocol.HubMessage {
-		// One yes is for one new task, or for stopping once.
+	if req.Action != protocol.HubMessage || req.Steer {
+		// One yes is for one new task, for stopping once, or for speaking into one turn.
 		delete(t.hubOK, hubKey(req))
 		if req.Action == protocol.HubAskBoss || req.Action == protocol.HubAnswerBoss {
 			delete(t.hubOK, m.askKey(req))
@@ -293,7 +297,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	req = m.hideRequest(req)
 	defer func() { out = m.hide(out) }()
 	req.Images = nil
-	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage {
+	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage && !onlyTakesBack(req) {
 		var short string
 		req.Text, req.Images, short = m.gather(ctx, from.ID, sent, quotes, req.Text)
 		defer func() {
@@ -850,11 +854,18 @@ func (m *Manager) hands(ctx context.Context, id string, me kin) (int, error) {
 	return n, nil
 }
 
+// onlyTakesBack is whether a message is none, but takes back those before it.
+func onlyTakesBack(req protocol.AgentHubRequest) bool {
+	return req.Withdraw && strings.TrimSpace(req.Text) == ""
+}
+
 // hubWrite says how it stands with the message; held means that nothing comes of it before the user has the task go on.
 func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (answer string, held bool, err error) {
 	text := strings.TrimSpace(req.Text)
 	switch {
-	case text == "":
+	case req.Withdraw && !me.bossy():
+		return "", false, &UserError{"只有总管能撤回发出的消息，这条没有发出"}
+	case text == "" && !req.Withdraw:
 		return "", false, &UserError{"消息不能为空"}
 	case utf8.RuneCountInString(text) > hubMessage:
 		return "", false, &UserError{fmt.Sprintf("消息太长，最多 %d 字", hubMessage)}
@@ -864,7 +875,10 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 	if _, err := m.ownersTask(ctx, me, req.TaskID); err != nil {
 		return "", false, err
 	}
-	text, images := m.receive(ctx, req.TaskID, protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text, req.Images)
+	var images []protocol.AttachmentRef
+	if !onlyTakesBack(req) {
+		text, images = m.receive(ctx, req.TaskID, protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text, req.Images)
+	}
 	o, err := m.lock(req.TaskID)
 	if err != nil {
 		return "", false, err
@@ -873,13 +887,53 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 	if o.t.Archived {
 		return "", false, &UserError{"这个任务已经归档，用户恢复它之后才能发消息"}
 	}
+	who, first := m.stopBy(from, me), ""
+	if req.Withdraw {
+		n, err := m.takeBack(ctx, o, who)
+		if err != nil {
+			return "", false, err
+		}
+		first = "没有可撤回的：你之前发的已经不在排队了。"
+		if n > 0 {
+			first = fmt.Sprintf("已撤回你之前发的、还排着的 %d 条，它不会看到。", n)
+		}
+		if onlyTakesBack(req) {
+			return first, false, nil
+		}
+	}
+	defer func() {
+		var no *UserError
+		if err == nil {
+			answer = first + answer
+		} else if errors.As(err, &no) {
+			err = &UserError{first + no.Msg}
+		}
+	}()
 	if m.gave(from.ID, me, o.kin) {
 		if err := m.opt.Store.SetOwed(ctx, o.t.ID); err != nil {
 			return "", false, err
 		}
 	}
 	body := fmt.Sprintf("【来自 Rift 里的任务「%s」（%s），不是用户直接说的】\n\n%s", from.Title, from.ID, quoted(said, text))
-	return m.pass(ctx, o, m.stopBy(from, me), protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}, body, images...)
+	sender := protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}
+	if req.Steer && me.bossy() && o.inTurn(who) {
+		answer, err = m.interject(ctx, o, sender, body, images...)
+		return answer, false, err
+	}
+	busy := active(o)
+	if answer, held, err = m.pass(ctx, o, who, sender, body, images...); err != nil {
+		return "", false, err
+	}
+	switch {
+	case req.Steer && !me.bossy():
+		answer = "只有总管能立即插话，这条按排队处理。" + answer
+	case req.Steer && busy && !held:
+		answer = "没能立即插话，改成了排队。" + answer
+	}
+	if mine, err := m.waitingFrom(ctx, o, from.ID); err == nil && me.bossy() && len(mine) > 1 {
+		answer += fmt.Sprintf("你更早发的 %d 条也还排着，会先做；有作废的，就带上 withdraw，把现在要做的完整再发一遍。", len(mine)-1)
+	}
+	return answer, held, nil
 }
 
 func (m *Manager) hubStop(ctx context.Context, from protocol.Task, me kin, id string) (string, error) {
