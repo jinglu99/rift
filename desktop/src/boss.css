@@ -257,7 +257,8 @@
 .face-at > .unread {
   position: absolute;
   top: -4px;
-  left: 18px;
+  /* It grows over the face, never over the name. */
+  right: -6px;
   box-shadow: 0 0 0 2px var(--color-bg);
 }
 .item.with-face {

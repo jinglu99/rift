@@ -215,7 +215,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                       avatar={b.avatar}
                       size={tight ? 32 : 40}
                     />
-                    <UnreadCount n={unread} at={c.bg} />
+                    <UnreadCount n={unread} at={split ? c.side : c.bg} />
                   </View>
                   <View style={styles.words}>
                     <Text numberOfLines={1} style={styles.line}>

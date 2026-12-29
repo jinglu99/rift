@@ -36,7 +36,8 @@ const styles = StyleSheet.create({
   corner: {
     position: 'absolute',
     top: -6,
-    left: '60%',
+    // It grows over the face, never over the name.
+    right: -5,
     height: 23,
     minWidth: 23,
     borderWidth: 2,
