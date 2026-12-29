@@ -1,5 +1,4 @@
 import { type ReactNode, useMemo, useState } from 'react';
-import type { Boss } from '../../shared/bosses';
 import { archiveAll } from '../../shared/archive';
 import { ago } from '../../shared/devices';
 import {
