@@ -75,13 +75,13 @@ test('what a boss has to check is apart from what goes on, and what was not done
     await box.fill(text);
     await box.press('Enter');
   };
-  // Its conversation is called what it was told, the thing on the board by its title.
+  // Its conversation is called what it was told; the line about it goes by its title on the board.
   const give = async (title: string, text: string) => {
     await say(
       `[[rift start_task ${JSON.stringify({ text, title, project: 'proj' })}]]`,
     );
     await expect(
-      page.getByRole('button', { name: `「${text}」这一轮做完了` }),
+      page.getByRole('button', { name: `「${title}」这一轮做完了` }),
     ).toBeVisible({ timeout: 20_000 });
   };
   await give('登录不再掉线', '[[edit login.go package x]]');
