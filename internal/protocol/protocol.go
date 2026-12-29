@@ -20,9 +20,9 @@ type Info struct {
 	Owner        string `json:"owner"`
 	Platform     string `json:"platform"`
 	RiftdVersion string `json:"riftd_version"`
-	// Protocol is the oldest protocol this device speaks: releases up to 0.1.7 connect only if it equals their own (decision 0256).
+	// Protocol is the oldest protocol this device speaks: releases up to 0.1.8 connect only if it equals their own (decision 0256).
 	Protocol int `json:"protocol"`
-	// ProtocolLatest is the latest one it speaks; absent from releases up to 0.1.7, which speak only Protocol.
+	// ProtocolLatest is the latest one it speaks; absent from releases up to 0.1.8, which speak only Protocol.
 	ProtocolLatest int         `json:"protocol_latest,omitempty"`
 	Agents         []AgentInfo `json:"agents"`
 	Workdirs       []string    `json:"workdirs"`

@@ -61,7 +61,7 @@ func TestSpeaksWithEarlierReleases(t *testing.T) {
 
 func TestOldestSupported(t *testing.T) {
 	all := []string{"0.1.4", "0.1.5", "0.1.6", "0.1.7", "0.1.8", "0.1.9", "0.1.10"}
-	for current, want := range map[string]string{"0.1.7": "0.1.4", "0.1.8": "0.1.5", "0.1.10": "0.1.7", "0.1.5": "0.1.4"} {
+	for current, want := range map[string]string{"0.1.7": "0.1.4", "0.1.8": "0.1.5", "0.1.9": "0.1.6", "0.1.10": "0.1.7", "0.1.5": "0.1.4"} {
 		if got, _ := oldestSupported(t, current, all); got != want {
 			t.Errorf("%s has to work with %s, want %s", current, got, want)
 		}
