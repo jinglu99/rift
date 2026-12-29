@@ -151,3 +151,14 @@ func TestSeveralReportsOfOneTaskAreOneInFrom(t *testing.T) {
 		t.Fatalf("told %q", got.Text)
 	}
 }
+
+// What is told of work goes by the name the user reads on the board, not the one the conversation gave itself (decision
+// 0239).
+func TestReportsGoByTheNameOnTheBoard(t *testing.T) {
+	h := newHub(t)
+	out := h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "排查 login SSR 白屏", Project: h.workdir, Title: "登录页白屏"})
+	got := h.waitTold(t, h.boss.ID, 1)[0]
+	if got.From[0].Title != "登录页白屏" || !strings.Contains(got.Text, "## 「登录页白屏」（"+got.From[0].TaskID+"）") {
+		t.Fatalf("started %q, from %+v, told %q", out, got.From[0], got.Text)
+	}
+}

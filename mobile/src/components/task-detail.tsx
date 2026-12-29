@@ -1,6 +1,7 @@
 import { asksIn } from '@shared/board';
 import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
 import { bossFor, bossy } from '@shared/bosses';
+import { replyTurns } from '@shared/bossreply';
 import { letterOf } from '@shared/bosspage';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
@@ -421,6 +422,10 @@ export function TaskDetail(props: {
   const quiet = { color: c.textTertiary };
   const isBoss = !!task && bossy(task);
   const boss = isBoss ? bossFor(bosses, task) : undefined;
+  const replies = useMemo(
+    () => (isBoss ? replyTurns(items, ends) : undefined),
+    [isBoss, items, ends],
+  );
   const talkAside = async () => {
     const r = await askDevice<Task>(
       routes.startBossChat(device, task?.category_id),
@@ -657,6 +662,13 @@ export function TaskDetail(props: {
                   }}
                   fork={isBoss ? undefined : { why: forkWhy, go: setForkAt }}
                   memory={memory}
+                  boss={
+                    replies && {
+                      name: boss?.name ?? task.title,
+                      avatar: boss?.avatar,
+                      replies,
+                    }
+                  }
                   onPlace={onPlace}
                   target={
                     unseen.target

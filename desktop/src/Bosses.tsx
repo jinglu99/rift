@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
 import { sentLine, sentState } from '../../shared/bosspanel';
+import { type Report, reportsOf, taskIn } from '../../shared/bossreply';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
@@ -257,15 +258,8 @@ export function Answer(props: {
 }
 
 // FromOthers is a message the user did not write: one line, and the whole of it on a click.
-export function FromOthers(props: {
-  k: string;
-  from: MessageFrom[];
-  text: string;
-  device: string;
-  onQuote?: () => void;
-}) {
+export function FromOthers(props: Told & { k: string }) {
   const [open, setOpen] = useState(false);
-  const { find, open: go } = useContext(OtherTasks);
   const bad = props.from.some(
     (f) =>
       f.kind === 'failed' ||
@@ -298,27 +292,98 @@ export function FromOthers(props: {
           <Icon name="chevron" size={12} />
         </span>
       </button>
+      {open && <FromBody {...props} />}
+    </section>
+  );
+}
+
+type Told = {
+  from: MessageFrom[];
+  text: string;
+  device: string;
+  onQuote?: () => void;
+};
+
+// FromBody is the whole of such a message; of several tasks each has a line, with what it said on a click.
+export function FromBody(props: Told) {
+  const { find, open: go } = useContext(OtherTasks);
+  const { from, text, device, onQuote } = props;
+  const reports = reportsOf(from, text);
+  const quote = onQuote && <button onClick={onQuote}>引用</button>;
+  if (reports && reports.length > 1)
+    return (
+      <div className="fromcard-b reports">
+        {reports.map((r) => (
+          <ReportRow key={r.from.task_id} report={r} device={device} />
+        ))}
+        {quote && <div className="fromcard-go">{quote}</div>}
+      </div>
+    );
+  return (
+    <div className="fromcard-b">
+      <div className="md">
+        <Markdown text={reports ? reports[0].text : fromBody(text)} />
+      </div>
+      <div className="fromcard-go">
+        {quote}
+        {from.map((f) => {
+          const there = find(device, f.task_id);
+          return (
+            there && (
+              <button key={f.task_id} onClick={() => go(there.key)}>
+                打开「{f.title}」
+              </button>
+            )
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ReportRow({ report: r, device }: { report: Report; device: string }) {
+  const { find } = useContext(OtherTasks);
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="report">
+      <div className="report-n">
+        <button
+          aria-expanded={open}
+          title={open ? '收起' : '看它说了什么'}
+          onClick={() => setOpen(!open)}
+        >
+          <span>{r.from.title}</span>
+          {r.note && <small>{r.note}</small>}
+        </button>
+        <TaskButton ids={[r.from.task_id]} find={(id) => find(device, id)} />
+      </div>
       {open && (
-        <div className="fromcard-b">
-          <div className="md">
-            <Markdown text={fromBody(props.text)} />
-          </div>
-          <div className="fromcard-go">
-            {props.onQuote && <button onClick={props.onQuote}>引用</button>}
-            {props.from.map((f) => {
-              const there = find(props.device, f.task_id);
-              return (
-                there && (
-                  <button key={f.task_id} onClick={() => go(there.key)}>
-                    打开「{f.title}」
-                  </button>
-                )
-              );
-            })}
-          </div>
+        <div className="md">
+          <Markdown text={r.text} />
         </div>
       )}
-    </section>
+    </div>
+  );
+}
+
+// TaskButton leads to the task something is about, when that is one and it is there.
+export function TaskButton(props: {
+  ids: string[];
+  find: (id: string) => DeviceTask | undefined;
+}) {
+  const { open } = useContext(OtherTasks);
+  const there = taskIn(props.ids, props.find);
+  if (!there || bossy(there)) return null;
+  return (
+    <button
+      className="go-task"
+      aria-label={`打开任务「${there.title}」`}
+      title={`打开任务「${there.title}」`}
+      onClick={() => open(there.key)}
+    >
+      任务
+      <Icon name="chevron" size={12} />
+    </button>
   );
 }
 

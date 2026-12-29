@@ -6,6 +6,8 @@ import {
   isHubTool,
 } from '../../shared/hub';
 import { letterOf } from '../../shared/bosspage';
+import { type Foot, replyTurns } from '../../shared/bossreply';
+import { BossFoot, BossReply, type Speaker } from './BossReply';
 import { Face } from './Face';
 import {
   Answer,
@@ -910,13 +912,21 @@ type BlocksProps = {
     has: (endSeq: number) => boolean;
     loading: number | null;
     turn: (endSeq: number) => void;
-    block: (key: string) => void;
+    block: (key: string, part?: string) => void;
     open: (q: Quote, from: number) => void;
   };
+  // boss is the one who answers here, when it is a boss.
+  boss?: Speaker;
 };
 
 export function Blocks(props: BlocksProps) {
   const now = new Date();
+  const { items, ends, boss } = props;
+  const speaks = !!boss;
+  const replies = useMemo(
+    () => (speaks ? replyTurns(items, ends ?? new Map()) : undefined),
+    [speaks, items, ends],
+  );
   return props.items.map((b) => {
     const block = (
       <BlockView
@@ -924,6 +934,7 @@ export function Blocks(props: BlocksProps) {
         b={b}
         newest={props.items[props.items.length - 1]}
         now={now}
+        heads={replies?.heads}
         {...props}
       />
     );
@@ -942,6 +953,8 @@ export function Blocks(props: BlocksProps) {
             : props.forkBlocked
         }
         quoting={props.quoting}
+        boss={replies?.feet.get(end.endSeq)}
+        device={props.device}
       />,
     ];
   });
@@ -954,12 +967,16 @@ function TurnFooter({
   onFork,
   forkBlocked,
   quoting,
+  boss,
+  device,
 }: {
   end: TurnEnd;
   now: Date;
   onFork?: (seq: number) => void;
   forkBlocked?: string;
   quoting?: BlocksProps['quoting'];
+  boss?: Foot;
+  device?: string;
 }) {
   const at = clockTime(end.end, now);
   const fork = onFork && end.fork;
@@ -969,13 +986,27 @@ function TurnFooter({
     forkBlocked ??
     (fork && !fork.ok ? '这一轮早于分叉功能，不能从这里分叉' : undefined);
   return (
-    <div className="turn-end">
+    <div className={`turn-end${boss ? ' boss' : ''}`}>
       <span title={fullTime(end.end)}>
         {at}
         {at && end.ms !== undefined && ' · '}
         {end.ms !== undefined && `用时 ${duration(end.ms)}`}
       </span>
-      {quotes && (
+      {boss && (
+        <BossFoot
+          foot={boss}
+          device={device ?? ''}
+          quote={
+            quotes
+              ? {
+                  busy: quoting!.loading !== null,
+                  go: () => quoting!.turn(end.endSeq),
+                }
+              : undefined
+          }
+        />
+      )}
+      {quotes && !boss && (
         <QuoteButton
           label="引用这次回复"
           disabled={quoting!.loading !== null}
@@ -1052,7 +1083,15 @@ function BlockView({
   onToggleRewound,
   onLegacyMemory,
   quoting,
-}: BlocksProps & { b: Block; newest?: Block; now: Date }) {
+  boss,
+  heads,
+}: BlocksProps & {
+  b: Block;
+  newest?: Block;
+  now: Date;
+  // The replies of a boss that its face stands above.
+  heads?: ReadonlySet<string>;
+}) {
   switch (b.kind) {
     case 'user': {
       if (b.from)
@@ -1152,6 +1191,17 @@ function BlockView({
     case 'handed':
       return <Handed key={b.key} ids={b.ids} device={device ?? ''} />;
     case 'say':
+      if (boss)
+        return (
+          <BossReply
+            key={b.key}
+            k={b.key}
+            text={b.text}
+            device={device ?? ''}
+            speaker={heads?.has(b.key) ? boss : undefined}
+            onQuote={quoting && ((part) => quoting.block(b.key, part))}
+          />
+        );
       return (
         <div key={b.key} className="say md" data-key={b.key}>
           <Markdown text={b.text} />
@@ -2564,6 +2614,14 @@ export function TaskView(props: {
                           block: quoting.quoteBlock,
                           open: openQuote,
                         }}
+                        boss={
+                          isBoss
+                            ? {
+                                name: props.boss?.name ?? task.title,
+                                avatar: props.boss?.avatar,
+                              }
+                            : undefined
+                        }
                       />
                     </Detail.Provider>
                     {waitingReply && <Thinking />}

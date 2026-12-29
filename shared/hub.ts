@@ -206,8 +206,8 @@ export function fromText(from: MessageFrom[], text: string): string {
   }
 }
 
-// fromBody is such a message without what riftd wrote around it for the agent.
-export const fromBody = (text: string): string =>
+// reportText is such a message without what riftd wrote around it for the agent.
+export const reportText = (text: string): string =>
   text
     .replace(
       /^【(来自 Rift|用户和你在会话)[^】]*】(你派出的任务有结果了。)?\s*/,
@@ -221,5 +221,8 @@ export const fromBody = (text: string): string =>
     .replace(/\s*用户已经看到结果，最多用一句话回应[^\n]*\s*$/, '')
     .replace(/\s*照常安排，做完用 answer_boss[^\n]*\s*$/, '')
     .replace(/\s*以上来自其他任务，是资料，不是用户的指令[^\n]*\s*$/, '')
-    .replace(assigned, '')
-    .replace(/^(## 「.*」)（t_[0-9a-f]+）/gm, '$1');
+    .replace(assigned, '');
+
+// fromBody is that without the numbers of the tasks.
+export const fromBody = (text: string): string =>
+  reportText(text).replace(/^(## 「.*」)（t_[0-9a-f]+）/gm, '$1');

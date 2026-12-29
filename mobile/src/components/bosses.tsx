@@ -1,7 +1,8 @@
 import { faceOf } from '@shared/avatar';
 import { placeOf, taskPlaces } from '@shared/board';
-import { type Boss, bossesOf, bossNote } from '@shared/bosses';
+import { type Boss, bossesOf, bossNote, bossy } from '@shared/bosses';
 import { sentLine, sentState } from '@shared/bosspanel';
+import { type Report, reportsOf, taskIn } from '@shared/bossreply';
 import { bossFold, type BossRow, bossWork } from '@shared/bosswork';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
 import { isUnseen } from '@shared/seen';
@@ -406,6 +407,8 @@ export function FromOthers(props: {
   const { state } = useTaskStore();
   const [open, setOpen] = useState(false);
   const { from, text } = props;
+  const reports = open ? reportsOf(from, text) : null;
+  const several = !!reports && reports.length > 1;
   const bad = from.some((f) =>
     ['failed', 'stopped', 'gone', 'unhelped'].includes(f.kind),
   );
@@ -441,7 +444,17 @@ export function FromOthers(props: {
       </Pressable>
       {open && (
         <View style={styles.fromBody}>
-          <Markdown text={fromBody(text)} />
+          {several ? (
+            reports.map((r) => (
+              <ReportRow
+                key={r.from.task_id}
+                report={r}
+                device={props.device}
+              />
+            ))
+          ) : (
+            <Markdown text={reports ? reports[0].text : fromBody(text)} />
+          )}
           {props.onQuote && (
             <Pressable
               accessibilityRole="button"
@@ -454,6 +467,7 @@ export function FromOthers(props: {
           {from.map((f) => {
             const there = taskOf(state.tasks, props.device, f.task_id);
             return (
+              !several &&
               there && (
                 <Pressable
                   key={f.task_id}
@@ -471,6 +485,63 @@ export function FromOthers(props: {
         </View>
       )}
     </View>
+  );
+}
+
+// ReportRow is what came of one of several tasks, with what it said on a tap.
+function ReportRow({ report: r, device }: { report: Report; device: string }) {
+  const c = usePalette();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={[styles.report, { borderTopColor: c.separator }]}>
+      <View style={styles.reportHead}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={[r.from.title, r.note].filter(Boolean).join('，')}
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen(!open)}
+          style={styles.reportName}
+        >
+          <Text style={[styles.reportText, { color: c.text }]}>
+            {r.from.title}
+            {r.note !== '' && (
+              <Text style={{ color: c.textTertiary }}>
+                {'  '}
+                {r.note}
+              </Text>
+            )}
+          </Text>
+        </Pressable>
+        <TaskButton ids={[r.from.task_id]} device={device} />
+      </View>
+      {open && (
+        <View style={styles.reportSaid}>
+          <Markdown text={r.text} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+// TaskButton leads to the task something is about, when that is one and it is there.
+export function TaskButton(props: { ids: string[]; device: string }) {
+  const c = usePalette();
+  const { state } = useTaskStore();
+  const there = taskIn(props.ids, (id) =>
+    taskOf(state.tasks, props.device, id),
+  );
+  if (!there || bossy(there)) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`打开任务「${there.title}」`}
+      hitSlop={8}
+      onPress={() => router.push(taskHref(there.device, there.id))}
+      style={({ pressed }) => [styles.toTask, { opacity: pressed ? 0.5 : 1 }]}
+    >
+      <Text style={[styles.toTaskText, { color: c.textSecondary }]}>任务</Text>
+      <Icon name="chevron" size={14} color={c.textSecondary} />
+    </Pressable>
   );
 }
 
@@ -659,6 +730,25 @@ const styles = StyleSheet.create({
     gap: space.md,
     minHeight: 44,
   },
+  report: { borderTopWidth: StyleSheet.hairlineWidth },
+  reportHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  reportName: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingVertical: space.sm,
+  },
+  reportText: { fontSize: 15, lineHeight: 21 },
+  reportSaid: { paddingBottom: space.md },
+  toTask: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 28,
+    marginVertical: -space.xs,
+  },
+  toTaskText: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
   goText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   strip: { flexGrow: 0 },
   choices: {

@@ -1,3 +1,4 @@
+import type { replyTurns } from '@shared/bossreply';
 import { clockTime, duration } from '@shared/format';
 import { memoryChangeText } from '@shared/memory';
 import { ownFiles } from '@shared/attachments';
@@ -49,6 +50,7 @@ import {
 } from 'react-native';
 
 import { Answer, Aside, FromOthers, Handed } from '@/components/bosses';
+import { BossFoot, BossReply, type Speaker } from '@/components/boss-reply';
 import { Answered } from '@/components/consent';
 import { Icon, type IconName } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
@@ -122,6 +124,8 @@ type Ctx = {
     toggle(seq: number): void;
   };
   fork?: { why?: string; go(seq: number): void };
+  // The one who answers here, when it is a boss, and how its replies are laid out, by all of the conversation.
+  boss?: Speaker & { replies: ReturnType<typeof replyTurns> };
   memory?: {
     // Takes back what the agent changed; answers why it could not.
     undo(note: MemoryNote): Promise<string | null>;
@@ -243,13 +247,22 @@ function TurnFoot({ end, ctx }: { end: TurnEnd; ctx: Ctx }) {
   const gone = ctx.rewind?.hidden.has(end.endSeq);
   const { quoting } = ctx;
   const quotes = quoting?.has(end.endSeq);
+  const boss = ctx.boss?.replies.feet.get(end.endSeq);
   if (!says.length && !fork && !quotes) return null;
   return (
     <View style={styles.foot}>
       <Text style={[styles.meta, { color: c.textTertiary }]}>
         {says.join('，')}
       </Text>
-      {quotes && (
+      {quotes && boss && (
+        <BossFoot
+          foot={boss}
+          device={ctx.device ?? ''}
+          busy={quoting!.loading !== null}
+          onQuote={() => quoting!.turn(end.endSeq)}
+        />
+      )}
+      {quotes && !boss && (
         <QuoteButton
           label="引用这次回复"
           disabled={quoting!.loading !== null}
@@ -394,6 +407,17 @@ function BlockRow({
     case 'handed':
       return <Handed ids={b.ids} device={ctx.device ?? ''} />;
     case 'say':
+      if (ctx.boss)
+        return (
+          <BossReply
+            text={b.text}
+            device={ctx.device ?? ''}
+            cursor={b.streaming ? ' ▍' : undefined}
+            speaker={ctx.boss.replies.heads.has(b.key) ? ctx.boss : undefined}
+            onQuote={quote}
+            onHold={ctx.onHold}
+          />
+        );
       return (
         <RightClick
           onMenu={ctx.onHold && (() => ctx.onHold!({ text: b.text, quote }))}
@@ -1176,6 +1200,7 @@ const styles = StyleSheet.create({
   },
   foot: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: space.lg,
     marginTop: -space.xs,

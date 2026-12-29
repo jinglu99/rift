@@ -756,3 +756,49 @@ test('something major is asked in the conversation, the same as on the board, an
   });
   await expect(move).toHaveCount(0);
 });
+
+test('each thing a boss reports has a bubble of its own, to quote alone and to go on from', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await begin(page);
+  const name = '排查 login SSR 白屏';
+  await say(
+    page,
+    `[[rift start_task {"text":"${name}","project":"proj","title":"登录页白屏"}]]`,
+  );
+  // The line goes by the name on the board.
+  await expect(
+    page.getByRole('button', { name: '「登录页白屏」这一轮做完了' }),
+  ).toBeVisible({ timeout: 20_000 });
+  const tasks = await riftdCall(rig.box.socket, 'GET', '/v1/tasks');
+  const { id } = (tasks.data as { id: string; title: string }[]).find(
+    (t) => t.title === name,
+  )!;
+
+  await say(
+    page,
+    `两件都有结果了。\n\n## [白屏修好了](rift-task:${id})\n每次更新会清掉旧缓存。\n\n## [短信可以换](rift-task:t_0)\n便宜一半。`,
+  );
+  const first = page.getByRole('region', { name: '白屏修好了' });
+  const second = page.getByRole('region', { name: '短信可以换' });
+  await expect(first).toContainText('每次更新会清掉旧缓存。');
+  await expect(first).not.toContainText('rift-task');
+  // There is no such task.
+  await expect(second.getByRole('button', { name: /^打开任务/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole('button', { name: '引用全部' }).last(),
+  ).toBeVisible();
+
+  await second.getByRole('button', { name: '引用这一件' }).click();
+  const strip = page.locator('.composer').getByRole('list', { name: '引用' });
+  await expect(strip.getByRole('listitem')).toHaveCount(1);
+  await expect(strip).toContainText('短信可以换');
+  await expect(strip).not.toContainText('白屏修好了');
+
+  await first.getByRole('button', { name: `打开任务「${name}」` }).click();
+  await expect(page.locator('.head .title')).toHaveText(name);
+});
