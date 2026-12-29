@@ -6561,6 +6561,17 @@ input.pv-fi:focus,
   .ip-row > .ips {
     white-space: normal;
   }
+  .gr.ip-row {
+    flex-wrap: wrap;
+  }
+  .ips,
+  .ip {
+    max-width: 100%;
+  }
+  .ip small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .gr > .pv-dev {
     flex: 1 1 0;
   }
