@@ -2055,7 +2055,7 @@ export function TaskView(props: {
         .slice(unseenIndex(items, first.seq))
         .map((b) => blockEl(feed, b.key))
         .find((e) => e !== null);
-    if (el) lead(topOf(feed, el));
+    if (el) lead(topOf(feed, el), el);
     else toBottom();
   });
   const asksBelow = useAsksBelow(feedRef, props.asks);
@@ -2128,6 +2128,7 @@ export function TaskView(props: {
     // What others began has nothing new for them.
     if (props.seenUntil === undefined || props.seenUntil === Infinity) return;
     const last = Date.parse(visible[visible.length - 1]?.ts ?? '') || 0;
+    follow.toBottom();
     opened.current = {
       key: task.key,
       until: last,
