@@ -87,14 +87,30 @@ func dialWS(ctx context.Context, hc *http.Client, serverURL, path, cred string) 
 	return ws, nil
 }
 
+// dialRetries are the waits after a relay dial is refused because the target has too many pending streams (decision 0233).
+var dialRetries = []time.Duration{200 * time.Millisecond, 500 * time.Millisecond, time.Second, 2 * time.Second, 2 * time.Second}
+
 // Dial opens one opaque relay stream to targetDeviceID via rift-server (decision 0050).
 func Dial(ctx context.Context, hc *http.Client, serverURL, cred, targetDeviceID string) (net.Conn, error) {
-	ws, err := dialWS(ctx, hc, serverURL, "/v1/relay/dial?device="+url.QueryEscape(targetDeviceID), cred)
-	if err != nil {
-		return nil, err
+	path := "/v1/relay/dial?device=" + url.QueryEscape(targetDeviceID)
+	for attempt := 0; ; attempt++ {
+		ws, err := dialWS(ctx, hc, serverURL, path, cred)
+		if err == nil {
+			// Stream lifetime outlives the dial context; the caller closes the returned net.Conn when done.
+			return streamConn(ws, relayAddr(targetDeviceID)), nil
+		}
+		var se *StatusError
+		if !errors.As(err, &se) || se.Status != http.StatusTooManyRequests || attempt >= len(dialRetries) {
+			return nil, err
+		}
+		timer := time.NewTimer(dialRetries[attempt])
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
 	}
-	// Stream lifetime outlives the dial context; the caller closes the returned net.Conn when done.
-	return streamConn(ws, relayAddr(targetDeviceID)), nil
 }
 
 // ListenerOptions configures the riftd-side relay control connection and inbound stream listener.

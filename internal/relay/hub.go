@@ -24,6 +24,7 @@ const (
 	DefaultMaxCallerStreams    = 256
 	DefaultMaxTargetStreams    = 512
 	DefaultMaxPendingPerTarget = 32
+	DefaultPendingWait         = 5 * time.Second
 	DefaultDialRatePerSec      = 50.0
 	DefaultDialBurst           = 200.0
 	DefaultAcceptTimeout       = 5 * time.Second
@@ -53,13 +54,15 @@ type HubOptions struct {
 	MaxCallerStreams    int
 	MaxTargetStreams    int
 	MaxPendingPerTarget int
-	DialRatePerSec      float64
-	DialBurst           float64
-	AcceptTimeout       time.Duration
-	PingInterval        time.Duration
-	PingTimeout         time.Duration
-	IdleTimeout         time.Duration
-	MaxStreamLifetime   time.Duration
+	// PendingWait is how long a dial waits for a free pending slot before it is refused (decision 0233).
+	PendingWait       time.Duration
+	DialRatePerSec    float64
+	DialBurst         float64
+	AcceptTimeout     time.Duration
+	PingInterval      time.Duration
+	PingTimeout       time.Duration
+	IdleTimeout       time.Duration
+	MaxStreamLifetime time.Duration
 	// ObserveRelayed is an optional test hook called with every relayed byte slice (to verify only ciphertext passes).
 	ObserveRelayed func([]byte)
 }
@@ -116,6 +119,7 @@ type Hub struct {
 	callerCount  map[string]int
 	targetCount  map[string]int
 	rates        map[string]*rateBucket
+	freed        chan struct{}
 	closed       bool
 }
 
@@ -131,6 +135,9 @@ func NewHub(opt HubOptions) *Hub {
 	}
 	if opt.MaxPendingPerTarget == 0 {
 		opt.MaxPendingPerTarget = DefaultMaxPendingPerTarget
+	}
+	if opt.PendingWait == 0 {
+		opt.PendingWait = DefaultPendingWait
 	}
 	if opt.DialRatePerSec == 0 {
 		opt.DialRatePerSec = DefaultDialRatePerSec
@@ -162,6 +169,7 @@ func NewHub(opt HubOptions) *Hub {
 		callerCount:  map[string]int{},
 		targetCount:  map[string]int{},
 		rates:        map[string]*rateBucket{},
+		freed:        make(chan struct{}),
 	}
 }
 
@@ -432,28 +440,61 @@ func (h *Hub) open(ctx context.Context, caller Caller, targetID string) (*opened
 		h.mu.Unlock()
 		return nil, &StatusError{Status: http.StatusTooManyRequests, Message: "中转连接太频繁，请稍后再试"}
 	}
-	ctrl := h.controls[targetID]
-	if ctrl == nil {
-		h.mu.Unlock()
-		return nil, &StatusError{Status: http.StatusNotFound, Message: "这台设备现在不在线"}
-	}
-	if h.callerCount[caller.DeviceID] >= h.opt.MaxCallerStreams ||
-		h.targetCount[targetID] >= h.opt.MaxTargetStreams ||
-		h.pendingCount[targetID] >= h.opt.MaxPendingPerTarget {
-		h.mu.Unlock()
-		return nil, &StatusError{Status: http.StatusTooManyRequests, Message: "中转连接数已达上限，请稍后再试"}
-	}
-	sid := newStreamID()
-	ps := &pendingStream{
-		id:             sid,
-		targetDeviceID: targetID,
-		expiresAt:      h.opt.Now().Add(h.opt.AcceptTimeout),
-		accepted:       make(chan net.Conn, 1),
-		done:           make(chan struct{}),
-	}
-	h.pending[sid] = ps
-	h.pendingCount[targetID]++
 	h.mu.Unlock()
+
+	// When every pending slot for the target is taken, wait a little for one to free up before refusing (decision 0233).
+	deadline := h.opt.Now().Add(h.opt.PendingWait)
+	var ctrl *controlConn
+	var ps *pendingStream
+	for {
+		h.mu.Lock()
+		if h.closed {
+			h.mu.Unlock()
+			return nil, &StatusError{Status: http.StatusServiceUnavailable, Message: "中转服务正在关闭"}
+		}
+		ctrl = h.controls[targetID]
+		if ctrl == nil {
+			h.mu.Unlock()
+			return nil, &StatusError{Status: http.StatusNotFound, Message: "这台设备现在不在线"}
+		}
+		if h.callerCount[caller.DeviceID] >= h.opt.MaxCallerStreams || h.targetCount[targetID] >= h.opt.MaxTargetStreams {
+			h.mu.Unlock()
+			return nil, &StatusError{Status: http.StatusTooManyRequests, Message: "中转连接数已达上限，请稍后再试"}
+		}
+		if h.pendingCount[targetID] < h.opt.MaxPendingPerTarget {
+			sid := newStreamID()
+			ps = &pendingStream{
+				id:             sid,
+				targetDeviceID: targetID,
+				expiresAt:      h.opt.Now().Add(h.opt.AcceptTimeout),
+				accepted:       make(chan net.Conn, 1),
+				done:           make(chan struct{}),
+			}
+			h.pending[sid] = ps
+			h.pendingCount[targetID]++
+			h.mu.Unlock()
+			break
+		}
+		freed := h.freed
+		h.mu.Unlock()
+		wait := deadline.Sub(h.opt.Now())
+		if wait <= 0 {
+			log.Printf("relay dial %s -> %s refused: %d pending", caller.DeviceID, targetID, h.opt.MaxPendingPerTarget)
+			return nil, &StatusError{Status: http.StatusTooManyRequests, Message: "中转连接数已达上限，请稍后再试"}
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-freed:
+			timer.Stop()
+		case <-timer.C:
+			log.Printf("relay dial %s -> %s refused: %d pending", caller.DeviceID, targetID, h.opt.MaxPendingPerTarget)
+			return nil, &StatusError{Status: http.StatusTooManyRequests, Message: "中转连接数已达上限，请稍后再试"}
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, &StatusError{Status: http.StatusGatewayTimeout, Message: "这台设备没有响应"}
+		}
+	}
+	sid := ps.id
 
 	// The target may accept at this very moment, so done tells it that nobody is there to take the stream.
 	giveUp := func(status int, msg string) (*opened, *StatusError) {
@@ -461,6 +502,7 @@ func (h *Hub) open(ctx context.Context, caller Caller, targetID string) (*opened
 		if _, ok := h.pending[sid]; ok {
 			delete(h.pending, sid)
 			h.pendingCount[targetID]--
+			h.freedLocked()
 		}
 		h.mu.Unlock()
 		close(ps.done)
@@ -505,6 +547,12 @@ func (h *Hub) register(st *opened, caller Caller, closeFn func()) bool {
 	return true
 }
 
+// freedLocked wakes callers waiting for a pending slot; caller holds h.mu.
+func (h *Hub) freedLocked() {
+	close(h.freed)
+	h.freed = make(chan struct{})
+}
+
 func (h *Hub) unregister(sid, callerDeviceID, targetID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -545,6 +593,7 @@ func (h *Hub) ServeAccept(w http.ResponseWriter, r *http.Request) {
 	ps.claimed = true
 	delete(h.pending, sid)
 	h.pendingCount[caller.DeviceID]--
+	h.freedLocked()
 	h.mu.Unlock()
 
 	ws, err := websocket.Accept(w, r, nil)
@@ -718,7 +767,10 @@ func (h *Hub) KickShare(targetDeviceID, guestUserID string) {
 // Close shuts down all control connections and active streams cleanly.
 func (h *Hub) Close() {
 	h.mu.Lock()
-	h.closed = true
+	if !h.closed {
+		h.closed = true
+		close(h.freed)
+	}
 	ctrls := make([]*controlConn, 0, len(h.controls))
 	for _, c := range h.controls {
 		ctrls = append(ctrls, c)
