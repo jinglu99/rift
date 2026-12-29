@@ -3000,7 +3000,7 @@ export function TaskView(props: {
                               disabled={disabled || !!req}
                               onClick={() => setPicking(true)}
                             >
-                              <Icon name="messages" size={14} />
+                              <Icon name="quote" size={14} />
                             </button>
                             <span
                               className="pick mono shrink"
