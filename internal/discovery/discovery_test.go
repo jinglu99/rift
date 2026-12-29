@@ -562,6 +562,40 @@ func TestRunTellsOfEachRefresh(t *testing.T) {
 	}
 }
 
+// Until the device list was read once nobody is told of the empty directory: work on other devices would pass for lost.
+// After that an outage changes nothing (decision 0253).
+func TestRunTellsOfNothingBeforeTheListWasRead(t *testing.T) {
+	var down atomic.Bool
+	down.Store(true)
+	var asked, told atomic.Int32
+	srv := serverFunc(func() ([]protocol.AccessibleDevice, error) {
+		asked.Add(1)
+		if down.Load() {
+			return nil, errors.New("rift-server is away")
+		}
+		return []protocol.AccessibleDevice{}, nil
+	})
+	d := newDiscoverer(&memNet{}, srv, "", devices.NewDirectory(nil), 10*time.Millisecond)
+	d.Refreshed = func(context.Context) { told.Add(1) }
+	run(t, d)
+	waitFor(t, "a few refreshes", func() bool { return asked.Load() >= 5 })
+	if n := told.Load(); n != 0 {
+		t.Fatalf("told %d times of a list nobody has read", n)
+	}
+	down.Store(false)
+	waitFor(t, "being told once the list was read, also of an empty one", func() bool { return told.Load() > 0 })
+	down.Store(true)
+	time.Sleep(30 * time.Millisecond)
+	n := told.Load()
+	waitFor(t, "being told during an outage", func() bool { return told.Load() > n })
+}
+
+type serverFunc func() ([]protocol.AccessibleDevice, error)
+
+func (f serverFunc) AccessibleDevices(context.Context) ([]protocol.AccessibleDevice, error) {
+	return f()
+}
+
 // Each handshake's round trip is what the owner sees as the latency of the way this device reaches the other.
 func TestRefreshMeasuresTheRoundTrip(t *testing.T) {
 	dev := []string{protocol.TagDevice}

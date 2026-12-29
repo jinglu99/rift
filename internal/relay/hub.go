@@ -41,7 +41,8 @@ type Caller struct {
 
 // HubOptions configures the server-side relay hub.
 type HubOptions struct {
-	// Authenticate validates the Bearer device credential before upgrading to WebSocket.
+	// Authenticate validates the Bearer device credential before upgrading to WebSocket. Only an error that is
+	// ErrUnauthorized says that the credential is not valid: a device logs out over it (decision 0253).
 	Authenticate func(ctx context.Context, cred string) (Caller, error)
 	// AuthorizeDial checks whether caller may open a relay stream to targetDeviceID; returns targetOwnerID and allowed.
 	AuthorizeDial func(ctx context.Context, caller Caller, targetDeviceID string) (targetOwnerID string, allowed bool, err error)
@@ -70,7 +71,9 @@ type controlConn struct {
 	userID   string
 	ws       *websocket.Conn
 	cancel   context.CancelFunc
-	writeMu  sync.Mutex
+	// left is closed once this is no longer the device's connection.
+	left    chan struct{}
+	writeMu sync.Mutex
 }
 
 func (c *controlConn) send(ctx context.Context, msg protocol.RelayControl) error {
@@ -219,11 +222,25 @@ func (h *Hub) carry(ctx context.Context, l *link) net.Conn {
 	return websocket.NetConn(ctx, l.Conn, websocket.MessageBinary)
 }
 
+// caller is the device that asks; it has been answered when ok is false.
+func (h *Hub) caller(w http.ResponseWriter, r *http.Request) (c Caller, ok bool) {
+	c, err := h.opt.Authenticate(r.Context(), bearerToken(r))
+	switch {
+	case err == nil:
+		return c, true
+	case errors.Is(err, ErrUnauthorized):
+		writeJSONError(w, http.StatusUnauthorized, "这台设备的登录已失效，请重新登录")
+	default:
+		log.Printf("relay: look up a credential: %v", err)
+		writeJSONError(w, http.StatusServiceUnavailable, "服务端暂时无法完成，请稍后再试")
+	}
+	return Caller{}, false
+}
+
 // ServeListen handles GET /v1/relay/listen for computers and servers.
 func (h *Hub) ServeListen(w http.ResponseWriter, r *http.Request) {
-	caller, err := h.opt.Authenticate(r.Context(), bearerToken(r))
-	if err != nil {
-		writeJSONError(w, http.StatusUnauthorized, "这台设备的登录已失效，请重新登录")
+	caller, ok := h.caller(w, r)
+	if !ok {
 		return
 	}
 	if caller.Kind == protocol.KindPhone {
@@ -238,7 +255,7 @@ func (h *Hub) ServeListen(w http.ResponseWriter, r *http.Request) {
 	// Every version answers pings here, since it does nothing on this connection but read.
 	l.wire.arm(quietPings * h.opt.PingInterval)
 	ctx, cancel := context.WithCancel(r.Context())
-	cc := &controlConn{deviceID: caller.DeviceID, userID: caller.UserID, ws: ws, cancel: cancel}
+	cc := &controlConn{deviceID: caller.DeviceID, userID: caller.UserID, ws: ws, cancel: cancel, left: make(chan struct{})}
 
 	h.mu.Lock()
 	if h.closed {
@@ -259,12 +276,15 @@ func (h *Hub) ServeListen(w http.ResponseWriter, r *http.Request) {
 
 	defer func() {
 		cancel()
-		_ = ws.Close(websocket.StatusNormalClosure, "")
 		h.mu.Lock()
 		if h.controls[caller.DeviceID] == cc {
 			delete(h.controls, caller.DeviceID)
 		}
+		// Those who wait for a slot of this device look again, too.
+		h.freedLocked()
 		h.mu.Unlock()
+		close(cc.left)
+		_ = ws.Close(websocket.StatusNormalClosure, "")
 	}()
 
 	// Drain client messages so Ping/Pong control frames are processed by coder/websocket.
@@ -322,9 +342,8 @@ func (h *Hub) allowDialRateLocked(deviceID string) bool {
 
 // ServeDial handles GET /v1/relay/dial?device=<id>, notifying the target and splicing both WebSockets.
 func (h *Hub) ServeDial(w http.ResponseWriter, r *http.Request) {
-	caller, err := h.opt.Authenticate(r.Context(), bearerToken(r))
-	if err != nil {
-		writeJSONError(w, http.StatusUnauthorized, "这台设备的登录已失效，请重新登录")
+	caller, ok := h.caller(w, r)
+	if !ok {
 		return
 	}
 	st, serr := h.open(r.Context(), caller, r.URL.Query().Get("device"))
@@ -531,18 +550,34 @@ func (h *Hub) open(ctx context.Context, caller Caller, targetID string) (*opened
 
 	timer := time.NewTimer(h.opt.AcceptTimeout)
 	defer timer.Stop()
-	select {
-	case conn := <-ps.accepted:
-		// With both ready select picks either; a caller that is gone would never close what it gets.
-		if ctx.Err() == nil {
-			return &opened{ps: ps, target: conn, targetOwner: targetOwner}, nil
+	left := ctrl.left
+	for {
+		select {
+		case conn := <-ps.accepted:
+			// With both ready select picks either; a caller that is gone would never close what it gets.
+			if ctx.Err() == nil {
+				return &opened{ps: ps, target: conn, targetOwner: targetOwner}, nil
+			}
+		case <-left:
+			if h.mayStillAccept(ps) {
+				left = nil
+				continue
+			}
+			return giveUp(http.StatusNotFound, "这台设备现在不在线")
+		case <-h.closing:
+			return giveUp(http.StatusServiceUnavailable, "中转服务正在关闭")
+		case <-timer.C:
+		case <-ctx.Done():
 		}
-	case <-h.closing:
-		return giveUp(http.StatusServiceUnavailable, "中转服务正在关闭")
-	case <-timer.C:
-	case <-ctx.Done():
+		return giveUp(http.StatusGatewayTimeout, "这台设备没有响应")
 	}
-	return giveUp(http.StatusGatewayTimeout, "这台设备没有响应")
+}
+
+// mayStillAccept is whether the device of ps, whose connection has ended, has another one or is about to take the stream.
+func (h *Hub) mayStillAccept(ps *pendingStream) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return ps.claimed || h.controls[ps.targetDeviceID] != nil
 }
 
 // register records an accepted stream so the kick functions can close it; false when the hub is shutting down.
@@ -590,9 +625,8 @@ func (h *Hub) unregister(sid, callerDeviceID, targetID string) {
 
 // ServeAccept handles GET /v1/relay/accept?stream=<id> from the target riftd.
 func (h *Hub) ServeAccept(w http.ResponseWriter, r *http.Request) {
-	caller, err := h.opt.Authenticate(r.Context(), bearerToken(r))
-	if err != nil {
-		writeJSONError(w, http.StatusUnauthorized, "这台设备的登录已失效，请重新登录")
+	caller, ok := h.caller(w, r)
+	if !ok {
 		return
 	}
 	sid := r.URL.Query().Get("stream")
@@ -827,4 +861,5 @@ func (e *StatusError) Error() string {
 	return http.StatusText(e.Status)
 }
 
+// ErrUnauthorized is that a device credential is not valid.
 var ErrUnauthorized = errors.New("relay unauthorized")

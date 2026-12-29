@@ -42,7 +42,8 @@ type Discoverer struct {
 	ServerCapabilities func() (serverTailnet, tryDirect bool)
 	// Changes optionally signals connectivity changes (tailnet attach/detach, relay state).
 	Changes <-chan struct{}
-	// Refreshed, if set, runs after each refresh, once the directory says which devices are online.
+	// Refreshed, if set, runs after each refresh, once the directory says which devices are online. Before rift-server was
+	// reached for the first time that is unknown, and an empty directory would pass for devices that are gone.
 	Refreshed func(ctx context.Context)
 
 	Server Server
@@ -54,6 +55,8 @@ type Discoverer struct {
 
 	mu    sync.Mutex
 	cache []protocol.AccessibleDevice
+	// listed is whether cache was ever read.
+	listed bool
 	// lost is since when a device that could be reached, or that rift-server says is there, cannot be.
 	lost map[string]time.Time
 }
@@ -83,7 +86,7 @@ func (d *Discoverer) Run(ctx context.Context) {
 	retry := retryFirst
 	for {
 		d.Refresh(ctx)
-		if d.Refreshed != nil {
+		if d.Refreshed != nil && d.everListed() {
 			d.Refreshed(ctx)
 		}
 		var netCh <-chan struct{}
@@ -152,8 +155,14 @@ func (d *Discoverer) serverDevices(ctx context.Context) []protocol.AccessibleDev
 		log.Printf("读取服务端设备列表失败，沿用上次的结果：%v", err)
 		return d.cache
 	}
-	d.cache = list
+	d.cache, d.listed = list, true
 	return list
+}
+
+func (d *Discoverer) everListed() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.listed
 }
 
 // Refresh brings the directory up to date once.

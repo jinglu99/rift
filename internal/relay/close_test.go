@@ -21,7 +21,7 @@ func closingHub(t *testing.T, opt HubOptions) (*Hub, string) {
 		case "credB":
 			return Caller{DeviceID: "dB", UserID: "u1", Kind: protocol.KindServer}, nil
 		}
-		return Caller{}, errors.New("bad")
+		return Caller{}, ErrUnauthorized
 	}
 	opt.AuthorizeDial = func(context.Context, Caller, string) (string, bool, error) { return "u1", true, nil }
 	hub, srv := testHubServer(t, opt)

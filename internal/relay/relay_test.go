@@ -59,7 +59,7 @@ func TestRelayEndToEndCiphertextAndUsage(t *testing.T) {
 		Authenticate: func(_ context.Context, cred string) (Caller, error) {
 			c, ok := callers[cred]
 			if !ok {
-				return Caller{}, errors.New("bad cred")
+				return Caller{}, ErrUnauthorized
 			}
 			return c, nil
 		},
@@ -161,7 +161,7 @@ func TestRelayAuthErrorsLimitsAndSingleUse(t *testing.T) {
 		Authenticate: func(_ context.Context, cred string) (Caller, error) {
 			c, ok := callers[cred]
 			if !ok {
-				return Caller{}, errors.New("bad")
+				return Caller{}, ErrUnauthorized
 			}
 			return c, nil
 		},
@@ -244,7 +244,7 @@ func TestRelayControlReplacedTrustChangedAndKick(t *testing.T) {
 		Authenticate: func(_ context.Context, cred string) (Caller, error) {
 			c, ok := callers[cred]
 			if !ok {
-				return Caller{}, errors.New("bad")
+				return Caller{}, ErrUnauthorized
 			}
 			return c, nil
 		},

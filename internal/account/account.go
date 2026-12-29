@@ -350,7 +350,13 @@ func (m *Manager) start(key ed25519.PrivateKey, pins *peerlink.PinStore, nw tail
 			HTTP:           client.HTTP(),
 			OnOnline:       func(bool) { sess.notifyChange() },
 			OnTrustChanged: func() { go m.RefreshNow(sess) },
-			OnUnauthorized: func() { go m.removed(sess) },
+			OnUnauthorized: func() bool {
+				if !refused(sess) {
+					return false
+				}
+				go m.removed(sess)
+				return true
+			},
 		})
 	}
 	m.mu.Lock()
@@ -595,7 +601,9 @@ func (m *Manager) RefreshNow(sess *Session) {
 			}
 			m.mu.Unlock()
 		} else if serverclient.IsUnauthorized(err) {
-			go m.removed(sess)
+			if refused(sess) {
+				go m.removed(sess)
+			}
 			return
 		}
 	}
@@ -618,7 +626,9 @@ func (m *Manager) RefreshNow(sess *Session) {
 	read := m.trustReads.Add(1)
 	trust, err := sess.Client.Trust(ctx)
 	if serverclient.IsUnauthorized(err) {
-		go m.removed(sess)
+		if refused(sess) {
+			go m.removed(sess)
+		}
 		return
 	}
 	if err != nil {
@@ -643,8 +653,10 @@ func (m *Manager) RefreshNow(sess *Session) {
 	}
 	// The credential still works for a record from before device keys, but no token ever will (relay-and-connectivity.md 9.4).
 	if _, err := sess.Client.Token(ctx); serverclient.IsUnauthorized(err) {
-		go m.keyless(sess)
-		return
+		if _, err := sess.Client.Token(ctx); serverclient.IsUnauthorized(err) {
+			go m.keyless(sess)
+			return
+		}
 	}
 	m.trustMu.Lock()
 	if read < m.trustApplied {
@@ -670,6 +682,16 @@ func (m *Manager) RefreshNow(sess *Session) {
 		return
 	}
 	m.opt.TrustChanged(old, trust)
+}
+
+// refused asks rift-server once more whether it takes this login, after it said that it does not. Logging out clears keys
+// and values that may be nowhere else, and versions before 0.1.7 say so as well when they could not look (decision 0253).
+// Without an answer the login stays, and whoever was refused asks again.
+func refused(sess *Session) bool {
+	ctx, cancel := context.WithTimeout(sess.Ctx, 15*time.Second)
+	defer cancel()
+	_, err := sess.Client.Account(ctx)
+	return serverclient.IsUnauthorized(err)
 }
 
 func (m *Manager) removed(sess *Session) {
