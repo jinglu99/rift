@@ -6,7 +6,7 @@ import {
   isHubTool,
 } from '../../shared/hub';
 import { letterOf } from '../../shared/bosspage';
-import { type Foot, replyTurns } from '../../shared/bossreply';
+import { type Foot, replyTurns, type SaidFor } from '../../shared/bossreply';
 import { BossFoot, BossReply, type Speaker } from './BossReply';
 import { Face } from './Face';
 import {
@@ -940,6 +940,7 @@ export function Blocks(props: BlocksProps) {
         newest={props.items[props.items.length - 1]}
         now={now}
         heads={replies?.heads}
+        asks={replies?.asks.get(b.key)}
         {...props}
       />
     );
@@ -1104,12 +1105,15 @@ function BlockView({
   quoting,
   boss,
   heads,
+  asks,
 }: BlocksProps & {
   b: Block;
   newest?: Block;
   now: Date;
   // The replies of a boss that its face stands above.
   heads?: ReadonlySet<string>;
+  // What the user had asked for that a reply is about.
+  asks?: SaidFor;
 }) {
   switch (b.kind) {
     case 'user': {
@@ -1219,6 +1223,9 @@ function BlockView({
             device={device ?? ''}
             speaker={heads?.has(b.key) ? boss : undefined}
             onQuote={quoting && ((part) => quoting.block(b.key, part))}
+            asks={asks}
+            taskId={taskId}
+            onOpen={quoting && ((q) => quoting.open(q, Number(b.key)))}
           />
         );
       return (

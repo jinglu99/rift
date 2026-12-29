@@ -193,6 +193,9 @@ const (
 	EventMemory EventType = "memory_saved"
 	// EventLegacyMemory: the agent goes on with memories of its own until the user has imported or skipped them.
 	EventLegacyMemory EventType = "legacy_memory"
+	// EventAsked notes, in the conversation of a boss, which words of the user led to the work it just gave away
+	// (Asked). Clients do not show it (decision 0257).
+	EventAsked EventType = "asked"
 )
 
 // StepStatus is how an agent task ended.
@@ -279,6 +282,9 @@ type Event struct {
 	Memory *MemoryNote `json:"memory,omitempty"`
 	// From is set on a user_message the user did not write: the tasks it comes from.
 	From []MessageFrom `json:"from,omitempty"`
+	// Asked is which words of the user led to the work of the tasks that a report, or what a boss says, is about; on asked
+	// events, to the work just given away. It is for the user to see, and riftd alone writes it.
+	Asked []AskedFor `json:"asked,omitempty"`
 	// Question is set on answer events.
 	Question string `json:"question,omitempty"`
 	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what

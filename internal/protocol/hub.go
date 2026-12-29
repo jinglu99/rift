@@ -60,6 +60,26 @@ type MessageFrom struct {
 	More bool `json:"more,omitempty"`
 }
 
+// AskedFor is which words of the user led to the work of a task. One given away only once the user approves is known by
+// the thing on the board until then. Without words nobody knows of any.
+type AskedFor struct {
+	TaskID string       `json:"task_id,omitempty"`
+	TodoID string       `json:"todo_id,omitempty"`
+	Words  []AskedWords `json:"words,omitempty"`
+}
+
+// AskedWords is a message the user wrote to a boss: where it is and what it says.
+type AskedWords struct {
+	Seq  int64  `json:"seq"`
+	TS   string `json:"ts"`
+	Text string `json:"text"`
+	// Chars is how long it is, when Text is only the beginning.
+	Chars int `json:"chars,omitempty"`
+	// ChatID and Chat are the conversation it is in, when that is another one.
+	ChatID string `json:"chat_id,omitempty"`
+	Chat   string `json:"chat,omitempty"`
+}
+
 // TaskCard is what a task's agent says about its work, for the user and for other agents. riftd does not check it.
 type TaskCard struct {
 	// Did lists what is finished, oldest first.

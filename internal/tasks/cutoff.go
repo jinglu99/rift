@@ -317,6 +317,7 @@ func (m *Manager) pickUp(ctx context.Context, t *task, c protocol.CutOff) error 
 	if byUser(last.From) {
 		t.said, t.sent = last.Text, last.Attachments
 	}
+	t.askedAgain(last)
 	if err := m.hand(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: resumed, Resumed: true}, "【来自 Rift】用户点了“继续”，请接着做原来那件事。\n\n"+m.cutContext(c.Cause, open)); err != nil {
 		if back := m.setState(ctx, t, protocol.TaskInterrupted, cutText(c.Cause), &c); back != nil {
 			return errors.Join(err, back)

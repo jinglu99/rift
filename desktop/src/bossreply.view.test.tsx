@@ -113,6 +113,67 @@ describe('what a boss says', () => {
   });
 });
 
+describe('what the user had asked for', () => {
+  const words = (seq: number, text: string) => ({
+    seq,
+    ts: '2026-12-29T01:12:00Z',
+    text,
+  });
+  const told = (text: string, asked?: Event['asked']) => {
+    seq = 0;
+    return show([
+      ev('user_message', {
+        text: 'x',
+        from: [done('t_a1', '登录'), done('t_gone', '短信')],
+        asked,
+      }),
+      ev('assistant_text', { text }),
+      ev('turn_done'),
+    ]);
+  };
+
+  it('stands at the top of the bubble of each thing', () => {
+    const out = told(TWO, [
+      { task_id: 't_a1', words: [words(1, '登录页打开是白的')] },
+      {
+        task_id: 't_gone',
+        words: [words(2, '短信换一家'), words(3, '要便宜的')],
+      },
+    ]);
+    const [, first, second] = out.split('<section');
+    expect(first).toContain('登录页打开是白的');
+    expect(first.indexOf('登录页打开是白的')).toBeLessThan(
+      first.indexOf('<h3>'),
+    );
+    expect(first).toContain('title="看原来的消息"');
+    expect(second).toContain('短信换一家');
+    expect(second).toContain('后来又补充 1 句');
+    expect(second).not.toContain('要便宜的');
+    expect(count(out, 'class="asked"')).toBe(2);
+    // How far it was read still goes by the whole reply.
+    expect(count(out, 'data-key="2"')).toBe(1);
+    expect(count(out, 'aria-label="引用这一件"')).toBe(2);
+  });
+
+  it('is not there when nobody knows, as with a riftd from before', () => {
+    expect(told(TWO)).not.toContain('class="asked"');
+    expect(told('好了')).not.toContain('class="asked"');
+  });
+
+  it('shows nothing of the note that work was given away', () => {
+    seq = 0;
+    const events = [
+      ev('user_message', { text: '查白屏' }),
+      ev('asked', {
+        asked: [{ task_id: 't_a1', words: [words(1, '查白屏')] }],
+      }),
+      ev('assistant_text', { text: '派出去了' }),
+      ev('turn_done'),
+    ];
+    expect(count(show(events), '查白屏')).toBe(1);
+  });
+});
+
 describe('the line about results', () => {
   const text =
     '【来自 Rift，不是用户说的】你派出的任务有结果了。\n\n## 「登录」（t_a1）这一轮做完了\n改好了三处\n\n## 「短信」（t_gone）这一轮做完了\n换了';

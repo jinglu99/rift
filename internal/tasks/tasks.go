@@ -337,6 +337,11 @@ type task struct {
 	heard []string
 	// sent is what came with said.
 	sent []protocol.AttachmentRef
+	// asks are the messages of the user in this turn that what is given away next comes from, once anything was: given.
+	// turnFrom is the message the turn began with.
+	asks     []protocol.AskedWords
+	given    bool
+	turnFrom int64
 	// stale has the agent start anew at the next message, to be told how it works now.
 	stale bool
 	// apiOK is set once the user let the agent call riftd's own interface for the rest of the task; only in memory too.
@@ -1663,6 +1668,7 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	m.begins(t)
 	t.hearing = false
 	t.silent, t.leftover, t.told = true, false, false
+	into := active(t)
 	atts, err := m.agentAttachments(ctx, t.t.ID, ev.Attachments)
 	if err != nil {
 		return err
@@ -1671,9 +1677,13 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	if t.t.Agent == protocol.AgentClaudeCode && t.t.AgentDeviceID == "" {
 		ev.AgentMsgID = newUUID()
 	}
+	if ids := resultsIn(ev.From); len(ids) > 0 && t.kin.bossy() {
+		ev.Asked = m.askedFor(ctx, t, ids)
+	}
 	if err := m.emit(ctx, t, ev); err != nil {
 		return err
 	}
+	t.asked(ev, into)
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}
@@ -1821,6 +1831,11 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if len(ev.Images) > 0 {
 			ev.Attachments = m.saveResultImages(ctx, t, ev.Images)
 			ev.Images = nil
+		}
+		return m.emit(ctx, t, ev)
+	case protocol.EventAssistantText:
+		if t.kin.bossy() && ev.ParentToolUseID == "" {
+			ev.Asked = m.askedAbout(ctx, t, ev.Text)
 		}
 		return m.emit(ctx, t, ev)
 	case protocol.EventTaskStarted:

@@ -129,3 +129,29 @@
   margin-top: 0;
   border-top: 0.5px solid var(--color-separator);
 }
+
+/* What the user had asked for, above what came of it (decision 0257). */
+.asked {
+  user-select: none;
+}
+.asked .q-t {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.asked-less {
+  margin: -4px 0 8px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: 500 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  cursor: pointer;
+}
+.asked-less:hover {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}

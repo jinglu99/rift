@@ -1,12 +1,14 @@
 import './bossreply.css';
 import { useContext, useMemo } from 'react';
-import { type Foot, replyParts } from '../../shared/bossreply';
+import { type SaidFor, type Foot, replyParts } from '../../shared/bossreply';
+import type { Quote } from '../../shared/quote';
 import { hideTasks } from '../../shared/tasklink';
-import type { Avatar } from '../../shared/types';
+import type { AskedWords, Avatar } from '../../shared/types';
 import { OtherTasks, TaskButton } from './Bosses';
 import { Face } from './Face';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
+import { AskedCards } from './Quotes';
 
 export type Speaker = { name: string; avatar?: Avatar };
 
@@ -20,11 +22,23 @@ export function BossReply(props: {
   speaker?: Speaker;
   // Quotes one part of it.
   onQuote?: (part: string) => void;
+  // What the user had asked for, and the way to where they did.
+  asks?: SaidFor;
+  taskId?: string;
+  onOpen?: (q: Quote) => void;
 }) {
-  const { text, speaker, device, onQuote } = props;
+  const { text, speaker, device, onQuote, asks } = props;
   const { find } = useContext(OtherTasks);
   const cut = useMemo(() => replyParts(text), [text]);
   const lead = cut ? cut.lead : text;
+  const asked = (words?: AskedWords[]) =>
+    words && (
+      <AskedCards
+        words={words}
+        home={{ device, id: props.taskId ?? '' }}
+        onOpen={props.onOpen}
+      />
+    );
   return (
     <div className="say reply" data-key={props.k}>
       {speaker && (
@@ -34,12 +48,16 @@ export function BossReply(props: {
         </div>
       )}
       {lead.trim() && (
-        <div className="bubble md">
-          <Markdown text={hideTasks(lead)} />
+        <div className="bubble">
+          {asked(asks?.all)}
+          <div className="md">
+            <Markdown text={hideTasks(lead)} />
+          </div>
         </div>
       )}
       {cut?.parts.map((p, i) => (
         <section key={i} className="bubble" aria-label={p.title}>
+          {asked(asks?.parts?.[i])}
           <div className="bubble-h">
             <h3>{p.title}</h3>
             {onQuote && (

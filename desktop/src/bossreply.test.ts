@@ -5,11 +5,11 @@ import {
   reportsOf,
   taskIn,
 } from '../../shared/bossreply';
-import { quoteLook } from '../../shared/quote';
+import { askedQuote, quoteLook } from '../../shared/quote';
 import { hideTasks } from '../../shared/tasklink';
 import type { Block } from '../../shared/state';
 import type { TurnEnd } from '../../shared/turns';
-import type { MessageFrom } from '../../shared/types';
+import type { AskedFor, MessageFrom } from '../../shared/types';
 
 const THREE = `三件都有结果了。
 
@@ -171,6 +171,89 @@ describe('replyTurns', () => {
       6: { several: true },
       8: { several: false },
       10: { several: false },
+    });
+  });
+});
+
+describe('what the user had asked for', () => {
+  const asked = (task_id: string, ...seqs: number[]): AskedFor => ({
+    task_id,
+    ...(seqs.length
+      ? { words: seqs.map((seq) => ({ seq, ts: '', text: `第 ${seq} 句` })) }
+      : {}),
+  });
+  const report = (key: string, ...a: AskedFor[]): Block =>
+    ({
+      ...user(
+        key,
+        a.map((x) => from(x.task_id!)),
+      ),
+      asked: a,
+    }) as Block;
+  const TWO =
+    '都好了。\n\n## [登录](rift-task:t_a1)\n好\n\n## [短信](rift-task:t_b2)\n好';
+  const shows = (items: Block[], at: Record<string, number> = {}) =>
+    Object.fromEntries(
+      [...replyTurns(items, ends(at)).asks].map(([key, a]) => [
+        key,
+        a.all
+          ? a.all.map((w) => w.seq)
+          : a.parts!.map((p) => p?.map((w) => w.seq) ?? null),
+      ]),
+    );
+
+  it('is above the one thing it is about, once in a turn', () => {
+    expect(
+      shows([report('5', asked('t_a1', 1)), say('6'), steps('7'), say('8')]),
+    ).toEqual({ 6: [1] });
+  });
+
+  it('is above each of several things, each with its own', () => {
+    expect(
+      shows([
+        report('5', asked('t_a1', 1), asked('t_b2', 2, 3)),
+        say('6', '我看看'),
+        say('7', TWO),
+      ]),
+    ).toEqual({ 7: [[1], [2, 3]] });
+  });
+
+  it('is there once when one message led to all of them', () => {
+    const both = report('5', asked('t_a1', 1), asked('t_b2', 1));
+    expect(shows([both, say('6', TWO)])).toEqual({ 6: [1] });
+    // With nothing above the first of them each has it.
+    expect(shows([both, say('6', TWO.slice(TWO.indexOf('##')))])).toEqual({
+      6: [[1], [1]],
+    });
+  });
+
+  it('leaves out what nobody knows of, and claims it for nothing else', () => {
+    const some = report('5', asked('t_a1', 1), asked('t_b2'));
+    expect(shows([some, say('6', TWO)])).toEqual({ 6: [[1], null] });
+    expect(shows([some, say('6')])).toEqual({});
+    expect(shows([user('5', [from('t_a1')]), say('6', TWO)])).toEqual({});
+  });
+
+  it('goes by the headings when the user asked how it stands', () => {
+    const told = { ...say('6', TWO), asked: [asked('t_b2', 2)] } as Block;
+    expect(shows([user('5'), told])).toEqual({ 6: [null, [2]] });
+  });
+
+  it('does not reach into the next turn', () => {
+    expect(
+      shows([report('5', asked('t_a1', 1)), say('6'), user('7'), say('8')], {
+        '6': 6,
+      }),
+    ).toEqual({ 6: [1] });
+  });
+
+  it('reads as a quote of the user that leads to where they said it', () => {
+    const w = { seq: 4, ts: '2026-12-30T01:12:00Z', text: '开头', chars: 9000 };
+    expect(askedQuote(w)).toMatchObject({ by: '用户', seq: 4, text: '开头' });
+    expect(quoteLook(askedQuote(w)).more).toBe('共 9,000 字');
+    expect(askedQuote({ ...w, chat_id: 't_old', chat: '小北' })).toMatchObject({
+      task: 't_old',
+      chat: '小北',
     });
   });
 });
