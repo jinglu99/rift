@@ -173,7 +173,7 @@ func reportText(talk []protocol.Event, since string) string {
 	cut, _ := time.Parse(time.RFC3339Nano, since)
 	var parts, images []string
 	sends := map[string]bool{}
-	for _, ev := range talk {
+	for _, ev := range visibleEvents(talk) {
 		if at, err := time.Parse(time.RFC3339Nano, ev.TS); err == nil && at.Before(cut) {
 			continue
 		}

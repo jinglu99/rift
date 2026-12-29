@@ -283,3 +283,16 @@ func TestSaysWhyItCannotBegin(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestATaskAboutToGoOnCounts(t *testing.T) {
+	b := newBossed(t)
+	at := func(c *protocol.CutOff) map[string]protocol.Task {
+		return map[string]protocol.Task{"t_x": {ID: "t_x", Status: protocol.TaskInterrupted, CutOff: c}}
+	}
+	if b.m.idle(nil, at(&protocol.CutOff{Going: true})) {
+		t.Error("nothing goes on, although a task only waits for the network")
+	}
+	if !b.m.idle(nil, at(&protocol.CutOff{})) {
+		t.Error("one that waits for the user counts")
+	}
+}

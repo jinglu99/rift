@@ -64,6 +64,7 @@ func (m *Manager) AskTodo(ctx context.Context, id, text string) (protocol.TodoTa
 		free()
 		return none, err
 	}
+	asked := talk
 	m.pumps.Go(func() {
 		defer free()
 		ctx, cancel := context.WithTimeout(m.cloneCtx, m.opt.SideTimeout)
@@ -81,7 +82,7 @@ func (m *Manager) AskTodo(ctx context.Context, id, text string) (protocol.TodoTa
 		}
 		m.broadcast(Notice{Todos: true})
 	})
-	return talk, nil
+	return asked, nil
 }
 
 func addedBy(t protocol.Todo) string {

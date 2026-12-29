@@ -92,7 +92,7 @@ func (m *Manager) autoNext(ctx context.Context) error {
 // yes of the user. What the user's own tasks wait for does not count: that may take days.
 func (m *Manager) idle(todos []protocol.Todo, tasks map[string]protocol.Task) bool {
 	for _, t := range tasks {
-		if t.Status == protocol.TaskRunning || t.BackgroundRunning > 0 {
+		if t.Status == protocol.TaskRunning || t.BackgroundRunning > 0 || t.CutOff != nil && t.CutOff.Going {
 			return false
 		}
 		if at, err := time.Parse(time.RFC3339Nano, t.ActiveAt); err == nil && m.now().Sub(at) < m.opt.AutoIdle {
