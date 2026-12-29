@@ -2975,6 +2975,38 @@
       "h": 760,
       "title": "设置：左上角也有后退、前进，「返回任务」改成「✕ 关闭设置」",
       "page": "settings"
+    },
+    "typing-agent.dc.html": {
+      "x": 0,
+      "y": 18268,
+      "w": 351,
+      "h": 805,
+      "title": "打字时：头像一排，选项收成一块",
+      "page": "mobile"
+    },
+    "typing-boss.dc.html": {
+      "x": 431,
+      "y": 18268,
+      "w": 351,
+      "h": 805,
+      "title": "选了总管：同一个样子",
+      "page": "mobile"
+    },
+    "typing-project.dc.html": {
+      "x": 862,
+      "y": 18268,
+      "w": 351,
+      "h": 805,
+      "title": "在项目里、带附件：输入框至少三行",
+      "page": "mobile"
+    },
+    "typing-open.dc.html": {
+      "x": 1293,
+      "y": 18268,
+      "w": 351,
+      "h": 805,
+      "title": "点开选项或收起键盘：回到完整的一页",
+      "page": "mobile"
     }
   },
   "order": [
@@ -3345,7 +3377,11 @@
     "new-phone-ask.dc.html",
     "new-phone-card.dc.html",
     "nav-narrow.dc.html",
-    "nav-settings.dc.html"
+    "nav-settings.dc.html",
+    "typing-agent.dc.html",
+    "typing-boss.dc.html",
+    "typing-project.dc.html",
+    "typing-open.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -4146,6 +4182,15 @@
       "h": 1140,
       "name": "旧版手机首页的总管、收起后的左侧栏、窄窗口设置（已被一键收起、后退和前进取代，决策 0236、0237）",
       "page": "history"
+    },
+    "typing-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 18228,
+      "w": 1724,
+      "h": 885,
+      "name": "新建任务：键盘弹出时把地方让给输入框（决策 0251）",
+      "page": "mobile"
     }
   },
   "designSystems": []
