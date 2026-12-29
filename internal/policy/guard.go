@@ -67,10 +67,35 @@ func (g *Guard) Refuses(tool string, input map[string]any, dir string) string {
 			return tooWide
 		}
 	}
-	if cmd, _ := input["command"].(string); tool == "Bash" {
+	if cmd, _ := input["command"].(string); tool == "Bash" || tool == "Monitor" {
 		return g.opens(cmd, dir)
 	}
+	if strings.HasPrefix(tool, "mcp__") && !strings.HasPrefix(tool, "mcp__rift__") && g.told(input, dir) {
+		return refusal
+	}
 	return ""
+}
+
+// maxPath is longer than any path that opens.
+const maxPath = 4096
+
+// told is whether one of the files is among what a tool of an MCP server is given, under whatever name that takes it.
+// What looks through a folder is not seen.
+func (g *Guard) told(v any, dir string) bool {
+	switch v := v.(type) {
+	case string:
+		v = strings.TrimPrefix(v, "file://")
+		return len(v) <= maxPath && !strings.ContainsAny(v, "\n\x00") && g.Holds(v, dir)
+	case []any:
+		return slices.ContainsFunc(v, func(x any) bool { return g.told(x, dir) })
+	case map[string]any:
+		for _, x := range v {
+			if g.told(x, dir) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Holds is whether p, relative to dir, is one of the files, by whatever name or link it is reached.
