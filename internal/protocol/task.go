@@ -246,6 +246,8 @@ type Event struct {
 	EnvVars []EnvVarRef `json:"env_vars,omitempty"`
 	// EnvSaves is set on a request to run a command that saves a variable; HasValue means it replaces the value here.
 	EnvSaves []EnvVarRef `json:"env_saves,omitempty"`
+	// NewProject is what a permission_request would make, and where; the user agrees to just that.
+	NewProject *ProjectPlan `json:"new_project,omitempty"`
 	// Auto is set on a permission_request riftd settles itself: nobody is asked.
 	Auto bool `json:"auto,omitempty"`
 	// Answers is set on a permission_resolved that answered AskUserQuestion.

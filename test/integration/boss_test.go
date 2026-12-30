@@ -2,6 +2,7 @@ package integration
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -107,6 +108,79 @@ func TestBossHandsOutWorkAndHearsOfIt(t *testing.T) {
 	}
 	if r.do("GET", "/v1/categories", nil, &cats); cats[0].Ways.Hands != 4 {
 		t.Errorf("hands after undo %d", cats[0].Ways.Hands)
+	}
+}
+
+// The user has the boss make a project and says what to do first: one click later both are under way, in the same turn. A
+// card from before a restart makes nothing any more.
+func TestBossMakesAProjectAndBeginsThere(t *testing.T) {
+	r := newRiftd(t)
+	all := protocol.PermissionAll
+	if code := r.do("PUT", "/v1/categories/work", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: &all}}, nil); code != 200 {
+		t.Fatalf("set up work: %d", code)
+	}
+	var boss protocol.Task
+	if code := r.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss: %d", code)
+	}
+	const both = `[[rifts [["create_project",{"name":"读书笔记","folder":"reading-notes"}],["start_task",{"text":"做网页","title":"网页","project":"读书笔记","branch":"rift/page"}]]]]`
+	click := func(rid string) int {
+		return r.do("POST", "/v1/tasks/"+boss.ID+"/permissions/"+rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, nil)
+	}
+	projects := func() (list []protocol.Project) {
+		r.do("GET", "/v1/projects", nil, &list)
+		return list
+	}
+
+	r.say(boss.ID, both)
+	r.wait(boss.ID, protocol.TaskWaiting)
+	old := lastOf(r.events(boss.ID), protocol.EventPermissionRequest)
+	if old.NewProject == nil || old.NewProject.Place != "~/Rift/projects/reading-notes" {
+		t.Fatalf("the card: %+v", old)
+	}
+	r.kill()
+	r.start()
+	if code := click(old.RequestID); code/100 == 2 {
+		t.Errorf("a card from before the restart: %d", code)
+	}
+	if _, err := os.Lstat(old.NewProject.Path); err == nil || len(projects()) != 0 {
+		t.Fatalf("made all the same: %+v", projects())
+	}
+
+	r.say(boss.ID, both)
+	r.wait(boss.ID, protocol.TaskWaiting)
+	card := lastOf(r.events(boss.ID), protocol.EventPermissionRequest)
+	if code := click(card.RequestID); code != 200 {
+		t.Fatalf("yes: %d", code)
+	}
+	if code := click(card.RequestID); code/100 == 2 {
+		t.Errorf("a second yes: %d", code)
+	}
+	var page protocol.Task
+	eventually(t, "the first work is under way", func() bool {
+		var tasks []protocol.Task
+		r.do("GET", "/v1/tasks", nil, &tasks)
+		i := slices.IndexFunc(tasks, func(x protocol.Task) bool { return x.ParentTaskID == boss.ID })
+		if i >= 0 {
+			page = tasks[i]
+		}
+		return i >= 0
+	})
+	list := projects()
+	if len(list) != 1 || list[0].Name != "读书笔记" || list[0].Path != card.NewProject.Path {
+		t.Fatalf("projects %+v", list)
+	}
+	if page.WorktreeOf != list[0].Path || page.Branch != "rift/page" {
+		t.Errorf("it works in %+v", page)
+	}
+	asked := 0
+	for _, ev := range r.events(boss.ID) {
+		if ev.Type == protocol.EventPermissionRequest && !ev.Auto {
+			asked++
+		}
+	}
+	if asked != 2 {
+		t.Errorf("the user was asked %d times", asked)
 	}
 }
 

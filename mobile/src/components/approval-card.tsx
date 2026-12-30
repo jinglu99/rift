@@ -24,6 +24,7 @@ import {
   waitNote,
 } from '@/components/dock';
 import { EnvAsked, EnvOnCard } from '@/components/env-on-card';
+import { NewProjectPlan } from '@/components/new-project-plan';
 import { SheetSwitch } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import { Markdown } from '@/markdown/markdown';
@@ -90,7 +91,9 @@ export function ApprovalCard(props: Props) {
           <EnvAsked ev={request} />
         ) : (
           <>
-            {inMarkdown(tool) ? (
+            {request.new_project ? (
+              <NewProjectPlan plan={request.new_project} />
+            ) : inMarkdown(tool) ? (
               <Markdown text={requestDetail(request, props.workdir)} />
             ) : (
               <Text

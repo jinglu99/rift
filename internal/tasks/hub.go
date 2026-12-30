@@ -135,6 +135,9 @@ func (m *Manager) hubToolsOf(t *task) string {
 		if m.cleans != nil {
 			names = append(names, agenttools.CleanFinishedName)
 		}
+		if m.opt.Bosses != nil && m.opt.Home != "" && m.opt.GroupRoot != "" {
+			names = append(names, agenttools.CreateProjectName)
+		}
 	} else {
 		names = append(names, agenttools.ClaimSharedName, agenttools.ReleaseSharedName, agenttools.TakeTodoName)
 	}
@@ -178,6 +181,12 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 		if t.byOthers || req.Boss == nil || strings.TrimSpace(req.Boss.Name) == "" {
 			return policy.Allow
 		}
+	case protocol.HubMakeProject:
+		// Likewise, and what they agree to is the plan they saw. Without one the call itself says no.
+		if _, ok := t.projectOK[hubKey(req)]; ok || !isBoss || t.byOthers {
+			return policy.Allow
+		}
+		return policy.Ask
 	case protocol.HubStart:
 		if c, ok := m.bossOf(t.kin); isBoss && ok && c.Ways.Style == protocol.StyleClose {
 			break
@@ -236,6 +245,9 @@ func hubKey(req protocol.AgentHubRequest) string {
 	case protocol.HubMakeBoss:
 		b, _ := json.Marshal(req.Boss)
 		return string(req.Action) + " " + string(b)
+	case protocol.HubMakeProject:
+		b, _ := json.Marshal(req.NewProject)
+		return string(req.Action) + " " + req.Device + " " + string(b)
 	case protocol.HubCopy:
 		return string(req.Action) + " " + req.Extension + " " + req.Device
 	}
@@ -274,8 +286,15 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		t.mu.Unlock()
 		return "", ErrAgentToken
 	}
-	// Checked here too: whatever the agent's own settings let through must not get past the user.
-	if m.decideHub(t, req) != policy.Allow {
+	var plan *protocol.ProjectPlan
+	if req.Action == protocol.HubMakeProject {
+		if req.NewProject != nil {
+			req.NewProject.Path = ""
+		}
+		plan = t.projectOK[hubKey(req)]
+		delete(t.projectOK, hubKey(req))
+	} else if m.decideHub(t, req) != policy.Allow {
+		// Checked here too: whatever the agent's own settings let through must not get past the user.
 		t.mu.Unlock()
 		return "", &UserError{"这一步要先经用户批准"}
 	}
@@ -366,6 +385,8 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		return m.hubWays(ctx, from, req.Ways)
 	case protocol.HubMakeBoss:
 		return m.hubMakeBoss(ctx, from, byOthers, req.Boss)
+	case protocol.HubMakeProject:
+		return m.hubMakeProject(ctx, from, me, byOthers, plan, req)
 	case protocol.HubClean:
 		return m.hubClean(ctx, from, me, !byOthers, req)
 	case protocol.HubAskBoss:

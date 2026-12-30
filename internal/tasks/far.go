@@ -414,7 +414,7 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall) (ans protocol.HubAnswer, err error) {
 	defer func() {
 		keys := m.hidden()
-		for _, s := range []*string{&ans.Text, &ans.Title, &ans.Why} {
+		for _, s := range []*string{&ans.Text, &ans.Title, &ans.Why, &ans.Taken} {
 			out, _, _ := keys.Replace([]byte(*s), true, stars)
 			*s = string(out)
 		}
@@ -460,6 +460,25 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		}
 		return protocol.HubAnswer{Projects: m.projectsHere(w.CategoryID, true)}, nil
 	}
+	if c.Request.Action == protocol.HubMakeProject && (!me.bossy() || w.CategoryID == "") {
+		return none, &UserError{"只有总管能新建项目"}
+	}
+	if c.Check && c.Request.Action == protocol.HubMakeProject {
+		want, err := cleanNewProject(c.Request.NewProject)
+		if err != nil {
+			return none, err
+		}
+		if ans.Taken = m.nameTaken(w.CategoryID, want); ans.Taken != "" {
+			return ans, nil
+		}
+		plan, err := m.planHere(w.CategoryID, want)
+		if err != nil {
+			ans.Why = inWords(err, "没能查清能不能新建")
+			return ans, nil
+		}
+		ans.Project = &plan
+		return ans, nil
+	}
 	if c.Check {
 		ans := none
 		var err error
@@ -474,7 +493,7 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		return ans, nil
 	}
 	switch c.Request.Action {
-	case protocol.HubStart, protocol.HubMessage, protocol.HubCopy:
+	case protocol.HubStart, protocol.HubMessage, protocol.HubCopy, protocol.HubMakeProject:
 		if c.ID == "" {
 			return none, &UserError{"请求格式不对"}
 		}
@@ -515,6 +534,16 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		ans.Tools, ans.Text = &tools, m.describeHere(ctx, me, req.Query)
 	case protocol.HubClean:
 		ans.Text, err = m.hubCleanHere(ctx, me, req)
+	case protocol.HubMakeProject:
+		want, werr := cleanNewProject(req.NewProject)
+		if werr != nil {
+			return ans, werr
+		}
+		plan, merr := m.makeHere(ctx, me.category, want)
+		if merr != nil {
+			return ans, merr
+		}
+		ans.Project = &plan
 	case protocol.HubCopy:
 		ans.Text, err = m.copyHere(ctx, c.FromDeviceID, c.ExtensionID)
 	case protocol.HubAsk:

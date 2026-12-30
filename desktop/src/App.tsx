@@ -113,7 +113,12 @@ import { useTaskActions } from './taskactions';
 import { taskPlace } from '../../shared/chat';
 import type { Quote } from '../../shared/quote';
 import { type ListedProject, projectNamer } from '../../shared/projects';
-import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
+import {
+  placeKey,
+  placesOf,
+  sameProjects,
+  unlistedDirs,
+} from '../../shared/sameproject';
 import {
   boardNotes,
   type Look,
@@ -586,6 +591,17 @@ export function App(props: { onAppearance: () => void }) {
     () => sameProjects(placesOf(tasks, listed), order, self),
     [tasks, listed, order, self],
   );
+  // Work in a folder its device did not list may be in a project made since; each folder is asked about once.
+  const askedAbout = useRef(new Set<string>());
+  useEffect(() => {
+    for (const [device, dirs] of unlistedDirs(tasks, projects)) {
+      const fresh = dirs
+        .map((d) => placeKey(device, d))
+        .filter((k) => !askedAbout.current.has(k));
+      for (const k of fresh) askedAbout.current.add(k);
+      if (fresh.length) void loadProjects(device);
+    }
+  }, [tasks, projects, loadProjects]);
   const {
     boards,
     failed: boardsFailed,

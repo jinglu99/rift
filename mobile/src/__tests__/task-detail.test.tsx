@@ -491,6 +491,30 @@ describe('approval card', () => {
     });
   });
 
+  it('shows where a new project goes before it is made', async () => {
+    const f = await waiting(
+      { name: '读书笔记', folder: 'reading-notes' },
+      {
+        tool: 'mcp__rift__create_project',
+        new_project: {
+          name: '读书笔记',
+          path: '/Users/me/Rift/projects/reading-notes',
+          place: '~/Rift/projects/reading-notes',
+          device: '书房电脑',
+          boss: '小北',
+        },
+      },
+    );
+    expect(screen.getByText('要新建这个项目吗？')).toBeOnTheScreen();
+    for (const s of ['读书笔记', '书房电脑', '小北', '不传'])
+      expect(screen.getByText(s)).toBeOnTheScreen();
+    expect(screen.getByText('~/Rift/projects/reading-notes')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('建好它'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'allow',
+    });
+  });
+
   it('denies with or without a reason', async () => {
     const f = await waiting({ command: 'rm -rf build' });
     expect(screen.queryByText(/总是允许|以后都允许读/)).toBeNull();

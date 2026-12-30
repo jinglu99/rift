@@ -3,6 +3,7 @@ import type {
   BossStyle,
   MessageFrom,
   PermissionMode,
+  ProjectPlan,
   WaysChange,
 } from './types';
 
@@ -13,6 +14,7 @@ export const changeWaysTool = hubTool('change_my_ways');
 export const askBossTool = hubTool('ask_boss');
 export const answerBossTool = hubTool('answer_boss');
 export const createBossTool = hubTool('create_boss');
+export const createProjectTool = hubTool('create_project');
 const copyTool = hubTool('copy_extension');
 
 const hubTools: Record<string, { label: string; asks?: string }> = {
@@ -46,6 +48,7 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
   [hubTool('claim_shared')]: { label: '占住合并和检查' },
   [hubTool('release_shared')]: { label: '放开合并和检查' },
   [createBossTool]: { label: '新建总管', asks: '要新建这个总管吗？' },
+  [createProjectTool]: { label: '新建项目', asks: '要新建这个项目吗？' },
   [changeWaysTool]: { label: '改自己的做法', asks: '要改它的做法吗？' },
 };
 
@@ -105,7 +108,44 @@ export function waysText(ch: WaysChange): string {
 
 // inMarkdown: what such an approval is about is written by an agent, not put together here.
 export const inMarkdown = (tool = ''): boolean =>
-  isHubTool(tool) && tool !== changeWaysTool && tool !== createBossTool;
+  isHubTool(tool) &&
+  tool !== changeWaysTool &&
+  tool !== createBossTool &&
+  tool !== createProjectTool;
+
+// A line of the card for a new project: what it is about, what it says, and more on that; place is set for a path.
+export type PlanRow = {
+  label: string;
+  text: string;
+  more: string;
+  place?: boolean;
+};
+
+export const planRows = (p: ProjectPlan): PlanRow[] => [
+  { label: '名字', text: p.name, more: '' },
+  { label: '放在', text: p.device, more: p.place, place: true },
+  {
+    label: '归谁管',
+    text: p.boss,
+    more: '以后能看里面的内容，也能往里派活',
+  },
+  {
+    label: 'GitHub',
+    text: '不传',
+    more: `只有${p.device}上有，里面的活也只能在这台做`,
+  },
+];
+
+export const planNote = '只新建一个文件夹，里面放一页说明，不动你别的文件。';
+
+// planText is the card in plain words, where there is no room for it.
+export const planText = (p: ProjectPlan): string =>
+  [
+    ...planRows(p).map(
+      (r) => `${r.label}：${r.text}${r.more && `（${r.more}）`}`,
+    ),
+    planNote,
+  ].join('\n');
 
 // hubDetail is what the approval of such a tool is about.
 export function hubDetail(
@@ -156,7 +196,7 @@ export const betweenBosses = (tool = ''): boolean =>
 export const agreeText = (tool = ''): string =>
   tool === changeWaysTool
     ? '就这样改'
-    : tool === createBossTool
+    : tool === createBossTool || tool === createProjectTool
       ? '建好它'
       : tool === askBossTool
         ? '发给它'
@@ -164,7 +204,10 @@ export const agreeText = (tool = ''): string =>
           ? '发回去'
           : '批准';
 export const declineText = (tool = ''): string =>
-  tool === changeWaysTool || tool === createBossTool || betweenBosses(tool)
+  tool === changeWaysTool ||
+  tool === createBossTool ||
+  tool === createProjectTool ||
+  betweenBosses(tool)
     ? '再改改'
     : '拒绝并说明…';
 

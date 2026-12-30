@@ -647,6 +647,8 @@ export type Info = {
   tells_askers?: boolean;
   // It tells a boss on another device which projects it has for it.
   tells_projects?: boolean;
+  // A boss can have a new project made on it (decision 0261).
+  makes_projects?: boolean;
   hub?: boolean;
 };
 
@@ -848,6 +850,7 @@ export type HubAction =
   | 'ask_boss'
   | 'answer_boss'
   | 'make_boss'
+  | 'make_project'
   | 'clean';
 
 // A call of a tool with which an agent sees and reaches other tasks.
@@ -883,6 +886,7 @@ export type AgentHubRequest = {
   ask_id?: string;
   cannot?: boolean;
   boss?: NewBoss;
+  new_project?: NewProject;
   // Clean up what may go, all of it or only these; asked is for riftd to say.
   clean?: boolean;
   task_ids?: string[];
@@ -894,6 +898,15 @@ export type NewBoss = {
   name?: string;
   duty?: string;
   projects?: string[];
+};
+
+// An empty repository a boss makes for the user; path is for riftd to say.
+export type NewProject = {
+  name?: string;
+  folder?: string;
+  parent?: string;
+  note?: string;
+  path?: string;
 };
 
 // What the user's devices ask of each other for the agent of a task (decision 0208).
@@ -940,6 +953,9 @@ export type HubAnswer = {
   // How many of the images sent along were taken; an older Rift takes none and does not say so.
   images?: number;
   projects?: BossProject[];
+  // The project that would be made, or was; taken says which one here goes by its name already.
+  project?: ProjectPlan;
+  taken?: string;
 };
 
 export type ProjectHold = 'main' | 'also' | 'none';
@@ -1436,6 +1452,16 @@ export type TodoTalk = {
   at: string;
 };
 
+// Where riftd would make a project a boss was asked for; place is path as the user reads it.
+export type ProjectPlan = {
+  name: string;
+  path: string;
+  place: string;
+  device_id?: string;
+  device: string;
+  boss: string;
+};
+
 export type Event = {
   task_id: string;
   seq: number;
@@ -1455,6 +1481,8 @@ export type Event = {
   env_vars?: EnvVarRef[];
   // permission_request to run a command that saves variables; has_value means it replaces the value here.
   env_saves?: EnvVarRef[];
+  // permission_request to make a new project: where it goes, which is what the user agrees to (decision 0261).
+  new_project?: ProjectPlan;
   // permission_request riftd settles itself: nobody is asked.
   auto?: boolean;
   // permission_resolved of an answered AskUserQuestion.

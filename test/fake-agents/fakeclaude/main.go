@@ -42,6 +42,8 @@
 //	                    (started like Claude does: command, args, env) and replies with the returned image in Markdown
 //	[[rift <tool> <json>]]
 //	                    calls riftd's MCP tool with that input as Claude Code does, then replies with the result
+//	[[rifts [["<tool>",<json>],…]]]
+//	                    calls several of them one after the other in this turn, then replies with all results
 //	[[longtask <kind> <ms> <flags>]]
 //	                    starts a Bash (kind bash) or Agent (kind agent) step announced by task_started that
 //	                    finishes after <ms>; stop_task ends it as stopped, background_tasks moves it to the
@@ -1223,6 +1225,11 @@ func (f *fake) turn(text string) {
 		var input map[string]any
 		_ = json.Unmarshal([]byte(raw), &input)
 		f.riftTool(tool, input)
+	case strings.HasPrefix(text, "[[rifts "):
+		text, _ = strings.CutPrefix(text[:max(strings.LastIndex(text, "]]"), 0)], "[[rifts ")
+		var steps [][2]any
+		_ = json.Unmarshal([]byte(text), &steps)
+		f.riftTools(steps)
 	case strings.HasPrefix(text, "[[image_result "):
 		f.imageResult(strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "[[image_result "), "]]"), ","))
 	case strings.HasPrefix(text, "[[longtask"):
@@ -1851,6 +1858,25 @@ func (f *fake) riftTool(tool string, input map[string]any) {
 		out += fmt.Sprintf(" [image:%s:%dB]", src["media_type"], len(data))
 	}
 	f.reply("工具结果：" + out)
+}
+
+func (f *fake) riftTools(steps [][2]any) {
+	var said []string
+	for _, s := range steps {
+		tool, _ := s[0].(string)
+		input, _ := s[1].(map[string]any)
+		id, resp := f.askPermission("mcp__rift__"+tool, input)
+		if resp == nil {
+			return
+		}
+		out, isErr := fmt.Sprint(resp["message"]), true
+		if resp["behavior"] == "allow" {
+			out, isErr = f.callMCP("rift", tool, input)
+		}
+		f.toolResult(id, out, isErr)
+		said = append(said, out)
+	}
+	f.reply("工具结果：" + strings.Join(said, "\n"))
 }
 
 // callMCP starts the named server from --mcp-config, initializes it and calls one tool, as Claude Code does.
