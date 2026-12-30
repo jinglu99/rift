@@ -444,6 +444,11 @@ describe('something for a project another device has', () => {
       '在「书房电脑」上做，它现在离线，上线后才能开始',
     );
     expect(originOf(t)).toContain('blog');
+    expect(partsOf(thing({ place }))).toContainEqual([
+      '在哪做',
+      '在「书房电脑」上做',
+    ]);
+    expect(partsOf(thing()).map(([name]) => name)).not.toContain('在哪做');
     expect(needsSetup(t)).toBe(false);
     expect(placeText({ ...place, on: [], away: true })).toBe(
       '「blog」不在能看到的设备上',

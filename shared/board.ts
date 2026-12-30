@@ -397,6 +397,7 @@ export function partsOf(t: Thing): [string, string][] {
       wait === 'stopped' || wait === 'replaced' ? waitText(t) : undefined,
     ],
     [movingText(t)?.now ?? '', movingText(t)?.why],
+    ['在哪做', t.place && placeText(t.place)],
     ['为什么换', wait === 'replaced' ? t.replace_ask?.why : undefined],
     ['怎么看', t.ready],
     ['结果', place === 'finished' ? undefined : t.result],
