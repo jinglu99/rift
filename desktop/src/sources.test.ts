@@ -148,6 +148,8 @@ describe('which models a boss may use', () => {
       title: '停下了：青松不在小北的名单里',
       nextName: '海棠云 Large',
       next: { provider_id: 'haitang', model: 'haitang-large' },
+      // Whoever goes on with it gets all of the conversation, which is said first (decision 0267).
+      text: '没有再发给它。改过的文件和对话都在；换过去后，前面的对话会发给「海棠云」（api.haitang.example）',
     });
     // From a login nothing else can go on in the same conversation.
     const only = [cat(limit([HAITANG]))];

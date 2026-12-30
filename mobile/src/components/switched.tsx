@@ -1,4 +1,5 @@
-import type { Fact, Switched, Way } from '@shared/agentswitch';
+import type { Switched, Way } from '@shared/agentswitch';
+import type { Fact } from '@shared/recipient';
 import { decodeAttachmentPreview } from '@shared/attachments';
 import type { AttachmentRef } from '@shared/types';
 import { useEffect, useState } from 'react';

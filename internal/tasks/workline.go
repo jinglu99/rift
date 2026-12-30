@@ -35,6 +35,8 @@ const (
 
 	// inLineNote stands on what a boss said nothing more about, where a client knows of no line.
 	inLineNote = "在排队，有空位自动开始"
+	// stuckNote stands there before why it could not begin.
+	stuckNote = "还没开始，过一会儿再试："
 )
 
 // handing is how work comes to be given away.

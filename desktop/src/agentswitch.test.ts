@@ -244,10 +244,11 @@ describe('wayTo another agent', () => {
   });
 
   it('knows no agent by name', () => {
-    const text = readFileSync(
-      new URL('../../shared/agentswitch.ts', import.meta.url),
-      'utf8',
-    );
+    const text = ['agentswitch', 'recipient']
+      .map((f) =>
+        readFileSync(new URL(`../../shared/${f}.ts`, import.meta.url), 'utf8'),
+      )
+      .join('');
     expect(text).not.toMatch(/claude|agy|antigravity|google|anthropic/i);
   });
 });

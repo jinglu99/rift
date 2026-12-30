@@ -1,7 +1,13 @@
-import { type ModelPick, type PickPlace, prefsGroups } from './agentpick';
+import {
+  type ModelPick,
+  type PickPlace,
+  prefsGroups,
+  taskPick,
+} from './agentpick';
 import { does, type OwnDevice } from './bosspage';
 import { agentName } from './format';
 import { leftOut } from './providers';
+import { goesTo } from './recipient';
 import type {
   AgentKind,
   Category,
@@ -195,26 +201,24 @@ export function halted(
           ),
       );
   const m = v?.provider.models[0];
+  const next: ModelPick | undefined = v &&
+    m && {
+      agent: task.agent,
+      host: '',
+      provider_id: v.provider.id,
+      model: m.id,
+      effort: task.effort ?? '',
+    };
+  const goes = next && goesTo(next, taskPick(task), place);
   return {
     title: `停下了：${calledAt(s, place.providers, host)}${outsideText(c)}`,
-    text: m
-      ? '没有再发给它。改过的文件和对话都在'
+    text: next
+      ? `没有再发给它。改过的文件和对话都在${goes ? `；换过去后，${goes.strong ?? goes.text}` : ''}`
       : others.length
         ? '没有再发给它。改过的文件和对话都在；要接着做，可以在模型里换一个 Agent，在名单里打开它，或者自己新开一个任务'
         : '没有再发给它。改过的文件和对话都在；要接着做，就在名单里打开它，或者自己新开一个任务',
     category: c.id,
-    ...(v && m
-      ? {
-          next: {
-            agent: task.agent,
-            host: '',
-            provider_id: v.provider.id,
-            model: m.id,
-            effort: task.effort ?? '',
-          },
-          nextName: m.name || m.id,
-        }
-      : {}),
+    ...(next && m ? { next, nextName: m.name || m.id } : {}),
   };
 }
 

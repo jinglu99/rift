@@ -158,7 +158,9 @@ func (m *Manager) shown(ctx context.Context, t protocol.Todo, at doers) (protoco
 			q := *t.Queue
 			q.Ahead = at.ahead[t.ID]
 			if t.Queue = &q; lined(t) && t.Text == "" && t.Why == "" {
-				t.Text = inLineNote
+				if t.Text = inLineNote; q.Stuck != "" {
+					t.Text = stuckNote + q.Stuck
+				}
 			}
 		}
 	default:
@@ -374,7 +376,7 @@ func (m *Manager) ChangeTodo(ctx context.Context, id string, ch protocol.TodoCha
 			return protocol.Todo{}, err
 		}
 	}
-	if ch.Text != nil && strings.TrimSpace(*ch.Text) == inLineNote {
+	if ch.Text != nil && (strings.TrimSpace(*ch.Text) == inLineNote || strings.HasPrefix(strings.TrimSpace(*ch.Text), stuckNote)) {
 		// It only stood there.
 		ch.Text = nil
 	}

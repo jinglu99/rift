@@ -996,6 +996,7 @@
 }
 .limit-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 10px 10px 10px 14px;
@@ -1012,7 +1013,7 @@
   color: var(--color-attention);
 }
 .limit-line .w {
-  flex: 1;
+  flex: 1 1 min(260px, calc(100% - 28px));
   min-width: 0;
 }
 .limit-line small {
@@ -1037,8 +1038,5 @@
   .gr > .src-sel {
     max-width: 100%;
     margin-left: 0;
-  }
-  .limit-line {
-    flex-wrap: wrap;
   }
 }

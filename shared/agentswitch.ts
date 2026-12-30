@@ -1,6 +1,7 @@
 import type { AgentHost } from './agentchoice';
 import { menuGroups, type ModelPick, type PickPlace, taskPick } from './agentpick';
 import { bossy } from './bosses';
+import { amid, type Fact, goesTo, led } from './recipient';
 import { barred } from './sources';
 import type {
   AgentAct,
@@ -61,9 +62,6 @@ export function speakers(events: Event[], now: string): Speaker {
   return (seq) => all.find((s) => seq < Number(s.key))?.from.name ?? now;
 }
 
-// Fact is one line of what the user is told before a switch; strong is the part that must not be missed.
-export type Fact = { strong?: string; text: string };
-
 // Way is what choosing a model in a task comes to.
 export type Way =
   | { go: 'now' }
@@ -91,63 +89,6 @@ export const takesOver = (c: AgentCard | undefined): c is AgentCard =>
 
 const asks = (c: AgentCard | undefined, mode: PermissionMode): AgentAct[] =>
   c?.asks?.[mode] ?? [];
-
-const loopback = /^(localhost|127(\.\d+){3}|\[::1\])$/;
-
-type Recipient = { id: string; says: string; here?: boolean };
-
-const led = (name: string) => (/^[!-~]/.test(name) ? ` ${name}` : name);
-// amid is a name within a Chinese sentence.
-const amid = (name: string) => led(name) + (/[!-~]$/.test(name) ? ' ' : '');
-
-// hostname leaves out the port: the same server is the same recipient.
-const hostname = (at: string | undefined): string =>
-  (at ?? '').replace(/:\d+$/, '').toLowerCase();
-
-// recipient is who gets what is said with a pick: what matters is where its model is, not which agent it is.
-export function recipient(p: ModelPick, place: PickPlace): Recipient {
-  if (!p.provider_id) {
-    const id = `login:${p.agent}`;
-    // The user may have set a login to go elsewhere than to its maker (decision 0265).
-    const set = place.hosts[0]?.info?.agents?.find(
-      (a) => a.kind === p.agent,
-    )?.sends_to;
-    if (set) return { id: hostname(set.to) || id, says: set.to ?? '' };
-    return { id, says: cardOf(place.hosts[0], p.agent)?.company ?? '' };
-  }
-  const v = place.providers?.providers.find(
-    (x) => x.provider.id === p.provider_id,
-  )?.provider;
-  let host = '';
-  try {
-    host = new URL(v?.base_url ?? '').hostname;
-  } catch {
-    // Without an address its name says what is known.
-  }
-  const id = `provider:${p.provider_id}`;
-  if (!v) return { id, says: '' };
-  if (loopback.test(host)) return { id, says: '', here: true };
-  return {
-    id: host || id,
-    says: host ? `「${v.name}」（${host}）` : `「${v.name}」`,
-  };
-}
-
-function goesTo(p: ModelPick, from: ModelPick, place: PickPlace): Fact | null {
-  const to = recipient(p, place);
-  const was = recipient(from, place);
-  if (to.id === was.id) return null;
-  if (to.here) return { text: '前面的对话留在那台设备上，不发到外面' };
-  if (!to.says)
-    return {
-      strong: '不知道内容会发给谁',
-      text: '，前面的对话和你贴过的内容都会发过去',
-    };
-  return {
-    strong: `前面的对话会发给${led(to.says)}`,
-    text: '，包括你贴过的内容',
-  };
-}
 
 const actNames: Record<AgentAct, string> = {
   command: '运行命令',

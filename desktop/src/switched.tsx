@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { Fact, Switched, Way } from '../../shared/agentswitch';
+import type { Switched, Way } from '../../shared/agentswitch';
+import type { Fact } from '../../shared/recipient';
 import { sizeText } from '../../shared/files';
 import type { AttachmentRef } from '../../shared/types';
 import { fetchAttachment } from './AttachmentViews';
