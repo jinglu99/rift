@@ -1027,7 +1027,17 @@
   max-width: var(--chat-width, 720px);
   margin: 0 auto 8px;
 }
-@container (max-width: 520px) {
+@media (max-width: 560px) {
+  .gr:has(> .src-sel) {
+    flex-wrap: wrap;
+  }
+  .gr:has(> .src-sel) .gr-l {
+    flex: 1 1 100%;
+  }
+  .gr > .src-sel {
+    max-width: 100%;
+    margin-left: 0;
+  }
   .limit-line {
     flex-wrap: wrap;
   }

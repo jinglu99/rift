@@ -210,7 +210,7 @@ export function BossModels(props: {
             desc={
               boss
                 ? from(groups(claude, home), choiceValue(now), say.own)
-                : say.notStarted(name)
+                : say.notStarted
             }
           >
             {boss && (

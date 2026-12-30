@@ -243,7 +243,7 @@ function Models(props: {
             }
           />
         ) : (
-          <Entry label={`${name}自己用`} note={say.notStarted(name)} />
+          <Entry label={`${name}自己用`} note={say.notStarted} />
         )}
         <Pick
           label="派出去默认用"

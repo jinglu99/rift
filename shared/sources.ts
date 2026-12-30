@@ -366,7 +366,7 @@ export const modelsText = {
   renew: (name: string) => `给${name}换一段新对话？`,
   renewNote:
     '登录账号和供应商之间不能在一段对话里换。它的设置、你的要求和记忆都跟着走，原来的对话归档，派出去的照常做。',
-  notStarted: (name: string) => `${name}还没开始工作，启动时再选`,
+  notStarted: '还没开始工作，启动时再选',
 };
 
 // oldText asks what to do about devices that would not keep to a limit.

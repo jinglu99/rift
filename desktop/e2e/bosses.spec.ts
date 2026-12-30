@@ -1180,6 +1180,8 @@ test('a boss keeps to the models the user picked for it, and only the user lets 
   await expect(pine).not.toBeChecked();
 
   // What is outside is not begun, and the user reads why.
+  const shut = () => page.getByRole('button', { name: '关闭设置' }).click();
+  await shut();
   await taskGroup(page, '总管')
     .locator('.boss-row .item')
     .filter({ hasText: '小北' })
@@ -1219,6 +1221,7 @@ test('a boss keeps to the models the user picked for it, and only the user lets 
   await page
     .getByLabel('派出去默认用哪个模型')
     .selectOption({ label: '海棠 Large' });
+  await shut();
   await taskGroup(page, '总管')
     .locator('.boss-row .item')
     .filter({ hasText: '小北' })
@@ -1251,6 +1254,7 @@ test('a boss keeps to the models the user picked for it, and only the user lets 
   await openSettings(page, '总管');
   await haitang.click();
   await expect(haitang).not.toBeChecked();
+  await shut();
   await page
     .getByRole('button', { name: /写好说明/ })
     .first()
