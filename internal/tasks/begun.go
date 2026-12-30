@@ -8,10 +8,10 @@ import (
 	"rift/internal/protocol"
 )
 
-// begun is whether the agent has a conversation to go on with. One nobody spoke in was never written down, and what was
+// hasBegun is whether the agent has a conversation to go on with. One nobody spoke in was never written down, and what was
 // said last may not have got there. Only when nothing at all came from the agent is it looked for: one that did answer
 // and is gone since has to fail, not to begin again as if nothing were missing. Caller holds t.mu.
-func (m *Manager) begun(ctx context.Context, t *task, ad agent.Adapter, spec agent.SessionSpec) (bool, error) {
+func (m *Manager) hasBegun(ctx context.Context, t *task, ad agent.Adapter, spec agent.SessionSpec) (bool, error) {
 	if spoke, err := m.opt.Store.AgentSpoke(ctx, t.t.ID); err != nil || spoke {
 		return true, err
 	}

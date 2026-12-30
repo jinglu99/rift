@@ -283,7 +283,7 @@ type task struct {
 	sess agent.Session
 	// pumped is closed once the last event of the process started most recently has been handled.
 	pumped  chan struct{}
-	started bool // the agent was sent something, so later starts resume its conversation if it has one; see begun
+	started bool // the agent was sent something, so later starts resume its conversation if it has one; see hasBegun
 	// anew is set when it had none, and unsaid is what was said without getting there, until the next message.
 	anew    bool
 	unsaid  []protocol.Event
@@ -1266,7 +1266,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	}
 	t.anew, t.unsaid = false, nil
 	if resume {
-		if resume, err = m.begun(ctx, t, ad, spec); err != nil {
+		if resume, err = m.hasBegun(ctx, t, ad, spec); err != nil {
 			release()
 			return nil, nil, err
 		}
