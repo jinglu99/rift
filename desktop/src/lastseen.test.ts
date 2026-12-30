@@ -68,6 +68,20 @@ describe('what is remembered of other devices', () => {
     expect(pack('u1', seen.tasks, {}, name)).toBe(raw);
   });
 
+  it('has what was finished then, which is not over for being out of sight', () => {
+    const tasks = [on('d1', 't1'), on('d1', 't2')];
+    const raw = pack('u1', tasks, {}, name, undefined, (id) => id === 't1');
+    const seen = unpack(raw, 'u1')!;
+    expect(seen.tasks.map((t) => t.unchecked)).toEqual([true, undefined]);
+    expect(pack('u1', seen.tasks, {}, name)).toBe(raw);
+    // Its device came back, and it was ended there.
+    const over = unpack(
+      pack('u1', seen.tasks, {}, name, undefined, () => false),
+      'u1',
+    )!;
+    expect(over.tasks[0].unchecked).toBeUndefined();
+  });
+
   // A form filled from what is kept must not pass for the project itself: saving it would empty both on the device.
   it('keeps nothing of a project that could hold a key', () => {
     const p = project('/srv/rift', {

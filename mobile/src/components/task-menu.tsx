@@ -1,10 +1,12 @@
+import { changeFor, taskPlaces } from '@shared/board';
 import { chatArchivePrompt, chatFolderUsers } from '@shared/chat';
 import { deletePrompt, runningPrompt } from '@shared/deletion';
 import { taskDir } from '@shared/sameproject';
 import { type DeviceTask, dirName } from '@shared/state';
 import { unreadOf } from '@shared/seen';
-import { type TaskAction, taskChoices } from '@shared/taskmenu';
-import type { WorktreeStatus } from '@shared/types';
+import { routes } from '@shared/routes';
+import { endingOf, type TaskAction, taskChoices } from '@shared/taskmenu';
+import type { Todo, WorktreeStatus } from '@shared/types';
 import {
   canDeleteWorktree,
   deleteOptions,
@@ -30,6 +32,7 @@ import { RenameTask } from '@/components/rename-task';
 import { Sheet, SheetError, SheetItem, SheetSwitch } from '@/components/sheet';
 import { useSettled } from '@/components/use-settled';
 import { useTaskStore } from '@/rift/tasks';
+import { useAsk } from '@/rift/use-ask';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -73,6 +76,8 @@ function line(q: Ask[], m: Move): Ask[] {
 export const nameOf = (t: DeviceTask) => t.title || '未命名任务';
 
 const verbs: Record<TaskAction, string> = {
+  end: '结束',
+  unend: '撤回',
   read: '标为看过',
   pin: '置顶',
   unpin: '取消置顶',
@@ -83,6 +88,8 @@ const verbs: Record<TaskAction, string> = {
 };
 
 const icons: Record<TaskAction, IconName> = {
+  end: 'check',
+  unend: 'rewind',
   read: 'check',
   pin: 'pin',
   unpin: 'pin-off',
@@ -175,14 +182,16 @@ export function TaskMenuProvider({ children }: { children: ReactNode }) {
 export function TaskActions(props: {
   task: DeviceTask;
   busy?: boolean;
+  // Whether what it did on the board can be ended, or that be taken back.
+  ending?: 'end' | 'unend';
   onPick(act: TaskAction): void;
 }) {
   const { task } = props;
   const store = useTaskStore();
   const online = store.deviceOnline(task.device);
   const unread = unreadOf(task, store.seen);
-  return taskChoices(task, store.me, online, unread).map(
-    ({ act, label, off }) => (
+  return taskChoices(task, store.me, online, unread, props.ending).map(
+    ({ act, label, off, note }) => (
       <SheetItem
         key={act}
         label={label}
@@ -190,7 +199,7 @@ export function TaskActions(props: {
         note={
           act === 'delete' && !task.chat
             ? '删了不能恢复，项目里的文件不动'
-            : undefined
+            : note
         }
         why={online ? off : undefined}
         disabled={props.busy || off !== undefined}
@@ -216,6 +225,7 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
   const c = usePalette();
   const quiet = { color: c.textTertiary };
   const store = useTaskStore();
+  const send = useAsk();
   const settled = useSettled(`${ask.id} ${ask.at}`);
   const meant = (does: () => void) => () => {
     if (settled()) does();
@@ -225,6 +235,7 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
   // As it is now: it may have started to run since the menu was opened.
   const task = store.state.tasks[ask.task.key] ?? ask.task;
   const { device, id } = task;
+  const thing = taskPlaces(store.boards).get(id);
 
   const run = async (
     act: TaskAction,
@@ -252,6 +263,14 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
     });
   const pick = (act: TaskAction) => {
     if (asksFirst(task, act)) move({ type: 'show', ask: { ...ask, at: act } });
+    else if (thing && (act === 'end' || act === 'unend'))
+      plain(act, async () => {
+        const req = changeFor(thing, act === 'end' ? 'done' : 'next');
+        const r =
+          req && (await send<Todo>(routes.changeTodo(device, thing.id, req)));
+        if (r?.ok) store.putTodo(device, r.data, thing);
+        return !r || r.ok ? null : r.error;
+      });
     else plain(act, () => doNow(store, task, act));
   };
 
@@ -275,7 +294,12 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
             <TaskOffline task={task} />
           </View>
           <SheetError>{ask.error ?? ''}</SheetError>
-          <TaskActions task={task} busy={ask.busy} onPick={pick} />
+          <TaskActions
+            task={task}
+            busy={ask.busy}
+            ending={endingOf(thing, store.ended)}
+            onPick={pick}
+          />
         </Sheet>
       );
     case 'rename':

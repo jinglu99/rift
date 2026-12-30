@@ -33,7 +33,7 @@ const (
 	// HandoverGive fetches it, HandoverCame asks whether it arrived.
 	HandoverGive HandoverAsk = "give"
 	HandoverCame HandoverAsk = "came"
-	// HandoverLook only asks what a thing is called and how it stands, for one done instead of another (decision 0279).
+	// HandoverLook only asks what a thing is called and how it stands, for one done instead of another (decision 0280).
 	HandoverLook HandoverAsk = "look"
 	// HandoverTake is for what an agent there wants to do, or a boss there to have wait in line: it is handed over if it is
 	// free, and given at once. HandoverDone says that something arrived (decision 0280).

@@ -62,7 +62,7 @@ type Info struct {
 	SharesProjects bool `json:"shares_projects,omitempty"`
 	// MovesTodos means that something on the board comes to it as it is, under the same id (decision 0278).
 	MovesTodos bool `json:"moves_todos,omitempty"`
-	// RefersTodos means that what it keeps can be ended for something another device keeps (decision 0279).
+	// RefersTodos means that what it keeps can be ended for something another device keeps (decision 0280).
 	RefersTodos bool `json:"refers_todos,omitempty"`
 	// HandsTodos means that others can have what is on its board for the asking (decision 0280).
 	HandsTodos bool `json:"hands_todos,omitempty"`

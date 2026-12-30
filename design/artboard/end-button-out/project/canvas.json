@@ -1,0 +1,252 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-30T06:15:00Z"
+ },
+ "title": "把结束按钮放出来",
+ "launch": {
+  "view": "canvas",
+  "page": "side"
+ },
+ "pages": [
+  {
+   "id": "side",
+   "name": "1 总管右侧栏"
+  },
+  {
+   "id": "board",
+   "name": "2 任务板"
+  },
+  {
+   "id": "left",
+   "name": "3 左侧栏"
+  },
+  {
+   "id": "phone",
+   "name": "4 手机"
+  },
+  {
+   "id": "rules",
+   "name": "5 防误点和规则"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 832,
+   "h": 882,
+   "title": "总管右侧栏 · 现在和改后",
+   "page": "side"
+  },
+  "side-ways.dc.html": {
+   "x": 912,
+   "y": 0,
+   "w": 832,
+   "h": 882,
+   "title": "总管右侧栏 · 两种放法",
+   "page": "side"
+  },
+  "side-after.dc.html": {
+   "x": 0,
+   "y": 1100,
+   "w": 1232,
+   "h": 882,
+   "title": "总管右侧栏 · 点了结束以后",
+   "page": "side"
+  },
+  "side-cases.dc.html": {
+   "x": 1312,
+   "y": 1100,
+   "w": 832,
+   "h": 960,
+   "title": "总管右侧栏 · 多于 3 件、别的设备、离线",
+   "page": "side"
+  },
+  "cards.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1152,
+   "h": 600,
+   "title": "任务板卡片 · 现在、改后、点了以后",
+   "page": "board"
+  },
+  "cards-ways.dc.html": {
+   "x": 1232,
+   "y": 0,
+   "w": 779,
+   "h": 720,
+   "title": "任务板卡片 · 两种放法",
+   "page": "board"
+  },
+  "detail.dc.html": {
+   "x": 0,
+   "y": 850,
+   "w": 1352,
+   "h": 780,
+   "title": "任务板 · 打开一件：现在、改后、点了以后",
+   "page": "board"
+  },
+  "list-full.dc.html": {
+   "x": 0,
+   "y": 1750,
+   "w": 1072,
+   "h": 840,
+   "title": "任务板列表 · 改后",
+   "page": "board"
+  },
+  "list-ways.dc.html": {
+   "x": 1152,
+   "y": 1750,
+   "w": 832,
+   "h": 840,
+   "title": "任务板列表 · 两种放法",
+   "page": "board"
+  },
+  "left.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1008,
+   "h": 650,
+   "title": "左侧栏 · 现在、推荐、点了以后",
+   "page": "left"
+  },
+  "left-ways.dc.html": {
+   "x": 1088,
+   "y": 0,
+   "w": 682,
+   "h": 650,
+   "title": "左侧栏 · 两种放法",
+   "page": "left"
+  },
+  "p-cards.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1322,
+   "h": 880,
+   "title": "手机任务板卡片 · 现在、改后、点了以后",
+   "page": "phone"
+  },
+  "p-thing.dc.html": {
+   "x": 0,
+   "y": 1100,
+   "w": 1322,
+   "h": 860,
+   "title": "手机 · 打开一件：现在、改后、点了以后",
+   "page": "phone"
+  },
+  "p-list.dc.html": {
+   "x": 1402,
+   "y": 1100,
+   "w": 892,
+   "h": 880,
+   "title": "手机任务板列表 · 两种放法",
+   "page": "phone"
+  },
+  "p-panel.dc.html": {
+   "x": 1402,
+   "y": 0,
+   "w": 1322,
+   "h": 880,
+   "title": "手机“任务和单独聊” · 现在、改后、点了以后",
+   "page": "phone"
+  },
+  "p-home.dc.html": {
+   "x": 2374,
+   "y": 1100,
+   "w": 892,
+   "h": 880,
+   "title": "手机首页，总管下面 · 长按一件",
+   "page": "phone"
+  },
+  "ask.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 832,
+   "h": 882,
+   "title": "要不要先问一句 · 两种做法",
+   "page": "rules"
+  },
+  "which.dc.html": {
+   "x": 912,
+   "y": 0,
+   "w": 1000,
+   "h": 450,
+   "title": "哪些要放出来",
+   "page": "rules"
+  },
+  "words.dc.html": {
+   "x": 912,
+   "y": 570,
+   "w": 1000,
+   "h": 350,
+   "title": "按钮叫什么",
+   "page": "rules"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "side-ways.dc.html",
+  "side-after.dc.html",
+  "side-cases.dc.html",
+  "cards.dc.html",
+  "cards-ways.dc.html",
+  "detail.dc.html",
+  "list-full.dc.html",
+  "list-ways.dc.html",
+  "left.dc.html",
+  "left-ways.dc.html",
+  "p-cards.dc.html",
+  "p-thing.dc.html",
+  "p-list.dc.html",
+  "p-panel.dc.html",
+  "p-home.dc.html",
+  "ask.dc.html",
+  "which.dc.html",
+  "words.dc.html"
+ ],
+ "notes": {
+  "t0": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "总管右侧栏：每件直接能结束（按引号、可拖高度都做好后的样子画）",
+   "maxW": 2140,
+   "page": "side"
+  },
+  "t1": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "电脑上的任务板",
+   "maxW": 2000,
+   "page": "board"
+  },
+  "t2": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "左侧栏，总管下面：放进右键",
+   "maxW": 1770,
+   "page": "left"
+  },
+  "t3": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "手机",
+   "maxW": 3260,
+   "page": "phone"
+  },
+  "t4": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "防误点、哪些放出来、叫什么",
+   "maxW": 1910,
+   "page": "rules"
+  }
+ },
+ "designSystems": []
+}

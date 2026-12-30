@@ -1,14 +1,19 @@
-import type { Category, CutOff, Task, Todo } from '@shared/types';
+import type { BossHands, Category, CutOff, Task, Todo } from '@shared/types';
 import { splitMessage } from '@shared/pasted';
+import { router } from 'expo-router';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
-import { StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 
 import { RiftError } from '@/rift/client';
 import { dev, task } from '@/test-utils/fixtures';
 import { openApp } from '@/test-utils/open-app';
 
 beforeEach(() => void jest.useFakeTimers());
-afterEach(() => void jest.useRealTimers());
+const usual = Dimensions.get('window');
+afterEach(() => {
+  jest.useRealTimers();
+  Dimensions.set({ window: usual });
+});
 
 const TODOS = '/v1/devices/nA/v1/todos';
 const boss = (id: string, title: string, category_id: string) =>
@@ -29,12 +34,12 @@ const ready: Todo = {
   task_id: 't1',
 };
 
-async function begin(tasks: Task[], todos: Todo[] = []) {
+async function begin(tasks: Task[], todos: Todo[] = [], hands?: BossHands[]) {
   const f = await openApp({
     devices: [dev('nA', 'mbp', true), dev('nOff', '客厅电脑', false)],
     url: '/task/nA/b1',
     prep: (f) => {
-      f.reply('GET', `${TODOS}?q=&ended=1`, { todos });
+      f.reply('GET', `${TODOS}?q=&ended=1`, { todos, hands });
       f.reply('GET', '/v1/devices/nA/v1/categories', [
         { id: 'work', name: '工作', ways: { name: '小北' } } as Category,
         { id: 'home', name: '个人', ways: { name: '阿满' } } as Category,
@@ -70,6 +75,116 @@ describe('the panel of a boss', () => {
     expect(
       screen.getByRole('button', { name: '刚结束 1 件' }),
     ).toBeOnTheScreen();
+  });
+
+  it('shows the last three that are finished, and ends them where they are', async () => {
+    const at = (h: number) =>
+      new Date(Date.now() - h * 3_600_000).toISOString();
+    const jobs = [1, 2, 3, 4].map((i) =>
+      job(`t${i}`, 'idle', { active_at: at(i), updated_at: at(i) }),
+    );
+    const todos = jobs.map((t, i) => ({
+      ...ready,
+      id: `x${i + 1}`,
+      title: `第 ${i + 1} 件`,
+      task_id: t.id,
+      column: 'now',
+      shows: 'finished',
+      wait: undefined,
+    })) satisfies Todo[];
+    const f = await begin(jobs, todos);
+    await open();
+    const ends = () =>
+      screen
+        .getAllByRole('button', { name: /^(结束|撤回)：/ })
+        .map((b) => b.props.accessibilityLabel);
+    expect(ends()).toEqual(['结束：第 1 件', '结束：第 2 件', '结束：第 3 件']);
+    f.client.run.mockRejectedValueOnce(new RiftError(502, '连不上「mbp」'));
+    await press('结束：第 2 件');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '没能结束：连不上「mbp」',
+    );
+    const done = {
+      ...todos[1],
+      version: 3,
+      state: 'done',
+      column: 'done',
+      shows: 'done',
+      done_at: at(0),
+    } satisfies Todo;
+    f.reply('PATCH', `${TODOS}/x2`, done);
+    f.reply('GET', `${TODOS}?q=&ended=1`, {
+      todos: [todos[0], done, todos[2], todos[3]],
+    });
+    await press('结束：第 2 件');
+    expect(ends()).toEqual(['结束：第 1 件', '撤回：第 2 件', '结束：第 3 件']);
+    await press('还有 1 件已完成');
+    expect(ends()).toHaveLength(4);
+    // On the way back it is with what is over.
+    await press('关闭弹窗');
+    await open();
+    expect(ends()).toEqual(['结束：第 1 件', '结束：第 3 件', '结束：第 4 件']);
+    expect(
+      screen.getByRole('button', { name: '刚结束 1 件' }),
+    ).toBeOnTheScreen();
+  });
+
+  it('has what waits for room after what goes on, with nothing to quote yet', async () => {
+    const waits: Todo = {
+      ...ready,
+      id: 'q',
+      title: '会员年付',
+      state: 'next',
+      column: 'next',
+      wait: undefined,
+      task_id: undefined,
+      queue: {
+        at: 1,
+        queued_at: ready.created_at,
+        start: {
+          caller: {
+            task_id: 'b1',
+            title: '小北',
+            category_id: 'work',
+            agent: 'claude-code',
+            mode: 'auto',
+          },
+          request: { action: 'start', text: '会员页可以买年付' },
+        },
+      },
+    };
+    const f = await begin(
+      [job('t2', 'running')],
+      [waits],
+      [
+        {
+          category_id: 'work',
+          limit: 1,
+          busy: [{ task_id: 't2', title: 't2' }],
+          waiting: 1,
+          stops: [{ why: 'spent', agent: 'agy', at: ready.created_at }],
+        },
+      ],
+    );
+    await press('任务和单独聊，排队停下了');
+    expect(part('任务').getByText('1 / 1 在做，1 件排队')).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('排队先停下了：Antigravity 的额度用完'),
+    ).toBeOnTheScreen();
+    // That is of no matter to this one.
+    await press('会员年付，在排队，下一个开始');
+    expect(screen).toHavePathname('/thing/nA/q');
+    await act(async () => void router.back());
+    await press('任务和单独聊，排队停下了');
+    expect(screen.queryByRole('button', { name: '引用：会员年付' })).toBeNull();
+    f.reply('POST', `${TODOS}/q/queue`, waits);
+    await press('更多：会员年付');
+    await press('取消排队');
+    expect(
+      f.client.run.mock.calls
+        .map(([r]) => r)
+        .filter((r) => r.method === 'POST'),
+    ).toMatchObject([{ path: `${TODOS}/q/queue`, body: { move: 'off' } }]);
   });
 
   it('has what failed or was cut off go on, but only leads to what it asks', async () => {
@@ -181,15 +296,74 @@ describe('the panel of a boss', () => {
     expect(part('单独聊').getByLabelText('2 条没看过')).toBeOnTheScreen();
   });
 
-  it('puts talks of long ago behind a line', async () => {
+  const window = (height: number, fontScale = 1) =>
+    act(async () =>
+      Dimensions.set({ window: { width: 390, height, scale: 2, fontScale } }),
+    );
+  type Host = NonNullable<ReturnType<typeof screen.getByText>['parent']>;
+  const around = (text: string, is: (at: Host) => boolean) => {
+    let at = screen.getByText(text).parent;
+    while (at && !is(at)) at = at.parent;
+    return at;
+  };
+  // What scrolls along with it, if anything does.
+  const along = (text: string) => {
+    const at = around(text, (x) => x.type === 'RCTScrollView');
+    return at && within(at);
+  };
+  const many = Array.from({ length: 14 }, (_, i) => job(`t${i}`, 'running'));
+
+  it('scrolls the work and the talks each by itself', async () => {
+    await window(844);
+    await begin([...many, talk('c1')]);
+    await open();
+    expect(along('任务 t0')!.getByText('任务 t13')).toBeOnTheScreen();
+    expect(along('任务 t0')!.queryByText('任务 c1')).toBeNull();
+    expect(along('任务 c1')!.queryByText('任务 t0')).toBeNull();
+    // The heads stay where they are.
+    expect(along('单独聊')).toBeNull();
+    // On a phone there is nothing to drag.
+    expect(screen.queryByLabelText(/^调整/)).toBeNull();
+  });
+
+  it.each([
+    ['on its side', 390, 1],
+    ['with very large letters', 460, 2],
+  ])('scrolls as one where it is too low %s', async (_, height, scale) => {
+    await window(height, scale);
+    await begin([...many, talk('c1'), talk('c2')]);
+    await open();
+    expect(along('任务 t0')!.getByText('任务 c1')).toBeOnTheScreen();
+    expect(along('单独聊')!.getByText('任务 t0')).toBeOnTheScreen();
+  });
+
+  it('shows more talks where the work leaves room for them', async () => {
+    await window(844);
+    const talks = Array.from({ length: 9 }, (_, i) => talk(`c${i}`));
+    await begin([job('t1', 'running'), ...talks]);
+    await open();
+    // Nothing is known of the work yet.
+    expect(
+      screen.getByRole('button', { name: '更早的 5 段' }),
+    ).toBeOnTheScreen();
+    await fireEvent(around('任务 t1', (x) => !!x.props.onLayout)!, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 61 } },
+    });
+    expect(screen.queryByRole('button', { name: /^更早的/ })).toBeNull();
+    expect(part('单独聊').getByText('任务 c8')).toBeOnTheScreen();
+  });
+
+  it('puts talks there is no room for behind a line', async () => {
+    await window(844);
     const at = new Date(Date.now() - 9 * 86_400_000).toISOString();
     await begin([
+      ...many,
       ...[1, 2, 3, 4, 5, 6].map((i) => talk(`c${i}`)),
       talk('old', { title: '很久以前', updated_at: at, active_at: at }),
     ]);
     await open();
     expect(screen.queryByText('很久以前')).toBeNull();
-    await press('更早的 2 段');
+    await press('更早的 3 段');
     await press(/^很久以前，9 天前/);
     expect(screen).toHavePathname('/task/nA/old');
   });

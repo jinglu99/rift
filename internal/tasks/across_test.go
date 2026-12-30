@@ -286,7 +286,7 @@ func TestWhatIsElsewhereIsSaidToBe(t *testing.T) {
 			t.Errorf("a file on box: %q", why)
 		}
 	})
-	// It can be put down here all the same (decision 0279), unless no boss looks after it.
+	// It can be put down here all the same (decision 0280), unless no boss looks after it.
 	out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubTodoAdd, Todo: &protocol.TodoChange{Title: ptr("换个首页"), Project: ptr("junction")}})
 	if err != nil || !strings.Contains(out, "在「box」上") {
 		t.Errorf("a thing for the board: %q %v", out, err)

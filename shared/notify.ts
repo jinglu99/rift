@@ -1,5 +1,6 @@
 import type { DeviceNotice } from './notice';
 import type { CutNews } from './cutoff';
+import type { StopNews } from './line';
 import { type DeviceTask, taskKey } from './state';
 import type { TaskStatus } from './types';
 import { hiddenKey } from './hidden';
@@ -13,7 +14,14 @@ export const roundDone = '这一轮做完了';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
-export type Note = { key: string; title: string; body: string };
+export type Note = {
+  // The task it leads to.
+  key: string;
+  title: string;
+  body: string;
+  // Set when it is not to take the place of what was last told of that task.
+  tag?: string;
+};
 
 export type Context = {
   enabled: boolean;
@@ -63,7 +71,13 @@ export class StatusWatcher {
   constructor(private startedAt: number) {}
 
   // What was cut off is told of by cuts, whenever it is first seen: it may have happened while this client was away too.
-  see(n: DeviceNotice, ctx: Context, cuts?: CutNews): Note | null {
+  // The same goes for stops.
+  see(
+    n: DeviceNotice,
+    ctx: Context,
+    cuts?: CutNews,
+    stops?: StopNews,
+  ): Note | null {
     if (n.kind !== 'task') return null;
     const key = taskKey(n.device, n.task.id);
     const old = this.last.get(key);
@@ -75,6 +89,8 @@ export class StatusWatcher {
       n.task.forked_from_task_id || n.task.role ? 'idle' : 'running';
     const prev = old?.status ?? (fresh ? first : undefined);
     const task = { ...n.task, device: n.device, key };
+    const stop = stops && !off(task, ctx) && stops.see(task);
+    if (stop) return looksAt(task, ctx) ? null : stop;
     if (cuts && task.cut_off) {
       const note = off(task, ctx) ? null : cuts.see(task);
       return looksAt(task, ctx) ? null : note;

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>设置：两种自动开工放在一起</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/onboss/base.css">
+
+<style>
+/* 这块画板新加的；其余都抄现有界面 */
+.stage { padding: 32px 36px; }
+.stage .cols { gap: 36px; }
+.stage .cap { min-height: 88px; padding-bottom: 14px; }
+.stage .cap h2 { font-size: 22px; line-height: 30px; }
+.stage .cap p { font-size: 16px; line-height: 24px; }
+
+/* 排队的卡片：和「已完成」一样的小卡片，右边一个“更多” */
+.bd-card.q { position: relative; padding-right: 44px; }
+.bd-card.q .bd-slim { color: var(--color-ink-2); }
+.bd-card.q .bd-slim.bad { color: var(--color-error); }
+.bd-card.q .mo { position: absolute; top: 50%; right: 10px; display: grid; place-items: center; width: 28px; height: 28px; margin-top: -14px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--color-ink-3); }
+.bd-card.q .mo.on { background: var(--color-fill); color: var(--color-ink); }
+.bd-card.q .n { display: inline-grid; place-items: center; min-width: 16px; font: 600 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.bd-card.fin2 { position: relative; padding-right: 72px; }
+.bd-card.fin2 .btn { position: absolute; top: 50%; right: 12px; margin-top: -14px; }
+.bd-cols h2.sub { padding-top: 14px; }
+.bd-slim .spin { width: 11px; height: 11px; }
+
+/* 停下来的提示：和“被打断了”那张卡同一种样子 */
+.stopq { display: flex; align-items: center; gap: 12px; margin: 0 12px 14px; padding: 11px 12px 11px 14px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-awaiting) 18%, transparent); }
+.stopq .w { flex: 1; min-width: 0; }
+.stopq b { display: block; font: 600 14px/20px var(--font-sans); }
+.stopq small { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.stopq .err { flex: none; color: var(--color-error); }
+.stopq .btn { flex: none; }
+.rp .stopq { margin: 0 10px 10px; }
+
+.frame .bd-top { padding-top: 14px; }
+.menu1 { position: absolute; z-index: 6; width: 236px; padding: 4px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-surface); box-shadow: 0 8px 28px rgb(15 15 15 / .22); }
+.menu1 div { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; font: 400 13px/18px var(--font-sans); }
+.menu1 div.on { background: var(--color-fill); } .menu1 div small { margin-left: auto; font-size: 12px; color: var(--color-ink-3); }
+.menu1 hr { margin: 4px 8px; border: 0; border-top: 0.5px solid var(--color-separator); }
+
+.fromcard-b.sent div { display: flex; gap: 12px; padding: 4px 0; font: 400 13px/20px var(--font-sans); }
+.fromcard-b.sent .grow { flex: 1; } .fromcard-b.sent small { color: var(--color-ink-3); font: inherit; } .fromcard-b.sent small.k { color: var(--color-ink); }
+.rp-row.look-queued b { font-weight: 400; color: var(--color-ink-2); }
+.rp .bd-dash { display: block; margin-top: 4px; margin-left: 2px; }
+.rp-more { display: grid; place-items: center; width: 28px; height: 28px; color: var(--color-ink-3); }
+
+/* 手机 */
+.ph .cd.slim.q { position: relative; padding-right: 56px; } .ph .cd.slim.q .ln { color: var(--t2); } .ph .cd.slim.q .ln.bad { color: #d91f37; }
+.ph .cd.slim.q .mo { position: absolute; top: 50%; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; margin-top: -22px; color: var(--t3); }
+.ph .cd.slim.f2 { position: relative; padding-right: 92px; } .ph .cd.slim.f2 .en { position: absolute; top: 50%; right: 12px; height: 36px; margin-top: -18px; padding: 0 14px; border-radius: 12px; background: var(--fill); font-size: 14px; font-weight: 600; }
+.ph .cd.slim .n { min-width: 14px; font-weight: 600; color: var(--t3); }
+.ph .stopp { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 4px; padding: 14px 16px; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 3px var(--ring), var(--sh); }
+.ph .stopp > div { display: flex; gap: 12px; } .ph .stopp svg { margin-top: 3px; color: #d91f37; } .ph .stopp b { display: block; font-size: 16px; line-height: 23px; font-weight: 600; } .ph .stopp small { display: block; font-size: 14px; line-height: 21px; color: var(--t2); }
+.ph .stopp .ac { gap: 8px; } .ph .stopp .ac button { flex: 1; min-height: 44px; padding: 0 16px; border-radius: 15px; background: var(--fill); font-size: 16px; font-weight: 600; text-align: center; } .ph .stopp .ac .p { background: var(--cta); color: var(--ctat); }
+.pshd { position: absolute; inset: 0; background: rgb(0 0 0 / .32); }
+.psh { position: absolute; right: 0; bottom: 0; left: 0; padding: 8px 8px 30px; border-radius: 26px 26px 0 0; background: var(--surface); }
+.psh > i { display: block; width: 36px; height: 5px; margin: 0 auto 8px; border-radius: 3px; background: var(--sep); }
+.psh h4 { margin: 0; padding: 6px 16px 2px; font-size: 17px; line-height: 24px; font-weight: 700; } .psh p { margin: 0; padding: 0 16px 10px; font-size: 14px; line-height: 20px; color: var(--t3); }
+.psh div { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 6px 16px; border-top: 1px solid var(--sep); font-size: 16px; } .psh div span { flex: 1; } .psh div small { display: block; font-size: 13px; line-height: 18px; color: var(--t3); } .psh div svg { color: var(--t2); }
+.prec.op { flex-wrap: wrap; padding-bottom: 10px; } .prec.op .li { display: flex; flex-basis: 100%; gap: 10px; padding: 3px 0 3px 24px; font-size: 14px; line-height: 20px; } .prec.op .li b { flex: 1; min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .prec.op .li small { flex: none; line-height: 20px; }
+.pt-r.qd b { font-weight: 400; color: var(--t2); } .pt-r .dash { display: block; width: 13px; height: 13px; border: 1.5px dashed #858581; border-radius: 50%; }
+.rp-ps .stopp { margin: 0 12px 10px; }
+
+/* 设置 */
+.swin.one { display: block; width: auto; min-height: 0; height: auto; } .swin.one .page { margin: 0; }
+.step { display: inline-flex; align-items: center; gap: 14px; height: 32px; padding: 0 12px; border-radius: 9px; background: #eaeae5; font-size: 14px; font-weight: 600; } .step i { font-style: normal; color: #6b6b67; }
+</style>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 740px; height: 370px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 740px; height: 370px"><div class="swin one"><div class="page" style="width:680px;padding:20px 30px"><h2 style="margin-top:0">自动开工<small>有空位时，不用你点就开始</small></h2><div class="card"><div class="rw "><div class="m"><b>同时最多做几件</b><span class="d">合并、检查、接着改的都算；停下来等你的不算</span></div><span class="step"><i>−</i>4<i>＋</i></span></div><div class="rw "><div class="m"><b>排着队的，有空位就开始</b><span class="d">小北已经派了、因为满了没开始的。夜里也照常，只是不打扰你</span></div><span class="sw on"></span></div><div class="rw "><div class="m"><b>空闲时，没排队的普通事也自己做</b><span class="d">从「接下来」里挑，每天有上限。每台设备单独定，花的是那台的额度</span></div><button class="btn txt">收起</button></div><div class="rw" style="padding-left:36px"><div class="m"><b>办公 Mac</b></div><span class="sw"></span></div><div class="rw" style="padding-left:36px"><div class="m"><b>开发机</b><span class="d">每天最多 5 件，今天做了 1 件</span></div><span class="sw on"></span></div></div><p class="note">重大的都要等你批准。额度用完，或者连着 2 件一开始就出错，会先停下来告诉你。</p></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":740,"height":370}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

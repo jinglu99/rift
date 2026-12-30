@@ -1,0 +1,118 @@
+/* What waits for room to begin (decision 0270, artboard work-queue). */
+.bd-card.slim.lined small {
+  color: var(--color-ink-2);
+}
+.bd-card.slim.lined small.bad {
+  color: var(--color-error);
+}
+.bd-card.slim.lined small .bd-dash {
+  flex: none;
+  margin: 3.5px 1px 0;
+}
+.bd-card.slim.lined .n {
+  flex: none;
+  min-width: 13px;
+  font: 600 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+  text-align: center;
+}
+.ln-more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink-3);
+}
+.ln-more:not(:disabled):hover,
+.ln-more.on {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.bd-col section + section > h2 {
+  padding-top: 14px;
+}
+.bd-col {
+  min-width: 0;
+}
+.bd-row small.all {
+  overflow: visible;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.bd-row small.bad {
+  color: var(--color-error);
+}
+.bd-card.slim small .spin {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-top: 3.5px;
+}
+
+.stopq {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 12px 14px;
+  padding: 11px 12px 11px 14px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--color-awaiting) 18%, transparent);
+}
+.stopq .ic {
+  flex: none;
+}
+.stopq .w {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.stopq b {
+  display: block;
+  font: 600 14px/20px var(--font-sans);
+}
+.stopq small {
+  display: block;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.stopq small.bad {
+  color: var(--color-error);
+}
+.stopq .a {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-left: auto;
+}
+.rp .stopq {
+  margin: 4px 10px 12px;
+}
+
+/* Beside the conversation of a boss. */
+.rp-row.look-lined b {
+  font-weight: 400;
+  color: var(--color-ink-2);
+}
+.rp-row.look-lined .bd-dash {
+  display: block;
+  margin: 4px 0 0 2px;
+}
+/* Why it could not begin may name each device, on a line of its own. */
+.rp-row.look-lined small {
+  display: block;
+  white-space: pre-line;
+}
+.bd-card.slim.lined small span,
+.bd-steps.lined li,
+.bd-say.bad {
+  white-space: pre-line;
+}

@@ -976,3 +976,17 @@ func mustCategory(t *testing.T, b *bossed, id string) protocol.Category {
 	}
 	return c
 }
+
+// A place in what Rift says is part of the reason, not what a program printed.
+func TestWhyItCouldNotBeginIsSaidInFull(t *testing.T) {
+	b := newLine(t, 1)
+	b.give(t, "首页加速", goesOn)
+	id := b.give(t, "会员年付", goesOn)
+	const why = "这个目录不在允许的工作目录里：/Users/me/项目/app"
+	if err := b.m.notBegun(context.Background(), b.at(t, id), b.boss, &UserError{why}, false); !isUserError(err) {
+		t.Fatal(err)
+	}
+	if got := b.stuck(t, id); got != why {
+		t.Errorf("the board says %q", got)
+	}
+}

@@ -1,4 +1,4 @@
-# 0279 总管能给别的设备上的项目记事，事情记在总管住的那台；两台上重复的事能标由哪件接着做
+# 0280 总管能给别的设备上的项目记事，事情记在总管住的那台；两台上重复的事能标由哪件接着做
 
 > 日期：2026-12-30 ｜ 状态：生效（四步里的第 3 步） ｜ 级别：重要（负责人看过方案和图后说“按推荐”，细节自定）｜ 方案 [one-board.md](../plans/one-board.md)；接在 [0278](0278-a-thing-moves-whole.md) 后面，沿用 [0207](0207-where-each-category-runs.md)、[0229](0229-finished-and-over.md) 第 7 条、[0262](0262-not-seen-is-not-nothing.md)、[0272](0272-a-project-is-set-once.md)
 

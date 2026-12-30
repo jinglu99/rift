@@ -714,7 +714,7 @@ export type Info = {
   shares_projects?: boolean;
   // Something on the board comes to it as it is, under the same id (decision 0278).
   moves_todos?: boolean;
-  // What it keeps can be ended for something another device keeps (decision 0279).
+  // What it keeps can be ended for something another device keeps (decision 0280).
   refers_todos?: boolean;
   hub?: boolean;
 };
@@ -820,6 +820,8 @@ export type Task = {
   hushed?: boolean;
   // Set while status is interrupted because something other than the user cut the turn off.
   cut_off?: CutOff;
+  // What keeps what waits for this boss from beginning; missing while the user is not to be disturbed (decision 0270).
+  line_stop?: QueueStop;
 };
 
 // The last two are only ever a parent_role: work from another device for a task the user began themselves, and work begun
@@ -1493,7 +1495,7 @@ export type TodoRef = {
   device?: string;
 };
 
-// The project a thing is about when the device that keeps the thing does not have it (decision 0279).
+// The project a thing is about when the device that keeps the thing does not have it (decision 0280).
 export type TodoPlace = {
   name: string;
   repo?: string;

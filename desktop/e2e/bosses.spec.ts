@@ -389,9 +389,35 @@ test('the page beside a boss says what waits, and does what the user clicks', as
   );
   // It changed code, which the boss has yet to check: that is nothing for the user, and nothing goes on.
   await expect(note).toHaveText('1 件已完成，等检查');
+  const end = beside.getByRole('button', { name: '结束：修好登录' });
+  await expect(end).toBeVisible();
+
+  // The user need not wait for that: it ends where it is, and is back with another click.
+  await end.click();
+  await expect(beside).toContainText('已结束，没检查过，未必能用');
+  await expect(note).toHaveText('没有在做的事');
+  await beside.getByRole('button', { name: '撤回：修好登录' }).click();
+  await expect(note).toHaveText('1 件已完成，等检查');
+  await expect(end).toBeVisible();
+  // Two clicks in a row are one: the second does not take it back.
+  await end.dblclick();
+  await expect(note).toHaveText('没有在做的事');
   await expect(
-    beside.getByRole('button', { name: /^1 件已完成/ }),
-  ).toContainText('修好登录');
+    beside.getByRole('button', { name: '撤回：修好登录' }),
+  ).toBeVisible();
+
+  // Below the boss as well, by a right click.
+  const below = taskGroup(page, '总管').locator('.item', {
+    hasText: 'login.go',
+  });
+  await below.click({ button: 'right' });
+  await page.getByRole('menuitem').first().click();
+  await expect(note).toHaveText('1 件已完成，等检查');
+  await below.click({ button: 'right' });
+  await expect(page.getByRole('menuitem').first()).toHaveText(
+    '结束不等检查了，不代表能用',
+  );
+  await page.keyboard.press('Escape');
   const { todos } = (await call('GET', '/v1/todos')).data as TodoList;
   const { id, task_id } = todos.find((t) => t.title.includes('修好登录'))!;
   const tell = (text: string) =>
@@ -465,6 +491,80 @@ test('the page beside a boss says what waits, and does what the user clicks', as
       };
     });
   await expect.poll(head).toEqual({ past: false, scrolls: false, cut: false });
+});
+
+test('the line between the work and the talks of a boss moves, stays there, and goes back', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box } = rig;
+  await loginWeb(page);
+  await begin(page);
+  for (let i = 0; i < 9; i++) {
+    const { data } = await riftdCall(
+      box.socket,
+      'POST',
+      '/v1/categories/work/chats',
+    );
+    await riftdCall(
+      box.socket,
+      'POST',
+      `/v1/tasks/${(data as Task).id}/messages`,
+      { text: `聊第 ${i} 件`, client_msg_id: `talk ${i}` },
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 800 });
+  const beside = page.getByRole('complementary', { name: '右侧栏' });
+  const work = beside.getByRole('region', { name: '任务', exact: true });
+  const talks = beside.locator('.rp-talk');
+  const line = beside.getByRole('separator', {
+    name: '调整任务和单独聊的高度',
+  });
+  const high = async () => Math.round((await work.boundingBox())!.height);
+  // There is little work: all of the talks are right below it.
+  await expect(talks).toHaveCount(9, { timeout: 20_000 });
+  // One with a new answer is never put behind a line: the user has read them all.
+  await expect(beside.locator('.rp-talk.look-new')).toHaveCount(9, {
+    timeout: 20_000,
+  });
+  const { data } = await riftdCall(box.socket, 'GET', '/v1/tasks');
+  for (const t of data as Task[])
+    if (t.role === 'boss_chat')
+      await riftdCall(box.socket, 'PUT', `/v1/tasks/${t.id}/seen`, {
+        seen_at: t.updated_at,
+      });
+  await expect(beside.locator('.rp-talk.look-new')).toHaveCount(0);
+  const usual = await high();
+
+  const drag = async (by: number) => {
+    const at = (await line.boundingBox())!;
+    const x = at.x + at.width / 2;
+    await page.mouse.move(x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(x, at.y + by / 2);
+    await page.mouse.move(x, at.y + by);
+    await page.mouse.up();
+  };
+  await drag(200);
+  await expect.poll(high).toBe(usual + 200);
+  // As far down as it goes, two talks stay in sight and the others are behind a line.
+  await drag(700);
+  await expect(talks).toHaveCount(2);
+  await expect(beside.getByRole('button', { name: '更早的 7 段' })).toHaveCount(
+    1,
+  );
+  const low = await high();
+
+  await reloadToTasks(page);
+  await taskGroup(page, '总管')
+    .getByRole('button', { name: /^小北/ })
+    .click();
+  await expect.poll(high).toBe(low);
+  await line.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(high).toBe(low - 24);
+  await line.dblclick();
+  await expect.poll(high).toBe(usual);
+  await expect(talks).toHaveCount(9);
 });
 
 test('in a browser as narrow as a phone the head has the name and every button', async () => {
@@ -1262,4 +1362,67 @@ test('a boss keeps to the models the user picked for it, and only the user lets 
   await expect(
     page.getByRole('alert', { name: '停下了：海棠云不在小北的名单里' }),
   ).toBeVisible();
+});
+
+test('what a boss gives away while there is no room waits in line, begins by itself, and stands still when it cannot', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page, socket } = rig;
+  await begin(page);
+  const ways = await riftdCall(socket, 'PUT', '/v1/categories/work', {
+    ways: { hands: 1 },
+  });
+  expect(ways.status).toBe(200);
+  const jobs = [
+    ['写导出', '[[slow 600000]]'],
+    ['会员年付', '[[slow 600000]]'],
+    ['换短信', "[[broken You've hit your limit · resets 3pm (UTC)]]"],
+    ['客服入口', '[[slow 600000]]'],
+  ].map(([title, text]) => ['start_task', { title, text, project: 'proj' }]);
+  await say(page, `[[rifts ${JSON.stringify(jobs)}]]`);
+  await expect(page.getByRole('region', { name: '派出去的' })).toContainText(
+    '派出去 1 件，3 件在排队：写导出、会员年付、换短信、客服入口',
+    { timeout: 20_000 },
+  );
+
+  await page.getByRole('button', { name: /^任务板/ }).click();
+  const board = page.getByRole('main', { name: '任务板' });
+  await board.getByRole('radio', { name: '卡片' }).click();
+  await expect(board).toContainText('同时 1 / 1 件在做，3 件在排队');
+  const now = board.getByRole('region', { name: '正在做' });
+  const line = board.getByRole('region', { name: '排队中' });
+  await expect(now.getByRole('heading')).toContainText('1 / 1');
+  const waiting = line.locator('article b');
+  await expect(waiting).toHaveText(['会员年付', '换短信', '客服入口']);
+  await expect(line.locator('article').first()).toContainText('下一个开始');
+  const move = async (title: string, act: string) => {
+    await line.getByRole('button', { name: `更多：${title}` }).click();
+    await page.getByRole('menuitem', { name: act }).click();
+  };
+  await move('换短信', '排到最前');
+  await expect(waiting).toHaveText(['换短信', '会员年付', '客服入口']);
+  await move('会员年付', '往后挪一个');
+  await expect(waiting).toHaveText(['换短信', '客服入口', '会员年付']);
+  await move('会员年付', '取消排队');
+  await expect(waiting).toHaveText(['换短信', '客服入口']);
+  await expect(board.getByRole('region', { name: '接下来' })).toContainText(
+    '取消了排队，要求还留着',
+  );
+
+  // There is room: the next one begins, finds its account empty, and what is behind it is spared.
+  const list = (await riftdCall(socket, 'GET', '/v1/todos')).data as TodoList;
+  const { task_id } = list.todos.find((t) => t.title === '写导出')!;
+  await riftdCall(socket, 'POST', `/v1/tasks/${task_id}/interrupt`, {});
+  const card = board.getByRole('region', { name: /^排队先停下了/ });
+  await expect(card).toContainText('Claude 的额度用完', { timeout: 20_000 });
+  await expect(card).toContainText('1 件还排着，要求都在');
+  await expect(waiting).toHaveText(['客服入口']);
+  await expect(line).toContainText('等你点「接着开始」');
+  await expect
+    .poll(() => rig.notes().map((n) => `${n.title}：${n.body}`))
+    .toContain('排队先停下了：Claude 的额度用完。打开 Rift 可以接着开始');
+  await card.getByRole('button', { name: '接着开始' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(now).toContainText('客服入口', { timeout: 20_000 });
+  await expect(line).toHaveCount(0);
 });

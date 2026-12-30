@@ -10,7 +10,7 @@ type Stored = {
     string,
     {
       name: string;
-      tasks: (Task & Pick<DeviceTask, 'called'>)[];
+      tasks: (Task & Pick<DeviceTask, 'called' | 'unchecked'>)[];
       projects: ListedProject[];
     }
   >;
@@ -36,6 +36,8 @@ export function pack(
   name: (device: string) => string,
   // What the board calls a task; it cannot be read while its device is away.
   called: (task: string) => string | undefined = () => undefined,
+  // Whether the board had it among what is finished, where that is known.
+  unchecked: (task: string) => boolean | undefined = () => undefined,
 ): string {
   const devices: Stored['devices'] = {};
   const of = (id: string) =>
@@ -44,10 +46,14 @@ export function pack(
       tasks: [],
       projects: (projects[id] ?? []).map(listed),
     });
-  for (const { device, key: _, ...t } of tasks) {
+  for (const { device, key: _, called: name, unchecked: was, ...t } of tasks) {
     if (!device) continue;
-    const title = called(t.id) ?? t.called;
-    of(device).tasks.push(title ? { ...t, called: title } : t);
+    const title = called(t.id) ?? name;
+    of(device).tasks.push({
+      ...t,
+      ...(title ? { called: title } : {}),
+      ...((unchecked(t.id) ?? was) ? { unchecked: true } : {}),
+    });
   }
   for (const id of Object.keys(projects)) if (id) of(id);
   return JSON.stringify({ user, devices } satisfies Stored);

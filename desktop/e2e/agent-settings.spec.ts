@@ -94,6 +94,8 @@ test('saving over a change made elsewhere says so and shows the newer settings',
     .getByRole('region', { name: 'Agent 配置' })
     .getByRole('region', { name: '模型', exact: true });
   const select = models.getByLabel('默认模型');
+  // It has that value before the settings were read as well, and cannot be changed until then.
+  await expect(select).toBeEnabled();
   await expect(select).toHaveValue('\n');
 
   // Another device saves first while this page is open.

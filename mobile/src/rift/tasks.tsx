@@ -5,7 +5,8 @@ import {
   tooOld,
 } from '@shared/deletion';
 import { deviceOrder } from '@shared/devices';
-import { type Boards, taskPlaces } from '@shared/board';
+import { type Boards, placeOf, taskPlaces, type Thing } from '@shared/board';
+import type { Ended } from '@shared/ended';
 import type { DeviceCategories } from '@shared/bosses';
 import type { HistoryStatus } from '@shared/history';
 import { unlisted } from '@shared/lastseen';
@@ -96,7 +97,10 @@ export type TaskStore = {
   boards: Boards;
   // Why the last reading of a device's board came to nothing.
   boardsFailed: Record<string, string>;
-  putTodo(device: string, t: Todo): void;
+  // Takes in what a device answered to a change of a thing that was so.
+  putTodo(device: string, t: Todo, was?: Thing): void;
+  // What the user ended unchecked since the app began (decision 0273).
+  ended: Ended;
   // How the task list is grouped and sorted, and which of its groups are folded, by key. A boss is there while it is
   // open, by openedBoss (decision 0237).
   view: ListView;
@@ -204,6 +208,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const {
     boards,
     failed: boardsFailed,
+    ended,
     putTodo,
   } = useBoards(client, devices, state.boards);
   const account = useAccount();
@@ -219,6 +224,10 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     projects: own,
     deviceName: (id) => deviceName(id),
     called: (id) => taskPlaces(boards).get(id)?.title,
+    unchecked: (id) => {
+      const thing = taskPlaces(boards).get(id);
+      return thing && placeOf(thing) === 'finished';
+    },
     dispatch,
     forget,
   });
@@ -349,6 +358,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       putCategories,
       boards,
       boardsFailed,
+      ended,
       putTodo,
       view,
       setView: (v) => changeView(() => v),
@@ -475,6 +485,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       putCategories,
       boards,
       boardsFailed,
+      ended,
       putTodo,
       view,
       changeView,

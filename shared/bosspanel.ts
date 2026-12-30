@@ -1,13 +1,25 @@
 import { askTool, planTool } from './ask';
-import { unchecked } from './board';
+import {
+  awayToEnd,
+  columns,
+  type EndAct,
+  endActs,
+  endedText,
+  type Place,
+  placeOf,
+  type Thing,
+  unchecked,
+} from './board';
 import type { Boss } from './bosses';
 import { bossy } from './bosses';
 import type { BossRow, BossWork } from './bosswork';
+import { share } from './line';
 import { cutWhy, isCut, notDone, waitingForNet } from './cutoff';
 import { ago } from './devices';
-import { type DeviceTask, onlyBackground } from './state';
+import type { Ended } from './ended';
+import { type DeviceTask, type LinedUp, onlyBackground } from './state';
 import { roundDone } from './notify';
-import type { Event, TodoColumn } from './types';
+import type { Event } from './types';
 
 // The page beside the conversation of a boss (decision 0228): the work it gave away, and the talks beside its own
 // conversation.
@@ -22,6 +34,7 @@ export type Look =
   | 'away'
   | 'still'
   | 'finished'
+  | 'ended'
   | 'done';
 
 export type PanelRow = {
@@ -31,7 +44,7 @@ export type PanelRow = {
   text: string;
   bad?: boolean;
   // What the user can do about it from the list; what it asks is answered in its conversation.
-  act?: { does: 'settle' | 'goOn' | 'open'; label: string };
+  act?: { does: 'settle' | 'goOn' | 'open' | 'end' | 'undo'; label: string };
 };
 
 export type About = {
@@ -79,7 +92,20 @@ export function panelRow(r: BossRow, p: About): PanelRow {
     return says('asks', r.ask ?? '', {
       act: { does: 'settle', label: '没问题' },
     });
-  if (r.stage === 'finished') return says('finished', unchecked);
+  if (r.stage === 'finished' || r.ended) {
+    const act: EndAct = r.ended ? 'next' : 'done';
+    const look = r.ended ? 'ended' : 'finished';
+    if (!p.online(task.device))
+      return {
+        task,
+        name: r.name,
+        look,
+        text: `在「${name}」上，${awayToEnd(act)}`,
+      };
+    return says(look, r.ended ? endedText.row : unchecked, {
+      act: { does: r.ended ? 'undo' : 'end', label: endActs[act].label },
+    });
+  }
   if (r.stage === 'later') return says('still', '暂时不做');
   if (isCut(task)) {
     const { going, failed } = task.cut_off;
@@ -124,29 +150,105 @@ export function panelRow(r: BossRow, p: About): PanelRow {
   }
 }
 
-// panelTasks is the work without the talks, which have a place of their own.
-export function panelTasks(w: BossWork): {
+// How much of what is finished shows before the rest is behind a line.
+const FINISHED = 3;
+
+// panelTasks is the work without the talks, which have a place of their own. What the user ended while they are here, by
+// key, stays where it was, so that no row moves under the next click (decision 0273).
+export function panelTasks(
+  w: BossWork,
+  here: Ended = {},
+): {
   open: BossRow[];
   finished: BossRow[];
+  // Those of what is finished there is a line for.
+  more: BossRow[];
   done: BossRow[];
+  // What waits for room, after what goes on; no task does it yet.
+  lined: Thing[];
   note: string;
 } {
   const open = w.open.filter((r) => !bossy(r.task));
+  const stays = (r: BossRow) => !!r.ended && !!here[r.about?.key ?? ''];
+  const finished = [...w.unchecked, ...w.done.filter(stays)].sort(
+    (x, y) => Date.parse(at(y.task)) - Date.parse(at(x.task)),
+  );
   const yours = open.filter((r) => r.yours).length;
+  const { hands, lined } = w;
+  const going =
+    hands && (hands.busy.length || lined.length)
+      ? `${share(hands)} 在做`
+      : w.running && `${w.running} 件在做`;
   return {
     open,
-    finished: w.unchecked,
-    done: w.done.filter((r) => !bossy(r.task)),
+    finished: finished.slice(0, FINISHED),
+    more: finished.slice(FINISHED),
+    done: w.done.filter((r) => !bossy(r.task) && !stays(r)),
+    lined,
     note:
-      [yours && `${yours} 件等你`, w.running && `${w.running} 件在做`]
+      [
+        yours && `${yours} 件等你`,
+        going,
+        lined.length > 0 && `${lined.length} 件排队`,
+      ]
         .filter(Boolean)
         .join('，') || (w.finished ? `${w.finished} 件已完成，等检查` : ''),
   };
 }
 
-// How many talks show, and for how long after the last word in them.
+// How the page is divided between the work and the talks (decision 0269), in the units of the screen.
+export type SplitSizes = {
+  // What there is for both, and what all of the work would take.
+  room: number;
+  tasks: number;
+  // The least of the work that stays in sight.
+  least: number;
+  // How many talks there are, how high each is, and the line that leads to older ones.
+  talks: number;
+  talk: number;
+  more: number;
+  // What is around the talks: their head, and what is kept free below them.
+  frame: number;
+};
+export type Split = {
+  // How high the part with the work is, and how low and high it may be made.
+  tasks: number;
+  min: number;
+  max: number;
+  // How many talks there is room for.
+  fits: number;
+};
+
+const TASKS_SHARE = 0.6;
+const LEAST_TALKS = 2;
+
+// splitPanel divides the page; at is the share of the work the user chose, if any. It is null where there is no room for
+// some of both: then the page scrolls as a whole.
+export function splitPanel(
+  s: SplitSizes,
+  at: number | null = null,
+): Split | null {
+  const sure = Math.min(s.talks, LEAST_TALKS);
+  const min = Math.min(s.least, s.tasks);
+  const max = s.room - s.frame - sure * s.talk;
+  if (max < min) return null;
+  // What the talks do not need goes to the work, and the other way round.
+  const spare = s.room - s.frame - s.talks * s.talk;
+  const want =
+    at === null
+      ? Math.min(s.tasks, Math.max(s.room * TASKS_SHARE, spare))
+      : at * s.room;
+  const tasks = Math.round(Math.max(min, Math.min(want, max)));
+  const left = s.room - s.frame - tasks;
+  const fits =
+    s.talks * s.talk <= left
+      ? s.talks
+      : Math.max(sure, Math.floor((left - s.more) / s.talk));
+  return { tasks, min, max, fits };
+}
+
+// How many talks show where it is not known how many there is room for.
 const TALKS = 5;
-const KEEP = 7 * 24 * 60 * 60 * 1000;
 
 export type TalkRow = {
   task: DeviceTask;
@@ -155,8 +257,8 @@ export type TalkRow = {
   time: string;
 };
 
-// panelTalks are the talks with a boss: those that wait for the user first, and those of long ago behind a line. What is
-// new, goes on or is on screen is never behind it.
+// panelTalks are the talks with a boss: those that wait for the user first, and those there is no room for behind a line.
+// What is new, goes on or is on screen is never behind it.
 export function panelTalks(
   b: Boss,
   p: {
@@ -165,6 +267,8 @@ export function panelTalks(
     now: Date;
     // The key of the conversation on screen.
     on?: string;
+    // How many there is room for.
+    fits?: number;
   },
 ): { first: TalkRow[]; rest: TalkRow[]; note: string } {
   const asks = new Set(b.asking);
@@ -191,12 +295,8 @@ export function panelTalks(
   const all = [...waiting, ...rows.filter((r) => r.look !== 'asks')];
   const stays = (r: TalkRow) =>
     r.task.key === p.on || ['asks', 'goes', 'new'].includes(r.look);
-  let room = TALKS - all.filter(stays).length;
-  const first = all.filter(
-    (r) =>
-      stays(r) ||
-      (p.now.getTime() - Date.parse(at(r.task)) < KEEP && room-- > 0),
-  );
+  let room = (p.fits ?? TALKS) - all.filter(stays).length;
+  const first = all.filter((r) => stays(r) || room-- > 0);
   return {
     first,
     rest: all.filter((r) => !first.includes(r)),
@@ -211,21 +311,31 @@ export function panelCall(
   talks: { first: TalkRow[] },
 ): { text: string; waits: number } | null {
   if (w.waiting) return { text: `${w.waiting} 件等你`, waits: w.waiting };
+  if (w.stopped) return { text: '排队停下了', waits: 1 };
   if (talks.first.some((r) => r.look === 'new'))
     return { text: '新回复', waits: 0 };
   return null;
 }
 
-// sentLine is the one line in the conversation about what was given away in a turn.
-export const sentLine = (titles: string[]): string =>
-  `派出去 ${titles.length} 件${titles.some(Boolean) ? `：${titles.filter(Boolean).join('、')}` : ''}`;
+// sentLine is the one line in the conversation about what was given away in a turn; lined of it still waits for room, and
+// idle of it was taken out of the line since.
+export function sentLine(titles: string[], lined = 0, idle = 0): string {
+  const sent = titles.length - lined - idle;
+  const parts = [
+    (sent > 0 || titles.length === 0) && `派出去 ${sent} 件`,
+    lined > 0 && `${lined} 件在排队`,
+    idle > 0 && `${idle} 件没在排队`,
+  ].filter(Boolean);
+  const names = titles.filter(Boolean);
+  return `${parts.join('，')}${names.length ? `：${names.join('、')}` : ''}`;
+}
 
 // sentState is how one of them stands now, in a word; the page beside the conversation says the rest.
 export function sentState(
   t: DeviceTask | undefined,
   online: (device: string) => boolean,
   // Where the board has it.
-  place?: TodoColumn,
+  place?: Place,
 ): string {
   if (!t) return '已删除';
   if (t.archived) return '已归档，能找回';
@@ -235,7 +345,7 @@ export function sentState(
 }
 
 // stateWord says how a task given away stands; what the board knows of it goes before what its conversation is at.
-export function stateWord(t: DeviceTask, place?: TodoColumn): string {
+export function stateWord(t: DeviceTask, place?: Place): string {
   if (place === 'later') return '暂时不做';
   switch (t.status) {
     case 'running':
@@ -256,4 +366,66 @@ export function stateWord(t: DeviceTask, place?: TodoColumn): string {
             ? '已结束'
             : roundDone;
   }
+}
+
+export type Sent = {
+  id: string;
+  task?: DeviceTask;
+  // What stands on the board while no task does it.
+  thing?: Thing;
+  name?: string;
+  state: string;
+  how: 'sent' | 'lined' | 'idle';
+};
+
+// sentRows is how each of what was given away in a turn stands now.
+export function sentRows(p: {
+  ids: string[];
+  lined?: Record<string, LinedUp>;
+  task: (id: string) => DeviceTask | undefined;
+  // What a task is called, and where it is on the board.
+  about: (t: DeviceTask) => { name: string; place?: Place };
+  thing: (id: string) => Thing | undefined;
+  waits: (t: Thing) => string;
+  online: (device: string) => boolean;
+}): Sent[] {
+  return p.ids.map((id) => {
+    const waited = p.lined?.[id];
+    const thing = waited && p.thing(id);
+    const task = p.task(thing?.task_id ?? waited?.task ?? id);
+    if (task) {
+      const { name, place } = p.about(task);
+      const state = sentState(task, p.online, place);
+      return { id, task, name, state, how: 'sent' };
+    }
+    if (!waited)
+      return { id, state: sentState(undefined, p.online), how: 'sent' };
+    const name = thing?.title ?? waited.title;
+    if (thing && placeOf(thing) === 'lined')
+      return {
+        id,
+        thing,
+        name,
+        state: thing.queue?.stuck
+          ? '排到了，还没能开始'
+          : `在排队，${p.waits(thing)}`,
+        how: 'lined',
+      };
+    // It began, and its task is not here to be seen.
+    if (thing?.task_id || waited.task || thing?.state === 'doing')
+      return { id, thing, name, state: '已经开始', how: 'sent' };
+    return {
+      id,
+      thing,
+      name,
+      state: !thing
+        ? '不在任务板上了'
+        : thing.wait === 'major'
+          ? '等你同意'
+          : placeOf(thing) === 'next'
+            ? '没在排队'
+            : columns[placeOf(thing)],
+      how: 'idle',
+    };
+  });
 }

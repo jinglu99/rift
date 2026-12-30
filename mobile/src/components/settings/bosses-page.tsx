@@ -9,6 +9,7 @@ import {
   pageText,
   type ProjectRow,
   projectRows,
+  queueSwitch,
   reaches,
   reachModes,
   reachNote,
@@ -50,7 +51,13 @@ import {
   Problem,
   SettingPage,
 } from '@/components/setting-page';
-import { Choice, Segments, Sheet, SheetItem } from '@/components/sheet';
+import {
+  Choice,
+  Segments,
+  Sheet,
+  SheetItem,
+  SheetSwitch,
+} from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import { TextPrompt } from '@/components/text-prompt';
 import { useTaskStore } from '@/rift/tasks';
@@ -345,6 +352,16 @@ export function BossesPage() {
               }))}
               onPick={(n) => void change({ hands: Number(n) })}
             />
+            {read.d.info.queues && (
+              <SheetSwitch
+                label={queueSwitch.label}
+                note={queueSwitch.desc}
+                on={!c.queue_off}
+                onChange={(on) =>
+                  void run(routes.setQueue(read.at, c.id, on), read.at)
+                }
+              />
+            )}
             <Entry
               label="说话"
               value={c.ways.talk}

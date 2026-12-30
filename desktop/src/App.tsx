@@ -69,7 +69,9 @@ import {
 } from '../../shared/notify';
 import { asksToGoOn } from '../../shared/sessionlist';
 import { bossWork } from '../../shared/bosswork';
+import { endingOf } from '../../shared/taskmenu';
 import { CutNews, isCut } from '../../shared/cutoff';
+import { StopNews, waitsAs } from '../../shared/line';
 import { newId } from './uuid';
 import { useMarks } from './usemarks';
 import type { CutActions } from './CutOff';
@@ -94,11 +96,14 @@ import {
   asksIn,
   changeFor,
   doingNow,
+  type EndAct,
   GO_ON,
+  notEnded,
   placeOf,
   startPrompt,
   taskPlaces,
   type Thing,
+  thingKey,
   things,
   uncheckedTasks,
 } from '../../shared/board';
@@ -316,6 +321,7 @@ export function App(props: { onAppearance: () => void }) {
   });
   const [watcher] = useState(() => new StatusWatcher(Date.now()));
   const [cutNews] = useState(() => new CutNews(window.localStorage));
+  const [stopNews] = useState(() => new StopNews(window.localStorage));
 
   useEffect(() => {
     const off = window.rift.onService(setService);
@@ -332,12 +338,12 @@ export function App(props: { onAppearance: () => void }) {
           ...notifyCtx.current,
           focused: document.hasFocus(),
         };
-        const note = watcher.see(notice, ctx, cutNews);
+        const note = watcher.see(notice, ctx, cutNews, stopNews);
         if (note && panelsFor === null) void window.rift.notify(note);
       },
       (connection) => dispatch({ type: 'connection', connection }),
     );
-  }, [ready, watcher, cutNews, panelsFor]);
+  }, [ready, watcher, cutNews, stopNews, panelsFor]);
 
   useEffect(() => {
     if (panelsFor === null) return window.rift.panelWindows?.onOpen(setPopped);
@@ -540,6 +546,10 @@ export function App(props: { onAppearance: () => void }) {
     projects: known,
     deviceName: (id) => deviceName(id),
     called: (id) => thingsBy.get(id)?.title,
+    unchecked: (id) => {
+      const thing = thingsBy.get(id);
+      return thing && placeOf(thing) === 'finished';
+    },
     onRestore: (seen) => {
       dispatch({ type: 'restore', tasks: seen.tasks });
       setLastProjects(seen.projects);
@@ -618,6 +628,7 @@ export function App(props: { onAppearance: () => void }) {
   const {
     boards,
     failed: boardsFailed,
+    ended,
     put: putTodo,
   } = useBoards({
     connected: online,
@@ -630,12 +641,12 @@ export function App(props: { onAppearance: () => void }) {
   );
   const unchecked = useMemo(() => uncheckedTasks(boards), [boards]);
   const thingsBy = useMemo(() => taskPlaces(boards), [boards]);
-  // settle says of what was done and is there to be looked at that it is fine.
-  const settle = async (t: Thing) => {
-    const req = changeFor(t, 'done');
+  // settle ends something: what is there to be looked at is fine, or the check is not waited for. Or it takes that back.
+  const settle = async (t: Thing, act: EndAct) => {
+    const req = changeFor(t, act);
     if (!req) return null;
     const r = await window.rift.changeTodo(t.device, t.id, req);
-    if (r.ok) putTodo(t.device, r.data);
+    if (r.ok) putTodo(t.device, r.data, t);
     return r.ok ? null : r.error;
   };
   const setupThing = (t: Thing) => {
@@ -663,8 +674,10 @@ export function App(props: { onAppearance: () => void }) {
   // How much waits is the same below the boss, beside its conversation and on the phone (decision 0228).
   const works = useMemo(
     () =>
-      new Map(living.map((b) => [b.key, bossWork(b, boards, deviceOnline)])),
-    [living, boards, deviceOnline],
+      new Map(
+        living.map((b) => [b.key, bossWork(b, boards, deviceOnline, ended)]),
+      ),
+    [living, boards, deviceOnline, ended],
   );
   const bosses = useMemo(
     () =>
@@ -675,6 +688,8 @@ export function App(props: { onAppearance: () => void }) {
           waiting: w.waiting,
           running: w.running,
           finished: w.finished,
+          stopped: w.stopped,
+          lined: w.lined,
           shown: w,
         };
       }),
@@ -690,6 +705,15 @@ export function App(props: { onAppearance: () => void }) {
     }),
     [state.gone, state.heard, order, deviceOnline, deviceName],
   );
+  const openThing = useCallback(
+    (t: Thing) => {
+      drafts.set(BOARD_AT, t.key);
+      setBoard(true);
+      setBoardEnded(0);
+      setSettings(null);
+    },
+    [drafts],
+  );
   const otherTasks = useMemo(
     () => ({
       find: (device: string, id: string) => taskOf(state.tasks, device, id),
@@ -701,6 +725,14 @@ export function App(props: { onAppearance: () => void }) {
         return thing && placeOf(thing);
       },
       nameOf: (id: string) => thingsBy.get(id)?.title,
+      thing: (device: string, id: string) =>
+        things(boards).find((t) => t.key === thingKey(device, id)),
+      waits: (t: Thing) =>
+        waitsAs(
+          t,
+          [...works.values()].flatMap((w) => w.hands ?? []),
+        ),
+      openThing: panelsFor === null ? openThing : undefined,
       online: deviceOnline,
       open: (key: string, at?: 'asked') => {
         // A window of panels stays with its own conversation.
@@ -718,6 +750,8 @@ export function App(props: { onAppearance: () => void }) {
       deviceName,
       boards,
       thingsBy,
+      works,
+      openThing,
       panelsFor,
       lookAt,
     ],
@@ -856,6 +890,11 @@ export function App(props: { onAppearance: () => void }) {
     onNotice: setNotice,
     onDeleted: (t) => setSelected((s) => (s === t.key ? null : s)),
     onRead: (t) => looked.dismiss([t]),
+    onEnd: async (t, act) => {
+      const thing = thingsBy.get(t.id);
+      const why = thing && (await settle(thing, act));
+      if (why) setNotice(notEnded(act, why));
+    },
   });
   const archiveMany = async (list: DeviceTask[]) => {
     const { failed } = await forEachTask(list, actions.archive);
@@ -1064,6 +1103,7 @@ export function App(props: { onAppearance: () => void }) {
       onSelect={select}
       onRename={(t, title) => void rename(t, title)}
       onAct={actions.act}
+      ending={(t) => endingOf(thingsBy.get(t.id), ended)}
       deleting={actions.deleting}
       asked={asked}
       onDecide={decide}
@@ -1209,6 +1249,7 @@ export function App(props: { onAppearance: () => void }) {
             asks: (t) => asked.get(t.key)?.request,
             onAct: actions.act,
             settle,
+            ended,
             goOn,
             away,
           }
@@ -1425,6 +1466,8 @@ export function App(props: { onAppearance: () => void }) {
                 key={boardEnded}
                 ended={boardEnded > 0}
                 boards={boards}
+                justEnded={ended}
+                online={deviceOnline}
                 categories={categories}
                 devices={Object.keys(boards).filter(deviceOnline)}
                 deviceName={deviceName}
@@ -1442,7 +1485,10 @@ export function App(props: { onAppearance: () => void }) {
                 now={now}
                 lead={lead}
                 onOpenTask={(device, id) =>
-                  select(taskKey(device, id), 'asked')
+                  select(
+                    taskOf(state.tasks, device, id)?.key ?? taskKey(device, id),
+                    'asked',
+                  )
                 }
                 onSetup={setupThing}
                 onCategories={putCategories}

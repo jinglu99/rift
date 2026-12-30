@@ -1,4 +1,5 @@
 import { type ReactNode, useReducer, useState } from 'react';
+import type { EndAct } from '../../shared/board';
 import { chatArchivePrompt, chatFolderUsers } from '../../shared/chat';
 import { deleteReply, leftBehind, tooOld } from '../../shared/deletion';
 import type { DeviceTask } from '../../shared/state';
@@ -26,6 +27,8 @@ export function useTaskActions(p: {
   onDeleted: (task: DeviceTask) => void;
   // The user need not look at it.
   onRead: (task: DeviceTask) => void;
+  // Ends what it did on the board, or takes that back.
+  onEnd: (task: DeviceTask, act: EndAct) => void;
 }): {
   act: (task: DeviceTask, action: TaskAction) => void;
   archive: (task: DeviceTask) => Promise<string>;
@@ -81,6 +84,8 @@ export function useTaskActions(p: {
 
   const act = (t: DeviceTask, action: TaskAction) => {
     if (action === 'read') p.onRead(t);
+    else if (action === 'end' || action === 'unend')
+      p.onEnd(t, action === 'end' ? 'done' : 'next');
     else if (action === 'pin' || action === 'unpin')
       void setPinned(t, action === 'pin');
     else if (action === 'unarchive') void setArchived(t, false);

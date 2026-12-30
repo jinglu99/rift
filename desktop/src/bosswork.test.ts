@@ -63,6 +63,8 @@ describe('bossWork', () => {
       open: [],
       unchecked: [],
       done: [],
+      lined: [],
+      stopped: false,
       more: '',
       less: '收起',
     });
@@ -217,7 +219,46 @@ describe('bossWork', () => {
     expect(count(at('finished', { hours: 90 }))).toEqual([0, 0, 1]);
     // At it again before the board says so.
     expect(count(at('finished', { status: 'running' }))).toEqual([0, 1, 0]);
-    expect(count(at('finished', { on: 'away' }))).toEqual([0, 0, 0]);
+    // Its device went away: it is not over for that.
+    expect(count(at('finished', { on: 'away' }))).toEqual([0, 0, 1]);
+    expect(count(at('finished', { on: 'away', status: 'running' }))).toEqual([
+      0, 0, 0,
+    ]);
+  });
+
+  it('does not take what is finished on a device that is away for over', () => {
+    const boards = ready('f', { column: 'now', shows: 'finished' });
+    const w = work([t('f', { on: 'away' }), t('d')], boards);
+    expect([ids(w.unchecked), ids(w.done)]).toEqual([['f'], ['d']]);
+    expect(w.unchecked[0].stage).toBe('finished');
+  });
+
+  it('goes by what was last seen of it where its board is not here', () => {
+    const last = { ...t('f', { on: 'away' }), unchecked: true };
+    expect(ids(work([last]).unchecked)).toEqual(['f']);
+    expect(work([last]).unchecked[0].stage).toBe('finished');
+    // A device that is there says so itself.
+    const here = { ...t('f', { on: 'd1' }), unchecked: true };
+    expect(ids(work([here]).unchecked)).toEqual([]);
+  });
+
+  it('keeps below the boss what the user has just ended, however old, to be taken back', () => {
+    const done_at = ago(0);
+    const thing = { id: 'x', task_id: 'f', state: 'done', done_at } as Todo;
+    const boards = ready('f', { ...thing, column: 'done', shows: 'done' });
+    const was = { ...thing, device: '', key: 'x' };
+    const tasks = [t('f', { hours: 40 }), t('d')];
+    const w = bossWork(theBoss([boss(), ...tasks]), boards, online, {
+      x: { was, at: done_at },
+    });
+    expect([ids(w.unchecked), ids(w.done), ids(w.past)]).toEqual([
+      [],
+      ['d', 'f'],
+      [],
+    ]);
+    expect(w.done.map((r) => !!r.ended)).toEqual([false, true]);
+    // The app began anew since.
+    expect(ids(work(tasks, boards).done)).toEqual(['d']);
   });
 
   it('has what is finished apart from what is over', () => {

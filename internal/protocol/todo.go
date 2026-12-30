@@ -43,7 +43,7 @@ type TodoRef struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Why   string `json:"why,omitempty"`
-	// DeviceID keeps it when that is another device than the one this is read on (decision 0279); Device is what that is
+	// DeviceID keeps it when that is another device than the one this is read on (decision 0280); Device is what that is
 	// called, worked out when it is read.
 	DeviceID string `json:"device_id,omitempty"`
 	Device   string `json:"device,omitempty"`

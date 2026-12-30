@@ -134,6 +134,9 @@ type Task struct {
 	Hushed bool `json:"hushed,omitempty"`
 	// CutOff is set while Status is interrupted because something other than the user cut the turn off.
 	CutOff *CutOff `json:"cut_off,omitempty"`
+	// LineStop is what keeps what waits for this boss from beginning, for the user to be told; it is left out in the boss's
+	// quiet hours (decision 0270).
+	LineStop *QueueStop `json:"line_stop,omitempty"`
 }
 
 // TaskRepo is one repository of a project group a task works in: its folder name, and the branch its worktree started from.

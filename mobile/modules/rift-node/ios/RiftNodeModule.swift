@@ -46,7 +46,7 @@ public class RiftNodeModule: Module {
     AsyncFunction("unwatch") { sharedNode?.stopWatch() }
     Function("setWatch") { (settings: String) in try sharedNode?.setWatch(settings) }
     Function("dismiss") { (key: String) in
-      UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [key])
+      UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [key, "\(key)#line"])
     }
     AsyncFunction("askToNotify") { () async -> Bool in
       (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
@@ -70,7 +70,7 @@ public class RiftNodeModule: Module {
 private final class Notes: NSObject, RiftbindListenerProtocol, UNUserNotificationCenterDelegate {
   var scheme = "rift"
 
-  func onChange(_ device: String?, task: String?, title: String?, body: String?) {
+  func onChange(_ device: String?, task: String?, about: String?, title: String?, body: String?) {
     guard let device, let task else { return }
     let note = UNMutableNotificationContent()
     note.title = title.flatMap { $0.isEmpty ? nil : $0 } ?? "未命名任务"
@@ -78,7 +78,7 @@ private final class Notes: NSObject, RiftbindListenerProtocol, UNUserNotificatio
     note.sound = .default
     note.userInfo = ["path": "task/\(device)/\(task)"]
     UNUserNotificationCenter.current().add(
-      UNNotificationRequest(identifier: "\(device)/\(task)", content: note, trigger: nil))
+      UNNotificationRequest(identifier: "\(device)/\(task)" + (about.flatMap { $0.isEmpty ? nil : "#\($0)" } ?? ""), content: note, trigger: nil))
   }
 
   // Rift is open whenever it can tell of something, and iOS would keep that to itself.
