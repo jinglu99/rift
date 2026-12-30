@@ -63,6 +63,13 @@ func (m *Manager) UpdateProject(ctx context.Context, req protocol.UpdateProjectR
 		}
 		req.DefaultBranch = &clean
 	}
+	m.FollowProjects()
+	if now, ok := m.projectAt(req.Path); ok && req.NameWas != nil && *req.NameWas == req.Name {
+		req.Name = ""
+		if !now.DefaultName {
+			req.Name = now.Name
+		}
+	}
 	p, err := m.opt.Workdirs.UpdateProjectSettings(req)
 	var ne *workdirs.NameError
 	if errors.As(err, &ne) {
@@ -79,6 +86,8 @@ func (m *Manager) UpdateProject(ctx context.Context, req protocol.UpdateProjectR
 	if err != nil {
 		return protocol.Project{}, err
 	}
+	m.FollowProjects()
+	m.broadcast(Notice{Projects: true})
 	if req.AgentStartupEnv != nil {
 		m.clearCommandCache(p.Path)
 	}

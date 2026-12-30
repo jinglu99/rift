@@ -246,7 +246,16 @@ func (m *Manager) spots(category string) (out []spot, unseen []string) {
 			if p.Hold == protocol.HoldNone && by != "" || p.ByAddress && by != category {
 				continue
 			}
-			out = append(out, spot{BossProject: p, device: d.Info.DeviceID, name: d.Info.Name, old: old})
+			s := spot{BossProject: p, device: d.Info.DeviceID, name: d.Info.Name, old: old}
+			if old != "" && d.Info.SharesProjects {
+				// The user may have put it elsewhere since that device was last heard of.
+				if hold, theirs, said := m.saidOf(category, s); theirs {
+					continue
+				} else if said {
+					s.Hold, s.ByAddress = hold, false
+				}
+			}
+			out = append(out, s)
 		}
 	}
 	return out, unseen

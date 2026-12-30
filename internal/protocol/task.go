@@ -795,8 +795,10 @@ type SetWorktreeRootRequest struct {
 // UpdateProjectRequest replaces a project's settings; an empty Name restores the default.
 // A nil AgentStartupEnv, Group or DefaultBranch keeps what the project has, since older clients send neither.
 type UpdateProjectRequest struct {
-	Path            string                        `json:"path"`
-	Name            string                        `json:"name"`
+	Path string `json:"path"`
+	Name string `json:"name"`
+	// NameWas is the name as the client read it: with the same in Name the project keeps the one it has by now.
+	NameWas         *string                       `json:"name_was,omitempty"`
 	InitScript      string                        `json:"init_script"`
 	AgentStartupEnv map[AgentKind]AgentStartupEnv `json:"agent_startup_env,omitempty"`
 	Group           *ProjectGroup                 `json:"group,omitempty"`

@@ -51,6 +51,8 @@ type Info struct {
 	TellsProjects bool `json:"tells_projects,omitempty"`
 	// MakesProjects means that a boss can have a new project made on it (decision 0261).
 	MakesProjects bool `json:"makes_projects,omitempty"`
+	// SharesProjects means that it goes by what the user said of a project on their other devices (decision 0270).
+	SharesProjects bool `json:"shares_projects,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

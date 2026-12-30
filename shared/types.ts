@@ -649,6 +649,8 @@ export type Info = {
   tells_projects?: boolean;
   // A boss can have a new project made on it (decision 0261).
   makes_projects?: boolean;
+  // Goes by what the user said of a project on their other devices (decision 0270).
+  shares_projects?: boolean;
   hub?: boolean;
 };
 
@@ -1099,6 +1101,9 @@ export type CategoryChange = {
   name?: string;
   projects?: string[];
   also?: string[];
+  // Those two as the client read them: only what differs from them is changed.
+  projects_were?: string[];
+  also_were?: string[];
   ways?: WaysChange;
   avatar?: Avatar;
   repos?: string[];
@@ -1296,6 +1301,44 @@ export type OffRule = {
 export type CategorySync = {
   rules: CategoryRule[];
   bosses: BossRule[];
+};
+
+// What the user set for a project on all of their devices (decision 0270): what is missing they have not said, and each
+// client and device goes by its own. Of two devices the one with the higher rev knows more.
+export type ProjectMarkView = {
+  // repo:<address>#<folder in it>, or dir:<device>:<path> for a folder that is known by nothing else.
+  project: string;
+  muted?: boolean;
+  name?: string;
+  rev: number;
+};
+
+// PUT /v1/project-marks.
+export type MuteProjectsRequest = {
+  projects: string[];
+  muted: boolean;
+};
+
+// POST /v1/project-sync, between the user's own devices only.
+export type ProjectSync = {
+  marks: ProjectMark[];
+  where?: string[];
+  found?: Record<string, string>;
+};
+
+export type ProjectMark = {
+  project: string;
+  field: string;
+  seen: Record<string, number>;
+  said: MarkSaid[];
+};
+
+export type MarkSaid = {
+  by: string;
+  n: number;
+  at: number;
+  text: string;
+  early?: boolean;
 };
 
 export type StartBossRequest = {
@@ -2046,6 +2089,8 @@ export type SetWorktreeRootRequest = {
 export type UpdateProjectRequest = {
   path: string;
   name: string;
+  // The name as the client read it: with the same in name the project keeps the one it has by now.
+  name_was?: string;
   init_script: string;
   agent_startup_env?: Partial<Record<AgentKind, AgentStartupEnv>>;
   // Left out, the project keeps the group it has.

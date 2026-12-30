@@ -23,6 +23,7 @@ import (
 	"rift/internal/agenttools"
 	"rift/internal/envvars"
 	"rift/internal/policy"
+	"rift/internal/projectmarks"
 	"rift/internal/protocol"
 	"rift/internal/store"
 	"rift/internal/wake"
@@ -59,13 +60,15 @@ type Notice struct {
 	Task    *protocol.Task
 	Event   *protocol.Event
 	Removed *protocol.Task
-	// Todos means that the board changed.
-	Todos bool
+	// Todos means that the board changed, Projects that what the user set for projects did.
+	Todos, Projects bool
 }
 
 type Options struct {
 	// Bosses keeps the categories and how their bosses work; nil leaves both out.
 	Bosses Bosses
+	// Marks is what the user set for projects on all of their devices; nil leaves each device its own.
+	Marks *projectmarks.Store
 	// Guard keeps every task from the files riftd has credentials in; nil keeps them from nothing.
 	Guard *policy.Guard
 	// Keys are the credentials riftd keeps, as value to what the user calls them: what an agent shows is recorded without
@@ -251,6 +254,8 @@ type Manager struct {
 	handMu sync.Mutex
 	// makeMu is held while a new project is made.
 	makeMu sync.Mutex
+	// followMu is held while the projects here are brought together with what goes for all devices.
+	followMu sync.Mutex
 	// bossMu is held while a category gets its boss.
 	bossMu sync.Mutex
 	// cleans is what was cleaned up; nil without a DataDir.

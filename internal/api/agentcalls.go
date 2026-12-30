@@ -103,6 +103,10 @@ func usersAlone(method, path string) bool {
 		// Approving something and calling it done are the user's; an agent has tools for its part of the board.
 		return true
 	}
+	if len(part) > 1 && part[1] == "project-marks" && method != http.MethodGet && method != http.MethodHead {
+		// Whether to be told of what agents do is not for them to say.
+		return true
+	}
 	if len(part) < 4 || part[0] != "v1" {
 		return false
 	}
