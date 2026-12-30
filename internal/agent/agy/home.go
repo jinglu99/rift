@@ -80,6 +80,26 @@ func prepareHome(dir, realHome string, x *agent.Extensions, first map[string][]s
 	return nil
 }
 
+// probeHome makes dir a --gemini-dir with what decides whether agy is signed in: the user's login and settings. Without a
+// login file agy may still be signed in, by the system's keyring or a key in its environment.
+func probeHome(dir, realHome string) error {
+	own, cli := filepath.Join(realHome, ".gemini", "antigravity-cli"), filepath.Join(dir, "antigravity-cli")
+	if err := os.MkdirAll(cli, 0o700); err != nil {
+		return fmt.Errorf("create agy home: %w", err)
+	}
+	if _, err := os.Stat(filepath.Join(own, tokenFile)); err == nil {
+		if err := ensureLink(filepath.Join(cli, tokenFile), filepath.Join(own, tokenFile)); err != nil {
+			return fmt.Errorf("link agy login: %w", err)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(own, "settings.json")); err == nil {
+		if err := replaceFile(filepath.Join(cli, "settings.json"), b); err != nil {
+			return fmt.Errorf("copy agy settings: %w", err)
+		}
+	}
+	return nil
+}
+
 // replaceFile has path hold b, at no time only a part of it: the agy of another task may be reading it.
 func replaceFile(path string, b []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
