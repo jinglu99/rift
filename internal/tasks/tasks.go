@@ -1678,13 +1678,7 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	if note := t.unfinished(); note != "" && len(from) > 0 {
 		told = note + "\n\n" + told
 	}
-	into := active(t)
-	err := m.hand(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs, From: from}, told)
-	if err != nil && !into && active(t) {
-		// As when the disk is full: with nobody told anything, nothing would ever end this turn.
-		return errors.Join(err, m.setStatus(ctx, t, protocol.TaskError, "这句话没能交给 Agent"))
-	}
-	return err
+	return m.hand(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs, From: from}, told)
 }
 
 // hand starts a turn with ev, which the conversation shows, and text, which the agent gets. Caller holds t.mu; t.sess is
@@ -1724,6 +1718,10 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	}
 	t.asked(ev, into)
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
+		if !into {
+			// As when the disk is full: the agent is told nothing, so nothing would ever end this turn.
+			err = errors.Join(err, m.setStatus(ctx, t, protocol.TaskError, "这句话没能交给 Agent"))
+		}
 		return err
 	}
 	text = t.withHeard(text)

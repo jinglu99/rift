@@ -2,7 +2,6 @@ package tasks
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -74,43 +73,37 @@ func TestAnAgentThatEndsLeavesNoTaskHalfTold(t *testing.T) {
 	})
 }
 
-// What never got to the agent, as when the disk is full, leaves nobody at work: the next message goes out.
+// What cannot be written down, as when the disk is full, leaves nobody at work: the next message goes out.
 func TestWhatDoesNotReachTheAgentIsNoTurn(t *testing.T) {
 	ad := &scriptedAdapter{}
 	e := setup(t, ad)
 	task := e.create(t, protocol.PermissionAll, "hi")
+	heard := 0
+	ad.sess.send = func() error { heard++; return nil }
+	seen, stop := e.m.Subscribe(256)
+	defer stop()
+	fails := func() *hangsUp {
+		for len(seen) > 0 {
+			<-seen
+		}
+		return &hangsUp{Context: context.Background(), id: task.ID, seen: seen, gone: make(chan struct{})}
+	}
+	// Into a turn that goes on, it is no end of that turn.
+	_, _ = e.m.Send(fails(), task.ID, protocol.SendMessageRequest{Text: "再说一句", ClientMsgID: "into", Mode: protocol.SendSteer})
+	if got := e.is(t, task.ID); got != protocol.TaskRunning {
+		t.Errorf("%s while the turn goes on", got)
+	}
 	ad.sess.events <- protocol.Event{Type: protocol.EventAssistantText, Text: "好"}
 	ad.sess.events <- protocol.Event{Type: protocol.EventTurnDone}
 	e.wait(t, task.ID, protocol.TaskIdle)
-	ad.sess.send = func() error { return errors.New("no space left on device") }
-	msg := protocol.SendMessageRequest{Text: "先说说别的", ClientMsgID: "lost"}
-	if _, err := e.m.Send(context.Background(), task.ID, msg); err == nil {
-		t.Fatal("it is said to have gone out")
+	heard = 0
+	if _, err := e.m.Send(fails(), task.ID, protocol.SendMessageRequest{Text: "先说说别的", ClientMsgID: "lost"}); err == nil || heard != 0 {
+		t.Fatalf("it is said to have gone out: %v, heard %d times", err, heard)
 	}
-	if got := e.is(t, task.ID); got != protocol.TaskError {
-		t.Fatalf("%s though nobody was told anything", got)
-	}
-	heard := 0
-	ad.sess.send = func() error { heard++; return nil }
-	msg.Mode = protocol.SendQueue
-	if _, err := e.m.Send(context.Background(), task.ID, msg); err != nil {
+	if _, err := e.m.Send(context.Background(), task.ID, protocol.SendMessageRequest{Text: "还在吗", ClientMsgID: "next", Mode: protocol.SendQueue}); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.is(t, task.ID); heard != 1 || got != protocol.TaskRunning {
-		t.Errorf("sent again it was heard %d times, %s", heard, got)
-	}
-}
-
-// Into a turn that goes on, the same is no end of that turn.
-func TestWhatDoesNotGetIntoATurnDoesNotEndIt(t *testing.T) {
-	ad := &scriptedAdapter{}
-	e := setup(t, ad)
-	task := e.create(t, protocol.PermissionAll, "hi")
-	ad.sess.send = func() error { return errors.New("no space left on device") }
-	if _, err := e.m.Send(context.Background(), task.ID, protocol.SendMessageRequest{Text: "再说一句", ClientMsgID: "lost", Mode: protocol.SendSteer}); err == nil {
-		t.Fatal("it is said to have gone out")
-	}
-	if got := e.is(t, task.ID); got != protocol.TaskRunning {
-		t.Errorf("%s while the turn goes on", got)
+		t.Errorf("the next one was heard %d times, %s", heard, got)
 	}
 }
