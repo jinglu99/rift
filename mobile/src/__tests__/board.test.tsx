@@ -114,6 +114,35 @@ describe('the way to the board', () => {
   });
 });
 
+describe('a device that cannot be asked', () => {
+  const box = (online: boolean) => dev('nB', 'box', online);
+  const mbp = dev('nA', 'mbp', true);
+
+  it('is named with the reason, and what is not seen is not said to be nothing', async () => {
+    await begin([], {
+      devices: [mbp, box(false), dev('nC', 'nas', true)],
+      prep: (f) =>
+        f.reply('GET', '/v1/devices/nC/v1/todos?q=&ended=1', () =>
+          Promise.reject(new RiftError(502, '设备暂时连不上')),
+        ),
+    });
+    expect(screen.getByText('看得到的设备上还没有事')).toBeTruthy();
+    expect(screen.getByText('看不到「box」上的事：现在离线')).toBeTruthy();
+    expect(
+      screen.getByText('看不到「nas」上的事：设备暂时连不上'),
+    ).toBeTruthy();
+  });
+
+  it('is not named while it answers', async () => {
+    await begin([release], {
+      devices: [mbp, box(true)],
+      prep: (f) =>
+        f.reply('GET', '/v1/devices/nB/v1/todos?q=&ended=1', { todos: [] }),
+    });
+    expect(screen.queryByText(/box/)).toBeNull();
+  });
+});
+
 describe('what begins by itself', () => {
   const work = (on: boolean) =>
     ({

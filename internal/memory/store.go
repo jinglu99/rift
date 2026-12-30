@@ -28,7 +28,7 @@ const (
 	timeFormat = "2006-01-02T15:04:05.000Z"
 )
 
-var ErrNotFound = errors.New("没有这条记忆，可能已经删除")
+var ErrNotFound = errors.New("这台设备上没有这条记忆：可能记在没和它共用记忆的别的设备上，也可能已经删除")
 
 // migrations are append-only: entry i moves the schema from user_version i to i+1.
 var migrations = []string{

@@ -199,6 +199,8 @@ function BossDot({ boss, offline }: { boss: Boss; offline: boolean }) {
 // OtherTasks lets a conversation name the tasks it speaks of and lead to them.
 export const OtherTasks = createContext<{
   find: (device: string, id: string) => DeviceTask | undefined;
+  // What to say of one that is not there.
+  missing?: (id: string) => string;
   deviceName: (device: string) => string;
   // What the agent of a task says it is at.
   doing?: (id: string) => string;
@@ -230,7 +232,7 @@ export const TaskFacts = (props: {
 // Handed is the line about what a turn gave away, and how each stands on a click; what there is to do about them is on
 // the page beside the conversation (decision 0228).
 export function Handed(props: { ids: string[]; device: string }) {
-  const { find, online, open, placeOf } = useContext(OtherTasks);
+  const { find, missing, online, open, placeOf } = useContext(OtherTasks);
   const [all, setAll] = useState(false);
   const given = props.ids.map((id) => ({ id, task: find(props.device, id) }));
   return (
@@ -254,7 +256,7 @@ export function Handed(props: { ids: string[]; device: string }) {
         <div className="fromcard-b sent">
           {given.map(({ id, task: t }) => (
             <button key={id} disabled={!t} onClick={() => t && open(t.key)}>
-              <span className="grow">{t?.title ?? '这个任务已经删除'}</span>
+              <span className="grow">{t?.title ?? missing?.(id)}</span>
               {t && <small>{sentState(t, online, placeOf?.(t.id))}</small>}
             </button>
           ))}

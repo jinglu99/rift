@@ -28,6 +28,8 @@ export function SearchDialog(props: {
   deviceName: (device: string) => string;
   scope: SearchScope | null;
   projectName?: (device: string, workdir: string) => string | undefined;
+  // What cannot be searched beside those devices, if anything.
+  note?: string;
   onOpen: (key: string, seq: number) => void;
   onClose: () => void;
 }) {
@@ -165,14 +167,19 @@ export function SearchDialog(props: {
             {busy && rows.length === 0 && (
               <div className="search-note">正在搜索…</div>
             )}
-            {!busy && rows.length === 0 && failed.length === 0 && (
-              <div className="search-note">没有找到相关任务</div>
+            {!busy && rows.length === 0 && targets.length > 0 && (
+              <div className="search-note">
+                {failed.length || props.note
+                  ? '能搜到的设备上没有找到相关任务'
+                  : '没有找到相关任务'}
+              </div>
             )}
             {failed.map((f) => (
               <div key={f.device} className="search-note err" role="alert">
                 {props.deviceName(f.device)}暂时搜不到：{f.error}
               </div>
             ))}
+            {props.note && <div className="search-note">{props.note}</div>}
           </div>
         )}
       </div>

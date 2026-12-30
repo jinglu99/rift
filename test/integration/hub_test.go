@@ -244,3 +244,65 @@ func TestABossKnowsTheProjectsOfOtherDevices(t *testing.T) {
 		}
 	}
 }
+
+// TestABossIsToldWhatItCannotSee: something on the board goes to the device a boss names, what waits there for the user is
+// not begun without its number, and before rift-server was reached the other devices are not said to have nothing.
+func TestABossIsToldWhatItCannotSee(t *testing.T) {
+	a := newEnvAccount(t)
+	proj := a.project(a.desk).proj
+	boxProj := a.project(a.box).proj
+	repo, _, _ := strings.Cut(strings.TrimPrefix(appScope, "repo:"), "#")
+	if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Repos: &[]string{repo}}, nil); code != 200 {
+		t.Fatalf("sort the project = %d", code)
+	}
+	var boss protocol.Task
+	if code := a.desk.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss = %d", code)
+	}
+	eventually(t, "box knows the boss and its project", func() bool {
+		var cs []protocol.Category
+		a.box.do("GET", "/v1/categories", nil, &cs)
+		return slices.ContainsFunc(cs, func(c protocol.Category) bool { return c.BossTaskID == boss.ID && len(c.Matched) == 1 })
+	})
+	add := func(r *riftd, title, project, major string) (x protocol.Todo) {
+		t.Helper()
+		if code := r.do("POST", "/v1/todos", protocol.TodoChange{Title: &title, Project: &project, Major: &major}, &x); code/100 != 2 {
+			t.Fatalf("add %s = %d", title, code)
+		}
+		return x
+	}
+	mine := add(a.desk, "整理说明", proj, "")
+	waits := add(a.box, "换一家短信服务", boxProj, "要花钱")
+	a.desk.say(boss.ID, `[[rift start_task {"text":"整理一遍","todo_id":"`+mine.ID+`","device":"box"}]]`)
+	a.desk.says(boss.ID, "it went to box", "已派出", "在「box」上")
+	a.desk.wait(boss.ID, protocol.TaskIdle)
+	a.desk.say(boss.ID, `[[rift start_task {"text":"照用户说的做","title":"换一家短信服务","project":"proj"}]]`)
+	a.desk.says(boss.ID, "what waits on box is not begun here", "「box」", waits.ID, "等用户批准")
+	a.desk.wait(boss.ID, protocol.TaskIdle)
+
+	a.desk.kill()
+	a.desk.unserved(a.base)
+	a.desk.start()
+	a.desk.say(boss.ID, `[[rift list_tasks {}]]`)
+	a.desk.says(boss.ID, "it does not take this device for the only one", "还没连上服务端")
+}
+
+// unserved has the device look for its rift-server where there is none.
+func (r *riftd) unserved(base string) {
+	r.t.Helper()
+	found := false
+	err := filepath.WalkDir(r.home(), func(p string, d os.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() || filepath.Ext(p) != ".json" {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil || !strings.Contains(string(b), base) {
+			return err
+		}
+		found = true
+		return os.WriteFile(p, []byte(strings.ReplaceAll(string(b), base, "http://127.0.0.1:1")), 0o600)
+	})
+	if err != nil || !found {
+		r.t.Fatalf("no address of rift-server to change: %v", err)
+	}
+}

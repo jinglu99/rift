@@ -19,6 +19,8 @@ import (
 // Peers are the account's other computers and servers (hub.Peers in production).
 type Peers interface {
 	List() []protocol.Device
+	// Unlisted is whether there may be others than List says: rift-server has not been reached yet.
+	Unlisted() bool
 	// Call has a device do something; a *UserError is what it said no with, anything else means it was not reached.
 	Call(ctx context.Context, device string, c protocol.HubCall) (protocol.HubAnswer, error)
 	Report(ctx context.Context, device string, r protocol.HubReport) error
@@ -42,24 +44,42 @@ func (m *Manager) reachable(category string) (open []protocol.Device, closed []s
 	if m.opt.Peers == nil {
 		return nil, nil
 	}
-	in := m.devicesOf(category)
+	if m.opt.Peers.Unlisted() {
+		return nil, []string{unlisted}
+	}
 	for _, d := range m.opt.Peers.List() {
-		why := ""
-		switch {
-		case len(in) > 0 && !slices.Contains(in, d.Info.DeviceID):
-			c, _ := m.opt.Bosses.Get(category)
-			why = "不能做「" + c.Ways.Name + "」的事"
-		case !d.Online:
-			why = "离线，看不到"
-		case !d.Info.Hub:
-			why = "需要更新 Rift"
-		default:
+		if why := m.shut(category, d); why != "" {
+			closed = append(closed, "「"+d.Info.Name+"」"+why)
+		} else {
 			open = append(open, d)
-			continue
 		}
-		closed = append(closed, "「"+d.Info.Name+"」"+why)
 	}
 	return open, closed
+}
+
+// unlisted is said in place of what the other devices have while it is not known which there are.
+const unlisted = "还没连上服务端，不知道其他设备的情况。不要当成只有这一台设备，也不要因为没看到就再派一次"
+
+// shut is why another device cannot be asked now about work of a category; empty when it can.
+func (m *Manager) shut(category string, d protocol.Device) string {
+	in := m.devicesOf(category)
+	switch {
+	case len(in) > 0 && !slices.Contains(in, d.Info.DeviceID):
+		return m.notFor(category)
+	case !d.Online:
+		return "离线，看不到"
+	case !d.Info.Hub:
+		return "需要更新 Rift"
+	}
+	return ""
+}
+
+func (m *Manager) notFor(category string) string {
+	if m.opt.Bosses == nil {
+		return "不能做这类事"
+	}
+	c, _ := m.opt.Bosses.Get(category)
+	return "不能做「" + c.Ways.Name + "」的事"
 }
 
 func callerOf(from protocol.Task, me kin, category, said string) protocol.HubCaller {
@@ -140,29 +160,38 @@ func (m *Manager) elsewhere(ctx context.Context, from protocol.Task, me kin, req
 
 // far is where a task or a thing on the board that is not here is, and what it is called.
 func (m *Manager) far(ctx context.Context, from protocol.Task, me kin, id string) (device protocol.Device, title string, err error) {
-	open, closed := m.reachable(m.categoryOf(me))
-	known := ""
+	category, known := m.categoryOf(me), ""
 	if a, ok, err := m.opt.Store.AwayTask(ctx, id); err == nil && ok {
 		known, title = a.DeviceID, a.Title
 	} else if id == me.parent {
 		known = me.parentDevice
 	}
 	if known != "" {
-		for _, d := range open {
-			if d.Info.DeviceID == known {
-				return d, title, nil
+		at := "它在「" + m.deviceName(known) + "」上，"
+		for _, d := range m.opt.Peers.List() {
+			if d.Info.DeviceID != known {
+				continue
 			}
+			if why := m.shut(category, d); why != "" {
+				return device, title, &UserError{at + "那台设备" + why}
+			}
+			return d, title, nil
 		}
-		return device, title, &UserError{"它在「" + m.deviceName(known) + "」上，现在连不上那台设备"}
+		if m.opt.Peers.Unlisted() {
+			return device, title, &UserError{at + unlisted}
+		}
+		return device, title, &UserError{at + "那台设备已经不在账号里"}
 	}
-	for _, r := range m.askAll(ctx, open, protocol.HubCall{Caller: callerOf(from, me, m.categoryOf(me), ""), Find: id}) {
+	open, closed := m.reachable(category)
+	all := m.askAll(ctx, open, protocol.HubCall{Caller: callerOf(from, me, category, ""), Find: id})
+	for _, r := range all {
 		if r.err == nil && r.Found {
 			return r.from, r.Title, nil
 		}
 	}
 	why := "没有找到 " + id + "，用 list_tasks 或 list_todos 看看有哪些"
-	if len(closed) > 0 {
-		why += "。这些设备看不到：" + strings.Join(closed, "；")
+	if left := unseen(all, closed); len(left) > 0 {
+		why += "。有设备没问到，不等于没有：" + strings.Join(left, "；")
 	}
 	return device, "", &UserError{why}
 }
@@ -270,6 +299,9 @@ func (m *Manager) deviceCalled(name string) (id string, here bool, err error) {
 	case 1:
 		return found[0], false, nil
 	case 0:
+		if m.opt.Peers != nil && m.opt.Peers.Unlisted() {
+			return "", false, &UserError{"还没连上服务端，找不到「" + name + "」。先不要派到别处，等连上再试"}
+		}
 		return "", false, &UserError{"没有这台设备：" + name + "。其他设备有：" + orElse(strings.Join(names, "、"), "没有")}
 	}
 	return "", false, &UserError{"有几台设备都叫这个名字，请写编号：" + strings.Join(found, "、")}
@@ -298,6 +330,18 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 	}
 	from.PermissionMode = mode
 	req.Device, req.Project = "", ""
+	// What is on the board here is looked after where it is done; what is on that of the other device stays there.
+	todo, moved := req.TodoID, false
+	if todo != "" {
+		var no *UserError
+		t, err := m.visibleTodo(ctx, me, todo)
+		if err != nil && !errors.As(err, &no) {
+			return "", err
+		}
+		if moved = err == nil; moved {
+			req.TodoID, req.Title, req.OffBoard = "", t.Title, false
+		}
+	}
 	c := protocol.HubCall{Caller: callerOf(from, me, category, said), Check: true, Place: &place, Request: req}
 	var best *reply
 	all := m.askAll(ctx, open, c)
@@ -323,22 +367,16 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 	}
 	d := best.from
 	placed := func(string) {}
-	moved := req.TodoID != "" && only == ""
 	if moved {
-		// It is looked after where it is done.
-		todo, done, err := m.holdTodo(ctx, req.TodoID, false)
+		t, done, err := m.holdTodo(ctx, todo, false)
 		if err != nil {
 			return "", err
 		}
 		placed = done
-		req.Text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)
-		req.Title, req.OffBoard = todo.Title, false
+		req.Text += "\n\n## 任务板上的这件事\n" + todoText1(t) + m.settledTalk(ctx, todo)
+		req.Title = t.Title
 	} else if !me.bossy() {
 		req.Title = ""
-	}
-	todo := req.TodoID
-	if moved {
-		req.TodoID = ""
 	}
 	c.ID, c.Check, c.Request = "call_"+randHex(12), false, req
 	start := func() (protocol.HubAnswer, error) {
@@ -431,7 +469,7 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		if _, err := m.placeFor(ctx, me, c); err != nil {
 			ans.Why = err.Error()
 		} else {
-			ans.Why = m.refuses(ctx, from, me, c.Request)
+			ans.Why = m.refusesFar(ctx, from, me, c.Request)
 		}
 		return ans, nil
 	}
@@ -494,7 +532,7 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		if perr != nil {
 			return ans, perr
 		}
-		if why := m.refuses(ctx, from, me, req); why != "" {
+		if why := m.refusesFar(ctx, from, me, req); why != "" {
 			return ans, &UserError{why}
 		}
 		from.PermissionMode = m.farMode(c.Caller, me)
@@ -513,6 +551,16 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		return ans, &UserError{"这件事不能跨设备做"}
 	}
 	return ans, err
+}
+
+// refusesFar is refuses for work from another device, which may not have looked at the board here.
+func (m *Manager) refusesFar(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest) string {
+	if me.bossy() && req.TodoID == "" {
+		if err := m.notAround(ctx, me, req); err != nil {
+			return err.Error()
+		}
+	}
+	return m.refuses(ctx, from, me, req)
 }
 
 var modeNames = map[protocol.PermissionMode]string{protocol.PermissionAsk: "每次询问", protocol.PermissionAuto: "自动"}
@@ -616,7 +664,7 @@ func (m *Manager) hubCopy(ctx context.Context, from protocol.Task, me kin, req p
 	if err != nil {
 		return "", err
 	}
-	open, _ := m.reachable(category)
+	open, closed := m.reachable(category)
 	find := func(list []protocol.DeviceTool) string {
 		for _, t := range list {
 			if string(t.Kind) == kind && strings.EqualFold(t.Name, name) && t.ID != "" && !m.others(t, category) {
@@ -632,8 +680,10 @@ func (m *Manager) hubCopy(ctx context.Context, from protocol.Task, me kin, req p
 			source = m.self()
 		}
 	}
+	var all []reply
 	if id == "" {
-		for _, r := range m.askAll(ctx, open, protocol.HubCall{Caller: callerOf(from, me, category, ""), Request: protocol.AgentHubRequest{Action: protocol.HubDevices}}) {
+		all = m.askAll(ctx, open, protocol.HubCall{Caller: callerOf(from, me, category, ""), Request: protocol.AgentHubRequest{Action: protocol.HubDevices}})
+		for _, r := range all {
 			if r.err == nil && r.Tools != nil && r.from.Info.DeviceID != to {
 				if id = find(r.Tools.Tools); id != "" {
 					source = r.from.Info.DeviceID
@@ -643,7 +693,11 @@ func (m *Manager) hubCopy(ctx context.Context, from protocol.Task, me kin, req p
 		}
 	}
 	if id == "" {
-		return "", &UserError{"没有哪台连得上的设备能给出 " + req.Extension + "。只有 Rift 库里的能复制，Agent 自己装的不能"}
+		why := "没有哪台连得上的设备能给出 " + req.Extension + "。只有 Rift 库里的能复制，Agent 自己装的不能"
+		if left := unseen(all, closed); len(left) > 0 {
+			why += "。有设备没问到，不等于没有：" + strings.Join(left, "；")
+		}
+		return "", &UserError{why}
 	}
 	if err := m.MayCopy(protocol.ExtensionKind(kind), name, to); err != nil {
 		return "", err

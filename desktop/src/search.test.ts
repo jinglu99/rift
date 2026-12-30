@@ -35,8 +35,8 @@ describe('asked', () => {
   ];
   const at = (device: string) => ({ device, path: '/w' });
 
-  it('is every device that is online', () => {
-    expect(asked(devices, null)).toEqual({ ask: ['', 'd1'], away: [] });
+  it('is every device that is online, and says which are not', () => {
+    expect(asked(devices, null)).toEqual({ ask: ['', 'd1'], away: ['d2'] });
   });
   it('is where the project is, and says which of those cannot be asked', () => {
     expect(asked(devices, [at('d1'), at('d2')])).toEqual({

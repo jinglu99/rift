@@ -477,7 +477,21 @@ test('the tasks of a device that goes offline stay in the list, also after a res
   await expect(search.getByRole('alert')).toHaveText(
     'box暂时搜不到：这台设备现在离线',
   );
+  // So does one of everything, whatever was found elsewhere.
+  await search.getByRole('button', { name: '搜索全部任务' }).click();
+  await search.getByLabel('搜索内容').fill('没人说过的话');
+  await expect(search).toContainText('能搜到的设备上没有找到相关任务');
+  await expect(search.getByRole('alert')).toHaveText(
+    'box暂时搜不到：这台设备现在离线',
+  );
   await page.keyboard.press('Escape');
+
+  // And the board, which knows nothing of it since the restart.
+  await page.getByRole('button', { name: /^任务板/ }).click();
+  await expect(page.getByRole('note')).toHaveText(
+    '看不到「box」上的事：现在离线',
+  );
+  await expect(page.getByRole('main')).toContainText('看得到的设备上还没有事');
 
   // Of its project only what the list needs is remembered, so settings must not offer it to be changed.
   await openSettings(page, '项目');

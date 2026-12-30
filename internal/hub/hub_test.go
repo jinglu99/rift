@@ -36,8 +36,16 @@ func TestPeersAreOwnComputers(t *testing.T) {
 	if got := p.List(); len(got) != 1 || got[0].Info.DeviceID != "b" {
 		t.Errorf("%+v", got)
 	}
-	self = ""
-	if got := p.List(); len(got) != 0 {
+	listed := false
+	p.Listed = func() bool { return listed }
+	if !p.Unlisted() {
+		t.Error("the devices of an account that was not reached yet pass for all there are")
+	}
+	if listed = true; p.Unlisted() {
+		t.Error("not known though they were read")
+	}
+	self, listed = "", false
+	if got := p.List(); len(got) != 0 || p.Unlisted() {
 		t.Errorf("logged out: %+v", got)
 	}
 }

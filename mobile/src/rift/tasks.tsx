@@ -82,6 +82,8 @@ export type TaskStore = {
   putCategories(device: string, list: Category[]): void;
   // What there is to do, by device.
   boards: Boards;
+  // Why the last reading of a device's board came to nothing.
+  boardsFailed: Record<string, string>;
   putTodo(device: string, t: Todo): void;
   // How the task list is grouped and sorted, and which of its groups are folded, by key. A boss is there while it is
   // open, by openedBoss (decision 0237).
@@ -187,7 +189,11 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     devices,
     state.tasks,
   );
-  const { boards, putTodo } = useBoards(client, devices, state.boards);
+  const {
+    boards,
+    failed: boardsFailed,
+    putTodo,
+  } = useBoards(client, devices, state.boards);
   const account = useAccount();
   const me = account?.account?.user_id ?? '';
   const user = useUser();
@@ -303,6 +309,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       categories,
       putCategories,
       boards,
+      boardsFailed,
       putTodo,
       view,
       setView: (v) => changeView(() => v),
@@ -425,6 +432,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       categories,
       putCategories,
       boards,
+      boardsFailed,
       putTodo,
       view,
       changeView,

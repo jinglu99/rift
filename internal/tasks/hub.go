@@ -683,8 +683,13 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 		text, _ := m.whereabouts(me, "")
 		return "", &UserError{"请用 project 说明在哪个项目里做。" + known(names) + "。" + text}
 	}
+	unchecked := ""
 	if me.bossy() && req.TodoID == "" {
-		if err := m.notAround(ctx, me, req.Title); err != nil {
+		err := m.notAround(ctx, me, req)
+		if err == nil {
+			unchecked, err = m.notAroundElsewhere(ctx, from, me, req)
+		}
+		if err != nil {
 			return "", err
 		}
 	} else if me.bossy() && !agreed {
@@ -762,8 +767,8 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 			if err != nil {
 				return "", err
 			}
-			return handedText(child, ""), nil
-		case here || m.opt.Peers == nil || len(m.opt.Peers.List()) == 0:
+			return handedText(child, "") + unchecked, nil
+		case here || m.opt.Peers == nil || len(m.opt.Peers.List()) == 0 && !m.opt.Peers.Unlisted():
 			return "", &UserError{why}
 		}
 	}
@@ -777,7 +782,11 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 	if req.Project == "" && place.Repo == "" {
 		place.Name = ""
 	}
-	return m.sendAway(ctx, from, me, said, place, mode, only, why, req)
+	out, err := m.sendAway(ctx, from, me, said, place, mode, only, why, req)
+	if err != nil {
+		return "", err
+	}
+	return out + unchecked, nil
 }
 
 // startHere makes the task that does what from gives away, in the project at dir.

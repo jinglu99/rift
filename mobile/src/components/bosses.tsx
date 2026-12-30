@@ -6,6 +6,7 @@ import { type Report, reportsOf, taskIn } from '@shared/bossreply';
 import { type BossRow, bossWork, olderText } from '@shared/bosswork';
 import { foldAllText, openedBoss } from '@shared/foldall';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
+import { missing } from '@shared/outofsight';
 import { isUnseen, unreadOf } from '@shared/seen';
 import { taskOf } from '@shared/state';
 import type { Avatar, MessageFrom } from '@shared/types';
@@ -363,7 +364,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
 // panel of the boss (decision 0228).
 export function Handed(props: { ids: string[]; device: string }) {
   const c = usePalette();
-  const { boards, state, deviceOnline } = useTaskStore();
+  const { boards, state, order, deviceName, deviceOnline } = useTaskStore();
   const [open, setOpen] = useState(false);
   const places = open ? taskPlaces(boards) : undefined;
   const place = (id: string) => {
@@ -410,14 +411,20 @@ export function Handed(props: { ids: string[]; device: string }) {
               style={styles.sent}
             >
               <Text
-                numberOfLines={1}
+                numberOfLines={t ? 1 : undefined}
                 style={[
                   styles.goText,
                   styles.words,
                   { color: t ? c.text : c.textTertiary },
                 ]}
               >
-                {t?.title ?? '这个任务已经删除'}
+                {t?.title ??
+                  missing('这个任务', id, {
+                    ...state,
+                    order,
+                    online: deviceOnline,
+                    deviceName,
+                  })}
               </Text>
               {t && (
                 <Text style={[styles.small, { color: c.textTertiary }]}>

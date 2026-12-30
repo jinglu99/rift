@@ -141,6 +141,8 @@ func (m *Manager) hubAskBoss(ctx context.Context, from protocol.Task, me kin, re
 		all := m.opt.Peers.List()
 		i := slices.IndexFunc(all, func(d protocol.Device) bool { return d.Info.DeviceID == device })
 		switch {
+		case i < 0 && m.opt.Peers.Unlisted():
+			return "", &UserError{"还没连上服务端，不知道「" + to.Ways.Name + "」住的设备在不在，没有发出。连上后再请"}
 		case i < 0:
 			return "", &UserError{"「" + to.Ways.Name + "」住的设备已经不在了，请用户在“设置 → 总管”里给它换一台"}
 		case all[i].Online && !all[i].Info.BossAsks:

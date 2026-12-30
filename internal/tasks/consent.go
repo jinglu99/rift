@@ -122,34 +122,6 @@ func (m *Manager) waitForYes(ctx context.Context, from protocol.Task, me kin, sa
 		"。你写的要求已经留着，批准卡片在这个对话里，用户点了批准 Rift 就按它开工，再告诉你结果。不要重复派，也不要换个说法另派；要改要求就再调用一次。"}}
 }
 
-// notAround refuses work that is on the board as something major the user has not agreed to: leaving out its id must not
-// lead around them.
-func (m *Manager) notAround(ctx context.Context, me kin, title string) error {
-	if strings.TrimSpace(title) == "" {
-		return nil
-	}
-	open, err := m.opt.Store.OpenTodos(ctx)
-	if err != nil {
-		return err
-	}
-	dropped, err := m.Dropped(ctx)
-	if err != nil {
-		return err
-	}
-	for _, t := range append(open, dropped...) {
-		if t.Major == "" || t.Approved || !m.looksAfter(m.categoryOf(me), t.Project) || !alike(t.Title, title) {
-			continue
-		}
-		switch t.State {
-		case protocol.TodoNext:
-			return &UserError{fmt.Sprintf("任务板上的 %s「%s」就是这件事，还在等用户批准。带上 todo_id 再派，你写的要求会留到用户批准", t.ID, t.Title)}
-		case protocol.TodoLater, protocol.TodoDropped:
-			return &UserError{fmt.Sprintf("用户没有同意做「%s」：%s。用户想做时会自己在任务板上拿出来", t.Title, orElse(t.Note, "没写原因"))}
-		}
-	}
-	return nil
-}
-
 // answerSoon acts on what the user said of t, if that is still to be done.
 func (m *Manager) answerSoon(t protocol.Todo) {
 	if t.Ask == nil || !t.Ask.Answered || m.closing.Load() {

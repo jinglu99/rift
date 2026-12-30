@@ -48,9 +48,7 @@ it('asks every device that is there, and shows what one has found before the res
   expect(screen.getByText(/修好了/)).toBeOnTheScreen();
   expect(screen.getByText('mbp · w')).toBeOnTheScreen();
   await slow.fail(new RiftError(502, '设备暂时连不上'));
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    'box 暂时搜不到：设备暂时连不上',
-  );
+  expect(screen.getByText('box 暂时搜不到：设备暂时连不上')).toBeOnTheScreen();
   expect(
     f.client.run.mock.calls.filter(([r]) => /search/.test(r.path)),
   ).toHaveLength(2);
@@ -65,6 +63,24 @@ it('says when nothing was found', async () => {
   });
   await type('x');
   expect(screen.getByText('没有找到相关任务。')).toBeOnTheScreen();
+});
+
+it('says which devices were not searched', async () => {
+  await openApp({
+    url: '/search',
+    devices: three,
+    prep: (f) => {
+      f.reply('GET', at('nA', 'x'), []);
+      f.reply('GET', at('nB', 'x'), []);
+    },
+  });
+  await type('x');
+  expect(
+    screen.getByText('能搜到的设备上没有找到相关任务。'),
+  ).toBeOnTheScreen();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'nas 暂时搜不到：这台设备现在离线',
+  );
 });
 
 it('searches one project where that is, and says which of its devices are away', async () => {

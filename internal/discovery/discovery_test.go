@@ -624,12 +624,18 @@ func TestRunTellsOfNothingBeforeTheListWasRead(t *testing.T) {
 	if n := told.Load(); n != 0 {
 		t.Fatalf("told %d times of a list nobody has read", n)
 	}
+	if d.Listed() {
+		t.Error("an empty directory passes for all the devices there are")
+	}
 	down.Store(false)
 	waitFor(t, "being told once the list was read, also of an empty one", func() bool { return told.Load() > 0 })
 	down.Store(true)
 	time.Sleep(30 * time.Millisecond)
 	n := told.Load()
 	waitFor(t, "being told during an outage", func() bool { return told.Load() > n })
+	if !d.Listed() {
+		t.Error("what was read is forgotten in an outage")
+	}
 }
 
 type serverFunc func() ([]protocol.AccessibleDevice, error)
