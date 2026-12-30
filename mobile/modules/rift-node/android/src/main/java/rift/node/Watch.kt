@@ -80,11 +80,18 @@ object Watch {
 
   fun dismiss(ctx: Context, key: String) = manager(ctx).cancel(key, 0)
 
+  // Off the lock screen: only the notification itself can say so, the system drops it from a channel (decision 0258).
   fun standing(ctx: Context): Notification = quiet(ctx)
     .setContentTitle("Rift 在后台保持连接")
     .setContentText("任务要你处理、做完或出错时会通知你")
     .setOngoing(true)
+    .setOnlyAlertOnce(true)
+    .setVisibility(Notification.VISIBILITY_SECRET)
     .build()
+
+  // Whether the user lets the standing notification be seen at all.
+  fun showsStanding(ctx: Context) = manager(ctx).areNotificationsEnabled() &&
+    manager(ctx).getNotificationChannel(LINK)?.importance != NotificationManager.IMPORTANCE_NONE
 
   // One that makes no sound and opens the app.
   fun quiet(ctx: Context): Notification.Builder {
@@ -95,15 +102,27 @@ object Watch {
 
 // WatchService keeps the process and its connections alive while the app is put away.
 class WatchService : Service() {
-  override fun onBind(i: Intent?): IBinder? = null
+  companion object {
+    // Whether its notification could be seen when it was put up; null while the service does not run.
+    @Volatile private var shown: Boolean? = null
 
-  override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
-    Watch.channels(this)
-    val n = Watch.standing(this)
-    if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-    else startForeground(1, n)
-    val ctx = applicationContext
-    thread {
+    fun intent(ctx: Context) = Intent(ctx, WatchService::class.java)
+
+    // Coming forward again puts the notification up as new, so it is only done after the service ended or the user let
+    // the notification be seen.
+    private fun settled(ctx: Context) = shown == Watch.showsStanding(ctx)
+
+    fun start(ctx: Context) {
+      if (settled(ctx)) watch(ctx) else ctx.startForegroundService(intent(ctx))
+    }
+
+    fun stop(ctx: Context) {
+      ctx.stopService(intent(ctx))
+      // onDestroy comes later, and the service may be asked for again before it.
+      shown = null
+    }
+
+    private fun watch(ctx: Context) = thread {
       try {
         Watch.start(ctx)
       } catch (e: Exception) {
@@ -111,7 +130,25 @@ class WatchService : Service() {
         Log.w("Rift", "watch: ${e.message}")
       }
     }
+  }
+
+  override fun onBind(i: Intent?): IBinder? = null
+
+  override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
+    Watch.channels(this)
+    if (!settled(this)) {
+      val n = Watch.standing(this)
+      if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+      else startForeground(1, n)
+      shown = Watch.showsStanding(this)
+    }
+    watch(applicationContext)
     // The system may end it; it comes back without the screens.
     return START_STICKY
+  }
+
+  override fun onDestroy() {
+    shown = null
+    super.onDestroy()
   }
 }

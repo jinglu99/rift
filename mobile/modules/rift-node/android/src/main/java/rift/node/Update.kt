@@ -125,7 +125,7 @@ class ReplacedReceiver : BroadcastReceiver() {
     if (i.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
     if (Watch.inBackground(ctx)) {
       try {
-        ctx.startForegroundService(Intent(ctx, WatchService::class.java))
+        ctx.startForegroundService(WatchService.intent(ctx))
       } catch (e: Exception) {
         // It is started again with the app.
         Log.w("Rift", "watch after update: ${e.javaClass.simpleName}")
