@@ -318,7 +318,14 @@ export type FeedItem =
     }
   | { kind: 'error'; key: string; text: string }
   // from is the conversation it speaks of, when it leads to one.
-  | { kind: 'note'; key: string; text: string; from?: MessageFrom }
+  // limit is the boss, by its category, whose limit on models it is about.
+  | {
+      kind: 'note';
+      key: string;
+      text: string;
+      from?: MessageFrom;
+      limit?: string;
+    }
   // What the agent changed in its memory; undone once the user took it back.
   | { kind: 'memory'; key: string; note: MemoryNote; undone: boolean }
   // Why the task goes on with the memory of Claude Code itself.
@@ -333,6 +340,7 @@ const noteItem = (e: Event): Extract<FeedItem, { kind: 'note' }> => ({
   key: `${e.seq}`,
   text: e.text ?? '',
   ...(e.from?.length ? { from: e.from[0] } : {}),
+  ...(e.limit_of ? { limit: e.limit_of } : {}),
 });
 
 const answerItem = (
@@ -1377,6 +1385,7 @@ export function answerInTask(ask: Event | undefined): string {
   if (ask?.tool === planTool) return '去确认';
   // What goes from one boss to another is to be read whole, with where it gets to; so is what a new project is.
   return betweenBosses(ask?.tool) ||
+    ask?.limit_of ||
     ask?.tool === createProjectTool ||
     asksForEnvVar(ask) ||
     ask?.env_vars?.length ||

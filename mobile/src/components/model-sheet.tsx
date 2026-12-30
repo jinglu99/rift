@@ -9,6 +9,7 @@ import {
   takesEffort,
 } from '@shared/agentpick';
 import { agentName } from '@shared/format';
+import type { Barred } from '@shared/sources';
 import type { AgentKind, AgentPrefs, Effort } from '@shared/types';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -44,7 +45,9 @@ export function ModelSheet(props: {
   prefs: AgentPrefs[];
   current: ModelPick | null;
   // Refuses what a task that has begun cannot be switched to.
-  check?(p: ModelPick): Availability;
+  check?(p: ModelPick): Availability & Partial<Barred>;
+  // Leads to the limit of a boss that keeps the task from a model.
+  onLimit?(category: string): void;
   error?: string;
   busy?: boolean;
   onPick(p: ModelPick): void;
@@ -80,21 +83,22 @@ export function ModelSheet(props: {
       {groups.map((g) => {
         const open = folds[g.key] ?? !g.collapsed;
         // Said before anything is tapped, as most of the list may be so.
-        const apart = g.models.every(
-          (m) =>
-            props.check?.({
-              agent,
-              host: g.host,
-              provider_id: g.provider_id,
-              model: m.id,
-              effort: '',
-            }).ok === false,
+        const said = g.models.map((m) =>
+          props.check?.({
+            agent,
+            host: g.host,
+            provider_id: g.provider_id,
+            model: m.id,
+            effort: '',
+          }),
         );
+        const apart =
+          said.every((x) => x?.ok === false) && (said[0]?.short ?? APART);
         return (
           <View key={g.key} accessibilityLabel={g.title}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={[g.title, g.usable.note, apart && APART]
+              accessibilityLabel={[g.title, g.usable.note, apart]
                 .filter(Boolean)
                 .join('，')}
               accessibilityState={{ expanded: open }}
@@ -106,7 +110,7 @@ export function ModelSheet(props: {
               </Text>
               {apart && (
                 <Text style={[styles.note, { color: c.textTertiary }]}>
-                  {APART}
+                  {apart}
                 </Text>
               )}
               <Icon
@@ -145,6 +149,12 @@ export function ModelSheet(props: {
                         <Text style={[styles.note, { color: c.textSecondary }]}>
                           {no.note}
                         </Text>
+                        {!!no.category && props.onLimit && (
+                          <Button
+                            label="去改名单"
+                            onPress={() => props.onLimit!(no.category!)}
+                          />
+                        )}
                         {props.onNewTask && (
                           <Button
                             label={`用「${pickLabel(p, place)}」新开任务`}

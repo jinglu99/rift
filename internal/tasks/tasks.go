@@ -663,7 +663,7 @@ func (m *Manager) Subscribe(buffer int) (<-chan Notice, func()) {
 func (m *Manager) broadcast(n Notice) {
 	if n.Task != nil {
 		t := *n.Task
-		t.Hushed = m.hushed(t)
+		t.Hushed, t.KeptBy = m.hushed(t), m.keptBy(kinOf(t))
 		n.Task = &t
 	}
 	m.subMu.Lock()
@@ -822,6 +822,11 @@ func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		for i := range list {
+			list[i].KeptBy = m.keptBy(kinOf(list[i]))
+		}
+	}()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	// One that is only just being made, or is being deleted, is stored but cannot be asked for: clients hear of it by itself.
@@ -839,7 +844,9 @@ func (m *Manager) Task(ctx context.Context, id string) (protocol.Task, error) {
 		return protocol.Task{}, err
 	}
 	defer t.mu.Unlock()
-	return t.t, nil
+	got := t.t
+	got.KeptBy = m.keptBy(t.kin)
+	return got, nil
 }
 
 func (m *Manager) Events(ctx context.Context, id string, since int64, limit int) ([]protocol.Event, error) {

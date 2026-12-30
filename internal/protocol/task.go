@@ -118,6 +118,9 @@ type Task struct {
 	// BackgroundRunning is how many commands and sub-agents run in the background, also after a turn ended; Status
 	// does not follow it (decision 0162). It is not stored: they end with the agent's process.
 	BackgroundRunning int `json:"background_running,omitempty"`
+	// KeptBy are the bosses, by category, whose limit on models holds for it, whether they have one now or not; none for
+	// what the user began themselves (decision 0268).
+	KeptBy []string `json:"kept_by,omitempty"`
 	// ParentTaskID is the task whose agent started this one; Role is what the task is for (decision 0204).
 	ParentTaskID string `json:"parent_task_id,omitempty"`
 	// ParentDeviceID is the device that task is on when it is another one, and ParentRole then what it is for.

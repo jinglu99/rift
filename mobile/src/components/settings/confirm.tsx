@@ -11,6 +11,7 @@ export function Confirm(props: {
   title: string;
   body: string;
   action: string;
+  cancel?: string;
   danger?: boolean;
   children?: ReactNode;
   // Resolves with an error message, or null to close it.
@@ -34,7 +35,11 @@ export function Confirm(props: {
       {props.children}
       <SheetError>{error}</SheetError>
       <View style={styles.pair}>
-        <Button label="取消" onPress={props.onClose} style={styles.half} />
+        <Button
+          label={props.cancel ?? '取消'}
+          onPress={props.onClose}
+          style={styles.half}
+        />
         <Button
           label={props.action}
           danger={props.danger ?? true}

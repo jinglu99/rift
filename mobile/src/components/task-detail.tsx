@@ -67,6 +67,7 @@ import { ForkSheet } from '@/components/fork-sheet';
 import { IconButton } from '@/components/icon-button';
 import { EditSheet } from '@/components/edit-sheet';
 import { type Held, MessageMenu } from '@/components/message-menu';
+import { HaltedDock } from '@/components/limits';
 import { CutOffDock } from '@/components/cut-off';
 import { QueueList } from '@/components/queue-list';
 import { RenameTask } from '@/components/rename-task';
@@ -789,6 +790,11 @@ export function TaskDetail(props: {
               <Text style={[styles.readOnly, quiet]}>{chatReadOnlyNote}</Text>
             ) : (
               <>
+                <HaltedDock
+                  task={task}
+                  disabled={!!blocked}
+                  onFail={(why) => setNotice(why ? `没能换：${why}` : '')}
+                />
                 <CutOffDock
                   task={task}
                   disabled={!!blocked}

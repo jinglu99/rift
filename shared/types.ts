@@ -736,6 +736,9 @@ export type Task = {
   // How many commands and sub-agents run in the background, also after a turn ended (decision 0162); riftd omits 0, and
   // riftd before it always does.
   background_running?: number;
+  // The bosses, by category, whose limit on models holds for it, whether they have one or not; none for what the user
+  // began themselves (decision 0268).
+  kept_by?: string[];
   // The branch the worktree's branch started from; empty means the project's HEAD.
   worktree_base?: string;
   // The repositories with a worktree in workdir when worktree_of is a project group (decision 0138).

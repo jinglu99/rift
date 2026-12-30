@@ -12,6 +12,7 @@ import { CHAT } from '@shared/chat';
 import { modeName } from '@shared/format';
 import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
+import { barred, limitsOn } from '@shared/sources';
 import type { DeviceTask } from '@shared/state';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -19,6 +20,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { after, AttachItems } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
+import { toLimit } from '@/components/limits';
 import { ModeSheet, modeIcon } from '@/components/mode-sheet';
 import { ModelSheet } from '@/components/model-sheet';
 import { blank, FORM, type Form } from '@/components/new-task';
@@ -104,7 +106,7 @@ function Options(
   const c = usePalette();
   const { task, at, onClose } = props;
   const { device, id } = task;
-  const { devices, deviceName, act } = useTaskStore();
+  const { devices, deviceName, act, categories } = useTaskStore();
   const client = useRiftClient();
   const { prefs } = usePrefs();
   const providers = useProviders(device);
@@ -168,7 +170,19 @@ function Options(
         place={place}
         prefs={prefs}
         current={current}
-        check={(p) => switchTo(task, p)}
+        check={(p) => {
+          const off = barred(
+            p,
+            task,
+            limitsOn(task, categories[device]),
+            providers.view,
+          );
+          return off ? { ok: false, ...off } : switchTo(task, p);
+        }}
+        onLimit={(boss) => {
+          onClose();
+          after(() => toLimit(boss));
+        }}
         busy={busy}
         error={error}
         onPick={(p) => void change(p)}

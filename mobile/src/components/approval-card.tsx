@@ -106,6 +106,11 @@ export function ApprovalCard(props: Props) {
                 {requestDetail(request, props.workdir)}
               </Text>
             )}
+            {!!request.limit_of && !!request.text && (
+              <Text style={[styles.said, { color: c.textAttention }]}>
+                {request.text}
+              </Text>
+            )}
             {letter && (
               <>
                 <Text

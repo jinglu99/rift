@@ -59,8 +59,9 @@ func (m *Manager) begunByUser(k kin) bool {
 	return false
 }
 
-// limitsOn are the bosses whose limit holds for a task of kin k: the one it works for, and the one its project belongs to.
-func (m *Manager) limitsOn(k kin) []protocol.Category {
+// keptBy are the bosses whose limit holds for a task of kin k, if they have one: the one it works for, and the one its
+// project belongs to.
+func (m *Manager) keptBy(k kin) (out []string) {
 	if m.opt.Bosses == nil || m.begunByUser(k) {
 		return nil
 	}
@@ -68,11 +69,18 @@ func (m *Manager) limitsOn(k kin) []protocol.Category {
 	if !k.bossy() && k.device == "" {
 		ids = append(ids, m.categoryOfProject(m.projectOf(k.place)))
 	}
-	var out []protocol.Category
-	for i, id := range ids {
-		if id == "" || slices.Contains(ids[:i], id) {
-			continue
+	for _, id := range ids {
+		if id != "" && !slices.Contains(out, id) {
+			out = append(out, id)
 		}
+	}
+	return out
+}
+
+// limitsOn are those of keptBy that have one.
+func (m *Manager) limitsOn(k kin) []protocol.Category {
+	var out []protocol.Category
+	for _, id := range m.keptBy(k) {
 		if c, ok := m.opt.Bosses.Get(id); ok && c.Models != nil && c.Models.On {
 			out = append(out, c)
 		}

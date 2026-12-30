@@ -12,6 +12,7 @@ import {
 } from '../../shared/agentpick';
 import { agentName } from '../../shared/format';
 import type { AgentKind, AgentPrefs, Effort } from '../../shared/types';
+import type { Barred } from '../../shared/sources';
 import { Icon } from './Icon';
 import { usePopover } from './PickMenu';
 
@@ -22,10 +23,12 @@ type BodyProps = {
   prefs: AgentPrefs[];
   current: ModelPick | null;
   // check refuses a model the caller cannot switch to (a running task); null allows any the quota allows.
-  check: ((p: ModelPick) => Availability) | null;
+  check: ((p: ModelPick) => Availability & Partial<Barred>) | null;
   onPick: (p: ModelPick) => void;
   onEffort: (e: Effort | '') => void;
   onManage: (agent: AgentKind) => void;
+  // onLimit leads to the limit of a boss that keeps the task from a model, by its category.
+  onLimit?: (category: string) => void;
   // onNewTask is offered for a model check refused.
   onNewTask?: (p: ModelPick) => void;
 };
@@ -52,6 +55,7 @@ export function ModelMenuBody(
   const engineNotes = new Map(
     (exec ? engines(exec) : []).map((e) => [e.kind, e]),
   );
+  const refusal = state.pending ? props.check?.(state.pending) : undefined;
   return (
     <div className="am-cols">
       <div className="am-agents" role="group" aria-label="Agent">
@@ -78,6 +82,15 @@ export function ModelMenuBody(
       <div className="am-models">
         {groups.map((g) => {
           const open = state.open[g.key] ?? !g.collapsed;
+          const off =
+            g.models[0] &&
+            props.check?.({
+              agent: state.agent,
+              host: g.host,
+              provider_id: g.provider_id,
+              model: g.models[0].id,
+              effort: '',
+            }).short;
           return (
             <div
               key={g.key}
@@ -99,8 +112,8 @@ export function ModelMenuBody(
                 <Icon name={open ? 'chevron-down' : 'chevron'} size={11} />
                 <span className="mi-label">
                   {g.title}
-                  {!g.usable.ok && (
-                    <span className="mi-hint">{g.usable.note}</span>
+                  {(!g.usable.ok || off) && (
+                    <span className="mi-hint">{off ?? g.usable.note}</span>
                   )}
                 </span>
               </button>
@@ -149,7 +162,16 @@ export function ModelMenuBody(
         })}
         {state.pending && props.onNewTask && (
           <div className="am-pending">
-            <span className="mi-hint">{props.check?.(state.pending).note}</span>
+            <span className="mi-hint">{refusal?.note}</span>
+            {refusal?.category && props.onLimit && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => props.onLimit!(refusal.category!)}
+              >
+                去改名单
+              </button>
+            )}
             <button
               type="button"
               className="btn"

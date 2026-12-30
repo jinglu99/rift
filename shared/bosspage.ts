@@ -9,6 +9,7 @@ import type {
   Category,
   Device,
   Event,
+  ModelLimit,
   ReachMode,
   StartBossRequest,
 } from './types';
@@ -228,14 +229,33 @@ export function living(
   });
 }
 
+// within is whether all that to may use, l allows as well (decision 0268).
+const within = (to: ModelLimit | undefined, l: ModelLimit | undefined) =>
+  !l?.on ||
+  (!!to?.on &&
+    to.sources.every((a) =>
+      l.sources.some(
+        (x) =>
+          x.source === a.source && (!x.host || !a.host || x.host === a.host),
+      ),
+    ));
+
 const alike = (a: string[] = [], b: string[] = []): boolean =>
   a.length === b.length && a.every((x) => b.includes(x));
 
 // reaches is what happens now before the boss of c writes to that of to (decision 0214).
 export function reaches(c: Category, to: Category): ReachMode {
   const said = c.reach?.[to.id];
-  if (!said) return alike(c.devices, to.devices) ? 'free' : 'ask';
+  if (!said)
+    return alike(c.devices, to.devices) && within(to.models, c.models)
+      ? 'free'
+      : 'ask';
   if (said.mode !== 'free') return said.mode;
+  if (
+    !within(to.models, c.models) &&
+    !(said.models && within(to.models, said.models))
+  )
+    return 'ask';
   const now = to.devices ?? [];
   return said.devices.length === 0 ||
     (now.length > 0 && now.every((d) => said.devices.includes(d)))
@@ -264,6 +284,12 @@ export const reachModes: Record<ReachMode, string> = {
   never: '不许发',
 };
 
+// newModels says that what c's boss writes to that of to may get to models it may not use itself; '' for none.
+export const newModels = (c: Category, to: Category): string =>
+  within(to.models, c.models)
+    ? ''
+    : `${to.ways.name}能用的模型，有的不在${c.ways.name}的名单里`;
+
 // reachNote is the line below one direction in settings.
 export function reachNote(
   c: Category,
@@ -271,8 +297,10 @@ export function reachNote(
   name: (device: string) => string,
 ): string {
   const more = newPlaces(c, to, name);
+  const models = newModels(c, to);
   if (c.reach?.[to.id]?.mode === 'free' && reaches(c, to) === 'ask')
-    return `${to.ways.name}能用的设备变多了，所以重新问你`;
+    return `${to.ways.name}能用的${models ? '模型' : '设备'}变多了，所以重新问你`;
+  if (models) return `${models}。发过去，内容可能会到那里`;
   return more ? `${more}。发过去，内容就到了那里` : '两边能用的设备一样';
 }
 
@@ -295,13 +323,18 @@ export function letterOf(
   const to = all?.find((c) => !c.off && c.ways.name === called);
   if (!betweenBosses(ask.tool) || !boss || !to) return undefined;
   const more = newPlaces(boss, to, name);
+  const models = newModels(boss, to);
   return {
     from: boss,
     to,
-    warn: !!more,
-    note: more
-      ? `${more}。同意后，这段话会到那里。`
-      : `同意后，${to.ways.name}会看到这段话。`,
+    warn: !!more || !!models,
+    note:
+      [
+        more && `${more}。同意后，这段话会到那里。`,
+        models && `${models}。同意后，这段话可能会发给它们。`,
+      ]
+        .filter(Boolean)
+        .join('') || `同意后，${to.ways.name}会看到这段话。`,
   };
 }
 
@@ -446,6 +479,11 @@ export function deviceRows(p: {
       note: [
         home && `${c.ways.name}住在这台`,
         !on && `不做${c.ways.name}的事`,
+        !on &&
+          c.models?.on &&
+          own &&
+          !own.d.info.model_limits &&
+          'Rift 太旧，不认识模型名单，更新后才能打开',
         on && n > 0 && `${n} 个项目`,
         own && !own.online && '离线',
       ]

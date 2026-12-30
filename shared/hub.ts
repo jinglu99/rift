@@ -35,7 +35,10 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
     asks: '想给一台设备加一个技能或 MCP',
   },
   [hubTool('update_status')]: { label: '更新自己的进展' },
-  [hubTool('ask_task')]: { label: '请做这件事的 Agent 回答' },
+  [hubTool('ask_task')]: {
+    label: '请做这件事的 Agent 回答',
+    asks: '想问做这件事的 Agent',
+  },
   [askBossTool]: { label: '请另一个总管帮忙', asks: '想请别的总管帮忙' },
   [answerBossTool]: {
     label: '把结果发给请它帮忙的总管',
