@@ -327,8 +327,7 @@ function Scope({ on, scope }: { on: string; scope: string }) {
             label={m.title}
             note={[
               m.conflict ? '有冲突' : '',
-              same.has(m.id) ? '标题一样' : '',
-              m.summary,
+              (same.has(m.id) ? '标题一样 · ' : '') + m.summary,
               memoryBy(m, nameOf, now),
             ]
               .filter(Boolean)

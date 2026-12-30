@@ -2,15 +2,50 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>少见的情况：每一种都写明原因，拿不准的不传</title>
+<title>不放、移走、换总管、后来加仓库地址</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="./places/rift.css">
 </head>
 <body>
 <x-dc>
 <helmet>
 <style>
-body{margin:0}
+:root { --color-bg: #f9f9f6; --color-surface: #fffffc; --color-fill: #eaeae6; --color-separator: #ccccc8; --color-border-strong: #858581; --color-ink: #0f0f0f; --color-ink-2: #4d4d4a; --color-ink-3: #686864; --color-attention: #ea6b17; --color-done: #2aae5b; --font-sans: -apple-system, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif; }
+body {margin:0;color:var(--color-ink);font-family:var(--font-sans);-webkit-font-smoothing:antialiased}
+* {box-sizing:border-box}
+button, input {font-family:inherit}
+.nd { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--color-done); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; font: 600 13px/18px var(--font-sans); white-space: nowrap; }
+.btn.secondary { background: var(--color-fill); color: var(--color-ink); }
+.gh-note { margin-top: 8px; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.pv-mbox { overflow: hidden; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-bg); }
+.pv-mrow { position: relative; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; font: 400 13px/18px var(--font-sans); cursor: pointer; }
+.pv-mrow + .pv-mrow { border-top: 0.5px solid color-mix(in srgb, var(--color-separator) 55%, transparent); }
+.pv-mdn { font: 400 12px/16px var(--font-sans); color: var(--color-ink-3); }
+.pv-tag { margin-left: auto; font: 400 11px/16px var(--font-sans); color: var(--color-ink-3); white-space: nowrap; }
+.pv-banner { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 8px; background: color-mix( in srgb, var(--color-attention) 9%, var(--color-surface) ); font: 400 12.5px/18px var(--font-sans); color: var(--color-ink-2); }
+.pv-banner > svg { flex: none; margin-top: 1px; color: var(--color-attention); }
+.pv-mrow.ev-pick { height: 40px; padding: 0 12px; }
+.mm-banner { align-items: center; margin: 0 0 16px; }
+.mm-banner > div { flex: 1; }
+.mm-picks { border-radius: 12px; background: var(--color-surface); }
+.mm-picks + .mm-banner { margin-top: 10px; }
+.mm-link { padding: 0 4px; border: 0; background: transparent; font: inherit; font-weight: 500; color: var(--color-ink-2); text-decoration: underline; text-decoration-color: var(--color-separator); text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
+.pv-mrow .pv-mdn {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-mrow .mm-link {font-size:12px}
+.pv-mrow .nd {flex:none}
+.ev-pick .nd.wait {width:7px;height:7px;border:1.5px solid var(--color-border-strong);background:transparent}
+.ev-pick .nd.warn {background:var(--color-attention)}
+.ev-pick .nd.none {background:transparent}
+.pv-mrow .dim {color:var(--color-ink-3)}
+.sheet {padding:28px 32px;background:var(--color-bg)}
+.sheet h2 {margin:0 0 4px;font:600 15px/22px var(--font-sans)}
+.sheet .say {margin:0 0 10px;font:400 13px/20px var(--font-sans);color:var(--color-ink-2)}
+.sheet section {margin-bottom:28px}
+.cols {display:grid;grid-template-columns:1fr 1fr;gap:4px 40px}
+table {width:100%;border-collapse:collapse;font:400 14px/22px var(--font-sans);background:var(--color-surface)}
+th, td {padding:12px 14px;border:.5px solid var(--color-separator);text-align:left;vertical-align:top}
+th {font-weight:600;background:var(--color-fill)}
+td small {display:block;font-size:12px;line-height:18px;color:var(--color-ink-3)}
 </style>
 </helmet>
 <div class="sheet" style="width:1280px;height:750px"><div class="cols">

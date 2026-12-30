@@ -2,26 +2,41 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>手机端：一个项目</title>
+<title>手机端：一个项目，下面写明在哪几台上</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="./pages/tokens.css">
-<link rel="stylesheet" href="./pages/desktop.css">
-<link rel="stylesheet" href="./pages/envvars/providers.css">
-<link rel="stylesheet" href="./pages/memory/env.css">
 </head>
 <body>
 <x-dc>
 <helmet>
 <style>
-body{margin:0}
+:root { --color-surface: #fffffc; --color-fill: #eaeae6; --color-separator: #ccccc8; --color-ink: #0f0f0f; --color-ink-3: #686864; --font-sans: -apple-system, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif; }
+body {margin:0;color:var(--color-ink);font-family:var(--font-sans);-webkit-font-smoothing:antialiased}
+* {box-sizing:border-box}
+button, input {font-family:inherit}
+.ph {width:390px;height:844px;background:#F9F9F6;overflow:hidden;font-family:var(--font-sans);color:#0F0F0F;padding-top:20px}
+.ph .hd {display:flex;align-items:center;min-height:56px;padding:0 8px}
+.ph .hd button {display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:inherit}
+.ph .hd h1 {margin:0 0 0 4px;font-size:22px;line-height:30px;font-weight:700}
+.ph .bd {padding:0 20px}
+.ph .n {font-size:13px;line-height:19px;padding-top:8px;color:#686864;margin:0}
+.ph .h {font-size:14px;line-height:20px;font-weight:600;padding:16px 0 4px;color:#4D4D4A;margin:0}
+.ph .g {padding-top:8px}
+.ph .e {display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 0;border:0;border-bottom:.5px solid #E3E3DD;background:none;text-align:left;color:inherit}
+.ph .w {flex:1;min-width:0}
+.ph .l {display:block;font-size:16px;line-height:22px}
+.ph .u {display:block;font-size:13px;line-height:18px;color:#686864}
+.ph .u.warn, .ph .v.warn {color:#A84A0B}
+.ph .v {font-size:15px;line-height:21px;color:#4D4D4A;text-align:right;flex:none;max-width:55%}
+.ph svg {flex:none}
+.ph .f label {display:block;font-size:14px;line-height:20px;font-weight:600;color:#4D4D4A;padding:12px 0 6px}
+.ph .f input {width:100%;height:48px;border:0;border-radius:12px;padding:0 14px;font-size:16px;background:#EDEDE8;color:#686864}
+table {width:100%;border-collapse:collapse;font:400 14px/22px var(--font-sans);background:var(--color-surface)}
+th, td {padding:12px 14px;border:.5px solid var(--color-separator);text-align:left;vertical-align:top}
+th {font-weight:600;background:var(--color-fill)}
+td small {display:block;font-size:12px;line-height:18px;color:var(--color-ink-3)}
 </style>
 </helmet>
-<div class="ph3" style="width:390px;height:844px"><header><button aria-label="返回"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="m15 18-6-6 6-6"></path></svg></button><h1>rift</h1></header><div class="pb">
-<div class="grp">
-<button class="mr"><span class="body"><span class="nm">发布流程<span class="tagw">有冲突</span></span><span class="nt">先推 dev 等 CI，负责人确认后才能进 main</span><span class="by">今天</span></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="m9 18 6-6-6-6"></path></svg></button>
-<button class="mr"><span class="body"><span class="nm">重启服务的命令交给用户执行</span><span class="nt">会中断对话的步骤由用户自己跑</span><span class="by">昨天 · Work</span></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="m9 18 6-6-6-6"></path></svg></button>
-<button class="mr"><span class="body"><span class="nm">手机安装包放在下载目录</span><span class="nt">打完包放到 ~/Downloads</span><span class="by">12 月 18 日 · 你手动添加</span></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="m9 18 6-6-6-6"></path></svg></button>
-</div></div></div>
+<div class="ph"><div class="hd"><button aria-label="返回"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg></button><h1>菜谱网站</h1></div><div class="bd"><div class="f"><label>搜索记忆</label><input aria-label="搜索记忆" placeholder="搜索"></div><div class="g"><p class="h">13 条记忆</p><button class="e"><span class="w"><span class="l">图片压到 200 KB 以内</span><span class="u">首页图片太大时手机打开很慢<br>今天 · 书房电脑 · 任务“换首页图”</span></span><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg></button><button class="e"><span class="w"><span class="l">发布前先看预览</span><span class="u warn">标题一样 · 用户要先在预览地址看一遍再发布<br>12 月 20 日 · 书房电脑</span></span><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg></button><button class="e"><span class="w"><span class="l">添加记忆</span></span><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg></button></div><div class="g"><p class="h">在哪几台上</p><div class="e"><span class="w"><span class="l">书房电脑</span><span class="u">有这个项目</span></span><span class="v">13 条</span></div><div class="e"><span class="w"><span class="l">客厅 Mac</span><span class="u">有这个项目</span></span><span class="v">已同步</span></div><div class="e"><span class="w"><span class="l">旧笔记本</span><span class="u">你移除过，不传</span></span></div><div class="e"><span class="w"><span class="l">公司电脑</span><span class="u">没有这个项目，不传</span></span></div><p class="n">归「阿橙」管，它不限设备。要改请在电脑上改。</p></div></div></div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {}

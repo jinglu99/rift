@@ -1627,7 +1627,7 @@ describe('what agents remember', () => {
     expect(
       screen.getByText(/归「小北」管，只放在它能用的设备上/),
     ).toBeOnTheScreen();
-    expect(screen.getAllByText(/^标题一样 /)).toHaveLength(2);
+    expect(screen.getAllByText(/^标题一样 · /)).toHaveLength(2);
   });
 
   it('changes a memory as of the version read', async () => {
