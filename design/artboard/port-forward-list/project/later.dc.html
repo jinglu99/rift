@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>建议以后再做：手动新加一个转发</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/board.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1000px; height: 420px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1000px; height: 420px"><div class="stage"><div class="cols" style="gap:60px"><div class="c" style="width:420px"><section class="pf " aria-label="端口转发" style=""><div class="pf-h"><div><h3>端口转发</h3><p>只列这台电脑上的。30 分钟没有网页连着就自动关。</p></div><button class="btn ghost sm">全部关掉</button></div><div class="pf-l"><div class="pf-d"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 21h8M12 17v4"></path></svg><b>客厅电脑</b></div><div class="pf-row"><div class="pf-w"><div class="pf-a"><span>端口 5173</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M5 12h14M12 5l7 7-7 7"></path></svg><span class="mono">localhost:5173</span></div><button class="pf-t">任务：商品页加上评论</button><div class="pf-s"><i class="nd"></i>有网页连着，不会自动关</div></div><div class="pf-b"><button class="btn secondary sm">打开</button><button class="ibtn icon" aria-label="复制地址" title="复制地址"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M8 8h12v12H8zM16 8V4H4v12h4"></path></svg></button><button class="ibtn icon" aria-label="关掉 5173" title="关掉"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div></div></div><form class="pf-add"><label>设备<span class="sel">客厅电脑<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="m6 9 6 6 6-6"></path></svg></span></label><label>端口<input value="5432" aria-label="端口"></label><button type="button" class="btn secondary sm">转发</button></form><div class="pf-g none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span>没有开放给别人的网页</span></div></section></div><div class="c" style="width:420px"><h2 class="big">先不放进第一版</h2><ul class="rules"><li><b>现在就能绕过去</b>在那台设备的任何一个任务里打开「浏览器」，输入 localhost 加端口，效果一样。</li><li><b>会多一层提醒</b>手动填的多半不是网页，比如数据库。转发期间，这台电脑上的其他程序也连得上它，要另写提醒。</li><li><b>以后加很容易</b>内部接口已经有了，只差面板底下这一行。</li></ul></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":420}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
