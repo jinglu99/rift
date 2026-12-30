@@ -59,6 +59,7 @@ import {
 import { NewGroupDialog } from './NewGroupDialog';
 import { useDownloads } from './ProjectRepos';
 import { PastedStrip, typed, usePastes } from './Pasted';
+import { type About, sameOn } from '../../shared/sameproject';
 import type { DeviceTask } from '../../shared/state';
 import type {
   AgentKind,
@@ -311,6 +312,8 @@ export function NewTask(props: {
     prompt?: string;
     // The thing on the board the task is to do.
     todo?: string;
+    // The project of that thing, to be found again on another device.
+    about?: About;
   };
   onManageProjects: () => void;
   // Whether something is written here that is not sent yet: the page then stays while another one shows.
@@ -431,8 +434,13 @@ export function NewTask(props: {
   // Default to "对话" or the most recently used project, and redo it as the list arrives.
   const canChat = chosen.mine;
   const { tasks } = props;
+  const { about, device: home, workdir: from } = initial;
   useEffect(() => {
     const fallback = () => {
+      if (about) {
+        const back = target === home ? from : undefined;
+        return back || (sameOn(about, projects) ?? '');
+      }
       const d = defaultPick(tasks, target, projects);
       return d === CHAT && !canChat
         ? (sortProjects(projects)[0]?.path ?? '')
@@ -443,7 +451,7 @@ export function NewTask(props: {
       if (w === CHAT) return canChat ? w : fallback();
       return w && projects.some((p) => p.path === w) ? w : fallback();
     });
-  }, [projects, tasks, target, canChat, picked]);
+  }, [projects, tasks, target, canChat, picked, about, home, from]);
 
   const chat = workdir === CHAT;
   const project = projects.find((p) => p.path === workdir);
@@ -795,11 +803,13 @@ export function NewTask(props: {
                         chat={canChat}
                         value={workdir}
                         empty={
-                          chosen.id && !chosen.mine
-                            ? '这台设备还没有项目，请在它上面添加'
-                            : chosen.id
-                              ? '这台设备还没有项目'
-                              : '还没有项目'
+                          projects.length > 0
+                            ? '选一个项目'
+                            : chosen.id && !chosen.mine
+                              ? '这台设备还没有项目，请在它上面添加'
+                              : chosen.id
+                                ? '这台设备还没有项目'
+                                : '还没有项目'
                         }
                         onPick={pickProject}
                         onNewGroup={

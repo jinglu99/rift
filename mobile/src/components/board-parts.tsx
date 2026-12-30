@@ -148,7 +148,7 @@ export function useBoardActs(onGone?: () => void) {
   const [text, setText] = useState('');
   const [day, setDay] = useState('');
   const [error, setError] = useState('');
-  const { putTodo } = useTaskStore();
+  const { projects, putTodo } = useTaskStore();
   const run = useCallback(
     async (device: string, route: Parameters<typeof ask>[0]) => {
       const r = await ask<Todo | null>(route);
@@ -168,7 +168,11 @@ export function useBoardActs(onGone?: () => void) {
       workdir: t.project ?? '',
       touched: !!t.project,
       whom: '',
-      todo: { id: t.id, device: t.device },
+      todo: {
+        id: t.id,
+        device: t.device,
+        about: t.place ?? projects[t.device]?.find((p) => p.path === t.project),
+      },
     } satisfies Form);
     router.push('/new');
   };

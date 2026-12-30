@@ -121,6 +121,7 @@ import { taskPlace } from '../../shared/chat';
 import type { Quote } from '../../shared/quote';
 import { type ListedProject, projectNamer } from '../../shared/projects';
 import {
+  type About,
   placeKey,
   placesOf,
   sameProjects,
@@ -240,6 +241,7 @@ export function App(props: { onAppearance: () => void }) {
     pick?: ModelPick;
     prompt?: string;
     todo?: string;
+    about?: About;
   }>({});
   // The board shows instead of a task or the new-task page.
   const [board, setBoard] = useState(false);
@@ -655,6 +657,10 @@ export function App(props: { onAppearance: () => void }) {
       workdir: t.project,
       prompt: startPrompt(t),
       todo: t.id,
+      about:
+        t.place ??
+        projects[t.device]?.find((p) => p.path === t.project) ??
+        undefined,
     });
     select(null);
   };

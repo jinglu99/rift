@@ -16,6 +16,7 @@ import { modeName } from '@shared/format';
 import { groupLabel } from '@shared/groupworktree';
 import { projectLabels, sortProjects } from '@shared/projects';
 import { routes } from '@shared/routes';
+import { type About, sameOn } from '@shared/sameproject';
 import { dirName } from '@shared/state';
 import type {
   CreateTaskRequest,
@@ -198,7 +199,7 @@ export type Form = {
   // Whom it is for, as whomOf says; '' is a new agent, null follows the last one.
   whom: string | null;
   // The thing on the board the task is to do, on the device it was opened with.
-  todo?: { id: string; device: string };
+  todo?: { id: string; device: string; about?: About };
 };
 
 export const blank: Form = {
@@ -311,7 +312,10 @@ export function NewTask(props: { device?: string; dir?: string }) {
             (w === CHAT ? canChat : list.some((p) => p.path === w))
           )
             return f;
-          const d = defaultPick(Object.values(tasks), device, list);
+          const about = f.todo?.about;
+          const d = about
+            ? (sameOn(about, list) ?? '')
+            : defaultPick(Object.values(tasks), device, list);
           return {
             ...f,
             workdir: d === CHAT && !canChat ? (list[0]?.path ?? '') : d,

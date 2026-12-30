@@ -658,9 +658,21 @@ describe('one thing', () => {
         dev('nB', '客厅电脑', true),
       ],
       prep: (f) => {
-        f.client.projects.mockResolvedValue([
-          { path: '/w', name: 'web', default_name: true, init_script: '' },
-        ]);
+        const web = { name: 'web', default_name: true, init_script: '' };
+        const repo = 'github.com/me/web';
+        f.client.projects.mockImplementation(async (device) =>
+          device === 'nA'
+            ? [{ ...web, path: '/w', repo }]
+            : [
+                {
+                  ...web,
+                  path: '/x',
+                  name: 'x',
+                  last_used_at: '2026-12-26T08:00:00Z',
+                },
+                { ...web, path: '/srv/web', repo },
+              ],
+        );
       },
     });
     await press('更多');
@@ -680,6 +692,7 @@ describe('one thing', () => {
     expect(f.client.createTask).toHaveBeenCalledWith(
       'nB',
       expect.objectContaining({
+        workdir: '/srv/web',
         todo_id: 'n',
         todo_device_id: 'nA',
         todo_task_id: 't_9',
