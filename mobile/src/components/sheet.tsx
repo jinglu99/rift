@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   AppState,
   KeyboardAvoidingView,
@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,18 +31,26 @@ export function afterSheet(fn: () => void) {
   const late = setTimeout(go, 600);
 }
 
+// What a sheet that scrolls by itself has: how high it may be, and how much of that the system's own bar lies over.
+export type SheetRoom = { room: number; bottom: number };
+
 // Sheet is a panel at the bottom of the page, or in its middle where there is room; a tap beside it closes it.
 export function Sheet(props: {
   label: string;
   // Said at its top; label alone only names it for screen readers.
   title?: string;
   onClose(): void;
-  children: ReactNode;
+  // It scrolls as a whole, unless it is told what room there is and sees to that itself.
+  children: ReactNode | ((has: SheetRoom) => ReactNode);
 }) {
   const c = usePalette();
   const split = useSplit();
+  const window = useWindowDimensions().height;
+  // What there really is, which the window alone does not tell on every Android.
+  const [high, setHigh] = useState(window);
   // Above the system's own bar, which on Android lies over the app.
   const bottom = Math.max(useSafeAreaInsets().bottom, space.lg);
+  const { children } = props;
   return (
     <Modal
       transparent
@@ -58,6 +67,7 @@ export function Sheet(props: {
       <KeyboardAvoidingView
         behavior="padding"
         pointerEvents="box-none"
+        onLayout={(e) => setHigh(e.nativeEvent.layout.height)}
         style={split ? styles.middle : styles.bottom}
       >
         <View
@@ -68,24 +78,33 @@ export function Sheet(props: {
             { backgroundColor: c.bg },
           ]}
         >
-          <ScrollView
-            bounces={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              styles.in,
-              { paddingBottom: split ? space.lg : bottom },
-            ]}
-          >
-            {!!props.title && (
-              <Text
-                accessibilityRole="header"
-                style={[styles.title, { color: c.text }]}
-              >
-                {props.title}
-              </Text>
-            )}
-            {props.children}
-          </ScrollView>
+          {typeof children === 'function' ? (
+            <View style={[styles.in, styles.own]}>
+              {children({
+                room: Math.floor(split ? high * CARD : high - ABOVE) - space.lg,
+                bottom: split ? space.lg : bottom,
+              })}
+            </View>
+          ) : (
+            <ScrollView
+              bounces={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={[
+                styles.in,
+                { paddingBottom: split ? space.lg : bottom },
+              ]}
+            >
+              {!!props.title && (
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.title, { color: c.text }]}
+                >
+                  {props.title}
+                </Text>
+              )}
+              {children}
+            </ScrollView>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -301,17 +320,22 @@ export function SheetError({ children }: { children: string }) {
   );
 }
 
+// How much of the page stays in sight above it, and how much of the page it may take in the middle.
+const ABOVE = 64;
+const CARD = 0.84;
+
 const styles = StyleSheet.create({
   veil: { ...StyleSheet.absoluteFill, opacity: 0.4 },
-  bottom: { flex: 1, justifyContent: 'flex-end', paddingTop: 64 },
+  bottom: { flex: 1, justifyContent: 'flex-end', paddingTop: ABOVE },
   middle: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   sheet: { flexShrink: 1, overflow: 'hidden' },
   low: {
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
   },
-  card: { width: 420, maxHeight: '84%', borderRadius: radius.sheet },
+  card: { width: 420, maxHeight: `${CARD * 100}%`, borderRadius: radius.sheet },
   in: { paddingHorizontal: 20, paddingTop: space.lg },
+  own: { flexShrink: 1 },
   title: {
     fontSize: 20,
     lineHeight: 28,
