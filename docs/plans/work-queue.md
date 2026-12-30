@@ -1,7 +1,7 @@
 # 派活排队：满了先收下，有空位由 Rift 自动开始
 
-> 日期：2026-12-30 ｜ 状态：图和方案已出，等负责人看图；没有写代码
-> 界面稿：`design/artboard/work-queue/`；定下来后新写一条决策，修改 [0221](../decisions/0221-approve-in-the-conversation.md) 第 5 条的存法、[0209](../decisions/0209-idle-devices-begin-by-themselves.md) 在设置里的位置
+> 日期：2026-12-30 ｜ 状态：负责人看图后说“按推荐”（决策 [0270](../decisions/0270-work-waits-in-line.md)）；第 1 步的后台已写，界面还没写
+> 界面稿：`design/artboard/work-queue/`；修改 [0221](../decisions/0221-approve-in-the-conversation.md) 第 5 条的存法、[0209](../decisions/0209-idle-devices-begin-by-themselves.md) 在设置里的位置
 
 ## 1. 现在是什么样（查过代码，基线 35334eb7）
 
@@ -95,7 +95,7 @@
 
 轮到时不叫醒总管，只在它的对话里留一行“排到了，已经开始”；它下次醒来会看到。没能开始才叫醒它。
 
-## 6. 原来的任务接着做，任务板怎么跟上（第 1 步）
+## 6. 原来的任务接着做，任务板怎么跟上（第 1 步只拦重复派，其余第 2 步）
 
 - `start_task` 加 `task_id`：让这个任务接着做这件事。也排队；轮到时把要求发给它，任务板写明由它在做。`task_id` 和分支、模型不能一起写。
 - 放回「接下来」时留下原来是谁做的（`last_task_id`）。再派这件时，那个任务还在，就先不派，问总管是让它接着做还是换一个；它正在做着就直接拒绝。
@@ -119,7 +119,7 @@
 
 ## 9. 协议、数据库、新旧混用
 
-`protocol.Version` 和数据库都不变，全部是可选字段：`Todo.queue`、`Todo.last_task_id`；`TodoList.hands`（每位总管：上限、在做几件、是哪些任务、停没停、为什么）；`AgentHubRequest.after` / `task_id` / `first`；`Info.queues` 表示会排队。新接口 `POST /v1/todos/{id}/queue`（先后、取消）、`POST /v1/categories/{id}/queue`（停、接着开始），只有设备主人能用，Agent 的命令照旧先问用户。
+`protocol.Version` 和数据库都不变，全部是可选字段：`Todo.queue`、`Todo.last_task_id`；`TodoList.hands`（每位总管：上限、在做几件、是哪些任务、停没停、为什么）；`AgentHubRequest.first`、`new_id`（第 2 步再加 `after`、`task_id`）；`Category.queue_off`、`WaysChange.queue`；`Info.queues` 表示会排队。新接口 `POST /v1/todos/{id}/queue`（先后、取消）、`POST /v1/categories/{id}/queue`（停、接着开始），只有设备主人能用，Agent 的命令一律拒绝。总管要停或接着排，走 `change_my_ways` 的 `queue`，只有用户在这一轮说了才行。
 
 - **旧 App 看新设备**：排队的在「接下来」里，点「开始做」照样能用。不给 `shows` 加新值，旧版遇到不认识的会打不开任务板。
 - **新 App 看旧设备**：没有 `hands`，照旧只写件数。
@@ -127,15 +127,45 @@
 - **干活的是旧版**：能派过去；事情保管在旧版上的不能排，照旧退回并说明。
 - **退回旧版 Rift**：事情都在「接下来」；旧版一改到它，留着的要求就没了，不会乱开工。
 
+### 界面要接的数据（第 1 步的后台已经有）
+
+| 界面 | 用什么 |
+|---|---|
+| 「正在做 4 / 4」、右侧栏“4 / 4 在做” | `GET /v1/todos` 的 `hands[]`，只有总管住的那台给，按 `category_id` 找。`busy.length` / `limit`；不再自己数 |
+| 不上任务板的合并、检查 | `busy[]` 里有、`todos` 里没有 `task_id` 相同的那几件；`device_id` 空就是这台 |
+| “有 4 件等你处理，先不开新的” | `asking >= limit` |
+| 排队中的卡片和行 | `todos[]` 里 `state` 是 `next`、有 `queue`、没有 `queue.off`、`wait` 不是 `major`；按 `queue.at` 从小到大排 |
+| “下一个开始”“前面还有 1 件” | `queue.ahead`，0 就是下一个 |
+| 没能开始的原因 | `queue.stuck`，直接显示 |
+| 取消了排队的 | `queue.off`，放在「接下来」；完整要求在 `queue.start.request.text`，排着的也一样 |
+| 调先后、取消、放回 | `routes.moveTodo(device, id, {version, move})`，`move` 是 `first`、`up`、`down`、`off`、`on`；回答是改好的那件 |
+| 现在就做 | 原来的 `routes.startTodo`；会变成几件用 `busy.length + 1` |
+| 停下的卡片 | `hands[].stops[]`：`why` 是 `spent`（`agent`、`until`、`resets`）、`failing`（`tasks`）、`user` |
+| 「接着开始」、先停着 | `routes.setQueue(device, category, true / false)`，`device` 是总管住的那台；设置里的开关读 `Category.queue_off` |
+| 对话里“在排队” | 工具的回答以“已排队：todo_…”开头，和“已派出：t_…”并列；按编号到任务板上找现在怎样 |
+| 轮到了、停下了 | 总管对话里的一行提示（`notice` 事件），后台已经写好字 |
+
+没有 `hands` 就是旧版设备，照旧只写件数。`text` 是“在排队，有空位自动开始”时，是给旧界面看的，新界面不用显示。推送通知要在界面里加，后台现在只在总管的对话里写一行。
+
+### 和 `feat/boss-models` 合在一起
+
+两边都改派活那一段。试合过一次（对着 85165d81），下面这样改能编译，测试没跑：
+
+- **都保留**：`boss/store.go`、`boss/bosses.go`、`boss/guide.go`、`protocol/boss.go`、`tasks/boss.go`、`tasks/far_test.go`、`agenttools/hub.go`、`shared/types.ts`、`startHere` 结尾。只有几处写在同一行里，要手工并成一行。
+- `giveAway`：对方先选好模型。排队要存**原来**写的那份（`plain := req`，在选模型之前），`mustWait` 和 `lineUp` 用 `plain`，轮到时才按那时的设置和名单重新选。
+- `noteOffLimits` 前加 `how != inLine`：排着的每 10 分钟会再试，不要每次都提示。
+- `workline.go`：`callerOf` 改成 `m.callerOf`；`sourceOf` 改为调 `workModel`。
+- **开工前会再核对名单**：轮到时重新走一遍 `giveAway`，`workModel`、`refuses`、`create` 都会查。不在名单里就不开始，写明原因，告诉总管，后面的照常。合并后要补一条测试。
+
 ## 10. 分几步
 
 | 步 | 做什么 | 做完用户能感觉到 |
 |---|---|---|
-| 1 | 统一数法并显示 `4 / 4`；满了收下、自动开始、重启不丢；先后、取消、现在就做；原来的任务接着做；额度和连着出错就停；开工前取最新。电脑和手机一起做。只管保管在总管那台上的事，派到哪台都行 | 有空位就开工，同一件不会派两遍 |
-| 2 | 等别的事（做完、合好、用户看过）；事情保管在别的设备上也能排；别的设备上“等用户”的不占位（要新加一种通知，之前仍算占着）；派出没回应时按编号核对 | 定稿的事可以一次排好 |
-| 3 | 设置合成一处；内存不够先等；到点自己接着（看第 1 步用得怎样） | 少操心 |
+| 1 | 统一数法并显示 `4 / 4`；满了收下、自动开始、重启不丢；先后、取消、现在就做；额度和连着出错就停；开工前取最新；以前做它的任务又在做就不另派。**后台已写，界面等引用任务、右侧栏拖动、「结束」按钮之后。** 只管保管在总管那台上的事，派到哪台都行 | 有空位就开工，同一件不会派两遍 |
+| 2 | 等别的事（做完、合好、用户看过）；事情保管在别的设备上也能排；让原来的任务接着做一件事并关联任务板（第 6 节的 `task_id`）；别的设备上“等用户”的不占位（要新加一种通知，之前仍算占着） | 定稿的事可以一次排好 |
+| 3 | 设置合成一处；内存不够先等；有新版等着装时怎么让出空闲；到点自己接着（看第 1 步用得怎样） | 少操心 |
 
-第 1 步里总管写不了 `after`，这类事照旧先放「接下来」，不排。排队的开关先放在“同时最多做几件”下面。接在 `feat/quote-task`、把「结束」放出来（end-button-out）、右侧栏可拖（boss-panel-split）后面做，改的是同几个文件。
+第 1 步里总管写不了 `after`，这类事照旧先放「接下来」，不排。排队的开关先放在“同时最多做几件”下面；界面写好之前，跟总管说“先别自动开始”“接着排”也行。接在 `feat/quote-task`、把「结束」放出来（end-button-out）、右侧栏可拖（boss-panel-split）后面做，改的是同几个文件。
 
 ## 11. 怎么测“有空位就一定开工”
 
@@ -153,8 +183,19 @@
 
 每条先改坏代码，看它失败过。
 
-## 12. 没核实的
+## 12. 写的时候和方案不同的地方
 
-- Claude Code、Antigravity 额度用完时的原话和恢复时间没有真的触发过。现有测试数据里有 Claude Code 的 `rate_limit_exceeded`，Antigravity 没找到样本。开工第一件事是收集样本。
+- 停下来等用户的，过 2 分钟才让出位置：批准一步命令通常几秒就有回答，马上让出会一下子多开一件。被打断超过一天没人管的不再算，免得几件旧的一直堵着。
+- 设备离线 10 分钟后才不算占着：断一下又连上，不该多开几件。
+- 派出去没回应按编号核对，本来放在第 2 步，因为重启时也要用，一起做了。
+- 总管搬家后不自动接手：上限只有它住的那台数得清。先停下，告诉新的总管重新派，等第 2 步能管别的设备上的事再自动接手。
+- `start_task` 的 `task_id`（让原来的任务接着做）这一轮没做，只拦住重复派。
+- “有新版等着装时先不开新的”没做：正在等用户批准的任务也算忙，会让排队一直停着，和“有空位就开工”冲突。
+- 告诉总管没能开始，每件只叫醒一次；之后原因变了，看任务板。
+
+## 13. 没核实的
+
+- **测试一条都没跑过**，只编译、跑过 `go vet` 和 `gofmt`。TypeScript 那几处没有跑类型检查，这台设备没装 node。
+- **额度用完的真实报错**：没有真的触发过。说法取自这台设备上装的程序里的文字：Claude Code 2.1.348 有 “You've hit your limit”“You've hit your usage limit”“You're out of extra usage”“You're out of usage credits”和 “resets”；Antigravity 有 “You've reached your quota limit. Resets %s.”“You have exhausted your quota on this model.”“Your AI credits balance is too low to continue.”。从 Rift 收到时是不是原样、带不带恢复时间，要等真的用完一次才知道。Claude Code 另有 `rate_limit_event` 消息，带恢复时间，格式没核实，没有用。
 - 图是照现有样式画的静态图，只在 Firefox 里看过；没跑 Open Artifacts 的检查，这台设备没有。
 - end-button-out 的图在另一台设备上，没看到原图，「结束」按钮按记录画。右侧栏里排队的几件先不带引用按钮：引用现在按任务认，还没开始的没有任务。
