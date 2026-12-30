@@ -276,6 +276,8 @@ type Manager struct {
 	begun    map[string]time.Time
 	fails    map[string][]protocol.HandTask
 	wentOff  map[string]time.Time
+	// untold are the categories whose line stopped by itself while the user was not to be disturbed.
+	untold map[string]bool
 	// there are the devices that were online last.
 	there string
 	// makeMu is held while a new project is made.
@@ -316,8 +318,10 @@ type task struct {
 	pumped  chan struct{}
 	started bool // the agent was sent something, so later starts resume its conversation if it has one; see hasBegun
 	// anew is set when it had none, and unsaid is what was said without getting there, until the next message.
-	anew    bool
-	unsaid  []protocol.Event
+	anew   bool
+	unsaid []protocol.Event
+	// copied is set when the conversation it was to begin from is already in its own; see Manager.copied.
+	copied  bool
 	pending map[string]pendingReq
 	always  []string
 	turnErr string
@@ -518,7 +522,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
 		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), arriving: map[string]bool{}, gone: loadLeft(opt.DataDir), board: board{doing: map[string]string{}},
-		lineCall: make(chan struct{}, 1), tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, agentTemp: claudeTempDirs()}
+		lineCall: make(chan struct{}, 1), tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, untold: map[string]bool{}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
 		return nil, err
@@ -706,7 +710,7 @@ func (m *Manager) Subscribe(buffer int) (<-chan Notice, func()) {
 func (m *Manager) broadcast(n Notice) {
 	if n.Task != nil {
 		t := *n.Task
-		t.Hushed, t.KeptBy = m.hushed(t), m.keptBy(kinOf(t))
+		t.Hushed, t.KeptBy, t.LineStop = m.hushed(t), m.keptBy(kinOf(t)), m.lineStop(t)
 		n.Task = &t
 	}
 	m.subMu.Lock()
@@ -879,7 +883,7 @@ func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
 	list = slices.DeleteFunc(list, func(x protocol.Task) bool { return m.tasks[x.ID] == nil })
 	for i := range list {
 		list[i].BackgroundRunning = int(m.tasks[list[i].ID].inBackground.Load())
-		list[i].Hushed = m.hushed(list[i])
+		list[i].Hushed, list[i].LineStop = m.hushed(list[i]), m.lineStop(list[i])
 	}
 	return list, nil
 }
@@ -1326,9 +1330,10 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if err != nil {
 		return nil, nil, err
 	}
-	t.anew, t.unsaid = false, nil
+	t.anew, t.unsaid, t.copied = false, nil, false
+	id := t.t.AgentSessionID
 	if resume {
-		if resume, err = m.hasBegun(ctx, t, ad, spec); err != nil {
+		if resume, err = m.hasBegun(ctx, t, ad, &spec); err != nil {
 			release()
 			return nil, nil, err
 		}
@@ -1345,6 +1350,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 		return nil, nil, err
 	}
 	switch {
+	case t.copied:
 	// A rewind to the first turn starts the conversation over.
 	case from != "" && at == "":
 		spec.Resume = false
@@ -1360,7 +1366,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	t.forking = from != ""
 	m.noteSkipped(ctx, t, spec.Extensions)
 	m.noteMemory(ctx, t, !resume)
-	if adoptSessionID(t, sess) || spec.AgentHome != home {
+	if adoptSessionID(t, sess) || spec.AgentHome != home || t.t.AgentSessionID != id {
 		if err := m.saveTask(ctx, t); err != nil {
 			_ = sess.Close()
 			release()
@@ -2044,8 +2050,9 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		// What was approved for a command that never got to saving must not serve a later one.
 		t.envSaveOK = nil
 		t.projectOK, t.looking = nil, nil
-		// The agent has written the fork's own conversation by now; later starts resume it.
-		if t.forking {
+		// The agent has written the fork's own conversation by now; later starts resume it. A turn that broke down before
+		// it said anything may not have got that far: the next start looks.
+		if t.forking && (!ev.IsError || ev.AgentMsgID != "") {
 			if err := m.opt.Store.ClearPendingFork(ctx, t.t.ID); err != nil {
 				return err
 			}

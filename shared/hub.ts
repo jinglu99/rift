@@ -220,6 +220,20 @@ export const declineText = (tool = ''): string =>
 export const handedOut = (result: string | undefined): string | undefined =>
   /^已派出：(t_[0-9a-f]+)/.exec(result ?? '')?.[1];
 
+// linedUp is the thing on the board such a call had wait for room instead, and what it is called.
+export function linedUp(
+  result: string | undefined,
+): { id: string; title: string } | undefined {
+  const got = /^已排队：(todo_[0-9a-f]+)「(.*?)」(?=[，。])/s.exec(
+    result ?? '',
+  );
+  return got ? { id: got[1], title: got[2] } : undefined;
+}
+
+// itsTurn is whether a line in the conversation of a boss says that something which waited has begun.
+export const itsTurn = (e: { text?: string; from?: MessageFrom }): boolean =>
+  e.from?.kind === 'note' && !!e.text?.endsWith('排到了，已经开始');
+
 const assigned = /\s*（这件事由 Rift 里的任务「[^\n]*）\s*$/;
 
 // isAssignment: the message is what the task was made for.

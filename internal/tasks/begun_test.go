@@ -173,6 +173,7 @@ func TestALostConversationDoesNotBeginAnew(t *testing.T) {
 			t.Fatal(err)
 		}
 		b.m.Close()
+		b.forget(t, b.boss.ID)
 		// Its beginning failed in a turn that ended with an error, after which nothing but the log is left of it.
 		b.brokeOnce(t, chat.ID, "在吗")
 		if err := b.st.ClearPendingFork(context.Background(), chat.ID); err != nil {
@@ -215,6 +216,10 @@ type blindAdapter struct {
 }
 
 func (a *blindAdapter) HasRecord(agent.SessionSpec) (bool, error) { return false, a.err }
+
+func (a *blindAdapter) ReadRecord(agent.SessionSpec, ...string) (map[string]bool, bool, error) {
+	return nil, false, a.err
+}
 
 func TestWhenNothingTellsWhetherThereIsAConversation(t *testing.T) {
 	ad := &blindAdapter{}

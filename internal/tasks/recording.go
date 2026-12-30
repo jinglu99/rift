@@ -12,7 +12,7 @@ import (
 	"rift/internal/store"
 )
 
-// A boss puts down what is to be done on the device it lives on, also when only others have the project (decision 0279):
+// A boss puts down what is to be done on the device it lives on, also when only others have the project (decision 0280):
 // then nobody has to be there for it, and it can wait in line like the rest. Which project it is goes by the same rules as
 // everywhere (decision 0272), whose it is by what the user said of the project last.
 

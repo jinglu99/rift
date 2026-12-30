@@ -27,7 +27,7 @@ const (
 	// HandoverGive fetches it, HandoverCame asks whether it arrived.
 	HandoverGive HandoverAsk = "give"
 	HandoverCame HandoverAsk = "came"
-	// HandoverLook only asks what a thing is called and how it stands, for one done instead of another (decision 0279).
+	// HandoverLook only asks what a thing is called and how it stands, for one done instead of another (decision 0280).
 	HandoverLook HandoverAsk = "look"
 )
 

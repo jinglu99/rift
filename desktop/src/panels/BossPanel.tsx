@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
-import type { Thing } from '../../../shared/board';
+import { type EndAct, notEnded, type Thing } from '../../../shared/board';
 import type { Boss } from '../../../shared/bosses';
 import {
   type Look,
@@ -12,13 +12,16 @@ import {
 } from '../../../shared/bosspanel';
 import type { BossRow, BossWork } from '../../../shared/bosswork';
 import { isCut } from '../../../shared/cutoff';
+import { type Ended, endedSince } from '../../../shared/ended';
 import type { DeviceTask } from '../../../shared/state';
-import type { Event } from '../../../shared/types';
+import type { Event, Todo } from '../../../shared/types';
 import { OtherTasks } from '../Bosses';
 import { Icon } from '../Icon';
+import { type Line, LineMore, lineSays, StopCards, useLine } from '../Line';
 import { Menu } from '../Menu';
 import { UnreadCount } from '../SessionList';
 import { type TaskAction, taskMenu } from '../taskmenu';
+import { useSplit } from './BossSplit';
 import './bosspanel.css';
 
 // What the page beside the conversation of a boss shows and can do.
@@ -34,8 +37,10 @@ export type BossSide = {
   asks: (t: DeviceTask) => Event | undefined;
   onAct: (t: DeviceTask, a: TaskAction) => void;
   // Each resolves with why it was not done, or null.
-  settle: (t: Thing) => Promise<string | null>;
+  settle: (t: Thing, act: EndAct) => Promise<string | null>;
   goOn: (t: DeviceTask) => Promise<string | null>;
+  // What the user ended unchecked since the app began.
+  ended: Ended;
   // The devices that are away, by name: what is on them may not be here.
   away: string[];
 };
@@ -68,13 +73,16 @@ export function BossPanel(props: {
   // Why no other talk can begin now, or ''.
   blocked: string;
   onTalkAside: () => void;
+  // A device answered a change of what is on its board.
+  onTodo: (device: string, t: Todo) => void;
   quoting: WorkQuoting;
   // Called when the user goes to another conversation from here.
   onLeave: () => void;
 }) {
   const { side, on, quoting } = props;
   const { boss, work } = side;
-  const { deviceName, doing, online, open } = useContext(OtherTasks);
+  const { deviceName, doing, find, online, open, openThing } =
+    useContext(OtherTasks);
   const [allFinished, setAllFinished] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [allTalks, setAllTalks] = useState(false);
@@ -83,16 +91,28 @@ export function BossPanel(props: {
     x: number;
     y: number;
   } | null>(null);
-  const tasks = panelTasks(work);
+  const split = useSplit(boss.talks.length);
+  // What had ended before is with what is over.
+  const [before] = useState(side.ended);
+  const tasks = panelTasks(work, endedSince(side.ended, before));
   const talks = panelTalks(boss, {
     online,
     unseen: side.unseen,
     now: side.now,
     on,
+    fits: split.fits,
   });
   const go = (t: DeviceTask, at?: 'asked') => {
     props.onLeave();
     open(t.key, at);
+  };
+  const line: Line = {
+    lined: tasks.lined,
+    hands: work.hands ? [work.hands] : [],
+    online,
+    deviceName,
+    onTodo: props.onTodo,
+    now: side.now,
   };
   const row = (r: BossRow) => {
     const p = panelRow(r, {
@@ -103,17 +123,22 @@ export function BossPanel(props: {
       asks: side.asks,
       now: side.now,
     });
+    const act = async () => {
+      const does = p.act?.does;
+      if (r.thing && does === 'settle') return side.settle(r.thing, 'done');
+      if (!r.about || (does !== 'end' && does !== 'undo'))
+        return side.goOn(r.task);
+      const to = does === 'end' ? 'done' : 'next';
+      const why = await side.settle(r.about, to);
+      return why && notEnded(to, why);
+    };
     return (
       <WorkRow
-        // What was asked of it is over once it has changed.
-        key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
+        key={r.task.key}
+        moved={`${r.task.updated_at} ${r.about?.version ?? ''}`}
         row={p}
         onOpen={() => go(r.task, 'asked')}
-        act={() =>
-          r.thing && p.act?.does === 'settle'
-            ? side.settle(r.thing)
-            : side.goOn(r.task)
-        }
+        act={act}
         quoted={quoting.has(r.task)}
         noQuote={quoting.why}
         onQuote={() => quoting.toggle(r)}
@@ -147,7 +172,7 @@ export function BossPanel(props: {
   );
   // What nobody has to do anything about takes one line.
   const folded = (
-    look: Look,
+    look: Look | null,
     label: string,
     rows: BossRow[],
     open: boolean,
@@ -160,7 +185,7 @@ export function BossPanel(props: {
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          <LookIcon look={look} />
+          {look ? <LookIcon look={look} /> : <span className="ic" />}
           <span className="grow">
             <i>{label}</i>
             {!open && rows.map((r) => r.name).join('、')}
@@ -171,25 +196,59 @@ export function BossPanel(props: {
       </>
     );
   return (
-    <div className="rp">
-      <section className="rp-sec tasks" aria-label="任务">
+    <div className={`rp${split.how}`} ref={split.page}>
+      <section
+        className="rp-sec tasks"
+        aria-label="任务"
+        style={{ height: split.tasks }}
+      >
         <header>
           <h3>任务</h3>
           <small>{tasks.note}</small>
         </header>
-        {tasks.open.length + tasks.finished.length + tasks.done.length === 0 ? (
-          <p className="rp-none">
-            没有派出去的事。
-            <br />
-            告诉{boss.name}要做什么，派出去的会列在这里。
-          </p>
-        ) : (
-          <div className="rp-list">
+        <div className="rp-list">
+          {/* As high as all of it, whatever of it is in sight. */}
+          <div ref={split.list}>
+            <StopCards
+              hands={line.hands}
+              lined={tasks.lined}
+              now={side.now}
+              onOpenTask={(t, device) => {
+                const there = find(t.device_id || device, t.task_id);
+                if (there) go(there);
+              }}
+            />
+            {tasks.open.length +
+              tasks.lined.length +
+              tasks.finished.length +
+              tasks.done.length ===
+              0 && (
+              <p className="rp-none">
+                没有派出去的事。
+                <br />
+                告诉{boss.name}要做什么，派出去的会列在这里。
+              </p>
+            )}
             {tasks.open.map(row)}
+            {tasks.lined.map((t) => (
+              <LinedRow
+                key={t.key}
+                t={t}
+                line={line}
+                onOpen={
+                  openThing &&
+                  (() => {
+                    props.onLeave();
+                    openThing(t);
+                  })
+                }
+              />
+            ))}
+            {tasks.finished.map(row)}
             {folded(
-              'finished',
-              `${tasks.finished.length} 件已完成`,
-              tasks.finished,
+              null,
+              `还有 ${tasks.more.length} 件已完成`,
+              tasks.more,
               allFinished,
               setAllFinished,
             )}
@@ -201,8 +260,9 @@ export function BossPanel(props: {
               setAllDone,
             )}
           </div>
-        )}
+        </div>
       </section>
+      {split.handle}
       <section className="rp-sec talks" aria-label="单独聊">
         <header>
           <h3>单独聊</h3>
@@ -262,8 +322,44 @@ export function BossPanel(props: {
   );
 }
 
+// LinedRow is something that waits for room: no task does it yet, so there is none to quote.
+function LinedRow(props: { t: Thing; line: Line; onOpen?: () => void }) {
+  const { t, line } = props;
+  const { act, busy, dialog, says, ...last } = useLine(t, line.onTodo);
+  const { text, bad } = lineSays(t, line);
+  const online = line.online(t.device);
+  const error = online && last.error;
+  return (
+    <div className="rp-row look-lined">
+      <button
+        className="rp-open"
+        title={t.title}
+        disabled={!props.onOpen}
+        onClick={props.onOpen}
+      >
+        <span className={`ic${bad ? ' err' : ''}`}>
+          {bad ? <Icon name="alert" /> : <i className="bd-dash" />}
+        </span>
+        <span className="grow">
+          <b>{t.title}</b>
+          <small
+            className={error || (bad && !says) ? 'bad' : undefined}
+            role={error ? 'alert' : undefined}
+          >
+            {error || says || (bad || !online ? text : `在排队，${text}`)}
+          </small>
+        </span>
+      </button>
+      {online && <LineMore t={t} line={line} busy={busy} onAct={act} />}
+      {dialog}
+    </div>
+  );
+}
+
 function WorkRow(props: {
   row: PanelRow;
+  // Different once the task or what the board has about it has changed.
+  moved: string;
   onOpen: () => void;
   act: () => Promise<string | null>;
   quoted: boolean;
@@ -277,6 +373,11 @@ function WorkRow(props: {
   const { going, failed } = t.cut_off ?? {};
   // How it goes on with what was cut off changes no time of the task.
   useEffect(() => setError(''), [going, failed]);
+  // What was asked of it is over once it has changed.
+  useEffect(() => {
+    setError('');
+    setBusy(false);
+  }, [props.moved]);
   const run = async () => {
     setBusy(true);
     setError('');
@@ -318,10 +419,14 @@ function WorkRow(props: {
       <span className="rp-end">
         {act ? (
           <button
-            className="btn sm secondary"
+            className={`btn sm ${act.does === 'undo' ? 'back' : 'secondary'}`}
             aria-label={`${act.label}：${name}`}
             disabled={busy}
-            onClick={act.does === 'open' ? props.onOpen : () => void run()}
+            onClick={(e) => {
+              if (act.does === 'open') props.onOpen();
+              // The second click of two in a row was meant for what stood here before.
+              else if (e.detail < 2) void run();
+            }}
           >
             {act.label}
           </button>
@@ -370,6 +475,12 @@ export function LookIcon({ look }: { look: Look }) {
       return (
         <span className="ic settled">
           <Icon name="check-ring" />
+        </span>
+      );
+    case 'ended':
+      return (
+        <span className="ic settled">
+          <Icon name="check" />
         </span>
       );
     case 'done':

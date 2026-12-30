@@ -1,0 +1,1049 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>任务板 · 打开一件：现在、改后、点了以后</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./work/app.css">
+<style>
+/* The board (artboard agent-hub: list A, and cards). */
+.board {
+  min-height: 0;
+}
+.board > .head.bare {
+  position: absolute;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+}
+.bd-list {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(280px, 36%) minmax(0, 1fr);
+  min-height: 0;
+}
+.bd-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px 12px 0;
+  border-right: 0.5px solid var(--color-separator);
+}
+.win.folded .bd-side,
+.win.folded .bd-top {
+  padding-top: 52px;
+}
+.bd-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 0 12px 16px;
+  padding: 3px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: var(--color-fill);
+}
+.bd-tabs button {
+  flex: 1;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: 500 13px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.bd-tabs button[aria-selected='true'] {
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px var(--color-shadow);
+  color: var(--color-ink);
+}
+.bd-tabs i {
+  margin-left: 5px;
+  font-style: normal;
+  color: var(--color-ink-3);
+}
+.bd-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 12px 12px;
+}
+.bd-head h1,
+.bd-history h1 {
+  margin: 0;
+  font: 650 20px/28px var(--font-sans);
+}
+.bd-head p {
+  margin: 2px 0 0;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-auto {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 12px 12px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-auto.on {
+  color: var(--color-ink-2);
+}
+.bd-auto button {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 500 12px/18px var(--font-sans);
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.bd-view {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--color-fill);
+}
+.bd-view button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-ink-3);
+}
+.bd-view button[aria-checked='true'] {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.bd-rows {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 16px;
+  overflow-y: auto;
+}
+.bd-rows h2,
+.bd-history h2,
+.bd-later {
+  margin: 0;
+  padding: 16px 12px 4px;
+  font: 600 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-rows h2 em,
+.bd-cols h2 em {
+  margin-left: 8px;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-row {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-ink);
+  text-align: left;
+}
+.bd-row:hover {
+  background: var(--color-code);
+}
+.bd-row.on {
+  background: var(--color-fill);
+}
+.bd-row > span:nth-child(2) {
+  min-width: 0;
+}
+.bd-row b {
+  display: block;
+  font: 500 14px/20px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.bd-row small {
+  display: block;
+  overflow: hidden;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-row .ic {
+  height: 20px;
+}
+.bd-history .bd-row {
+  grid-template-columns: 16px 1fr auto;
+}
+.bd-row > em {
+  font: 400 12px/20px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-row.undone b {
+  font-weight: 400;
+  color: var(--color-ink-2);
+}
+.bd-ends {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.bd-ends button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--color-fill);
+  font: 500 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.bd-ends button[aria-checked='true'] {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+.bd-dash,
+.bd-sq {
+  width: 11px;
+  height: 11px;
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: 50%;
+}
+.bd-sq {
+  border: 0;
+  border-radius: 3px;
+  background: var(--color-separator);
+}
+.bd-none {
+  margin: 12px;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-done {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-top: 0.5px solid var(--color-separator);
+  background: transparent;
+  color: var(--color-ink);
+  font: 400 13px/18px var(--font-sans);
+  text-align: left;
+}
+.bd-done b {
+  font-weight: 600;
+}
+.bd-done .grow {
+  overflow: hidden;
+  color: var(--color-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-main {
+  min-width: 0;
+  min-height: 0;
+}
+
+.bd-detail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.bd-detail > .bd-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+}
+.bd-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.bd-in {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 32px 24px;
+}
+.bd-from {
+  margin: 0 0 4px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-in > h1 {
+  margin: 0 0 12px;
+  font: 650 22px/31px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.bd-part {
+  margin-top: 10px;
+}
+.bd-part > b {
+  font: 600 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.bd-in hr {
+  margin: 20px 0;
+  border: 0;
+  border-top: 0.5px solid var(--color-separator);
+}
+.bd-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.bd-clash {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 10px 0 0;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-attention);
+}
+.bd-clash button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 500 13px/20px var(--font-sans);
+  color: inherit;
+}
+.bd-in .me {
+  width: fit-content;
+  max-width: 85%;
+  margin: 16px 0 12px auto;
+}
+.bd-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--color-code);
+  list-style: none;
+}
+.bd-steps li {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  gap: 10px;
+  align-items: center;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-steps .done svg {
+  color: var(--color-done);
+}
+.bd-steps .on {
+  color: var(--color-ink);
+}
+.bd-more {
+  margin-top: 12px;
+}
+.bd-more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 500 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+  cursor: pointer;
+  list-style: none;
+}
+.bd-more summary::-webkit-details-marker {
+  display: none;
+}
+.bd-more[open] summary svg {
+  transform: rotate(90deg);
+}
+.bd-steps .bad {
+  color: var(--color-attention);
+}
+.bd-failed {
+  color: var(--color-ink-3);
+}
+.bd-ask {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 8px 32px 16px;
+}
+.bd-ask .box {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 6px 0 16px;
+  border-radius: 22px;
+}
+.bd-ask input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: 400 14px/20px var(--font-sans);
+}
+.bd-ask > p {
+  margin: 6px 16px 0;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.bd-quick button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0.5px solid var(--color-border-strong);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--color-ink-2);
+  font: 400 12px/18px var(--font-sans);
+}
+.bd-quick button:disabled {
+  opacity: 0.45;
+}
+
+.bd-cards {
+  position: relative;
+  container-type: inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.bd-top {
+  padding: 20px 16px 0;
+}
+.bd-top .bd-tabs {
+  max-width: 420px;
+}
+.bd-cols {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(240px, 1fr));
+  gap: 0 16px;
+  min-height: 0;
+  padding: 0 28px 20px;
+  overflow: auto;
+}
+/* Where a fourth column would be too narrow, what is finished comes below what is being done. */
+.bd-cols.four {
+  grid-template-areas: 'you now next' 'you finished next';
+  grid-template-rows: auto 1fr;
+}
+.bd-cols.four > .in-you {
+  grid-area: you;
+}
+.bd-cols.four > .in-now {
+  grid-area: now;
+}
+.bd-cols.four > .in-finished {
+  grid-area: finished;
+}
+.bd-cols.four > .in-next {
+  grid-area: next;
+}
+@container (min-width: 1120px) {
+  .bd-cols.four {
+    grid-template-columns: repeat(4, minmax(240px, 1fr));
+    grid-template-areas: 'you now finished next';
+    grid-template-rows: 1fr;
+  }
+}
+.bd-cols h2 {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 8px 0;
+  background: var(--color-bg);
+  font: 600 13px/18px var(--font-sans);
+}
+.bd-cols h2 small {
+  margin-left: 4px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-card {
+  margin-bottom: 12px;
+  padding: 14px 16px 12px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 14px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px var(--color-shadow);
+}
+.bd-card.on {
+  border-color: var(--color-ink);
+  box-shadow: 0 0 0 1px var(--color-ink);
+}
+.bd-card-open {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  text-align: left;
+}
+.bd-card-open b {
+  display: block;
+  font: 600 14px/21px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.bd-card-open span {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 2px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.bd-card-open .bad {
+  color: var(--color-error);
+}
+.bd-card.slim {
+  padding: 11px 14px;
+  background: color-mix(in srgb, var(--color-fill) 45%, transparent);
+  box-shadow: none;
+}
+.bd-card.slim.on {
+  box-shadow: 0 0 0 1px var(--color-ink);
+}
+.bd-card.slim b {
+  font-weight: 500;
+}
+.bd-card.slim small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-card.slim time {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.bd-card .bd-acts {
+  margin-top: 10px;
+}
+.bd-card footer {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-cards > .bd-done {
+  margin: 0 28px;
+}
+.bd-drawer {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(480px, 100%);
+  border-left: 0.5px solid var(--color-separator);
+  background: var(--color-bg);
+  box-shadow: -12px 0 32px var(--color-shadow);
+}
+
+.bd-history {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 52px 24px 32px;
+  overflow-y: auto;
+}
+.bd-history > .inp {
+  width: 100%;
+  margin: 12px 0 4px;
+}
+.bd-history .bd-row small {
+  white-space: normal;
+}
+
+.bd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.bd-form .inp {
+  flex: none;
+}
+.bd-form label,
+.bd-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 13px/20px var(--font-sans);
+}
+.bd-pick {
+  display: flex;
+  gap: 8px;
+}
+.bd-pick .pv-sel {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.dialog > textarea.inp {
+  width: 100%;
+  margin-top: 12px;
+}
+.bd-day {
+  margin-top: 10px;
+}
+.bd-day .inp {
+  flex: none;
+  width: 150px;
+}
+.side-btn .cnt {
+  margin-left: auto;
+  font: 500 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+@media (max-width: 900px) {
+  .bd-in,
+  .bd-ask {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+}
+</style>
+<style>
+/* The page beside the conversation of a boss (decision 0228): its work above, the talks beside it below. */
+.rp {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.rp button {
+  text-align: left;
+  color: var(--color-ink);
+}
+.rp-sec {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+/* With much of both the work scrolls by itself, and the talks stay in sight. */
+.rp-sec.tasks {
+  flex: 0 1 auto;
+  min-height: 132px;
+}
+.rp-sec.talks {
+  max-height: 50%;
+  border-top: 0.5px solid var(--color-separator);
+}
+.rp-sec > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px 0 14px;
+}
+.rp-sec h3 {
+  flex: none;
+  margin: 0;
+  font: 600 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.rp-sec > header small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rp-list,
+.rp-talks {
+  min-height: 0;
+  overflow: hidden auto;
+}
+.rp-talks {
+  padding: 0 6px 8px;
+}
+.rp-sec:has(.rp-none) {
+  min-height: 0;
+}
+.rp-none {
+  margin: 0;
+  padding: 0 14px 16px;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rp-talks .rp-none {
+  padding: 0 8px 8px;
+}
+.rp .grow {
+  min-width: 0;
+}
+.rp .ic {
+  flex: none;
+}
+.rp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.rp-open {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 7px 0 7px 14px;
+  border: 0;
+  background: transparent;
+}
+.rp-open:hover b,
+.rp-talk:not(.on):hover b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rp-open .ic {
+  height: 20px;
+}
+.rp-open b,
+.rp-open small {
+  display: block;
+  overflow: hidden;
+}
+.rp-open b {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 14px/20px var(--font-sans);
+}
+.rp-open small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rp-row.look-goes small {
+  color: var(--color-ink-2);
+}
+.rp-open small.bad {
+  color: var(--color-error);
+}
+.rp-row.look-away b {
+  font-weight: 400;
+  color: var(--color-ink-3);
+}
+.rp-row.look-done b,
+.rp-row.look-finished b,
+.rp-row.look-still b {
+  font-weight: 400;
+  color: var(--color-ink-2);
+}
+/* Quoting has a column of its own, and what else there is to do one beside it. */
+.rp-q {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.rp .rp-q {
+  color: var(--color-ink-3);
+}
+.rp .rp-q:not(:disabled):hover {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.rp .rp-q[aria-pressed='true'],
+.rp .rp-q[aria-pressed='true']:not(:disabled):hover {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+.rp-q:disabled {
+  opacity: 0.5;
+}
+.rp-end {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  min-width: 58px;
+}
+.rp-go {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.rp .rp-go {
+  margin-right: -8px;
+  color: var(--color-ink-3);
+}
+.rp-done,
+.rp-old {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: 400 12px/18px var(--font-sans);
+}
+.rp-done {
+  height: 34px;
+  padding: 0 14px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.rp-old {
+  height: 32px;
+  padding: 0 8px 0 34px;
+}
+.rp-done .grow,
+.rp-old .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-3);
+}
+.rp-done .grow i {
+  margin-right: 12px;
+  font-style: normal;
+  color: var(--color-ink-2);
+}
+.rp .chev {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--color-ink-3);
+}
+.rp .chev.open {
+  transform: rotate(90deg);
+}
+.rp-plus {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font: 500 12px/18px var(--font-sans);
+}
+.rp-sec .rp-plus {
+  color: var(--color-ink-2);
+}
+.rp-plus:not(:disabled):hover {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.rp-talk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.rp-talk.on {
+  background: var(--color-fill);
+}
+.rp-talk b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 13px/18px var(--font-sans);
+}
+.rp-talk.look-new b,
+.rp-talk.look-asks b {
+  font-weight: 600;
+}
+.rp-talk.look-away b {
+  color: var(--color-ink-3);
+}
+.rp-talk .time {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ptab.pinned > button[role='tab'] {
+  padding-right: 10px;
+}
+
+/* The button that opens it says what waits while it is closed. */
+.hbtn.calls {
+  flex: none;
+  gap: 7px;
+}
+
+.calls-short {
+  display: none;
+}
+.head.tight .calls-long {
+  display: none;
+}
+.head.tight .calls-short {
+  display: inline;
+}
+@media (max-width: 560px) {
+  .calls-long {
+    display: none;
+  }
+  .calls-short {
+    display: inline;
+  }
+}
+
+/* In a window too narrow for both it lies over the conversation. */
+.win:has(> .insp.over) {
+  grid-template-columns: var(--side, 264px) minmax(0, 1fr);
+}
+.win.folded:has(> .insp.over) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.insp.over {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  box-shadow: -8px 0 28px var(--color-shadow);
+}
+.insp-shade {
+  position: absolute;
+  inset: 0 0 0 var(--side, 264px);
+  z-index: 7;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: var(--color-shadow);
+  -webkit-app-region: no-drag;
+}
+.win.folded > .insp-shade {
+  left: 0;
+}
+</style>
+<style>
+/* 说明区和外框。组件样式来自现有应用（app、board、panel），这里只写画板自己的和这次新增的。 */
+.stage { box-sizing: border-box; width: 100%; height: 100%; padding: 32px 36px; background: #e4e4df; color: #0f0f0f; font: 400 16px/24px var(--font-sans); }
+.cols { display: flex; gap: 40px; align-items: flex-start; } .cols > .c { flex: none; }
+.cap { padding-bottom: 16px; } .cap h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font: 650 22px/30px var(--font-sans); } .cap p { margin: 0; color: #3d3d3a; }
+.tagx { flex: none; padding: 2px 10px; border-radius: 7px; background: #0f0f0f; color: #fff; font: 600 14px/22px var(--font-sans); } .tagx.off { background: #c9c9c3; color: #33332f; }
+.frame { position: relative; display: flex; overflow: hidden; border-radius: 12px; background: var(--color-bg); box-shadow: 0 0 0 .5px rgb(0 0 0 / .25), 0 14px 40px rgb(0 0 0 / .16); }
+.frame > * { flex: 1; min-width: 0; }
+.frame .insp { border-left: 0; height: 100%; }
+.cur { position: absolute; z-index: 60; flex: none !important; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .35)); }
+.tbl { width: 100%; border-collapse: collapse; font: 400 15px/23px var(--font-sans); background: #fffffc; border-radius: 12px; overflow: hidden; }
+.tbl th, .tbl td { padding: 12px 16px; border-top: 1px solid #dcdcd6; text-align: left; vertical-align: top; } .tbl tr:first-child th { border-top: 0; background: #f1f1ec; font-weight: 600; } .tbl td:first-child { font-weight: 600; white-space: nowrap; }
+.big { margin: 0 0 14px; font: 650 24px/32px var(--font-sans); }
+/* 截下来的样式丢了这一条边。 */
+.spin { border: 2px solid var(--color-separator); border-top-color: var(--color-ink-3); }
+.ic.settled { color: var(--color-ink-3); } .bd-row .ic.settled { display: grid; place-items: center; }
+
+/* 已经定下的：任务最多占六成，中间能拖 */
+.rp-sec.tasks { max-height: 60%; flex: none; } .rp-sec.talks { position: relative; flex: 1; max-height: none; min-height: 0; }
+.rp-sec.talks::before { content: ''; position: absolute; top: -2px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--color-separator); }
+.ptab > button { cursor: default; }
+
+/* 新增：点了“结束”以后，这一行原地变样 */
+.rp-row.look-ended b { font-weight: 400; color: var(--color-ink-3); } .rp-row.look-ended .ic { color: var(--color-ink-3); }
+.btn.back { background: none; box-shadow: inset 0 0 0 1px var(--color-border-strong); color: var(--color-ink); }
+.rp-end .btn { min-width: 48px; justify-content: center; }
+.rp-more { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 14px 0 40px; border: 0; border-top: .5px solid var(--color-separator); background: none; font: 400 12px/18px var(--font-sans); } .rp .rp-more { color: var(--color-ink-2); } .rp-more .grow { flex: 1; }
+
+/* 新增：任务板上已完成的卡片，右边一个小按钮 */
+.bd-card.slim.we { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; } .bd-card.slim.we .bd-card-open { flex: 1; min-width: 0; } .bd-card.slim.we .btn { flex: none; min-width: 48px; justify-content: center; }
+.bd-card.slim small { white-space: nowrap; overflow: hidden; } .bd-card.slim small svg { flex: none; }
+.bd-card.slim.we small span { overflow: hidden; text-overflow: ellipsis; }
+.bd-card.slim.ended { background: none; } .bd-card.slim.ended b { font-weight: 400; color: var(--color-ink-3); }
+.bd-card.slim.two .bd-acts { margin-top: 10px; }
+.bd-say { margin: 8px 0 0; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.bd-over { display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 10px 10px 10px 14px; border-radius: 10px; background: var(--color-fill); font: 400 13px/20px var(--font-sans); color: var(--color-ink); } .bd-over .grow { flex: 1; } .bd-over small { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); } .bd-over .btn { flex: none; }
+.bd-detail { width: 100%; } .bd-rowbtn { display: flex; align-items: center; } .bd-rowbtn .bd-row { flex: 1; min-width: 0; } .bd-rowbtn > .btn { flex: none; margin-right: 10px; }
+.frame .bd-side { border-right: 0; } .bd-rows, .bd-scroll, .bd-cols { overflow: hidden !important; }
+.crop .bd-col { padding: 12px 20px 20px; } .crop h2 { margin: 0; padding: 8px 0; font: 600 13px/18px var(--font-sans); } .crop h2 small { margin-left: 4px; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); } .crop h2 em { margin-left: 8px; font: 400 12px/16px var(--font-sans); color: var(--color-ink-3); }
+
+/* 左侧栏 */
+.frame .side { border-right: 0; height: 100%; padding-top: 14px; } .ctx-menu.menu { position: absolute; } .item.at { background: var(--color-fill); } .side .btn.sm { height: 22px; padding: 0 8px; align-self: center; }
+.scrim { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: rgb(0 0 0 / .18); } .scrim .dialog { width: 320px; }
+
+/* 手机 */
+.pfr { width: 390px; } .ph { width: 100%; }
+.ph .cd.slim { position: relative; } .ph .cd.slim.we { flex-direction: row; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; } .ph .cd.slim.we .w { flex: 1; min-width: 0; } .ph .cd.slim .ln > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph .sb { flex: none; min-width: 60px; height: 36px; padding: 0 14px; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 20px; font-weight: 600; text-align: center; } .ph .cd.slim .sb { background: #e3e3dd; } .ph .sb.back, .ph .cd.slim .sb.back { background: none; box-shadow: inset 0 0 0 1px var(--bs, #858581); }
+.ph .cd.slim.ended { background: none; box-shadow: inset 0 0 0 1px var(--sep); } .ph .cd.slim.ended b { font-weight: 400; color: var(--t3); }
+.ph .tt { margin: 2px 0 10px; font-size: 23px; line-height: 32px; font-weight: 700; } .ph .fr { margin: 0; font-size: 13px; line-height: 19px; color: var(--t3); } .ph .tx { margin: 0 0 12px; font-size: 15px; line-height: 23px; }
+.ph .stp { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 14px; border-radius: 14px; background: var(--fill); font-size: 15px; line-height: 22px; color: var(--t3); } .ph .stp div { display: flex; gap: 10px; align-items: flex-start; } .ph .stp svg, .ph .stp i { margin-top: 3px; } .ph .stp i { width: 16px; flex: none; } .ph .stp .on { color: var(--t); }
+.ph .fb { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--t2); }
+.ph .pac { display: flex; gap: 8px; } .ph .pac button { min-height: 44px; padding: 0 16px; border-radius: 15px; background: var(--fill); font-size: 16px; line-height: 22px; font-weight: 600; } .ph .pac .p { background: var(--cta); color: var(--ctat); }
+.ph .note2 { margin: 8px 0 0; font-size: 13px; line-height: 19px; color: var(--t3); }
+.ph .over { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 14px; background: var(--fill); font-size: 15px; line-height: 22px; } .ph .over .w { flex: 1; } .ph .over small { display: block; font-size: 13px; line-height: 19px; color: var(--t2); } .ph .over .sb { background: none; box-shadow: inset 0 0 0 1px #858581; }
+.ph .rw .sb { align-self: center; }
+.pveil { position: absolute; inset: 0; background: rgb(0 0 0 / .4); } .pshee { position: absolute; right: 0; bottom: 0; left: 0; padding: 16px 20px 30px; border-radius: 26px 26px 0 0; background: var(--surface); } .pshee h3 { margin: 0; padding: 4px 0; font-size: 20px; line-height: 28px; font-weight: 700; } .pshee .it { display: flex; align-items: center; gap: 14px; min-height: 54px; font-size: 17px; line-height: 24px; font-weight: 500; } .pshee .it small { display: block; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--t3); } .pshee .it.dg { color: #c41b31; }
+.pshee p { margin: 0; padding: 4px 0 14px; font-size: 15px; line-height: 22px; color: var(--t2); } .pshee .two { display: flex; gap: 8px; } .pshee .two button { flex: 1; min-height: 48px; border-radius: 15px; background: var(--fill); font-size: 16px; font-weight: 600; text-align: center; } .pshee .two .p { background: var(--cta); color: var(--ctat); }
+/* 手机上的“任务和单独聊”，尺寸照 feat/quote-task */
+.ph .pt-r .rq2 { display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin: 0 -4px 0 -6px; padding: 0; border-radius: 12px; background: none; color: var(--t3); }
+.ph .pt-r .en2 { display: flex; flex: none; justify-content: flex-end; width: 72px; } .ph .pt-r .en2.go { color: var(--t3); } .ph .pt-r .en2 .back { background: none; box-shadow: inset 0 0 0 1px #858581; }
+.rp-ps { padding-right: 4px; padding-left: 4px; } .ph .pt-r.fin b { font-weight: 400; color: var(--t2); } .ph .pt-r.end b { font-weight: 400; color: var(--t3); } .ph .pt-r .m { color: var(--t3); } .psheet .pt-r small.two { white-space: normal; }
+.pt-d.mo { padding-left: 44px; } .pt-d .w { flex: 1; }
+.hometop { display: flex; align-items: center; height: 56px; }
+.side .item .time { font: 400 11px/18px var(--font-sans); color: var(--color-ink-3); }
+.item.at .btn.sm { background: var(--color-surface); }
+.bd-card.slim small span { display: block; margin: 0; font: 400 12px/18px var(--font-sans); color: inherit; }
+.bd-card.slim .btn.secondary { background: #dededa; }
+.ph .pg .aw { box-shadow: none; }
+</style>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1352px; height: 780px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--zoom: 1; position: relative; width: 1352px; height: 780px"><div class="stage"><div class="cols"><div class="c" style="width:400px"><div class="cap"><h2><span class="tagx off">以前</span>藏在“更多”里</h2><p>不点开三个点，不知道能结束。</p></div><div class="frame " style="width:400px;height:620px"><section class="bd-detail"><div class="bd-scroll"><div class="bd-in"><p class="bd-from">web-app · 由「小北」提出</p><h1>上传大图不再卡住</h1><div class="md"><p>网络不好时传大图，会一直停在 99%。改成断了以后自动接着传，并写明还剩多少。</p></div><ul class="bd-steps"><li class="done"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M20 6 9 17l-5-5"></path></svg>找到了卡住的原因</li><li class="done"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M20 6 9 17l-5-5"></path></svg>断了以后能自动接着传</li><li class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2"></path></svg>活干完了，等总管检查，现在还不能用</li><li><i class="bd-dash"></i>能试了会到「等你」，并写清怎么试</li></ul><details class="bd-more"><summary><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="m9 18 6-6-6-6"></path></svg>交给总管的说明</summary></details><div class="bd-acts"><button class="btn primary">打开会话</button><button class="hbtn icon plain" aria-label="更多"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></div><hr></div></div><div class="bd-ask"><div class="bd-quick"><button>做成什么样了？</button><button>还差什么？</button><button>什么时候能试？</button></div><div class="box"><input aria-label="接着聊这件事" placeholder="接着聊这件事"><button class="send" aria-label="问" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button></div><p>只是聊，不会开始做，也不改文件</p></div></section><div class="ctx-menu menu" style="left:150px;top:404px"><button>改标题和说明</button><button style="background:var(--color-fill)">直接结束</button><button>暂时不做</button><button>不做了</button></div></div></div><div class="c" style="width:400px"><div class="cap"><h2><span class="tagx">现在</span>“结束”放出来，排第二</h2><p>主按钮还是“打开会话”，下面一句说清后果。</p></div><div class="frame " style="width:400px;height:620px"><section class="bd-detail"><div class="bd-scroll"><div class="bd-in"><p class="bd-from">web-app · 由「小北」提出</p><h1>上传大图不再卡住</h1><div class="md"><p>网络不好时传大图，会一直停在 99%。改成断了以后自动接着传，并写明还剩多少。</p></div><ul class="bd-steps"><li class="done"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M20 6 9 17l-5-5"></path></svg>找到了卡住的原因</li><li class="done"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M20 6 9 17l-5-5"></path></svg>断了以后能自动接着传</li><li class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2"></path></svg>活干完了，等总管检查，现在还不能用</li><li><i class="bd-dash"></i>能试了会到「等你」，并写清怎么试</li></ul><details class="bd-more"><summary><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="m9 18 6-6-6-6"></path></svg>交给总管的说明</summary></details><div class="bd-acts"><button class="btn primary">打开会话</button><button class="btn secondary">结束</button><button class="hbtn icon plain" aria-label="更多"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></div><p class="bd-say">“结束”是不等检查了，不代表能用，也不会再叫你试。</p><hr></div></div><div class="bd-ask"><div class="bd-quick"><button>做成什么样了？</button><button>还差什么？</button><button>什么时候能试？</button></div><div class="box"><input aria-label="接着聊这件事" placeholder="接着聊这件事"><button class="send" aria-label="问" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button></div><p>只是聊，不会开始做，也不改文件</p></div></section></div></div><div class="c" style="width:400px"><div class="cap"><h2><span class="tagx">点了以后</span>留在这页，写明已结束</h2><p>马上能撤回。以后想改，点“还有问题”。</p></div><div class="frame " style="width:400px;height:620px"><section class="bd-detail"><div class="bd-scroll"><div class="bd-in"><p class="bd-from">web-app · 由「小北」提出</p><h1>上传大图不再卡住</h1><div class="md"><p>网络不好时传大图，会一直停在 99%。改成断了以后自动接着传，并写明还剩多少。</p></div><div class="bd-part"><b>结果</b><div class="md"><p>断网后再连上，会从断的地方接着传。</p></div></div><div class="bd-over"><span class="grow">已结束<small>没检查过，未必能用，也不会再叫你试</small></span><button class="btn sm back">撤回</button></div><div class="bd-acts"><button class="btn primary">还有问题</button><button class="hbtn icon plain" aria-label="更多"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></div><hr></div></div><div class="bd-ask"><div class="bd-quick"><button>没看懂，换个说法</button><button>做完我会感觉到什么？</button></div><div class="box"><input aria-label="接着聊这件事" placeholder="接着聊这件事"><button class="send" aria-label="问" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button></div><p>只是聊，不会开始做，也不改文件</p></div></section></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1352,"height":780}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

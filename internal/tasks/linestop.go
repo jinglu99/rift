@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"rift/internal/boss"
 	"rift/internal/protocol"
 )
 
@@ -218,7 +219,51 @@ func (m *Manager) stopLine(ctx context.Context, category string, stop protocol.Q
 		if err := m.emit(context.Background(), o, protocol.Event{Type: protocol.EventNotice, Text: line}); err != nil {
 			log.Printf("task %s: note that its line stands still: %v", id, err)
 		}
+		snap := o.t
+		m.broadcast(Notice{Task: &snap})
 	})
+}
+
+// lineStop is what t, a boss, has to tell the user of its line: that it stopped by itself, once they may be disturbed. It
+// takes no lock of a task.
+func (m *Manager) lineStop(t protocol.Task) *protocol.QueueStop {
+	if t.Role != protocol.RoleBoss || t.Archived || m.opt.Bosses == nil || m.quietHours(t) {
+		return nil
+	}
+	c, ok := m.opt.Bosses.Get(t.CategoryID)
+	if id, _, here := m.bossHere(c); !ok || !here || id != t.ID {
+		return nil
+	}
+	return ownStop(m.opt.Bosses.Stops(c.ID))
+}
+
+// ownStop is the first of stops that is not the user's word.
+func ownStop(stops []protocol.QueueStop) *protocol.QueueStop {
+	for _, s := range stops {
+		if s.Why != protocol.StopUser {
+			return &s
+		}
+	}
+	return nil
+}
+
+// afterQuiet has clients told of the lines that stopped in the quiet hours of their boss once those are over.
+func (m *Manager) afterQuiet() {
+	for _, c := range m.opt.Bosses.List() {
+		quiet := boss.Quiet(c.Ways, m.now()) && ownStop(m.opt.Bosses.Stops(c.ID)) != nil
+		m.lineMu.Lock()
+		was := m.untold[c.ID]
+		m.untold[c.ID] = quiet
+		m.lineMu.Unlock()
+		if !was || quiet {
+			continue
+		}
+		if id, _, here := m.bossHere(c); here {
+			if t, err := m.Task(m.cloneCtx, id); err == nil {
+				m.broadcast(Notice{Task: &t})
+			}
+		}
+	}
 }
 
 // SetQueue is the user's word on whether what waits for the boss of a category begins by itself.

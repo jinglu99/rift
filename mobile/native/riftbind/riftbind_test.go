@@ -71,7 +71,7 @@ func TestWatchPagesHearsAtOnceAndAfterEveryStart(t *testing.T) {
 
 type deaf struct{}
 
-func (deaf) OnChange(_, _, _, _ string) {}
+func (deaf) OnChange(_, _, _, _, _ string) {}
 
 func TestWatchKeepsSettingsAndForgetsWhenStopped(t *testing.T) {
 	t.Setenv("TMPDIR", os.TempDir())

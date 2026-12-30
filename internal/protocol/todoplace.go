@@ -1,6 +1,6 @@
 package protocol
 
-// TodoPlace is the project a thing is about when the device that keeps the thing does not have it (decision 0279): its
+// TodoPlace is the project a thing is about when the device that keeps the thing does not have it (decision 0280): its
 // repository, or for a folder in none the one place it is at. Name is only for showing.
 type TodoPlace struct {
 	Name    string `json:"name"`

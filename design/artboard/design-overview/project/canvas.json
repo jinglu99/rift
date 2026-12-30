@@ -3551,6 +3551,150 @@
       "h": 844,
       "title": "给你自己开的任务带话，先看原文",
       "page": "mobile"
+    },
+    "queue-board.dc.html": {
+      "x": 0,
+      "y": 45760,
+      "w": 1440,
+      "h": 860,
+      "title": "任务板：满没满看得见，排队的写明第几个",
+      "page": "desktop"
+    },
+    "queue-d-list.dc.html": {
+      "x": 1520,
+      "y": 45760,
+      "w": 1280,
+      "h": 900,
+      "title": "列表：一行一件，点开能调先后、能取消",
+      "page": "desktop"
+    },
+    "queue-d-cases.dc.html": {
+      "x": 2880,
+      "y": 45760,
+      "w": 1264,
+      "h": 740,
+      "title": "调先后和取消、在等什么、停下来的提示",
+      "page": "desktop"
+    },
+    "queue-d-chat.dc.html": {
+      "x": 4224,
+      "y": 45760,
+      "w": 1440,
+      "h": 860,
+      "title": "和总管的对话：写明哪件在做、哪件在排队",
+      "page": "desktop"
+    },
+    "queue-d-stop.dc.html": {
+      "x": 5744,
+      "y": 45760,
+      "w": 1440,
+      "h": 760,
+      "title": "额度用完，排队先停下来",
+      "page": "desktop"
+    },
+    "queue-s-set.dc.html": {
+      "x": 7264,
+      "y": 45760,
+      "w": 740,
+      "h": 370,
+      "title": "设置：两种自动开工放在一起",
+      "page": "desktop"
+    },
+    "queue-r-rules.dc.html": {
+      "x": 8084,
+      "y": 45760,
+      "w": 1000,
+      "h": 690,
+      "title": "什么算占着位置，谁先开始",
+      "page": "desktop"
+    },
+    "end-side-after.dc.html": {
+      "x": 0,
+      "y": 46860,
+      "w": 1232,
+      "h": 882,
+      "title": "总管右侧栏：点了结束以后",
+      "page": "desktop"
+    },
+    "end-side-cases.dc.html": {
+      "x": 1312,
+      "y": 46860,
+      "w": 832,
+      "h": 960,
+      "title": "总管右侧栏：多于 3 件、别的设备、离线",
+      "page": "desktop"
+    },
+    "end-cards.dc.html": {
+      "x": 2224,
+      "y": 46860,
+      "w": 1152,
+      "h": 600,
+      "title": "任务板卡片：以前、现在、点了以后",
+      "page": "desktop"
+    },
+    "end-detail.dc.html": {
+      "x": 3456,
+      "y": 46860,
+      "w": 1352,
+      "h": 780,
+      "title": "打开一件：以前、现在、点了以后",
+      "page": "desktop"
+    },
+    "split-d-drag.dc.html": {
+      "x": 0,
+      "y": 48020,
+      "w": 1232,
+      "h": 1004,
+      "title": "拖中间那条线",
+      "page": "desktop"
+    },
+    "split-d-cases.dc.html": {
+      "x": 1312,
+      "y": 48020,
+      "w": 1232,
+      "h": 1004,
+      "title": "任务少、单独聊少、窗口很矮",
+      "page": "desktop"
+    },
+    "queue-p-full.dc.html": {
+      "x": 0,
+      "y": 25909,
+      "w": 390,
+      "h": 1720,
+      "title": "任务板（整页）",
+      "page": "mobile"
+    },
+    "queue-p-board.dc.html": {
+      "x": 470,
+      "y": 25909,
+      "w": 1322,
+      "h": 1010,
+      "title": "满没满、调先后和取消、停下来的提示",
+      "page": "mobile"
+    },
+    "queue-p-chat.dc.html": {
+      "x": 1872,
+      "y": 25909,
+      "w": 892,
+      "h": 1010,
+      "title": "对话里写着在排队；“任务和单独聊”里也看得到",
+      "page": "mobile"
+    },
+    "end-p-cards.dc.html": {
+      "x": 0,
+      "y": 27829,
+      "w": 1322,
+      "h": 880,
+      "title": "任务板卡片：以前、现在、点了以后",
+      "page": "mobile"
+    },
+    "end-p-panel.dc.html": {
+      "x": 1402,
+      "y": 27829,
+      "w": 1322,
+      "h": 880,
+      "title": "任务和单独聊",
+      "page": "mobile"
     }
   },
   "order": [
@@ -3993,7 +4137,25 @@
     "models-p-blocked.dc.html",
     "models-p-widen.dc.html",
     "models-p-stopped.dc.html",
-    "models-p-carry.dc.html"
+    "models-p-carry.dc.html",
+    "queue-board.dc.html",
+    "queue-d-list.dc.html",
+    "queue-d-cases.dc.html",
+    "queue-d-chat.dc.html",
+    "queue-d-stop.dc.html",
+    "queue-s-set.dc.html",
+    "queue-r-rules.dc.html",
+    "end-side-after.dc.html",
+    "end-side-cases.dc.html",
+    "end-cards.dc.html",
+    "end-detail.dc.html",
+    "split-d-drag.dc.html",
+    "split-d-cases.dc.html",
+    "queue-p-full.dc.html",
+    "queue-p-board.dc.html",
+    "queue-p-chat.dc.html",
+    "end-p-cards.dc.html",
+    "end-p-panel.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -4928,6 +5090,51 @@
       "w": 3290,
       "h": 924,
       "name": "总管能用哪些模型（决策 0268）",
+      "page": "mobile"
+    },
+    "queue-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 45720,
+      "w": 9164,
+      "h": 980,
+      "name": "派活排队，有空位自动开始（决策 0270）",
+      "page": "desktop"
+    },
+    "end-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 46820,
+      "w": 4888,
+      "h": 1040,
+      "name": "“已完成”的事直接点“结束”，点错能撤回（决策 0273）",
+      "page": "desktop"
+    },
+    "split-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 47980,
+      "w": 2624,
+      "h": 1084,
+      "name": "任务和单独聊各自滚动，中间能拖（决策 0269）",
+      "page": "desktop"
+    },
+    "queue-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 25869,
+      "w": 2844,
+      "h": 1800,
+      "name": "派活排队（决策 0270）",
+      "page": "mobile"
+    },
+    "end-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 27789,
+      "w": 2804,
+      "h": 960,
+      "name": "“已完成”的事直接点“结束”（决策 0273）",
       "page": "mobile"
     }
   },

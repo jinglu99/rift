@@ -1,7 +1,7 @@
 # 几台设备的任务板当一块用
 
 > 更新：2026-12-30
-> 状态：负责人 2026-12-30 看图后定（“按推荐”，第 12 节三件都按推荐）；第 1、3 步已写，见决策 [0278](../decisions/0278-a-thing-moves-whole.md)、[0279](../decisions/0279-a-boss-notes-for-any-device.md)；第 2 步另有任务在做
+> 状态：负责人 2026-12-30 看图后定（“按推荐”，第 12 节三件都按推荐）；第 1、3 步已写，见决策 [0278](../decisions/0278-a-thing-moves-whole.md)、[0280](../decisions/0280-a-boss-notes-for-any-device.md)；第 2 步另有任务在做
 > 来源：负责人 2026-12-30“设备信息 项目 记忆 任务这些等等 应该是多设备共享且都能看到的”；排查清单里的第二批（本机分支 `docs/shared-across-devices` 的 `docs/research/shared-across-devices.md` 第 1、4、5、6 项）
 > 界面稿：`design/artboard/one-board/`
 > 沿用决策 0130、0206、0207、0213、0221、0229、0253、0256、0262；第 13 批里的 0268、0270（后台）、0272；还没合并的 0270（界面）、0271、0273

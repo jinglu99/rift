@@ -190,6 +190,7 @@ func (m *Manager) fillHands(ctx context.Context) {
 	if m.opt.Bosses == nil {
 		return
 	}
+	m.afterQuiet()
 	for ctx.Err() == nil && !m.closing.Load() {
 		todos, err := m.opt.Store.OpenTodos(ctx)
 		if err != nil {
@@ -464,7 +465,7 @@ func (m *Manager) notBegun(ctx context.Context, t protocol.Todo, from protocol.T
 	}
 	var unsure *unsureError
 	isUnsure := errors.As(why, &unsure)
-	told, text := t.Queue.Stuck != "", clipped(inWords(why, "没能建好任务"), 300)
+	told, text := t.Queue.Stuck != "", clipped(reason(why, "没能建好任务"), 300)
 	now, err := m.changeLined(ctx, t.ID, 0, func(_ *protocol.Todo, q *protocol.TodoQueue) error {
 		if q.Off {
 			// The user took it out meanwhile, or it was out before they had it begin.
