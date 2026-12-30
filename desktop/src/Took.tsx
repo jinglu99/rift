@@ -88,16 +88,20 @@ function TookRow(props: {
           </small>
         )}
       </span>
-      {now && <em>{now.state}</em>}
-      {now?.back && (
-        <button
-          className="btn sm secondary"
-          aria-label={`${TAKE_BACK}：${n.title}`}
-          disabled={busy}
-          onClick={() => void back()}
-        >
-          {TAKE_BACK}
-        </button>
+      {now && (
+        <span className="tkr-end">
+          <em>{now.state}</em>
+          {now.back && (
+            <button
+              className="btn sm secondary"
+              aria-label={`${TAKE_BACK}：${n.title}`}
+              disabled={busy}
+              onClick={() => void back()}
+            >
+              {TAKE_BACK}
+            </button>
+          )}
+        </span>
       )}
     </div>
   );

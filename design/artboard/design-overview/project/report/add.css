@@ -1,9 +1,0 @@
-.lhead:has(> .disp) { padding-left: 16px; }
-/* 未读数、一键收起（决策 0235、0237），照 desktop/src/app.css 和 boss.css */
-.unread { display: inline-grid; flex: none; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--color-error); font: 600 10px/16px var(--font-sans); font-variant-numeric: tabular-nums; color: #fff; box-sizing: border-box; }
-.nb > .unread { position: absolute; top: -3px; left: calc(50% + 4px); box-shadow: 0 0 0 1.5px var(--color-bg); }
-.nb > .lead-dot { position: absolute; top: auto; right: 3px; bottom: 4px; box-sizing: border-box; width: 8px; height: 8px; border: 1.5px solid var(--color-bg); border-radius: 50%; background: var(--color-awaiting); }
-.face-at { position: relative; display: inline-grid; } .face-at > .unread { position: absolute; top: -4px; left: 18px; box-shadow: 0 0 0 2px var(--color-bg); }
-.boss-row { position: relative; } .boss-row > .boss-new { position: absolute; top: 13px; right: 32px; display: grid; margin: 0; }
-.boss-under .rest { gap: 6px; } .item .time { gap: 4px; } .item .time .unread { margin-right: 2px; }
-.sec.dev > .unseen { margin-left: 2px; }

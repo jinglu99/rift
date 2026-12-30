@@ -3696,9 +3696,65 @@
       "title": "任务和单独聊",
       "page": "mobile"
     },
+    "settle-d-chat.dc.html": {
+      "x": 0,
+      "y": 49228,
+      "w": 1440,
+      "h": 860,
+      "title": "对话里写明按你哪句话收走，能看原话、拿回来",
+      "page": "desktop"
+    },
+    "settle-d-cases.dc.html": {
+      "x": 1520,
+      "y": 49228,
+      "w": 1068,
+      "h": 1186,
+      "title": "谁来收、什么时候收：六种情况",
+      "page": "desktop"
+    },
+    "settle-d-ended.dc.html": {
+      "x": 2668,
+      "y": 49228,
+      "w": 1228,
+      "h": 840,
+      "title": "已结束：标出替你收的，点开写明怎么结束的",
+      "page": "desktop"
+    },
+    "settle-p-chat.dc.html": {
+      "x": 0,
+      "y": 28913,
+      "w": 892,
+      "h": 1010,
+      "title": "对话里收走的一块",
+      "page": "mobile"
+    },
+    "settle-p-panel.dc.html": {
+      "x": 972,
+      "y": 28913,
+      "w": 892,
+      "h": 1010,
+      "title": "任务和单独聊：以前、现在",
+      "page": "mobile"
+    },
+    "settle-p-ended.dc.html": {
+      "x": 1944,
+      "y": 28913,
+      "w": 892,
+      "h": 1010,
+      "title": "已结束和点开一件",
+      "page": "mobile"
+    },
+    "away-phone.dc.html": {
+      "x": 0,
+      "y": 30123,
+      "w": 1322,
+      "h": 1020,
+      "title": "灰着留在原来那一栏；点开能看；电脑全都离线",
+      "page": "mobile"
+    },
     "away-cards.dc.html": {
       "x": 0,
-      "y": 49264,
+      "y": 50614,
       "w": 1440,
       "h": 860,
       "title": "离线设备的事灰着留在原来那一栏，不算进“几件等你”",
@@ -3706,19 +3762,11 @@
     },
     "away-open.dc.html": {
       "x": 1520,
-      "y": 49264,
+      "y": 50614,
       "w": 1280,
       "h": 860,
       "title": "点开一件离线的事：能看，不能点",
       "page": "desktop"
-    },
-    "away-phone.dc.html": {
-      "x": 0,
-      "y": 28949,
-      "w": 1322,
-      "h": 1020,
-      "title": "灰着留在原来那一栏；点开能看；电脑全都离线",
-      "page": "mobile"
     }
   },
   "order": [
@@ -4180,9 +4228,15 @@
     "queue-p-chat.dc.html",
     "end-p-cards.dc.html",
     "end-p-panel.dc.html",
+    "settle-d-chat.dc.html",
+    "settle-d-cases.dc.html",
+    "settle-d-ended.dc.html",
+    "settle-p-chat.dc.html",
+    "settle-p-panel.dc.html",
+    "settle-p-ended.dc.html",
+    "away-phone.dc.html",
     "away-cards.dc.html",
-    "away-open.dc.html",
-    "away-phone.dc.html"
+    "away-open.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -5164,23 +5218,41 @@
       "name": "“已完成”的事直接点“结束”（决策 0273）",
       "page": "mobile"
     },
-    "g-away-d": {
+    "settle-d": {
       "kind": "section",
       "x": -40,
-      "y": 49224,
-      "w": 2880,
-      "h": 940,
-      "name": "任务板：设备离线时（决策 0279）",
+      "y": 49184,
+      "w": 3936,
+      "h": 1270,
+      "name": "“等你”里只留要你试或定的，其余自动收走（决策 0271）",
       "page": "desktop"
+    },
+    "settle-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 28869,
+      "w": 2916,
+      "h": 1094,
+      "name": "“等你”里只留要你试或定的，其余自动收走（决策 0271）",
+      "page": "mobile"
     },
     "g-away-m": {
       "kind": "section",
       "x": -40,
-      "y": 28909,
+      "y": 30083,
       "w": 1402,
       "h": 1100,
       "name": "任务板：电脑离线时（决策 0279）",
       "page": "mobile"
+    },
+    "g-away-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 50574,
+      "w": 2880,
+      "h": 940,
+      "name": "任务板：设备离线时（决策 0279）",
+      "page": "desktop"
     }
   },
   "designSystems": []

@@ -5,7 +5,295 @@
 <title>手机：离线的灰着、点开、电脑全都离线</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="./work/app.css">
-<link rel="stylesheet" href="./board/side.css">
+<style>
+/* The page beside the conversation of a boss (decision 0228): its work above, the talks beside it below. */
+.rp {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.rp button {
+  text-align: left;
+  color: var(--color-ink);
+}
+.rp-sec {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+/* With much of both the work scrolls by itself, and the talks stay in sight. */
+.rp-sec.tasks {
+  flex: 0 1 auto;
+  min-height: 132px;
+}
+.rp-sec.talks {
+  max-height: 50%;
+  border-top: 0.5px solid var(--color-separator);
+}
+.rp-sec > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px 0 14px;
+}
+.rp-sec h3 {
+  flex: none;
+  margin: 0;
+  font: 600 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.rp-sec > header small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rp-list,
+.rp-talks {
+  min-height: 0;
+  overflow: hidden auto;
+}
+.rp-talks {
+  padding: 0 6px 8px;
+}
+.rp-sec:has(.rp-none) {
+  min-height: 0;
+}
+.rp-none {
+  margin: 0;
+  padding: 0 14px 16px;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rp-talks .rp-none {
+  padding: 0 8px 8px;
+}
+.rp .grow {
+  min-width: 0;
+}
+.rp .ic {
+  flex: none;
+}
+.rp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.rp-open {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 7px 0 7px 14px;
+  border: 0;
+  background: transparent;
+}
+.rp-open:hover b,
+.rp-talk:not(.on):hover b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rp-open .ic {
+  height: 20px;
+}
+.rp-open > svg {
+  align-self: center;
+  color: var(--color-ink-3);
+}
+.rp-open b,
+.rp-open small {
+  display: block;
+  overflow: hidden;
+}
+.rp-open b {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 14px/20px var(--font-sans);
+}
+.rp-open small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rp-row.look-goes small {
+  color: var(--color-ink-2);
+}
+.rp-open small.bad {
+  color: var(--color-error);
+}
+.rp-row.look-away b {
+  font-weight: 400;
+  color: var(--color-ink-3);
+}
+.rp-row.look-done b,
+.rp-row.look-still b {
+  font-weight: 400;
+  color: var(--color-ink-2);
+}
+.rp-row > .btn {
+  flex: none;
+  color: var(--color-ink);
+}
+.rp-done,
+.rp-old {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: 400 12px/18px var(--font-sans);
+}
+.rp-done {
+  height: 34px;
+  padding: 0 14px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.rp-old {
+  height: 32px;
+  padding: 0 8px 0 34px;
+}
+.rp-done .grow,
+.rp-old .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-3);
+}
+.rp-done .grow i {
+  margin-right: 12px;
+  font-style: normal;
+  color: var(--color-ink-2);
+}
+.rp .chev {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--color-ink-3);
+}
+.rp .chev.open {
+  transform: rotate(90deg);
+}
+.rp-plus {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font: 500 12px/18px var(--font-sans);
+}
+.rp-sec .rp-plus {
+  color: var(--color-ink-2);
+}
+.rp-plus:not(:disabled):hover {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.rp-talk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.rp-talk.on {
+  background: var(--color-fill);
+}
+.rp-talk b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 13px/18px var(--font-sans);
+}
+.rp-talk.look-new b,
+.rp-talk.look-asks b {
+  font-weight: 600;
+}
+.rp-talk.look-away b {
+  color: var(--color-ink-3);
+}
+.rp-talk .time {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ptab.pinned > button[role='tab'] {
+  padding-right: 10px;
+}
+
+/* The button that opens it says what waits while it is closed. */
+.hbtn.calls {
+  flex: none;
+  gap: 7px;
+}
+
+.calls-short {
+  display: none;
+}
+@media (max-width: 560px) {
+  .calls-long {
+    display: none;
+  }
+  .calls-short {
+    display: inline;
+  }
+}
+
+/* In a window too narrow for both it lies over the conversation. */
+.win:has(> .insp.over) {
+  grid-template-columns: var(--side, 264px) minmax(0, 1fr);
+}
+.win.folded:has(> .insp.over) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.insp.over {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  box-shadow: -8px 0 28px var(--color-shadow);
+}
+.insp-shade {
+  position: absolute;
+  inset: 0 0 0 var(--side, 264px);
+  z-index: 7;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: var(--color-shadow);
+  -webkit-app-region: no-drag;
+}
+.win.folded > .insp-shade {
+  left: 0;
+}
+</style>
 <link rel="stylesheet" href="./work/tasks.css">
 <link rel="stylesheet" href="./board/new.css">
 <link rel="stylesheet" href="./board/phone.css">

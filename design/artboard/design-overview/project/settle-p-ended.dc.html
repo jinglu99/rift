@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>手机 · 已结束和点开一件</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./work/app.css">
+<link rel="stylesheet" href="./board/phone.css">
+<link rel="stylesheet" href="./work/new.css">
+<style>
+/* 这块画板新加的；其余都抄现有界面 */
+.stage { padding: 32px 36px; } .stage .cols { gap: 36px; } .stage .cap { min-height: 98px; padding-bottom: 12px; } .stage .cap h2 { font-size: 22px; line-height: 30px; } .stage .cap p { font-size: 16px; line-height: 24px; }
+.hint { background: #ecece6; }
+/* 右侧栏里收走的：和“刚结束”的行一样，右边多一个“拿回来” */
+.rp-row.tkd b { font-weight: 400; color: var(--color-ink-2); }
+.rp-end.w, .ph .pt-r .en2.w { width: auto; }
+.rp.plain { flex: none; } .rp.plain .rp-row { border-top: 0; }
+.st { margin: 0; padding: 10px 14px 2px; font: 600 12px/18px var(--font-sans); color: var(--color-ink-3); } .st.in { padding: 6px 0 0; font-weight: 400; }
+/* 对话里收走的一块：沿用“处理后留在原处”的灰底块 */
+.took { margin: 4px 0 14px; padding: 10px 14px 6px; border-radius: 10px; background: var(--color-code); }
+.took header { display: flex; align-items: center; gap: 10px; } .took header b { font: 600 14px/20px var(--font-sans); }
+.took .tkr { display: flex; align-items: center; gap: 12px; padding: 8px 0 8px 24px; } .took .tkr + .tkr { border-top: 0.5px solid var(--color-separator); margin-left: 0; }
+.took .grow { flex: 1; min-width: 0; } .took .tkr b { display: block; font: 500 14px/20px var(--font-sans); } .took small, .qk small { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.took em { flex: none; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); } .took .btn { flex: none; }
+q { quotes: '“' '”'; } u { text-decoration: underline; text-underline-offset: 3px; }
+.frame.cs { box-sizing: border-box; padding: 16px 20px; background: var(--color-surface); --chat-width: 440px; } .frame.cs > .rp { margin: -6px -14px; }
+.ask.one { margin: 4px 0 10px; } .ask.one .ask-h { align-items: center; gap: 8px; } .ask.one .ask-h .ic { margin-top: 0; } .ask.one .grow { flex: 1; } .ask.one .btn { flex: none; }
+.bd-history { padding: 0 14px; } .bd-history .bd-row em { white-space: nowrap; }
+.bd-side .bd-history h1 { font-size: 20px; line-height: 28px; }
+.qk { margin: 6px 0 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--color-border-strong); } .qk p { margin: 0; font: 400 14px/22px var(--font-sans); color: var(--color-ink); }
+/* 手机 */
+.ph .hint { background: #ecece6; }
+.ph .pt-r.tkd b { font-weight: 400; color: var(--t2); }
+.pt-d2 { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border-top: 1px solid var(--sep); font-size: 14px; color: var(--t2); } .pt-d2 b { flex: 1; font-weight: 500; }
+.ptook { flex: none; padding: 12px 14px 4px; border-radius: 16px; background: var(--fill); } .ptook header { display: flex; align-items: center; gap: 10px; font-size: 15px; } .ptook header b { font-weight: 600; }
+.ptook .tkr { display: flex; align-items: center; gap: 10px; padding: 10px 0; } .ptook .tkr + .tkr { border-top: 1px solid var(--sep); } .ptook .w { flex: 1; min-width: 0; } .ptook .tkr b, .ptook small { display: block; } .ptook .tkr b { font-size: 15px; line-height: 21px; font-weight: 600; } .ptook small { font-size: 13px; line-height: 19px; color: var(--t2); }
+.ptook button { flex: none; height: 44px; padding: 0 14px; border-radius: 12px; background: var(--surface); font-size: 14px; font-weight: 600; }
+.stage .hint .btn, .ph .hint .pt-r button:not(.rq2) { background: #dcdcd5; }
+.bd-detail { width: 100%; } .bd-detail .bd-in { padding: 24px 28px; }
+.ph .rw.ov { align-items: center; } .ph .rw em { flex: none; font: 400 13px/18px inherit; font-size: 13px; font-style: normal; color: var(--t3); } .ph .srch { margin-bottom: 4px; }
+.ph .pdt small { display: block; font-size: 13px; line-height: 19px; color: var(--t3); } .ph .pdt h1 { margin: 2px 0 8px; font-size: 24px; line-height: 33px; } .ph .pdt p { margin: 0 0 6px; font-size: 16px; line-height: 25px; } .ph .pdt h5 { margin: 18px 0 4px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--t2); }
+.ph .qk p { font-size: 16px; line-height: 24px; } .ph .pdt .acts { display: flex; gap: 8px; margin: 20px 0 10px; } .ph .pdt .acts button { flex: 1; min-height: 48px; border-radius: 15px; background: var(--fill); font-size: 16px; font-weight: 600; text-align: center; } .ph .pdt .acts .p { background: var(--cta); color: var(--ctat); }
+</style>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 892px; height: 1010px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 892px; height: 1010px"><div class="stage"><div class="cols"><div class="c" style="width:390px"><div class="cap"><h2>已结束</h2><p>替你收的都标出来，写明按哪句话。</p></div><div class="frame pfr" style="width:390px;height:844px;border-radius:32px"><div class="ph" style="width:390px;height:844px"><div class="pg"><div class="hd"><button><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button><b>已结束</b></div><div class="bd"><div class="srch">搜索已结束的事</div><div class="tabs"><button class="on">全部</button><button>做好的</button><button>没做的</button></div><h2>今天</h2><div class="rw ov"><span class="m"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span class="w"><b>新图标用哪版</b><small>你说“就用第二版”</small></span><em>替你收的</em></div><div class="rw ov"><span class="m"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span class="w"><b>退款流程怎么改</b><small>你说“退款这个可以了”</small></span><em>替你收的</em></div><div class="rw ov"><span class="m"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span class="w"><b>三家短信服务对比</b><small>你看过，自动收走</small></span><em>替你收的</em></div><div class="rw ov"><span class="m"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span class="w"><b>查清首页为什么慢</b><small>你看过，自动收走</small></span><em>替你收的</em></div><div class="rw ov"><span class="m"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span class="w"><b>付款失败时自动重试</b><small>付款失败会自动再试一次</small></span><em></em></div><h2>昨天</h2><div class="rw ov"><span class="m"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span class="w"><b>标题统一</b><small>各页标题的写法统一了</small></span><em></em></div></div></div></div></div></div><div class="c" style="width:390px"><div class="cap"><h2>点开一件</h2><p>拿回来以后，只有你能结束它。</p></div><div class="frame pfr" style="width:390px;height:844px;border-radius:32px"><div class="ph" style="width:390px;height:844px"><div class="pg"><div class="hd"><button><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button><b>任务板</b></div><div class="bd pdt"><small>web-app · 由「小北」提出</small><h1>新图标用哪版</h1><p>给应用换个新图标，两版里选一版。</p><h5>怎么结束的</h5><div class="qk"><p>图标就用第二版。插件市场先不做</p><small>你在和小北的对话里说的，今天 15:20　<u>看原话</u></small></div><p>小北按这句话收走的，你没有亲手点过。</p><h5>结果</h5><p>用第二版，缩小后更清楚。图还没合进项目，文件夹和分支都留着。</p><div class="acts"><button class="p">拿回来</button><button>还有问题</button></div><small>「拿回来」放回「等你」，之后只有你能结束它。</small></div></div></div></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":892,"height":1010}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
