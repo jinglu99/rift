@@ -1,0 +1,76 @@
+.ph { --bg:#F9F9F6; --surface:#FFF; --fill:#EDEDE8; --sep:#E3E3DD; --t:#0F0F0F; --t2:#4D4D4A; --t3:#686864; --aw:#0B7269; --cta:#0F0F0F; --ctat:#FFF; --ring:#CFF3EF; --sh:0 1px 2px rgba(15,15,15,.05),0 10px 28px rgba(15,15,15,.07); position:relative; box-sizing:border-box; width:390px; height:844px; padding:44px 20px 0; overflow:hidden; background:var(--bg); color:var(--t); font:400 15px/21px -apple-system,"SF Pro Text","PingFang SC",sans-serif; }
+.ph.dark { --bg:#121212; --surface:#1F1F1F; --fill:#2B2B2B; --sep:#303030; --t:#EDEDED; --t2:#C2C2C2; --t3:#9A9A9A; --aw:#3FDCCD; --cta:#EDEDED; --ctat:#121212; --ring:#15403C; }
+.ph * { box-sizing:border-box; } .ph svg { flex:none; } .ph button { border:0; font:inherit; color:inherit; } .ph small { font-size:13px; line-height:18px; font-weight:400; color:var(--t3); }
+.ptop { display:flex; align-items:center; gap:20px; height:56px; } .ptop h1 { flex:1; margin:0; font-size:30px; line-height:38px; font-weight:700; }
+.ptop.s { gap:12px; margin:0 -8px; } .ptop.s span { flex:1; min-width:0; } .ptop.s b, .ptop.s small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ptop.s b { font-size:17px; line-height:24px; font-weight:600; }
+.line { display:flex; gap:20px; padding:10px 0 12px; font-size:14px; color:var(--t2); } .line span { display:flex; align-items:center; gap:4px; }
+.aw { flex:none; width:8px; height:8px; border-radius:50%; background:#19D2C1; box-shadow:0 0 0 4px var(--ring); }
+.pcard { border-radius:22px; background:var(--surface); box-shadow:var(--sh); }
+.ch { display:flex; align-items:center; gap:10px; padding:16px 16px 6px 20px; } .ch b { flex:1; font-size:13px; line-height:18px; font-weight:600; color:var(--aw); }
+.pr { display:flex; align-items:center; gap:12px; min-height:62px; margin:0 16px; } .pr + .pr { border-top:1px solid var(--sep); } .pr span { flex:1; min-width:0; } .pr b, .pr small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .pr b { font-weight:500; } .pr button { height:36px; padding:0 14px; border-radius:12px; background:var(--fill); font-size:14px; font-weight:600; }
+.pa { display:flex; gap:8px; padding:8px 16px 16px; } .pa button { flex:1; } .pa button, .dock button { height:48px; border-radius:15px; background:var(--fill); font-size:16px; font-weight:600; } .pa .go, .dock .go { background:var(--cta); color:var(--ctat); }
+.ph h2 { margin:22px 0 4px; font-size:14px; line-height:20px; font-weight:600; color:var(--t2); }
+.grp { display:flex; align-items:center; gap:14px; height:74px; color:var(--t3); } .grp > i { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; color:#fff; font:700 18px/1 -apple-system,sans-serif; } .grp > span { flex:1; min-width:0; } .grp b { display:block; font-size:18px; line-height:25px; font-weight:700; color:var(--t); } .grp b small { margin-left:8px; } .grp .r { flex:none; text-align:right; font-size:13px; } .grp .r small { display:block; }
+.entry { position:absolute; left:16px; right:16px; bottom:20px; display:flex; align-items:center; height:56px; padding:0 6px 0 20px; border-radius:28px; background:var(--surface); box-shadow:var(--sh); font-size:16px; color:var(--t3); } .entry span { flex:1; } .entry i { display:grid; place-items:center; width:44px; height:44px; border-radius:50%; background:var(--cta); color:var(--ctat); } .entry em { display:flex; margin-right:14px; color:var(--t); }
+.pf { display:flex; flex-direction:column; gap:12px; padding-top:12px; } .pf p { margin:0; font-size:16px; line-height:26px; } .pf .n { font-size:13px; line-height:18px; text-align:center; color:var(--t3); } .me { align-self:flex-end; max-width:84%; padding:12px 16px; border-radius:20px 20px 6px 20px; background:var(--fill); font-size:16px; line-height:24px; } .sent { align-self:flex-end; margin-top:-6px; } .st { display:flex; align-items:center; gap:10px; height:32px; color:var(--t3); } .st svg:last-child { margin-left:auto; }
+.dock { position:absolute; left:16px; right:16px; bottom:88px; padding-bottom:16px; border-radius:22px; background:var(--surface); box-shadow:var(--sh); } .dock .ch b { font-size:17px; line-height:24px; color:var(--t); } .dock p { margin:0; padding:0 16px 12px 38px; font-size:14px; line-height:20px; color:var(--t3); } .dock button { display:block; width:calc(100% - 32px); margin:0 16px; }
+/* 手机上的任务列表和批准卡片 */
+.ph { display: flex; flex-direction: column; }
+.ph .ptop { flex: none; }
+.ph .pf { flex: 1; min-height: 0; margin: 0 -8px; padding-right: 8px; padding-left: 8px; padding-bottom: 96px; }
+.ph .me { border-radius: 20px 20px 6px 20px; font: 400 16px/24px inherit; white-space: normal; background: var(--fill); }
+.ph .spin { width: 14px; height: 14px; border-color: var(--sep); border-top-color: var(--t3); }
+.ph .aw { width: 8px; height: 8px; box-shadow: 0 0 0 4px var(--ring); }
+.pt { flex: none; margin: 4px -4px 4px; overflow: hidden; border-radius: 16px; background: var(--surface); box-shadow: var(--sh); }
+.pt-h { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 7px 14px 7px 16px; }
+.pt .w { flex: 1; min-width: 0; }
+.pt b, .pt small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-h b { font-size: 15px; line-height: 21px; font-weight: 600; }
+.pt .m { display: grid; flex: none; place-items: center; width: 16px; }
+.pt .m svg { display: block; }
+.pt .chev { color: var(--t3); }
+.pt-r { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px 8px 16px; border-top: 1px solid var(--sep); }
+.pt-r b { font-size: 15px; line-height: 21px; font-weight: 600; }
+.pt-r small.bad { color: #d91f37; } .ph.dark .pt-r small.bad { color: #ff7a88; }
+.pt-r button { flex: none; height: 36px; padding: 0 14px; border-radius: 12px; background: var(--fill); font-size: 14px; font-weight: 600; }
+.pt-d { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px 0 16px; border-top: 1px solid var(--sep); font-size: 13px; color: var(--t3); }
+.pask { flex: none; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 3px var(--ring), var(--sh); }
+.pask .h { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px 8px; } .pask .h .aw { margin-top: 7px; } .pask .h > span { flex: 1; min-width: 0; } .pask b, .pask small { display: block; } .pask b { font-size: 16px; line-height: 23px; font-weight: 600; }
+.pask p { margin: 0; padding: 0 16px; font-size: 15px; line-height: 23px; color: var(--t2); }
+.pask .risk { margin: 10px 16px 0; padding: 8px 12px 10px; border-radius: 10px; background: var(--fill); font-size: 14px; line-height: 21px; color: var(--t2); } .pask .risk small { font-weight: 600; }
+.pask .a { display: flex; gap: 8px; padding: 12px 16px 16px; } .pask .a button { flex: 1; height: 44px; border-radius: 14px; background: var(--fill); font-size: 15px; font-weight: 600; } .pask .a .go { flex: 1.6; background: var(--cta); color: var(--ctat); }
+.prec { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 20px; } .prec span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 方案 C 在手机上：名字下面那一行就是入口，点开是从底部升起的面板 */
+.ptop .en { display: flex; align-items: center; gap: 8px; } .ptop .en small { flex: none; } .ptop .en .aw { width: 7px; height: 7px; margin-left: 3px; box-shadow: 0 0 0 3px var(--ring); } .ptop .en svg { color: var(--t3); }
+.ptop .tb { flex: none; font-size: 15px; font-weight: 600; }
+.pshade { position: absolute; inset: 0; background: rgb(0 0 0 / .32); }
+.psheet { position: absolute; right: 0; bottom: 0; left: 0; padding: 8px 4px 28px; border-radius: 26px 26px 0 0; background: var(--surface); }
+.psheet > i { display: block; width: 36px; height: 5px; margin: 0 auto 6px; border-radius: 3px; background: var(--sep); }
+.psheet h3 { margin: 0; padding: 8px 16px 10px; font-size: 19px; line-height: 26px; font-weight: 700; }
+.psheet .w { flex: 1; min-width: 0; } .psheet b, .psheet small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.psheet .m { display: grid; flex: none; place-items: center; width: 16px; } .psheet .chev { color: var(--t3); }
+.psheet .all { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 14px 0 44px; border-top: 1px solid var(--sep); font-size: 15px; font-weight: 600; }
+/* 手机首页，总管下面 */
+.ph.home .ptop h1 { font-size: 28px; line-height: 36px; } .ph.home h2 { flex: none; }
+.pb { display: flex; flex: none; align-items: center; gap: 12px; min-height: 56px; } .pb .f { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--cta); color: var(--ctat); font-size: 17px; font-weight: 600; } .pb .f.g { background: #cfe3c8; color: #0f0f0f; }
+.pb > span { flex: 1; min-width: 0; } .pb b { display: block; font-size: 17px; line-height: 24px; } .pb b small { margin-left: 6px; } .pb small { display: inline-block; } .pb > svg { color: var(--t3); }
+.pt2 { flex: none; margin: 2px 0 6px; overflow: hidden; border-radius: 16px; background: var(--surface); box-shadow: var(--sh); }
+.pt2 .w { flex: 1; min-width: 0; } .pt2 b, .pt2 small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pt2 .m { display: grid; flex: none; place-items: center; width: 16px; color: var(--t3); }
+.pt2 .pt-r { min-height: 56px; padding: 6px 12px 6px 16px; } .pt2 .pt-r:first-child { border-top: 0; }
+.pt2 .mo, .pt2 .th, .pt2 .tl { display: flex; align-items: center; gap: 12px; padding: 0 14px 0 16px; font-size: 14px; color: var(--t3); }
+.pt2 .mo { min-height: 40px; padding-left: 44px; border-top: 1px solid var(--sep); } .pt2 .mo span { flex: 1; }
+.pt2 .th { min-height: 44px; border-top: 1px solid var(--sep); font-weight: 600; } .pt2 .th:first-child { border-top: 0; } .pt2 .th span { flex: 1; } .pt2 .th svg { color: var(--t); }
+.pt2 .tl { min-height: 44px; } .pt2 .tl b { flex: 1; font-size: 15px; font-weight: 400; color: var(--t); } .pt2 .tl i.un { width: 8px; height: 8px; border-radius: 50%; background: #3565b5; }
+.pline { display: flex; flex: none; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px 0 16px; border-radius: 16px; background: var(--surface); box-shadow: var(--sh); font-size: 15px; font-weight: 600; } .pline span { flex: 1; }
+.ph.home .pcard { flex: none; margin-bottom: 10px; } .ph.home .pa { padding-top: 4px; } .ph.home .pa button { height: 44px; }
+.ph.home .grp { flex: none; height: 62px; } .ph.home .grp b { font-size: 17px; line-height: 23px; }
+.ph .grp { overflow: visible; border: 0; border-radius: 0; background: none; } .pt2 .th i.un { display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: #3565b5; }
+.pbd { display: flex; flex: none; align-items: center; gap: 12px; height: 44px; font-size: 16px; font-weight: 600; } .pbd span { flex: 1; } .pbd svg:last-child { color: var(--t3); }
+.pbd { margin-bottom: 10px; padding: 0 14px 0 16px; border-radius: 16px; background: var(--surface); box-shadow: var(--sh); }
+/* 手机：右上角的入口和从底部升起的“任务和单独聊” */
+.ptop .rp-tb { display: flex; flex-direction: row; justify-content: center; align-items: center; gap: 9px; height: 36px; padding: 0 12px; border-radius: 12px; background: var(--fill); font-size: 14px; white-space: nowrap; }
+.rp-ps h4 { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; padding: 0 16px; font-size: 17px; line-height: 24px; font-weight: 700; }
+.rp-ps h4 small { flex: 1; } .rp-ps h4.b span { flex: 1; } .rp-ps h4.b { margin-top: 4px; border-top: 1px solid var(--sep); min-height: 52px; }
+.rp-ps h4 button { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 4px; background: none; font-size: 15px; font-weight: 600; }
+.rp-ptalk { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 16px; } .rp-ptalk .m { color: var(--t3); } .rp-ptalk b { flex: 1; font-size: 15px; font-weight: 400; } .rp-ptalk .un { width: 8px; height: 8px; border-radius: 50%; background: #3565b5; }
+.rp-ps .pt-d:last-child { border-top: 0; } .rp-ps h4 + .pt-r { border-top: 0; }

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>任务板卡片 · 两种放法</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/board.css">
+<link rel="stylesheet" href="./css/panel.css">
+<link rel="stylesheet" href="./css/new.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 779px; height: 720px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--zoom: 1; position: relative; width: 779px; height: 720px"><div class="stage"><div class="cols"><div class="c" style="width:333px"><div class="cap"><h2><span class="tagx">推荐</span>只放一个小“结束”</h2><p>这几件不用马上管，不该抢眼。</p></div><div class="frame crop" style="width:333px;height:560px"><div class="bd-col"><h2>正在做 <small>1</small></h2><article class="bd-card"><button class="bd-card-open"><b>首页打开得更快一点</b><span>正在压缩首页大图，还差两张</span></button><footer>小北 · web-app<span class="grow"></span>2 分钟前</footer></article><h2>已完成 <small>3</small><em>能试了会到「等你」</em></h2><article class="bd-card slim we"><button class="bd-card-open"><b>上传大图不再卡住</b><small><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2"></path></svg><span>还不能用，检查完叫你 · 40 分钟前</span></small></button><button class="btn sm secondary">结束</button></article><article class="bd-card slim we"><button class="bd-card-open"><b>订单导出加上日期筛选</b><small><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2"></path></svg><span>还不能用，检查完叫你 · 2 小时前</span></small></button><button class="btn sm secondary">结束</button></article><article class="bd-card slim we"><button class="bd-card-open"><b>搜索结果按时间排序</b><small><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2"></path></svg><span>还不能用，检查完叫你 · 3 小时前</span></small></button><button class="btn sm secondary">结束</button></article></div></div></div><div class="c" style="width:333px"><div class="cap"><h2><span class="tagx off">另一种</span>两个大按钮</h2><p>和“等你”的一样重，也更占地方。</p></div><div class="frame crop" style="width:333px;height:560px"><div class="bd-col"><h2>正在做 <small>1</small></h2><article class="bd-card"><button class="bd-card-open"><b>首页打开得更快一点</b><span>正在压缩首页大图，还差两张</span></button><footer>小北 · web-app<span class="grow"></span>2 分钟前</footer></article><h2>已完成 <small>3</small><em>能试了会到「等你」</em></h2><article class="bd-card slim two"><button class="bd-card-open"><b>上传大图不再卡住</b><small><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2"></path></svg><span>还不能用，检查完叫你</span><time>40 分钟前</time></small></button><div class="bd-acts"><button class="btn primary">打开会话</button><button class="btn secondary">结束</button></div></article><article class="bd-card slim two"><button class="bd-card-open"><b>订单导出加上日期筛选</b><small><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2"></path></svg><span>还不能用，检查完叫你</span><time>2 小时前</time></small></button><div class="bd-acts"><button class="btn primary">打开会话</button><button class="btn secondary">结束</button></div></article><article class="bd-card slim two"><button class="bd-card-open"><b>搜索结果按时间排序</b><small><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2"></path></svg><span>还不能用，检查完叫你</span><time>3 小时前</time></small></button><div class="bd-acts"><button class="btn primary">打开会话</button><button class="btn secondary">结束</button></div></article></div></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":779,"height":720}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
