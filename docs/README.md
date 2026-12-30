@@ -91,6 +91,7 @@
 | [boss-quotes-request.md](plans/boss-quotes-request.md) | 总管汇报时引用用户的原话：怎么记下是哪句、各种情况怎么显示（负责人已定，决策 0257） |
 | [boss-new-project.md](plans/boss-new-project.md) | 让总管新建项目：一句话、点一次确认，建好仓库并归它管（负责人已定，决策 0261） |
 | [port-forward-list.md](plans/port-forward-list.md) | 查看端口转发的地方：入口放哪、点开看到什么、怎么关、手动新加、谁能看到自己的网页（已开发，决策 0264） |
+| [one-board.md](plans/one-board.md) | 几台设备的任务板当一块用：每件事由谁保管、怎么整件搬走、离线设备的事灰着显示、和正在改任务板的几条分支怎么接、分四步（草稿，等负责人看图） |
 | [quote-task.md](plans/quote-task.md) | 跟总管说话时带上某一件任务：列表里的引用按钮、输入框里打 @，格式、新旧混用、分两步（负责人已定，决策 0263） |
 | [switch-agent.md](plans/switch-agent.md) | 会话中途更换 Agent：交接全在 Rift 这边，每个 Agent 只填一张清单（第一步已写完，决策 0267） |
 | [work-queue.md](plans/work-queue.md) | 派活满员时先排队，有空位由 Rift 自动开始：什么算占位置、先后、不丢不重、什么时候停、分三步（负责人已定，决策 0270；第 1 步的后台写完，界面还没写） |
