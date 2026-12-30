@@ -64,6 +64,8 @@ type Info struct {
 	MovesTodos bool `json:"moves_todos,omitempty"`
 	// RefersTodos means that what it keeps can be ended for something another device keeps (decision 0279).
 	RefersTodos bool `json:"refers_todos,omitempty"`
+	// HandsTodos means that others can have what is on its board for the asking (decision 0280).
+	HandsTodos bool `json:"hands_todos,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

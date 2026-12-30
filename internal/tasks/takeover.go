@@ -1,0 +1,278 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"log"
+	"slices"
+	"time"
+
+	"rift/internal/protocol"
+	"rift/internal/store"
+)
+
+// Other ways for a thing to go to another device than a boss giving it away (decision 0280): the user begins it there, a
+// task there takes it, or a boss there has it wait in line. All of them go the way of decision 0278: the device that keeps
+// it notes whom it goes to, that one fetches it, and what became of it is found out from both boards.
+
+// handedFor is how long a device that was handed something may take to fetch it before anybody asks.
+const handedFor = time.Minute
+
+// HandTodo hands a thing to another device for the user to begin it there, which is to agree to it. Without a device it
+// finds out what became of that.
+func (m *Manager) HandTodo(ctx context.Context, id string, req protocol.TodoHand) (protocol.Todo, error) {
+	t, err := m.opt.Store.Todo(ctx, id)
+	if err != nil {
+		if errors.Is(err, store.ErrNoTodo) && req.DeviceID == "" {
+			// It has arrived.
+			return protocol.Todo{ID: id, State: protocol.TodoDropped, Column: protocol.ColumnDone}, nil
+		}
+		return t, err
+	}
+	if req.DeviceID == "" {
+		if t.Moving == nil {
+			return m.oneShown(ctx, t, nil)
+		}
+		if err := m.findMove(ctx, t); err != nil && !errors.Is(err, store.ErrTodoMoved) {
+			return protocol.Todo{}, err
+		}
+		now, err := m.opt.Store.Todo(ctx, id)
+		if errors.Is(err, store.ErrNoTodo) {
+			t.State, t.Moving, t.Column = protocol.TodoDropped, nil, protocol.ColumnDone
+			return t, nil
+		}
+		return m.oneShown(ctx, now, err)
+	}
+	if err := m.mayGoTo(t, req.DeviceID); err != nil {
+		return protocol.Todo{}, err
+	}
+	mv := protocol.TodoMove{DeviceID: req.DeviceID, TaskID: "t_" + randHex(12), At: m.now().UTC().Format(time.RFC3339Nano)}
+	now, err := m.opt.Store.ChangeTodo(ctx, id, req.Version, func(t *protocol.Todo) error {
+		free := *t
+		if err := takeable(&free, true); err != nil {
+			return err
+		}
+		mv.Agreed = free.Approved && !t.Approved
+		t.Approved, t.Moving = free.Approved, &mv
+		if t.State == protocol.TodoLater {
+			t.State = protocol.TodoNext
+			mv.Later = true
+		}
+		return nil
+	})
+	return m.oneShown(ctx, now, err)
+}
+
+// mayGoTo says why t cannot go to a device.
+func (m *Manager) mayGoTo(t protocol.Todo, device string) error {
+	name := "「" + m.deviceName(device) + "」"
+	if m.opt.Peers == nil {
+		return &UserError{"这台设备没有登录，不能交给别的设备"}
+	}
+	if m.opt.Peers.Unlisted() {
+		return &UserError{"还没连上服务端，找不到" + name + "，稍后再试"}
+	}
+	peers := m.opt.Peers.List()
+	i := slices.IndexFunc(peers, func(d protocol.Device) bool { return d.Info.DeviceID == device })
+	if i < 0 {
+		return &UserError{name + "已经不在账号里"}
+	}
+	category := t.CategoryID
+	if t.Project != "" && (category == "" || !m.looksAfter(category, t.Project)) {
+		category = m.categoryOfProject(t.Project)
+	}
+	if in := m.devicesOf(category); len(in) > 0 && !slices.Contains(in, device) {
+		return &UserError{name + m.notFor(category)}
+	}
+	switch {
+	case !peers[i].Online:
+		return &UserError{name + "离线，上线后才能在那里开始"}
+	case !peers[i].Info.MovesTodos || !peers[i].Info.HandsTodos:
+		return &UserError{name + "上的 Rift 是旧版，接不全这件事，没有交过去。更新那台设备上的 Rift，或者换一台做"}
+	}
+	return nil
+}
+
+// handTo hands what is free to a device that asked for it.
+func (m *Manager) handTo(ctx context.Context, h protocol.TodoHandover, device string) error {
+	if !newTaskID.MatchString(h.TaskID) {
+		return &UserError{"请求格式不对"}
+	}
+	now, err := m.opt.Store.ChangeTodo(ctx, h.TodoID, 0, func(t *protocol.Todo) error {
+		free := *t
+		if err := takeable(&free, false); err != nil {
+			return err
+		}
+		t.Moving = &protocol.TodoMove{DeviceID: device, TaskID: h.TaskID, At: m.now().UTC().Format(time.RFC3339Nano)}
+		return nil
+	})
+	if err == nil {
+		m.boardChanged(now)
+	}
+	return todoErr(err)
+}
+
+// tellHanded tells the boss what it need no longer see to: the user began it on another device themselves.
+func (m *Manager) tellHanded(ctx context.Context, t protocol.Todo, task string) {
+	mv := *t.Moving
+	if mv.From != "" || task == "" {
+		return
+	}
+	if ask := m.askOf(t); mv.Agreed && ask != nil {
+		t.Ask = ask
+		m.passOnAnswer(ctx, t, protocol.TodoAnswer{Said: protocol.SaidYes, TaskID: task, DeviceID: mv.DeviceID})
+		return
+	}
+	if t.Queue == nil || t.Queue.Off {
+		return
+	}
+	o, err := m.lock(t.Queue.Start.Caller.TaskID)
+	if err != nil {
+		return
+	}
+	defer o.mu.Unlock()
+	line := "「" + t.Title + "」已经在「" + m.deviceName(mv.DeviceID) + "」上开始，不再排队"
+	o.heard = append(o.heard, line+"（"+task+"）。不要再派")
+	if err := m.emit(ctx, o, protocol.Event{Type: protocol.EventNotice, Text: line}); err != nil {
+		log.Printf("task %s: note that %s began elsewhere: %v", o.t.ID, t.ID, err)
+	}
+}
+
+// createMoved is CreateAs for a thing that was handed to this device.
+func (m *Manager) createMoved(ctx context.Context, by Creator, req protocol.CreateTaskRequest) (protocol.Task, error) {
+	dir := m.projectOf(req.Workdir)
+	h := protocol.TodoHandover{Ask: protocol.HandoverGive, TodoID: req.TodoID, TaskID: req.TodoTaskID}
+	me := kin{owner: true, category: m.categoryOfProject(dir), device: req.TodoDeviceID}
+	var task protocol.Task
+	// The page may close; what has begun to come is taken in.
+	ctx = context.WithoutCancel(ctx)
+	err := m.takeIn(ctx, me, h, func(ctx context.Context) (protocol.Todo, []protocol.TodoTalk, error) {
+		t, talk, err := m.fetchThing(ctx, me, h, protocol.HubCaller{TaskID: h.TaskID, Mode: protocol.PermissionAuto})
+		t.Project, t.TaskID = dir, h.TaskID
+		return t, talk, err
+	}, func(ctx context.Context, _ protocol.Todo) (err error) {
+		task, err = m.create(ctx, by, req, lineage{id: h.TaskID})
+		return err
+	})
+	if err == nil && task.ID == "" {
+		task, err = m.Task(ctx, h.TaskID)
+	}
+	if err != nil {
+		var no *UserError
+		if !errors.As(err, &no) {
+			log.Printf("begin %s, which %s keeps: %v", req.TodoID, req.TodoDeviceID, err)
+			err = &UserError{"没能开始，还没核对清这件事在哪台设备上。过一会儿看看任务板"}
+		}
+		return protocol.Task{}, err
+	}
+	m.sayDone(ctx, me.device, protocol.HubCaller{TaskID: h.TaskID, Mode: protocol.PermissionAuto}, h)
+	return task, nil
+}
+
+// sayDone has the device something came from look for itself, so that it does not stand there as on its way for longer
+// than it is.
+func (m *Manager) sayDone(ctx context.Context, device string, by protocol.HubCaller, h protocol.TodoHandover) {
+	h.Ask = protocol.HandoverDone
+	m.pumps.Go(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lookWait)
+		defer cancel()
+		if _, err := m.opt.Peers.Call(ctx, device, protocol.HubCall{Caller: by, Handover: &h}); err != nil {
+			log.Printf("tell %s that %s arrived: %v", device, h.TodoID, err)
+		}
+	})
+}
+
+// placeFrom is the project of something kept here, as another device can tell it.
+func (m *Manager) placeFrom(t protocol.Todo) *protocol.TodoPlace {
+	if t.Project == "" {
+		return t.Place
+	}
+	at := m.placeOf(t.Project)
+	p := protocol.TodoPlace{Name: nameOf(t.Project), Repo: at.Repo, RepoDir: at.RepoDir, DeviceID: m.self(), Path: t.Project}
+	for _, x := range m.opt.Workdirs.Projects() {
+		if x.Path == t.Project {
+			p.Name, p.Group = x.Name, x.Group
+		}
+	}
+	return &p
+}
+
+// takeThing gets something free from device d on the board here, as put says.
+func (m *Manager) takeThing(ctx context.Context, from protocol.Task, me kin, d protocol.Device, id string, put func(t *protocol.Todo)) error {
+	by := m.callerOf(from, me, m.categoryOf(me), "")
+	at := me
+	at.device = d.Info.DeviceID
+	h := protocol.TodoHandover{Ask: protocol.HandoverTake, TodoID: id, TaskID: "t_" + randHex(12)}
+	ctx = context.WithoutCancel(ctx)
+	err := m.takeIn(ctx, at, h, func(ctx context.Context) (protocol.Todo, []protocol.TodoTalk, error) {
+		t, talk, err := m.fetchThing(ctx, at, h, by)
+		put(&t)
+		return t, talk, err
+	}, nil)
+	var no *UserError
+	if err != nil && !errors.As(err, &no) {
+		log.Printf("take %s from %s: %v", id, d.Info.DeviceID, err)
+		return &UserError{"没能从「" + d.Info.Name + "」拿到这件事，稍后再试"}
+	}
+	if err == nil {
+		m.sayDone(ctx, d.Info.DeviceID, by, h)
+	}
+	return err
+}
+
+// lookAt is where a thing is that is not here, and what project it is for.
+func (m *Manager) lookAt(ctx context.Context, from protocol.Task, me kin, d protocol.Device, id string) (*protocol.TodoPlace, error) {
+	cctx, cancel := context.WithTimeout(ctx, lookWait)
+	defer cancel()
+	ans, err := m.opt.Peers.Call(cctx, d.Info.DeviceID, protocol.HubCall{Caller: m.callerOf(from, me, m.categoryOf(me), ""),
+		Handover: &protocol.TodoHandover{Ask: protocol.HandoverLook, TodoID: id}})
+	if err != nil {
+		return nil, m.unreached(d, err)
+	}
+	if ans.Handover == nil || ans.Handover.Todo == nil {
+		return nil, &UserError{"没能从「" + d.Info.Name + "」核对这件事"}
+	}
+	return ans.Handover.Todo.Place, nil
+}
+
+// takeFrom has the task from do something another device keeps, for a project that is here as well.
+func (m *Manager) takeFrom(ctx context.Context, from protocol.Task, me kin, id string) error {
+	d, _, err := m.far(ctx, from, me, id)
+	if err != nil {
+		return err
+	}
+	if !d.Info.HandsTodos {
+		return &UserError{"这件事在「" + d.Info.Name + "」的任务板上，那里的 Rift 是旧版，拿不过来。由那台设备上的任务做，或者请用户更新"}
+	}
+	place, err := m.lookAt(ctx, from, me, d, id)
+	if err != nil {
+		return err
+	}
+	dir := ""
+	if place != nil {
+		at, _ := hubPlace(*place)
+		if dir, err = m.placeHere(me, at); err != nil {
+			return &UserError{"这件事在「" + d.Info.Name + "」上，它的项目「" + place.Name + "」不在这台设备上，要由那台做"}
+		}
+	}
+	return m.takeThing(ctx, from, me, d, id, func(t *protocol.Todo) { t.Project, t.TaskID = dir, from.ID })
+}
+
+// bringHome puts something another device keeps on the board of the boss, free as it was. dir is its project here, if any.
+func (m *Manager) bringHome(ctx context.Context, from protocol.Task, me kin, d protocol.Device, id string) (dir string, err error) {
+	place, err := m.lookAt(ctx, from, me, d, id)
+	if err != nil {
+		return "", err
+	}
+	if place != nil {
+		if at, only := hubPlace(*place); only == "" || only == m.self() {
+			dir, _ = m.placeHere(me, at)
+		}
+	}
+	err = m.takeThing(ctx, from, me, d, id, func(t *protocol.Todo) {
+		if t.State, t.Project = protocol.TodoNext, dir; dir == "" {
+			t.Place = place
+		}
+	})
+	return dir, err
+}

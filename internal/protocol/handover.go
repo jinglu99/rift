@@ -7,10 +7,16 @@ package protocol
 // begins it meanwhile.
 type TodoMove struct {
 	DeviceID string `json:"device_id"`
-	// TaskID is the id the task that does it there is to have, and From the conversation here that gave it away.
+	// TaskID is the id the task that does it there is to have, or only that of this move when one that is there already takes
+	// it, or nobody does it yet. From is the conversation here that gave it away; empty when the user or the other device
+	// asked for it.
 	TaskID string `json:"task_id"`
 	From   string `json:"from,omitempty"`
 	At     string `json:"at"`
+	// Agreed means that the user agreed to it with this very move: when nothing comes of that, they have not.
+	Agreed bool `json:"agreed,omitempty"`
+	// Later means that they had put it aside until this move.
+	Later bool `json:"later,omitempty"`
 	// Given means that the other device has fetched it. Unsure means that nobody heard what became of it: riftd looks.
 	Given  bool `json:"given,omitempty"`
 	Unsure bool `json:"unsure,omitempty"`
@@ -29,7 +35,18 @@ const (
 	HandoverCame HandoverAsk = "came"
 	// HandoverLook only asks what a thing is called and how it stands, for one done instead of another (decision 0279).
 	HandoverLook HandoverAsk = "look"
+	// HandoverTake is for what an agent there wants to do, or a boss there to have wait in line: it is handed over if it is
+	// free, and given at once. HandoverDone says that something arrived (decision 0280).
+	HandoverTake HandoverAsk = "take"
+	HandoverDone HandoverAsk = "done"
 )
+
+// TodoHand hands a thing to another device, where the user begins it (POST /v1/todos/{id}/hand): the answer has the id its
+// task is to have. Without a DeviceID it is found out at once what became of that.
+type TodoHand struct {
+	Version  int64  `json:"version,omitempty"`
+	DeviceID string `json:"device_id,omitempty"`
+}
 
 // TodoHandover is that question; TaskID is the one of the move.
 type TodoHandover struct {
@@ -52,7 +69,8 @@ const (
 
 // TodoHanded answers a TodoHandover.
 type TodoHanded struct {
-	// Todo and Talk answer HandoverGive; of what HandoverLook asks about Todo has the title and the state.
+	// Todo and Talk answer HandoverGive and HandoverTake; of what HandoverLook asks about Todo has the title, the state and
+	// the project, as Place.
 	Todo *Todo      `json:"todo,omitempty"`
 	Talk []TodoTalk `json:"talk,omitempty"`
 	// Came answers HandoverCame, TaskID with the task that does it there, if one does.

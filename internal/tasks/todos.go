@@ -1067,14 +1067,19 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 }
 
 func (m *Manager) hubTodoTake(ctx context.Context, from protocol.Task, me kin, id string) (string, error) {
-	if _, err := m.visibleTodo(ctx, me, id); err != nil {
-		return "", err
-	}
 	if me.bossy() {
 		return "", &UserError{"你不自己做事，用 start_task 带上 todo_id 派出去"}
 	}
 	if has := m.doingTodo(from.ID); has != "" && has != id {
 		return "", &UserError{"你手上已经有一件：" + has + "。先做完它，或者用 change_todo 把它放回 next"}
+	}
+	if _, err := m.opt.Store.Todo(ctx, id); errors.Is(err, store.ErrNoTodo) && m.opt.Peers != nil {
+		if err := m.takeFrom(ctx, from, me, id); err != nil {
+			return "", err
+		}
+	}
+	if _, err := m.visibleTodo(ctx, me, id); err != nil {
+		return "", err
 	}
 	t, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(t *protocol.Todo) error {
 		if t.State == protocol.TodoDoing && t.TaskID == from.ID {

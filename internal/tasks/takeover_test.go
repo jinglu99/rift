@@ -1,0 +1,245 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"rift/internal/protocol"
+	"rift/internal/store"
+)
+
+func (b *bossed) own(prompt string) protocol.CreateTaskRequest {
+	return protocol.CreateTaskRequest{Workdir: b.app, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAuto, Prompt: prompt, ClientMsgID: "own_" + randHex(6)}
+}
+
+// begins is what a client does when the user picks device to for something from keeps.
+func (l *lan) userBegins(from, to string, x protocol.Todo, change ...func(*protocol.CreateTaskRequest)) (protocol.Task, error) {
+	ctx := context.Background()
+	a, b := l.devs[from], l.devs[to]
+	held, err := a.m.HandTodo(ctx, x.ID, protocol.TodoHand{Version: x.Version, DeviceID: "d_" + to})
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	req := b.own("照任务板上写的做")
+	req.TodoID, req.TodoDeviceID, req.TodoTaskID = x.ID, "d_"+from, held.Moving.TaskID
+	for _, c := range change {
+		c(&req)
+	}
+	task, err := b.m.CreateAs(ctx, Creator{}, req)
+	if err != nil {
+		// What the client asks for then: whether it is free again.
+		_, _ = a.m.HandTodo(ctx, x.ID, protocol.TodoHand{})
+	}
+	return task, err
+}
+
+// The user picks another device to begin something: it goes along, and their click is the yes it needed.
+func TestTheUserPicksAnotherDevice(t *testing.T) {
+	l := movers(t)
+	desk, box := l.devs["desk"], l.devs["box"]
+	x := desk.next(t, desk.app, "删掉旧的登录方式", protocol.TodoChange{Text: ptr("先备份再删"), Major: ptr("收不回来")})
+	task, err := l.userBegins("desk", "box", x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, there := l.stored("box", x.ID)
+	if !there || got.TaskID != task.ID || got.State != protocol.TodoDoing || !got.Approved || got.Major == "" || got.Text != "先备份再删" || got.AddedBy != nil || got.Project != box.app {
+		t.Errorf("box has %v %+v", there, got)
+	}
+	eventuallyTrue(t, "desk lets go of it", func() bool { _, still := l.stored("desk", x.ID); return !still })
+	box.wait(t, task.ID, protocol.TaskIdle)
+	if got := box.at(t, x.ID); got.Shows != protocol.ColumnYou {
+		t.Errorf("its result is nowhere: %+v", got)
+	}
+}
+
+// It does not begin there: it is on the board here as before, and what was not agreed to is not.
+func TestTheOtherDeviceCannotBeginIt(t *testing.T) {
+	ctx := context.Background()
+	l := movers(t)
+	desk := l.devs["desk"]
+	x := desk.next(t, desk.app, "删掉旧的登录方式", protocol.TodoChange{Major: ptr("收不回来")})
+	bad := func(r *protocol.CreateTaskRequest) {
+		r.Worktree = &protocol.NewWorktree{Branch: "feat/x", Base: "no-such-branch"}
+	}
+	if _, err := l.userBegins("desk", "box", x, bad); err == nil {
+		t.Fatal("it began")
+	}
+	eventuallyTrue(t, "it is free again", func() bool { got, there := l.stored("desk", x.ID); return there && got.Moving == nil })
+	if got := desk.at(t, x.ID); got.Approved || got.State != protocol.TodoNext || got.Wait != protocol.WaitMajor {
+		t.Errorf("%+v", got)
+	}
+	if _, there := l.stored("box", x.ID); there {
+		t.Error("box has it")
+	}
+
+	x = desk.at(t, x.ID)
+	if _, err := desk.m.HandTodo(ctx, x.ID, protocol.TodoHand{Version: x.Version - 1, DeviceID: "d_box"}); !isUserError(err) {
+		t.Errorf("what the user did not see: %v", err)
+	}
+	// The client never went on: that is found out as well.
+	if _, err := desk.m.HandTodo(ctx, x.ID, protocol.TodoHand{Version: x.Version, DeviceID: "d_box"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := desk.at(t, x.ID); got.Moving == nil {
+		t.Errorf("%+v", got)
+	}
+	if _, err := desk.m.HandTodo(ctx, x.ID, protocol.TodoHand{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := desk.at(t, x.ID); got.Moving != nil || got.Approved {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Nobody gets something by saying it was handed to them, and it goes to no device that may not have it or would lose it.
+func TestHandingOverKeepsToTheRules(t *testing.T) {
+	ctx := context.Background()
+	l := movers(t)
+	desk, box := l.devs["desk"], l.devs["box"]
+	x := desk.next(t, desk.app, "删掉旧的登录方式", protocol.TodoChange{Major: ptr("收不回来")})
+	forged := box.own("做")
+	forged.TodoID, forged.TodoDeviceID, forged.TodoTaskID = x.ID, "d_desk", "t_0123456789abcdef01234567"
+	if _, err := box.m.CreateAs(ctx, Creator{}, forged); err == nil {
+		t.Error("taken without being handed over")
+	}
+	if _, err := box.m.CreateAs(ctx, Creator{UserID: "guest"}, forged); !errors.Is(err, ErrBoardOwnerOnly) {
+		t.Errorf("a guest: %v", err)
+	}
+	if got := desk.at(t, x.ID); got.Moving != nil || got.Approved {
+		t.Errorf("%+v", got)
+	}
+	if n := len(box.workers(t)); n != 0 {
+		t.Errorf("%d tasks", n)
+	}
+	to := func(device string) error {
+		_, err := desk.m.HandTodo(ctx, x.ID, protocol.TodoHand{Version: desk.at(t, x.ID).Version, DeviceID: device})
+		return err
+	}
+	refused(t, "nobody", to("d_nowhere"), "不在账号里")
+	l.set(l.off, "box", true)
+	refused(t, "off", to("d_box"), "离线")
+	l.set(l.off, "box", false)
+	l.set(l.old, "box", true)
+	refused(t, "an older one", to("d_box"), "旧版")
+	l.set(l.old, "box", false)
+	l.limit("d_desk")
+	refused(t, "one that may not have it", to("d_box"), "不能做")
+	if got := desk.at(t, x.ID); got.Moving != nil || got.Approved {
+		t.Errorf("%+v", got)
+	}
+}
+
+// A task takes something from the board of another device, when it is for a project here.
+func TestATaskTakesWhatAnotherDeviceKeeps(t *testing.T) {
+	l := movers(t)
+	desk, box := l.devs["desk"], l.devs["box"]
+	box.workdir = box.app
+	worker := box.create(t, protocol.PermissionAuto, "看看有什么要做的")
+	box.wait(t, worker.ID, protocol.TaskIdle)
+	take := func(id string) (string, error) {
+		return box.call(worker.ID, protocol.AgentHubRequest{Action: protocol.HubTodoTake, TodoID: id})
+	}
+	major := desk.next(t, desk.app, "删掉旧的登录方式", protocol.TodoChange{Major: ptr("收不回来")})
+	_, err := take(major.ID)
+	refused(t, "major", err, "要等用户批准")
+	if got := desk.at(t, major.ID); got.Moving != nil || got.State != protocol.TodoNext {
+		t.Errorf("%+v", got)
+	}
+	theirs := desk.next(t, desk.blog, "写一篇文章", protocol.TodoChange{})
+	_, err = take(theirs.ID)
+	refused(t, "another boss's", err, "没有")
+
+	x := desk.next(t, desk.app, "首页换个颜色", protocol.TodoChange{Text: ptr("深一点")})
+	out, err := take(x.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mentions(t, out, "归你做了", "深一点")
+	got, there := l.stored("box", x.ID)
+	if !there || got.TaskID != worker.ID || got.State != protocol.TodoDoing || got.AddedBy != nil || got.Project != box.app {
+		t.Errorf("%+v", got)
+	}
+	eventuallyTrue(t, "desk lets go of it", func() bool { _, still := l.stored("desk", x.ID); return !still })
+	if _, err := take(x.ID); err != nil {
+		t.Errorf("once more: %v", err)
+	}
+}
+
+// Two devices reach for the same thing at once: one has it.
+func TestTwoTakeItAtOnce(t *testing.T) {
+	l := movers(t)
+	desk, box := l.devs["desk"], l.devs["box"]
+	box.workdir, desk.workdir = box.app, desk.app
+	there, here := box.create(t, protocol.PermissionAuto, "看看"), desk.create(t, protocol.PermissionAuto, "看看")
+	box.wait(t, there.ID, protocol.TaskIdle)
+	desk.wait(t, here.ID, protocol.TaskIdle)
+	x := desk.next(t, desk.app, "首页换个颜色", protocol.TodoChange{})
+	var wg sync.WaitGroup
+	var a, b error
+	wg.Go(func() {
+		_, a = box.call(there.ID, protocol.AgentHubRequest{Action: protocol.HubTodoTake, TodoID: x.ID})
+	})
+	wg.Go(func() {
+		_, b = desk.call(here.ID, protocol.AgentHubRequest{Action: protocol.HubTodoTake, TodoID: x.ID})
+	})
+	wg.Wait()
+	if (a == nil) == (b == nil) {
+		t.Fatalf("there: %v, here: %v", a, b)
+	}
+	eventuallyTrue(t, "it is in one place", func() bool {
+		_, d := l.stored("desk", x.ID)
+		_, o := l.stored("box", x.ID)
+		return d != o && o == (a == nil)
+	})
+}
+
+// What another device keeps waits in line as well: it comes to where the boss is, whole, and begins when there is room.
+func TestWhatAnotherDeviceKeepsWaitsInLine(t *testing.T) {
+	ctx := context.Background()
+	l := one(t, "desk", "box")
+	junction := l.project("box", "junction", junctionRepo, "work")
+	desk, box := l.devs["desk"], l.devs["box"]
+	desk.opt.AskGrace, desk.opt.LineRetry, desk.opt.LineEvery = time.Nanosecond, 50*time.Millisecond, 50*time.Millisecond
+	l.restart("desk")
+	desk.m.Seen(ctx)
+	desk.hands(t, 1)
+	desk.give(t, "首页加速", goesOn)
+	x := box.next(t, junction, "首页换头图", protocol.TodoChange{Text: ptr("换成秋天的")})
+	give := protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: x.ID, Text: "换掉头图"}
+	out, err := l.boss("desk", give)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mentions(t, out, "已排队", x.ID)
+	got, here := l.stored("desk", x.ID)
+	if !here || !lined(got) || got.Text != "换成秋天的" || got.AddedBy != nil || got.Place == nil || got.Place.Name != "junction" {
+		t.Errorf("desk has %v %+v", here, got)
+	}
+	eventuallyTrue(t, "box lets go of it", func() bool { _, still := l.stored("box", x.ID); return !still })
+	desk.stop(t, "首页加速")
+	eventuallyTrue(t, "it is done on box", func() bool {
+		got, there := l.stored("box", x.ID)
+		return there && got.TaskID != "" && got.Project == junction && got.AddedBy == nil
+	})
+	if n := len(l.children("box", "desk")); n != 1 {
+		t.Errorf("%d tasks", n)
+	}
+
+	// An older one keeps its own, as before.
+	desk.give(t, "再加速", goesOn)
+	y := box.next(t, junction, "页脚加电话", protocol.TodoChange{})
+	l.set(l.old, "box", true)
+	l.set(l.hub, "box", true)
+	_, err = l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: y.ID, Text: "加上"})
+	if err == nil || !strings.Contains(err.Error(), "还不能排队") {
+		t.Errorf("an older one: %v", err)
+	}
+	if _, err := box.opt.Store.Todo(ctx, y.ID); errors.Is(err, store.ErrNoTodo) {
+		t.Error("it is gone from there")
+	}
+}

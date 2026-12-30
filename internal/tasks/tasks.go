@@ -955,6 +955,9 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	if by.UserID != "" {
 		return protocol.Task{}, ErrBoardOwnerOnly
 	}
+	if req.TodoDeviceID != "" && req.TodoDeviceID != m.self() {
+		return m.createMoved(ctx, by, req)
+	}
 	_, placed, err := m.holdTodo(ctx, req.TodoID, true)
 	if err != nil {
 		return protocol.Task{}, err

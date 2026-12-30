@@ -840,7 +840,15 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 				return "", &UserError{"任务板上的这件事在「" + d.Info.Name + "」上，要派给那台"}
 			}
 			if only = d.Info.DeviceID; wait != "" {
-				return "", &UserError{wait + "。这件事在「" + d.Info.Name + "」的任务板上，还不能排队，等有空位再派"}
+				if !d.Info.HandsTodos {
+					return "", &UserError{wait + "。这件事在「" + d.Info.Name + "」的任务板上，那里的 Rift 是旧版，还不能排队，等有空位再派"}
+				}
+				// The line is kept where the boss is: so is what waits in it.
+				at, err := m.bringHome(ctx, from, me, d, req.TodoID)
+				if err != nil {
+					return "", err
+				}
+				dir, lost, only = at, nil, ""
 			}
 		}
 	}

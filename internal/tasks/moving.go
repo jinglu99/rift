@@ -125,6 +125,12 @@ func (m *Manager) moveLost(ctx context.Context, id string) error {
 // it was fetched after somebody looked, it may be there after all.
 func (m *Manager) moveBack(ctx context.Context, id string, version int64) (protocol.Todo, error) {
 	now, err := m.opt.Store.ChangeMoving(ctx, id, version, func(t *protocol.Todo) error {
+		if t.Moving.Agreed {
+			t.Approved = false
+		}
+		if t.Moving.Later {
+			t.State = protocol.TodoLater
+		}
 		if t.Moving = nil; t.Queue != nil {
 			q := *t.Queue
 			q.TaskID, q.DeviceID, q.AskedAt = "", "", ""
@@ -152,6 +158,7 @@ func (m *Manager) hasMoved(ctx context.Context, t protocol.Todo, task, title str
 		log.Printf("drop %s, which is on another device now: %v", t.ID, err)
 		return
 	}
+	m.tellHanded(ctx, t, task)
 	t.State, t.Moving, t.Queue = protocol.TodoDropped, nil, nil
 	m.boardChanged(t)
 }
@@ -169,7 +176,7 @@ func (m *Manager) settleMoves(ctx context.Context) {
 		return
 	}
 	for _, t := range list {
-		if t.Moving == nil || !t.Moving.Unsure && m.since(t.Moving.At) < callsKept {
+		if t.Moving == nil || !t.Moving.Unsure && t.Moving.From != "" && m.since(t.Moving.At) < callsKept {
 			continue
 		}
 		if err := m.settleMove(ctx, t); err != nil && ctx.Err() == nil && !errors.Is(err, store.ErrTodoMoved) {
@@ -179,6 +186,15 @@ func (m *Manager) settleMoves(ctx context.Context) {
 }
 
 func (m *Manager) settleMove(ctx context.Context, t protocol.Todo) error {
+	mv := *t.Moving
+	if mv.From == "" && !mv.Unsure && m.since(mv.At) < handedFor {
+		return nil
+	}
+	return m.findMove(ctx, t)
+}
+
+// findMove is that without waiting for whoever may be about to fetch it.
+func (m *Manager) findMove(ctx context.Context, t protocol.Todo) error {
 	mv := *t.Moving
 	name, self := "「"+m.deviceName(mv.DeviceID)+"」", m.self()
 	peers := m.opt.Peers.List()
@@ -198,7 +214,7 @@ func (m *Manager) settleMove(ctx context.Context, t protocol.Todo) error {
 		k, _ := m.kinship(mv.From)
 		cctx, cancel := context.WithTimeout(ctx, lookWait)
 		defer cancel()
-		from := protocol.Task{ID: mv.From, PermissionMode: protocol.PermissionAuto}
+		from := protocol.Task{ID: orElse(mv.From, mv.TaskID), PermissionMode: protocol.PermissionAuto}
 		ans, err := m.opt.Peers.Call(cctx, mv.DeviceID, protocol.HubCall{Caller: m.callerOf(from, k, m.categoryOf(k), ""), Find: t.ID,
 			Handover: &protocol.TodoHandover{Ask: protocol.HandoverCame, TodoID: t.ID, TaskID: mv.TaskID}})
 		switch {
@@ -286,10 +302,18 @@ func (m *Manager) noteMoved(ctx context.Context, t protocol.Todo, task, title st
 func (m *Manager) handover(ctx context.Context, me kin, h protocol.TodoHandover) (protocol.HubAnswer, error) {
 	none := protocol.HubAnswer{}
 	switch h.Ask {
-	case protocol.HandoverGive:
+	case protocol.HandoverGive, protocol.HandoverTake:
 		notYours := &UserError{"这件事不是交给这台设备的"}
-		if _, err := m.visibleTodo(ctx, me, h.TodoID); err != nil {
+		if _, err := m.visibleTodo(ctx, me, h.TodoID); err != nil && h.Ask == protocol.HandoverTake {
+			return none, err
+		} else if t, terr := m.opt.Store.Todo(ctx, h.TodoID); err != nil && (terr != nil || t.Moving == nil || t.Moving.From != "") {
+			// What the user handed over is known by the id of the move alone.
 			return none, notYours
+		}
+		if h.Ask == protocol.HandoverTake {
+			if err := m.handTo(ctx, h, me.device); err != nil {
+				return none, err
+			}
 		}
 		// That it was fetched is noted, so that nobody who looked before takes it back.
 		t, err := m.opt.Store.ChangeMoving(ctx, h.TodoID, 0, func(t *protocol.Todo) error {
@@ -320,7 +344,19 @@ func (m *Manager) handover(ctx context.Context, me kin, h protocol.TodoHandover)
 		if err != nil {
 			return none, err
 		}
-		return protocol.HubAnswer{Handover: &protocol.TodoHanded{Todo: &protocol.Todo{ID: t.ID, Title: m.hide(m.calledHere(ctx, t)), State: t.State}}}, nil
+		return protocol.HubAnswer{Handover: &protocol.TodoHanded{Todo: &protocol.Todo{ID: t.ID, Title: m.hide(m.calledHere(ctx, t)), State: t.State, Place: m.placeFrom(t)}}}, nil
+	case protocol.HandoverDone:
+		t, err := m.opt.Store.Todo(ctx, h.TodoID)
+		if err != nil || t.Moving == nil || t.Moving.DeviceID != me.device || t.Moving.TaskID != h.TaskID {
+			return none, nil
+		}
+		// It is asked like anybody else who says so.
+		m.pumps.Go(func() {
+			if err := m.findMove(m.cloneCtx, t); err != nil && m.cloneCtx.Err() == nil {
+				log.Printf("find out where %s is: %v", t.ID, err)
+			}
+		})
+		return none, nil
 	case protocol.HandoverCame:
 		// In this order: what is no longer being taken in is on the board, or never will be.
 		m.moveMu.Lock()
@@ -349,10 +385,32 @@ func (m *Manager) handover(ctx context.Context, me kin, h protocol.TodoHandover)
 
 // startMoved is startHere for a thing that comes here from the device that asks for it.
 func (m *Manager) startMoved(ctx context.Context, from protocol.Task, me kin, dir string, c protocol.HubCall) (protocol.Task, error) {
-	var none protocol.Task
+	var child protocol.Task
 	h, req := *c.Handover, c.Request
+	err := m.takeIn(ctx, me, h, func(ctx context.Context) (protocol.Todo, []protocol.TodoTalk, error) {
+		t, talk, err := m.fetchThing(ctx, me, h, c.Caller)
+		if err == nil && me.bossy() {
+			// The same under another id may wait for the user here.
+			err = m.notAround(ctx, me, protocol.AgentHubRequest{Title: t.Title, Text: req.Text})
+		}
+		t.Project, t.TaskID = dir, h.TaskID
+		return t, talk, err
+	}, func(ctx context.Context, t protocol.Todo) (err error) {
+		req.TodoID, req.NewID, req.OffBoard = t.ID, h.TaskID, false
+		child, err = m.startHere(ctx, from, me, dir, from.PermissionMode, c.Caller.Said, req)
+		return err
+	})
+	if err == nil && child.ID == "" {
+		return m.Task(ctx, h.TaskID)
+	}
+	return child, err
+}
+
+// takeIn puts a thing from another device on the board here and has begin make the task with h.TaskID for it; nil begin
+// is for one that needs none. get fetches it. An error that is no *UserError means that it may be here all the same.
+func (m *Manager) takeIn(ctx context.Context, me kin, h protocol.TodoHandover, get func(context.Context) (protocol.Todo, []protocol.TodoTalk, error), begin func(context.Context, protocol.Todo) error) error {
 	if !todoID.MatchString(h.TodoID) || !newTaskID.MatchString(h.TaskID) || me.device == "" || m.opt.Peers == nil {
-		return none, &UserError{"请求格式不对"}
+		return &UserError{"请求格式不对"}
 	}
 	m.moveMu.Lock()
 	busy := m.arriving[h.TodoID]
@@ -360,7 +418,7 @@ func (m *Manager) startMoved(ctx context.Context, from protocol.Task, me kin, di
 	m.moveMu.Unlock()
 	// None of these is a no: the device that asks finds out where the thing is.
 	if busy {
-		return none, errors.New(h.TodoID + " is being taken in already")
+		return errors.New(h.TodoID + " is being taken in already")
 	}
 	defer func() {
 		m.moveMu.Lock()
@@ -372,42 +430,36 @@ func (m *Manager) startMoved(ctx context.Context, from protocol.Task, me kin, di
 	case errors.Is(err, store.ErrNoTodo), err == nil && was.Moving != nil && was.Moving.DeviceID == me.device:
 		// Not here, or on its way to where it now comes from.
 	case err != nil:
-		return none, err
-	case was.TaskID == h.TaskID:
-		if _, there := m.kinship(h.TaskID); there {
-			return m.Task(ctx, h.TaskID)
-		}
-		return none, errors.New(h.TodoID + " is here already")
+		return err
 	default:
-		return none, errors.New(h.TodoID + " is here already")
-	}
-	t, talk, err := m.fetchThing(ctx, me, dir, c)
-	if err != nil {
-		return none, err
-	}
-	if me.bossy() {
-		// The same under another id may wait for the user here.
-		if err := m.notAround(ctx, me, protocol.AgentHubRequest{Title: t.Title, Text: req.Text}); err != nil {
-			return none, err
+		if _, there := m.kinship(h.TaskID); there && was.TaskID == h.TaskID {
+			return nil
 		}
+		return errors.New(h.TodoID + " is here already")
 	}
+	t, talk, err := get(ctx)
+	if err != nil {
+		return err
+	}
+	t.Came = h.TaskID
 	// What it replaces came here some time as well.
 	m.noteLeft(was)
 	if t, err = m.opt.Store.TakeTodo(ctx, t, talk); err != nil {
-		return none, err
+		return err
 	}
 	m.boardChanged(t)
-	req.TodoID, req.NewID, req.OffBoard = t.ID, h.TaskID, false
-	child, err := m.startHere(ctx, from, me, dir, from.PermissionMode, c.Caller.Said, req)
-	if err == nil {
-		return child, nil
+	if begin == nil {
+		return nil
+	}
+	if err = begin(ctx, t); err == nil {
+		return nil
 	}
 	if _, there := m.kinship(h.TaskID); !there {
 		gone, uerr := m.opt.Store.UntakeTodo(ctx, t)
 		if gone {
 			t.State = protocol.TodoDropped
 			m.boardChanged(t)
-			return none, &UserError{inWords(err, "没能建好任务")}
+			return &UserError{inWords(err, "没能建好任务")}
 		}
 		if uerr != nil {
 			log.Printf("give up %s: %v", t.ID, uerr)
@@ -415,16 +467,24 @@ func (m *Manager) startMoved(ctx context.Context, from protocol.Task, me kin, di
 	}
 	// It is here all the same, so this must not be taken for a no.
 	log.Printf("begin %s, which came from another device: %v", t.ID, err)
-	return none, errors.New("it is here, but did not begin")
+	return errors.New("it is here, but did not begin")
 }
 
-// fetchThing gets the thing c is about from the board of the device that sent c, and looks at it as if anybody had written it.
-func (m *Manager) fetchThing(ctx context.Context, me kin, dir string, c protocol.HubCall) (t protocol.Todo, talk []protocol.TodoTalk, err error) {
-	h := *c.Handover
+// fetchThing gets the thing h is about from the board of the device that keeps it, for by, and looks at it as if anybody had
+// written it.
+func (m *Manager) fetchThing(ctx context.Context, me kin, h protocol.TodoHandover, by protocol.HubCaller) (t protocol.Todo, talk []protocol.TodoTalk, err error) {
+	ask := protocol.HandoverGive
+	if h.Ask == protocol.HandoverTake {
+		ask = h.Ask
+	}
 	cctx, cancel := context.WithTimeout(ctx, doWait)
 	defer cancel()
-	ans, err := m.opt.Peers.Call(cctx, me.device, protocol.HubCall{Caller: c.Caller,
-		Handover: &protocol.TodoHandover{Ask: protocol.HandoverGive, TodoID: h.TodoID, TaskID: h.TaskID}})
+	ans, err := m.opt.Peers.Call(cctx, me.device, protocol.HubCall{Caller: by,
+		Handover: &protocol.TodoHandover{Ask: ask, TodoID: h.TodoID, TaskID: h.TaskID}})
+	var no *UserError
+	if ask == protocol.HandoverTake && errors.As(err, &no) {
+		return t, nil, err
+	}
 	if err != nil {
 		log.Printf("fetch %s from %s: %v", h.TodoID, me.device, err)
 		return t, nil, &UserError{"没能从「" + m.deviceName(me.device) + "」核对这件事，没有开始"}
@@ -469,7 +529,7 @@ func (m *Manager) fetchThing(ctx context.Context, me kin, dir string, c protocol
 			talk[i].Failed, talk[i].Answer = true, "这件事换了设备，没有等到回答，可以再问一次"
 		}
 	}
-	t.Project, t.Place, t.TaskID, t.Came = dir, nil, h.TaskID, h.TaskID
+	t.Project, t.Place, t.TaskID = "", nil, ""
 	t.Version++
 	return t, talk, nil
 }
