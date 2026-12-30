@@ -94,7 +94,13 @@ const open = async (over: Partial<Task> = {}, events: Event[] = []) => {
     prep: (f) => {
       f.client.providers.mockResolvedValue(gateways);
       f.history('nA', 't1', events);
-      f.client.run.mockResolvedValue({});
+      f.client.run.mockImplementation(({ path }) =>
+        Promise.resolve(
+          path.endsWith('/v1/categories')
+            ? [{ id: 'work', name: '工作', ways: { name: '小北' } }]
+            : {},
+        ),
+      );
     },
   });
   await act(async () =>
@@ -174,7 +180,7 @@ it('has another agent go on once the user knows what that means', async () => {
   device = newer;
   const f = await open();
   await settings('模型');
-  await button('Antigravity');
+  await pick('Antigravity');
   await pick('pro');
   expect(asked(f)).toEqual([]);
   expect(screen.getByText('换成 Antigravity 接着做？')).toBeOnTheScreen();
@@ -192,7 +198,7 @@ it('says why another agent cannot go on now, and stops the one that is at it', a
   device = newer;
   const f = await open({ status: 'running' });
   await settings('模型');
-  await button('Antigravity');
+  await pick('Antigravity');
   await pick('pro');
   expect(screen.getByText('Claude Code 正在回答')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: '换过去' })).toBeNull();
@@ -264,9 +270,9 @@ it('shows where another agent went on, who said what, and what it was told', asy
 
 it('has only the agent of a boss to choose from', async () => {
   device = newer;
-  await open({ role: 'boss' });
+  await open({ role: 'boss', category_id: 'work' });
   await press(/^模型：/);
-  expect(screen.queryByRole('button', { name: 'Antigravity' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Antigravity' })).toBeNull();
   expect(screen.getByText(/^总管目前只能用 Claude Code/)).toBeOnTheScreen();
 });
 

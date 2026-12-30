@@ -336,7 +336,12 @@ export function quoteOf(
   const seq = Number(b.key);
   if (b.kind === 'say')
     return b.text.trim()
-      ? { by: speakerAt(agent, seq), seq, ...pictures(b.text), text: b.text.trim() }
+      ? {
+          by: speakerAt(agent, seq),
+          seq,
+          ...pictures(b.text),
+          text: b.text.trim(),
+        }
       : null;
   if (b.kind === 'answer' || (b.kind === 'user' && b.from)) {
     const from = b.kind === 'answer' ? b.from : b.from![0];

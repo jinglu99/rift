@@ -30,7 +30,7 @@ export function switchesIn(events: Event[]): Switched[] {
   for (const e of events) {
     if (e.type === 'notice' && e.switched) {
       const before: Switched | undefined = said ? undefined : out.pop();
-      const from: AgentSwitch["from"] = before?.from ?? e.switched.from;
+      const from: AgentSwitch['from'] = before?.from ?? e.switched.from;
       const same: boolean =
         from.agent === e.switched.to.agent &&
         (from.provider_id ?? '') === (e.switched.to.provider_id ?? '');
@@ -89,8 +89,7 @@ type Recipient = { id: string; says: string; here?: boolean };
 
 const led = (name: string) => (/^[!-~]/.test(name) ? ` ${name}` : name);
 // amid is a name within a Chinese sentence.
-const amid = (name: string) =>
-  led(name) + (/[!-~]$/.test(name) ? ' ' : '');
+const amid = (name: string) => led(name) + (/[!-~]$/.test(name) ? ' ' : '');
 
 // recipient is who gets what is said with a pick: what matters is where its model is, not which agent it is.
 export function recipient(p: ModelPick, place: PickPlace): Recipient {
@@ -110,7 +109,10 @@ export function recipient(p: ModelPick, place: PickPlace): Recipient {
   const id = `provider:${p.provider_id}`;
   if (!v) return { id, says: '' };
   if (loopback.test(host)) return { id, says: '', here: true };
-  return { id: host || id, says: host ? `「${v.name}」（${host}）` : `「${v.name}」` };
+  return {
+    id: host || id,
+    says: host ? `「${v.name}」（${host}）` : `「${v.name}」`,
+  };
 }
 
 function goesTo(p: ModelPick, from: ModelPick, place: PickPlace): Fact | null {
@@ -189,9 +191,17 @@ function toAgent(task: Task, p: ModelPick, place: PickPlace): Way {
     );
   if (!takesOver(to)) return no('不能中途换成它', ANOTHER);
   if (!p.provider_id && info && !info.logged_in)
-    return no(`这台设备上还没登录${led(to.name!)}`, '登录以后就能换。', 'login');
+    return no(
+      `这台设备上还没登录${led(to.name!)}`,
+      '登录以后就能换。',
+      'login',
+    );
   if (task.status === 'running')
-    return no(`${amid(now)}正在回答`.trimStart(), '等它答完，或者先让它停下，再换。', 'stop');
+    return no(
+      `${amid(now)}正在回答`.trimStart(),
+      '等它答完，或者先让它停下，再换。',
+      'stop',
+    );
   if (task.status === 'waiting')
     return no(
       '有一件事在等你批准',
@@ -219,10 +229,7 @@ function toAgent(task: Task, p: ModelPick, place: PickPlace): Way {
   return {
     go: 'ask',
     title: `换成${amid(to.name!)}接着做？`,
-    facts: [
-      ...(goes ? [goes] : []),
-      ...facts(from, to, task.permission_mode),
-    ],
+    facts: [...(goes ? [goes] : []), ...facts(from, to, task.permission_mode)],
     agent: true,
   };
 }
