@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"rift/internal/policy"
+	"rift/internal/projectmarks"
 	"rift/internal/protocol"
 )
 
@@ -64,7 +66,7 @@ func (p peerOf) List() []protocol.Device {
 			if a, ok := p.l.devs[n].opt.Adapters[0].(tap); ok {
 				agents = append(agents, a.Detect(context.Background()))
 			}
-			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Agents: agents, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n], TellsAskers: !p.l.old[n], TellsProjects: !p.l.old[n], MakesProjects: !p.l.old[n], ModelLimits: !p.l.old[n], Queues: !p.l.old[n]}})
+			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Agents: agents, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n], TellsAskers: !p.l.old[n], TellsProjects: !p.l.old[n], MakesProjects: !p.l.old[n], ModelLimits: !p.l.old[n], Queues: !p.l.old[n], SharesProjects: !p.l.old[n]}})
 		}
 	}
 	return out
@@ -166,6 +168,7 @@ func (p peerOf) Image(ctx context.Context, device, task, id string) (string, []b
 func newLan(t *testing.T, names ...string) *lan {
 	t.Helper()
 	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, capped: map[string]bool{}, gone: map[string]bool{}, hub: map[string]bool{}, deaf: map[string]bool{}, mute: map[string]bool{}, unlisted: map[string]bool{}}
+	var err error
 	for _, n := range names {
 		b := newBossed(t)
 		// Nothing may still read what is set below.
@@ -177,6 +180,10 @@ func newLan(t *testing.T, names ...string) *lan {
 		b.cats.Self = b.opt.SelfDeviceID
 		b.opt.DeviceName = func(id string) string { return strings.TrimPrefix(id, "d_") }
 		b.opt.Peers = peerOf{l, n}
+		if b.opt.Marks, err = projectmarks.Open(filepath.Join(b.opt.DataDir, "project-marks.json")); err != nil {
+			t.Fatal(err)
+		}
+		b.opt.Marks.Self = b.opt.SelfDeviceID
 		l.mu.Lock()
 		l.devs[n] = b
 		l.mu.Unlock()

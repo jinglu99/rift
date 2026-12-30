@@ -180,7 +180,7 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 		// It stays on the other device, keys and all: whatever the mode, the user says yes each time.
 	case protocol.HubWays:
 		// Refused below, whatever the user would say: nobody but the user brings this up.
-		if t.byOthers || !m.loosens(t, req.Ways) {
+		if t.byOthers || !m.loosens(t, req.Ways) || m.refusedAnyway(t.kin, req.Ways) {
 			return policy.Allow
 		}
 	case protocol.HubMakeBoss:
@@ -316,6 +316,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		t.mu.Unlock()
 		return "", &UserError{"这一步要先经用户批准"}
 	}
+	agreed := t.hubOK[hubKey(req)]
 	if req.Action != protocol.HubMessage || req.Steer {
 		// One yes is for one new task, for stopping once, or for speaking into one turn.
 		delete(t.hubOK, hubKey(req))
@@ -403,7 +404,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		if byOthers && req.Ways != nil && *req.Ways != (protocol.WaysChange{}) {
 			return "", &UserError{"这一轮不是用户说的话引起的，不能改你的做法。觉得该改就向用户提议"}
 		}
-		return m.hubWays(ctx, from, req.Ways)
+		return m.hubWays(ctx, from, req.Ways, agreed)
 	case protocol.HubMakeBoss:
 		return m.hubMakeBoss(ctx, from, byOthers, req.Boss)
 	case protocol.HubMakeProject:

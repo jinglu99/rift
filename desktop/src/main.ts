@@ -79,6 +79,7 @@ import type {
   UpdateProjectRequest,
   UpdateStatus,
   CategoryChange,
+  MuteProjectsRequest,
   CleanPick,
   StartBossRequest,
   TodoChange,
@@ -873,6 +874,10 @@ app.whenReady().then(() => {
     'riftd:ask-todo',
     (_e, device: string, id: string, text: string) =>
       call(routes.askTodo(device, id, text)),
+  );
+  ipcMain.handle('riftd:project-marks', () => call(routes.projectMarks('')));
+  ipcMain.handle('riftd:mute-projects', (_e, req: MuteProjectsRequest) =>
+    call(routes.muteProjects('', req)),
   );
   ipcMain.handle('riftd:categories', (_e, device: string) =>
     call(routes.categories(device)),

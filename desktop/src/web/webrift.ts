@@ -13,8 +13,10 @@ import type {
   AttachmentRef,
   Device,
   Preview,
+  ProjectMarkView,
   ProvidersResponse,
 } from '../../../shared/types';
+import { newestMarks, sharers } from '../../../shared/projectmarks';
 import { routes, type Route } from '../../../shared/routes';
 import { WebEvents } from './events';
 import { BASE, type Fetch, noLocal, WebClient } from './request';
@@ -166,6 +168,21 @@ export function createWebRift(d: WebDeps): Rift {
     // Offline, or gone from the list: the next call looks for a device again.
     if (!r.ok && (r.status === 502 || r.status === 404)) standIn = null;
     return r;
+  };
+
+  // A browser keeps none of what is set for projects on all devices: it asks those that are there, and tells them.
+  const marks = async (
+    route: (device: string) => Route,
+  ): Promise<Reply<ProjectMarkView[]>> => {
+    const ds = await client.request<Device[]>(routes.devices());
+    if (!ds.ok) return ds;
+    const said = await Promise.all(
+      sharers(ds.data).map((d) => client.request<ProjectMarkView[]>(route(d))),
+    );
+    const heard = said.flatMap((r) => (r.ok ? [r.data] : []));
+    return heard.length
+      ? { ok: true, status: 200, data: newestMarks(heard) }
+      : { ok: false, status: 404, error: devicesOfflineNote };
   };
 
   const upload = async (
@@ -474,6 +491,8 @@ export function createWebRift(d: WebDeps): Rift {
     todoBack: (device, id, text) => call(routes.todoBack(device, id, text)),
     todoTalk: (device, id) => call(routes.todoTalk(device, id)),
     askTodo: (device, id, text) => call(routes.askTodo(device, id, text)),
+    projectMarks: () => marks((d) => routes.projectMarks(d)),
+    muteProjects: (req) => marks((d) => routes.muteProjects(d, req)),
     categories: (device) => call(routes.categories(device)),
     makeCategory: (device, req) => call(routes.makeCategory(device, req)),
     updateCategory: (device, id, req) =>

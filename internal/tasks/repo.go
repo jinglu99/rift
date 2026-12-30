@@ -25,6 +25,8 @@ type projectRepo struct {
 	// repos are the repositories in a folder that is in none itself; inRepo tells such a folder from an empty one.
 	repos  []string
 	inRepo bool
+	// known is false until git answered once.
+	known bool
 	// arrived are those downloaded into it since the last read began, which may have looked before they were there.
 	arrived []string
 	expires time.Time
@@ -91,7 +93,7 @@ func (m *Manager) startRead(dir string, r *projectRepo, slots chan struct{}) {
 
 // take keeps what was read, and what has arrived meanwhile.
 func (r *projectRepo) take(got projectRepo) {
-	r.remote, r.dir, r.repos, r.inRepo = got.remote, got.dir, got.repos, got.inRepo
+	r.remote, r.dir, r.repos, r.inRepo, r.known = got.remote, got.dir, got.repos, got.inRepo, true
 	for _, name := range r.arrived {
 		if !slices.Contains(r.repos, name) {
 			r.repos = append(r.repos, name)

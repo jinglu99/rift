@@ -541,6 +541,12 @@ func (m *Manager) keepToLimits(ctx context.Context) {
 		if err != nil {
 			continue
 		}
+		if kept := m.keptBy(t.kin); !t.t.Archived && !slices.Equal(kept, t.kept) {
+			// Clients say which models a task can go on with by whose limits hold for it.
+			t.kept = kept
+			snap := t.t
+			m.broadcast(Notice{Task: &snap})
+		}
 		err = m.beyondOwn(t.kin, t.t)
 		if err == nil || t.sess == nil {
 			t.mu.Unlock()

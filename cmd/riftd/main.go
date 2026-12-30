@@ -49,6 +49,7 @@ import (
 	"rift/internal/peerlink"
 	"rift/internal/policy"
 	"rift/internal/portmap"
+	"rift/internal/projectmarks"
 	"rift/internal/prompt"
 	"rift/internal/protocol"
 	"rift/internal/providers"
@@ -649,6 +650,11 @@ func up(v variant.Variant, args []string) error {
 		}
 		return ids
 	}
+	marks, err := projectmarks.Open(filepath.Join(*dataDir, "project-marks.json"))
+	if err != nil {
+		return err
+	}
+	marks.Self = selfID
 	catSync := &boss.Syncer{Store: bosses, Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial}
 	bosses.Nudge = func() { catSync.Sync(ctx) }
 	// Logged in and listed on rift-server, this device goes by the name it has there (decision 0109).
@@ -664,7 +670,7 @@ func up(v variant.Variant, args []string) error {
 	agentProcs := &auth.Processes{}
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
-	tm, err := tasks.New(ctx, tasks.Options{Guard: policy.NewGuard(home, *dataDir), AgentProcess: agentProcs.Track, Bosses: bosses, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
+	tm, err := tasks.New(ctx, tasks.Options{Guard: policy.NewGuard(home, *dataDir), AgentProcess: agentProcs.Track, Bosses: bosses, Marks: marks, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions: extSvc.Provider,
 		EnvVars:    envSvc,
 		Keys: func() (map[string]string, error) {
@@ -745,7 +751,14 @@ func up(v variant.Variant, args []string) error {
 		return err
 	}
 	defer tm.Close()
-	bosses.Changed = func() { tm.BossesChanged(ctx) }
+	bosses.Changed = func() {
+		tm.BossesChanged(ctx)
+		// A project may have been given to a boss this device had not heard of.
+		tm.FollowProjects()
+	}
+	markSync := &projectmarks.Syncer{Store: marks, Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial, Asks: tm.PutWith, Answer: tm.MarkKeysAt}
+	marks.Nudge, marks.Changed = func() { markSync.Sync(ctx) }, tm.ProjectsSaid
+	go tm.FollowProjects()
 	provSvc.MayRelay, provSvc.MayAsk, memSvc.May = tm.MayRelay, tm.MayAsk, tm.MayRemember
 	// The loopback entry ends a task's process when its model requests can no longer go the way they started.
 	provSvc.EndTask = func(taskID, why string) {
@@ -826,7 +839,7 @@ func up(v variant.Variant, args []string) error {
 		return err
 	}
 	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, Categories: catSync, RemoteAgent: agentHost.Handler(), Providers: provSvc, EnvVars: envSvc, Memories: memSvc,
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, Categories: catSync, ProjectMarks: markSync, RemoteAgent: agentHost.Handler(), Providers: provSvc, EnvVars: envSvc, Memories: memSvc,
 		Installer: installer, LoginDone: forgetDetect, LoginProxy: loginProxy, AgentEnv: agentEnv, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings, Ports: ports,
 		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	sampler := sysload.New(*dataDir)
@@ -849,6 +862,7 @@ func up(v variant.Variant, args []string) error {
 			MakesProjects:   true,
 			SwitchesAgent:   true,
 			Queues:          true,
+			SharesProjects:  true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
 			Workdirs:        wd.All(),
@@ -887,7 +901,7 @@ func up(v variant.Variant, args []string) error {
 		DataDir: *dataDir, Name: *name, Platform: platform(), Kind: protocol.KindComputer, Home: home,
 		NewNetwork: newNetwork, NoTailnet: *noTailnet, Refresh: *refresh,
 		Switch: func(ctx context.Context) error {
-			return errors.Join(tm.Purge(ctx), provSvc.Forget(), envSvc.Forget(), memSvc.Forget(ctx), bosses.Forget())
+			return errors.Join(tm.Purge(ctx), provSvc.Forget(), envSvc.Forget(), memSvc.Forget(ctx), bosses.Forget(), marks.Forget())
 		},
 		OnTailnetUp: func(nw tailnet.Network) {
 			rm := sess.cur.Load()
@@ -1105,7 +1119,11 @@ func serveRemote(ctx context.Context, s *account.Session, sess *sessionHolder, t
 			go svc.Providers.SyncKeys(ctx)
 			go svc.EnvVars.Sync(ctx)
 			go svc.Memories.Sync(ctx)
-			go svc.Categories.Sync(ctx)
+			go func() {
+				// Whose a project is means little to a device that has not heard of that boss and its limits yet.
+				svc.Categories.Sync(ctx)
+				svc.ProjectMarks.Sync(ctx)
+			}()
 			go svc.Tasks.Seen(ctx)
 		},
 	}

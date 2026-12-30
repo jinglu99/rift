@@ -771,7 +771,7 @@ describe('the settings of bosses', () => {
     await fireEvent.press(screen.getByRole('radio', { name: /^完全放行/ }));
     await fireEvent.press(screen.getByText('去掉'));
     expect(puts(f)).toEqual([
-      { projects: ['/w'] },
+      { projects: ['/w'], projects_were: [] },
       { ways: { style: 'close' } },
       { ways: { worker_mode: 'all' } },
       { ways: { drop_wish: '周五不要合并' } },
@@ -831,10 +831,10 @@ describe('the settings of bosses', () => {
     f.reply('PUT', `${CATEGORIES}/help`, { ...other, also: ['/w'] });
     f.reply('GET', CATEGORIES, [mine, { ...other, also: ['/w'] }]);
     await fireEvent.press(screen.getByRole('button', { name: /^一起负责/ }));
-    expect(puts(f)).toEqual([{ also: ['/w'] }]);
+    expect(puts(f)).toEqual([{ also: ['/w'], also_were: [] }]);
     expect(screen.getByText('mbp · 主要归小北，一起负责')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '退出' }));
-    expect(puts(f).at(-1)).toEqual({ also: [] });
+    expect(puts(f).at(-1)).toEqual({ also: [], also_were: ['/w'] });
     await fireEvent.press(screen.getByRole('radio', { name: '小北' }));
     expect(screen.getByText('mbp · 手动选的 · 和小答一起负责')).toBeTruthy();
   });
@@ -935,7 +935,7 @@ describe('the settings of bosses', () => {
     expect(puts(f)).toEqual([{ settled: true }]);
     expect(screen.getByText(/阿满不限设备/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '移过去' }));
-    expect(puts(f).at(-1)).toEqual({ projects: ['/w'] });
+    expect(puts(f).at(-1)).toEqual({ projects: ['/w'], projects_were: [] });
   });
 
   it('stop it with all it gave away', async () => {

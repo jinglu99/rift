@@ -246,7 +246,16 @@ func (m *Manager) spots(category string) (out []spot, unseen []string) {
 			if p.Hold == protocol.HoldNone && by != "" || p.ByAddress && by != category {
 				continue
 			}
-			out = append(out, spot{BossProject: p, device: d.Info.DeviceID, name: d.Info.Name, old: old})
+			s := spot{BossProject: p, device: d.Info.DeviceID, name: d.Info.Name, old: old}
+			if old != "" && d.Info.SharesProjects {
+				// The user may have put it elsewhere since that device was last heard of.
+				if hold, theirs, said := m.saidOf(category, s); theirs {
+					continue
+				} else if said {
+					s.Hold, s.ByAddress = hold, false
+				}
+			}
+			out = append(out, s)
 		}
 	}
 	return out, unseen
@@ -393,7 +402,7 @@ func (m *Manager) whereabouts(me kin, want string) (text string, found bool) {
 	case len(at) > 0:
 		return "「" + want + "」不在这台设备上。它归你管，在" + strings.Join(at, "、") + "上。", true
 	case len(free) > 0:
-		return "「" + want + "」不在这台设备上，在" + strings.Join(free, "、") + "上，还没有总管。要归你管，请用户在“设置 → 总管”里加。", true
+		return "「" + want + "」不在这台设备上，在" + strings.Join(free, "、") + "上，还没有总管。用户说归你管时，用 change_my_ways 的 add_project 加，用户点了确认就行。", true
 	}
 	if len(rest) > 0 {
 		text = "别的设备上归你管的：" + strings.Join(rest, "、") + "。"

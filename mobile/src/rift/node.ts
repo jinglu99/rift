@@ -25,6 +25,8 @@ export type WatchSettings = {
   enabled: boolean;
   // Projects by placeKey, and the task on screen by its key.
   muted: string[];
+  // What each project goes by on all devices, by placeKey: what the user said there counts for more than muted.
+  projects: Record<string, string>;
   viewing: string;
 };
 

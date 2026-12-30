@@ -336,6 +336,13 @@ func (m *Manager) beginLined(ctx context.Context, c protocol.Category, t protoco
 			return err
 		}
 	}
+	if t.Project != "" && !m.looksAfter(c.ID, t.Project) {
+		why := "这个项目不归" + c.Ways.Name + "管了"
+		if now, ok := m.opt.Bosses.Get(m.categoryOfProject(t.Project)); ok {
+			why = "这个项目现在归" + now.Ways.Name + "管，不归" + c.Ways.Name + "管了"
+		}
+		return m.notBegun(ctx, t, from, &UserError{why}, auto)
+	}
 	if auto {
 		if err := m.stillAtIt(ctx, t); err != nil {
 			return m.notBegun(ctx, t, from, err, auto)

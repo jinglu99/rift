@@ -4,7 +4,7 @@ import { local } from '@/rift/local';
 import { mutedProjects } from '@/rift/marks';
 import type { Notifier } from '@/rift/node';
 import { fakeAppState } from '@/test-utils/app-state';
-import { task } from '@/test-utils/fixtures';
+import { dev, task } from '@/test-utils/fixtures';
 import { openApp } from '@/test-utils/open-app';
 
 let app: ReturnType<typeof fakeAppState> | undefined;
@@ -96,7 +96,12 @@ describe('telling of tasks', () => {
     await act(async () =>
       f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
     );
-    expect(last(n)).toEqual({ enabled: true, muted: [], viewing: 'nA/t1' });
+    expect(last(n)).toEqual({
+      enabled: true,
+      muted: [],
+      projects: { 'dir:nA:/w': 'dir:nA:/w' },
+      viewing: 'nA/t1',
+    });
     // Its notification has nothing more to tell.
     expect(n.dismiss).toHaveBeenCalledWith('nA/t1');
     await app!.set('background');
@@ -106,6 +111,47 @@ describe('telling of tasks', () => {
     expect(last(n).muted).toEqual(['dir:nA:/w']);
     await fireEvent.press(screen.getByLabelText('返回'));
     expect(last(n).viewing).toBe('');
+  });
+
+  it('keeps quiet of what was silenced on any device', async () => {
+    const n = fake();
+    const web = 'repo:github.com/me/web#';
+    const said = (muted: boolean) => [{ project: web, muted, rev: 1 }];
+    const nA = dev('nA', 'mbp', true);
+    nA.info.shares_projects = true;
+    nA.mine = true;
+    const f = await openApp({
+      notifier: n,
+      devices: [{ ...nA, kind: 'computer' }],
+      prep: (f) => {
+        f.client.projects.mockResolvedValue([
+          {
+            path: '/w',
+            name: 'web',
+            default_name: false,
+            init_script: '',
+            repo: 'github.com/me/web',
+            group: { mode: 'auto' },
+          },
+        ]);
+        f.reply('GET', '/v1/project-marks', []);
+        f.reply('GET', '/v1/project-marks?from=nA', said(true));
+        f.reply('PUT', '/v1/project-marks', said(false));
+      },
+    });
+    await act(async () => {
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') });
+      f.emit('nA', { kind: 'synced', task_ids: ['t1'] });
+    });
+    expect(last(n).muted).toEqual(['dir:nA:/w']);
+    expect(last(n).projects).toEqual({ 'dir:nA:/w': web });
+    const reads = f.client.projects.mock.calls.length;
+    // Its user turned it on again on a computer.
+    f.reply('GET', '/v1/project-marks?from=nA', said(false));
+    await act(async () => f.emit('nA', { kind: 'projects' }));
+    expect(last(n).muted).toEqual([]);
+    // Its name may have changed as well.
+    expect(f.client.projects.mock.calls.length).toBe(reads + 1);
   });
 
   it('asks for leave once, when there is a task to tell of', async () => {

@@ -132,6 +132,8 @@ export class EventCursor {
       this.onNotice({ kind: 'removed', task_id: id });
     } else if (name === 'todos') {
       this.onNotice({ kind: 'todos' });
+    } else if (name === 'projects') {
+      this.onNotice({ kind: 'projects' });
     } else if (name === 'event') {
       const ev = JSON.parse(data) as Event;
       if (ev.seq <= (this.seqs.get(ev.task_id) ?? 0)) return;

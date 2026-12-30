@@ -58,6 +58,8 @@ type Info struct {
 	// Queues means that it keeps what a boss gives away while there is no room, and makes a task under the id it is told
 	// (decision 0270).
 	Queues bool `json:"queues,omitempty"`
+	// SharesProjects means that it goes by what the user said of a project on their other devices (decision 0272).
+	SharesProjects bool `json:"shares_projects,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

@@ -845,6 +845,7 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 // Seen runs whenever this device saw the others anew: it sends what waits for them, and tells whoever gave work to one
 // that has left the account.
 func (m *Manager) Seen(ctx context.Context) {
+	m.FollowProjects()
 	m.survey()
 	m.sendOut(ctx)
 	if m.opt.Peers == nil || m.self() == "" {

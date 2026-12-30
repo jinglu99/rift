@@ -212,8 +212,11 @@ type CategoryChange struct {
 	Name     *string   `json:"name,omitempty"`
 	Projects *[]string `json:"projects,omitempty"`
 	// Also replaces what it looks after as well.
-	Also *[]string   `json:"also,omitempty"`
-	Ways *WaysChange `json:"ways,omitempty"`
+	Also *[]string `json:"also,omitempty"`
+	// ProjectsWere and AlsoWere are those two as the client read them: only what differs from them is changed.
+	ProjectsWere *[]string   `json:"projects_were,omitempty"`
+	AlsoWere     *[]string   `json:"also_were,omitempty"`
+	Ways         *WaysChange `json:"ways,omitempty"`
 	// Avatar replaces the one there is.
 	Avatar *Avatar `json:"avatar,omitempty"`
 	// Repos, Devices and Extensions replace what there is.

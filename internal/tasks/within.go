@@ -16,8 +16,16 @@ func (m *Manager) categoryOfProject(path string) string {
 	if m.opt.Bosses == nil || path == "" {
 		return ""
 	}
-	if c := m.opt.Bosses.Of(path); c != "" || !m.opt.Bosses.Sorts() {
+	if c := m.opt.Bosses.Of(path); c != "" {
 		return c
+	}
+	return m.byAddress(path)
+}
+
+// byAddress is the category the addresses of a project's repositories belong to.
+func (m *Manager) byAddress(path string) string {
+	if !m.opt.Bosses.Sorts() {
+		return ""
 	}
 	found := ""
 	for _, repo := range m.reposOf(path) {
@@ -129,7 +137,7 @@ func (m *Manager) repoAt(path string) projectRepo {
 	m.repoMu.Lock()
 	defer m.repoMu.Unlock()
 	r = m.repoCache[path]
-	return projectRepo{remote: r.remote, dir: r.dir, repos: slices.Clone(r.repos), inRepo: r.inRepo}
+	return projectRepo{remote: r.remote, dir: r.dir, repos: slices.Clone(r.repos), inRepo: r.inRepo, known: r.known}
 }
 
 // projectsOf are the projects here of a category, whichever way they belong to it.
@@ -238,7 +246,7 @@ func (m *Manager) MayRemember(scope, device string) bool {
 		}
 	}
 	if category == "" {
-		category = orElse(m.heldElsewhere(repo), m.opt.Bosses.OfRepo(repo))
+		category = orElse(m.markedFor(repo), orElse(m.heldElsewhere(repo), m.opt.Bosses.OfRepo(repo)))
 	}
 	in := m.devicesOf(category)
 	return len(in) == 0 || slices.Contains(in, device)

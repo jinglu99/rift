@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"rift/internal/discovery"
 	"rift/internal/peerlink"
 	"rift/internal/portmap"
+	"rift/internal/projectmarks"
 	"rift/internal/protocol"
 	"rift/internal/relay"
 	"rift/internal/tailnet"
@@ -51,6 +53,8 @@ type online struct {
 	delegate devices.Delegate
 	disc     *discovery.Discoverer
 	ctx      context.Context
+	// self is this phone as the others know it.
+	self string
 }
 
 type Node struct {
@@ -62,6 +66,8 @@ type Node struct {
 	// telling makes WatchPorts hear of changes one at a time, so the last word is the latest.
 	telling sync.Mutex
 	updates *updates
+	// marks is what the user set for projects on all of their devices, for when the one they did it on is off.
+	marks *projectmarks.Syncer
 	// stop ends what runs for as long as the node does.
 	stop context.CancelFunc
 
@@ -76,10 +82,22 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 		return nil, err
 	}
 	n := &Node{secret: secret, ports: portmap.NewMapper(), updates: newUpdates(o.Updates, o.DataDir)}
+	kept, err := projectmarks.Open(filepath.Join(o.DataDir, "project-marks.json"))
+	if err != nil {
+		return nil, err
+	}
+	n.marks = &projectmarks.Syncer{Store: kept, Self: n.self, Devices: n.list, Dial: func() http.RoundTripper {
+		if o := n.get(); o != nil {
+			return o.rt
+		}
+		return nil
+	}}
+	kept.Nudge = n.tellMarks
 	acct, err := account.Open(ctx, account.Options{
 		DataDir: o.DataDir, Name: o.Name, Platform: o.Platform, Kind: protocol.KindPhone,
 		NewNetwork: o.NewNetwork, HTTP: o.HTTP,
 		Start:   n.online,
+		Switch:  func(context.Context) error { return kept.Forget() },
 		Stopped: func(bool) { n.set(nil); n.ports.CloseAll() },
 	})
 	if err != nil {
@@ -141,7 +159,7 @@ func (n *Node) online(s *account.Session) error {
 		OnSwitchToDirect: func(string) { closeIdle() },
 	})
 	rt = dialer.Transport(s.Client.Token)
-	o := &online{dir: devices.NewDirectory(nil), rt: rt, ctx: s.Ctx, delegate: s.Client.CreateDelegation}
+	o := &online{dir: devices.NewDirectory(nil), rt: rt, ctx: s.Ctx, delegate: s.Client.CreateDelegation, self: saved.DeviceID}
 	o.disc = &discovery.Discoverer{
 		SelfDeviceID: saved.DeviceID,
 		Net:          s.Network,
@@ -153,6 +171,8 @@ func (n *Node) online(s *account.Session) error {
 		Dialer:  dialer,
 		Dir:     o.dir,
 		Client:  &http.Client{Transport: rt, Timeout: 30 * time.Second},
+		// A device that came back may not have heard yet, or has news.
+		Refreshed: func(ctx context.Context) { go n.marks.Sync(ctx) },
 	}
 	n.set(o)
 	go o.disc.Run(s.Ctx)
@@ -240,13 +260,9 @@ func (n *Node) handler() http.Handler {
 		}
 		return api.PortReach{Devices: o.dir, Dial: portmap.DialVia(o.rt)}
 	})
+	n.mountMarks(mux)
 	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
-		o := n.get()
-		if o == nil {
-			writeJSON(w, http.StatusOK, []protocol.Device{})
-			return
-		}
-		writeJSON(w, http.StatusOK, o.dir.List())
+		writeJSON(w, http.StatusOK, append([]protocol.Device{}, n.list()...))
 	})
 	mux.HandleFunc("/v1/devices/{id}/{rest...}", func(w http.ResponseWriter, r *http.Request) {
 		o := n.get()
@@ -266,7 +282,7 @@ func (n *Node) handler() http.Handler {
 			return
 		}
 		p := r.URL.Path
-		if strings.HasPrefix(p, "/v1/devices") || strings.HasPrefix(p, "/v1/account") || strings.HasPrefix(p, "/v1/port-maps") || p == "/v1/update" || p == "/v1/update/check" || p == "/v1/login" || p == "/v1/logout" {
+		if strings.HasPrefix(p, "/v1/devices") || strings.HasPrefix(p, "/v1/account") || strings.HasPrefix(p, "/v1/port-maps") || p == "/v1/project-marks" || p == "/v1/update" || p == "/v1/update/check" || p == "/v1/login" || p == "/v1/logout" {
 			mux.ServeHTTP(w, r)
 			return
 		}

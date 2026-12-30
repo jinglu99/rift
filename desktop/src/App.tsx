@@ -64,15 +64,14 @@ import { loadHidden, setHidden, wholeProject } from '../../shared/hidden';
 import {
   type Context,
   loadEnabled,
-  loadMuted,
   saveEnabled,
-  setMuted,
   StatusWatcher,
 } from '../../shared/notify';
 import { asksToGoOn } from '../../shared/sessionlist';
 import { bossWork } from '../../shared/bosswork';
 import { CutNews, isCut } from '../../shared/cutoff';
 import { newId } from './uuid';
+import { useMarks } from './usemarks';
 import type { CutActions } from './CutOff';
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
@@ -187,14 +186,13 @@ export function App(props: { onAppearance: () => void }) {
   const [lastProjects, setLastProjects] = useState<
     Record<string, ListedProject[]>
   >({});
-  const listed = useMemo(
+  const known = useMemo(
     () => ({ ...lastProjects, ...projects }),
     [lastProjects, projects],
   );
   const [hidden, setHiddenKeys] = useState(() =>
     loadHidden(window.localStorage),
   );
-  const [muted, setMutedKeys] = useState(() => loadMuted(window.localStorage));
   const [notifyOn, setNotifyOn] = useState(() =>
     loadEnabled(window.localStorage),
   );
@@ -313,10 +311,9 @@ export function App(props: { onAppearance: () => void }) {
       : null;
   const notifyCtx = useRef<Omit<Context, 'focused'>>({
     enabled: notifyOn,
-    muted,
+    muted: new Set(),
     viewing,
   });
-  notifyCtx.current = { enabled: notifyOn, muted, viewing };
   const [watcher] = useState(() => new StatusWatcher(Date.now()));
   const [cutNews] = useState(() => new CutNews(window.localStorage));
 
@@ -465,15 +462,6 @@ export function App(props: { onAppearance: () => void }) {
       ),
     );
 
-  const mute = (places: ProjectRef[], m: boolean) =>
-    setMutedKeys((c) =>
-      places.reduce(
-        (keys, p) =>
-          setMuted(window.localStorage, keys, placeKey(p.device, p.path), m),
-        c,
-      ),
-    );
-
   // comeBack puts the reader where they left the conversation; at its end that is what they have not seen since.
   const comeBack = (key: string | null) => {
     const at = key === null ? undefined : places.get(key);
@@ -549,7 +537,7 @@ export function App(props: { onAppearance: () => void }) {
   const lastNames = useLastSeen({
     user,
     tasks: state.tasks,
-    projects: listed,
+    projects: known,
     deviceName: (id) => deviceName(id),
     called: (id) => thingsBy.get(id)?.title,
     onRestore: (seen) => {
@@ -595,12 +583,23 @@ export function App(props: { onAppearance: () => void }) {
     if (panelsFor === null) void window.rift.setBadge(docked);
   }, [docked, panelsFor]);
   const order = useMemo(
-    () => deviceOrder(devices, unlisted(state.tasks, listed, devices), isWeb()),
-    [devices, state.tasks, listed],
+    () => deviceOrder(devices, unlisted(state.tasks, known, devices), isWeb()),
+    [devices, state.tasks, known],
   );
   // This device's own id, which other devices' projects are put together with.
   const self =
     info?.device_id ?? devices.find((d) => d.local)?.info.device_id ?? '';
+  const { listed, muted, mute } = useMarks({
+    connected: online,
+    devices,
+    tasks,
+    known,
+    self,
+    marked: state.marked,
+    online: deviceOnline,
+    reload: loadProjects,
+  });
+  notifyCtx.current = { enabled: notifyOn, muted, viewing };
   const same = useMemo(
     () => sameProjects(placesOf(tasks, listed), order, self),
     [tasks, listed, order, self],

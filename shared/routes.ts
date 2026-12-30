@@ -31,6 +31,7 @@ import type {
   StartBossRequest,
   TestAgentEnvRequest,
   TodoChange,
+  MuteProjectsRequest,
   UpdateProjectRequest,
   SetTaskAgentRequest,
 } from './types';
@@ -246,10 +247,25 @@ export const routes = {
     r('POST', devicePath(s(device), '/v1/update/install')),
   projects: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/projects')),
+  // What the user set for projects on all devices; from is one that said it has news, for a phone to ask first.
+  projectMarks: (device: unknown, from = '') =>
+    r(
+      'GET',
+      devicePath(
+        s(device),
+        `/v1/project-marks${from ? `?from=${enc(from)}` : ''}`,
+      ),
+    ),
+  muteProjects: (device: unknown, req: MuteProjectsRequest) =>
+    r('PUT', devicePath(s(device), '/v1/project-marks'), {
+      projects: Array.isArray(req?.projects) ? req.projects.map(s) : [],
+      muted: req?.muted === true,
+    }),
   updateProject: (device: unknown, req: UpdateProjectRequest) =>
     r('PUT', devicePath(s(device), '/v1/projects'), {
       path: s(req?.path),
       name: s(req?.name),
+      ...(req?.name_was !== undefined ? { name_was: s(req.name_was) } : {}),
       init_script: s(req?.init_script),
       ...(req?.agent_startup_env !== undefined
         ? { agent_startup_env: req.agent_startup_env }
