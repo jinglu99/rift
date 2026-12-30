@@ -60,6 +60,13 @@ func (s Services) mountTodos(mux *http.ServeMux) {
 		t, err := s.Tasks.StartTodo(r.Context(), r.PathValue("id"), req.Version)
 		reply(w, http.StatusOK, t, err)
 	}))
+	mux.Handle("POST /v1/todos/{id}/queue", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.MoveTodoRequest
+		if decode(w, r, &req) {
+			t, err := s.Tasks.MoveTodo(r.Context(), r.PathValue("id"), req)
+			reply(w, http.StatusOK, t, err)
+		}
+	}))
 	mux.Handle("GET /v1/todos/{id}/talk", ownerGuard(todosOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Tasks.TodoTalk(r.Context(), r.PathValue("id"))
 		reply(w, http.StatusOK, list, err)

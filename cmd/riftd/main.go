@@ -838,6 +838,7 @@ func up(v variant.Variant, args []string) error {
 			TellsAskers:     true,
 			TellsProjects:   true,
 			MakesProjects:   true,
+			Queues:          true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
 			Workdirs:        wd.All(),

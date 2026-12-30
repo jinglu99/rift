@@ -166,6 +166,10 @@ type AgentHubRequest struct {
 	Doing   *string `json:"doing,omitempty"`
 	Next    *string `json:"next,omitempty"`
 	Blocked *string `json:"blocked,omitempty"`
+	// First has the new task go before all others that wait for room (decision 0270).
+	First bool `json:"first,omitempty"`
+	// NewID is the id the new task is to have, so that it is not made twice: riftd says so, never the agent.
+	NewID string `json:"new_id,omitempty"`
 	// TodoID is the thing on the board to change, take or have the new task do; Todo is what to add or change.
 	TodoID string      `json:"todo_id,omitempty"`
 	Todo   *TodoChange `json:"todo,omitempty"`

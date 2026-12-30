@@ -177,7 +177,7 @@ func forwardable(method, path string) bool {
 		if part := strings.Split(what, "/"); len(part) == 3 && part[0] == "cleanup" && part[2] == "restore" {
 			return id != "" && part[1] != "" && method == http.MethodPost
 		}
-		return id != "" && method == http.MethodPost && (what == "undo" || what == "boss" || what == "chats")
+		return id != "" && method == http.MethodPost && (what == "undo" || what == "boss" || what == "chats" || what == "queue")
 	case path == "/v1/todos":
 		// The board there; the peer lets only its owner through (decision 0206).
 		return method == http.MethodGet || method == http.MethodPost
@@ -189,7 +189,7 @@ func forwardable(method, path string) bool {
 		case "talk":
 			return id != "" && (method == http.MethodGet || method == http.MethodPost)
 		}
-		return id != "" && (what == "back" || what == "start") && method == http.MethodPost
+		return id != "" && (what == "back" || what == "start" || what == "queue") && method == http.MethodPost
 	case path == "/v1/env-vars":
 		// Only the read: values are typed in on the device that keeps them (decision 0180).
 		return method == http.MethodGet

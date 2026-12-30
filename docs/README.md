@@ -93,6 +93,7 @@
 | [quote-task.md](plans/quote-task.md) | 跟总管说话时带上某一件任务：列表里的引用按钮、输入框里打 @，格式、新旧混用、分两步（负责人已定，决策 0263） |
 | [boss-panel-split.md](plans/boss-panel-split.md) | 总管右侧栏的任务和单独聊各自滚动，中间能拖动调整高度，手机同样分两块（负责人 2026-12-30 看图后同意，见决策 0269） |
 | [end-button-out.md](plans/end-button-out.md) | 把“结束”按钮放出来：任务板、总管右侧栏、左侧栏右键和手机（负责人 2026-12-30 看图后同意，见决策 0273） |
+| [work-queue.md](plans/work-queue.md) | 派活满员时先排队，有空位由 Rift 自动开始：什么算占位置、先后、不丢不重、什么时候停、分三步（负责人已定，决策 0270；第 1 步的后台写完，界面还没写） |
 | [auto-update.md](plans/auto-update.md) | 自动更新：riftd 空闲时自己更新，Mac 桌面端和安卓下载好后点一下更新（已开发完成，待发版后验收） |
 | [auto-update-step1.md](plans/auto-update-step1.md) | 自动更新第 1 步的实施计划：发布流程、检查和下载（已完成） |
 | [auto-update-step2.md](plans/auto-update-step2.md) | 自动更新第 2 步的实施计划：服务器上的 riftd 空闲时自动更新，可改成手动（已完成） |

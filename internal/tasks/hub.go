@@ -324,7 +324,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	// No key goes to another task, nor comes from one: what is on record may be from before they were hidden.
 	req = m.hideRequest(req)
 	defer func() { out = m.hide(out) }()
-	req.Images = nil
+	req.Images, req.NewID = nil, ""
 	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage && !onlyTakesBack(req) {
 		var short string
 		req.Text, req.Images, short = m.gather(ctx, from.ID, sent, quotes, req.Text)
@@ -672,7 +672,7 @@ func known(names []string) string {
 }
 
 func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (string, error) {
-	out, err := m.giveAway(ctx, from, me, said, req, false)
+	out, err := m.giveAway(ctx, from, me, said, req, asked)
 	var kept *keptError
 	if errors.As(err, &kept) {
 		// It went as it should: nothing for the agent to put right.
@@ -681,9 +681,8 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 	return out, err
 }
 
-// giveAway has a new task do what from asks for. With agreed the user has just said yes to this very thing: it then does
-// not wait for others to be done.
-func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest, agreed bool) (string, error) {
+// giveAway has a new task do what from asks for. What a boss asks for waits in line while there is no room (decision 0270).
+func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest, how handing) (string, error) {
 	if !m.mayStart(me) {
 		return "", &UserError{"你是被派来做这件事的，不能再派给别人。需要帮手时告诉派你来的任务"}
 	}
@@ -705,15 +704,18 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 		return "", &UserError{"请用 project 说明在哪个项目里做。" + known(names) + "。" + text}
 	}
 	unchecked := ""
-	if me.bossy() && req.TodoID == "" {
+	if me.bossy() && req.TodoID == "" && how != inLine {
 		err := m.notAround(ctx, me, req)
+		if err == nil {
+			err = m.notInLine(ctx, me, req)
+		}
 		if err == nil {
 			unchecked, err = m.notAroundElsewhere(ctx, from, me, req)
 		}
 		if err != nil {
 			return "", err
 		}
-	} else if me.bossy() && !agreed {
+	} else if me.bossy() && how == asked {
 		todo, err := m.visibleTodo(ctx, me, req.TodoID)
 		if err == nil && (dir == "" || req.Project == "" || todo.Project == "" || todo.Project == dir) {
 			mode := from.PermissionMode
@@ -726,8 +728,10 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 		}
 	}
 	// One at a time, so that two calls at once cannot both take the last place.
-	m.handMu.Lock()
-	defer m.handMu.Unlock()
+	if how != inLine {
+		m.handMu.Lock()
+		defer m.handMu.Unlock()
+	}
 	limit, mode := taskHands, from.PermissionMode
 	if me.bossy() {
 		limit = boss.MaxHands
@@ -738,12 +742,15 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 			}
 		}
 	}
-	busy, err := m.hands(ctx, from.ID, me)
-	if err != nil {
-		return "", err
+	if how == inLine {
+		// Not looser than it was as this was written.
+		mode = boss.Stricter(mode, from.PermissionMode)
 	}
-	if busy >= limit && !agreed {
-		return "", &UserError{fmt.Sprintf("你派出的任务已经有 %d 个在做，最多同时 %d 个。等有的做完再派", busy, limit)}
+	wait, err := "", error(nil)
+	if how == asked {
+		if wait, err = m.mustWait(ctx, from, me, limit, req); err != nil {
+			return "", err
+		}
 	}
 	// only is the device it has to be, if that is settled; here, that it has to be this one.
 	only, here := "", false
@@ -758,6 +765,11 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 		case err == nil && todo.Project != "" && dir != "" && req.Project != "" && todo.Project != dir:
 			return "", &UserError{"这件事属于另一个项目：" + todo.Project}
 		case err == nil:
+			if how == asked && me.bossy() {
+				if err := m.mayTakeUp(ctx, todo, said); err != nil {
+					return "", err
+				}
+			}
 			dir = orElse(todo.Project, dir)
 		case m.opt.Peers == nil:
 			return "", err
@@ -769,11 +781,20 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 			if here || only != "" && only != d.Info.DeviceID {
 				return "", &UserError{"任务板上的这件事在「" + d.Info.Name + "」上，要派给那台"}
 			}
-			only = d.Info.DeviceID
+			if only = d.Info.DeviceID; wait != "" {
+				return "", &UserError{wait + "。这件事在「" + d.Info.Name + "」的任务板上，还不能排队，等有空位再派"}
+			}
 		}
 	}
 	if dir == "" && lost == nil && (only == "" || here) {
 		return "", &UserError{"请用 project 说明在哪个项目里做"}
+	}
+	if wait != "" {
+		out, err := m.lineUp(ctx, from, me, said, dir, mode, wait, req)
+		if err != nil {
+			return "", err
+		}
+		return out + unchecked, nil
 	}
 	why := ""
 	if only == "" || here {
@@ -830,8 +851,17 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 		text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)
 		title = todo.Title
 	}
+	if req.NewID != "" {
+		if !newTaskID.MatchString(req.NewID) {
+			placed("")
+			return protocol.Task{}, &UserError{"请求格式不对"}
+		}
+		if req.Branch != "" {
+			text += m.freshen(ctx, dir, req.Base)
+		}
+	}
 	text, shown, images := m.stage(ctx, m.categoryOf(me), protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text, req.Images)
-	cr := protocol.CreateTaskRequest{AttachmentIDs: images, Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
+	cr := protocol.CreateTaskRequest{AttachmentIDs: images, Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + orElse(strings.TrimPrefix(req.NewID, "t_"), randHex(12)),
 		Prompt: text + theirWords(said) + shown + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
 	if cr.Agent == "" || cr.Agent == from.Agent {
 		cr.Agent, cr.ProviderID, cr.Effort = from.Agent, from.ProviderID, from.Effort
@@ -842,12 +872,16 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	if req.Branch != "" {
 		cr.Worktree = &protocol.NewWorktree{Branch: req.Branch, Base: req.Base}
 	}
-	born := lineage{category: m.categoryOf(me), parent: from.ID, title: title, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
+	born := lineage{category: m.categoryOf(me), parent: from.ID, title: title, id: req.NewID, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
 	if me.device != "" {
 		born.device = me.device
 	}
 	if me.device != "" || me.bossy() {
 		born.giver = me.role
+	}
+	if req.NewID != "" {
+		// Nobody waits for this one: a stop of riftd must not leave a task behind that never got its words.
+		ctx = context.WithoutCancel(ctx)
 	}
 	child, err := m.create(ctx, Creator{}, cr, born)
 	placed(child.ID)
@@ -867,35 +901,6 @@ func (m *Manager) gaveAway(id string, k kin, parent string) bool {
 	}
 	p, ok := m.kinship(parent)
 	return ok && k.bossy() && p.bossy() && p.category == k.category
-}
-
-// hands counts the tasks id gave work to that are still at it.
-func (m *Manager) hands(ctx context.Context, id string, me kin) (int, error) {
-	all, err := m.opt.Store.Tasks(ctx)
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	for _, t := range all {
-		if m.gave(id, me, kinOf(t)) && (t.Status == protocol.TaskRunning || t.Status == protocol.TaskWaiting) {
-			n++
-		}
-	}
-	away, err := m.opt.Store.AwayAtWork(ctx)
-	if err != nil || len(away) == 0 || m.opt.Peers == nil {
-		return n, err
-	}
-	// One that is off does nothing now, and may stay off for long.
-	online := map[string]bool{}
-	for _, d := range m.opt.Peers.List() {
-		online[d.Info.DeviceID] = d.Online
-	}
-	for _, a := range away {
-		if online[a.DeviceID] && m.gaveAway(id, me, a.ParentID) {
-			n++
-		}
-	}
-	return n, nil
 }
 
 // onlyTakesBack is whether a message is none, but takes back those before it.

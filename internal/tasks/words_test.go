@@ -14,6 +14,7 @@ func TestWhatTheUserReadsOfAnError(t *testing.T) {
 		{&UserError{"没有这个项目，或者它不归你管：x。现有：app（/Users/me/app）"}, "没有这个项目，或者它不归你管：x"},
 		{&UserError{"没能交给 Agent：send to agent: broken pipe"}, "没能交给 Agent"},
 		{&UserError{"「box」离线"}, "「box」离线"},
+		{&UserError{"没有设备能做这件事，没有派出：\n- 这台设备：没有 docs\n- 「box」离线"}, "没有设备能做这件事，没有派出：这台设备：没有 docs；「box」离线"},
 		{errors.Join(&UserError{"它的文件夹现在动不了"}, errors.New("rename /a /b: permission denied")), "它的文件夹现在动不了"},
 		{fmt.Errorf("git worktree add: exit status 128"), "其他"},
 		{errors.New("EOF"), "其他"},
