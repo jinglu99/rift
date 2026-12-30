@@ -110,6 +110,10 @@ func TestAQuoteSaysWhichThingIsMeant(t *testing.T) {
 		}
 		return out
 	}
+	s := spoken{message: "可以", words: "可以", quotes: quote("t_plugins"), about: []string{"t_icon"}}
+	if why := s.unclear(icon); !strings.Contains(why, "另一件") {
+		t.Errorf("another one quoted, right after this was told of: %q", why)
+	}
 	for name, c := range map[string]struct {
 		quotes []protocol.Quote
 		clear  bool

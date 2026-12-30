@@ -189,7 +189,7 @@ func TestWordsThatDoNotCount(t *testing.T) {
 	h.wait(t, h.boss.ID, protocol.TaskIdle)
 	h.refuses(t, x.ID, done, "会员页定稿可以", "没有找到")
 	to, words := done, "短信那个可以"
-	if _, err := h.call(x.TaskID, protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: x.ID, Todo: &protocol.TodoChange{State: &to, Said: &words}}); !isUserError(err) {
+	if _, err := h.call(x.TaskID, protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: x.ID, Todo: &protocol.TodoChange{State: &to, Said: &words}}); !isUserError(err) || !strings.Contains(err.Error(), "只有总管") {
 		t.Errorf("the task ends it itself: %v", err)
 	}
 	how := "看一眼"
@@ -225,6 +225,8 @@ func TestWordsWrittenBeforeTheResultWasTold(t *testing.T) {
 	// Written while the boss was still telling of it, which the order alone does not show.
 	told := protocol.Event{Type: protocol.EventUserMessage, Text: "又查了一遍", From: []protocol.MessageFrom{{TaskID: x.TaskID, Title: x.Title, Kind: protocol.MessageDone}}}
 	early := []protocol.QueuedMessage{{ID: "q_early", Text: "首页没问题", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}}
+	h.happens(t, told, protocol.Event{Type: protocol.EventUserMessage, Text: "首页行了"})
+	h.refuses(t, x.ID, protocol.TodoDone, "首页行了", "还没把这件事的结果告诉他")
 	h.happens(t, told,
 		protocol.Event{Type: protocol.EventQueue, Queue: early},
 		protocol.Event{Type: protocol.EventAssistantText, Text: "首页慢是图片太大"},
@@ -276,6 +278,18 @@ func TestCodeIsTakenAwayOnlyOnceItWasTried(t *testing.T) {
 	if err != nil || back.Wait != protocol.WaitTest || back.Ready != "打开付款页付一次" {
 		t.Errorf("taken back it is %+v %v", back, err)
 	}
+}
+
+// The user may have its task go on without the boss, which then hears nothing of it.
+func TestWordsFromBeforeItWentOnElsewhere(t *testing.T) {
+	h := newHub(t)
+	x := h.answered(t, "查一下", "查清首页为什么慢", "proj")
+	h.stands(t, x.ID, protocol.ColumnYou, protocol.WaitTest)
+	h.bids(t, "首页可以了")
+	h.send(t, x.TaskID, "图片再查一下")
+	h.wait(t, x.TaskID, protocol.TaskIdle)
+	h.stands(t, x.ID, protocol.ColumnYou, protocol.WaitTest)
+	h.refuses(t, x.ID, protocol.TodoDone, "首页可以了", "又接着做过")
 }
 
 // What the user tries is often built from the branch everyone merges into, long before the main one has it.

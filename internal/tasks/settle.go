@@ -430,8 +430,6 @@ func (m *Manager) atRestSince(ctx context.Context, id, said string) (protocol.Ta
 // how to try it and says that they did.
 func (m *Manager) triedWell(ctx context.Context, was protocol.Todo, task protocol.Task, words protocol.TodoWords) error {
 	switch {
-	case was.Ready == lookAndSay:
-		return notByThat("它改了功能，或者看不出有没有改，还没写明怎么试。先写 ready")
 	case words.Untried != "":
 		return notByThat("它改了功能，或者看不出有没有改：" + words.Untried)
 	case task.WorktreeOf == "":
