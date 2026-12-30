@@ -124,8 +124,10 @@ func (m *Manager) shown(ctx context.Context, t protocol.Todo, at doers) (protoco
 		t.CategoryID = task.CategoryID
 	}
 	// Kept is only what another boss than the one of the project added.
-	if ofBoss(t, t.CategoryID) {
+	if m.ofBoss(t, t.CategoryID) {
 		// The project is on another device, where it is to be done.
+	} else if t.Place != nil {
+		t.CategoryID = m.bossOfPlace(*t.Place)
 	} else if t.CategoryID == "" || !m.looksAfter(t.CategoryID, t.Project) {
 		t.CategoryID = m.categoryOfProject(t.Project)
 	}
@@ -185,6 +187,16 @@ func (m *Manager) shown(ctx context.Context, t protocol.Todo, at doers) (protoco
 		shows = protocol.ColumnYou
 	}
 	t.Shows = protocol.TodoColumn(orElse(string(shows), string(t.Column)))
+	for _, ref := range []**protocol.TodoRef{&t.ReplacedBy, &t.ReplaceAsk} {
+		if *ref != nil && (*ref).DeviceID != "" {
+			x := **ref
+			x.Device = m.deviceName(x.DeviceID)
+			*ref = &x
+		}
+	}
+	if t.Place != nil {
+		t.Place = m.whereNow(*t.Place)
+	}
 	if t.Moving != nil {
 		mv := *t.Moving
 		mv.Device = m.deviceName(mv.DeviceID)
@@ -758,11 +770,11 @@ func (m *Manager) hubTodoReplace(ctx context.Context, from protocol.Task, me kin
 	if by.ID == was.ID || by.State == protocol.TodoDropped {
 		return "", &UserError{"取代它的要是任务板上另一件还算数的事"}
 	}
-	if by.Title == "" {
-		if t, err := m.Task(ctx, by.TaskID); err == nil {
-			by.Title = t.Title
-		}
-	}
+	return m.replaceHere(ctx, from, me, was, protocol.TodoRef{ID: by.ID, Title: m.calledHere(ctx, by)}, note)
+}
+
+// replaceHere is that for something this device keeps, once it is known what by is.
+func (m *Manager) replaceHere(ctx context.Context, from protocol.Task, me kin, was protocol.Todo, by protocol.TodoRef, note *string) (string, error) {
 	own := was.AddedBy != nil && m.gaveAway(from.ID, me, was.AddedBy.TaskID)
 	// Asked before the board is changed: see Store.ChangeTodo.
 	busy := was.State == protocol.TodoDoing && m.atIt(was.TaskID)
@@ -774,7 +786,7 @@ func (m *Manager) hubTodoReplace(ctx context.Context, from protocol.Task, me kin
 		if t.State == protocol.TodoDoing && (busy || t.TaskID != was.TaskID) {
 			return &UserError{"做它的任务还没停。先用 stop_task 叫停，再标"}
 		}
-		ref := &protocol.TodoRef{ID: by.ID, Title: by.Title}
+		ref := &protocol.TodoRef{ID: by.ID, Title: by.Title, DeviceID: by.DeviceID}
 		if note != nil {
 			ref.Why = strings.TrimSpace(*note)
 		}
@@ -808,7 +820,7 @@ func (m *Manager) atIt(id string) bool {
 // visibleTodo is the one with id, if the agent of a task of kind me may know of it.
 func (m *Manager) visibleTodo(ctx context.Context, me kin, id string) (protocol.Todo, error) {
 	t, err := m.opt.Store.Todo(ctx, id)
-	if errors.Is(err, store.ErrNoTodo) || err == nil && !m.looksAfter(m.categoryOf(me), t.Project) && !ofBoss(t, m.categoryOf(me)) {
+	if errors.Is(err, store.ErrNoTodo) || err == nil && !m.looksAfter(m.categoryOf(me), t.Project) && !m.ofBoss(t, m.categoryOf(me)) {
 		return t, &UserError{"任务板上没有这件事"}
 	}
 	return t, err
@@ -827,11 +839,13 @@ func (m *Manager) hubTodos(ctx context.Context, from protocol.Task, me kin, req 
 }
 
 func (m *Manager) hubTodosHere(ctx context.Context, me kin, req protocol.AgentHubRequest) (string, error) {
-	want := ""
+	want, far := "", (*protocol.TodoPlace)(nil)
 	if req.Project != "" {
 		var err error
 		if want, err = m.findMine(me, req.Project); err != nil {
-			return "", err
+			if far, _, _ = m.placeElsewhere(me, req.Project); far == nil {
+				return "", err
+			}
 		}
 	}
 	list, err := m.Board(ctx, strings.TrimSpace(req.Query), 10, true)
@@ -860,7 +874,7 @@ func (m *Manager) hubTodosHere(ctx context.Context, me kin, req protocol.AgentHu
 	}{{protocol.ColumnYou, "等用户"}, {protocol.ColumnNow, "正在做"}, {protocol.ColumnFinished, "已完成（任务做完了，还没检查，用户还不能用）"}, {protocol.ColumnNext, "接下来"}, {protocol.ColumnLater, "暂时不做"}, {protocol.ColumnDone, "最近结束的"}} {
 		first := true
 		for _, t := range list.Todos {
-			if t.Shows != col.is || !m.looksAfter(cat, t.Project) && !ofBoss(t, cat) || want != "" && t.Project != want {
+			if t.Shows != col.is || !m.looksAfter(cat, t.Project) && !m.ofBoss(t, cat) || want != "" && t.Project != want || far != nil && !samePlace(t.Place, *far) {
 				continue
 			}
 			if first {
@@ -898,6 +912,15 @@ func todoText1(t protocol.Todo) string {
 	fmt.Fprintf(&b, "- %s「%s」", t.ID, t.Title)
 	if t.Project != "" {
 		fmt.Fprintf(&b, "；项目 %s", filepath.Base(t.Project))
+	}
+	if p := t.Place; p != nil {
+		fmt.Fprintf(&b, "；项目 %s", p.Name)
+		if len(p.On) > 0 {
+			fmt.Fprintf(&b, "，在「%s」上", strings.Join(p.On, "」「"))
+		}
+		if p.Away {
+			b.WriteString("，现在离线")
+		}
 	}
 	if t.TaskID != "" {
 		fmt.Fprintf(&b, "；由任务 %s 做", t.TaskID)
@@ -956,18 +979,26 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 	if err := written(*ch); err != nil {
 		return "", err
 	}
-	project := m.projectOf(me.place)
+	project, place, on := m.projectOf(me.place), (*protocol.TodoPlace)(nil), ""
 	if ch.Project != nil && *ch.Project != "" {
 		var err error
 		if project, err = m.findMine(me, *ch.Project); err != nil {
-			if _, found := m.whereabouts(me, *ch.Project); found {
-				return "", &UserError{err.Error() + "任务板各台设备各存各的，这里加不了别的设备上的事。现在要做的，直接用 start_task 派过去"}
+			var perr error
+			if place, on, perr = m.placeElsewhere(me, *ch.Project); perr != nil {
+				return "", perr
 			}
-			return "", err
+			if place == nil {
+				return "", err
+			}
+			project = ""
 		}
 	}
-	if !m.looksAfter(m.categoryOf(me), project) {
+	if place == nil && !m.looksAfter(m.categoryOf(me), project) {
 		return "", &UserError{"请用 project 说明是哪个项目的事"}
+	}
+	unchecked, err := m.putDownElsewhere(ctx, from, me, *ch.Title)
+	if err != nil {
+		return "", err
 	}
 	// Not two at once: each would miss the other.
 	m.addMu.Lock()
@@ -982,7 +1013,7 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 	}
 	mine := 0
 	for _, t := range append(open, dropped...) {
-		if !m.looksAfter(m.categoryOf(me), t.Project) {
+		if !m.looksAfter(m.categoryOf(me), t.Project) && !m.ofBoss(t, m.categoryOf(me)) {
 			continue
 		}
 		over := t.State == protocol.TodoDropped
@@ -1001,7 +1032,7 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 	if mine >= maxAdded {
 		return "", &UserError{fmt.Sprintf("你加的事已经有 %d 件没结束，先不要再加", mine)}
 	}
-	t := protocol.Todo{ID: "todo_" + randHex(8), Project: project, CategoryID: m.categoryOf(me), State: protocol.TodoNext, AddedBy: &protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote}}
+	t := protocol.Todo{ID: "todo_" + randHex(8), Project: project, Place: place, CategoryID: m.categoryOf(me), State: protocol.TodoNext, AddedBy: &protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote}}
 	if ch.State != nil && *ch.State == protocol.TodoLater {
 		if ch.Note == nil || strings.TrimSpace(*ch.Note) == "" {
 			return "", &UserError{"放进暂时不做要在 note 里写原因"}
@@ -1022,6 +1053,10 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 	}
 	m.boardChanged(added)
 	out := fmt.Sprintf("已加到任务板：%s「%s」。", added.ID, added.Title)
+	if place != nil {
+		out += "这个项目不在这台设备上，在" + on + "上；事情记在这里，要做时在那边做，离线的要等它上线才能开始。"
+	}
+	out += unchecked
 	if added.Major != "" {
 		out += "它是重大的，等用户批准后才能开始。"
 		if me.bossy() {

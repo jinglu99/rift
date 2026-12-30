@@ -559,6 +559,10 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 	case protocol.HubTodos:
 		ans.Text, err = m.hubTodosHere(ctx, me, req)
 	case protocol.HubTodoChange:
+		if c.Ref != nil {
+			ans.Text, err = m.replaceFor(ctx, from, me, req, *c.Ref)
+			return ans, err
+		}
 		ans.Text, err = m.hubTodoChange(ctx, from, me, req.TodoID, req.Todo)
 	case protocol.HubDevices:
 		tools := m.tools(ctx)

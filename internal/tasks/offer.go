@@ -107,6 +107,12 @@ func (m *Manager) workerOf(from protocol.Task, req protocol.AgentHubRequest) (pr
 // placeHere finds the project another device means.
 func (m *Manager) placeHere(me kin, p protocol.HubPlace) (string, error) {
 	mine := m.reach(me)
+	if p.Path != "" {
+		if i := slices.IndexFunc(mine, func(x protocol.Project) bool { return x.Path == p.Path }); i >= 0 {
+			return mine[i].Path, nil
+		}
+		return "", &UserError{noProject}
+	}
 	if p.Repo == "" {
 		if p.Name == "" {
 			return "", &UserError{"没有这个项目"}

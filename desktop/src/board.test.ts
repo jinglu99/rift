@@ -17,6 +17,7 @@ import {
   originOf,
   partsOf,
   placeOf,
+  placeText,
   startPrompt,
   tabsOf,
   taskPlaces,
@@ -422,5 +423,46 @@ describe('something that goes to another device', () => {
     // One that was always there is not what was open.
     expect(thingAt(list, 'd1/todo_2')).toBeUndefined();
     expect(thingAt(list, null)).toBeUndefined();
+  });
+});
+
+describe('something for a project another device has', () => {
+  const place = {
+    name: 'blog',
+    device_id: 'd1',
+    path: '/w/blog',
+    group: { mode: 'auto' as const },
+    on: ['书房电脑'],
+  };
+
+  it('says where it is done, and that it waits for that device', () => {
+    expect(placeText(place)).toBe('在「书房电脑」上做');
+    const t = thing({ place: { ...place, away: true }, text: '换成秋天的' });
+    expect(noteOf(t, now)).toBe(
+      '在「书房电脑」上做，它现在离线，上线后才能开始',
+    );
+    expect(originOf(t)).toContain('blog');
+    expect(needsSetup(t)).toBe(false);
+    expect(placeText({ ...place, on: [], away: true })).toBe(
+      '「blog」不在能看到的设备上',
+    );
+  });
+
+  it('names the device of what is done instead when that is another one', () => {
+    const by = { id: 'todo_9', title: '付款页改版' };
+    const ask = (over: object) =>
+      noteOf(thing({ column: 'you', replace_ask: { ...by, ...over } }), now);
+    expect(ask({ device_id: 'd1', device: '客厅电脑' })).toContain(
+      '「付款页改版」（在「客厅电脑」上）接着做了',
+    );
+    expect(ask({})).toContain('「付款页改版」接着做了');
+    expect(
+      endOf(
+        thing({
+          state: 'dropped',
+          replaced_by: { ...by, device_id: 'd1', device: '客厅电脑' },
+        }),
+      ).text,
+    ).toBe('改由「付款页改版」（在「客厅电脑」上）接着做');
   });
 });

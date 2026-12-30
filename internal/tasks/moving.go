@@ -315,6 +315,12 @@ func (m *Manager) handover(ctx context.Context, me kin, h protocol.TodoHandover)
 		t.Queue, t.Ask = nil, nil
 		m.hideTodo(&t, talk)
 		return protocol.HubAnswer{Handover: &protocol.TodoHanded{Todo: &t, Talk: talk}}, nil
+	case protocol.HandoverLook:
+		t, err := m.visibleTodo(ctx, me, h.TodoID)
+		if err != nil {
+			return none, err
+		}
+		return protocol.HubAnswer{Handover: &protocol.TodoHanded{Todo: &protocol.Todo{ID: t.ID, Title: m.hide(m.calledHere(ctx, t)), State: t.State}}}, nil
 	case protocol.HandoverCame:
 		// In this order: what is no longer being taken in is on the board, or never will be.
 		m.moveMu.Lock()
@@ -463,7 +469,7 @@ func (m *Manager) fetchThing(ctx context.Context, me kin, dir string, c protocol
 			talk[i].Failed, talk[i].Answer = true, "这件事换了设备，没有等到回答，可以再问一次"
 		}
 	}
-	t.Project, t.TaskID, t.Came = dir, h.TaskID, h.TaskID
+	t.Project, t.Place, t.TaskID, t.Came = dir, nil, h.TaskID, h.TaskID
 	t.Version++
 	return t, talk, nil
 }

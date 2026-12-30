@@ -156,6 +156,9 @@ func (m *Manager) StartTodo(ctx context.Context, id string, version int64) (prot
 	if t.Ask != nil && t.Ask.Start != nil && (t.State == protocol.TodoNext || t.State == protocol.TodoLater) {
 		return m.startAsAsked(ctx, t)
 	}
+	if t.Project == "" && t.Place != nil && m.opt.Bosses != nil && m.opt.Peers != nil {
+		return m.startElsewhere(ctx, t)
+	}
 	if t.Project == "" {
 		return protocol.Todo{}, &UserError{"这件事还没有选项目，先选一个再开始"}
 	}

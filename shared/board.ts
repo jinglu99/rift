@@ -11,6 +11,8 @@ import type {
   TodoColumn,
   TodoHalt,
   TodoList,
+  TodoPlace,
+  TodoRef,
   TodoWait,
 } from './types';
 
@@ -82,6 +84,21 @@ export const thingAt = (
         (t) => !!t.came && t.id === key.slice(key.lastIndexOf('/') + 1),
       ))
     : undefined;
+
+// placeText says where something is to be done whose project the device that keeps it does not have.
+export const placeText = (p: TodoPlace): string =>
+  [
+    p.on?.length
+      ? `在「${p.on.join('」或「')}」上做`
+      : `「${p.name}」不在能看到的设备上`,
+    p.on?.length && p.away && '它现在离线，上线后才能开始',
+  ]
+    .filter(Boolean)
+    .join('，');
+
+// refText names what is done instead of something, with the device when that is another one.
+const refText = (r: TodoRef): string =>
+  `「${r.title}」${r.device ? `（在「${r.device}」上）` : ''}`;
 
 // movingText says of a thing that goes to another device how that stands, and why there is nothing to do about it.
 export function movingText(t: Todo): { now: string; why: string } | undefined {
@@ -274,6 +291,7 @@ export function noteOf(t: Thing, now: Date): string {
       if (t.moving) return movingText(t)?.now ?? '';
       // It was tried and could not be begun.
       if (t.auto && t.note) return t.note;
+      if (t.place) return placeText(t.place);
       return t.approved ? '你同意了，可以开始' : t.why || t.text || '还没人做';
     case 'later':
       return [t.note || t.text, t.remind_at && `${dayName(t.remind_at)}再问你`]
@@ -329,7 +347,7 @@ export function endOf(t: Thing): End {
     return {
       how: 'replaced',
       tag: '被取代',
-      text: [`改由「${t.replaced_by.title}」接着做`, t.replaced_by.why]
+      text: [`改由${refText(t.replaced_by)}接着做`, t.replaced_by.why]
         .filter(Boolean)
         .join('：'),
     };
@@ -375,7 +393,7 @@ export function waitText(t: Todo): string {
   const wait = waitOf(t);
   if (wait === 'stopped') return haltText(t.halt);
   if (wait === 'replaced')
-    return `「${t.replace_ask?.title}」接着做了，这件可以结束吗？`;
+    return `${t.replace_ask ? refText(t.replace_ask) : '另一件事'}接着做了，这件可以结束吗？`;
   return waitsFor[wait];
 }
 
@@ -528,7 +546,7 @@ export const GO_ON = '接着做。';
 // needsSetup is whether the user has to say more before something can begin: nobody knows where it is to be done, or
 // the device is too old to begin it, as its answer says.
 export const needsSetup = (t: Thing, status = 0): boolean =>
-  !t.project || status === 404;
+  (!t.project && !t.place) || status === 404;
 
 // startPrompt is what a new task is told to do about a thing.
 export function startPrompt(t: Thing): string {
@@ -545,7 +563,7 @@ export function startPrompt(t: Thing): string {
 // originOf says where a thing is from.
 export function originOf(t: Thing): string {
   return [
-    t.project && dirName(t.project),
+    t.project ? dirName(t.project) : t.place?.name,
     t.added_by ? `由「${t.added_by.title}」提出` : '你加的',
     t.auto && t.task_id && '空闲时自动开始的',
   ]

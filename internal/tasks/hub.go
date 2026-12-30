@@ -363,6 +363,9 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 			return m.farDo(ctx, from, me, said, req.TaskID, req)
 		}
 	case protocol.HubTodoChange:
+		if req.Todo != nil && req.Todo.ReplacedBy != nil {
+			return m.replaceAnywhere(ctx, from, me, said, req)
+		}
 		if _, err := m.opt.Store.Todo(ctx, req.TodoID); errors.Is(err, store.ErrNoTodo) && m.opt.Peers != nil {
 			return m.farDo(ctx, from, me, said, req.TodoID, req)
 		}
@@ -796,6 +799,7 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 	}
 	// only is the device it has to be, if that is settled; here, that it has to be this one.
 	only, here := "", false
+	var place protocol.HubPlace
 	if req.Device != "" {
 		if only, here, err = m.deviceCalled(req.Device); err != nil {
 			return "", err
@@ -813,6 +817,18 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 				}
 			}
 			dir = orElse(todo.Project, dir)
+			if todo.Place != nil {
+				// Another device has the project, unless it was put on this one since.
+				var at string
+				place, at = hubPlace(*todo.Place)
+				if dir, lost = m.placeHere(me, place); at != "" || lost != nil {
+					dir, lost = "", &UserError{"「" + todo.Place.Name + "」不在这台设备上"}
+				}
+				if at != "" && (here || only != "" && only != at) {
+					return "", &UserError{"「" + todo.Place.Name + "」只在「" + m.deviceName(at) + "」上，要派给那台"}
+				}
+				only = orElse(at, only)
+			}
 		case m.opt.Peers == nil:
 			return "", err
 		default:
@@ -860,14 +876,16 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 			return "", &UserError{why}
 		}
 	}
-	place := m.placeCalled(me, req.Project)
+	if place == (protocol.HubPlace{}) {
+		place = m.placeCalled(me, req.Project)
+	}
 	if lost == nil && dir != "" {
 		place = m.placeOf(dir)
 		if place.Repo == "" && req.Project != "" {
 			place.Name = nameOf(req.Project)
 		}
 	}
-	if req.Project == "" && place.Repo == "" {
+	if req.Project == "" && place.Repo == "" && place.Path == "" {
 		place.Name = ""
 	}
 	out, err := m.sendAway(ctx, as, me, said, place, mode, only, why, req)

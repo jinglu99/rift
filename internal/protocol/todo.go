@@ -38,11 +38,15 @@ const (
 	WaitRemind  TodoWait = "remind"
 )
 
-// TodoRef names another thing on the same board, and Why it is done instead of this one.
+// TodoRef names another thing on the board, and Why it is done instead of this one.
 type TodoRef struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Why   string `json:"why,omitempty"`
+	// DeviceID keeps it when that is another device than the one this is read on (decision 0279); Device is what that is
+	// called, worked out when it is read.
+	DeviceID string `json:"device_id,omitempty"`
+	Device   string `json:"device,omitempty"`
 }
 
 // TodoHaltWhy is what stopped the task that does a thing.
@@ -126,6 +130,8 @@ type Todo struct {
 	// 0278).
 	Moving *TodoMove `json:"moving,omitempty"`
 	Came   string    `json:"came,omitempty"`
+	// Place is the project when this device does not have it; Project is empty then.
+	Place *TodoPlace `json:"place,omitempty"`
 }
 
 // TodoAsk is how a boss brought something major to the user: its card shows in that conversation too, not only on the

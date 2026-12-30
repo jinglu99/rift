@@ -111,7 +111,7 @@ func (m *Manager) notAround(ctx context.Context, me kin, req protocol.AgentHubRe
 		return err
 	}
 	for _, t := range append(open, dropped...) {
-		if t.Major == "" || t.Approved || !m.looksAfter(m.categoryOf(me), t.Project) {
+		if t.Major == "" || t.Approved || !m.looksAfter(m.categoryOf(me), t.Project) && !m.ofBoss(t, m.categoryOf(me)) {
 			continue
 		}
 		switch t.State {

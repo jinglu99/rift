@@ -286,8 +286,13 @@ func TestWhatIsElsewhereIsSaidToBe(t *testing.T) {
 			t.Errorf("a file on box: %q", why)
 		}
 	})
-	_, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubTodoAdd, Todo: &protocol.TodoChange{Title: ptr("换个首页"), Project: ptr("junction")}})
-	refused(t, "a thing for the board", err, "归你管，在「box」上")
+	// It can be put down here all the same (decision 0279), unless no boss looks after it.
+	out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubTodoAdd, Todo: &protocol.TodoChange{Title: ptr("换个首页"), Project: ptr("junction")}})
+	if err != nil || !strings.Contains(out, "在「box」上") {
+		t.Errorf("a thing for the board: %q %v", out, err)
+	}
+	_, err = l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubTodoAdd, Todo: &protocol.TodoChange{Title: ptr("理一理"), Project: ptr("loose")}})
+	refused(t, "one without a boss", err, "还没有总管")
 	d.lockBoss(t, func(x *task) {
 		d.m.approveHub(x, "mcp__rift__change_my_ways", map[string]any{"add_project": "junction"})
 	})

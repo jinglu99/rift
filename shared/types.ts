@@ -714,6 +714,8 @@ export type Info = {
   shares_projects?: boolean;
   // Something on the board comes to it as it is, under the same id (decision 0278).
   moves_todos?: boolean;
+  // What it keeps can be ended for something another device keeps (decision 0279).
+  refers_todos?: boolean;
   hub?: boolean;
 };
 
@@ -1004,6 +1006,8 @@ export type HubPlace = {
   repo?: string;
   repo_dir?: string;
   name?: string;
+  // Set when it can only be the project at that path there.
+  path?: string;
 };
 
 export type HubCall = {
@@ -1016,6 +1020,8 @@ export type HubCall = {
   request: AgentHubRequest;
   // About a thing on the board that goes from one of the two devices to the other.
   handover?: TodoHandover;
+  // What is done instead of the thing the request is about, when another device keeps that.
+  ref?: TodoRef;
   from_device_id?: string;
   extension_id?: string;
 };
@@ -1482,6 +1488,22 @@ export type TodoRef = {
   id: string;
   title: string;
   why?: string;
+  // Set when another device keeps it; device is what that is called.
+  device_id?: string;
+  device?: string;
+};
+
+// The project a thing is about when the device that keeps the thing does not have it (decision 0279).
+export type TodoPlace = {
+  name: string;
+  repo?: string;
+  repo_dir?: string;
+  device_id: string;
+  path: string;
+  group: ProjectGroup;
+  // What the devices that have it are called, and whether none of them is there now.
+  on?: string[];
+  away?: boolean;
 };
 
 export type TodoHaltWhy = 'error' | 'user' | 'task' | 'cut';
@@ -1546,6 +1568,8 @@ export type Todo = {
   // task_id of the move by which it came from one (decision 0278).
   moving?: TodoMove;
   came?: string;
+  // Set instead of project when this device does not have that.
+  place?: TodoPlace;
 };
 
 export type TodoMove = {
@@ -1560,12 +1584,12 @@ export type TodoMove = {
   device?: string;
 };
 
-export type HandoverAsk = 'move' | 'give' | 'came';
+export type HandoverAsk = 'move' | 'give' | 'came' | 'look';
 
 export type TodoHandover = {
   ask: HandoverAsk;
   todo_id: string;
-  task_id: string;
+  task_id?: string;
 };
 
 export type TodoCame = 'no' | 'soon' | 'here' | 'left';

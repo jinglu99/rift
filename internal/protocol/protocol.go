@@ -62,6 +62,8 @@ type Info struct {
 	SharesProjects bool `json:"shares_projects,omitempty"`
 	// MovesTodos means that something on the board comes to it as it is, under the same id (decision 0278).
 	MovesTodos bool `json:"moves_todos,omitempty"`
+	// RefersTodos means that what it keeps can be ended for something another device keeps (decision 0279).
+	RefersTodos bool `json:"refers_todos,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

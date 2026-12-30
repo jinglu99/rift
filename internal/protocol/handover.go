@@ -27,13 +27,15 @@ const (
 	// HandoverGive fetches it, HandoverCame asks whether it arrived.
 	HandoverGive HandoverAsk = "give"
 	HandoverCame HandoverAsk = "came"
+	// HandoverLook only asks what a thing is called and how it stands, for one done instead of another (decision 0279).
+	HandoverLook HandoverAsk = "look"
 )
 
 // TodoHandover is that question; TaskID is the one of the move.
 type TodoHandover struct {
 	Ask    HandoverAsk `json:"ask"`
 	TodoID string      `json:"todo_id"`
-	TaskID string      `json:"task_id"`
+	TaskID string      `json:"task_id,omitempty"`
 }
 
 // TodoCame is where a thing is that was to arrive.
@@ -50,7 +52,7 @@ const (
 
 // TodoHanded answers a TodoHandover.
 type TodoHanded struct {
-	// Todo and Talk answer HandoverGive.
+	// Todo and Talk answer HandoverGive; of what HandoverLook asks about Todo has the title and the state.
 	Todo *Todo      `json:"todo,omitempty"`
 	Talk []TodoTalk `json:"talk,omitempty"`
 	// Came answers HandoverCame, TaskID with the task that does it there, if one does.

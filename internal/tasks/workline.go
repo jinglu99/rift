@@ -127,7 +127,10 @@ func leaveLine(t *protocol.Todo) {
 }
 
 // ofBoss is whether a thing without a project here waits for the boss of a category.
-func ofBoss(t protocol.Todo, category string) bool {
+func (m *Manager) ofBoss(t protocol.Todo, category string) bool {
+	if t.Project == "" && t.Place != nil {
+		return m.ofPlace(category, *t.Place, t.CategoryID == category)
+	}
 	return t.Project == "" && t.Queue != nil && category != "" && t.Queue.Start.Caller.CategoryID == category
 }
 
