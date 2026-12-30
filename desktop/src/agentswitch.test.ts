@@ -5,6 +5,7 @@ import type { ModelPick, PickPlace } from '../../shared/agentpick';
 import {
   lastSwitch,
   others,
+  outside,
   speakers,
   speakerAt,
   switchesIn,
@@ -17,6 +18,7 @@ import type {
   AgentAct,
   AgentCard,
   AgentKind,
+  Category,
   Event,
   Info,
   ProvidersView,
@@ -236,9 +238,9 @@ describe('wayTo another agent', () => {
   it('can be done where the task broke down or was stopped', () => {
     for (const status of ['error', 'interrupted'] as const)
       expect(wayTo(task({ status }), other, place()).go).toBe('ask');
-    expect(others(task(), host())).toEqual(['agy']);
-    expect(others(task({ role: 'boss' }), host())).toEqual([]);
-    expect(others(task(), host(null))).toEqual([]);
+    expect(others(task(), place())).toEqual(['agy']);
+    expect(others(task({ role: 'boss' }), place())).toEqual([]);
+    expect(others(task(), place(host(null)))).toEqual([]);
   });
 
   it('knows no agent by name', () => {
@@ -247,6 +249,61 @@ describe('wayTo another agent', () => {
       'utf8',
     );
     expect(text).not.toMatch(/claude|agy|antigravity|google|anthropic/i);
+  });
+});
+
+// Decision 0268: what a boss may not use comes before everything else that is said.
+describe('wayTo where a boss is held to some models', () => {
+  const limits = (...sources: string[]) =>
+    [
+      {
+        id: 'work',
+        ways: { name: '小北' },
+        models: { on: true, sources: sources.map((source) => ({ source })) },
+      },
+    ] as unknown as Category[];
+  const its = task({ kept_by: ['work'], provider_id: 'p_ds', model: 'd' });
+  const LOGIN = 'login:agy';
+
+  it('refuses what is outside, and leads to the limit', () => {
+    const w = wayTo(
+      { ...its, status: 'running' },
+      other,
+      place(),
+      limits('login:claude-code'),
+    );
+    expect(w).toMatchObject({
+      go: 'no',
+      title: '不在小北的名单里',
+      category: 'work',
+    });
+    expect(outside(w)).toBe('不在小北的名单里');
+    expect(outside(wayTo(its, other, place(), []))).toBeUndefined();
+  });
+
+  it('lets a task whose own model is outside leave it', () => {
+    expect(wayTo(its, other, place(), limits(LOGIN)).go).toBe('ask');
+    expect(
+      wayTo(its, pick({ provider_id: 'p_ds' }), place(), limits(LOGIN)).go,
+    ).toBe('no');
+  });
+
+  it('offers no agent all of whose models are outside', () => {
+    expect(others(its, place(), limits(LOGIN))).toEqual(['agy']);
+    expect(others(its, place(), limits('provider:p_ds'))).toEqual([]);
+    // One that a provider within the limit can answer for is there.
+    const back = task({ agent: 'agy' as AgentKind, kept_by: ['work'] });
+    const full = place();
+    full.providers = {
+      providers: full.providers!.providers.map((v) => ({
+        provider: { ...v.provider, models: [{ id: 'm' }] },
+        self: { ready: true },
+        devices: [],
+      })),
+    } as unknown as ProvidersView;
+    expect(others(back, full, limits('provider:p_ds'))).toEqual([
+      'claude-code',
+    ]);
   });
 });
 

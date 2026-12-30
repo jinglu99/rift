@@ -271,6 +271,53 @@ func TestBossCommandsCannotAnswerForTheUser(t *testing.T) {
 	}
 }
 
+// A command that calls riftd is no way to a model outside the limit, nor to a wider limit, and the user is not even asked.
+func TestBossCommandsKeepToItsModels(t *testing.T) {
+	r := newRiftd(t)
+	dir := r.addProject()
+	all := protocol.PermissionAll
+	login := protocol.ModelLimit{On: true, Sources: []protocol.AllowedSource{{Source: "login:claude-code"}}}
+	if code := r.do("PUT", "/v1/categories/work", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: &all}, Models: &login}, nil); code != 200 {
+		t.Fatalf("set up work: %d", code)
+	}
+	var pine protocol.ProviderView
+	if code := r.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "青松", BaseURL: "https://gw.example.invalid",
+		Models: []protocol.ModelInfo{{ID: "pine-3"}}, APIKey: "sk-test-only"}, &pine); code != 200 {
+		t.Fatalf("a provider: %d", code)
+	}
+	var boss, mine protocol.Task
+	if code := r.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss: %d", code)
+	}
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: dir, Agent: protocol.AgentClaudeCode, ProviderID: pine.Provider.ID, Model: "pine-3",
+		PermissionMode: all, Prompt: "mine", ClientMsgID: "mine"}, &mine); code != 200 {
+		t.Fatalf("a task of the user's own: %d", code)
+	}
+	r.wait(mine.ID, protocol.TaskIdle)
+	calls := []string{
+		r.curl("PUT", "/v1/categories/work", `{"models":{"on":false,"sources":[]}}`),
+		r.curl("POST", "/v1/tasks", fmt.Sprintf(`{"workdir":%q,"agent":"claude-code","provider_id":%q,"model":"pine-3","permission_mode":"all","prompt":"x","client_msg_id":"c1"}`, dir, pine.Provider.ID)),
+		r.curl("POST", "/v1/tasks/"+mine.ID+"/messages", `{"text":"x","client_msg_id":"c2"}`),
+	}
+	r.say(boss.ID, "[[run echo works; "+strings.Join(calls, "; ")+"]]")
+	if out := lastOf(r.answered(boss.ID, 1), protocol.EventToolResult).Text; !strings.Contains(out, "works") || strings.Count(out, "HTTP 403") != len(calls) {
+		t.Errorf("got %q", out)
+	}
+	var list []protocol.Task
+	if r.do("GET", "/v1/tasks", nil, &list); len(list) != 2 {
+		t.Errorf("%d tasks", len(list))
+	}
+	var cats []protocol.Category
+	if r.do("GET", "/v1/categories", nil, &cats); !cats[0].Models.On {
+		t.Error("the limit is gone")
+	}
+	for _, ev := range r.events(mine.ID) {
+		if ev.Type == protocol.EventUserMessage && ev.Text != "mine" {
+			t.Errorf("it was told %q", ev.Text)
+		}
+	}
+}
+
 // TestOneBossOnAllDevices: how a boss works is the same on desk and box whichever it was changed on, a second one is not
 // started, and when box takes over, desk's is put away and rift-server knows nothing of any of it (decision 0213).
 func TestOneBossOnAllDevices(t *testing.T) {

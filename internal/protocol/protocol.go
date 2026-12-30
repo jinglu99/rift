@@ -45,6 +45,8 @@ type Info struct {
 	CutNotes bool `json:"cut_notes,omitempty"`
 	// Steers means that a boss's message can be said into a turn on it, and taken back (decision 0243).
 	Steers bool `json:"steers,omitempty"`
+	// ModelLimits means that it keeps to which models a boss may use (decision 0268).
+	ModelLimits bool `json:"model_limits,omitempty"`
 	// TellsAskers means that a report from another device gets to the conversation it names (decision 0259).
 	TellsAskers bool `json:"tells_askers,omitempty"`
 	// TellsProjects means that it tells a boss on another device which projects it has for it (decision 0260).

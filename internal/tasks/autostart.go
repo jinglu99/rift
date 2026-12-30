@@ -188,14 +188,13 @@ func (m *Manager) begin(ctx context.Context, t protocol.Todo, c protocol.Categor
 		Prompt: "做任务板上的这件事：\n" + todoText1(t) + m.settledTalk(ctx, t.ID) + "\n" + first +
 			"做完只跑和改动相关的测试，不合并、不推送；最后写出结论：用户能感觉到什么变化，怎么试。" +
 			"\n\n（这件事由 Rift 里的任务「任务板」派给你。用 update_status 说明进展。）"}
-	if like, err := m.lastLike(ctx, t.Project, req.Agent); err == nil {
-		req.Model, req.ProviderID, req.Effort = like.Model, like.ProviderID, like.Effort
-	}
+	pick := m.boardModel(ctx, c, t.Project)
+	req.Agent, req.Model, req.ProviderID, req.Effort = pick.Agent, pick.Model, pick.ProviderID, pick.Effort
 	// In a folder of its own it gets in nobody's way.
 	if o, err := m.WorktreeOptions(ctx, Creator{}, t.Project); err == nil && o.OK {
 		req.Worktree = &protocol.NewWorktree{Branch: o.DefaultBranch}
 	}
-	born := lineage{category: c.ID, title: t.Title, from: []protocol.MessageFrom{{Title: "任务板", Kind: protocol.MessageNote}}}
+	born := lineage{category: c.ID, giver: protocol.GivenByBoard, title: t.Title, from: []protocol.MessageFrom{{Title: "任务板", Kind: protocol.MessageNote}}}
 	// Where there is a boss, it is its work: it hears what came of it, and sees to the rest.
 	if c.BossTaskID != "" && c.HomeDeviceID != m.self() {
 		born.parent, born.device, born.giver = c.BossTaskID, c.HomeDeviceID, protocol.RoleBoss

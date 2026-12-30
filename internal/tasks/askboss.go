@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"slices"
@@ -60,12 +61,12 @@ func (m *Manager) reachMode(category string, req protocol.AgentHubRequest) proto
 	}
 	switch r, said := c.Reach[to.ID]; {
 	case !said:
-		if sameDevices(c.Devices, to.Devices) {
+		if sameDevices(c.Devices, to.Devices) && keepsTo(to, c.Models) {
 			return protocol.ReachFree
 		}
 	case r.Mode == protocol.ReachNever:
 		return protocol.ReachNever
-	case r.Mode == protocol.ReachFree:
+	case r.Mode == protocol.ReachFree && (keepsTo(to, c.Models) || r.Models != nil && keepsTo(to, r.Models)):
 		if len(r.Devices) == 0 || len(to.Devices) > 0 && !slices.ContainsFunc(to.Devices, func(d string) bool { return !slices.Contains(r.Devices, d) }) {
 			return protocol.ReachFree
 		}
@@ -73,13 +74,22 @@ func (m *Manager) reachMode(category string, req protocol.AgentHubRequest) proto
 	return protocol.ReachAsk
 }
 
-// askKey is what one yes is for: these words, to this boss, on the devices it can use now.
+// keepsTo is whether what a boss is told stays with the models in l.
+func keepsTo(c protocol.Category, l *protocol.ModelLimit) bool {
+	return l == nil || c.Models != nil && c.Models.Within(*l) || !l.On
+}
+
+// askKey is what one yes is for: these words, to this boss, on the devices and with the models it can use now.
 func (m *Manager) askKey(req protocol.AgentHubRequest) string {
 	var devices []string
 	if m.opt.Bosses != nil {
 		for _, c := range m.opt.Bosses.List() {
 			if c.Ways.Name == strings.Trim(strings.TrimSpace(req.To), "「」") {
 				devices = append(devices, c.ID, strings.Join(c.Devices, ","))
+				if c.Models != nil {
+					b, _ := json.Marshal(c.Models)
+					devices = append(devices, string(b))
+				}
 			}
 		}
 	}

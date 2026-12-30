@@ -198,6 +198,8 @@ export function Choice(props: {
 // SheetSwitch is something that is on or off.
 export function SheetSwitch(props: {
   label: string;
+  // spoken tells it from others of the same label.
+  spoken?: string;
   icon?: IconName;
   note?: string;
   on: boolean;
@@ -208,7 +210,7 @@ export function SheetSwitch(props: {
   return (
     <Pressable
       accessibilityRole="switch"
-      accessibilityLabel={props.label}
+      accessibilityLabel={props.spoken ?? props.label}
       accessibilityState={{ checked: props.on, disabled: !!props.disabled }}
       disabled={props.disabled}
       onPress={() => props.onChange(!props.on)}

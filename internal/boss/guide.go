@@ -83,7 +83,7 @@ func Describe(c protocol.Category, ps Projects) string {
 	w := c.Ways
 	var b strings.Builder
 	fmt.Fprintf(&b, "- 名字：%s\n- 做事风格：%s\n- 说话方式：%s\n- 默认派给：%s\n- 派出去的权限：%s。总管自己运行命令也按这个\n- 同时最多做：%d 件\n- 攒批合并：%s\n",
-		w.Name, styles[w.Style], w.Talk, agentName(w.Worker), modes[w.WorkerMode], w.Hands, w.Batch)
+		w.Name, styles[w.Style], w.Talk, agentName(worker(c)), modes[w.WorkerMode], w.Hands, w.Batch)
 	if w.QuietFrom != "" {
 		fmt.Fprintf(&b, "- 免打扰：%s 到 %s，不重大的等结束再说\n", w.QuietFrom, w.QuietTo)
 	} else {
@@ -116,6 +116,14 @@ func Describe(c protocol.Category, ps Projects) string {
 			"- 没写“这台设备”的项目，路径是那台设备上的，你打不开。派活、查任务、记忆照样写项目名，不用写设备；要看代码就派任务去看\n")
 	}
 	return b.String()
+}
+
+// worker is the agent the boss's work goes to when nobody said which.
+func worker(c protocol.Category) protocol.AgentKind {
+	if c.WorkerModel != nil && c.WorkerModel.Agent != "" {
+		return c.WorkerModel.Agent
+	}
+	return c.Ways.Worker
 }
 
 func agentName(k protocol.AgentKind) string {

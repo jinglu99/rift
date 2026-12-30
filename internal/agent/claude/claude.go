@@ -54,6 +54,8 @@ func (a *Adapter) Card() protocol.AgentCard {
 // ForgetDetect drops the cached Detect answer, after an install or a sign-in changed what it would say.
 func (a *Adapter) ForgetDetect() { a.detect.Forget() }
 
+func (a *Adapter) RenewDetect(ctx context.Context) { a.detect.Renew(ctx, a.probe) }
+
 func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo { return a.detect.Get(ctx, a.probe) }
 
 func (a *Adapter) probe(ctx context.Context) protocol.AgentInfo {

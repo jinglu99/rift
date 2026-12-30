@@ -283,6 +283,17 @@ func (e *Entry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	providerID := t.providerOf(asked.Model)
 	l, err := e.svc.reach(r.Context(), providerID)
 	stop := ""
+	if err == nil && e.svc.MayAsk != nil {
+		// Before anything goes out: which models a task may use can change while its process runs (decision 0268).
+		if no := e.svc.MayAsk(t.taskID, l.Provider.ID, protocol.HostOf(l.Provider.BaseURL)); no != nil {
+			why := no.Error() + "，已经停下，没有再发给它"
+			anthropicReply(w, http.StatusForbidden, "permission_error", why)
+			if e.svc.EndTask != nil {
+				e.svc.EndTask(t.taskID, why)
+			}
+			return
+		}
+	}
 	if err == nil {
 		// Another model of the task may still be answered, so its process goes on.
 		if no := speaks(l.Provider, how); no != nil {

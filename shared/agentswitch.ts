@@ -1,11 +1,14 @@
 import type { AgentHost } from './agentchoice';
-import { type ModelPick, type PickPlace, taskPick } from './agentpick';
+import { menuGroups, type ModelPick, type PickPlace, taskPick } from './agentpick';
 import { bossy } from './bosses';
+import { barred } from './sources';
 import type {
   AgentAct,
   AgentCard,
+  AgentKind,
   AgentSwitch,
   AttachmentRef,
+  Category,
   Event,
   PermissionMode,
   Task,
@@ -72,7 +75,13 @@ export type Way =
       title?: string;
       note: string;
       act?: 'stop' | 'answer' | 'background' | 'login';
+      // The boss whose limit on models is in the way (decision 0268).
+      category?: string;
     };
+
+// outside is why nothing of a source can be had, where that is for the limit of a boss.
+export const outside = (w: Way | undefined): string | undefined =>
+  w?.go === 'no' && w.category ? w.title : undefined;
 
 const cardOf = (host: AgentHost | undefined, agent: string) =>
   host?.info?.agents?.find((a) => a.kind === agent)?.card;
@@ -246,8 +255,12 @@ function toAgent(task: Task, p: ModelPick, place: PickPlace): Way {
   };
 }
 
-// wayTo is what choosing p for a task comes to.
-export function wayTo(task: Task, p: ModelPick, place: PickPlace): Way {
+// wayTo is what choosing p for a task comes to; limits are those of its bosses. They come first, and are only about p:
+// a task whose own model is outside can still be moved to one that is not.
+export function wayTo(task: Task, p: ModelPick, place: PickPlace, limits: Category[] = []): Way {
+  const off = barred(p, task, limits, place);
+  if (off)
+    return { go: 'no', title: off.short, note: off.note, category: off.category };
   const t = taskPick(task);
   if (p.agent !== t.agent) return toAgent(task, p, place);
   if (!p.provider_id !== !t.provider_id)
@@ -273,10 +286,28 @@ export function wayTo(task: Task, p: ModelPick, place: PickPlace): Way {
 export const lastSwitch = (events: Event[]): number =>
   events.findLast((e) => e.switched)?.seq ?? 0;
 
-// others are the agents that could go on with a task instead of its own, for where it broke down.
-export const others = (task: Task, host: AgentHost | undefined) =>
-  bossy(task) || task.created_by || !host?.info?.switches_agent
-    ? []
-    : (host.info.agents ?? [])
-        .filter((a) => a.kind !== task.agent && takesOver(a.card))
-        .map((a) => a.kind);
+// others are the agents that could go on with a task instead of its own, for where it broke down. One all of whose models
+// are outside the limits is none of them.
+export function others(
+  task: Task,
+  place: PickPlace,
+  limits: Category[] = [],
+): AgentKind[] {
+  const info = place.hosts[0]?.info;
+  if (bossy(task) || task.created_by || !info?.switches_agent) return [];
+  return (info.agents ?? [])
+    .filter((a) => a.kind !== task.agent && takesOver(a.card))
+    .map((a) => a.kind)
+    .filter((agent) =>
+      menuGroups(agent, place, undefined, null).some(
+        (g) =>
+          !g.host &&
+          !barred(
+            { agent, host: '', provider_id: g.provider_id, model: '', effort: '' },
+            task,
+            limits,
+            place,
+          ),
+      ),
+    );
+}

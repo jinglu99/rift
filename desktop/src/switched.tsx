@@ -24,9 +24,11 @@ export function AskSwitch(props: {
   onNewTask?: () => void;
   // Leads to what is in the way.
   onAct?: (act: NonNullable<Extract<Way, { go: 'no' }>['act']>) => void;
+  onLimit?: (category: string) => void;
 }) {
   const { way } = props;
   const act = way.go === 'no' ? way.act : undefined;
+  const limit = way.go === 'no' ? way.category : undefined;
   return (
     <div className="am-ask" role="group" aria-label="换之前">
       {way.title && <h4>{way.title}</h4>}
@@ -60,6 +62,15 @@ export function AskSwitch(props: {
                 login: '去登录',
               }[act]
             }
+          </button>
+        )}
+        {limit && props.onLimit && (
+          <button
+            type="button"
+            className="btn secondary sm"
+            onClick={() => props.onLimit!(limit)}
+          >
+            去改名单
           </button>
         )}
         {!act && props.onNewTask && (way.go === 'no' || way.agent) && (

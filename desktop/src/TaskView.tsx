@@ -6,6 +6,7 @@ import {
   isHubTool,
 } from '../../shared/hub';
 import { letterOf } from '../../shared/bosspage';
+import { GO_ON, halted, limitsOn } from '../../shared/sources';
 import { type Foot, replyTurns, type SaidFor } from '../../shared/bossreply';
 import { BossFoot, BossReply, type Speaker } from './BossReply';
 import { Face } from './Face';
@@ -152,6 +153,7 @@ import { useOpenBeside, usePanels } from './panels/usePanels';
 import { PickMenu, type PickItem } from './PickMenu';
 import { AgentModelPicker } from './AgentModelPicker';
 import { HandoverDialog, SwitchedLine } from './switched';
+import { HaltedDock, NotGiven } from './BossModels';
 import { PlanCard, PlanStepBody } from './PlanCard';
 import { PastedCards, PastedStrip, typed, usePastes } from './Pasted';
 import { clearSent, composerMode, QueueList } from './Queue';
@@ -1319,6 +1321,12 @@ function BlockView({
             device={device ?? ''}
           />
         );
+      if (b.limit)
+        return (
+          <div key={b.key} data-key={b.key}>
+            <NotGiven text={b.text} category={b.limit} />
+          </div>
+        );
       return (
         <div key={b.key} className="note" data-key={b.key}>
           {b.text}
@@ -1625,7 +1633,7 @@ export function TaskView(props: {
   asks: Thing[];
   boardOn: { name: (d: string) => string; online: (d: string) => boolean };
   onTodo: (device: string, t: Todo) => void;
-  onBossSettings: () => void;
+  onBossSettings: (category?: string) => void;
   onClean?: () => void;
   onTalkAside: () => void;
   // The user's conversations, to quote from.
@@ -1664,6 +1672,9 @@ export function TaskView(props: {
   // summoned opens the menu of models at another agent.
   const [summoned, setSummoned] = useState<{ n: number; agent: AgentKind }>();
   const [handover, setHandover] = useState<Switched | null>(null);
+  const limits = limitsOn(task, props.bosses);
+  const switchable = otherAgents(task, place, limits);
+  const stopped = halted(task, limits, place, switchable);
   const [editingTitle, setEditingTitle] = useState(false);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   // forkAt is the turn_done seq the fork dialog asks about.
@@ -1706,7 +1717,7 @@ export function TaskView(props: {
     task.status === 'error'
       ? items.findLast((b) => b.kind === 'error')?.key
       : undefined;
-  const [next] = otherAgents(task, props.hosts[0]);
+  const [next] = switchable;
   const failed =
     broke !== undefined && next
       ? {
@@ -2475,6 +2486,17 @@ export function TaskView(props: {
     run(() =>
       window.rift.continueTask(task.device, task.id, task.cut_off?.id ?? ''),
     );
+  // goOnWith is for a task whose model was taken away from its boss.
+  const goOnWith = (p: ModelPick) =>
+    run(async () => {
+      const r = await switchModel(p);
+      return r && !r.ok
+        ? r
+        : window.rift.send(task.device, task.id, {
+            text: GO_ON,
+            client_msg_id: newId(),
+          });
+    });
   const rerunInit = () =>
     run(() => window.rift.retryInitScript(task.device, task.id));
 
@@ -2686,7 +2708,7 @@ export function TaskView(props: {
                       boss={props.boss}
                       disabled={disabled}
                       onClean={props.onClean}
-                      onSettings={props.onBossSettings}
+                      onSettings={() => props.onBossSettings()}
                     />
                   ) : (
                     <>
@@ -2999,6 +3021,11 @@ export function TaskView(props: {
                           </button>
                         </div>
                       )}
+                      <HaltedDock
+                        halted={stopped}
+                        disabled={disabled}
+                        onGoOn={() => void goOnWith(stopped!.next!)}
+                      />
                       <CutOffDock
                         task={task}
                         disabled={disabled}
@@ -3119,6 +3146,11 @@ export function TaskView(props: {
                                 }
                               >
                                 {requestDetail(req, task.workdir)}
+                              </div>
+                            )}
+                            {req.limit_of && req.text && (
+                              <div className="letter">
+                                <p className="warn">{req.text}</p>
                               </div>
                             )}
                             {letter && (
@@ -3322,7 +3354,7 @@ export function TaskView(props: {
                               fallback={`${agentName[task.agent]} · ${modelText}`}
                               title={pickLabel(current, place)}
                               disabled={disabled}
-                              way={(p) => wayTo(task, p, place)}
+                              way={(p) => wayTo(task, p, place, limits)}
                               only={
                                 isBoss
                                   ? {
@@ -3340,6 +3372,7 @@ export function TaskView(props: {
                                   openPanel({ kind: 'background' });
                                 else props.onLogin(agent);
                               }}
+                              onLimit={props.onBossSettings}
                               onPick={(p) => void run(() => switchModel(p))}
                               onEffort={(e) =>
                                 takesEffort(task.agent) &&

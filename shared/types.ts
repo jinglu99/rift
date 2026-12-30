@@ -698,6 +698,8 @@ export type Info = {
   cut_notes?: boolean;
   // A boss's message can be said into a turn on it, and taken back.
   steers?: boolean;
+  // It keeps to which models a boss may use (decision 0268).
+  model_limits?: boolean;
   // A report from another device gets to the conversation it names (decision 0259).
   tells_askers?: boolean;
   // It tells a boss on another device which projects it has for it.
@@ -791,6 +793,9 @@ export type Task = {
   // How many commands and sub-agents run in the background, also after a turn ended (decision 0162); riftd omits 0, and
   // riftd before it always does.
   background_running?: number;
+  // The bosses, by category, whose limit on models holds for it, whether they have one or not; none for what the user
+  // began themselves (decision 0268).
+  kept_by?: string[];
   // The branch the worktree's branch started from; empty means the project's HEAD.
   worktree_base?: string;
   // The repositories with a worktree in workdir when worktree_of is a project group (decision 0138).
@@ -809,7 +814,9 @@ export type Task = {
   cut_off?: CutOff;
 };
 
-export type TaskRole = 'boss' | 'boss_chat';
+// The last two are only ever a parent_role: work from another device for a task the user began themselves, and work begun
+// from the board in the way of a boss.
+export type TaskRole = 'boss' | 'boss_chat' | 'user' | 'board';
 
 export type MessageKind =
   | 'note'
@@ -948,6 +955,8 @@ export type AgentHubRequest = {
   clean?: boolean;
   task_ids?: string[];
   asked?: boolean;
+  // The user has read these words and let them go outside the boss's limit; for riftd to say.
+  shown?: boolean;
 };
 
 // A boss an agent makes for the user.
@@ -978,6 +987,8 @@ export type HubCaller = {
   effort?: Effort;
   mode: PermissionMode;
   said?: string;
+  // No boss had it do this.
+  users?: boolean;
 };
 
 export type HubPlace = {
@@ -1148,6 +1159,10 @@ export type Category = {
   clean?: AutoClean;
   // What is cleaned beyond the usual; missing from a riftd that knows no such rules.
   clean_more?: CleanMore;
+  // Which models its work may use, and what it is given to when nobody said which: without an agent, what the boss uses
+  // itself (decision 0268). Missing from a riftd that knows no such limit.
+  models?: ModelLimit;
+  worker_model?: ModelChoice;
   // Two devices changed those at the same time; the stricter is in force until the user has looked.
   clash?: boolean;
 };
@@ -1170,6 +1185,40 @@ export type CategoryChange = {
   reach?: Record<string, ReachMode>;
   clean?: CleanChange;
   clean_more?: CleanMoreChange;
+  // A source without a host is allowed for the server it has now.
+  models?: ModelLimit;
+  worker_model?: ModelChoice;
+};
+
+// Who gets what is said to a model: login:<agent> for an agent's own login, provider:<id> for a model provider.
+export type ModelSource = string;
+
+// host is the server it had when the user allowed it; with another one it has to be allowed anew.
+export type AllowedSource = {
+  source: ModelSource;
+  host?: string;
+};
+
+export type ModelLimit = {
+  on: boolean;
+  sources: AllowedSource[];
+};
+
+export type ModelChoice = {
+  agent?: AgentKind;
+  provider_id?: string;
+  model?: string;
+  effort?: Effort;
+};
+
+export type ModelLimitRule = {
+  n: number;
+  limit: ModelLimit;
+};
+
+export type WorkerModelRule = {
+  n: number;
+  choice: ModelChoice;
 };
 
 // Rift puts away by itself what is done; what changed no code stays that many hours. since is when it was turned on: what
@@ -1329,15 +1378,18 @@ export type BossRule = {
   reach?: ReachRule;
   clean?: CleanRule;
   clean_more?: CleanMoreRule;
+  models?: ModelLimitRule;
+  worker_model?: WorkerModelRule;
 };
 
 // What happens before a boss writes to another: the user reads it, it is sent, or it is not.
 export type ReachMode = 'ask' | 'free' | 'never';
 
-// devices are those the other could use when the user said free, none for any.
+// devices are those the other could use when the user said free, none for any, and models the models.
 export type BossReach = {
   mode: ReachMode;
   devices: string[];
+  models?: ModelLimit;
 };
 
 export type ReachRule = {
@@ -1587,6 +1639,9 @@ export type Event = {
   // Which words of the user led to the work a report, or what a boss says, is about; on asked events, to the work it just
   // gave away.
   asked?: AskedFor[];
+  // The boss, by its category, whose limit on models an event is about: a notice of what was not given away, an error, or
+  // a request to write to a task outside it, whose text then says what a yes means (decision 0268).
+  limit_of?: string;
   // On answer events.
   // On the notice from where on another agent goes on (decision 0267).
   switched?: AgentSwitch;

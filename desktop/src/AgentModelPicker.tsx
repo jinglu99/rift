@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { engines } from '../../shared/agentchoice';
-import type { Way } from '../../shared/agentswitch';
+import { outside, type Way } from '../../shared/agentswitch';
 import {
   type ModelPick,
   type PickPlace,
@@ -29,6 +29,8 @@ type BodyProps = {
   onPick: (p: ModelPick) => void;
   onEffort: (e: Effort | '') => void;
   onManage: (agent: AgentKind) => void;
+  // onLimit leads to the limit of a boss that keeps the task from a model, by its category.
+  onLimit?: (category: string) => void;
   // onNewTask is offered beside what is not simply taken.
   onNewTask?: (p: ModelPick) => void;
   // onAct leads to what keeps the task from being switched.
@@ -62,6 +64,26 @@ export function ModelMenuBody(
   const engineNotes = new Map(
     (exec ? engines(exec) : []).map((e) => [e.kind, e]),
   );
+  // outOf says why nothing of an agent can be had, when it is all for the same reason.
+  const outOf = (agent: AgentKind) => {
+    const said = menuGroups(
+      agent,
+      place,
+      props.prefs.find((p) => p.agent === agent),
+      current,
+    ).map((g) =>
+      outside(
+        props.way?.({
+          agent,
+          host: g.host,
+          provider_id: g.provider_id,
+          model: g.models[0]?.id ?? '',
+          effort: '',
+        }),
+      ),
+    );
+    return said.every((x) => x && x === said[0]) ? said[0] : undefined;
+  };
   return (
     <div className="am-cols">
       <div className="am-agents" role="group" aria-label="Agent">
@@ -78,7 +100,11 @@ export function ModelMenuBody(
             >
               <span className="mi-label">
                 {agentName[a]}
-                {e && !e.enabled && <span className="mi-hint">{e.note}</span>}
+                {e && !e.enabled ? (
+                  <span className="mi-hint">{e.note}</span>
+                ) : (
+                  outOf(a) && <span className="mi-hint">{outOf(a)}</span>
+                )}
               </span>
               {current?.agent === a && <Icon name="check" size={14} />}
             </button>
@@ -88,6 +114,17 @@ export function ModelMenuBody(
       <div className="am-models">
         {groups.map((g) => {
           const open = state.open[g.key] ?? !g.collapsed;
+          const off =
+            g.models[0] &&
+            outside(
+              props.way?.({
+                agent: state.agent,
+                host: g.host,
+                provider_id: g.provider_id,
+                model: g.models[0].id,
+                effort: '',
+              }),
+            );
           return (
             <div
               key={g.key}
@@ -109,8 +146,8 @@ export function ModelMenuBody(
                 <Icon name={open ? 'chevron-down' : 'chevron'} size={11} />
                 <span className="mi-label">
                   {g.title}
-                  {!g.usable.ok && (
-                    <span className="mi-hint">{g.usable.note}</span>
+                  {(!g.usable.ok || off) && (
+                    <span className="mi-hint">{off ?? g.usable.note}</span>
                   )}
                 </span>
               </button>
@@ -146,7 +183,7 @@ export function ModelMenuBody(
                       disabled={!g.usable.ok}
                       title={blocked ? way.title || way.note : undefined}
                       onClick={() =>
-                        way && way.go !== 'now' && !checked
+                        way && way.go !== 'now' && (!checked || outside(way))
                           ? setState({ ...state, pending: p })
                           : props.onPick(p)
                       }
@@ -168,6 +205,7 @@ export function ModelMenuBody(
           onGo={() => props.onPick(pending.pick)}
           onNewTask={props.onNewTask && (() => props.onNewTask!(pending.pick))}
           onAct={props.onAct && ((act) => props.onAct!(act, state.agent))}
+          onLimit={props.onLimit}
         />
       ) : (
         <div className="am-foot">
@@ -289,6 +327,13 @@ export function AgentModelPicker(
               ((act, agent) => {
                 close();
                 props.onAct!(act, agent);
+              })
+            }
+            onLimit={
+              props.onLimit &&
+              ((category) => {
+                close();
+                props.onLimit!(category);
               })
             }
             onNewTask={

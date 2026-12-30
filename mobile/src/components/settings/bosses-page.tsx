@@ -20,6 +20,7 @@ import {
 import { modeName } from '@shared/format';
 import { styles as ways, workerModes, workerNote } from '@shared/hub';
 import { type Route, routes } from '@shared/routes';
+import { modelsText } from '@shared/sources';
 import type {
   BossStyle,
   Category,
@@ -29,13 +30,16 @@ import type {
   WaysChange,
 } from '@shared/types';
 import { ruled, TOO_OLD, toggled, whereText, widened } from '@shared/where';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { Face } from '@/components/bosses';
 import { Button } from '@/components/button';
 import { AvatarSheet } from '@/components/settings/avatar-sheet';
+import { settingsHref } from '@/components/settings/at';
 import { BossHome } from '@/components/settings/boss-home';
+import { limitNote } from '@/components/settings/boss-models';
 import { Confirm } from '@/components/settings/confirm';
 import { Pick } from '@/components/settings/pick';
 import {
@@ -268,6 +272,16 @@ export function BossesPage() {
           ) : (
             <Note>{TOO_OLD}</Note>
           )}
+          <Group title={modelsText.title}>
+            <Entry
+              label={modelsText.label}
+              note={modelsText.aside(c.ways.name)}
+              value={limitNote(c)}
+              onPress={() =>
+                router.push(settingsHref({ cat: 'bosses', boss: c.id }))
+              }
+            />
+          </Group>
           {/* An older riftd says nothing of it. */}
           {c.reach && list.length > 1 && (
             <Group

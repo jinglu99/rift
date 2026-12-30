@@ -1051,3 +1051,126 @@ describe('the settings of bosses', () => {
     expect(screen.getByText('哪些设备能干活')).toBeTruthy();
   });
 });
+
+describe('which models a boss may use', () => {
+  const LOGIN = 'login:claude-code';
+  const provider = (id: string, name: string) => ({
+    provider: {
+      id,
+      name,
+      kind: 'api_anthropic',
+      base_url: `https://api.${id}.example`,
+      models: [{ id: `${id}-1`, name: `${name} Large` }],
+    },
+    has_key: true,
+    self: { device_id: 'nA', mode: 'direct', ready: true, explicit: false },
+    devices: [
+      { device_id: 'nA', mode: 'direct', ready: true, explicit: false },
+    ],
+  });
+  const knowing = (id: string, name: string, model_limits = true): Device => {
+    const d = dev(id, name, true);
+    return { ...d, info: { ...d.info, model_limits } };
+  };
+  const limited = (...sources: string[]) =>
+    category({
+      models: { on: true, sources: sources.map((source) => ({ source })) },
+      worker_model: {},
+    });
+  const free = category({
+    models: { on: false, sources: [] },
+    worker_model: {},
+  });
+  const open = (list: Category[], more: Parameters<typeof begin>[0] = {}) =>
+    begin({
+      url: '/settings/boss-models?boss=work',
+      devices: [knowing('nA', 'mbp')],
+      list,
+      ...more,
+      prep: (f) => {
+        f.client.providers.mockResolvedValue({
+          providers: [provider('haitang', '海棠云'), provider('pine', '青松')],
+          synced: true,
+        } as never);
+        f.reply('PUT', `${CATEGORIES}/work`, category());
+      },
+    });
+  const puts = (f: App) =>
+    asked(f)
+      .filter(([r]) => String(r).startsWith('PUT'))
+      .map(([, body]) => body);
+
+  it('begins with what the boss uses, and has more only after a yes', async () => {
+    const f = await open([free]);
+    expect(screen.getByRole('radio', { name: '不限制' })).toBeChecked();
+    await fireEvent.press(screen.getByRole('radio', { name: '只用选中的' }));
+    expect(puts(f)).toEqual([
+      { models: { on: true, sources: [{ source: LOGIN }] } },
+    ]);
+  });
+
+  it('says where things go before one more may have them', async () => {
+    const f = await open([limited(LOGIN)]);
+    expect(
+      screen.getByRole('switch', { name: 'Claude Code 登录的账号' }),
+    ).toBeDisabled();
+    await fireEvent.press(screen.getByRole('switch', { name: '青松' }));
+    expect(screen.getByText(/对话、代码和图片发给青松/)).toBeTruthy();
+    expect(screen.getByText('青松 · api.pine.example')).toBeTruthy();
+    expect(puts(f)).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: '打开青松' }));
+    expect(puts(f)).toEqual([
+      {
+        models: {
+          on: true,
+          sources: [{ source: LOGIN }, { source: 'provider:pine' }],
+        },
+      },
+    ]);
+  });
+
+  it('takes one away at once', async () => {
+    const f = await open([limited(LOGIN, 'provider:pine')]);
+    await fireEvent.press(screen.getByRole('switch', { name: '青松' }));
+    expect(puts(f)).toEqual([
+      { models: { on: true, sources: [{ source: LOGIN }] } },
+    ]);
+  });
+
+  it('leaves out a device that would not keep to it', async () => {
+    const f = await open([free], {
+      devices: [knowing('nA', 'mbp'), knowing('nB', '旧的', false)],
+    });
+    await fireEvent.press(screen.getByRole('radio', { name: '只用选中的' }));
+    expect(screen.getByText('“旧的”的 Rift 太旧，管不住')).toBeTruthy();
+    expect(puts(f)).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: '先停用' }));
+    expect(puts(f)).toEqual([
+      {
+        models: { on: true, sources: [{ source: LOGIN }] },
+        devices: ['nA'],
+      },
+    ]);
+  });
+
+  it('stops where its model was taken away, and goes on with another', async () => {
+    const f = await open([limited(LOGIN, 'provider:haitang')], {
+      url: '/task/nA/w1',
+      tasks: [
+        boss(),
+        job('w1', '配说明', {
+          status: 'interrupted',
+          provider_id: 'pine',
+          model: 'pine-1',
+          kept_by: ['work'],
+        }),
+      ],
+    });
+    expect(screen.getByLabelText('停下了：青松不在小北的名单里')).toBeTruthy();
+    f.reply('PUT', '/v1/devices/nA/v1/tasks/w1/provider', job('w1', '配说明'));
+    await fireEvent.press(
+      screen.getByRole('button', { name: '换成海棠云 Large 接着做' }),
+    );
+    expect(puts(f)).toEqual([{ provider_id: 'haitang', model: 'haitang-1' }]);
+  });
+});

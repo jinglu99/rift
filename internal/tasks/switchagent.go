@@ -128,7 +128,11 @@ func switchable(t *task) error {
 // asked before a conversation goes to a company it has not been to: when another agent is chosen, and again before that
 // is told anything.
 func (m *Manager) mayUse(ctx context.Context, t *task, kind protocol.AgentKind, providerID string) error {
-	if err := m.stays(t); err != nil {
+	// Not stays: a task whose own model is outside the limit now has to be able to leave it.
+	if err := m.beyond(t.kin, t.t.AgentDeviceID, ""); err != nil {
+		return err
+	}
+	if err := m.beyondLimit(t.kin, kind, providerID); err != nil {
 		return err
 	}
 	if providerID == "" {

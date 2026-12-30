@@ -1,4 +1,4 @@
-import type { Way } from '@shared/agentswitch';
+import { outside, type Way } from '@shared/agentswitch';
 import {
   effortLabel,
   efforts,
@@ -49,6 +49,8 @@ export function ModelSheet(props: {
   first?: AgentKind;
   // The one agent there is to choose from, and why.
   only?: { agent: AgentKind; note: string };
+  // Leads to the limit of a boss that keeps the task from a model.
+  onLimit?(category: string): void;
   error?: string;
   busy?: boolean;
   onPick(p: ModelPick): void;
@@ -67,8 +69,10 @@ export function ModelSheet(props: {
   const [folds, setFolds] = useState<Record<string, boolean>>({});
   // chosen is what is not simply taken and waits for the user's word.
   const [chosen, setChosen] = useState<ModelPick | null>(null);
-  const way =
-    chosen && !same(current, chosen) ? props.way?.(chosen) : undefined;
+  const asks = (w: Way | undefined, p: ModelPick) =>
+    !!w && w.go !== 'now' && (!same(current, p) || !!outside(w));
+  const chose = chosen ? props.way?.(chosen) : undefined;
+  const way = chosen && asks(chose, chosen) ? chose : undefined;
   const groups = menuGroups(
     agent,
     place,
@@ -89,6 +93,7 @@ export function ModelSheet(props: {
             onGo={() => props.onPick(chosen!)}
             onNewTask={props.onNewTask && (() => props.onNewTask!(chosen!))}
             onAct={props.onAct && ((act) => props.onAct!(act, agent))}
+            onLimit={props.onLimit}
           />
         )
       }
@@ -107,21 +112,23 @@ export function ModelSheet(props: {
       {groups.map((g) => {
         const open = folds[g.key] ?? !g.collapsed;
         // Said before anything is tapped, as most of the list may be so.
-        const apart = g.models.every((m) => {
-          const w = props.way?.({
+        const said = g.models.map((m) =>
+          props.way?.({
             agent,
             host: g.host,
             provider_id: g.provider_id,
             model: m.id,
             effort: '',
-          });
-          return w?.go === 'no' && !w.act;
-        });
+          }),
+        );
+        const apart =
+          said.every((w) => w?.go === 'no' && (!w.act || w.category)) &&
+          (outside(said[0]) ?? APART);
         return (
           <View key={g.key} accessibilityLabel={g.title}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={[g.title, g.usable.note, apart && APART]
+              accessibilityLabel={[g.title, g.usable.note, apart]
                 .filter(Boolean)
                 .join('，')}
               accessibilityState={{ expanded: open }}
@@ -133,7 +140,7 @@ export function ModelSheet(props: {
               </Text>
               {apart && (
                 <Text style={[styles.note, { color: c.textTertiary }]}>
-                  {APART}
+                  {apart}
                 </Text>
               )}
               <Icon
@@ -164,7 +171,7 @@ export function ModelSheet(props: {
                     on={chosen ? same(chosen, p) : same(current, p)}
                     disabled={!g.usable.ok || props.busy}
                     onPress={() =>
-                      w && w.go !== 'now' && !same(current, p)
+                      asks(w, p)
                         ? setChosen(p)
                         : (setChosen(null), props.onPick(p))
                     }

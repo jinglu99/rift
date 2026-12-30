@@ -12,6 +12,7 @@ import { CHAT } from '@shared/chat';
 import { agentName, modeName } from '@shared/format';
 import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
+import { limitsOn } from '@shared/sources';
 import type { DeviceTask } from '@shared/state';
 import type { AgentKind } from '@shared/types';
 import { router } from 'expo-router';
@@ -20,6 +21,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { after, AttachItems } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
+import { toLimit } from '@/components/limits';
 import { ModeSheet, modeIcon } from '@/components/mode-sheet';
 import { ModelSheet } from '@/components/model-sheet';
 import { blank, FORM, type Form } from '@/components/new-task';
@@ -132,7 +134,7 @@ function Options(
   const c = usePalette();
   const { task, at, onClose } = props;
   const { device, id } = task;
-  const { devices, deviceName, act } = useTaskStore();
+  const { devices, deviceName, act, categories } = useTaskStore();
   const client = useRiftClient();
   const { prefs } = usePrefs();
   const providers = useProviders(device);
@@ -208,7 +210,7 @@ function Options(
         place={place}
         prefs={prefs}
         current={current}
-        way={(p) => wayTo(task, p, place)}
+        way={(p) => wayTo(task, p, place, limitsOn(task, categories[device]))}
         first={props.first}
         only={
           bossy(task)
@@ -230,6 +232,10 @@ function Options(
                 }),
               ),
             );
+        }}
+        onLimit={(boss) => {
+          onClose();
+          after(() => toLimit(boss));
         }}
         busy={busy}
         error={error}

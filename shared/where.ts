@@ -71,5 +71,6 @@ export const toggled = (list: string[], v: string, on: boolean): string[] =>
 export const whereText = {
   extensions:
     '打开后只有它和它派的任务用得到，也不能复制到限定以外的设备。只能管 Rift 里的，Agent 自己装的管不到。',
-  clash: '两台设备同时改过这几项，现在用的是限制更严的那份。看一下对不对。',
+  clash:
+    '两台设备同时改过能用的设备、模型这几项，现在用的是限制更严的那份。看一下对不对。',
 };

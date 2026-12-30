@@ -46,10 +46,12 @@ export function AskSwitch(props: {
   onNewTask?(): void;
   // Leads to what is in the way.
   onAct?(act: SwitchAct): void;
+  onLimit?(category: string): void;
 }) {
   const c = usePalette();
   const { way } = props;
   const act = way.go === 'no' ? way.act : undefined;
+  const limit = way.go === 'no' ? way.category : undefined;
   return (
     <View
       accessibilityLabel="换之前"
@@ -72,6 +74,13 @@ export function AskSwitch(props: {
           <Button
             label={acts[act]}
             onPress={() => props.onAct!(act)}
+            style={[styles.act, { backgroundColor: c.surface }]}
+          />
+        )}
+        {!!limit && props.onLimit && (
+          <Button
+            label="去改名单"
+            onPress={() => props.onLimit!(limit)}
             style={[styles.act, { backgroundColor: c.surface }]}
           />
         )}

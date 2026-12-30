@@ -704,6 +704,7 @@ export function SettingsView(props: {
   else if (at.cat === 'bosses')
     page = (
       <BossSettings
+        first={'boss' in at ? at.boss : undefined}
         devices={props.devices}
         projects={props.listed}
         same={props.sessions.same}

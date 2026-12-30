@@ -136,7 +136,7 @@ func (m *Manager) notAroundElsewhere(ctx context.Context, from protocol.Task, me
 	}
 	category := m.categoryOf(me)
 	open, closed := m.reachable(category)
-	all := m.askAll(ctx, open, protocol.HubCall{Caller: callerOf(from, me, category, ""), Request: protocol.AgentHubRequest{Action: protocol.HubTodos}})
+	all := m.askAll(ctx, open, protocol.HubCall{Caller: m.callerOf(from, me, category, ""), Request: protocol.AgentHubRequest{Action: protocol.HubTodos}})
 	for _, r := range all {
 		if r.err != nil {
 			continue
