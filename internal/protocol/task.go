@@ -828,6 +828,66 @@ type RemoveRepoRequest struct {
 	Name string `json:"name"`
 }
 
+// RuleFileState says whether a rules file is there and can be edited.
+type RuleFileState string
+
+const (
+	RuleFileMissing RuleFileState = "missing"
+	RuleFileReady   RuleFileState = "ready"
+	// RuleFileBlocked is one riftd neither reads nor writes; Problem says why.
+	RuleFileBlocked RuleFileState = "blocked"
+)
+
+// The rules files a project group's top folder may have (decision 0283); no other name is accepted.
+const (
+	RulesAgents = "AGENTS.md"
+	RulesClaude = "CLAUDE.md"
+)
+
+// RuleFile is one of them; Version tells its content apart from any other and is empty while there is no file.
+type RuleFile struct {
+	Name    string        `json:"name"`
+	State   RuleFileState `json:"state"`
+	Text    string        `json:"text,omitempty"`
+	Version string        `json:"version,omitempty"`
+	// ChangedAt is when the file was last written.
+	ChangedAt string `json:"changed_at,omitempty"`
+	Problem   string `json:"problem,omitempty"`
+}
+
+// AgentsUse is what a CLAUDE.md makes of the AGENTS.md next to it.
+type AgentsUse string
+
+const (
+	// UseOnly is a CLAUDE.md that does nothing but name AGENTS.md; new tasks with worktrees go without it, as Claude Code
+	// then reads AGENTS.md itself, while it does not follow what is named outside a task's folder.
+	UseOnly AgentsUse = "only"
+	// UseAlso is one with rules of its own that names it as well.
+	UseAlso AgentsUse = "also"
+	// UseSame is a link to it.
+	UseSame AgentsUse = "same"
+)
+
+// ProjectRules are the rules files of a project group (GET /v1/project-rules?path=).
+type ProjectRules struct {
+	Path   string   `json:"path"`
+	Agents RuleFile `json:"agents"`
+	Claude RuleFile `json:"claude"`
+	// ClaudeUses is empty when CLAUDE.md has nothing to do with AGENTS.md, or is not there.
+	ClaudeUses AgentsUse `json:"claude_uses,omitempty"`
+}
+
+// SaveRulesRequest writes one of them (PUT /v1/project-rules); Version is that of the content the user was shown, and
+// anything else there by now is left alone.
+type SaveRulesRequest struct {
+	Path    string `json:"path"`
+	File    string `json:"file"`
+	Text    string `json:"text"`
+	Version string `json:"version"`
+	// Clear is the user's word that the file is to be left empty.
+	Clear bool `json:"clear,omitempty"`
+}
+
 // ChatRoot is where this device makes new chat folders; Default is true when the settings name none.
 type ChatRoot struct {
 	Path    string `json:"path"`
@@ -888,6 +948,12 @@ const ErrorBackgroundRunning ErrorCode = "background_running"
 
 // ErrorLooksSecret refuses a plain variable whose value looks like a credential; plain_ok saves it anyway.
 const ErrorLooksSecret ErrorCode = "looks_secret"
+
+// ErrorRulesChanged refuses to save a rules file that is not as the user was shown it any more.
+const ErrorRulesChanged ErrorCode = "rules_changed"
+
+// ErrorRulesEmpty refuses to empty a rules file; clear does it anyway.
+const ErrorRulesEmpty ErrorCode = "rules_empty"
 
 type ErrorResponse struct {
 	Error string    `json:"error"`

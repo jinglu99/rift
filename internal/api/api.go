@@ -352,6 +352,7 @@ func (s Services) mount(mux *http.ServeMux) {
 		p, err := s.Tasks.RemoveRepo(r.Context(), req)
 		reply(w, http.StatusOK, p, err)
 	}))
+	s.mountProjectRules(mux)
 	mux.Handle("GET /v1/agent-env", ownerGuard(agentEnvOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Tasks.DeviceAgentEnv())
 	}))

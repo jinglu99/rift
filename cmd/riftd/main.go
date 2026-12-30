@@ -877,6 +877,7 @@ func up(v variant.Variant, args []string) error {
 			MovesTodos:      true,
 			RefersTodos:     true,
 			HandsTodos:      true,
+			EditsRules:      true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
 			Workdirs:        wd.All(),

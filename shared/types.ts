@@ -805,6 +805,8 @@ export type Info = {
   refers_todos?: boolean;
   // Others can have what is on its board for the asking (decision 0281).
   hands_todos?: boolean;
+  // The rules of its project groups can be read and written (decision 0283).
+  edits_rules?: boolean;
   hub?: boolean;
 };
 
@@ -2514,6 +2516,39 @@ export type RemoveRepoRequest = {
   name: string;
 };
 
+export type RuleFileState = 'missing' | 'ready' | 'blocked';
+
+// AGENTS.md or CLAUDE.md in a project group's top folder. version is of its content, and absent while there is none;
+// problem says why riftd neither reads nor writes a blocked one.
+export type RuleFile = {
+  name: string;
+  state: RuleFileState;
+  text?: string;
+  version?: string;
+  changed_at?: string;
+  problem?: string;
+};
+
+// What a CLAUDE.md makes of the AGENTS.md next to it: only names it, has rules of its own as well, or is a link to it.
+export type AgentsUse = 'only' | 'also' | 'same';
+
+export type ProjectRules = {
+  path: string;
+  agents: RuleFile;
+  claude: RuleFile;
+  claude_uses?: AgentsUse;
+};
+
+export type SaveRulesRequest = {
+  path: string;
+  file: string;
+  text: string;
+  // Of the content the user was shown; empty for none.
+  version: string;
+  // The user's word that the file is to be left empty.
+  clear?: boolean;
+};
+
 export type Project = {
   path: string;
   name: string;
@@ -2582,7 +2617,11 @@ export type Folder = {
 };
 
 // An error a client acts on instead of only showing it.
-export type ErrorCode = 'background_running' | 'looks_secret';
+export type ErrorCode =
+  | 'background_running'
+  | 'looks_secret'
+  | 'rules_changed'
+  | 'rules_empty';
 
 export type ErrorResponse = {
   error: string;

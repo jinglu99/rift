@@ -303,6 +303,30 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 	if code := a.do("GET", viaA+"/v1/projects", nil, &projs); code != 200 || projs[0].Name != "盒子上的项目" {
 		t.Fatalf("projects via A: %d %+v", code, projs)
 	}
+	// So do the rules of a project group; what was changed on B meanwhile stays (decision 0283).
+	group := bd.addGroup("旧")
+	var rules protocol.ProjectRules
+	if code := a.do("GET", viaA+rulesAt(group), nil, &rules); code != 200 || rules.Agents.Text != "旧" {
+		t.Fatalf("rules via A: %d %+v", code, rules)
+	}
+	save := protocol.SaveRulesRequest{Path: group, File: protocol.RulesAgents, Text: "从 A 写的", Version: rules.Agents.Version}
+	if code := a.do("PUT", viaA+"/v1/project-rules", save, &rules); code != 200 || rules.Agents.Text != "从 A 写的" {
+		t.Fatalf("save rules via A: %d %+v", code, rules)
+	}
+	save.Version, save.Text = rules.Agents.Version, "又从 A 写的"
+	if err := os.WriteFile(filepath.Join(group, "AGENTS.md"), []byte("在 B 上改的"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var refused protocol.ErrorResponse
+	if code := a.do("PUT", viaA+"/v1/project-rules", save, &refused); code != 409 || refused.Code != protocol.ErrorRulesChanged {
+		t.Fatalf("save over a change on B: %d %+v", code, refused)
+	}
+	if b, err := os.ReadFile(filepath.Join(group, "AGENTS.md")); err != nil || string(b) != "在 B 上改的" {
+		t.Fatalf("AGENTS.md on B = %q %v", b, err)
+	}
+	if code := bd.do("DELETE", "/v1/workdirs", protocol.WorkdirRequest{Path: group}, nil); code != 200 {
+		t.Fatalf("remove the group: %d", code)
+	}
 	// B checks the directory against its own whitelist, not A's.
 	aDir := filepath.Join(a.home(), "proj")
 	if err := os.Mkdir(aDir, 0o700); err != nil {

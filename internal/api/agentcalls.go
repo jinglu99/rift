@@ -143,6 +143,10 @@ func usersAlone(method, path string) bool {
 		// Whether to be told of what agents do is not for them to say.
 		return true
 	}
+	if len(part) > 1 && part[1] == "project-rules" {
+		// They are what the user has agents go by.
+		return true
+	}
 	if len(part) > 1 && part[1] == "memory-plan" && method != http.MethodGet && method != http.MethodHead {
 		// Once shared, what is remembered cannot be called back.
 		return true

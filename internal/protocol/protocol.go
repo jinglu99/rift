@@ -71,6 +71,8 @@ type Info struct {
 	RefersTodos bool `json:"refers_todos,omitempty"`
 	// HandsTodos means that others can have what is on its board for the asking (decision 0281).
 	HandsTodos bool `json:"hands_todos,omitempty"`
+	// EditsRules means that the rules of its project groups can be read and written (decision 0283).
+	EditsRules bool `json:"edits_rules,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

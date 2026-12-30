@@ -244,6 +244,8 @@ func TestSharedUserAccess(t *testing.T) {
 		{"amy searches branches", "amy", "GET", "/v1/worktree-branches?workdir=" + url.QueryEscape(r.share), nil, 403},
 		{"amy makes a project group", "amy", "POST", "/v1/project-repos", protocol.AddReposRequest{Name: "g", URLs: []string{"https://git.example.com/a/b"}}, 403},
 		{"amy drops a repository", "amy", "DELETE", "/v1/project-repos", protocol.RemoveRepoRequest{Path: r.share, Name: "b"}, 403},
+		{"amy reads a project group's rules", "amy", "GET", "/v1/project-rules?path=" + url.QueryEscape(r.share), nil, 403},
+		{"amy writes a project group's rules", "amy", "PUT", "/v1/project-rules", protocol.SaveRulesRequest{Path: r.share, File: protocol.RulesAgents, Text: "x"}, 403},
 		{"amy archives a whole project", "amy", "POST", "/v1/tasks/archive", protocol.ArchiveTasksRequest{Workdir: r.share}, 403},
 		{"amy reads projects", "amy", "GET", "/v1/projects", nil, 403},
 		{"amy retries an init script", "amy", "POST", "/v1/tasks/" + amys.ID + "/init-script/retry", nil, 403},

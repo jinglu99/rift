@@ -248,9 +248,15 @@ func linkGroup(group, dir string) error {
 		return fmt.Errorf("read project group: %w", err)
 	}
 	repos := reposIn(group)
+	// Claude Code asks before it reads what a file names outside its folder, and nobody is there to answer. Without that
+	// file it reads AGENTS.md by itself (decision 0283).
+	skipClaude := onlyNamesAgents(group)
 	for _, e := range ents {
 		name := e.Name()
-		if name == ".DS_Store" || strings.HasPrefix(name, cloneTemp) || slices.Contains(repos, name) {
+		if skipClaude && name == protocol.RulesClaude {
+			continue
+		}
+		if name == ".DS_Store" || strings.HasPrefix(name, cloneTemp) || strings.HasPrefix(name, rulesTemp) || slices.Contains(repos, name) {
 			continue
 		}
 		if err := os.Symlink(filepath.Join(group, name), filepath.Join(dir, name)); err != nil {
