@@ -65,10 +65,11 @@ func (w *waits) all(cmd string, depth int) bool {
 	// pattern is set in a case where the next words are what it compares with, up to the parenthesis.
 	pattern, op := false, ""
 	flush := func(by string) {
+		bare := len(cur) == 0
 		cur = opened(cur)
 		switch {
 		case len(cur) == 0:
-			pattern = pattern && by != ")" || by == ";" && op == ";"
+			pattern = pattern && by != ")" || bare && by == ";" && op == ";"
 		case cur[0] == "case":
 			pattern = by != ")"
 		case pattern:
