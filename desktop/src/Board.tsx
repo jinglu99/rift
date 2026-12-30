@@ -364,6 +364,19 @@ export function BoardPage(props: {
         <div className="grow">
           <h1>{head.title}</h1>
           {head.sub && <p>{head.sub}</p>}
+        </div>
+        <button
+          className="hbtn icon"
+          aria-label="加一件事"
+          title="加一件事"
+          onClick={() => setAdding(true)}
+        >
+          <Icon name="plus" />
+        </button>
+        {seg}
+      </div>
+      {greys.length + notes.length > 0 && (
+        <div className="bd-notes">
           {greys.map((n) => (
             <p key={n} role="note" className="bd-off">
               <i className="nd hollow" />
@@ -376,16 +389,7 @@ export function BoardPage(props: {
             </p>
           ))}
         </div>
-        <button
-          className="hbtn icon"
-          aria-label="加一件事"
-          title="加一件事"
-          onClick={() => setAdding(true)}
-        >
-          <Icon name="plus" />
-        </button>
-        {seg}
-      </div>
+      )}
       <StopCards
         hands={hands}
         lined={line.lined}

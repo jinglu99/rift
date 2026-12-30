@@ -348,6 +348,8 @@ export function ThingPage(props: { device: string; id: string }) {
               placeholder={bar ? askAway(shown, deviceName) : '接着聊这件事'}
               placeholderTextColor={c.textTertiary}
               editable={!bar}
+              // All of the reason is to be read, also in large type.
+              multiline={!!bar}
               value={bar ? '' : text}
               onChangeText={setText}
               onSubmitEditing={() => void say(text)}

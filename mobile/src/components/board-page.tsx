@@ -56,6 +56,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
@@ -141,15 +142,14 @@ export function BoardPage() {
   const lineSays = useSays(hands);
   const openHand = useOpenHand();
   const machines = ownMachines(devices ?? []);
-  // Until the devices are known, what is kept is all there is.
-  const allAway = devices
-    ? noneThere(machines)
-    : Object.keys(boards).length > 0;
+  // Until any is known, also with no network at the start, what is kept is all there is.
+  const known = machines.length > 0;
+  const allAway = known ? noneThere(machines) : Object.keys(boards).length > 0;
   const greys = allAway
     ? []
     : awayNotes({ boards, shown, name: deviceName, now });
   const head = allAway
-    ? awayHead({ boards, shown, known: !!devices })
+    ? awayHead({ boards, shown, known })
     : headline(
         columnsOf(shown),
         at,
@@ -297,7 +297,7 @@ export function BoardPage() {
         )}
         {greys.map((n) => (
           <View key={n} style={styles.grey}>
-            <Hollow top={6} />
+            <Hollow line={20} />
             <Text style={[styles.sub, styles.grow, { color: c.textSecondary }]}>
               {n}
             </Text>
@@ -421,8 +421,10 @@ export function BoardPage() {
 }
 
 // Hollow is the mark of a device that is away, beside the first line of what is said about it.
-function Hollow({ top = 0 }: { top?: number }) {
+function Hollow({ line }: { line?: number }) {
   const c = usePalette();
+  const { fontScale } = useWindowDimensions();
+  const top = line ? (line * fontScale - 8) / 2 : 0;
   return (
     <View
       style={[styles.hollow, { borderColor: c.borderStrong, marginTop: top }]}
@@ -492,7 +494,7 @@ function OffCard({ t, now }: { t: Thing; now: Date }) {
         </Text>
       </View>
       <View style={styles.offFoot}>
-        <Hollow top={6} />
+        <Hollow line={19} />
         <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
           {place}
         </Text>
