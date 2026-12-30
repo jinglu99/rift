@@ -1,6 +1,6 @@
 # 0282 任务在等命令时，先让新消息进去；写明在等什么、等了多久
 
-> 日期：2026-12-30 ｜ 状态：生效（后台已写；界面等负责人看图后再写） ｜ 级别：一般（负责人同意做、放进 0.1.9，细节自定）｜ 来源：“派发的子任务老是被异步任务卡住”；方案 [waiting-gives-way.md](../plans/waiting-gives-way.md)，界面稿 `design/artboard/waiting-gives-way/`；补充 [0037](0037-queue-and-steer.md)、[0140](0140-agent-moved-to-background.md)、[0162](0162-background-running-in-lists.md)、[0243](0243-a-boss-may-speak-into-a-turn.md)
+> 日期：2026-12-30 ｜ 状态：生效（后台和界面都已写；界面稿负责人已看过） ｜ 级别：一般（负责人同意做、放进 0.1.9，细节自定）｜ 来源：“派发的子任务老是被异步任务卡住”；方案 [waiting-gives-way.md](../plans/waiting-gives-way.md)，界面稿 `design/artboard/waiting-gives-way/`；补充 [0037](0037-queue-and-steer.md)、[0140](0140-agent-moved-to-background.md)、[0162](0162-background-running-in-lists.md)、[0243](0243-a-boss-may-speak-into-a-turn.md)
 
 ## 背景
 
@@ -38,4 +38,4 @@
 
 ## 影响
 
-`internal/policy/waits.go`、`internal/tasks/givesway.go`（新），`internal/tasks/tasks.go`，`internal/protocol/task.go`，`shared/types.ts`，假 Agent 的 `[[longtask … cmd=…]]`。
+`internal/policy/waits.go`、`internal/tasks/givesway.go`（新），`internal/tasks/tasks.go`，`internal/protocol/task.go`，`shared/types.ts`，`shared/waits.ts`（新，电脑和手机共用的写法），假 Agent 的 `[[longtask … cmd=…]]`。

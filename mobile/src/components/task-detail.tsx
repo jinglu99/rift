@@ -44,6 +44,7 @@ import {
   turnTimes,
 } from '@shared/turns';
 import { limitsOn } from '@shared/sources';
+import { waitNow } from '@shared/waits';
 import type {
   AgentKind,
   Category,
@@ -80,6 +81,7 @@ import { type Held, MessageMenu } from '@/components/message-menu';
 import { HaltedDock } from '@/components/limits';
 import { CutOffDock } from '@/components/cut-off';
 import { QueueList } from '@/components/queue-list';
+import { WaitLine } from '@/components/waits';
 import { RenameTask } from '@/components/rename-task';
 import { RewindSheet } from '@/components/rewind-sheet';
 import { BrokeDown, HandoverSheet } from '@/components/switched';
@@ -476,6 +478,7 @@ export function TaskDetail(props: {
     onRespond: respond,
   };
   const quiet = { color: c.textTertiary };
+  const wait = waitNow(task, () => !offline);
   const isBoss = !!task && bossy(task);
   const boss = isBoss ? bossFor(bosses, task) : undefined;
   const replies = useMemo(
@@ -527,21 +530,23 @@ export function TaskDetail(props: {
           small
           title={task ? task.title || '未命名任务' : '任务'}
           sub={
-            !task
-              ? undefined
-              : syncing.includes(device)
-                ? '正在同步…'
-                : [
-                    [
-                      project,
-                      git?.branch ??
-                        (git?.repos?.length ? reposLabel(git.repos) : ''),
-                    ]
-                      .filter(Boolean)
-                      .join(' · '),
-                    `在 ${name} 上`,
-                    task.model || agentName[task.agent],
-                  ].join('，')
+            !task ? undefined : syncing.includes(device) ? (
+              '正在同步…'
+            ) : wait ? (
+              <WaitLine wait={wait} />
+            ) : (
+              [
+                [
+                  project,
+                  git?.branch ??
+                    (git?.repos?.length ? reposLabel(git.repos) : ''),
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+                `在 ${name} 上`,
+                task.model || agentName[task.agent],
+              ].join('，')
+            )
           }
           onLongPress={task ? () => setRenaming(true) : undefined}
           right={
@@ -699,6 +704,7 @@ export function TaskDetail(props: {
                   ended={ended}
                   recent={recent}
                   asking={asking}
+                  wait={wait}
                   agent={props.agent}
                   workdir={task.workdir}
                   device={device}
@@ -763,7 +769,7 @@ export function TaskDetail(props: {
                     />
                   </View>
                 )}
-                {!offline && awaitingReply(items, task.status) && (
+                {!offline && awaitingReply(items, task.status, !!wait) && (
                   <Thinking next={stepping} />
                 )}
                 {active && !!turns.running && <Elapsed since={turns.running} />}
@@ -848,6 +854,7 @@ export function TaskDetail(props: {
             </View>
             <BackgroundBar
               items={nowItems}
+              wait={wait?.background ? wait : undefined}
               disabled={!!blocked}
               onStep={step.run}
             />
@@ -898,6 +905,7 @@ export function TaskDetail(props: {
                 />
                 <QueueList
                   queue={queue}
+                  wait={wait}
                   disabled={!!blocked}
                   onOp={async (qid, op) => {
                     const err = await queued(device, id, qid, op);

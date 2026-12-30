@@ -28,6 +28,7 @@ import { Field } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
 import { Pick } from '@/components/settings/pick';
 import { Spinner } from '@/components/spinner';
+import { useWaits, WaitMark } from '@/components/waits';
 import { keep } from '@/rift/kept';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -39,12 +40,15 @@ import { usePalette } from '@/theme/use-palette';
 export function Mark({ t }: { t: Thing }) {
   const c = usePalette();
   const place = placeOf(t);
+  const wait = useWaits().of(t);
   return (
     <View style={styles.mark}>
       {t.off && !t.ended ? (
         <View style={[styles.hollow, { borderColor: c.borderStrong }]} />
       ) : place === 'you' ? (
         <AwaitingDot />
+      ) : wait ? (
+        <WaitMark />
       ) : place === 'now' ? (
         <Spinner size={16} />
       ) : place === 'finished' ? (

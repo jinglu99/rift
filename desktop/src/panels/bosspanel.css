@@ -165,7 +165,8 @@
   font: 400 12px/17px var(--font-sans);
   color: var(--color-ink-3);
 }
-.rp-row.look-goes small {
+.rp-row.look-goes small,
+.rp-row.look-waits small {
   color: var(--color-ink-2);
 }
 .rp-open small.bad {

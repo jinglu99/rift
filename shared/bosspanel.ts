@@ -22,18 +22,21 @@ import { ago } from './devices';
 import type { Ended } from './ended';
 import { type DeviceTask, type LinedUp, onlyBackground } from './state';
 import { roundDone } from './notify';
-import type { Event } from './types';
+import type { Event, TaskWait } from './types';
+import { waited, waitNow } from './waits';
 
 // The page beside the conversation of a boss (decision 0228): the work it gave away, and the talks beside its own
 // conversation.
 export const bossPanelName = '任务和单独聊';
 
-// What a row looks like: it asks, failed, was cut off, goes on, is away, was stopped, is finished or is over.
+// What a row looks like: it asks, failed, was cut off, goes on, only waits for a command, is away, was stopped, is
+// finished or is over.
 export type Look =
   | 'asks'
   | 'bad'
   | 'cut'
   | 'goes'
+  | 'waits'
   | 'away'
   | 'still'
   | 'finished'
@@ -46,6 +49,11 @@ export type PanelRow = {
   look: Look;
   text: string;
   bad?: boolean;
+  // What it waits for, and what of text goes before that: how long it has been changes while the row stays as it is.
+  wait?: TaskWait;
+  before?: string;
+  // What it says it is at, which has no room beside that.
+  doing?: string;
   // What the user can do about it from the list; what it asks is answered in its conversation.
   act?: {
     does: 'settle' | 'goOn' | 'open' | 'end' | 'undo' | 'takeBack';
@@ -87,6 +95,15 @@ export function panelRow(r: BossRow, p: About): PanelRow {
     text: [...place, text].filter(Boolean).join(' · '),
     ...more,
   });
+  const waits = (wait: TaskWait) =>
+    says('waits', waited(wait, p.now.getTime()), {
+      wait,
+      doing: p.doing(task.id),
+      before: place
+        .filter(Boolean)
+        .map((x) => `${x} · `)
+        .join(''),
+    });
   const { about } = r;
   if (about?.off && ['you', 'now'].includes(placeOf(about)))
     return {
@@ -159,6 +176,7 @@ export function panelRow(r: BossRow, p: About): PanelRow {
       { act: { does: 'goOn', label: '继续' } },
     );
   }
+  const wait = waitNow(task, p.online);
   switch (task.status) {
     case 'waiting':
       return says('asks', asking(p.asks?.(task)), {
@@ -170,7 +188,7 @@ export function panelRow(r: BossRow, p: About): PanelRow {
         act: { does: 'goOn', label: '继续' },
       });
     case 'running':
-      return says('goes', p.doing(task.id) || '正在做');
+      return wait ? waits(wait) : says('goes', p.doing(task.id) || '正在做');
     case 'interrupted':
       return says(
         'still',
@@ -180,6 +198,7 @@ export function panelRow(r: BossRow, p: About): PanelRow {
     default:
       // The board asks something about it that is answered there.
       if (r.yours && r.ask) return says('asks', r.ask);
+      if (wait) return waits(wait);
       return onlyBackground(task)
         ? says('goes', '后台还有命令在运行')
         : says('done', ago(at(task), p.now));
@@ -205,7 +224,9 @@ export function panelTasks(
   done: BossRow[];
   // What waits for room, after what goes on; no task does it yet.
   lined: Thing[];
+  // What stands beside the head, and the same with how much of what goes on only waits.
   note: string;
+  noteWaits: string;
 } {
   const all = w.open.filter((r) => !bossy(r.task));
   const isLong = (r: BossRow) =>
@@ -217,11 +238,19 @@ export function panelTasks(
   );
   const yours = all.filter((r) => r.yours).length;
   const { hands, lined } = w;
-  const waits = counted(lined).length;
-  const going =
-    hands && (hands.busy.length || waits)
-      ? `${share(hands)} 在做`
-      : w.running && `${w.running} 件在做`;
+  const queued = counted(lined).length;
+  const counts = hands && (hands.busy.length || queued) ? hands : undefined;
+  const going = counts
+    ? `${share(counts)} 在做`
+    : w.running && `${w.running} 件在做`;
+  const busy = counts && new Set(counts.busy.map((x) => x.task_id));
+  const waiting = all.filter(
+    (r) => waitNow(r.task, online) && (!busy || busy.has(r.task.id)),
+  ).length;
+  const note = (going: string | number) =>
+    [yours && `${yours} 件等你`, going, queued > 0 && `${queued} 件排队`]
+      .filter(Boolean)
+      .join('，') || (w.finished ? `${w.finished} 件已完成，等检查` : '');
   return {
     open,
     long: all.filter(isLong),
@@ -229,10 +258,8 @@ export function panelTasks(
     more: finished.slice(FINISHED),
     done: w.done.filter((r) => !bossy(r.task) && !stays(r)),
     lined,
-    note:
-      [yours && `${yours} 件等你`, going, waits > 0 && `${waits} 件排队`]
-        .filter(Boolean)
-        .join('，') || (w.finished ? `${w.finished} 件已完成，等检查` : ''),
+    note: note(going),
+    noteWaits: note(waiting ? `${going}（${waiting} 件在等）` : going),
   };
 }
 

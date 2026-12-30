@@ -1477,6 +1477,15 @@ button.sec:hover {
   background: var(--color-bg);
   animation: spin 0.9s linear infinite;
 }
+/* It only waits: nothing turns, and what for is said at the end of the row. */
+.sdot.waits {
+  top: 7px;
+  left: 22px;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--color-ink-3);
+  background: var(--color-bg);
+}
 .think .pv {
   min-width: 0;
   overflow: hidden;
@@ -1532,6 +1541,9 @@ button.sec:hover {
 .run .spin {
   width: 10px;
   height: 10px;
+}
+.run svg {
+  flex: none;
 }
 .run.background {
   color: var(--color-auto);
@@ -2425,6 +2437,10 @@ button.pick {
 .bgopen:hover,
 .bgopen .qt {
   color: var(--color-ink);
+}
+.bgopen > svg {
+  flex: none;
+  color: var(--color-ink-3);
 }
 .bgopen .spin {
   flex: none;

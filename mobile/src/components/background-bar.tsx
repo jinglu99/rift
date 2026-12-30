@@ -4,6 +4,7 @@ import {
   startTime,
 } from '@shared/background';
 import { type Block, isLive } from '@shared/state';
+import type { TaskWait } from '@shared/types';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -12,6 +13,7 @@ import { Icon } from '@/components/icon';
 import { useOpenPanel } from '@/components/panels';
 import { Spinner } from '@/components/spinner';
 import { TextButton } from '@/components/text-button';
+import { Waited, WaitMark } from '@/components/waits';
 import type { StepAction } from '@/rift/client';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -34,6 +36,8 @@ export function useOpenEntry() {
 // BackgroundBar keeps what still runs in the background in sight over the message box; two or more fold into a line.
 export function BackgroundBar(props: {
   items: Block[];
+  // Set when the task does nothing but wait for them.
+  wait?: TaskWait;
   disabled: boolean;
   onStep(id: string, action: StepAction): void;
 }) {
@@ -46,6 +50,13 @@ export function BackgroundBar(props: {
     [props.items],
   );
   if (!live.length) return null;
+  const { wait } = props;
+  const mark = wait ? <WaitMark /> : <Spinner size={16} />;
+  const time = wait && (
+    <Text style={[styles.at, { color: c.textTertiary }]}>
+      <Waited wait={wait} brief />
+    </Text>
+  );
   const folds = live.length > 1;
   const rows = folds && !open ? [] : live.slice(0, SHOWN);
   return (
@@ -58,10 +69,11 @@ export function BackgroundBar(props: {
           onPress={() => setOpen(!open)}
           style={styles.row}
         >
-          <Spinner size={16} />
+          {mark}
           <Text style={[styles.text, { color: c.textSecondary }]}>
             {live.length} 个后台任务在运行
           </Text>
+          {time}
           <Icon
             name={open ? 'chevron-down' : 'chevron'}
             size={16}
@@ -80,14 +92,15 @@ export function BackgroundBar(props: {
               onPress={() => openEntry(e)}
               style={styles.main}
             >
-              {!folds && <Spinner size={16} />}
+              {!folds && mark}
               <Text
                 numberOfLines={1}
                 style={[styles.text, { color: c.textSecondary }]}
               >
                 {e.label}
               </Text>
-              {!!at && (
+              {!folds && time}
+              {(folds || !wait) && !!at && (
                 <Text style={[styles.at, { color: c.textTertiary }]}>
                   {at} 开始
                 </Text>

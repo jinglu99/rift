@@ -2,6 +2,7 @@ import './board.css';
 import {
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -83,10 +84,12 @@ import { type ListedProject, projectLabels } from '../../shared/projects';
 import type {
   Category,
   HandTask,
+  TaskWait,
   TodoChange,
   TodoTalk,
   Todo,
 } from '../../shared/types';
+import { waitNow, waitOn } from '../../shared/waits';
 import type { Reply } from './rift';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useDraft } from './drafts';
@@ -102,6 +105,8 @@ import {
 } from './Line';
 import { Markdown } from './Markdown';
 import { Menu } from './Menu';
+import { OtherTasks } from './Bosses';
+import { Waited, WaitIcon } from './Waits';
 import { LongRead, TakenPart } from './Took';
 
 const VIEW = 'rift.board.view';
@@ -418,31 +423,46 @@ export function BoardPage(props: {
     </>
   );
   const long = readLong(cols.you, props.online);
+  const { find } = useContext(OtherTasks);
+  const waitOf = (t: Thing) =>
+    waitOn(t, t.task_id ? find(t.device, t.task_id) : undefined, props.online);
+  const handWait = (x: Extra) =>
+    waitNow(find(x.device, x.task_id), props.online);
   const row = (t: Thing) => {
     const lined = !t.off && placeOf(t) === 'lined' && lineSays(t, line);
     const where = whereIs(t);
+    const wait = waitOf(t);
+    // That it is stuck goes before what it waits for.
+    const says = wait && !t.card?.blocked;
     return (
       <button
         key={t.key}
         className={`bd-row${t.key === current?.key ? ' on' : ''}${t.off ? ' off' : ''}`}
         onClick={() => setPicked(t.key)}
       >
-        <Mark t={t} />
+        <Mark t={t} wait={!!wait} />
         <span>
           <b>{t.title}</b>
           <small
+            title={says ? t.card?.doing : undefined}
             className={lined ? `all${lined.bad ? ' bad' : ''}` : undefined}
           >
-            {t.off
-              ? t.off.long
-                ? wasText(t)
-                : offRow(t, name)
-              : [
-                  where && `在「${where}」上`,
-                  lined ? lined.text : noteOf(t, now),
-                ]
-                  .filter(Boolean)
-                  .join('，')}
+            {says ? (
+              <>
+                {where && `在「${where}」上，`}
+                <Waited wait={wait} />
+              </>
+            ) : t.off ? (
+              t.off.long ? (
+                wasText(t)
+              ) : (
+                offRow(t, name)
+              )
+            ) : (
+              [where && `在「${where}」上`, lined ? lined.text : noteOf(t, now)]
+                .filter(Boolean)
+                .join('，')
+            )}
           </small>
         </span>
       </button>
@@ -473,6 +493,7 @@ export function BoardPage(props: {
         on={t.key === picked}
         kind={at === ALL ? kindOf(t, categories) : ''}
         where={whereIs(t)}
+        wait={waitOf(t)}
         now={now}
         online={reachable(t, props.online)}
         onOpen={() => setPicked(t.key)}
@@ -510,6 +531,7 @@ export function BoardPage(props: {
       }
       name={name}
       moved={props.moved[current.device] ?? 0}
+      wait={waitOf(current)}
       now={now}
       line={line}
       online={reachable(current, props.online)}
@@ -606,21 +628,26 @@ export function BoardPage(props: {
                       {c === 'you' && (
                         <LongRead list={long}>{long.map(row)}</LongRead>
                       )}
-                      {more.map((x) => (
-                        <button
-                          key={x.task_id}
-                          className="bd-row"
-                          onClick={() => openHand(x, x.device)}
-                        >
-                          <span className="ic">
-                            <span className="spin" />
-                          </span>
-                          <span>
-                            <b>{x.title}</b>
-                            <small>{x.note}</small>
-                          </span>
-                        </button>
-                      ))}
+                      {more.map((x) => {
+                        const wait = handWait(x);
+                        return (
+                          <button
+                            key={x.task_id}
+                            className="bd-row"
+                            onClick={() => openHand(x, x.device)}
+                          >
+                            <span className={wait ? 'ic muted' : 'ic'}>
+                              {wait ? <WaitIcon /> : <span className="spin" />}
+                            </span>
+                            <span>
+                              <b>{x.title}</b>
+                              <small>
+                                <ExtraNote x={x} wait={wait} />
+                              </small>
+                            </span>
+                          </button>
+                        );
+                      })}
                     </section>
                   )
                 );
@@ -658,6 +685,7 @@ export function BoardPage(props: {
                         <ExtraCard
                           key={x.task_id}
                           x={x}
+                          wait={handWait(x)}
                           onOpen={() => openHand(x, x.device)}
                         />
                       ))}
@@ -760,19 +788,39 @@ const inCards = (cols: Record<Place, Thing[]>): Place[][] => [
 ];
 
 // ExtraCard is a task that takes a place and has nothing on the board, such as one that merges.
-function ExtraCard({ x, onOpen }: { x: Extra; onOpen: () => void }) {
+function ExtraCard({
+  x,
+  wait,
+  onOpen,
+}: {
+  x: Extra;
+  wait?: TaskWait;
+  onOpen: () => void;
+}) {
   return (
     <article className="bd-card slim">
       <button className="bd-card-open" onClick={onOpen}>
         <b>{x.title}</b>
         <small>
-          <span className="spin" />
-          <span>{x.note}</span>
+          {wait ? <WaitIcon /> : <span className="spin" />}
+          <span>
+            <ExtraNote x={x} wait={wait} />
+          </span>
         </small>
       </button>
     </article>
   );
 }
+
+const ExtraNote = ({ x, wait }: { x: Extra; wait?: TaskWait }) =>
+  wait ? (
+    <>
+      {x.where && `${x.where}，`}
+      <Waited wait={wait} />
+    </>
+  ) : (
+    x.note
+  );
 
 const endIcons = {
   done: 'check',
@@ -836,7 +884,7 @@ function OffCard(props: {
   );
 }
 
-function Mark({ t }: { t: Thing }) {
+function Mark({ t, wait }: { t: Thing; wait?: boolean }) {
   if (t.off && !t.ended)
     return (
       <span className="ic">
@@ -851,7 +899,11 @@ function Mark({ t }: { t: Thing }) {
         </span>
       );
     case 'now':
-      return (
+      return wait ? (
+        <span className="ic muted">
+          <WaitIcon />
+        </span>
+      ) : (
         <span className="ic">
           <span className="spin" />
         </span>
@@ -967,6 +1019,7 @@ function Card(props: {
   on: boolean;
   kind: string;
   where: string;
+  wait?: TaskWait;
   now: Date;
   online: boolean;
   onOpen: () => void;
@@ -997,8 +1050,17 @@ function Card(props: {
     <article className={`bd-card${props.on ? ' on' : ''}`}>
       <button className="bd-card-open" onClick={props.onOpen}>
         <b>{t.title}</b>
-        <span className={bad ? 'bad' : undefined}>{says}</span>
+        {/* That it is being done is all there would be to say. */}
+        {!(props.wait && !t.card?.doing && !t.card?.blocked) && (
+          <span className={bad ? 'bad' : undefined}>{says}</span>
+        )}
       </button>
+      {props.wait && (
+        <div className="bd-wait tnum">
+          <WaitIcon size={12} />
+          <Waited wait={props.wait} />
+        </div>
+      )}
       {place !== 'now' && <Acts list={actsOf(t).main} onAct={props.onAct} />}
       <footer>
         <span className="grow">
@@ -1037,6 +1099,7 @@ function ThingDetail(props: {
   deviceName: string;
   name: (device: string) => string;
   moved: number;
+  wait?: TaskWait;
   now: Date;
   line: Line;
   online: boolean;
@@ -1114,7 +1177,7 @@ function ThingDetail(props: {
               </div>
             </div>
           ))}
-          {place === 'now' && t.card && <Progress t={t} />}
+          {place === 'now' && t.card && <Progress t={t} wait={props.wait} />}
           {place === 'finished' && <Finished t={t} />}
           {place === 'lined' && (
             <LineSteps t={t} line={props.line} says={waits.says} />
@@ -1350,7 +1413,7 @@ function Finished({ t }: { t: Thing }) {
 }
 
 // Progress is what the agent that does it says about its work.
-function Progress({ t }: { t: Thing }) {
+function Progress({ t, wait }: { t: Thing; wait?: TaskWait }) {
   const { did = [], doing, next, blocked } = t.card ?? {};
   return (
     <ul className="bd-steps" aria-label="进展">
@@ -1362,8 +1425,22 @@ function Progress({ t }: { t: Thing }) {
       ))}
       {doing && (
         <li className="on">
-          {t.off ? <i className="bd-hol" /> : <span className="spin" />}
+          {t.off ? (
+            <i className="bd-hol" />
+          ) : wait ? (
+            <WaitIcon />
+          ) : (
+            <span className="spin" />
+          )}
           {doing}
+        </li>
+      )}
+      {wait && (
+        <li>
+          {doing ? <i /> : <WaitIcon />}
+          <span>
+            <Waited wait={wait} />
+          </span>
         </li>
       )}
       {blocked && (

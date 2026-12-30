@@ -9,6 +9,8 @@ import {
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
 import { lineNote } from '../../shared/line';
 import { sentLine, sentRows } from '../../shared/bosspanel';
+import { waitNow } from '../../shared/waits';
+import { Waited } from './Waits';
 import { type Report, reportsOf, taskIn } from '../../shared/bossreply';
 import {
   type BossRow,
@@ -192,8 +194,15 @@ export function Bosses(props: {
 }
 
 // elsewhere says of work on another device than its boss where it is.
-function elsewhere(t: DeviceTask, b: Boss, c: RowContext): string | undefined {
+function elsewhere(t: DeviceTask, b: Boss, c: RowContext): ReactNode {
   if (t.device === b.device) return undefined;
+  const wait = waitNow(t, c.deviceOnline);
+  if (wait)
+    return (
+      <>
+        {c.deviceName(t.device)} · <Waited wait={wait} />
+      </>
+    );
   const note = rowNote(t, '', !c.deviceOnline(t.device));
   return [c.deviceName(t.device), note].filter(Boolean).join(' · ');
 }

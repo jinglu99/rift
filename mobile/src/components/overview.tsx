@@ -6,6 +6,7 @@ import { isMuted } from '@shared/projectmenu';
 import { firstRows } from '@shared/recent';
 import { isUnseen } from '@shared/seen';
 import { activeAt, onlyBackground } from '@shared/state';
+import { waitNow } from '@shared/waits';
 import {
   isPinned,
   needsYou,
@@ -32,6 +33,7 @@ import { ArchiveLink, Line, NoTasks, Waiting } from '@/components/list-parts';
 import { ProjectIcon } from '@/components/project-icon';
 import { ProjectMenu } from '@/components/project-menu';
 import { Spinner } from '@/components/spinner';
+import { useWaited, WaitMark } from '@/components/waits';
 import { devicesText } from '@/components/task-list';
 import { TaskRow } from '@/components/task-row';
 import { TextButton } from '@/components/text-button';
@@ -293,11 +295,14 @@ function NowCard(props: {
   const { deviceName, me, seen } = useTaskStore();
   const failed = task.status === 'error';
   const background = onlyBackground(task) && !row.offline;
+  const wait = waitNow(task, () => !row.offline);
   const place = [
     row.project,
     row.device === undefined ? '' : deviceName(row.device),
-    background ? rowNote(task, me, row.offline) : '',
-  ].filter(Boolean);
+    useWaited(wait) || (background ? rowNote(task, me, row.offline) : ''),
+  ]
+    .filter(Boolean)
+    .join('，');
   return (
     <RightClick
       onMenu={() => listing.openMenu(task)}
@@ -322,9 +327,11 @@ function NowCard(props: {
             numberOfLines={1}
             style={[styles.cardPlace, { color: c.textSecondary }]}
           >
-            {place.join('，')}
+            {place}
           </Text>
-          {task.status === 'running' && !row.offline ? (
+          {wait && !wait.background ? (
+            <WaitMark size={14} />
+          ) : task.status === 'running' && !row.offline ? (
             <Spinner size={14} />
           ) : (
             <>
@@ -332,7 +339,9 @@ function NowCard(props: {
               {isPinned(task, me) && (
                 <Icon name="pin" size={14} color={c.textTertiary} />
               )}
-              {background ? (
+              {wait ? (
+                <WaitMark size={14} />
+              ) : background ? (
                 <Spinner size={14} />
               ) : (
                 <Text
@@ -423,10 +432,11 @@ const GroupRow = memo(function GroupRow(props: {
   );
   const offline = s.rows.every((r) => r.offline);
   const waits = s.rows.some((r) => needsYou(r.task, me, deviceOnline));
-  const runs = s.rows.some(
+  const runs = s.rows.filter(
     (r) =>
       (r.task.status === 'running' || onlyBackground(r.task)) && !r.offline,
   );
+  const works = runs.some((r) => !waitNow(r.task, deviceOnline));
   const failed = newest.task.status === 'error';
   const where =
     s.kind === 'device'
@@ -439,7 +449,7 @@ const GroupRow = memo(function GroupRow(props: {
     s.name,
     where,
     `${s.total} 个任务`,
-    waits ? '有任务等你处理' : runs ? '有任务在跑' : '',
+    waits ? '有任务等你处理' : runs.length ? '有任务在跑' : '',
     props.unseen ? '有没看过的' : '',
     props.muted ? '免打扰' : '',
   ];
@@ -496,8 +506,10 @@ const GroupRow = memo(function GroupRow(props: {
             </Text>
             {waits ? (
               <AwaitingDot />
-            ) : runs ? (
+            ) : works ? (
               <Spinner size={13} />
+            ) : runs.length ? (
+              <WaitMark size={13} />
             ) : failed ? (
               <Text style={[styles.meta, { color: c.textError }]}>出错</Text>
             ) : null}

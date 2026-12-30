@@ -56,6 +56,7 @@ import { Field } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
 import { Sheet, SheetItem } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
+import { useWaited, useWaits } from '@/components/waits';
 import { TakenPart } from '@/components/took';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
@@ -457,6 +458,8 @@ function EditThing({ t, onClose }: { t: Thing; onClose(): void }) {
 function Progress({ t, note }: { t: Thing; note: string }) {
   const c = usePalette();
   const { did = [], doing, next, blocked } = t.card ?? {};
+  const wait = useWaits().of(t);
+  const waits = useWaited(wait);
   const finished = placeOf(t) === 'finished';
   const line = (key: string, mark: ReactNode, words: string, loud = false) => (
     <View key={key} style={styles.step}>
@@ -488,10 +491,18 @@ function Progress({ t, note }: { t: Thing; note: string }) {
           )
         : line(
             'doing',
-            t.off ? <Mark t={t} /> : <Spinner size={16} />,
-            doing || note,
+            t.off || wait ? <Mark t={t} /> : <Spinner size={16} />,
+            doing || waits || note,
             true,
           )}
+      {wait && !!doing && (
+        <View style={styles.step}>
+          <View style={styles.gap} />
+          <Text style={[styles.p, styles.fill, { color: c.textTertiary }]}>
+            {waits}
+          </Text>
+        </View>
+      )}
       {!!blocked &&
         line(
           'blocked',

@@ -1130,9 +1130,14 @@ export const atRow = (b: Block | undefined): boolean =>
   (b?.kind === 'steps' && b.steps.some((s) => s.state === 'running'));
 
 // awaitingReply: the agent is working on its answer and nothing on screen shows it yet: no reply
-// or thought streaming, no step, sub-agent or init script running, no request waiting for the user.
-export function awaitingReply(items: Block[], status: Task['status']): boolean {
-  if (status !== 'running') return false;
+// or thought streaming, no step, sub-agent or init script running, no request waiting for the user. waits is whether it
+// does nothing but wait for a command, below which something was said to it.
+export function awaitingReply(
+  items: Block[],
+  status: Task['status'],
+  waits = false,
+): boolean {
+  if (status !== 'running' || waits) return false;
   const last = items[items.length - 1];
   switch (last?.kind) {
     case 'say':

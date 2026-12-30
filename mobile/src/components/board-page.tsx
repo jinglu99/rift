@@ -47,7 +47,7 @@ import { columnHead, handsIn, lineSum, offBoard } from '@shared/line';
 import { projectLabels } from '@shared/projects';
 import { readLong } from '@shared/settled';
 import { routes } from '@shared/routes';
-import type { Category, Todo, TodoList } from '@shared/types';
+import type { Category, TaskWait, Todo, TodoList } from '@shared/types';
 import { boardNotes } from '@shared/outofsight';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
@@ -79,6 +79,7 @@ import { settingsHref } from '@/components/settings/at';
 import { Pick } from '@/components/settings/pick';
 import { SheetSwitch } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
+import { useWaited, WaitLine, WaitMark, useWaits } from '@/components/waits';
 import { TextButton } from '@/components/text-button';
 import { LongRead } from '@/components/took';
 import { goBack } from '@/layout/go';
@@ -138,6 +139,7 @@ export function BoardPage() {
   const hands = handsIn({ boards, categories, online: deviceOnline, tab: at });
   // What takes a place and is no thing on the board.
   const extra = offBoard(hands, boards, deviceName);
+  const waits = useWaits();
   const line: Line = { lined: counted(cols.lined), hands };
   const lineSays = useSays(hands);
   const openHand = useOpenHand();
@@ -216,7 +218,14 @@ export function BoardPage() {
         onAct={(a) => act(t, a)}
       />
     ) : (
-      <Row key={t.key} t={t} note={says(t, noteOf(t, now))} />
+      <Row
+        key={t.key}
+        t={t}
+        note={says(t, noteOf(t, now))}
+        before={whereIs(t) && `在「${whereIs(t)}」上，`}
+        // That it is stuck goes before what it waits for.
+        wait={t.card?.blocked ? undefined : waits.of(t)}
+      />
     );
   };
   return (
@@ -376,6 +385,8 @@ export function BoardPage() {
                       key={x.task_id}
                       title={x.title}
                       note={x.note}
+                      before={x.where && `${x.where}，`}
+                      wait={waits.hand(x)}
                       onOpen={() => openHand(x, x.device)}
                     />
                   ),
@@ -510,6 +521,9 @@ function Row(
     | { t?: undefined; title: string; onOpen(): void }
   ) & {
     note: string;
+    // What its task waits for, said in place of that, and where it is, which goes in front.
+    wait?: TaskWait;
+    before?: string;
     // Why it could not begin, which may name each device.
     bad?: boolean;
     // It was not done.
@@ -518,7 +532,9 @@ function Row(
     tag?: string;
   },
 ) {
-  const { note, quiet } = props;
+  const { quiet, wait, before = '' } = props;
+  const waits = useWaited(wait);
+  const note = waits ? before + waits : props.note;
   const c = usePalette();
   const title = props.t?.title ?? ('title' in props ? props.title : '');
   return (
@@ -535,7 +551,7 @@ function Row(
         <Mark t={props.t} />
       ) : (
         <View style={styles.rowMark}>
-          <Spinner size={16} />
+          {wait ? <WaitMark /> : <Spinner size={16} />}
         </View>
       )}
       <View style={styles.grow}>
@@ -654,6 +670,7 @@ function Card(props: {
   const place = placeOf(t);
   const wait = place === 'you' ? waitOf(t) : undefined;
   const says = cardText(t, now);
+  const rests = useWaits().of(t);
   const bad = wait === 'stopped' && t.halt?.why === 'error';
   const moving = movingText(t);
   if (moving)
@@ -699,13 +716,20 @@ function Card(props: {
         onPress={() => openThing(t)}
       >
         <Text style={[styles.cardTitle, { color: c.text }]}>{t.title}</Text>
-        <Text
-          numberOfLines={3}
-          style={[styles.says, { color: bad ? c.textError : c.textSecondary }]}
-        >
-          {says}
-        </Text>
+        {/* That it is being done is all there would be to say. */}
+        {!(rests && !t.card?.doing && !t.card?.blocked) && (
+          <Text
+            numberOfLines={3}
+            style={[
+              styles.says,
+              { color: bad ? c.textError : c.textSecondary },
+            ]}
+          >
+            {says}
+          </Text>
+        )}
       </Pressable>
+      {rests && <WaitLine wait={rests} />}
       {place !== 'now' && <Acts t={t} onAct={props.onAct} />}
       <Text style={[styles.note, { color: c.textTertiary }]}>
         {[props.where, props.kind, originOf(t), relativeTime(t.updated_at, now)]

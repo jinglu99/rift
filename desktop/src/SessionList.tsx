@@ -10,9 +10,11 @@ import {
   type Section,
 } from '../../shared/sessionlist';
 import { type DeviceTask, onlyBackground } from '../../shared/state';
+import { waitNow } from '../../shared/waits';
 import { Icon } from './Icon';
 import { ProjectIcon } from './ProjectIcon';
 import { TitleEditor } from './TitleEditor';
+import { Waited, WaitIcon } from './Waits';
 
 // Unchecked has the ids of the tasks whose work a boss has yet to check: they are at rest, but nothing is over.
 export const Unchecked = createContext<ReadonlySet<string>>(new Set());
@@ -34,6 +36,12 @@ export function StatusIcon({
     return (
       <span className="ic muted">
         <i className="nd hollow" />
+      </span>
+    );
+  if (waitNow(task, () => !offline))
+    return (
+      <span className="ic muted">
+        <WaitIcon />
       </span>
     );
   switch (task.status) {
@@ -136,11 +144,13 @@ export function RowNotes({
   c,
 }: {
   row: Row;
-  note?: string;
+  note?: ReactNode;
   c: RowContext;
 }) {
   const t = row.task;
-  const sub = note ?? rowNote(t, c.me, row.offline);
+  const wait = waitNow(t, () => !row.offline);
+  const sub =
+    note ?? (wait ? <Waited wait={wait} /> : rowNote(t, c.me, row.offline));
   let parts: [string, ReactNode][] = [];
   if (row.project !== undefined) parts.push(['project', row.project]);
   if (row.device !== undefined)
@@ -167,7 +177,8 @@ export function RowNotes({
       </span>,
     ]);
   if (sub)
-    parts.push([
+    // How long it waits comes first: what is behind may have no room.
+    parts[wait && note === undefined ? 'unshift' : 'push']([
       'sub',
       <span className={t.status === 'error' ? 'er' : undefined}>{sub}</span>,
     ]);
@@ -192,7 +203,7 @@ export function SessionRow({
 }: {
   row: Row;
   // Said instead of its state.
-  note?: string;
+  note?: ReactNode;
   c: RowContext;
 }) {
   const t = row.task;

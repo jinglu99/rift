@@ -1,6 +1,7 @@
 import { relativeTime } from '@shared/format';
 import { isPinned, type Row, rowNote } from '@shared/sessionlist';
 import { type DeviceTask, onlyBackground } from '@shared/state';
+import { waitNow } from '@shared/waits';
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -10,6 +11,7 @@ import { RightClick } from '@/components/input-view';
 import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
 import { Spinner } from '@/components/spinner';
+import { useWaited, WaitMark } from '@/components/waits';
 import { useTight } from '@/layout/panes';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -57,12 +59,17 @@ export const TaskRow = memo(function TaskRow({
   const failed = task.status === 'error';
   // The turning ring says that it runs.
   const running = task.status === 'running' && !offline;
-  const note = ask ?? (running || failed ? '' : rowNote(task, me, offline));
+  const wait = waitNow(task, () => !offline);
+  // What it asks of the user goes before what it waits for.
+  const waits = useWaited(ask === undefined ? wait : undefined);
+  const note =
+    ask ?? (running || failed || wait ? '' : rowNote(task, me, offline));
   const meta = [
     row.project,
     row.device !== undefined ? deviceName(row.device) : '',
     offline ? '离线' : '',
     note,
+    waits,
   ]
     .filter(Boolean)
     .join('，');
@@ -90,6 +97,8 @@ export const TaskRow = memo(function TaskRow({
       )}
       {yours ? (
         <AwaitingDot />
+      ) : wait ? (
+        <WaitMark size={below ? 13 : 16} />
       ) : running || (onlyBackground(task) && !offline) ? (
         <Spinner size={below ? 13 : undefined} />
       ) : (

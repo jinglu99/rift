@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
 
@@ -40,7 +40,8 @@ export function Page(props: {
 // PageHead names a page, with the way out of it on the left.
 export function PageHead(props: {
   title: string;
-  sub?: string;
+  // A line below the title, or what is drawn there.
+  sub?: string | ReactElement;
   // Large for the pages one starts from, small for one of many.
   small?: boolean;
   // Left out, the page has none: beside its list there is nothing to go back to.
@@ -82,7 +83,8 @@ export function PageHead(props: {
         >
           {props.title}
         </Text>
-        {!!props.sub && (
+        {typeof props.sub === 'object' && props.sub}
+        {typeof props.sub === 'string' && props.sub !== '' && (
           <Text
             numberOfLines={1}
             style={[styles.sub, { color: c.textTertiary }]}

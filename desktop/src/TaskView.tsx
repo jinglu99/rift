@@ -175,7 +175,9 @@ import {
   quoteText,
   thingQuote,
 } from '../../shared/quote';
+import { isWaited, waitNow } from '../../shared/waits';
 import { RunStatus } from './RunStatus';
+import { StepWait } from './Waits';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { carried, commanded, type PanelCommand } from './panels/command';
 import { tightHead } from './sidewidth';
@@ -420,6 +422,7 @@ function StepRow({
   const ref = useFoldOnEnd(ended);
   const media = useContext(StepMedia);
   const command = step.tool === 'Bash' ? String(step.input.command ?? '') : '';
+  const waits = isWaited(step.state, useContext(StepWait));
   if (step.tool === askTool || step.tool === planTool)
     return (
       <details className="tool" ref={ref}>
@@ -446,7 +449,9 @@ function StepRow({
     >
       <summary>
         <Icon name={toolIcon(step.tool)} />
-        <span className={`n grow${lined && isLive(step.state) ? ' on' : ''}`}>
+        <span
+          className={`n grow${lined && isLive(step.state) && !waits ? ' on' : ''}`}
+        >
           {toolLabel(step.tool, step.input, workdir)}
         </span>
         {step.denied ? (
@@ -486,7 +491,7 @@ function StepRow({
 }
 
 // StepDot is the circle in front of a step in sight while the agent works: a turning ring until it is over, then solid.
-function StepDot({ state }: { state: ReturnType<typeof rowState> }) {
+function StepDot({ state }: { state: ReturnType<typeof rowState> | 'waits' }) {
   return (
     <span
       className={`sdot ${state}`}
@@ -520,6 +525,9 @@ function StepsRow({
 }) {
   const [held, setHeld] = useState(noRows);
   const [all, setAll] = useState(false);
+  const wait = useContext(StepWait);
+  const waits = (r: StepGroup['rows'][number]) =>
+    r.kind !== 'think' && isWaited(r.state, wait);
   useLayoutEffect(() => {
     if (!ended) return;
     setHeld(noRows);
@@ -560,7 +568,9 @@ function StepsRow({
           onClick={() => setAll(!all)}
         >
           <Icon name={groupIcon(group)} />
-          <span className={`n grow${working ? ' on' : ''}`}>
+          <span
+            className={`n grow${working && !group.rows.some(waits) ? ' on' : ''}`}
+          >
             {stepsSummary(group.steps, rows.length - group.steps.length)}
           </span>
           {hidden > 0 && (
@@ -578,7 +588,7 @@ function StepsRow({
           key={r.key}
           className={lined ? `tl-row ${rowState(r)}` : undefined}
         >
-          {lined && <StepDot state={rowState(r)} />}
+          {lined && <StepDot state={waits(r) ? 'waits' : rowState(r)} />}
           {r.kind === 'think' ? (
             <ThinkRow key="row" block={r} lined={lined} onOpen={hold(r.key)} />
           ) : (
@@ -620,6 +630,8 @@ function FoldedSteps({
   const ref = useFoldOnEnd(ended);
   const { steps, rows } = group;
   const live = steps.filter((s) => isLive(s.state)).length;
+  const wait = useContext(StepWait);
+  const waits = steps.some((s) => isWaited(s.state, wait));
   const lone = loneStep(group);
   return (
     <details className="tool tool-group" ref={ref} data-key={group.key}>
@@ -640,7 +652,10 @@ function FoldedSteps({
             )}
           </>
         )}
-        {!lone && live > 0 && (
+        {!lone && waits && (
+          <RunStatus state={wait?.background ? 'background' : 'running'} />
+        )}
+        {!lone && live > 0 && !waits && (
           <>
             <span className="cnt tnum">{live} 个运行中</span>
             <span className="spin" aria-label="进行中" />
@@ -1666,6 +1681,7 @@ export function TaskView(props: {
 }) {
   const { task, events, complete } = props;
   const online = props.connected && props.deviceOnline;
+  const wait = waitNow(task, () => online);
   const historyReady = props.history.ready;
   const models = modelsOf(props.agentHost.info, task.agent);
   const { text: modelText } = listModels(models, task.model || undefined);
@@ -2008,7 +2024,7 @@ export function TaskView(props: {
     },
   };
   const last = items[items.length - 1];
-  const waitingReply = awaitingReply(items, task.status);
+  const waitingReply = awaitingReply(items, task.status, !!wait);
   const thinking = waitingReply || thinkingIn(last);
 
   // What is asked at the end is to be seen as well.
@@ -2687,7 +2703,7 @@ export function TaskView(props: {
   };
 
   return (
-    <>
+    <StepWait.Provider value={wait}>
       {!panelsOnly && (
         <MdLinks.Provider value={mdLinks}>
           <MdImages.Provider value={mdImages}>
@@ -3051,6 +3067,7 @@ export function TaskView(props: {
                       />
                       <BackgroundBar
                         entries={background}
+                        wait={wait?.background ? wait : undefined}
                         disabled={!online}
                         onOpen={(e) =>
                           e.kind === 'agent'
@@ -3063,6 +3080,7 @@ export function TaskView(props: {
                       <QueueList
                         queue={queue}
                         home={task}
+                        wait={wait}
                         disabled={disabled}
                         actions={queueActions}
                       />
@@ -3586,15 +3604,20 @@ export function TaskView(props: {
                 <MdImages.Provider value={mdImages}>
                   <StepMedia.Provider value={stepMedia}>
                     <Detail.Provider value={detail}>
-                      <AgentDetail
-                        key={agentPath.join('/')}
-                        card={agent}
-                        back={agentPath.length > 1 ? '返回上一层' : '返回列表'}
-                        workdir={task.workdir}
-                        onOpen={(key) => setAgentPath((p) => [...p, key])}
-                        onStep={onStep}
-                        onBack={() => setAgentPath((p) => p.slice(0, -1))}
-                      />
+                      {/* What it does itself is not what the task waits for. */}
+                      <StepWait.Provider value={undefined}>
+                        <AgentDetail
+                          key={agentPath.join('/')}
+                          card={agent}
+                          back={
+                            agentPath.length > 1 ? '返回上一层' : '返回列表'
+                          }
+                          workdir={task.workdir}
+                          onOpen={(key) => setAgentPath((p) => [...p, key])}
+                          onStep={onStep}
+                          onBack={() => setAgentPath((p) => p.slice(0, -1))}
+                        />
+                      </StepWait.Provider>
                     </Detail.Provider>
                   </StepMedia.Provider>
                 </MdImages.Provider>
@@ -3733,6 +3756,6 @@ export function TaskView(props: {
           onCancel={() => !forking && setForkAt(null)}
         />
       )}
-    </>
+    </StepWait.Provider>
   );
 }

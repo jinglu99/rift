@@ -9,6 +9,7 @@ export const iconPaths = {
   check: 'M20 6 9 17l-5-5',
   'check-ring':
     'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2',
+  clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2',
   forward: 'M5 12h14M12 5l7 7-7 7',
   alert: 'M12 8v4M12 16h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   square: 'M5 5h14v14H5z',

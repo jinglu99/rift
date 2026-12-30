@@ -2,12 +2,16 @@ import { useState } from 'react';
 import { isLive } from '../../shared/state';
 import { Icon } from './Icon';
 import { type BackgroundEntry, startTime } from '../../shared/background';
+import type { TaskWait } from '../../shared/types';
+import { Waited, WaitIcon } from './Waits';
 
 const shown = 3;
 
 type Props = {
   entries: BackgroundEntry[];
   disabled: boolean;
+  // Set when the task does nothing but wait for them.
+  wait?: TaskWait;
   onOpen: (e: BackgroundEntry) => void;
   onOpenAll: () => void;
   onStop: (toolUseId: string) => void;
@@ -36,6 +40,11 @@ export function BackgroundBarView(
   const folds = live.length > 1;
   const rows = folds && !props.open ? [] : live.slice(0, shown);
   const more = rows.length > 0 ? live.length - rows.length : 0;
+  const mark = props.wait ? (
+    <WaitIcon />
+  ) : (
+    <span className="spin" aria-hidden />
+  );
   return (
     <div className="queue bgbar" role="region" aria-label="正在运行的后台任务">
       {folds && (
@@ -45,8 +54,13 @@ export function BackgroundBarView(
             aria-expanded={props.open}
             onClick={props.onToggle}
           >
-            <span className="spin" aria-hidden />
+            {mark}
             <span className="qt">{live.length} 个后台任务在运行</span>
+            {props.wait && (
+              <span className="bgat tnum">
+                <Waited wait={props.wait} />
+              </span>
+            )}
             <span className={props.open ? 'bgfold on' : 'bgfold'}>
               <Icon name="chevron" />
             </span>
@@ -62,10 +76,14 @@ export function BackgroundBarView(
               title={e.label}
               onClick={() => props.onOpen(e)}
             >
-              <span className="spin" aria-hidden />
+              {mark}
               <span className="qt">{e.label}</span>
               <span className="bgat tnum">
-                后台运行中{at && ` · ${at} 开始`}
+                {props.wait && !folds ? (
+                  <Waited wait={props.wait} />
+                ) : (
+                  `后台运行中${at && ` · ${at} 开始`}`
+                )}
               </span>
             </button>
             {run.id && (

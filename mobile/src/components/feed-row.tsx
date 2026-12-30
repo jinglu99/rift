@@ -6,7 +6,8 @@ import { ownFiles } from '@shared/attachments';
 import { plainMessage, splitMessage } from '@shared/pasted';
 import type { Quote } from '@shared/quote';
 import type { TurnEnd } from '@shared/turns';
-import type { MemoryNote } from '@shared/types';
+import type { MemoryNote, TaskWait } from '@shared/types';
+import { isWaited } from '@shared/waits';
 import {
   askTool,
   planOf,
@@ -62,6 +63,7 @@ import { PastedCards } from '@/components/pasted';
 import { QuoteButton, QuoteCards } from '@/components/quotes';
 import { Spinner } from '@/components/spinner';
 import { SwitchedLine } from '@/components/switched';
+import { Waited, WaitMark } from '@/components/waits';
 import { Took } from '@/components/took';
 import { Markdown } from '@/markdown/markdown';
 import type { StepAction } from '@/rift/client';
@@ -99,6 +101,8 @@ type Ctx = {
   recent?: ReadonlySet<string>;
   // Steps that wait for the user to allow them, by tool_use_id: they have not begun.
   asking?: ReadonlySet<string>;
+  // What the task waits for.
+  wait?: TaskWait;
   // The sub-agent open beside the conversation, by its card's key.
   agent?: string;
   // Opens all of a thought, or a command with its output, by its key.
@@ -688,8 +692,18 @@ const stateColor = (s: RunState, c: ReturnType<typeof usePalette>) =>
         : c.textTertiary;
 
 // RunStatus names a step's state where its icon does not: a turning ring runs, and what is over is over.
-function RunStatus({ state }: { state: RunState }) {
+function RunStatus({ state, wait }: { state: RunState; wait?: TaskWait }) {
   const c = usePalette();
+  // What for is said below the title of the page.
+  if (wait && state === 'running' && isWaited(state, wait))
+    return (
+      <View style={styles.waits}>
+        <WaitMark size={13} />
+        <Text style={[styles.meta, { color: c.textTertiary }]}>
+          <Waited wait={wait} brief />
+        </Text>
+      </View>
+    );
   if (state === 'done' || state === 'running') return null;
   return (
     <Text style={[styles.meta, { color: stateColor(state, c) }]}>
@@ -856,7 +870,11 @@ function StepsRow({
           canOpen={hidden > 0}
           onToggle={() => setAll(!all)}
           label={stepsSummary(group.steps, rows.length - group.steps.length)}
-          working={working && !waits}
+          working={
+            working &&
+            !waits &&
+            !group.steps.some((s) => isWaited(s.state, ctx.wait))
+          }
         >
           {hidden > 0 && (
             <Text style={[styles.meta, { color: c.textTertiary }]}>
@@ -909,6 +927,7 @@ function FoldedSteps({
   const live = steps.filter(
     (s) => isLive(s.state) && !ctx.asking?.has(s.id),
   ).length;
+  const waited = steps.find((s) => isWaited(s.state, ctx.wait));
   const lone = loneStep(group);
   return (
     <View style={styles.tool}>
@@ -918,7 +937,7 @@ function FoldedSteps({
         canOpen
         onToggle={() => setOpen(!open)}
         label={groupLine(group, ctx.workdir)}
-        working={live > 0 || thinkingIn(group)}
+        working={(live > 0 && !waited) || thinkingIn(group)}
       >
         {lone && (
           <>
@@ -930,11 +949,12 @@ function FoldedSteps({
                 {lone.denied}
               </Text>
             ) : (
-              <RunStatus state={lone.state} />
+              <RunStatus state={lone.state} wait={ctx.wait} />
             )}
           </>
         )}
-        {!lone && live > 0 && (
+        {!lone && waited && <RunStatus state={waited.state} wait={ctx.wait} />}
+        {!lone && live > 0 && !waited && (
           <Text style={[styles.meta, { color: c.textTertiary }]}>
             {live} 个运行中
           </Text>
@@ -996,7 +1016,7 @@ function StepRow({
         }}
         icon={asking ? 'shield' : toolIcon(step.tool)}
         label={toolLabel(step.tool, step.input, ctx.workdir)}
-        working={live && !user}
+        working={live && !user && !isWaited(step.state, ctx.wait)}
       >
         {user ? (
           <Text style={[styles.meta, { color: c.textTertiary }]}>
@@ -1015,7 +1035,7 @@ function StepRow({
           </Text>
         ) : (
           <>
-            <RunStatus state={step.state} />
+            <RunStatus state={step.state} wait={ctx.wait} />
             {open && step.tool === 'Bash' && (
               <Pressable
                 accessibilityRole="button"
@@ -1307,6 +1327,7 @@ const styles = StyleSheet.create({
   toolNameFit: { flexShrink: 0, fontSize: 15, lineHeight: 21 },
   meta: { fontSize: 13, lineHeight: 18 },
   acts: { flexDirection: 'row', gap: space.lg },
+  waits: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   sbtn: { minHeight: 36, justifyContent: 'center' },
   sbtnText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   sub: {

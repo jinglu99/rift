@@ -195,7 +195,12 @@ export function lineSum(
   };
 }
 
-export type Extra = HandTask & { device: string; note: string };
+export type Extra = HandTask & {
+  device: string;
+  note: string;
+  // What of that says on which device it is, or ''.
+  where: string;
+};
 
 // offBoard is what is at work and takes a place though the board has nothing about it among what goes on, such as merging.
 export function offBoard(
@@ -210,17 +215,15 @@ export function offBoard(
         const t = places.get(x.task_id);
         return !t || !['you', 'now', 'finished'].includes(placeOf(t));
       })
-      .map((x) => ({
-        ...x,
-        device: x.device_id || h.device,
-        note: [
-          x.device_id && `在「${deviceName(x.device_id)}」上`,
-          '不用你管',
-          '也占一个位置',
-        ]
-          .filter(Boolean)
-          .join('，'),
-      })),
+      .map((x) => {
+        const where = x.device_id ? `在「${deviceName(x.device_id)}」上` : '';
+        return {
+          ...x,
+          device: x.device_id || h.device,
+          where,
+          note: [where, '不用你管', '也占一个位置'].filter(Boolean).join('，'),
+        };
+      }),
   );
 }
 

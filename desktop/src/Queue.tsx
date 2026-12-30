@@ -10,7 +10,9 @@ import { Icon } from './Icon';
 import { PastedStrip } from './Pasted';
 import { type Home, QuoteStrip } from './Quotes';
 import type { Quote } from '../../shared/quote';
+import type { TaskWait } from '../../shared/types';
 import { breakLine, enterDoes, SendKeys } from './sendkey';
+import { WhenSent } from './Waits';
 
 // What the composer's right-hand buttons do: an empty box during a turn stops it, text during a
 // turn can be queued or steered into it, and otherwise text is simply sent.
@@ -39,6 +41,8 @@ export type QueueActions = {
 export function QueueList(props: {
   queue: Queue;
   home: Home;
+  // What the task does nothing but wait for meanwhile.
+  wait?: TaskWait;
   disabled: boolean;
   actions: QueueActions;
 }) {
@@ -63,10 +67,15 @@ export function QueueList(props: {
   return (
     <div className="queue" role="region" aria-label="排队的消息">
       <div className="qhead">
-        <span className="grow">
-          {queue.paused
-            ? '排队的消息已暂停'
-            : `排队中 ${queue.items.length} 条，这一轮结束后依次发出`}
+        <span className="grow tnum">
+          {queue.paused ? (
+            '排队的消息已暂停'
+          ) : (
+            <>
+              {`排队中 ${queue.items.length} 条，`}
+              <WhenSent wait={props.wait} />
+            </>
+          )}
         </span>
         {queue.paused && (
           <button

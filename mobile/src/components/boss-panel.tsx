@@ -53,6 +53,7 @@ import { RightClick } from '@/components/input-view';
 import { Sheet, type SheetRoom } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { useTaskMenu } from '@/components/task-menu';
+import { useWaited, WaitMark } from '@/components/waits';
 import { LongRead } from '@/components/took';
 import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
@@ -520,7 +521,9 @@ function WorkRow(props: {
   onQuote(): void;
 }) {
   const c = usePalette();
-  const { task: t, name, look, text, bad, act } = props.row;
+  const { task: t, name, look, bad, act, wait, before = '' } = props.row;
+  const waits = useWaited(wait);
+  const text = waits ? before + waits : props.row.text;
   // It stays off once it was done, until what comes of it is here.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -631,6 +634,8 @@ export function LookMark({ look }: { look: Look }) {
       return <AwaitingDot />;
     case 'goes':
       return <Spinner />;
+    case 'waits':
+      return <WaitMark />;
     case 'finished':
       return <Icon name="check-ring" size={16} color={c.textTertiary} />;
     case 'ended':

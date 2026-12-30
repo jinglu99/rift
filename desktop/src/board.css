@@ -748,6 +748,18 @@
   font: 400 12px/18px var(--font-sans);
   color: var(--color-ink-2);
 }
+.bd-wait {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.bd-wait svg {
+  flex: none;
+  color: var(--color-ink-3);
+}
 .bd-card .bd-acts {
   margin-top: 10px;
 }

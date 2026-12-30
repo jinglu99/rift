@@ -18,6 +18,7 @@ import { notTakenBack } from '../../../shared/settled';
 import type { DeviceTask } from '../../../shared/state';
 import type { Event, Todo } from '../../../shared/types';
 import { OtherTasks } from '../Bosses';
+import { Waited, WaitIcon } from '../Waits';
 import { Icon } from '../Icon';
 import { type Line, LineMore, lineSays, StopCards, useLine } from '../Line';
 import { Menu } from '../Menu';
@@ -211,7 +212,7 @@ export function BossPanel(props: {
       >
         <header>
           <h3>任务</h3>
-          <small>{tasks.note}</small>
+          <small>{tasks.noteWaits}</small>
         </header>
         <div className="rp-list">
           {/* As high as all of it, whatever of it is in sight. */}
@@ -377,7 +378,7 @@ function WorkRow(props: {
   noQuote: string;
   onQuote: () => void;
 }) {
-  const { task: t, name, look, text, bad, act } = props.row;
+  const { task: t, name, look, text, bad, act, wait, before } = props.row;
   // It stays off once it was done, until what comes of it is here.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -408,9 +409,21 @@ function WorkRow(props: {
           <small
             className={bad || error ? 'bad' : undefined}
             role={error ? 'alert' : undefined}
-            title={error || (look === 'bad' && t.last_error) || line}
+            title={
+              error ||
+              (look === 'bad' && t.last_error) ||
+              props.row.doing ||
+              line
+            }
           >
-            {line}
+            {wait && !error ? (
+              <>
+                {before}
+                <Waited wait={wait} />
+              </>
+            ) : (
+              line
+            )}
           </small>
         </span>
       </button>
@@ -470,6 +483,12 @@ export function LookIcon({ look }: { look: Look }) {
       return (
         <span className="ic">
           <span className="spin" />
+        </span>
+      );
+    case 'waits':
+      return (
+        <span className="ic muted">
+          <WaitIcon />
         </span>
       );
     case 'away':

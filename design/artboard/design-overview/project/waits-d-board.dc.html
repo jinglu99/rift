@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>电脑任务板：在等的多一行，在干活的不变</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./work/app.css">
+<style>
+/* The page beside the conversation of a boss (decision 0228): its work above, the talks beside it below. */
+.rp {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.rp button {
+  text-align: left;
+  color: var(--color-ink);
+}
+.rp-sec {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+/* With much of both the work scrolls by itself, and the talks stay in sight. */
+.rp-sec.tasks {
+  flex: 0 1 auto;
+  min-height: 132px;
+}
+.rp-sec.talks {
+  max-height: 50%;
+  border-top: 0.5px solid var(--color-separator);
+}
+.rp-sec > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px 0 14px;
+}
+.rp-sec h3 {
+  flex: none;
+  margin: 0;
+  font: 600 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.rp-sec > header small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rp-list,
+.rp-talks {
+  min-height: 0;
+  overflow: hidden auto;
+}
+.rp-talks {
+  padding: 0 6px 8px;
+}
+.rp-sec:has(.rp-none) {
+  min-height: 0;
+}
+.rp-none {
+  margin: 0;
+  padding: 0 14px 16px;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rp-talks .rp-none {
+  padding: 0 8px 8px;
+}
+.rp .grow {
+  min-width: 0;
+}
+.rp .ic {
+  flex: none;
+}
+.rp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.rp-open {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 7px 0 7px 14px;
+  border: 0;
+  background: transparent;
+}
+.rp-open:hover b,
+.rp-talk:not(.on):hover b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rp-open .ic {
+  height: 20px;
+}
+.rp-open > svg {
+  align-self: center;
+  color: var(--color-ink-3);
+}
+.rp-open b,
+.rp-open small {
+  display: block;
+  overflow: hidden;
+}
+.rp-open b {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 14px/20px var(--font-sans);
+}
+.rp-open small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rp-row.look-goes small {
+  color: var(--color-ink-2);
+}
+.rp-open small.bad {
+  color: var(--color-error);
+}
+.rp-row.look-away b {
+  font-weight: 400;
+  color: var(--color-ink-3);
+}
+.rp-row.look-done b,
+.rp-row.look-still b {
+  font-weight: 400;
+  color: var(--color-ink-2);
+}
+.rp-row > .btn {
+  flex: none;
+  color: var(--color-ink);
+}
+.rp-done,
+.rp-old {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: 400 12px/18px var(--font-sans);
+}
+.rp-done {
+  height: 34px;
+  padding: 0 14px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.rp-old {
+  height: 32px;
+  padding: 0 8px 0 34px;
+}
+.rp-done .grow,
+.rp-old .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-3);
+}
+.rp-done .grow i {
+  margin-right: 12px;
+  font-style: normal;
+  color: var(--color-ink-2);
+}
+.rp .chev {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--color-ink-3);
+}
+.rp .chev.open {
+  transform: rotate(90deg);
+}
+.rp-plus {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font: 500 12px/18px var(--font-sans);
+}
+.rp-sec .rp-plus {
+  color: var(--color-ink-2);
+}
+.rp-plus:not(:disabled):hover {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.rp-talk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.rp-talk.on {
+  background: var(--color-fill);
+}
+.rp-talk b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 13px/18px var(--font-sans);
+}
+.rp-talk.look-new b,
+.rp-talk.look-asks b {
+  font-weight: 600;
+}
+.rp-talk.look-away b {
+  color: var(--color-ink-3);
+}
+.rp-talk .time {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ptab.pinned > button[role='tab'] {
+  padding-right: 10px;
+}
+
+/* The button that opens it says what waits while it is closed. */
+.hbtn.calls {
+  flex: none;
+  gap: 7px;
+}
+
+.calls-short {
+  display: none;
+}
+@media (max-width: 560px) {
+  .calls-long {
+    display: none;
+  }
+  .calls-short {
+    display: inline;
+  }
+}
+
+/* In a window too narrow for both it lies over the conversation. */
+.win:has(> .insp.over) {
+  grid-template-columns: var(--side, 264px) minmax(0, 1fr);
+}
+.win.folded:has(> .insp.over) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.insp.over {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  box-shadow: -8px 0 28px var(--color-shadow);
+}
+.insp-shade {
+  position: absolute;
+  inset: 0 0 0 var(--side, 264px);
+  z-index: 7;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: var(--color-shadow);
+  -webkit-app-region: no-drag;
+}
+.win.folded > .insp-shade {
+  left: 0;
+}
+</style>
+<link rel="stylesheet" href="./work/tasks.css">
+<link rel="stylesheet" href="./work/new.css">
+<link rel="stylesheet" href="./board/new.css">
+<style>
+/* 这块画板新加的；其余都抄现有界面 */
+.stage { padding: 32px 36px; }
+.stage .cols { gap: 36px; }
+.stage .cap { min-height: 88px; padding-bottom: 14px; }
+.stage .cap h2 { font-size: 22px; line-height: 30px; }
+.stage .cap p { font-size: 16px; line-height: 24px; }
+
+/* 排队的卡片：和「已完成」一样的小卡片，右边一个“更多” */
+.bd-card.q { position: relative; padding-right: 44px; }
+.bd-card.q .bd-slim { color: var(--color-ink-2); }
+.bd-card.q .bd-slim.bad { color: var(--color-error); }
+.bd-card.q .mo { position: absolute; top: 50%; right: 10px; display: grid; place-items: center; width: 28px; height: 28px; margin-top: -14px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--color-ink-3); }
+.bd-card.q .mo.on { background: var(--color-fill); color: var(--color-ink); }
+.bd-card.q .n { display: inline-grid; place-items: center; min-width: 16px; font: 600 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.bd-card.fin2 { position: relative; padding-right: 72px; }
+.bd-card.fin2 .btn { position: absolute; top: 50%; right: 12px; margin-top: -14px; }
+.bd-cols h2.sub { padding-top: 14px; }
+.bd-slim .spin { width: 11px; height: 11px; }
+
+/* 停下来的提示：和“被打断了”那张卡同一种样子 */
+.stopq { display: flex; align-items: center; gap: 12px; margin: 0 12px 14px; padding: 11px 12px 11px 14px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-awaiting) 18%, transparent); }
+.stopq .w { flex: 1; min-width: 0; }
+.stopq b { display: block; font: 600 14px/20px var(--font-sans); }
+.stopq small { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.stopq .err { flex: none; color: var(--color-error); }
+.stopq .btn { flex: none; }
+.rp .stopq { margin: 0 10px 10px; }
+
+.frame .bd-top { padding-top: 14px; }
+.menu1 { position: absolute; z-index: 6; width: 236px; padding: 4px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-surface); box-shadow: 0 8px 28px rgb(15 15 15 / .22); }
+.menu1 div { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; font: 400 13px/18px var(--font-sans); }
+.menu1 div.on { background: var(--color-fill); } .menu1 div small { margin-left: auto; font-size: 12px; color: var(--color-ink-3); }
+.menu1 hr { margin: 4px 8px; border: 0; border-top: 0.5px solid var(--color-separator); }
+
+.fromcard-b.sent div { display: flex; gap: 12px; padding: 4px 0; font: 400 13px/20px var(--font-sans); }
+.fromcard-b.sent .grow { flex: 1; } .fromcard-b.sent small { color: var(--color-ink-3); font: inherit; } .fromcard-b.sent small.k { color: var(--color-ink); }
+.rp-row.look-queued b { font-weight: 400; color: var(--color-ink-2); }
+.rp .bd-dash { display: block; margin-top: 4px; margin-left: 2px; }
+.rp-more { display: grid; place-items: center; width: 28px; height: 28px; color: var(--color-ink-3); }
+
+/* 手机 */
+.ph .cd.slim.q { position: relative; padding-right: 56px; } .ph .cd.slim.q .ln { color: var(--t2); } .ph .cd.slim.q .ln.bad { color: #d91f37; }
+.ph .cd.slim.q .mo { position: absolute; top: 50%; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; margin-top: -22px; color: var(--t3); }
+.ph .cd.slim.f2 { position: relative; padding-right: 92px; } .ph .cd.slim.f2 .en { position: absolute; top: 50%; right: 12px; height: 36px; margin-top: -18px; padding: 0 14px; border-radius: 12px; background: var(--fill); font-size: 14px; font-weight: 600; }
+.ph .cd.slim .n { min-width: 14px; font-weight: 600; color: var(--t3); }
+.ph .stopp { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 4px; padding: 14px 16px; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 3px var(--ring), var(--sh); }
+.ph .stopp > div { display: flex; gap: 12px; } .ph .stopp svg { margin-top: 3px; color: #d91f37; } .ph .stopp b { display: block; font-size: 16px; line-height: 23px; font-weight: 600; } .ph .stopp small { display: block; font-size: 14px; line-height: 21px; color: var(--t2); }
+.ph .stopp .ac { gap: 8px; } .ph .stopp .ac button { flex: 1; min-height: 44px; padding: 0 16px; border-radius: 15px; background: var(--fill); font-size: 16px; font-weight: 600; text-align: center; } .ph .stopp .ac .p { background: var(--cta); color: var(--ctat); }
+.pshd { position: absolute; inset: 0; background: rgb(0 0 0 / .32); }
+.psh { position: absolute; right: 0; bottom: 0; left: 0; padding: 8px 8px 30px; border-radius: 26px 26px 0 0; background: var(--surface); }
+.psh > i { display: block; width: 36px; height: 5px; margin: 0 auto 8px; border-radius: 3px; background: var(--sep); }
+.psh h4 { margin: 0; padding: 6px 16px 2px; font-size: 17px; line-height: 24px; font-weight: 700; } .psh p { margin: 0; padding: 0 16px 10px; font-size: 14px; line-height: 20px; color: var(--t3); }
+.psh div { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 6px 16px; border-top: 1px solid var(--sep); font-size: 16px; } .psh div span { flex: 1; } .psh div small { display: block; font-size: 13px; line-height: 18px; color: var(--t3); } .psh div svg { color: var(--t2); }
+.prec.op { flex-wrap: wrap; padding-bottom: 10px; } .prec.op .li { display: flex; flex-basis: 100%; gap: 10px; padding: 3px 0 3px 24px; font-size: 14px; line-height: 20px; } .prec.op .li b { flex: 1; min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .prec.op .li small { flex: none; line-height: 20px; }
+.pt-r.qd b { font-weight: 400; color: var(--t2); } .pt-r .dash { display: block; width: 13px; height: 13px; border: 1.5px dashed #858581; border-radius: 50%; }
+.rp-ps .stopp { margin: 0 12px 10px; }
+
+/* 设置 */
+.swin.one { display: block; width: auto; min-height: 0; height: auto; } .swin.one .page { margin: 0; }
+.step { display: inline-flex; align-items: center; gap: 14px; height: 32px; padding: 0 12px; border-radius: 9px; background: #eaeae5; font-size: 14px; font-weight: 600; } .step i { font-style: normal; color: #6b6b67; }
+</style>
+<style>
+/* 这块画板新加的；其余都抄现有界面 */
+.wt { display: inline-grid; place-items: center; color: var(--color-ink-3); }
+.ph .wt { color: var(--t3); }
+.bd-wait { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.wsteps { display: flex; flex-direction: column; gap: 8px; }
+.wstep { display: flex; align-items: center; gap: 8px; min-height: 26px; padding-left: 22px; font: 400 13px/18px var(--font-sans); color: var(--color-ink-2); }
+.wstep .grow { flex: 1; } .wstep svg { flex: none; color: var(--color-ink-3); }
+.wt2 { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--color-ink-3); }
+.wnote { display: flex; align-items: center; gap: 12px; margin: 14px 0; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.wnote i { flex: 1; height: 0.5px; background: var(--color-separator); }
+.wnote.p { justify-content: center; margin: 4px 0; font-size: 13px; color: var(--t3); }
+.wgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 40px; }
+.wcase h3 { margin: 0; font: 600 18px/26px var(--font-sans); } .wcase p { margin: 2px 0 12px; font: 400 14px/21px var(--font-sans); color: var(--color-ink-2); }
+.wbox { padding: 14px 16px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-canvas); } .wbox .wstep { padding-left: 0; } .wbox .queue { margin: 10px 0 0; } .wbox .qt.grow { flex: 1; }
+.ph .ptop small.pwt { display: flex; align-items: center; justify-content: flex-start; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--t2); }
+.ph .pbg { position: absolute; right: 12px; bottom: 92px; left: 12px; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--sh); font-size: 15px; } .ph .pbg span { flex: 1; } .ph .pbg small { font-size: 13px; color: var(--t3); } .ph .pbg svg { color: var(--t3); }
+.prec small { flex: none; font-size: 13px; color: var(--t3); }
+.bgopen .wt { flex: none; width: 14px; } .bgopen .qt { flex: 1; }
+</style>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1440px; height: 860px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1440px; height: 860px"><div class="win lights" style="--side:264px;width:1440px;height:860px"><aside class="side"><div class="drag"><button class="side-fold"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"></path></svg></button></div><div class="side-top"><button class="side-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg>新建<kbd>⌘N</kbd></button><button class="side-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0"></path></svg>搜索任务<kbd>⌘K</kbd></button><button class="side-btn on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h2v2H3zM9 6h12M3 11h2v2H3zM9 12h12M3 17h2v2H3zM9 18h12"></path></svg>任务板<span class="cnt">2</span></button></div><div class="lhead">任务<button class="disp"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 16 4 4 4-4M7 20V4M21 8l-4-4-4 4M17 4v16"></path></svg>按项目 · 最近活动</button></div><nav class="side-list" style="overflow:hidden"><section><div class="sec top"><span class="name">总管</span></div><div class="boss"><div class="boss-row"><button class="item with-face"><span class="face c-ink" style="width:28px;height:28px;font-size:13px">北</span><div style="min-width:0"><div class="t">小北<small>工作</small></div><span class="s">2 件等你，4 件在做</span></div></button><button class="boss-fold open"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div><div class="boss-under"><button class="item"><span class="ic"><i class="aw"></i></span><div style="min-width:0"><div class="t">付款页改版</div></div><span class="time">20 分</span></button><button class="item"><span class="ic"><span class="spin"></span></span><div style="min-width:0"><div class="t">文章列表按标签筛选</div></div><span class="time">刚刚</span></button><button class="item"><span class="ic"><span class="wt"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"></path></svg></span></span><div style="min-width:0"><div class="t">首页打开得更快一点</div><span class=s>在等检查，已 12 分钟</span></div><span class="time">12 分</span></button><button class="item"><span class="ic"><span class="wt"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"></path></svg></span></span><div style="min-width:0"><div class="t">订单导出加上日期筛选</div><span class=s>在等测试跑完，已 3 分钟</span></div><span class="time">3 分</span></button></div></div><div class="boss"><div class="boss-row"><button class="item with-face"><span class="face c-green" style="width:28px;height:28px;font-size:13px">满</span><div style="min-width:0"><div class="t">阿满<small>个人</small></div><span class="s">1 件在做</span></div></button><button class="boss-fold"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div></div></section></nav></aside><main class="main board cards"><div class="bd-cards"><div class="bd-top"><div class="bd-tabs" role="tablist"><button role="tab" aria-selected="true">小北<i>2</i></button><button role="tab" aria-selected="false">阿满</button><button role="tab" aria-selected="false">全部<i>2</i></button></div><div class="bd-head"><div class="grow"><h1>小北有 2 件事等你</h1><p>同时 4 / 4 件在做，3 件在排队，今天结束了 3 件</p></div><button class="hbtn icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button><div class="bd-view"><button aria-checked="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg></button><button aria-checked="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 12h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM4 16h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"></path></svg></button></div></div></div><div class="bd-cols four"><section><h2>等你 <small>2</small></h2><article class="bd-card"><button class="bd-card-open"><b>付款页改版</b><span>打开付款页走一遍，看两步能不能付完。</span></button><div class=bd-acts><button class="btn primary">没问题</button><button class="btn secondary">还有问题</button></div><footer>web-app<span class="grow"></span>20 分钟前</footer></article><article class="bd-card"><button class="bd-card-open"><b>修好登录页偶尔白屏</b><span>有一步要你批准，8 分钟前</span></button><div class=bd-acts><button class="btn primary">去看看</button></div><footer>web-app<span class="grow"></span>8 分钟前</footer></article></section><section><h2>正在做 <small>4 / 4</small><em>满了</em></h2><article class="bd-card"><button class="bd-card-open"><b>首页打开得更快一点</b><span>大图都压好了，手机上的也在压</span></button><div class="bd-wait"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"></path></svg>在等检查，已 12 分钟</div><footer>web-app<span class="grow"></span>刚刚</footer></article><article class="bd-card"><button class="bd-card-open"><b>文章列表按标签筛选</b><span>正在检查手机版</span></button><footer>客厅电脑 · blog<span class="grow"></span>2 分钟前</footer></article><article class="bd-card"><button class="bd-card-open"><b>订单导出加上日期筛选</b><span>导出写好了，正在试几种日期</span></button><div class="bd-wait"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"></path></svg>在等测试跑完，已 3 分钟</div><footer>web-app<span class="grow"></span>5 分钟前</footer></article><article class="bd-card slim"><button class="bd-card-open"><b>合并并检查做好的几件</b></button><div class="bd-slim"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"></path></svg>在等一条命令，已 6 分钟</div></article></section><section><h2>已完成 <small>1</small><em>能试了会到「等你」</em></h2><article class="bd-card slim fin2"><button class="bd-card-open"><b>整理这个月的更新说明</b></button><div class="bd-slim"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2"></path></svg>还不能用，检查完叫你</div><button class="btn sm secondary">结束</button></article></section><section><h2>排队中 <small>3</small><em>有空位自动开始</em></h2><article class="bd-card slim q"><button class="bd-card-open"><b>会员页加上年付</b></button><div class="bd-slim"><span class="n">1</span>下一个开始</div><button class="mo" aria-label="更多"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></article><article class="bd-card slim q"><button class="bd-card-open"><b>换掉旧的短信服务</b></button><div class="bd-slim"><span class="n">2</span>前面还有 1 件</div><button class="mo" aria-label="更多"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></article><article class="bd-card slim q"><button class="bd-card-open"><b>客服入口换位置</b></button><div class="bd-slim"><i class="bd-dash" style="flex:none"></i>等「付款页改版」合好再开始</div><button class="mo" aria-label="更多"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></article><h2 class='sub'>接下来 <small>1</small><em>还没排，不会自己开始</em></h2><article class="bd-card"><button class="bd-card-open"><b>帮助页加上目录</b><span>现在要一直往下翻才找得到</span></button><div class=bd-acts><button class="btn primary">开始做</button><button class="btn secondary">暂时不做</button></div><footer>web-app<span class="grow"></span>昨天</footer></article></section></div><button class="bd-done"><span class="ic done"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><b>已结束</b><span class="grow">付款失败时自动重试　标题统一</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div></main></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

@@ -5,7 +5,7 @@ import {
   splitMessage,
 } from '@shared/pasted';
 import type { Queue } from '@shared/state';
-import type { AttachmentRef } from '@shared/types';
+import type { AttachmentRef, TaskWait } from '@shared/types';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -14,12 +14,15 @@ import { Icon } from '@/components/icon';
 import { Sheet, SheetItem } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import { TextPrompt } from '@/components/text-prompt';
+import { WhenSent } from '@/components/waits';
 import type { QueueOp } from '@/rift/client';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 type Props = {
   queue: Queue;
+  // What the task does nothing but wait for meanwhile.
+  wait?: TaskWait;
   disabled: boolean;
   // Each resolves with an error message to show, or null on success.
   onOp(qid: string, op: QueueOp): Promise<string | null>;
@@ -35,7 +38,7 @@ type Shown = {
 
 // QueueList shows the messages riftd holds until the running turn ends; each can be sent into the turn now, and a tap
 // on one offers to edit or withdraw it.
-export function QueueList({ queue, disabled, onOp, onResume }: Props) {
+export function QueueList({ queue, wait, disabled, onOp, onResume }: Props) {
   const c = usePalette();
   const [shown, setShown] = useState<Shown | null>(null);
   const n = queue.items.length;
@@ -49,6 +52,11 @@ export function QueueList({ queue, disabled, onOp, onResume }: Props) {
           </Text>
           <TextButton label="继续" disabled={disabled} onPress={onResume} />
         </View>
+      )}
+      {!queue.paused && wait && !wait.background && (
+        <Text style={[styles.when, { color: c.textTertiary }]}>
+          <WhenSent wait={wait} />
+        </Text>
       )}
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
         {queue.items.map((q, i) => (
@@ -152,5 +160,6 @@ const styles = StyleSheet.create({
   list: { maxHeight: 154, flexGrow: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   text: { flex: 1, fontSize: 14, lineHeight: 20 },
+  when: { fontSize: 13, lineHeight: 18, paddingTop: space.sm },
   whole: { fontSize: 15, lineHeight: 22, paddingVertical: space.sm },
 });

@@ -23,6 +23,7 @@ import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { Sheet, SheetItem } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
+import { useWaited, useWaits, WaitMark } from '@/components/waits';
 import { Markdown } from '@/markdown/markdown';
 import { taskHref, thingHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -219,11 +220,13 @@ export function useOpenHand() {
 // ExtraCard is a task that takes a place and has nothing on the board, such as one that merges.
 export function ExtraCard({ x }: { x: Extra }) {
   const open = useOpenHand();
+  const wait = useWaits().hand(x);
+  const waits = useWaited(wait);
   return (
     <Slim
       title={x.title}
-      says={x.note}
-      mark={<Spinner size={13} />}
+      says={waits ? [x.where, waits].filter(Boolean).join('，') : x.note}
+      mark={wait ? <WaitMark size={13} /> : <Spinner size={13} />}
       onOpen={() => open(x, x.device)}
     />
   );
