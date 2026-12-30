@@ -1,0 +1,39 @@
+/* 这块画板新加的：离线设备的事灰着；其余都抄现有界面。 */
+.bd-cols.four { grid-template-columns: repeat(4, minmax(240px, 1fr)); }
+.bd-rows, .bd-scroll, .bd-cols, .bd-side { overflow: hidden !important; }
+.bd-card.off, .bd-card.slim.off { background: none; box-shadow: none; }
+.bd-card.off .bd-card-open b { font-weight: 500; color: var(--color-ink-2); }
+.bd-card.off .bd-card-open span, .bd-card.off .bd-slim { color: var(--color-ink-3); }
+.bd-row.off b { font-weight: 400; color: var(--color-ink-2); }
+.dv { display: inline-flex; align-items: center; gap: 5px; }
+.hol { display: block; width: 11px; height: 11px; box-sizing: border-box; border: 1.5px solid var(--color-border-strong); border-radius: 50%; }
+.bd-row .hol, .bd-row .bd-dash { margin: 0 auto; }
+.bd-slim .hol { flex: none; }
+.nd.hollow { flex: none; }
+.bd-head p.nt2 { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; color: var(--color-ink-2); }
+.bd-card .why { margin: 8px 0 0; font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.bd-card .why.bad { color: var(--color-error); }
+.bd-offbar { display: flex; flex-direction: column; gap: 2px; margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: var(--color-fill); }
+.bd-offbar b { display: flex; align-items: center; gap: 7px; font: 600 13px/20px var(--font-sans); } .bd-offbar span { font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.bd-ask input:disabled { color: var(--color-ink-3); } .bd-ask .box.no { background: var(--color-fill); box-shadow: none; border-color: transparent; }
+.bd-away { flex: none; margin: 0 28px; padding: 10px 0 12px; border-top: .5px solid var(--color-separator); }
+.bd-away > .h { display: flex; align-items: center; gap: 8px; font: 600 13px/20px var(--font-sans); } .bd-away > .h small { font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.bd-away .g { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 10px; } .bd-away .bd-card { margin: 0; }
+.bd-longoff { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; background: none; text-align: left; color: var(--color-ink-2); font: 400 13px/18px var(--font-sans); } .bd-longoff .nd { margin: 0 5px; } .bd-longoff .grow { flex: 1; min-width: 0; } .bd-longoff small { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.cols > .c { box-sizing: border-box; } .cap { min-height: 88px; } .cap p { font-size: 15px; line-height: 23px; }
+.pad { padding: 20px; box-sizing: border-box; } .pad .bd-card { margin: 0; }
+.chat1 { display: flex; flex-direction: column; gap: 12px; padding: 20px; box-sizing: border-box; } .chat1 .me { align-self: flex-end; max-width: 85%; margin: 0; } .chat1 .say p { margin: 0; font: 400 14px/22px var(--font-sans); }
+.grid3 { display: grid; grid-template-columns: repeat(3, 400px); gap: 32px 40px; } .grid3 .cap { min-height: 82px; } .grid3 .frame { height: 214px; }
+.crop1 { padding: 8px 20px 20px; } .crop1 h2 { margin: 0; padding: 10px 0 8px; font: 600 13px/18px var(--font-sans); } .crop1 h2 small { margin-left: 4px; font-weight: 400; font-size: 12px; color: var(--color-ink-3); }
+.bd-side.solo { padding-top: 18px; border-right: 0; height: 100%; box-sizing: border-box; }
+/* 手机 */
+.ph .cd.off, .ph .cd.slim.off { background: none; box-shadow: inset 0 0 0 1px var(--sep); } .ph .cd.off b { font-weight: 500; color: var(--t2); } .ph .cd.off p, .ph .cd.off .ln { color: var(--t3); }
+.ph .hol { width: 13px; height: 13px; border-color: var(--bs); } .ph .rw.off b { font-weight: 400; color: var(--t2); }
+.ph .nt .hol, .ph .sub .hol { display: inline-block; width: 8px; height: 8px; margin-right: 5px; vertical-align: 0; }
+.ph .sub.n { margin-top: 4px; color: var(--t2); } .ph .cd .why { margin: 0; font-size: 14px; line-height: 21px; color: var(--t2); } .ph .cd .why.bad { color: #c41b31; }
+.ph .offbar { display: flex; flex-direction: column; gap: 3px; margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: var(--fill); } .ph .offbar b { font-size: 16px; line-height: 23px; font-weight: 600; } .ph .offbar span { font-size: 14px; line-height: 21px; color: var(--t2); }
+.ph .long { display: flex; align-items: center; gap: 12px; min-height: 60px; margin-top: 12px; padding: 8px 0; border-top: 1px solid var(--sep); } .ph .long .w { flex: 1; } .ph .long b { display: block; font-size: 15px; line-height: 21px; font-weight: 500; color: var(--t2); } .ph .long small { display: block; font-size: 13px; line-height: 19px; color: var(--t3); }
+.ph .askb { position: absolute; right: 16px; bottom: 26px; left: 16px; min-height: 48px; padding: 13px 18px; border-radius: 24px; background: var(--fill); font-size: 15px; line-height: 22px; color: var(--t3); }
+.ph .part { margin: 12px 0 2px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--t2); }
+.ph .bub { align-self: flex-end; max-width: 82%; padding: 10px 16px; border-radius: 20px; background: var(--fill); font-size: 16px; line-height: 24px; } .ph .ans { font-size: 16px; line-height: 25px; } .ph .talk { display: flex; flex-direction: column; gap: 16px; padding: 12px 20px; }
+.bd-ask .box.no input::placeholder { color: var(--color-ink-3); opacity: 1; }
