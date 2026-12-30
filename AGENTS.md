@@ -47,7 +47,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/boss` | 分类和总管：每个分类管哪些项目、总管的名字和做法、交给总管的说明（决策 0204）；每个分类能在哪些设备上做，在自己的设备之间核对（决策 0207）；是否自动清理做完的任务、还多清哪些（决策 0222、0241，核对和清理在 `internal/tasks`） |
 | `internal/projectmarks` | 归哪位总管、名字、免打扰：按“同一个项目”记，在自己的设备之间合并（决策 0272）；怎样落到本机的项目上在 `internal/tasks/projectmarks.go` |
 | `internal/hub` | 跨设备派活：调用自己的其他电脑和服务器、列出本机有什么工具（决策 0208）；选设备和把关在 `internal/tasks` |
-| `internal/memory` | 记忆：归属范围、存取、凭证检查、交给 Agent 的规则和目录、导入 Claude Code 以前的记忆、在勾选的设备之间合并和交接（决策 0185） |
+| `internal/memory` | 记忆：归属范围、存取、凭证检查、交给 Agent 的规则和目录、导入 Claude Code 以前的记忆、在设备之间合并和交接（决策 0185）；项目的记忆该放在哪几台、传之前的核对、开始前的清单（决策 0277，归属怎么判断在 `internal/tasks/memoryplaces.go`） |
 | `internal/deviceaddr` | 设备上报的自己的地址：tailnet 地址在前，然后是各网卡和 VPN 的 IPv4 地址（决策 0121） |
 | `internal/auth` | 判断请求来自谁：本地连接 = 设备主人（Agent 的命令除外，决策 0203）；远程 = 双向 TLS 设备公钥 + 身份令牌 + 信任快照（走 tailnet 时额外检查标签） |
 | `internal/peerlink` | 设备 Ed25519 密钥、双向 TLS 1.3 加固与公钥固定、tsnet / 中转选路拨号、监听合并（决策 0048、0051） |

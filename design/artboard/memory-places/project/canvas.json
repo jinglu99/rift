@@ -1,0 +1,122 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-30T12:00:00Z"
+  },
+  "title": "记忆自动共用：设置页改前改后",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 240,
+      "w": 1280,
+      "h": 480,
+      "title": "一张表：每种记忆在哪几台上"
+    },
+    "list-old.dc.html": {
+      "x": 0,
+      "y": 840,
+      "w": 1280,
+      "h": 880,
+      "title": "改前：电脑，记忆列表"
+    },
+    "list-new.dc.html": {
+      "x": 1360,
+      "y": 840,
+      "w": 1280,
+      "h": 880,
+      "title": "改后：不用再选设备，分成三组，每组写明在哪几台、为什么"
+    },
+    "project-old.dc.html": {
+      "x": 0,
+      "y": 1840,
+      "w": 1280,
+      "h": 880,
+      "title": "改前：逐台勾选；两边都有记忆时要你同意才合并"
+    },
+    "project-new.dc.html": {
+      "x": 1360,
+      "y": 1840,
+      "w": 1280,
+      "h": 880,
+      "title": "改后：自动决定，写明每台放不放、为什么；两边都有的直接合到一起"
+    },
+    "cases.dc.html": {
+      "x": 0,
+      "y": 3810,
+      "w": 1280,
+      "h": 750,
+      "title": "少见的情况：每一种都写明原因，拿不准的不传"
+    },
+    "phone-list-old.dc.html": {
+      "x": 0,
+      "y": 2840,
+      "w": 390,
+      "h": 844,
+      "title": "改前：手机，记忆列表"
+    },
+    "phone-list-new.dc.html": {
+      "x": 470,
+      "y": 2840,
+      "w": 390,
+      "h": 844,
+      "title": "改后：同样分成三组"
+    },
+    "phone-project-old.dc.html": {
+      "x": 940,
+      "y": 2840,
+      "w": 390,
+      "h": 844,
+      "title": "改前：一个项目，看不出在哪几台"
+    },
+    "phone-project-new.dc.html": {
+      "x": 1410,
+      "y": 2840,
+      "w": 390,
+      "h": 844,
+      "title": "改后：下面写明每台放不放、为什么；要改到电脑上改"
+    },
+    "plan.dc.html": {
+      "x": 1360,
+      "y": 3810,
+      "w": 1280,
+      "h": 880,
+      "title": "更新后先停着：看过每个项目会放到哪几台、各多少条，点了才开始"
+    },
+    "phone-plan.dc.html": {
+      "x": 1880,
+      "y": 2840,
+      "w": 390,
+      "h": 844,
+      "title": "手机：清单只看，到电脑上点开始"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "list-old.dc.html",
+    "list-new.dc.html",
+    "project-old.dc.html",
+    "project-new.dc.html",
+    "cases.dc.html",
+    "phone-list-old.dc.html",
+    "phone-list-new.dc.html",
+    "phone-project-old.dc.html",
+    "phone-project-new.dc.html",
+    "plan.dc.html",
+    "phone-plan.dc.html"
+  ],
+  "notes": {
+    "t1": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "记忆自动共用 · 第 1 轮",
+      "maxW": 1840
+    }
+  },
+  "designSystems": []
+}
