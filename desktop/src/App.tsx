@@ -952,7 +952,8 @@ export function App(props: { onAppearance: () => void }) {
       maps={ports.maps}
       opened={ports.opened}
       devices={devices}
-      now={now}
+      // The app's own time is up to a minute old, and minutes are counted here.
+      now={new Date()}
       titleOf={(m) => portTask(m)?.title}
       onTask={(m) => {
         const t = portTask(m);

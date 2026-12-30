@@ -40,7 +40,6 @@ import { mayConnect, viaServer } from '@/rift/pages';
 import { deviceHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useAsk } from '@/rift/use-ask';
-import { useNow } from '@/rift/use-now';
 import { useOpened, usePortMaps } from '@/rift/use-ports';
 import { colors, radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -105,7 +104,8 @@ export function PortsEntry() {
 export function PortsPage() {
   const c = usePalette();
   const ask = useAsk();
-  const now = useNow();
+  // Drawn anew with every look at the ports; the time to the minute would be a minute off.
+  const now = new Date();
   const { state, devices } = useTaskStore();
   const got = usePortMaps();
   const { opened, reload } = useOpened(devices);
