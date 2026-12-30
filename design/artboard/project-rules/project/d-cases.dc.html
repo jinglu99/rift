@@ -13,7 +13,7 @@
 body{margin:0}
 </style>
 </helmet>
-<div class="sheet" style="width:1280px;height:990px"><div class="cols">
+<div class="sheet" style="width:1280px;height:1020px"><div class="cols">
 <section><h2>保存以后</h2><p class="say">写明什么时候算数。</p><div class="grp rl-card"><div class="rl-file"><b>AGENTS.md</b><span class="meta">刚刚改过</span><span class="rl-who">Claude Code 和 Antigravity 都会读</span></div><textarea class="inp mono" rows="5" aria-label="内容" placeholder="" spellcheck="false">- 用中文回复，说人话，少用术语。
 - 每个改过的仓库都跑一遍 npm test。
 - 价格一律用“分”存。
@@ -37,11 +37,12 @@ body{margin:0}
 <dt>还没有规范</dt><dd>项目组页面那一行写“还没有”，按钮是“写规范”。</dd>
 <dt>CLAUDE.md 里引用了 AGENTS.md，也有自己的内容</dt><dd>分开显示，CLAUDE.md 上写：“单独开了工作目录的任务里，Claude Code 只读得到这份，读不到引用的 AGENTS.md。”</dd>
 <dt>CLAUDE.md 只写了 @AGENTS.md</dt><dd>不显示 CLAUDE.md，也不改它，只编辑 AGENTS.md。</dd>
-<dt>文件太长，或者不是文字</dt><dd>不显示内容，写明“超过 256 KB”或“不是文字文件”，请到那台电脑上改。</dd>
+<dt>AGENTS.md 超过 24 KB（约 8,000 个汉字）</dt><dd>照样能保存，写明“Antigravity 只读前 24 KB，后面的读不到”。</dd>
+<dt>超过 256 KB，或者不是文字</dt><dd>不显示内容，写明“超过 256 KB”或“不是文字文件”，请到那台电脑上改。</dd>
 <dt>设备离线，或那台的 Rift 是旧版</dt><dd>离线时和现在一样，看不到它的项目；旧版没有编辑，写“这台设备的 Rift 版本太旧，更新后才能改”。</dd>
 </dl></div></div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":990}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1020}}'>
 class Component extends DCLogic {}
 </script>
 </body>
