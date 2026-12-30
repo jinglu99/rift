@@ -46,7 +46,8 @@ export type EventType =
   | 'notice'
   | 'memory_saved'
   | 'legacy_memory'
-  | 'asked';
+  | 'asked'
+  | 'settled';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
@@ -712,6 +713,8 @@ export type Info = {
   queues?: boolean;
   // Goes by what the user said of a project on their other devices (decision 0272).
   shares_projects?: boolean;
+  // A boss on another device can take away what it keeps by the user's words (decision 0271).
+  settles?: boolean;
   hub?: boolean;
 };
 
@@ -1012,8 +1015,12 @@ export type HubCall = {
   find?: string;
   check?: boolean;
   projects?: boolean;
+  // Tasks to say of how the user heard what came of them.
+  read?: string[];
   place?: HubPlace;
   request: AgentHubRequest;
+  // What the user said that request goes by, as the calling device found it.
+  words?: TodoWords;
   from_device_id?: string;
   extension_id?: string;
 };
@@ -1030,6 +1037,7 @@ export type HubAnswer = {
   // How many of the images sent along were taken; an older Rift takes none and does not say so.
   images?: number;
   projects?: BossProject[];
+  read?: ReadOf[];
   // The project that would be made, or was; taken says which one here goes by its name already.
   project?: ProjectPlan;
   taken?: string;
@@ -1515,9 +1523,15 @@ export type Todo = {
   result?: string;
   // Its task is through with it, until that is at it again.
   rested?: boolean;
+  // What the user has to decide about it, as its boss says, empty for nothing; unsaid while the boss has yet to say so.
+  decide?: string;
+  unsaid?: boolean;
   // What is done instead of one that was dropped, and what a boss asks the user to have done instead of this one.
   replaced_by?: TodoRef;
   replace_ask?: TodoRef;
+  // Set while it is over, or put aside, without the user's own click; kept once they took it back from that.
+  settled?: TodoSettled;
+  kept?: boolean;
   // Why it was put aside or dropped, and the day to ask about it again.
   note?: string;
   remind_at?: string;
@@ -1531,6 +1545,8 @@ export type Todo = {
   wait?: TodoWait;
   // The column for clients that know all of them; missing from a riftd that knows fewer.
   shows?: TodoColumn;
+  // With wait 'test', when it is only there to be read.
+  read?: TodoRead;
   // With wait 'stopped', when it is known.
   halt?: TodoHalt;
   card?: TaskCard;
@@ -1610,6 +1626,56 @@ export type QueueRule = {
   off: boolean;
 };
 
+// Words of the user in a conversation with a boss, found there by riftd: text is the part that counts, message all they
+// wrote then. device_id is set when the conversation is on another device than the one that keeps the thing.
+export type TodoWords = {
+  text: string;
+  message?: string;
+  seq: number;
+  ts: string;
+  chat_id: string;
+  chat?: string;
+  device_id?: string;
+  // Only between devices: why they do not say that the user tried something.
+  untried?: string;
+};
+
+export type SettledBy = 'said' | 'seen' | 'swept';
+
+// What becomes of a thing that waits for the user and is only there to be read: it goes by itself a while after they have
+// read it, or, when they read it before Rift did so, with all others like it once they say so.
+export type TodoRead = 'goes' | 'long';
+
+// Only between devices: how the user heard what came of a task.
+export type ReadOf = {
+  task_id: string;
+  shown?: boolean;
+  long?: boolean;
+  asks?: boolean;
+  busy?: boolean;
+  mark: string;
+};
+
+// How a thing was taken away without the user's own click: by what they said to a boss, or once they had read it.
+export type TodoSettled = {
+  by: SettledBy;
+  boss?: string;
+  words?: TodoWords;
+  // As it was before, for when the user takes it back.
+  ready?: string;
+  note?: string;
+};
+
+// What a boss just took away in this conversation; how the thing is now, the board tells. device_id is set when another
+// device keeps it.
+export type SettledNote = {
+  id: string;
+  device_id?: string;
+  title: string;
+  state: TodoState;
+  words: TodoWords;
+};
+
 // How a boss brought something major to the user: its card shows in that conversation too (decision 0221).
 export type TodoAsk = {
   task_id: string;
@@ -1670,6 +1736,12 @@ export type TodoChange = {
   remind_at?: string;
   // With state 'dropped' the id in replace_ask, which the user agrees to; empty to keep the thing.
   replaced_by?: string;
+  // Only from a boss: the user's own words that end the thing or put it aside.
+  said?: string;
+  // Only from a boss: what the user has to decide, empty for nothing at all.
+  decide?: string;
+  // Only from the user, with state 'done': one that is 'long' read goes with the others like it.
+  read?: boolean;
 };
 
 export type TodoText = {
@@ -1772,6 +1844,8 @@ export type Event = {
   // The boss, by its category, whose limit on models an event is about: a notice of what was not given away, an error, or
   // a request to write to a task outside it, whose text then says what a yes means (decision 0268).
   limit_of?: string;
+  // On settled events.
+  settled?: SettledNote;
   // On answer events.
   // On the notice from where on another agent goes on (decision 0267).
   switched?: AgentSwitch;
@@ -2106,6 +2180,8 @@ export type SetSeenRequest = {
   seen_at?: string;
   opened_at?: string;
   read_to?: string;
+  // The replies all of which has been on their screen, by the event each ended with.
+  shown?: number[];
 };
 
 // Optional body of POST /v1/tasks/{id}/archive; riftd archives a chat only with delete_chat_folder.

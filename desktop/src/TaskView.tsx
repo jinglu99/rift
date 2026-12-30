@@ -184,7 +184,9 @@ import { MentionMenu, useMention } from './MentionMenu';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { type TaskAction, taskMenu } from './taskmenu';
 import { TitleEditor } from './TitleEditor';
+import { Took } from './Took';
 import { newId } from './uuid';
+import { useShown } from './useshown';
 import { useTaskGit, Workplace } from './Workplace';
 import { ForkDialog } from './ForkDialog';
 import { EditMessage } from './EditMessage';
@@ -1256,6 +1258,19 @@ function BlockView({
       return (
         <Handed key={b.key} ids={b.ids} lined={b.lined} device={device ?? ''} />
       );
+    case 'settled':
+      return (
+        <Took
+          key={b.key}
+          notes={b.notes}
+          device={device ?? ''}
+          taskId={taskId ?? ''}
+          onOpen={
+            quoting &&
+            ((q) => quoting.open(q, Number(b.key.replace(/^settled:/, ''))))
+          }
+        />
+      );
     case 'say':
       if (boss)
         return (
@@ -2007,6 +2022,7 @@ export function TaskView(props: {
     feed: feedRef,
     reset: task.key,
   });
+  useShown({ task, items, events, feed: feedRef, online });
   const jumped = useRef(0);
   const quoting = useQuoting({
     kept: useDraft<Quote[]>(`quotes ${task.key}`, []),

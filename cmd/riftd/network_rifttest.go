@@ -33,6 +33,11 @@ func refreshFlag(fs *flag.FlagSet) *time.Duration {
 	return fs.Duration("trust-refresh", 0, "how often to fetch the trust snapshot (test builds only)")
 }
 
+// readWaitFlag adds --read-wait so tests need not wait ten minutes for what was read to go from the board.
+func readWaitFlag(fs *flag.FlagSet) *time.Duration {
+	return fs.Duration("read-wait", 0, "how long after it was read a result goes from the board (test builds only)")
+}
+
 // installFlag adds --install-from so tests install from a local HTTPS server instead of the official scripts.
 func installFlag(fs *flag.FlagSet) func() agentinstall.Options {
 	base := fs.String("install-from", "", "base address of fake agent install scripts (test builds only)")

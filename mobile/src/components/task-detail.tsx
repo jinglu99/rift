@@ -94,6 +94,7 @@ import { useQuotes, useQuoting } from '@/rift/use-quoting';
 import { useAsksBelow } from '@/components/use-asks-below';
 import { useFollow } from '@/components/use-follow';
 import { useTail } from '@/components/use-tail';
+import { useShown } from '@/components/use-shown';
 import { ABOVE, useUnseen } from '@/components/use-unseen';
 import { useWayBack } from '@/components/use-way-back';
 import { goBack } from '@/layout/go';
@@ -271,7 +272,7 @@ export function TaskDetail(props: {
     deviceOnline(device),
     useMemo(() => fileGeneration(events ?? []), [events]),
   );
-  const { stay, ref: feed } = follow;
+  const { stay, led: stays, ref: feed } = follow;
   // A quote leads elsewhere in the same conversation, also twice to the same place.
   const [jump, setJump] = useState<{ seq: number; n: number }>();
   const asked = !jump && props.at === 'asked';
@@ -316,15 +317,23 @@ export function TaskDetail(props: {
   }, [found, task, offline, historyReady, complete, events, loadEarlier]);
   const led = useRef<string>(undefined);
   const leading = `${found}/${jump?.n ?? 0}`;
-  // Once: what comes in after that moves nothing.
+  const leadTo = useRef(0);
+  // Until they move on their own it keeps to its place: what is above it is drawn later and moves it down, and Android
+  // forgets a scroll to where nothing is drawn yet.
   const lead = useCallback(
     (y: number) => {
-      if (led.current === leading) return;
+      if (led.current === leading && !stays()) return;
       led.current = leading;
+      leadTo.current = y;
       stay();
-      feed.current?.scrollTo({ y: Math.max(0, y - ABOVE), animated: false });
+      const go = () =>
+        feed.current?.scrollTo({ y: Math.max(0, y - ABOVE), animated: false });
+      go();
+      setTimeout(() => {
+        if (stays() && leadTo.current === y) go();
+      }, 300);
     },
-    [leading, stay, feed],
+    [leading, stay, stays, feed],
   );
   const { clear } = unseen;
   const asksBelow = useAsksBelow(asks, follow);
@@ -378,12 +387,21 @@ export function TaskDetail(props: {
   const way = useWayBack(items, follow);
   const { place } = unseen;
   const { note } = way;
+  const placeShown = useShown({
+    task,
+    items,
+    events,
+    view: follow.view,
+    looking: unseen.looking,
+    online: !offline,
+  });
   const onPlace = useCallback(
     (key: string, y: number, height: number) => {
       place(key, y, height);
       note(key, y, height);
+      placeShown(key, y, height);
     },
-    [place, note],
+    [place, note, placeShown],
   );
   const jumpTo = (seq: number) => {
     clear();

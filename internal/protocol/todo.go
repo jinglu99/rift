@@ -93,10 +93,19 @@ type Todo struct {
 	Result string `json:"result,omitempty"`
 	// Rested means that its task is through with it, until that is at it again.
 	Rested bool `json:"rested,omitempty"`
+	// Decide is what the user has to decide about what came of it, in the words of its boss, and empty when that is nothing.
+	// Unsaid is set while the boss has yet to say so, which counts as something; what was through before Rift asked for that
+	// has neither (decision 0271).
+	Decide *string `json:"decide,omitempty"`
+	Unsaid bool    `json:"unsaid,omitempty"`
 	// ReplacedBy is what is done instead of a dropped one. ReplaceAsk is what a boss says is done instead of one it may
 	// not end by itself: the user is asked.
 	ReplacedBy *TodoRef `json:"replaced_by,omitempty"`
 	ReplaceAsk *TodoRef `json:"replace_ask,omitempty"`
+	// Settled is set while it is over, or put aside, without the user's own click. Kept means that they took it back from
+	// that: until its task is at it again only they end it.
+	Settled *TodoSettled `json:"settled,omitempty"`
+	Kept    bool         `json:"kept,omitempty"`
 	// Note is why it was put aside or dropped, RemindAt the day to ask about it again, as 2026-12-31.
 	Note      string `json:"note,omitempty"`
 	RemindAt  string `json:"remind_at,omitempty"`
@@ -111,6 +120,8 @@ type Todo struct {
 	Wait       TodoWait   `json:"wait,omitempty"`
 	// Shows is Column for clients that know all columns there are (decision 0229).
 	Shows TodoColumn `json:"shows,omitempty"`
+	// Read is set with WaitTest when it is only there to be read.
+	Read TodoRead `json:"read,omitempty"`
 	// Halt is set with WaitStopped, when it is known.
 	Halt *TodoHalt `json:"halt,omitempty"`
 	// Card is what the agent that does it says about its work.
@@ -202,6 +213,13 @@ type TodoChange struct {
 	// ReplacedBy is the id of what is done instead. From the user it goes with State dropped, or is empty to keep the
 	// thing a boss would have ended.
 	ReplacedBy *string `json:"replaced_by,omitempty"`
+	// Said is only for a boss: the user's own words that end the thing or put it aside, for riftd to find.
+	Said *string `json:"said,omitempty"`
+	// Decide is only for a boss: what the user has to decide, empty for nothing at all.
+	Decide *string `json:"decide,omitempty"`
+	// Read is only for the user, with State done: they read it before Rift took such things away by itself, and want it gone
+	// with the others.
+	Read bool `json:"read,omitempty"`
 }
 
 // TodoText is what the user writes about a thing: what is still wrong with it (POST /v1/todos/{id}/back), or a question

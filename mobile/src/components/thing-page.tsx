@@ -18,6 +18,7 @@ import {
 import { isEnded } from '@shared/ended';
 import { askedBy, handsIn, lineActs } from '@shared/line';
 import { routes } from '@shared/routes';
+import { backNote } from '@shared/settled';
 import type { Todo, TodoTalk } from '@shared/types';
 import { router } from 'expo-router';
 import {
@@ -48,6 +49,7 @@ import { Field } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
 import { Sheet, SheetItem } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
+import { TakenPart } from '@/components/took';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
@@ -157,6 +159,7 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
             {shown.title}
           </Text>
           {!!shown.text && <Markdown text={shown.text} />}
+          <TakenPart t={shown} now={now} />
           {partsOf(shown).map(([name, words]) => (
             <View key={name}>
               <Text style={[styles.name, { color: c.textSecondary }]}>
@@ -215,6 +218,11 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
               />
             )}
           </Acts>
+          {shown.settled && (
+            <Text style={[styles.small, { color: c.textTertiary }]}>
+              {backNote(shown)}
+            </Text>
+          )}
           {place === 'finished' && (
             <Text style={[styles.small, { color: c.textTertiary }]}>
               {online ? `${endedText.before}。` : awayToEnd('done')}

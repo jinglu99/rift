@@ -60,6 +60,8 @@ type Info struct {
 	Queues bool `json:"queues,omitempty"`
 	// SharesProjects means that it goes by what the user said of a project on their other devices (decision 0272).
 	SharesProjects bool `json:"shares_projects,omitempty"`
+	// Settles means that a boss on another device can take away what it keeps by the user's words (decision 0271).
+	Settles bool `json:"settles,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

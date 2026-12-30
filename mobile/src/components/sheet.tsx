@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
   AppState,
   KeyboardAvoidingView,
@@ -31,6 +31,15 @@ export function afterSheet(fn: () => void) {
   const late = setTimeout(go, 600);
 }
 
+// covers says how many things lie over the page, and useCovers that one does.
+export const covers = { open: 0 };
+export function useCovers() {
+  useEffect(() => {
+    covers.open++;
+    return () => void covers.open--;
+  }, []);
+}
+
 // What a sheet that scrolls by itself has: how high it may be, and how much of that the system's own bar lies over.
 export type SheetRoom = { room: number; bottom: number };
 
@@ -53,6 +62,7 @@ export function Sheet(props: {
   // Above the system's own bar, which on Android lies over the app.
   const bottom = Math.max(useSafeAreaInsets().bottom, space.lg);
   const { children } = props;
+  useCovers();
   return (
     <Modal
       transparent

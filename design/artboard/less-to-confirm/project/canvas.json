@@ -1,0 +1,128 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-30T07:00:00Z"
+ },
+ "title": "“等你”里只留真的在等你的",
+ "launch": {
+  "view": "canvas",
+  "page": "desk"
+ },
+ "pages": [
+  {
+   "id": "desk",
+   "name": "电脑"
+  },
+  {
+   "id": "phone",
+   "name": "手机"
+  },
+  {
+   "id": "rules",
+   "name": "规则"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 828,
+   "h": 940,
+   "title": "“等你”：现在 9 件，改后只剩 4 件",
+   "page": "desk"
+  },
+  "d-chat.dc.html": {
+   "x": 908,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "title": "总管按你的话收走：对话里留一块，能看原话、能拿回来",
+   "page": "desk"
+  },
+  "d-cases.dc.html": {
+   "x": 2428,
+   "y": 0,
+   "w": 1068,
+   "h": 836,
+   "title": "三种情况各自的样子，和说不清时怎么办",
+   "page": "desk"
+  },
+  "d-ended.dc.html": {
+   "x": 3576,
+   "y": 0,
+   "w": 1228,
+   "h": 840,
+   "title": "任务板的“已结束”：谁收的、按哪句话、怎么拿回来",
+   "page": "desk"
+  },
+  "p-panel.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 892,
+   "h": 1010,
+   "title": "手机：现在 9 件，改后 4 件",
+   "page": "phone"
+  },
+  "p-chat.dc.html": {
+   "x": 972,
+   "y": 0,
+   "w": 892,
+   "h": 1010,
+   "title": "手机：对话里收走、和要你亲手点的",
+   "page": "phone"
+  },
+  "p-ended.dc.html": {
+   "x": 1944,
+   "y": 0,
+   "w": 892,
+   "h": 1010,
+   "title": "手机任务板的“已结束”：谁收的、怎么拿回来",
+   "page": "phone"
+  },
+  "r-rules.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1000,
+   "h": 566,
+   "title": "哪种谁来收、什么时候收",
+   "page": "rules"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "d-chat.dc.html",
+  "d-cases.dc.html",
+  "d-ended.dc.html",
+  "p-panel.dc.html",
+  "p-chat.dc.html",
+  "p-ended.dc.html",
+  "r-rules.dc.html"
+ ],
+ "notes": {
+  "desk0": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "电脑：“等你”里只留真的在等你的",
+   "maxW": 1200,
+   "page": "desk"
+  },
+  "phone0": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "手机",
+   "maxW": 1200,
+   "page": "phone"
+  },
+  "rules0": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "哪种谁来收",
+   "maxW": 1200,
+   "page": "rules"
+  }
+ }
+}
