@@ -124,6 +124,8 @@ func TestMemoriesAreTheOwners(t *testing.T) {
 		{"GET", "/v1/legacy-memories", ""},
 		{"POST", "/v1/legacy-memories", `{"path":"/x","files":[]}`},
 		{"POST", "/v1/memory-sync", `{"scope":"user"}`},
+		{"POST", "/v1/memory-places", `{"places":{},"begun":true}`},
+		{"GET", "/v1/memory-plan", ""},
 	} {
 		for who, p := range map[string]*auth.Principal{"a guest": guest, "a delegated agent": delegated} {
 			if rec := send(remote, p, c.method, c.path, c.body); rec.Code != http.StatusForbidden {
@@ -134,6 +136,12 @@ func TestMemoriesAreTheOwners(t *testing.T) {
 	// Where memories go is settled on the device itself, and they are only exchanged between devices.
 	if rec := send(remote, owner, "PUT", "/v1/memory-scopes", `{"scope":"user","device_ids":["n1"]}`); rec.Code != 404 && rec.Code != 405 {
 		t.Errorf("picking devices from another one: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(remote, owner, "POST", "/v1/memory-plan", `{}`); rec.Code != 404 && rec.Code != 405 {
+		t.Errorf("letting them be shared from another one: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(local, owner, "POST", "/v1/memory-places", `{"begun":true}`); rec.Code != 404 {
+		t.Errorf("saying so over the local socket as another device would: %d", rec.Code)
 	}
 	if rec := send(local, owner, "POST", "/v1/memory-sync", `{"scope":"user"}`); rec.Code != 404 {
 		t.Errorf("syncing over the local socket: %d", rec.Code)

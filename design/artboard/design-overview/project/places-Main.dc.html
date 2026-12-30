@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>一张表：每种记忆在哪几台上</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./places/rift.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="sheet" style="width:1280px;height:480px"><h2>每种记忆在哪几台上</h2><p class="say">只在你自己账号的电脑和服务器之间传。别人分享来的设备、手机和服务端都不存。</p>
+<table><thead><tr><th style="width:190px">哪种记忆</th><th style="width:330px">现在</th><th style="width:400px">改好后</th><th>什么时候不传</th></tr></thead><tbody>
+<tr><td><b>总管的</b><small>怎么安排、谁负责什么</small></td><td>已经自动共用，在这位总管能用的设备上</td><td><b>不变</b>。两台说的对不上时，先不传</td><td>总管不能用的设备</td></tr>
+<tr><td><b>项目的，归总管管</b></td><td>只在记下它的那台。要逐个项目、逐台勾；勾了没有这个项目的设备也照传</td><td><b>有这个项目</b>，而且<b>总管能用</b>的设备，自动共用</td><td>没有这个项目，或者总管不能用；你移除过的</td></tr>
+<tr><td><b>项目的，没有总管</b></td><td>同上</td><td><b>有这个项目</b>的设备，自动共用</td><td>没有这个项目的；你移除过的</td></tr>
+<tr><td><b>文件夹的</b><small>没有仓库地址</small></td><td>只在这台</td><td><b>不变</b>。认不出别的设备上哪个是同一个</td><td>一直不传</td></tr>
+<tr><td><b>我的偏好</b><small>所有项目都用</small></td><td>自己勾设备，一开始只在这台</td><td><b>不变</b>，这次不动</td><td>没勾的</td></tr>
+</tbody></table></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":480}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

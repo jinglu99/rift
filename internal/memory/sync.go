@@ -1,12 +1,9 @@
 package memory
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"maps"
 	"net/http"
@@ -49,8 +46,10 @@ type meeting struct {
 	settled bool // neither lacked anything afterwards
 	keeps   bool // the other stays, and said that it has everything
 	tooOld  bool
-	away    bool // the other was offline when last looked for
-	silent  bool // it was online and did not answer
+	held    bool   // no text may go between the two now
+	stood   string // how this device stood to the scope then
+	away    bool   // the other was offline when last looked for
+	silent  bool   // it was online and did not answer
 	// apart is set while the other has memories of its own that the user has not agreed to mix.
 	apart *protocol.MemorySyncReply
 }
@@ -106,6 +105,8 @@ func (sh share) join(group string, list []protocol.MemoryMember) (next share, ch
 		next.group = group
 	}
 	for _, m := range list {
+		// That is noted by itself, by whoever may say so.
+		m.Picked = false
 		if m.DeviceID == "" || m.KeyHash == "" || m.N < 1 || m.N > maxChanges || len(m.DeviceID) > maxDeviceID {
 			continue
 		}
@@ -166,9 +167,29 @@ func marks(all map[string]protocol.Memory) []protocol.MemoryMark {
 	out := make([]protocol.MemoryMark, 0, len(all))
 	for _, id := range slices.Sorted(maps.Keys(all)) {
 		m := all[id]
-		out = append(out, protocol.MemoryMark{ID: id, Clock: m.Clock, N: m.N, By: m.By})
+		out = append(out, protocol.MemoryMark{ID: id, Clock: m.Clock, N: m.N, By: m.By, Deleted: m.Deleted})
 	}
 	return out
+}
+
+// toDrop are the ids of memories here that another device says were deleted, by someone who had seen what is here.
+func toDrop(all map[string]protocol.Memory, have []protocol.MemoryMark) (out []string) {
+	for _, h := range have {
+		if m, ok := all[h.ID]; ok && h.Deleted && !m.Deleted && Compare(m.Clock, h.Clock) == Before {
+			out = append(out, h.ID)
+		}
+	}
+	return out
+}
+
+// noText leaves only what says that something was deleted.
+func noText(ms []protocol.Memory) []protocol.Memory {
+	return slices.DeleteFunc(slices.Clone(ms), func(m protocol.Memory) bool { return !m.Deleted })
+}
+
+// gone are the ids of all that are deleted.
+func gone(all map[string]protocol.Memory, ids []string) []string {
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !all[id].Deleted })
 }
 
 // differ compares what is here with the marks of another device: lacks are the ids whose text it has and this device
@@ -301,12 +322,24 @@ func (s *Service) adopt(ctx context.Context, scope string, sh share, group strin
 	if err := s.Store.PutShare(ctx, scope, next); err != nil {
 		return sh, err
 	}
+	s.places().keepPicks(scope, func(id string) bool { return next.members[id].In })
 	s.touched(scope)
 	return next, nil
 }
 
 // Receive answers another of the account's computers or servers, which proved to have the key fromKey.
 func (s *Service) Receive(ctx context.Context, from, fromKey string, req protocol.MemorySync) (protocol.MemorySyncReply, error) {
+	r, err := s.receive(ctx, from, fromKey, req)
+	if err == nil && s.Stand != nil && !r.Held && req.Stand != nil && bound(req.Scope) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		st := s.stand(ctx, req.Scope)
+		r.Stand = &st
+	}
+	return r, err
+}
+
+func (s *Service) receive(ctx context.Context, from, fromKey string, req protocol.MemorySync) (protocol.MemorySyncReply, error) {
 	var none protocol.MemorySyncReply
 	self := s.Self()
 	if self == "" || from == "" || fromKey == "" || from == self || !Shareable(req.Scope) || len(req.Scope) > 1000 {
@@ -319,10 +352,6 @@ func (s *Service) Receive(ctx context.Context, from, fromKey string, req protoco
 		return none, err
 	}
 	known, listed := sh.members[from]
-	// One that was taken out still has to hear of it, and to hand over what it has.
-	if (!listed || known.In) && !s.may(req.Scope, from) {
-		return none, errNotShared
-	}
 	sender, named, senderIn := sh.says(req.Members, from)
 	if !named || sender.KeyHash != fromKey || listed && known.KeyHash != fromKey {
 		return none, errNotShared
@@ -330,6 +359,23 @@ func (s *Service) Receive(ctx context.Context, from, fromKey string, req protoco
 	me, picked, selfIn := sh.says(req.Members, self)
 	if picked && me.KeyHash != s.SelfKey() {
 		return none, errNotShared
+	}
+	s.hear(ctx, req.Scope, from, req.Stand)
+	s.notePicks(ctx, req.Scope, from, req.Members)
+	w := s.way(ctx, req.Scope, from, req.Stand)
+	// One that was taken out still has to hear of it, and to hand over what it has.
+	if leaving := listed && !known.In; !leaving && w.none() {
+		switch {
+		case req.Stand == nil:
+			return none, errNotShared
+		case listed && sh.active(self):
+			return s.dropped(ctx, req)
+		}
+		return protocol.MemorySyncReply{Held: true}, nil
+	}
+	// The user took this device off, and no device that shares the scope by itself may undo that.
+	if isRepo(req.Scope) && req.Stand != nil && sh.off(self) && req.Group != sh.group && !me.Picked {
+		return protocol.MemorySyncReply{Gone: true}, nil
 	}
 	// It did not answer a moment ago, but is there now: no reason to go on waiting.
 	if key := meetingKey(req.Scope, from); s.met[key].silent {
@@ -349,9 +395,9 @@ func (s *Service) Receive(ctx context.Context, from, fromKey string, req protoco
 			return protocol.MemorySyncReply{Gone: true}, nil
 		case !selfIn && !req.Probe:
 			sh, err = s.adopt(ctx, req.Scope, sh, req.Group, req.Members)
-			return protocol.MemorySyncReply{Group: sh.group, Members: sh.list()}, err
+			return protocol.MemorySyncReply{Group: sh.group, Members: s.members(req.Scope, sh)}, err
 		}
-		return s.consider(ctx, from, sh, req)
+		return s.consider(ctx, from, sh, req, w)
 	}
 	switch {
 	case listed && !known.In && !me.In && sh.alone(self):
@@ -362,42 +408,72 @@ func (s *Service) Receive(ctx context.Context, from, fromKey string, req protoco
 	case listed && known.In, req.Group == sh.group && (senderIn || !known.Gone || !sender.In):
 		// It shares this, was introduced by one that does, or is on its way out, whether it knows or not.
 		if req.Probe {
-			return protocol.MemorySyncReply{Group: sh.group, Members: sh.list()}, nil
+			return protocol.MemorySyncReply{Group: sh.group, Members: s.members(req.Scope, sh)}, nil
 		}
-		return s.compare(ctx, from, sh, req)
+		return s.compare(ctx, from, sh, req, w)
 	}
-	return s.consider(ctx, from, sh, req)
+	return s.consider(ctx, from, sh, req, w)
+}
+
+// dropped answers a device that no text may go to or come from now, but which shared the scope with this one: what was
+// deleted is deleted on both. Caller holds s.mu.
+func (s *Service) dropped(ctx context.Context, req protocol.MemorySync) (reply protocol.MemorySyncReply, err error) {
+	reply.Held = true
+	all, err := s.Store.Everything(ctx, req.Scope)
+	if err != nil {
+		return reply, err
+	}
+	stored, err := s.take(ctx, req.Scope, slices.DeleteFunc(noText(req.Memories), func(m protocol.Memory) bool { _, here := all[m.ID]; return !here }))
+	if stored {
+		s.touched(req.Scope)
+	}
+	if err == nil && req.Compare {
+		reply.Want = toDrop(all, req.Have)
+	}
+	return reply, err
 }
 
 // consider lets a device in that this one shares nothing with so far, once the user has agreed to what that mixes.
 // Caller holds s.mu.
-func (s *Service) consider(ctx context.Context, from string, sh share, req protocol.MemorySync) (protocol.MemorySyncReply, error) {
+func (s *Service) consider(ctx context.Context, from string, sh share, req protocol.MemorySync, w way) (protocol.MemorySyncReply, error) {
 	mine, err := s.Store.List(ctx, req.Scope, false)
 	if err != nil {
 		return protocol.MemorySyncReply{}, err
 	}
 	// One that shares the scope already brings its other devices, so there is something to agree to even with no memory.
 	apart := len(mine) > 0 || sh.active(s.Self())
+	// Where the devices follow from the scope, the user has settled that once for all.
+	if bound(req.Scope) && s.begun(req.Scope) && req.Stand != nil {
+		apart = false
+	}
 	agreed := slices.Contains(req.Agreed, s.Self())
 	for id, m := range sh.members {
 		agreed = agreed && (!m.In || slices.Contains(req.Agreed, id) || in(req.Members, id))
 	}
 	if req.Probe || apart && !agreed {
-		return protocol.MemorySyncReply{Group: sh.group, Members: sh.list(), Unmerged: apart, Count: len(mine)}, nil
+		return protocol.MemorySyncReply{Group: sh.group, Members: s.members(req.Scope, sh), Unmerged: apart, Count: len(mine)}, nil
 	}
-	return s.compare(ctx, from, sh, req)
+	return s.compare(ctx, from, sh, req, w)
 }
 
 // compare exchanges with a device that shares the scope, or is leaving it: what that still has to hand over is taken,
 // but it gets nothing. Caller holds s.mu.
-func (s *Service) compare(ctx context.Context, from string, sh share, req protocol.MemorySync) (reply protocol.MemorySyncReply, err error) {
+func (s *Service) compare(ctx context.Context, from string, sh share, req protocol.MemorySync, w way) (reply protocol.MemorySyncReply, err error) {
 	if sh, err = s.adopt(ctx, req.Scope, sh, req.Group, req.Members); err != nil {
 		return reply, err
 	}
-	reply.Group, reply.Members = sh.group, sh.list()
+	reply.Group, reply.Members = sh.group, s.members(req.Scope, sh)
 	// A device on its way out has nothing to ask of others, nor should they count on it.
 	if !sh.members[s.Self()].In {
 		return reply, nil
+	}
+	if !sh.members[from].In {
+		// What it hands over is taken by one that is to have it, whether or not the other still is.
+		mine := s.stand(ctx, req.Scope)
+		w = way{in: (mine.Has || !s.begun(req.Scope)) && s.allowed(req.Scope, mine, s.Self())}
+	}
+	if !w.in {
+		req.Memories = noText(req.Memories)
 	}
 	stored, err := s.take(ctx, req.Scope, req.Memories)
 	if stored {
@@ -411,10 +487,16 @@ func (s *Service) compare(ctx context.Context, from string, sh share, req protoc
 		return reply, err
 	}
 	lacks, gives := differ(all, req.Have)
+	if !w.in {
+		lacks = toDrop(all, req.Have)
+	}
+	if !w.out {
+		gives = gone(all, gives)
+	}
 	if reply.Want, err = s.notElsewhere(ctx, req.Scope, lacks); err != nil {
 		return reply, err
 	}
-	reply.Keeps = true
+	reply.Keeps = w.in
 	if sh.members[from].In {
 		reply.Memories, reply.More = batch(all, gives)
 	}
@@ -448,39 +530,17 @@ func (s *Service) post(ctx context.Context, m protocol.MemoryMember, req protoco
 	if m.KeyHash == "" || key != m.KeyHash {
 		return reply, errors.New("its key is not the one it was picked with")
 	}
-	var rt http.RoundTripper
-	if s.Dial != nil {
-		rt = s.Dial()
+	if s.Stand != nil && bound(req.Scope) {
+		s.mu.Lock()
+		st := s.stand(ctx, req.Scope)
+		req.Members = slices.Clone(req.Members)
+		for i, m := range req.Members {
+			req.Members[i].Picked = m.In && slices.Contains(s.places().k.Picked[req.Scope], m.DeviceID)
+		}
+		s.mu.Unlock()
+		req.Stand = &st
 	}
-	if rt == nil {
-		return reply, errors.New("not connected")
-	}
-	body, err := json.Marshal(req)
-	if err != nil {
-		return reply, fmt.Errorf("encode: %w", err)
-	}
-	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
-	defer cancel()
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("https://%s:%d/v1/memory-sync", m.DeviceID, protocol.Port), bytes.NewReader(body))
-	if err != nil {
-		return reply, err
-	}
-	hr.Header.Set("Content-Type", "application/json")
-	resp, err := rt.RoundTrip(hr)
-	if err != nil {
-		return reply, fmt.Errorf("%w: %v", errNoAnswer, err)
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
-		return reply, errTooOld
-	case resp.StatusCode/100 != 2:
-		return reply, fmt.Errorf("answered %d", resp.StatusCode)
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, MaxSyncBody)).Decode(&reply); err != nil {
-		return reply, fmt.Errorf("%w: %v", errNoAnswer, err)
-	}
-	return reply, nil
+	return reply, s.ask(ctx, m.DeviceID, "/v1/memory-sync", req, &reply)
 }
 
 // keeper is whether a device other than except may still take what this one has as it leaves.
@@ -510,14 +570,35 @@ func (s *Service) exchange(ctx context.Context, scope, device string) (how meeti
 		if err != nil || to.DeviceID == "" || self == "" {
 			return how, err
 		}
+		s.mu.Lock()
 		req := protocol.MemorySync{Scope: scope, Group: sh.group, Members: sh.list(), Agreed: strings.Fields(to.agreed)}
+		stand := s.stand(ctx, scope)
+		how.stood = s.stood(stand, device)
+		mayGet := !bound(scope) || s.allowed(scope, stand, self) && s.allowed(scope, stand, device)
+		s.mu.Unlock()
+		staying := sh.members[self].In
 		// One taken out is only told so; what it still has comes from it.
 		if to.In && sh.active(self) {
 			req.Compare, req.Have = true, marks(all)
 		}
+		if to.In && staying && !mayGet {
+			// It is told no more than what to drop.
+			req.Have = slices.DeleteFunc(req.Have, func(h protocol.MemoryMark) bool { return !h.Deleted })
+			if len(req.Have) == 0 {
+				how.held, how.settled = true, true
+				return how, nil
+			}
+		}
 		r, err := s.post(ctx, to.MemoryMember, req)
 		if err != nil {
 			return how, err
+		}
+		s.mu.Lock()
+		s.hear(ctx, scope, device, r.Stand)
+		w := s.way(ctx, scope, device, r.Stand)
+		s.mu.Unlock()
+		if r.Held {
+			w, r.Group, r.Members, r.Memories = way{}, "", nil, nil
 		}
 		if r.Unmerged {
 			how.apart = &r
@@ -536,6 +617,12 @@ func (s *Service) exchange(ctx context.Context, scope, device string) (how meeti
 			r.Group, r.Members, r.Want, r.Memories = "", []protocol.MemoryMember{to.MemoryMember}, nil, nil
 		}
 		// Before anything of the other is merged in here, so that it too sees texts written apart.
+		if staying && !w.out {
+			r.Want = gone(all, r.Want)
+		}
+		if !w.in {
+			r.Memories = noText(r.Memories)
+		}
 		give, more := batch(all, r.Want)
 		if len(give) > 0 {
 			req.Compare, req.Have, req.Memories = false, nil, give
@@ -546,6 +633,7 @@ func (s *Service) exchange(ctx context.Context, scope, device string) (how meeti
 		s.mu.Lock()
 		stored := false
 		if sh, err = s.Store.Share(ctx, scope); err == nil {
+			s.notePicks(ctx, scope, device, r.Members)
 			sh, err = s.adopt(ctx, scope, sh, r.Group, r.Members)
 		}
 		if err == nil && sh.members[self].In && sh.members[device].In {
@@ -558,7 +646,7 @@ func (s *Service) exchange(ctx context.Context, scope, device string) (how meeti
 			return how, err
 		}
 		if len(r.Want) == 0 && len(r.Memories) == 0 {
-			how.settled, how.keeps = true, r.Keeps
+			how.settled, how.keeps, how.held = true, r.Keeps, r.Held
 			return how, nil
 		}
 		if len(give) == 0 && !stored && !more && !r.More {
@@ -579,6 +667,7 @@ func (s *Service) Sync(ctx context.Context) {
 	}
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
+	s.tellPlaces(ctx)
 	s.follow(ctx)
 	shares, err := s.Store.Shares(ctx)
 	if err != nil {
@@ -600,7 +689,7 @@ func (s *Service) Sync(ctx context.Context) {
 		for _, id := range slices.Sorted(maps.Keys(members)) {
 			m := members[id]
 			// Whoever is leaving hands over to one that stays; whoever stays reminds the ones leaving.
-			if id == self || m.In && !s.may(scope, id) || !m.In && (m.Gone || !staying) || !s.due(scope, id, online[id] && !down[id]) {
+			if id == self || !m.In && (m.Gone || !staying) || m.In && s.shutOut(ctx, scope, id) || !s.due(ctx, scope, id, online[id] && !down[id]) {
 				continue
 			}
 			down[id] = errors.Is(s.meet(ctx, scope, id), errNoAnswer)
@@ -608,8 +697,22 @@ func (s *Service) Sync(ctx context.Context) {
 	}
 }
 
+// shutOut is whether there is nothing to say to a device about a scope: it may not have it, and would not understand to
+// only drop what was deleted.
+func (s *Service) shutOut(ctx context.Context, scope, device string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return bound(scope) && !s.tells(device) && !s.may(ctx, scope, device)
+}
+
+// stood is what a talk with a device went by: once that is another, there is something to say again, as when the other
+// was updated or put back to an earlier Rift.
+func (s *Service) stood(st protocol.MemoryStand, device string) string {
+	return fmt.Sprint(s.tells(device), written(st))
+}
+
 // due is whether there is a reason to talk to a device now.
-func (s *Service) due(scope, device string, online bool) bool {
+func (s *Service) due(ctx context.Context, scope, device string, online bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := meetingKey(scope, device)
@@ -628,7 +731,7 @@ func (s *Service) due(scope, device string, online bool) bool {
 	if last.settled {
 		wait = lookAgain
 	}
-	return !met || last.away || !last.silent && last.rev != s.revs[scope] || time.Since(last.at) >= wait
+	return !met || last.away || !last.silent && (last.rev != s.revs[scope] || last.stood != "" && last.stood != s.stood(s.stand(ctx, scope), device)) || time.Since(last.at) >= wait
 }
 
 // meet exchanges with a device and notes how it went. If this device was taken out and the other stays and has

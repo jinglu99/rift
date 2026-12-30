@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   agreedTo,
+  askText,
+  bossScopes,
   difference,
   legacyLeft,
   legacyPicked,
@@ -9,10 +11,16 @@ import {
   memoryProblem,
   mergeText,
   pickedDevices,
+  placeBrief,
+  placeRows,
+  planCards,
+  planWaits,
   projectScopes,
+  sameTitles,
   scopeName,
   searchMemories,
   shareRows,
+  whoseText,
 } from '../../shared/memory';
 import { routes } from '../../shared/routes';
 import { conversation, feed, toolLabel } from '../../shared/state';
@@ -23,7 +31,9 @@ import type {
   MemoryDevice,
   MemoryDeviceState,
   MemoryNote,
+  MemoryPlan,
   MemoryScopeView,
+  MemoryWhy,
 } from '../../shared/types';
 import { visibleCategories } from '../../shared/settingsnav';
 
@@ -270,5 +280,198 @@ describe('memory routes', () => {
     expect(
       routes.setMemoryDevices({ scope: 'user', device_ids: ['a'] }),
     ).toMatchObject({ method: 'PUT', path: '/v1/memory-scopes' });
+  });
+});
+
+describe('where the memories of a project are', () => {
+  const rows = [
+    { id: 'a', name: '书房（本机）', online: true },
+    { id: 'b', name: '客厅', online: true },
+    { id: 'c', name: '公司', online: false },
+  ];
+  const auto = (extra: Partial<MemoryScopeView> = {}) =>
+    view({ auto: true, elsewhere: [], ...extra });
+  const other = (why: MemoryWhy, id = 'b', extra = {}) =>
+    placeRows(
+      auto({ elsewhere: [{ device_id: id, state: 'absent', why }], ...extra }),
+      rows,
+    )[1];
+
+  it('says of each device why it has them or not, and never that it has none where that is not known', () => {
+    expect(other('no_project')).toMatchObject({
+      dot: 'none',
+      why: '没有这个项目，不传',
+    });
+    expect(other('no_project').act).toBeUndefined();
+    expect(other('paused')).toMatchObject({
+      why: '有这个项目，开始共用后会放',
+      act: 'off',
+    });
+    expect(other('not_allowed', 'b', { bosses: ['小北'] }).why).toBe(
+      '「小北」不能用这台，不传',
+    );
+    expect(other('off')).toMatchObject({ why: '你移除过，不传', act: 'on' });
+    expect(other('old').why).toContain('需要更新 Rift');
+    expect(other('unseen', 'c').why).toBe('离线，还不知道那台有没有这个项目');
+    expect(other('apart').why).toContain('还没对上，先不传');
+    expect(other('soon', 'c').state).toBe('离线，上线后送达');
+    expect(other('soon').state).toBe('正在同步');
+    // One that says something this client does not know yet is not taken for one without the project.
+    expect(other('later' as MemoryWhy).why).toContain('还没问到');
+  });
+
+  it('says of a device that no longer fits that it keeps what it has', () => {
+    const [, b] = placeRows(
+      auto({
+        devices: [
+          { device_id: 'a', state: 'self' },
+          { device_id: 'b', state: 'outside', why: 'no_project' },
+        ],
+      }),
+      rows,
+    );
+    expect(b).toMatchObject({
+      dot: 'warn',
+      why: '没有这个项目，不再更新，以前的还在',
+      act: 'drop',
+    });
+  });
+
+  it('is brief in the list', () => {
+    const none = {
+      device_id: 'b',
+      state: 'absent',
+      why: 'no_project',
+    } as const;
+    expect(placeBrief(auto({ elsewhere: [none] }), rows)).toMatchObject({
+      rows: [{ id: 'a' }],
+      only: '其他设备上没有这个项目',
+    });
+    expect(
+      placeBrief(
+        auto({
+          elsewhere: [none, { device_id: 'c', state: 'absent', why: 'unseen' }],
+        }),
+        rows,
+      ).only,
+    ).toBe('只在这台');
+    const both = placeBrief(
+      auto({
+        devices: [
+          { device_id: 'a', state: 'self' },
+          { device_id: 'c', state: 'waiting' },
+        ],
+        elsewhere: [none],
+      }),
+      rows,
+    );
+    expect(both.only).toBe('');
+    expect(both.rows.map((r) => r.state)).toEqual(['8 条', '离线，上线后送达']);
+  });
+
+  it('asks where the project went to a boss that may use more devices', () => {
+    const v = auto({
+      bosses: ['阿橙'],
+      were_bosses: ['小北'],
+      elsewhere: [{ device_id: 'b', state: 'absent', why: 'ask' }],
+    });
+    expect(askText(v, rows)).toEqual({
+      ids: ['b'],
+      text: '这个项目从「小北」改归「阿橙」，客厅 也能放了。以前记的 8 条还没有送过去，新记的也先不送。',
+      button: '送到 客厅',
+    });
+    expect(askText(auto(), rows)).toBeNull();
+    const there = {
+      device_id: 'b',
+      state: 'absent',
+      why: 'ask_there',
+    } as const;
+    expect(askText(auto({ elsewhere: [there] }), rows)).toBeNull();
+  });
+
+  it('says whose it is', () => {
+    expect(whoseText(auto())).toBe('没有归总管');
+    expect(whoseText(auto({ bosses: ['阿橙'] }))).toBe(
+      '归「阿橙」管，它不限设备',
+    );
+    expect(whoseText(auto({ bosses: ['小北'], limited: true }))).toContain(
+      '只放在它能用的设备上',
+    );
+  });
+
+  it('shows before it begins where each project goes, and names only those nothing changes for', () => {
+    const plan: MemoryPlan = {
+      begun: false,
+      projects: [
+        {
+          scope: 'repo:x/app#',
+          name: '记账',
+          bosses: ['小北'],
+          limited: true,
+          devices: [
+            { device_id: 'a', count: 34, picked: true },
+            { device_id: 'b', count: 5 },
+            { device_id: 'c', count: 0, why: 'unseen' },
+          ],
+        },
+        {
+          scope: 'repo:x/site#',
+          name: '官网',
+          devices: [
+            { device_id: 'a', count: 4 },
+            { device_id: 'b', count: 0, why: 'no_project' },
+          ],
+        },
+        {
+          scope: 'repo:x/old#',
+          name: '旧的',
+          devices: [
+            { device_id: 'a', count: 2 },
+            { device_id: 'b', count: 2, why: 'no_project', picked: true },
+          ],
+        },
+      ],
+    };
+    const { cards, same } = planCards(plan, rows);
+    expect(same).toEqual(['官网']);
+    expect(cards.map((c) => c.name)).toEqual(['记账', '旧的']);
+    expect(cards[0]).toMatchObject({
+      whose: '归「小北」管，只放在它能用的设备上',
+      together: '合到一起最多 39 条',
+    });
+    expect(cards[0].rows.map((r) => `${r.name}：${r.why} ${r.state}`)).toEqual([
+      '书房（本机）：会放，以前选过，现在也在同步 现在 34 条',
+      '客厅：会放 现在 5 条',
+      '公司：离线，不知道有没有这个项目 ',
+    ]);
+    expect(cards[0].rows.map((r) => r.act)).toEqual([
+      undefined,
+      'off',
+      undefined,
+    ]);
+    // What was picked by hand for a device without the project stops there: that is said too.
+    expect(cards[1].rows[1]).toMatchObject({
+      dot: 'warn',
+      why: '没有这个项目，不放，已有的留着、不再更新',
+    });
+    expect(planWaits(plan)).toBe(true);
+    expect(planWaits({ ...plan, begun: true })).toBe(false);
+    expect(planWaits({ begun: false, projects: [plan.projects[1]] })).toBe(
+      false,
+    );
+    expect(planWaits(null)).toBe(false);
+  });
+
+  it('keeps what bosses remember apart from projects', () => {
+    const all = [view(), view({ scope: 'cat:work', name: '小北的记忆' })];
+    expect(projectScopes(all).map((v) => v.name)).toEqual(['app']);
+    expect(bossScopes(all).map((v) => v.name)).toEqual(['小北的记忆']);
+  });
+
+  it('finds those with the same title', () => {
+    const m = (id: string, title: string) => ({ id, title }) as Memory;
+    expect([
+      ...sameTitles([m('1', '发布'), m('2', ' 发布'), m('3', '端口')]),
+    ]).toEqual(['1', '2']);
   });
 });

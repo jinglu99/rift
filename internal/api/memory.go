@@ -25,6 +25,10 @@ type Memories interface {
 	SetDevices(ctx context.Context, req protocol.SetMemoryDevicesRequest) (protocol.SetMemoryDevicesResponse, error)
 	// Receive answers another of the account's devices; keyHash is the key that device proved to have.
 	Receive(ctx context.Context, fromDevice, keyHash string, req protocol.MemorySync) (protocol.MemorySyncReply, error)
+	// Begin lets the memories of projects be shared by the devices they belong on.
+	Begin(ctx context.Context)
+	// ReceivePlaces answers how this device stands to each scope, and hears the same of another.
+	ReceivePlaces(ctx context.Context, fromDevice string, req protocol.MemoryPlaces) (protocol.MemoryPlaces, error)
 	// Sync talks to the devices that share something with this one; it runs whenever those were seen anew.
 	Sync(ctx context.Context)
 }
@@ -50,6 +54,16 @@ func (s Services) mountMemories(mux *http.ServeMux) {
 			v, err := m.Receive(r.Context(), from.Device, from.KeyHash, req)
 			memoryReply(w, v, err)
 		}))
+		mux.Handle("POST /v1/memory-places", s.ownComputer(memorySyncOnly, func(w http.ResponseWriter, r *http.Request) {
+			var req protocol.MemoryPlaces
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, memory.MaxSyncBody)).Decode(&req); err != nil {
+				writeError(w, http.StatusBadRequest, "请求格式不对")
+				return
+			}
+			from, _ := auth.From(r.Context())
+			v, err := m.ReceivePlaces(r.Context(), from.Device, req)
+			memoryReply(w, v, err)
+		}))
 	} else {
 		mux.Handle("PUT /v1/memory-scopes", owned(func(r *http.Request, req protocol.SetMemoryDevicesRequest) (any, error) {
 			v, err := m.SetDevices(r.Context(), req)
@@ -64,6 +78,13 @@ func (s Services) mountMemories(mux *http.ServeMux) {
 			return struct{}{}, s.Tasks.JoinMemoryScope(r.Context(), req.Scope)
 		}))
 	}
+	if !s.Remote {
+		// Like the picking of devices, that is for the user on one of them, and never for an agent.
+		mux.Handle("POST /v1/memory-plan", owned(func(r *http.Request, _ struct{}) (any, error) {
+			m.Begin(r.Context())
+			return s.Tasks.MemoryPlan(r.Context())
+		}))
+	}
 	get := func(do func(*http.Request) (any, error)) http.Handler {
 		return ownerGuard(memoryOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 			v, err := do(r)
@@ -71,6 +92,7 @@ func (s Services) mountMemories(mux *http.ServeMux) {
 		})
 	}
 	mux.Handle("GET /v1/memory-scopes", get(func(r *http.Request) (any, error) { return s.Tasks.MemoryScopes(r.Context()) }))
+	mux.Handle("GET /v1/memory-plan", get(func(r *http.Request) (any, error) { return s.Tasks.MemoryPlan(r.Context()) }))
 	mux.Handle("GET /v1/memories", get(func(r *http.Request) (any, error) {
 		return m.List(r.Context(), r.URL.Query().Get("scope"), r.URL.Query().Get("deleted") == "1")
 	}))

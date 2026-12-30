@@ -327,6 +327,10 @@ export const routes = {
   // Which devices share memories decides where the text goes, so it is settled on this device's socket only.
   setMemoryDevices: (req: SetMemoryDevicesRequest) =>
     r('PUT', '/v1/memory-scopes', req),
+  memoryPlan: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/memory-plan')),
+  // That lets text go to other devices, so it is said on this device's socket too.
+  shareMemories: () => r('POST', '/v1/memory-plan', {}),
   joinMemoryScope: (scope: unknown) =>
     r('POST', '/v1/memory-scopes/join', { scope: s(scope) }),
   // With deleted, those that can still be brought back.

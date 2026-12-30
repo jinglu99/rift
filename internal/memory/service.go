@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -17,8 +18,11 @@ import (
 )
 
 const (
-	maxPerScope = 300
-	maxFound    = 20
+	// manyPerScope is when an agent is told to put some together. Devices that begin to share a scope can bring any
+	// number, so only what this device wrote itself is bounded, and nothing new is refused for what came from others.
+	manyPerScope = 300
+	maxPerDevice = 1000
+	maxFound     = 20
 )
 
 // UserScope holds what applies to the user in every project.
@@ -33,11 +37,11 @@ const (
 // RepoScope is the project in dir of the repository at remote, the same on every device that has it.
 func RepoScope(remote, dir string) string { return repoPrefix + remote + "#" + dir }
 
-// RepoOf is the repository a scope is about.
-func RepoOf(scope string) (remote string, ok bool) {
+// RepoOf is the repository a scope is about, and where in it the project is.
+func RepoOf(scope string) (remote, dir string, ok bool) {
 	rest, ok := strings.CutPrefix(scope, repoPrefix)
-	remote, _, _ = strings.Cut(rest, "#")
-	return remote, ok
+	remote, dir, _ = strings.Cut(rest, "#")
+	return remote, dir, ok
 }
 
 // FolderScope is a project that is in no repository with an address. Nothing says which folder of another device would
@@ -55,6 +59,9 @@ type Reach struct {
 	// Project and Category are scopes; empty when it is in none.
 	Project  string
 	Category string
+	// Before is what the project's folder remembered until it got its repository, where the user has not put the two
+	// together yet; it can be read, and stays on this device.
+	Before string
 	// Others are the projects a boss looks after.
 	Others []Named
 }
@@ -63,11 +70,14 @@ type Reach struct {
 type Named struct {
 	Name  string
 	Scope string
+	// Away names the devices that have the project when this one has not. What is noted of it here goes to them; what
+	// they have is looked up there, so that a search or a read leaves the scope out.
+	Away string
 }
 
 func (r Reach) scopes() []string {
 	var out []string
-	for _, s := range []string{r.Project, r.Category} {
+	for _, s := range []string{r.Project, r.Before, r.Category} {
 		if s != "" {
 			out = append(out, s)
 		}
@@ -76,6 +86,13 @@ func (r Reach) scopes() []string {
 		out = append(out, o.Scope)
 	}
 	return append(out, UserScope)
+}
+
+// here are the scopes this device can answer for by itself.
+func (r Reach) here() []string {
+	return slices.DeleteFunc(r.scopes(), func(s string) bool {
+		return slices.ContainsFunc(r.Others, func(o Named) bool { return o.Scope == s && o.Away != "" })
+	})
 }
 
 // place is the scope a new memory goes to.
@@ -152,24 +169,30 @@ type Service struct {
 	Dial func() http.RoundTripper
 	// Nudge is called after a change other devices may want, to have Sync run; nil leaves that to whoever runs it.
 	Nudge func()
-	// Usual are the devices a project starts to share with when it gets its first memory; nil means none.
-	Usual func() []string
 	// Categories are the categories there are; nil means none.
 	Categories func() []string
-	// May is whether a device may have what is in scope; nil means every device of the account may.
-	May func(scope, device string) bool
+	// Stand is how this device stands to a scope: whether its project is here, whose that is and which devices it allows.
+	// Without it every device of the account may have everything, and the user picks them. Here are the scopes of the
+	// projects on this device.
+	Stand func(scope string) protocol.MemoryStand
+	Here  func() []string
+	// Kept is what is noted of that; nil keeps it in memory only.
+	Kept *Places
 	// RetryEvery is how long to wait before trying a device again that could not be reached; 0 is a minute.
 	RetryEvery time.Duration
 
 	// syncMu keeps two runs of Sync from saying the same thing twice.
 	syncMu sync.Mutex
 
-	// starting are the new projects being given to the usual devices.
-	starting sync.WaitGroup
 	// mu covers what follows and every read-then-write of Store. It is never held while talking to anyone.
 	mu   sync.Mutex
 	revs map[string]int64 // by scope: local changes since riftd started
 	met  map[string]meeting
+	// told is how the other devices said they stand to each scope, by device; asked are those that said all of it, and
+	// toldAt when this device last told them the same.
+	told   map[string]map[string]protocol.MemoryStand
+	asked  map[string]bool
+	toldAt map[string]toldPlaces
 }
 
 // Agent does what a task's agent asks for, within r and the user's own memories.
@@ -180,6 +203,9 @@ func (s *Service) Agent(ctx context.Context, r Reach, req protocol.AgentMemoryRe
 		return s.save(ctx, r, req, w)
 	case protocol.MemoryRead:
 		m, err := s.get(ctx, r, req.ID)
+		if errors.Is(err, errGone) || err == nil && !slices.Contains(r.here(), m.Scope) {
+			return "", nil, s.gone(ctx, r)
+		}
 		if err != nil {
 			return "", nil, err
 		}
@@ -191,6 +217,48 @@ func (s *Service) Agent(ctx context.Context, r Reach, req protocol.AgentMemoryRe
 		return s.remove(ctx, r, req.ID, w)
 	}
 	return "", nil, &Error{http.StatusBadRequest, "不认识的操作"}
+}
+
+// gone says that a memory is not here, and which devices may have it still to send.
+func (s *Service) gone(ctx context.Context, r Reach) error {
+	if late := s.late(ctx, r.here()); late != "" {
+		return &Error{errGone.Status, errGone.Msg + late}
+	}
+	return errGone
+}
+
+// late are the devices that share one of scopes and may have something new that has not come yet.
+func (s *Service) late(ctx context.Context, scopes []string) string {
+	own, self := s.own(), s.Self()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var notes []string
+	for _, scope := range scopes {
+		sh, err := s.Store.Share(ctx, scope)
+		if err != nil || !sh.members[self].In {
+			continue
+		}
+		for _, id := range slices.Sorted(maps.Keys(sh.members)) {
+			d, mine := own[id]
+			last := s.met[meetingKey(scope, id)]
+			why := "还没同步完"
+			switch {
+			case !mine || !sh.members[id].In || last.held:
+				continue
+			case !d.Online:
+				why = "离线，它新记的可能还没送来"
+			case last.settled:
+				continue
+			}
+			if n := "「" + d.Info.Name + "」" + why; !slices.Contains(notes, n) {
+				notes = append(notes, n)
+			}
+		}
+	}
+	if len(notes) == 0 {
+		return ""
+	}
+	return "\n" + strings.Join(notes, "；") + "。"
 }
 
 // get answers the same for a memory out of reach as for one that does not exist.
@@ -237,19 +305,40 @@ func (s *Service) save(ctx context.Context, r Reach, req protocol.AgentMemoryReq
 	if err != nil {
 		return "", nil, err
 	}
-	return fmt.Sprintf("已记住：%s（编号：%s，版本：%s）", next.Title, next.ID, version(next)), noteOf(next, next.Title, change), nil
+	return fmt.Sprintf("已记住：%s（编号：%s，版本：%s）", next.Title, next.ID, version(next)) + s.crowded(ctx, next.Scope), noteOf(next, next.Title, change), nil
 }
 
 // room refuses one more memory in a scope that is full.
 func (s *Service) room(ctx context.Context, scope string) error {
-	all, err := s.Store.List(ctx, scope, false)
+	self, err := s.writer(ctx)
 	if err != nil {
 		return err
 	}
-	if len(all) >= maxPerScope {
-		return &Error{http.StatusConflict, fmt.Sprintf("这里已经有 %d 条记忆，存不下了。请先合并相近的或删掉过时的", maxPerScope)}
+	_, own, err := s.Store.Count(ctx, scope, self)
+	if err != nil {
+		return err
+	}
+	if own >= maxPerDevice {
+		return &Error{http.StatusConflict, fmt.Sprintf("这台设备在这里已经记了 %d 条，存不下了。请先合并相近的或删掉过时的", maxPerDevice)}
 	}
 	return nil
+}
+
+// crowded asks an agent to tidy up a scope that has become hard to find anything in; empty while it has not.
+func (s *Service) crowded(ctx context.Context, scope string) string {
+	all, _, err := s.Store.Count(ctx, scope, "")
+	if err != nil || all <= manyPerScope {
+		return ""
+	}
+	return fmt.Sprintf("\n这里已经有 %d 条记忆，不好找了。有空时把相近的合并、过时的删掉。", all)
+}
+
+// writer is who this device writes as.
+func (s *Service) writer(ctx context.Context) (string, error) {
+	if self := s.Self(); self != "" {
+		return self, nil
+	}
+	return s.Store.LocalID(ctx)
 }
 
 // check refuses what must not be kept: too long, or with something in it that is, or unless sure says otherwise looks
@@ -275,12 +364,9 @@ func (s *Service) check(m protocol.Memory, sure bool) error {
 
 // write stores m, changed from prev, as written by this device now. Caller holds s.mu.
 func (s *Service) write(ctx context.Context, m protocol.Memory, prev *protocol.Memory, w Writer) (protocol.Memory, error) {
-	device := s.Self()
-	if device == "" {
-		var err error
-		if device, err = s.Store.LocalID(ctx); err != nil {
-			return m, err
-		}
+	device, err := s.writer(ctx)
+	if err != nil {
+		return m, err
 	}
 	// A task is named after what the user said first, which may hold anything, and the name goes where the memory goes.
 	if w.TaskTitle != "" {
@@ -290,20 +376,12 @@ func (s *Service) write(ctx context.Context, m protocol.Memory, prev *protocol.M
 	}
 	m.TaskID, m.TaskTitle, m.UpdatedAt = w.TaskID, w.TaskTitle, s.Store.now().UTC().Format(timeFormat)
 	m, m.Conflict, m.Version = Stamp(m, device), false, ""
-	first := false
-	if prev == nil {
-		var err error
-		if first, err = s.Store.Untouched(ctx, m.Scope); err != nil {
-			return m, err
-		}
-	}
 	if err := s.Store.Put(ctx, m, prev, false); err != nil {
 		return m, err
 	}
+	// What it was noted under counts from the first one on.
+	s.stand(ctx, m.Scope)
 	s.touched(m.Scope)
-	if first {
-		s.starting.Go(func() { s.startSharing(m.Scope) })
-	}
 	return m, nil
 }
 
@@ -334,16 +412,36 @@ func noteOf(m protocol.Memory, title string, change protocol.MemoryChange) *prot
 
 // search finds the memories with every word of query in them, those with it in the title first. No words find all.
 func (s *Service) search(ctx context.Context, r Reach, query string) (string, error) {
+	found, err := s.find(ctx, r.here(), query)
+	if err != nil {
+		return "", err
+	}
+	if len(found) == 0 {
+		return "这台设备上没有找到相关的记忆，别的设备上记的不一定在这里" + s.late(ctx, r.here()), nil
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "找到 %d 条，用 read_memory 看全文：", len(found))
+	for i, m := range found {
+		if i == maxFound {
+			fmt.Fprintf(&b, "\n还有 %d 条没有列出，请换更具体的词。", len(found)-i)
+			break
+		}
+		fmt.Fprintf(&b, "\n%s", Entry(m))
+	}
+	return b.String(), nil
+}
+
+func (s *Service) find(ctx context.Context, scopes []string, query string) ([]protocol.Memory, error) {
 	words := strings.Fields(strings.ToLower(query))
 	type hit struct {
 		m     protocol.Memory
 		place int
 	}
 	var hits []hit
-	for _, scope := range r.scopes() {
+	for _, scope := range scopes {
 		all, err := s.Store.List(ctx, scope, false)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		for _, m := range all {
 			place := 0
@@ -366,24 +464,45 @@ func (s *Service) search(ctx context.Context, r Reach, query string) (string, er
 			}
 		}
 	}
-	if len(hits) == 0 {
-		return "这台设备上没有找到相关的记忆，别的设备上记的不一定在这里", nil
-	}
 	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(a.place, b.place) })
-	var b strings.Builder
-	fmt.Fprintf(&b, "找到 %d 条，用 read_memory 看全文：", len(hits))
+	out := make([]protocol.Memory, len(hits))
 	for i, h := range hits {
-		if i == maxFound {
-			fmt.Fprintf(&b, "\n还有 %d 条没有列出，请换更具体的词。", len(hits)-i)
-			break
-		}
-		fmt.Fprintf(&b, "\n%s", entry(h.m))
+		out[i] = h.m
 	}
-	return b.String(), nil
+	return out, nil
 }
 
-// entry is a memory's one line in a list.
-func entry(m protocol.Memory) string {
+// Look is what a boss on another device finds in scopes, or reads there: no more of a memory than it is to see. more is
+// how many were left out.
+func (s *Service) Look(ctx context.Context, scopes []string, req protocol.AgentMemoryRequest) (out []protocol.Memory, more int, err error) {
+	if req.Action == protocol.MemoryRead {
+		m, err := s.Store.Get(ctx, req.ID)
+		if errors.Is(err, ErrNotFound) || err == nil && (m.Deleted || !slices.Contains(scopes, m.Scope)) {
+			return nil, 0, nil
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, m)
+	} else {
+		if out, err = s.find(ctx, scopes, req.Query); err != nil {
+			return nil, 0, err
+		}
+		if len(out) > maxFound {
+			out, more = out[:maxFound], len(out)-maxFound
+		}
+		for i := range out {
+			out[i].Body = ""
+		}
+	}
+	for i, m := range out {
+		out[i] = protocol.Memory{ID: m.ID, Scope: m.Scope, Title: m.Title, Summary: m.Summary, Body: m.Body, N: m.N, By: m.By, UpdatedAt: m.UpdatedAt}
+	}
+	return out, more, nil
+}
+
+// Entry is a memory's one line in a list.
+func Entry(m protocol.Memory) string {
 	// One that came from another device may hold line breaks this device would not have stored.
 	line := "- [" + m.ID + "] " + oneLine(m.Title)
 	if m.Summary != "" {
@@ -398,6 +517,11 @@ func describe(m protocol.Memory) string {
 	if m.Scope == UserScope {
 		whose = "用户在所有项目里的偏好"
 	}
+	return Describe(m, whose)
+}
+
+// Describe is a memory in full, with whose it is in words.
+func Describe(m protocol.Memory, whose string) string {
 	day, _, _ := strings.Cut(m.UpdatedAt, "T")
 	return fmt.Sprintf("标题：%s\n摘要：%s\n范围：%s\n编号：%s\n版本：%s\n最后修改：%s\n\n%s", m.Title, m.Summary, whose, m.ID, version(m), day, m.Body)
 }
@@ -413,16 +537,12 @@ func randomID() string {
 	return hex.EncodeToString(b)
 }
 
-// Adopt gives a project's memories to the repository its folder has become part of. Where other devices share that, they
-// wait for Join: the user was told that they stay on this device.
+// Adopt gives a project's memories to the repository its folder has become part of. Where other devices could get them by
+// that, they wait for Join: the user was told that they stay on this device.
 func (s *Service) Adopt(ctx context.Context, folder, repo string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sh, err := s.Store.Share(ctx, repo)
-	if err != nil {
-		return err
-	}
-	if self := s.Self(); sh.active(self) && !sh.alone(self) {
+	if s.Self() != "" {
 		return nil
 	}
 	return s.join(ctx, folder, repo)
@@ -447,5 +567,6 @@ func (s *Service) join(ctx context.Context, folder, repo string) error {
 func (s *Service) Forget(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.Store.DeleteAll(ctx)
+	s.told, s.asked, s.toldAt = nil, nil, nil
+	return errors.Join(s.Store.DeleteAll(ctx), s.places().forget())
 }

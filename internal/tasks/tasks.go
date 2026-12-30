@@ -154,6 +154,8 @@ type Options struct {
 	Memory Memory
 	// MemoryOn is the device's switch for Memory; nil means on.
 	MemoryOn func() bool
+	// ProjectsMoved is called when a project came or went, or may be another boss's now; nil for nobody to tell.
+	ProjectsMoved func()
 	// Clock tells sleep from time passing, and Now what time it is; nil are the real ones.
 	Clock wake.Clock
 	Now   func() time.Time
@@ -217,6 +219,10 @@ type Manager struct {
 	cleanOnce       sync.Once
 
 	repoMu sync.Mutex
+	// placedAll are the projects here with their repositories, as of placedAt.
+	placedMu  sync.Mutex
+	placedAll []placed
+	placedAt  time.Time
 	// calls are what other devices asked for lately; outMu is held while reports are sent to them.
 	callMu sync.Mutex
 	calls  map[string]*called

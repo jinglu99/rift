@@ -441,6 +441,13 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 			}
 			ans.Projects[i] = p
 		}
+		for i, x := range ans.Memories {
+			for _, s := range []*string{&x.Title, &x.Summary, &x.Body} {
+				out, _, _ := keys.Replace([]byte(*s), true, stars)
+				*s = string(out)
+			}
+			ans.Memories[i] = x
+		}
 	}()
 	var none protocol.HubAnswer
 	w := c.Caller
@@ -561,6 +568,8 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		ans.Tools, ans.Text = &tools, m.describeHere(ctx, me, req.Query)
 	case protocol.HubClean:
 		ans.Text, err = m.hubCleanHere(ctx, me, req)
+	case protocol.HubMemory:
+		ans, err = m.memoryAsked(ctx, me.device, me, c)
 	case protocol.HubMakeProject:
 		want, werr := cleanNewProject(req.NewProject)
 		if werr != nil {

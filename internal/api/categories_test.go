@@ -209,6 +209,9 @@ func TestProjectSyncOnlyForOwnDevices(t *testing.T) {
 		}
 	}
 	agent := auth.Principal{Local: true, Owner: true, AgentTask: "t_1"}
+	if rec := call(local, agent, "POST", "/v1/memory-plan", `{}`); rec.Code != http.StatusForbidden {
+		t.Errorf("an agent let memories be shared: %d %s", rec.Code, rec.Body)
+	}
 	if rec := call(local, agent, "PUT", "/v1/project-marks", `{"projects":["`+web+`"],"muted":true}`); rec.Code != http.StatusForbidden {
 		t.Errorf("an agent keeps the user from hearing of it: %d %s", rec.Code, rec.Body)
 	}

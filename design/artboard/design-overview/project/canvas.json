@@ -3767,6 +3767,70 @@
       "h": 860,
       "title": "点开一件离线的事：能看，不能点",
       "page": "desktop"
+    },
+    "places-Main.dc.html": {
+      "x": 0,
+      "y": 31592,
+      "w": 1280,
+      "h": 480,
+      "title": "每种记忆在哪几台上",
+      "page": "settings"
+    },
+    "places-plan.dc.html": {
+      "x": 1360,
+      "y": 31592,
+      "w": 1280,
+      "h": 880,
+      "title": "更新后先停着：看过每个项目会放到哪几台、各多少条，点了才开始",
+      "page": "settings"
+    },
+    "places-list-new.dc.html": {
+      "x": 2720,
+      "y": 31592,
+      "w": 1280,
+      "h": 880,
+      "title": "记忆页分成三组，每组写明在哪几台、为什么",
+      "page": "settings"
+    },
+    "places-project-new.dc.html": {
+      "x": 4080,
+      "y": 31592,
+      "w": 1280,
+      "h": 880,
+      "title": "一个项目：写明每台放不放、为什么",
+      "page": "settings"
+    },
+    "places-cases.dc.html": {
+      "x": 5440,
+      "y": 31592,
+      "w": 1280,
+      "h": 750,
+      "title": "少见的情况：每一种都写明原因，拿不准的不传",
+      "page": "settings"
+    },
+    "places-phone-list-new.dc.html": {
+      "x": 0,
+      "y": 31343,
+      "w": 390,
+      "h": 844,
+      "title": "同样分成三组",
+      "page": "mobile"
+    },
+    "places-phone-project-new.dc.html": {
+      "x": 470,
+      "y": 31343,
+      "w": 390,
+      "h": 844,
+      "title": "写明每台放不放、为什么；要改到电脑上改",
+      "page": "mobile"
+    },
+    "places-phone-plan.dc.html": {
+      "x": 940,
+      "y": 31343,
+      "w": 390,
+      "h": 844,
+      "title": "清单只看，到电脑上点开始",
+      "page": "mobile"
     }
   },
   "order": [
@@ -4236,7 +4300,15 @@
     "settle-p-ended.dc.html",
     "away-phone.dc.html",
     "away-cards.dc.html",
-    "away-open.dc.html"
+    "away-open.dc.html",
+    "places-Main.dc.html",
+    "places-plan.dc.html",
+    "places-list-new.dc.html",
+    "places-project-new.dc.html",
+    "places-cases.dc.html",
+    "places-phone-list-new.dc.html",
+    "places-phone-project-new.dc.html",
+    "places-phone-plan.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -5253,6 +5325,24 @@
       "h": 940,
       "name": "任务板：设备离线时（决策 0279）",
       "page": "desktop"
+    },
+    "places-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 31552,
+      "w": 6800,
+      "h": 960,
+      "name": "记忆自动共用：放在有这个项目的设备上（决策 0277）",
+      "page": "settings"
+    },
+    "places-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 31303,
+      "w": 1410,
+      "h": 924,
+      "name": "记忆自动共用（决策 0277）",
+      "page": "mobile"
     }
   },
   "designSystems": []

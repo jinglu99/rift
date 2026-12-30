@@ -144,7 +144,13 @@ func TestFolderGainsARepo(t *testing.T) {
 		t.Error("the project lost what it remembered when it got an address")
 	}
 	clone := e.startIn(t, protocol.CreateTaskRequest{Workdir: e.project(t, "young2", "https://example.com/a/young.git")})
-	if !e.recalls(t, clone, "早先记的") {
+	if e.recalls(t, clone, "早先记的") {
+		t.Error("what the folder remembered goes to other devices with the repository, and nobody asked the user")
+	}
+	if err := e.m.JoinMemoryScope(context.Background(), memory.FolderScope(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if !e.recalls(t, clone, "早先记的") || !e.recalls(t, id, "早先记的") {
 		t.Error("what the folder remembered did not become the repository's")
 	}
 }

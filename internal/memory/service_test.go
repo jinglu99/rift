@@ -202,11 +202,11 @@ func TestSearch(t *testing.T) {
 func TestAScopeFillsUp(t *testing.T) {
 	a := caller{t, newService(t), projA}
 	var last *protocol.MemoryNote
-	for i := range maxPerScope {
+	for i := range maxPerDevice {
 		last = a.save(protocol.MemoryScopeProject, fmt.Sprint(i), "")
 	}
 	full := protocol.AgentMemoryRequest{Action: protocol.MemorySave, Scope: protocol.MemoryScopeProject, Title: "再来一条"}
-	a.refused(full, http.StatusConflict, "300")
+	a.refused(full, http.StatusConflict, "1000")
 	a.save(protocol.MemoryScopeUser, "别的范围不受影响", "")
 	a.do(protocol.AgentMemoryRequest{Action: protocol.MemoryDelete, ID: last.ID})
 	a.do(full)

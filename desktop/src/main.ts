@@ -533,6 +533,10 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:join-memory-scope', (_e, scope: string) =>
     call(routes.joinMemoryScope(scope)),
   );
+  ipcMain.handle('riftd:memory-plan', (_e, device: string) =>
+    call(routes.memoryPlan(device)),
+  );
+  ipcMain.handle('riftd:share-memories', () => call(routes.shareMemories()));
   ipcMain.handle('riftd:memory-scopes', (_e, device: string) =>
     call(routes.memoryScopes(device)),
   );

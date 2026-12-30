@@ -1,4 +1,6 @@
 import {
+  bossScopes,
+  groupNote,
   legacyLeft,
   legacyPicked,
   maxSummary,
@@ -10,10 +12,17 @@ import {
   memoryLead,
   memoryProblem,
   memoryRows,
+  placeBrief,
+  placeRows,
+  planCards,
+  planText,
+  planWaits,
   projectScopes,
+  sameTitles,
   scopeName,
   searchMemories,
   userScope,
+  whoseText,
 } from '@shared/memory';
 import { routes } from '@shared/routes';
 import type {
@@ -21,6 +30,7 @@ import type {
   DeviceSettings,
   LegacyProject,
   Memory,
+  MemoryPlan,
   MemoryScopeView,
   MemoryVersion,
 } from '@shared/types';
@@ -59,6 +69,19 @@ const nameIn = (devices: Device[] | null) => (id: string) =>
 function where(v: MemoryScopeView, devices: Device[] | null): string {
   if (v.join_scope) return '还没放进项目，只在那台设备上，请到它的桌面端操作';
   const rows = memoryRows(devices ?? []);
+  if (v.auto) {
+    const brief = placeBrief(v, rows);
+    return (
+      brief.rows
+        .map((r) =>
+          r.dot || r.state === '等你同意'
+            ? `${r.name}（${r.state || r.why}）`
+            : r.name,
+        )
+        .join('、') + (brief.only ? `（${brief.only}）` : '')
+    );
+  }
+  if (v.scope.startsWith('dir:')) return '没有仓库地址，只能留在那台设备上';
   return v.devices
     .map((d) => {
       const row = rows.find((r) => r.id === d.device_id);
@@ -106,6 +129,8 @@ function Scopes({ on, devices }: { on: string; devices: Device[] | null }) {
     refreshEvery,
   );
   const settings = useRead<DeviceSettings>(routes.deviceSettings(on));
+  // A Rift from before has none, which is nothing to tell the user.
+  const plan = useRead<MemoryPlan>(routes.memoryPlan(on), refreshEvery).data;
   const legacy = useRead<LegacyProject[]>(routes.legacyMemories(on));
   // Read when the page is looked at, not all the time: the device goes through all its projects for it.
   const { reload } = legacy;
@@ -119,19 +144,28 @@ function Scopes({ on, devices }: { on: string; devices: Device[] | null }) {
     if (r.ok) settings.set(r.data);
   };
   const user = scopes.data?.find((v) => v.scope === userScope);
+  const bosses = bossScopes(scopes.data ?? []);
   const projects = projectScopes(scopes.data ?? []);
   const left = legacyLeft(legacy.data ?? null);
+  const warns = (v: MemoryScopeView) =>
+    v.conflicts > 0 ||
+    !!v.same_titles ||
+    (v.auto
+      ? placeBrief(v, memoryRows(devices ?? [])).rows.some(
+          (r) => r.dot === 'warn',
+        )
+      : v.devices.some((d) => memoryDeviceDot(d) === 'warn'));
   const row = (v: MemoryScopeView) => (
     <Entry
       key={v.scope}
       label={scopeName(v)}
       value={`${v.count} 条`}
       note={
-        (v.conflicts ? `${v.conflicts} 条有冲突 · ` : '') + where(v, devices)
+        (v.conflicts ? `${v.conflicts} 条有冲突 · ` : '') +
+        (v.same_titles ? `${v.same_titles} 条标题一样 · ` : '') +
+        where(v, devices)
       }
-      warn={
-        v.conflicts > 0 || v.devices.some((d) => memoryDeviceDot(d) === 'warn')
-      }
+      warn={warns(v)}
       onPress={() => go({ on, scope: v.scope })}
     />
   );
@@ -145,6 +179,14 @@ function Scopes({ on, devices }: { on: string; devices: Device[] | null }) {
           disabled={!settings.data}
           onChange={(v) => void save(v)}
         />
+        {planWaits(plan ?? null) && (
+          <Entry
+            label="项目的记忆还没开始共用"
+            note="看看每个项目会放到哪几台"
+            warn
+            onPress={() => go({ on, plan: true })}
+          />
+        )}
         {left.length > 0 && (
           <Entry
             label="Claude Code 以前的记忆"
@@ -156,8 +198,22 @@ function Scopes({ on, devices }: { on: string; devices: Device[] | null }) {
         <Problem>{error || settings.error || scopes.error}</Problem>
       </Group>
       {user && <Group title="所有项目都用">{row(user)}</Group>}
+      {bosses.length > 0 && (
+        <Group title="总管" note={`${groupNote.boss}。`}>
+          {bosses.map(row)}
+        </Group>
+      )}
       {scopes.data && (
-        <Group title="项目" note="保存到哪些设备，请在电脑上设置。">
+        <Group
+          title="项目"
+          note={
+            projects.length > 0 && !projects.some((v) => v.auto)
+              ? '保存到哪些设备，请在电脑上设置。'
+              : projects.some((v) => v.paused)
+                ? '还没开始自动共用。'
+                : `${groupNote.project}。`
+          }
+        >
           {projects.map(row)}
           {!projects.length && (
             <Note>
@@ -173,11 +229,56 @@ function Scopes({ on, devices }: { on: string; devices: Device[] | null }) {
 // MemoryInside is a page the list leads to: a scope, one memory, or the import.
 export function MemoryInside({ at }: { at: MemoryAt }) {
   if (at.legacy) return <Legacy on={at.on} />;
+  if (at.plan) return <Plan on={at.on} />;
   if (at.memory === 'new')
     return <Editor on={at.on} scope={at.scope ?? ''} onDone={goBack} />;
   if (at.memory)
     return <One on={at.on} scope={at.scope ?? ''} id={at.memory} />;
   return <Scope on={at.on} scope={at.scope ?? ''} />;
+}
+
+// Plan shows where the memories of each project go once they are shared; that is begun on a computer.
+function Plan({ on }: { on: string }) {
+  const { devices } = useTaskStore();
+  const plan = useRead<MemoryPlan>(routes.memoryPlan(on), refreshEvery);
+  const shown = plan.data && planCards(plan.data, memoryRows(devices ?? []));
+  return (
+    <SettingPage title="记忆会放到哪" below>
+      <Problem>{plan.error}</Problem>
+      {plan.data?.begun ? (
+        <Note>已经开始共用。有这个项目的设备会自动跟上。</Note>
+      ) : (
+        shown && (
+          <>
+            <Note>{`${planText.lead}请在电脑上点“开始共用”。`}</Note>
+            {shown.cards.map((c) => (
+              <Group
+                key={c.scope}
+                title={c.name}
+                note={[c.whose, c.together].filter(Boolean).join(' · ')}
+              >
+                {c.rows.map((r) => (
+                  <Entry
+                    key={r.id}
+                    label={r.name}
+                    note={r.why}
+                    value={r.state || undefined}
+                    warn={r.dot === 'warn'}
+                  />
+                ))}
+              </Group>
+            ))}
+            {shown.same.length > 0 && (
+              <Note>
+                {`另外 ${shown.same.length} 个项目没有变化，只在现在的设备上：${shown.same.join('、')}。`}
+              </Note>
+            )}
+            <Note>{planText.after}</Note>
+          </>
+        )
+      )}
+    </SettingPage>
+  );
 }
 
 function Scope({ on, scope }: { on: string; scope: string }) {
@@ -194,9 +295,9 @@ function Scope({ on, scope }: { on: string; scope: string }) {
   );
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
-  const name = scopeName(
-    scopes.data?.find((v) => v.scope === scope) ?? { scope },
-  );
+  const v = scopes.data?.find((x) => x.scope === scope);
+  const name = scopeName(v ?? { scope });
+  const same = sameTitles(live.data ?? []);
   const now = new Date();
   const nameOf = nameIn(devices);
   const found = searchMemories(live.data ?? [], query);
@@ -226,12 +327,13 @@ function Scope({ on, scope }: { on: string; scope: string }) {
             label={m.title}
             note={[
               m.conflict ? '有冲突' : '',
+              same.has(m.id) ? '标题一样' : '',
               m.summary,
               memoryBy(m, nameOf, now),
             ]
               .filter(Boolean)
               .join('\n')}
-            warn={m.conflict}
+            warn={m.conflict || same.has(m.id)}
             onPress={() => go({ on, scope, memory: m.id })}
           />
         ))}
@@ -244,6 +346,27 @@ function Scope({ on, scope }: { on: string; scope: string }) {
           onPress={() => go({ on, scope, memory: 'new' })}
         />
       </Group>
+      {same.size > 0 && (
+        <Note>
+          {`有 ${same.size} 条标题一样，可能是几台设备各记过一次。都留着，看看要不要合成一条。`}
+        </Note>
+      )}
+      {v?.auto && (
+        <Group
+          title="在哪几台上"
+          note={`${whoseText(v)}。不想放在哪台，请在电脑上改。`}
+        >
+          {placeRows(v, memoryRows(devices ?? [])).map((r) => (
+            <Entry
+              key={r.id}
+              label={r.name}
+              note={r.why}
+              value={r.state || undefined}
+              warn={r.dot === 'warn'}
+            />
+          ))}
+        </Group>
+      )}
       {!!gone.data?.length && (
         <Group title="最近删除" note="30 天内可以找回。">
           {gone.data.map((m) => (
@@ -483,7 +606,7 @@ function Editor(props: {
       {secret && (
         <Confirm
           title="里面有像密码的内容"
-          body="记忆会存到勾选的设备，Agent 也会读到。凭证请在电脑上存成环境变量，这里只写变量名。Rift 只能认出常见的写法，没有提示不代表没有凭证。"
+          body="记忆会存到共用它的设备，Agent 也会读到。凭证请在电脑上存成环境变量，这里只写变量名。Rift 只能认出常见的写法，没有提示不代表没有凭证。"
           action="不是凭证，仍要保存"
           onYes={() => save(true)}
           onClose={() => setSecret(false)}
@@ -500,7 +623,7 @@ function Legacy({ on }: { on: string }) {
     <SettingPage title="以前的记忆" below>
       <Note>
         复制进 Rift 的记忆，原来的文件不变。处理之后，这个项目新开始的任务就改用
-        Rift 的记忆。
+        Rift 的记忆，放到有这个项目的设备上。
       </Note>
       <Problem>{list.error}</Problem>
       {list.data && !left.length && <Note>都处理好了。</Note>}

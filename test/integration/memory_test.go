@@ -170,10 +170,13 @@ func (a *envAccount) project(r *riftd) memoryRun {
 
 const appScope = "repo:example.com/acme/app#"
 
-func (a *envAccount) remembers(r *riftd) string {
+func (a *envAccount) remembers(r *riftd) string { return a.knows(r, appScope) }
+
+// knows are the titles a device has in a scope.
+func (a *envAccount) knows(r *riftd, scope string) string {
 	a.t.Helper()
 	var ms []protocol.Memory
-	if code := r.do("GET", "/v1/memories?scope="+url.QueryEscape(appScope), nil, &ms); code != 200 {
+	if code := r.do("GET", "/v1/memories?scope="+url.QueryEscape(scope), nil, &ms); code != 200 {
 		a.t.Fatalf("list memories = %d", code)
 	}
 	var out []string
@@ -186,9 +189,19 @@ func (a *envAccount) remembers(r *riftd) string {
 
 func (a *envAccount) shareMemory(on *riftd, devices ...*riftd) protocol.SetMemoryDevicesResponse {
 	a.t.Helper()
-	req := protocol.SetMemoryDevicesRequest{Scope: appScope}
+	return a.shareScope(on, appScope, devices...)
+}
+
+func (a *envAccount) shareScope(on *riftd, scope string, devices ...*riftd) protocol.SetMemoryDevicesResponse {
+	a.t.Helper()
+	req := protocol.SetMemoryDevicesRequest{Scope: scope}
 	for _, d := range devices {
 		req.DeviceIDs = append(req.DeviceIDs, a.id[d])
+	}
+	for _, id := range a.id {
+		if !slices.Contains(req.DeviceIDs, id) {
+			req.TakeOff = append(req.TakeOff, id)
+		}
 	}
 	var resp protocol.SetMemoryDevicesResponse
 	if code, body := on.doRaw("PUT", "/v1/memory-scopes", req, &resp); code != 200 {
@@ -197,9 +210,43 @@ func (a *envAccount) shareMemory(on *riftd, devices ...*riftd) protocol.SetMemor
 	return resp
 }
 
-// TestMemoriesFollowTheirDevices: agents on the devices the user picked know the same things, the others nothing, and
-// neither rift-server's files nor a log ever hold any of it.
-func TestMemoriesFollowTheirDevices(t *testing.T) {
+// why is what the settings on a device say of another for a scope; its state where nothing keeps it from the memories.
+func (a *envAccount) why(on, of *riftd, scope string) string {
+	var scopes []protocol.MemoryScopeView
+	on.do("GET", "/v1/memory-scopes", nil, &scopes)
+	for _, v := range scopes {
+		if v.Scope != scope {
+			continue
+		}
+		for _, d := range append(slices.Clone(v.Devices), v.Elsewhere...) {
+			if d.DeviceID == a.id[of] && d.Why != "" {
+				return string(d.Why)
+			} else if d.DeviceID == a.id[of] {
+				return string(d.State)
+			}
+		}
+	}
+	return ""
+}
+
+// begin has the user let the memories of projects be shared.
+func (a *envAccount) begin(r *riftd) {
+	a.t.Helper()
+	if code := r.do("POST", "/v1/memory-plan", struct{}{}, nil); code != 200 {
+		a.t.Fatalf("begin = %d", code)
+	}
+}
+
+func (r *riftd) note(scope, title string) {
+	r.t.Helper()
+	if code, body := r.doRaw("POST", "/v1/memories", protocol.SaveMemoryRequest{Scope: scope, Title: title, Body: "body-of-" + title}, nil); code != 200 {
+		r.t.Fatalf("save %s = %d %s", title, code, body)
+	}
+}
+
+// TestMemoriesFollowTheirProjects: agents on the devices that have a project know the same things without anyone picking
+// a device, the others nothing, and neither rift-server's files nor a log ever hold any of it.
+func TestMemoriesFollowTheirProjects(t *testing.T) {
 	a := newEnvAccount(t)
 	defer func() {
 		if t.Failed() {
@@ -219,27 +266,45 @@ func TestMemoriesFollowTheirDevices(t *testing.T) {
 		return id
 	}
 	first := save(desk, "fact-one")
-	time.Sleep(time.Second)
+	// Nothing goes anywhere before the user has seen where to, and said so on one of the devices.
+	var plan protocol.MemoryPlan
+	eventually(t, "desk tells where it would go", func() bool {
+		plan = protocol.MemoryPlan{}
+		a.desk.do("GET", "/v1/memory-plan", nil, &plan)
+		return !plan.Begun && len(plan.Projects) == 1 && plan.Projects[0].Name == "proj" && slices.ContainsFunc(plan.Projects[0].Devices, func(d protocol.MemoryPlanDevice) bool { return d.DeviceID == a.id[a.box] && d.Why == "" }) &&
+			slices.ContainsFunc(plan.Projects[0].Devices, func(d protocol.MemoryPlanDevice) bool {
+				return d.DeviceID == a.id[a.rack] && d.Why == protocol.MemoryNoProject
+			})
+	})
 	if got := a.remembers(a.box); got != "" {
-		t.Fatalf("box knows %q before it was picked", got)
+		t.Fatalf("box knows %q before the user said so", got)
 	}
-	a.shareMemory(a.desk, a.desk, a.box)
+	if code := a.box.do("POST", "/v1/devices/"+a.id[a.desk]+"/v1/memory-plan", struct{}{}, nil); code/100 == 2 {
+		t.Error("it can be begun from afar")
+	}
+	if code := a.box.do("POST", "/v1/memory-plan", struct{}{}, &plan); code != 200 || !plan.Begun {
+		t.Fatalf("begin = %d %+v", code, plan)
+	}
 	eventually(t, "box knows what desk does", func() bool { return a.remembers(a.box) == "fact-one" })
 	if said, _ := box.call("read_memory", `{"id":"`+first+`"}`); !strings.Contains(said, "body-of-fact-one") {
 		t.Errorf("an agent on box reads %s", said)
 	}
 	save(box, "fact-two")
 	eventually(t, "desk knows what box learned", func() bool { return a.remembers(a.desk) == "fact-one fact-two" })
-	var scopes []protocol.MemoryScopeView
-	eventually(t, "desk shows box as up to date", func() bool {
-		a.desk.do("GET", "/v1/memory-scopes", nil, &scopes)
-		i := slices.IndexFunc(scopes, func(v protocol.MemoryScopeView) bool { return v.Scope == appScope })
-		return i >= 0 && scopes[i].Name == "proj" && scopes[i].Count == 2 && len(scopes[i].Devices) == 2 && scopes[i].Devices[1].State == protocol.MemoryDeviceSynced
+	eventually(t, "desk shows box as up to date and why rack has none", func() bool {
+		return a.why(a.desk, a.box, appScope) == "synced" && a.why(a.desk, a.rack, appScope) == "no_project"
 	})
+	if got := a.remembers(a.rack); got != "" {
+		t.Errorf("rack has no such project and knows %q", got)
+	}
+	// What the devices tell each other is not for anyone on this one's socket.
+	if code := a.desk.do("POST", "/v1/memory-places", protocol.MemoryPlaces{}, nil); code != 404 && code != 405 {
+		t.Errorf("the local socket serves it: %d", code)
+	}
 
-	// desk is off while box forgets one, and rack, which has no such project, carries it on.
-	a.shareMemory(a.desk, a.desk, a.box, a.rack)
-	eventually(t, "rack keeps them too", func() bool { return a.remembers(a.rack) == "fact-one fact-two" })
+	// desk is off while box forgets one, and rack, which has the project by now, carries it on.
+	a.project(a.rack)
+	eventually(t, "rack gets them with the project", func() bool { return a.remembers(a.rack) == "fact-one fact-two" })
 	a.desk.kill()
 	if said, _ := box.call("delete_memory", `{"id":"`+first+`"}`); !strings.Contains(said, "已删除") {
 		t.Fatalf("deleting: %s", said)
@@ -250,30 +315,112 @@ func TestMemoriesFollowTheirDevices(t *testing.T) {
 	a.sees(a.desk, a.rack)
 	eventually(t, "desk forgot it", func() bool { return a.remembers(a.desk) == "fact-two" })
 
-	// box learned something nobody else knows; taken off, it hands that over and keeps nothing.
+	// box learned something nobody else knows; taken off, it hands that over, keeps nothing, and is not put back.
 	a.box.start()
 	for _, o := range []*riftd{a.desk, a.rack} {
 		o.kill()
 	}
 	save(box, "fact-three")
 	a.desk.start()
-	a.shareMemory(a.desk, a.desk)
+	a.rack.start()
+	a.sees(a.desk, a.rack)
+	a.shareMemory(a.desk, a.desk, a.rack)
 	eventually(t, "desk has what only box knew", func() bool { return a.remembers(a.desk) == "fact-three fact-two" })
 	eventually(t, "box dropped them", func() bool { return a.remembers(a.box) == "" })
+	a.box.kill()
+	a.box.start()
+	a.sees(a.box, a.desk)
+	a.desk.note(appScope, "fact-four")
+	eventually(t, "rack has the next one", func() bool { return a.remembers(a.rack) == "fact-four fact-three fact-two" })
+	if got := a.remembers(a.box); got != "" || a.why(a.desk, a.box, appScope) != "off" {
+		t.Errorf("box was put back: %q, %s", got, a.why(a.desk, a.box, appScope))
+	}
+
+	// The project goes to a boss that may only use desk, and then to nobody.
+	if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Devices: &[]string{a.id[a.desk]}}, nil); code != 200 {
+		t.Fatalf("limit the boss = %d", code)
+	}
+	var ps []protocol.Project
+	a.desk.do("GET", "/v1/projects", nil, &ps)
+	if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Projects: &[]string{ps[0].Path}}, nil); code != 200 {
+		t.Fatalf("give the project = %d", code)
+	}
+	eventually(t, "rack is out", func() bool { return a.why(a.desk, a.rack, appScope) == "not_allowed" })
+	a.desk.note(appScope, "kept-to-desk")
+	time.Sleep(time.Second)
+	if got := a.remembers(a.rack); got != "fact-four fact-three fact-two" {
+		t.Errorf("rack knows %q", got)
+	}
+	if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Projects: &[]string{}}, nil); code != 200 {
+		t.Fatalf("take the project back = %d", code)
+	}
+	time.Sleep(2 * time.Second)
+	if got := a.remembers(a.rack); got != "fact-four fact-three fact-two" {
+		t.Errorf("rack was not made to wait: %q", got)
+	}
+	a.shareMemory(a.desk, a.desk, a.rack)
+	eventually(t, "rack has it once the user said so", func() bool { return a.remembers(a.rack) == "fact-four fact-three fact-two kept-to-desk" })
 
 	// Logging out stops the sharing and keeps what is here.
 	if code := a.desk.do("POST", "/v1/logout", nil, nil); code/100 != 2 {
 		t.Fatalf("logout = %d", code)
 	}
-	if got := a.remembers(a.desk); got != "fact-three fact-two" {
+	if got := a.remembers(a.desk); got != "fact-four fact-three fact-two kept-to-desk" {
 		t.Errorf("after logging out desk knows %q", got)
 	}
-	if where := holdsAny(a.serverData, "body-of-", "fact-"); where != "" {
+	if where := holdsAny(a.serverData, "body-of-", "fact-", "acme/app"); where != "" {
 		t.Errorf("rift-server's files hold a memory: %s", where)
 	}
 	for _, l := range append(a.logs, a.serverLog) {
-		if s := l.String(); strings.Contains(s, "body-of-") || strings.Contains(s, "fact-") {
+		if s := l.String(); strings.Contains(s, "body-of-") || strings.Contains(s, "fact-") || strings.Contains(s, "acme/app") {
 			t.Errorf("a log holds a memory:\n%s", s)
 		}
 	}
+}
+
+// TestABossLooksWhereTheProjectIs: the boss on desk finds and reads what box remembers of a project that only box has,
+// and none of it stays on desk but in the conversation of its agent.
+func TestABossLooksWhereTheProjectIs(t *testing.T) {
+	a := newEnvAccount(t)
+	var boss protocol.Task
+	if code := a.desk.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss = %d", code)
+	}
+	a.box.kept("webshop", "https://code.example.com/acme/webshop.git", true)
+	const scope = "repo:code.example.com/acme/webshop#"
+	a.box.note(scope, "look-at-the-logs")
+	a.begin(a.desk)
+	turns := 0
+	ask := func(tool, input string) string {
+		a.desk.say(boss.ID, "[[rift "+tool+" "+input+"]]")
+		turns++
+		return lastOf(a.desk.answered(boss.ID, turns), protocol.EventAssistantText).Text
+	}
+	said := ""
+	eventually(t, "it finds it", func() bool {
+		said = ask("search_memory", `{"query":"logs"}`)
+		return strings.Contains(said, "look-at-the-logs")
+	})
+	id := memoryID.FindString(said)
+	if said = ask("read_memory", `{"id":"`+id+`"}`); !strings.Contains(said, "body-of-look-at-the-logs") || !strings.Contains(said, "webshop") {
+		t.Errorf("it reads %s", said)
+	}
+	if got := a.knows(a.desk, scope); got != "" {
+		t.Errorf("desk has %q now", got)
+	}
+	for _, ev := range a.desk.events(boss.ID) {
+		if ev.Type == protocol.EventToolResult && strings.Contains(ev.Text, "body-of-") {
+			t.Errorf("the record of the conversation holds it: %+v", ev)
+		}
+	}
+	// What it notes itself gets to where the project is.
+	if said = ask("save_memory", `{"scope":"project","project":"webshop","title":"from-the-boss","summary":"","body":"x"}`); !strings.Contains(said, "已记住") {
+		t.Fatalf("saving: %s", said)
+	}
+	eventually(t, "box has it", func() bool { return a.knows(a.box, scope) == "from-the-boss look-at-the-logs" })
+	a.box.kill()
+	eventually(t, "it says that box is off", func() bool {
+		said = ask("search_memory", `{"query":"logs"}`)
+		return strings.Contains(said, "「box」离线") && !strings.Contains(said, "look-at-the-logs")
+	})
 }

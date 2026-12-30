@@ -350,7 +350,7 @@ func TestWorkOnAProjectThatFollowedKeepsToItsDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.follow()
-	if box.m.MayRemember(scope, "d_rack") || !box.m.MayRemember(scope, "d_desk") {
+	if mayHave(box.m, scope, "d_rack") || !mayHave(box.m, scope, "d_desk") {
 		t.Error("the memories of the project go to other devices than its work")
 	}
 }

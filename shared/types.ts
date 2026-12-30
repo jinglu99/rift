@@ -267,6 +267,32 @@ export type MemoryMember = {
   in: boolean;
   n: number;
   gone?: boolean;
+  picked?: boolean;
+};
+
+// Whose a project is, and which devices may have to do with it: any of them unless limited.
+export type MemoryLimit = {
+  whose?: string[];
+  limited?: boolean;
+  devices?: string[];
+};
+
+// How a device stands to a scope; text only goes between two that say the same (decision 0277).
+export type MemoryStand = {
+  has?: boolean;
+  sure?: boolean;
+  limit: MemoryLimit;
+  off?: boolean;
+  was?: MemoryLimit;
+  out?: Record<string, number>;
+  name?: string;
+  count?: number;
+};
+
+// POST /v1/memory-places, between the account's computers and servers only.
+export type MemoryPlaces = {
+  places: Record<string, MemoryStand>;
+  begun?: boolean;
 };
 
 export type MemoryMark = {
@@ -274,6 +300,7 @@ export type MemoryMark = {
   clock: MemoryClock;
   n: number;
   by: string;
+  deleted?: boolean;
 };
 
 // POST /v1/memory-sync，只在同账号的电脑和服务器之间传。
@@ -286,6 +313,7 @@ export type MemorySync = {
   compare?: boolean;
   have?: MemoryMark[];
   memories?: Memory[];
+  stand?: MemoryStand;
 };
 
 export type MemorySyncReply = {
@@ -298,6 +326,8 @@ export type MemorySyncReply = {
   count?: number;
   keeps?: boolean;
   gone?: boolean;
+  stand?: MemoryStand;
+  held?: boolean;
 };
 
 /** unmerged：那台设备自己已有记忆，用户同意合并前两边都不传；removing：已取消勾选，还没确认删完。 */
@@ -311,9 +341,23 @@ export type MemoryDeviceState =
   | 'absent'
   | 'outside';
 
+/** 为什么没有这个项目的记忆，或者不再收到新的（决策 0277）。 */
+export type MemoryWhy =
+  | 'no_project'
+  | 'not_allowed'
+  | 'off'
+  | 'ask'
+  | 'ask_there'
+  | 'apart'
+  | 'unseen'
+  | 'old'
+  | 'soon'
+  | 'paused';
+
 export type MemoryDevice = {
   device_id: string;
   state: MemoryDeviceState;
+  why?: MemoryWhy;
   /** 只用于 unmerged：它有几条，合并后还会送到哪些设备。 */
   count?: number;
   others?: string[];
@@ -326,10 +370,43 @@ export type MemoryScopeView = {
   path?: string;
   count: number;
   conflicts: number;
+  /** 有几条和别的标题一样，多半是几台设备各记过一次。 */
+  same_titles?: number;
   shareable: boolean;
   /** 文件夹配上仓库地址之前记的，用户同意后放进这个范围；那份已经和别的设备共享。 */
   join_scope?: string;
   devices: MemoryDevice[];
+  /** 放在哪几台由项目在哪决定；elsewhere 是用户其他的设备，各带原因。旧版 riftd 没有。 */
+  auto?: boolean;
+  /** 自动共用还没开始：只有以前手动选过的在同步。 */
+  paused?: boolean;
+  elsewhere?: MemoryDevice[];
+  /** 归哪几位总管；limited 是它们限定了设备；were_bosses 是有设备等用户同意时，以前归谁。 */
+  bosses?: string[];
+  limited?: boolean;
+  were_bosses?: string[];
+};
+
+/** 开始自动共用以后，每个项目的记忆会放到哪几台；why 为空的会放。 */
+export type MemoryPlan = {
+  begun: boolean;
+  projects: MemoryPlanProject[];
+};
+
+export type MemoryPlanProject = {
+  scope: string;
+  name: string;
+  bosses?: string[];
+  limited?: boolean;
+  devices: MemoryPlanDevice[];
+};
+
+/** picked：以前手动选过，开始之前也在同步。 */
+export type MemoryPlanDevice = {
+  device_id: string;
+  count: number;
+  why?: MemoryWhy;
+  picked?: boolean;
 };
 
 export type JoinMemoryScopeRequest = {
@@ -339,6 +416,11 @@ export type JoinMemoryScopeRequest = {
 export type SetMemoryDevicesRequest = {
   scope: string;
   device_ids: string[];
+  /** 从项目的记忆里移除的设备。设备会自己加进来，所以项目的 device_ids 只加不减。 */
+  take_off?: string[];
+  /** 还没有这个项目的记忆、以后也不放的设备；take_back 是取消这么说过的。 */
+  leave_out?: string[];
+  take_back?: string[];
   /** 用户看过说明后同意合并的设备，连同它们已经共享到的设备。 */
   agreed?: string[];
 };
@@ -715,6 +797,8 @@ export type Info = {
   shares_projects?: boolean;
   // A boss on another device can take away what it keeps by the user's words (decision 0271).
   settles?: boolean;
+  // Has the memories of a project where the project is, and lets a boss elsewhere look into them (decision 0277).
+  shares_memories?: boolean;
   hub?: boolean;
 };
 
@@ -924,6 +1008,7 @@ export type HubAction =
   | 'answer_boss'
   | 'make_boss'
   | 'make_project'
+  | 'memory'
   | 'clean';
 
 // A call of a tool with which an agent sees and reaches other tasks.
@@ -948,6 +1033,7 @@ export type AgentHubRequest = {
   blocked?: string;
   todo_id?: string;
   todo?: TodoChange;
+  memory?: AgentMemoryRequest;
   title?: string;
   off_board?: boolean;
   // It goes before all others that wait for room; new_id is for riftd to say.
@@ -1018,6 +1104,7 @@ export type HubCall = {
   // Tasks to say of how the user heard what came of them.
   read?: string[];
   place?: HubPlace;
+  places?: HubPlace[];
   request: AgentHubRequest;
   // What the user said that request goes by, as the calling device found it.
   words?: TodoWords;
@@ -1041,6 +1128,8 @@ export type HubAnswer = {
   // The project that would be made, or was; taken says which one here goes by its name already.
   project?: ProjectPlan;
   taken?: string;
+  memories?: Memory[];
+  more?: number;
 };
 
 export type ProjectHold = 'main' | 'also' | 'none';

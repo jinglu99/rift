@@ -98,6 +98,7 @@
 | [boss-panel-split.md](plans/boss-panel-split.md) | 总管右侧栏的任务和单独聊各自滚动，中间能拖动调整高度，手机同样分两块（负责人 2026-12-30 看图后同意，见决策 0269） |
 | [end-button-out.md](plans/end-button-out.md) | 把“结束”按钮放出来：任务板、总管右侧栏、左侧栏右键和手机（负责人 2026-12-30 看图后同意，见决策 0273） |
 | [less-to-confirm.md](plans/less-to-confirm.md) | “等你”里只留真的在等你的：哪种谁来收、怎么认出用户说过的话、看过怎么算（负责人已定，决策 0271，第 1、2 步写完，等合并） |
+| [memory-places.md](plans/memory-places.md) | 记忆自动共用：总管的在它能用的设备上，项目的只在有这个项目的设备上（负责人已定，决策 0277） |
 | [auto-update.md](plans/auto-update.md) | 自动更新：riftd 空闲时自己更新，Mac 桌面端和安卓下载好后点一下更新（已开发完成，待发版后验收） |
 | [auto-update-step1.md](plans/auto-update-step1.md) | 自动更新第 1 步的实施计划：发布流程、检查和下载（已完成） |
 | [auto-update-step2.md](plans/auto-update-step2.md) | 自动更新第 2 步的实施计划：服务器上的 riftd 空闲时自动更新，可改成手动（已完成） |

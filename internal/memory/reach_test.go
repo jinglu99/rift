@@ -13,8 +13,8 @@ import (
 var (
 	work  = CategoryScope("work")
 	home  = CategoryScope("personal")
-	boss  = Reach{Category: work, Others: []Named{{"app", projA}, {"api", "repo:example.com/api#"}}}
-	other = Reach{Category: home, Others: []Named{{"blog", projB}}}
+	boss  = Reach{Category: work, Others: []Named{{Name: "app", Scope: projA}, {Name: "api", Scope: "repo:example.com/api#"}}}
+	other = Reach{Category: home, Others: []Named{{Name: "blog", Scope: projB}}}
 	inApp = Reach{Project: projA, Category: work}
 )
 

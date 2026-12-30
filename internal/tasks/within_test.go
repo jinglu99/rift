@@ -183,7 +183,7 @@ func TestMemoriesStayWithTheirDevices(t *testing.T) {
 		{memory.RepoScope("github.com/me/x", ""), "dev_b", true}, {memory.UserScope, "dev_b", true},
 		{memory.CategoryScope("work"), "dev_b", false}, {memory.CategoryScope("work"), "dev_a", true}, {memory.CategoryScope("personal"), "dev_b", true},
 	} {
-		if got := b.m.MayRemember(x.scope, x.device); got != x.want {
+		if got := mayHave(b.m, x.scope, x.device); got != x.want {
 			t.Errorf("%s on %s: %v", x.scope, x.device, got)
 		}
 	}

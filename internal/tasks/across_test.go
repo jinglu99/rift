@@ -450,11 +450,11 @@ func TestABossRemembersForProjectsElsewhere(t *testing.T) {
 	if _, err := d.mem(d.boss.ID, save); err == nil {
 		t.Error("it gets at the memories of another boss's project")
 	}
-	if !d.m.MayRemember(scope, "d_rack") {
+	if !mayHave(d.m, scope, "d_rack") {
 		t.Error("kept from a device that may have it")
 	}
 	l.limit("d_desk", "d_box")
-	if d.m.MayRemember(scope, "d_rack") || !d.m.MayRemember(scope, "d_box") {
+	if mayHave(d.m, scope, "d_rack") || !mayHave(d.m, scope, "d_box") {
 		t.Error("it does not keep to the devices of the boss")
 	}
 }

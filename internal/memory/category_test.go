@@ -40,7 +40,7 @@ func TestDevicesOfACategoryShareWhatIsKnownOfIt(t *testing.T) {
 	allowed := map[string]bool{"a": true, "b": true}
 	for _, s := range l.devs {
 		s.Categories = func() []string { return []string{"work"} }
-		s.May = func(scope, device string) bool { return scope != sharedWork || allowed[device] }
+		s.Stand = only(func(scope, device string) bool { return scope != sharedWork || allowed[device] })
 	}
 	// Both have some of their own before they meet: nobody is asked.
 	l.remember("a", "甲")
