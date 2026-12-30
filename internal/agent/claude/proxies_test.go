@@ -73,7 +73,7 @@ cat > /dev/null
 	}
 	got := strings.SplitN(seen(agent.SessionSpec{}), "\n", 5)
 	if len(got) < 5 || strings.Contains(got[0], "tok") || got[1] != "http://rift:tok@127.0.0.1:9" || got[2] != "127.0.0.1" || got[3] != "" ||
-		!strings.Contains(got[4], `"HTTPS_PROXY":"http://rift:tok@127.0.0.1:9"`) || strings.Contains(got[4], "ANTHROPIC") {
+		!strings.Contains(got[4], `"HTTPS_PROXY":"http://rift:tok@127.0.0.1:9"`) || strings.Contains(got[4], "rogue") {
 		t.Fatalf("own login saw %q", got)
 	}
 	select {

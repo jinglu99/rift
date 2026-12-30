@@ -29,8 +29,13 @@ type Adapter struct {
 	AbortGrace time.Duration
 	// Proxy sends a Claude Code that uses its own login out as the user set it; nil leaves that to its environment.
 	Proxy agent.ProxyEnv
+	// Startup is this device's startup script for Claude Code, which Detect does not run; nil is none.
+	Startup func() string
 
-	detect agent.DetectCache
+	detect   agent.DetectCache
+	programs programs
+	// told is, by conversation, the last notice about its project's settings, so a restart does not repeat it.
+	told sync.Map
 }
 
 func New() *Adapter { return &Adapter{Bin: "claude"} }
@@ -50,9 +55,13 @@ func (a *Adapter) probe(ctx context.Context) protocol.AgentInfo {
 	info := protocol.AgentInfo{Kind: a.Kind(), Installed: true, Version: v}
 	pctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	if res, err := a.probeInit(pctx, "", nil); err == nil {
+	if res, err := a.ask(pctx, "", nil, true); err == nil {
 		info.LoggedIn = res.LoggedIn
 		info.Models = res.Models
+		info.SendsTo = res.SendsTo
+		if info.SendsTo == nil && a.Startup != nil && picksCloud(a.Startup()) {
+			info.SendsTo = &protocol.Recipient{}
+		}
 	}
 	return info
 }
@@ -71,12 +80,12 @@ func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 		out := make([]string, 0, len(base)+len(spec.Env)+1)
 		for _, kv := range base {
 			k, _, _ := strings.Cut(kv, "=")
-			if strings.EqualFold(k, "ANTHROPIC_BASE_URL") || k == checkpointEnv {
+			if strings.EqualFold(k, "ANTHROPIC_BASE_URL") || k == checkpointEnv || k == hostKeepsRoute || k == hostKeptEnv {
 				continue
 			}
 			out = append(out, kv)
 		}
-		return append(agent.WithVars(append(out, spec.Env...), spec.Proxy), checkpointEnv+"=1"), nil
+		return append(agent.WithVars(append(out, spec.Env...), spec.Proxy), checkpointEnv+"=1", hostKeepsRoute+"=1"), nil
 	}
 	overrides := map[string]string{}
 	for _, kv := range spec.Env {
@@ -95,7 +104,7 @@ func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 		// Either would let Claude Code send the user's own login to the provider's endpoint.
 		case "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN":
 			continue
-		case providerKeyEnv, checkpointEnv:
+		case providerKeyEnv, checkpointEnv, hostKeepsRoute, hostKeptEnv:
 			continue
 		}
 		if _, replaced := overrides[strings.ToUpper(k)]; replaced {
@@ -110,7 +119,7 @@ func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 		}
 		out = append(out, kv)
 	}
-	return append(out, checkpointEnv+"=1"), nil
+	return append(out, checkpointEnv+"=1", hostKeepsRoute+"=1"), nil
 }
 
 // checkpointEnv makes Claude Code back up each file before its edit and write tools change it, so rewind_files can put
@@ -121,29 +130,35 @@ const checkpointEnv = "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"
 const providerKeyEnv = "RIFT_PROVIDER_API_KEY"
 
 // settingsJSON is passed with --settings, which outranks the user's and project's settings.json.
-func settingsJSON(spec agent.SessionSpec) string {
+func settingsJSON(spec agent.SessionSpec) string { return settingsWith(spec, kept{}) }
+
+func settingsWith(spec agent.SessionSpec, k kept) string {
 	// Otherwise Claude approves commands by itself while planning, bypassing riftd's permission modes.
 	s := map[string]any{"useAutoModeDuringPlan": false}
+	// One map for all of them: a proxy set here must not put aside what is held against the project's settings.
+	env := map[string]string{}
+	maps.Copy(env, k.env)
+	for _, key := range k.keys {
+		s[key] = ""
+	}
 	if spec.CustomProvider {
 		// A settings.json env could point a provider run elsewhere, swap in another key or bring back the user's login.
 		// The empty ANTHROPIC_API_KEY hands the key to apiKeyHelper, which reads it from the process env so it stays off the command line.
-		env := map[string]string{"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}
+		env["ANTHROPIC_API_KEY"], env["ANTHROPIC_AUTH_TOKEN"], env["CLAUDE_CODE_OAUTH_TOKEN"] = "", "", ""
 		for _, kv := range spec.Env {
 			switch k, v, _ := strings.Cut(kv, "="); k {
 			case "ANTHROPIC_BASE_URL", "NO_PROXY", "no_proxy":
 				env[k] = v
 			}
 		}
-		s["env"] = env
 		s["apiKeyHelper"] = "printenv " + providerKeyEnv
 	}
-	if len(spec.Proxy) > 0 {
-		// Claude Code puts the env of the user's settings.json over its own, so a proxy there would win.
-		env := map[string]string{}
-		for _, kv := range spec.Proxy {
-			k, v, _ := strings.Cut(kv, "=")
-			env[k] = v
-		}
+	// Claude Code puts the env of the user's settings.json over its own, so a proxy there would win.
+	for _, kv := range spec.Proxy {
+		k, v, _ := strings.Cut(kv, "=")
+		env[k] = v
+	}
+	if len(env) > 0 {
 		s["env"] = env
 	}
 	perms := map[string]any{}
@@ -242,17 +257,18 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	if spec.BaseEnv != nil {
 		base = agent.WithPWD(spec.BaseEnv, spec.Workdir)
 	}
-	prep, err := a.prepare(&spec, base)
+	prep, err := a.prepare(&spec, path, base)
 	if err != nil {
 		return nil, err
+	}
+	if prep.route.clash {
+		prep, err = a.settle(ctx, &spec, path, base, prep)
+		if err != nil {
+			return nil, err
+		}
 	}
 	cmd.Args = append(cmd.Args, buildArgs(spec, prep)...)
-	env, err := BuildEnv(base, spec)
-	if err != nil {
-		prep.cleanup()
-		return nil, err
-	}
-	cmd.Env = env
+	cmd.Env = prep.env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		prep.cleanup()
@@ -284,6 +300,28 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	if s.abortGrace == 0 {
 		s.abortGrace = 5 * time.Second
 	}
+	if last, _ := a.told.Swap(spec.SessionID, prep.route.notice); prep.route.notice != "" && last != prep.route.notice {
+		s.events <- protocol.Event{Type: protocol.EventNotice, Text: prep.route.notice}
+	}
+	keeps, _ := a.programs.keeps(path)
+	hello := make(chan controlReply, 1)
+	s.replies[initializeID] = hello
+	go func() {
+		select {
+		case r := <-hello:
+			var said struct {
+				Capabilities []string `json:"capabilities"`
+			}
+			if r.Subtype != "success" || json.Unmarshal(r.Response, &said) != nil {
+				return
+			}
+			// Started as one that leaves the project's settings aside, and it does not: the next start holds them off.
+			if !a.programs.learn(path, said.Capabilities) && keeps {
+				_ = cmd.Process.Kill()
+			}
+		case <-s.done:
+		}
+	}()
 	go s.read(stdout)
 	// The generated plugin and MCP files are needed for as long as this process runs.
 	go func() {
@@ -296,6 +334,26 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 		return nil, err
 	}
 	return s, nil
+}
+
+// initializeID is the id of a session's first control request.
+const initializeID = "riftd_1"
+
+// settle is for a project that would replace a credential the user has in their own settings: only a Claude Code that
+// leaves the project's settings aside can start there, so one that has not said whether it does is asked.
+func (a *Adapter) settle(ctx context.Context, spec *agent.SessionSpec, path string, base []string, prep prepared) (prepared, error) {
+	prep.cleanup()
+	if _, known := a.programs.keeps(path); !known {
+		pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		_, _ = a.probeInit(pctx, "", nil)
+	}
+	prep, err := a.prepare(spec, path, base)
+	if err == nil && prep.route.clash {
+		prep.cleanup()
+		return prep, errors.New("这个项目的设置想换掉你自己设的凭证，这台设备上的 Claude Code 版本太旧，拦不住，所以没有启动。请先升级 Claude Code")
+	}
+	return prep, err
 }
 
 // Claude enters plan mode without asking; the hook makes EnterPlanMode a permission request riftd decides.

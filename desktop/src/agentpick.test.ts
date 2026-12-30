@@ -117,6 +117,41 @@ const prefs = (over: Partial<AgentPrefs>): AgentPrefs => ({
   ...over,
 });
 
+// Decision 0265: the menu never lets a login pass for its maker's when the device says otherwise.
+describe('who a login sends conversations to', () => {
+  const host = (sends_to?: { to?: string }): AgentHost => ({
+    ...exec,
+    info: info('这台电脑', [{ ...claude(['opus']), sends_to }]),
+  });
+  const titles = (h: AgentHost) =>
+    menuGroups(
+      'claude-code',
+      { execName: '这台电脑', hosts: [h], providers: null, web: false },
+      undefined,
+      null,
+    ).map((g) => g.title);
+
+  it('names the place, or says it is not known', () => {
+    expect(titles(host({ to: 'gw.example.com' }))).toEqual([
+      '这台电脑上登录的账号（内容发给 gw.example.com）',
+    ]);
+    expect(titles(host({}))).toEqual([
+      '这台电脑上登录的账号（不知道内容会发给谁）',
+    ]);
+    expect(
+      prefsGroups('claude-code', host({ to: 'Amazon Bedrock' }).info, null)[0]
+        .title,
+    ).toBe('设备上登录的账号（内容发给 Amazon Bedrock）');
+  });
+
+  it('adds nothing for the maker, an older device or another agent', () => {
+    expect(titles(host())).toEqual(['这台电脑上登录的账号']);
+    expect(prefsGroups('agy', host({ to: 'x' }).info, null)[0].title).toBe(
+      '设备上登录的账号',
+    );
+  });
+});
+
 describe('menuGroups', () => {
   it('groups Claude Code models by quota: this device, other devices folded, then providers', () => {
     const g = menuGroups('claude-code', place, undefined, pick({}));

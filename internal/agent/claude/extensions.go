@@ -15,16 +15,22 @@ import (
 type prepared struct {
 	pluginDir string
 	mcpFile   string
-	// settingsFile holds the settings when they name the proxy entry, whose token must stay off the command line.
+	// settingsFile holds the settings when they name the proxy entry or repeat values of the environment: its token and
+	// those must stay off the command line.
 	settingsFile string
+	kept         kept
 	cleanup      func()
+
+	// route and env are set for a process: what is done about the project's settings, and its environment.
+	route route
+	env   []string
 }
 
 func (p prepared) settings(spec agent.SessionSpec) string {
 	if p.settingsFile != "" {
 		return p.settingsFile
 	}
-	return settingsJSON(spec)
+	return settingsWith(spec, p.kept)
 }
 
 // LoginSettings are the arguments that have Claude Code sign in with vars, whatever proxies the user's settings.json
@@ -38,17 +44,24 @@ func LoginSettings(vars []string) (args []string, cleanup func(), err error) {
 }
 
 // prepare is the files for one process with spec, which it gives a way out through the user's proxy when Claude Code
-// uses its own login; base is the environment the process starts with.
-func (a *Adapter) prepare(spec *agent.SessionSpec, base []string) (prepared, error) {
+// uses its own login; path is the program and base the environment to make its own from.
+func (a *Adapter) prepare(spec *agent.SessionSpec, path string, base []string) (prepared, error) {
 	release := func() {}
 	if a.Proxy != nil && !spec.CustomProvider {
 		spec.Proxy, release = a.Proxy(base)
 	}
-	p, err := prepare(*spec)
+	env, err := BuildEnv(base, *spec)
+	if err != nil {
+		release()
+		return prepared{}, err
+	}
+	r, names := a.routeOf(*spec, path, env)
+	p, err := prepareWith(*spec, r.kept)
 	if err != nil {
 		release()
 		return p, err
 	}
+	p.route, p.env = r, append(env, names)
 	files := p.cleanup
 	p.cleanup = func() { files(); release() }
 	return p, nil
@@ -61,13 +74,15 @@ func hidesHost(spec agent.SessionSpec) bool {
 
 // prepare writes Rift's skills as a plugin folder of links and its MCP servers as a 0600 file: a file, not argv,
 // because other local users can read process arguments and a server's env may hold a key.
-func prepare(spec agent.SessionSpec) (prepared, error) {
-	p := prepared{cleanup: func() {}}
+func prepare(spec agent.SessionSpec) (prepared, error) { return prepareWith(spec, kept{}) }
+
+func prepareWith(spec agent.SessionSpec, k kept) (prepared, error) {
+	p := prepared{cleanup: func() {}, kept: k}
 	x := spec.Extensions
 	if x == nil {
 		x = &agent.Extensions{}
 	}
-	if len(x.Skills) == 0 && len(x.MCP) == 0 && len(spec.Proxy) == 0 {
+	if len(x.Skills) == 0 && len(x.MCP) == 0 && len(spec.Proxy) == 0 && !k.private() {
 		return p, nil
 	}
 	dir, err := os.MkdirTemp("", "rift-claude-")
@@ -79,9 +94,9 @@ func prepare(spec agent.SessionSpec) (prepared, error) {
 		p.cleanup()
 		return prepared{cleanup: func() {}}, err
 	}
-	if len(spec.Proxy) > 0 {
+	if len(spec.Proxy) > 0 || k.private() {
 		p.settingsFile = filepath.Join(dir, "settings.json")
-		if err := os.WriteFile(p.settingsFile, []byte(settingsJSON(spec)), 0o600); err != nil {
+		if err := os.WriteFile(p.settingsFile, []byte(settingsWith(spec, k)), 0o600); err != nil {
 			return fail(fmt.Errorf("write claude settings: %w", err))
 		}
 	}

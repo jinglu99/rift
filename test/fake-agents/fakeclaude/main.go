@@ -22,6 +22,13 @@
 //	[[env]]             replies with the model provider variables as Claude Code resolves them (empty or unset show as "-"):
 //	                    the process env overlaid by the env of the user, project and local settings.json and then
 //	                    --settings, each later one winning; ANTHROPIC_API_KEY falls back to apiKeyHelper's output
+//	[[route]]           replies with where a conversation would go and with what, from the same layers: "去向：cloud=<variable>
+//	                    url=<address> proxy=<address> ca=<file> headers=<headers> token=<ANTHROPIC_AUTH_TOKEN>
+//	                    key=<ANTHROPIC_API_KEY> profile=<AWS_PROFILE>", "-" for what is not set. Like Claude Code 2.1.348, with
+//	                    CLAUDE_CODE_HOST_KEEPS_ROUTE set the project and local files say nothing about these, nor about what
+//	                    CLAUDE_CODE_HOST_KEPT_ENV names; FAKE_CLAUDE_OLD=1 is a Claude Code before 2.1.336, without that.
+//	                    FAKE_CLAUDE_NO_PROVIDER=1 leaves the provider out of its account, FAKE_CLAUDE_SETTINGS=error refuses
+//	                    get_settings, and FAKE_CLAUDE_MANAGED is a file with the organization's settings, over everything
 //	[[ask]]             asks two questions with AskUserQuestion (one single choice, one multiSelect); allow must
 //	                    carry answers the way Claude Code 2.1.336 accepts them, or the result is an error
 //	[[plan]]            asks to leave plan mode with ExitPlanMode, the request without input as Claude Code 2.1.327
@@ -333,8 +340,11 @@ func main() {
 					if loggedOut() {
 						acct = map[string]any{"tokenSource": "none"}
 					}
+					if p := apiProvider(); p != "" {
+						acct["apiProvider"] = p
+					}
 					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
-						"response": map[string]any{"commands": fakeCommands, "models": fakeModels, "account": acct, "claude_code_version": "9.9.9-fake"}}})
+						"response": map[string]any{"commands": fakeCommands, "models": fakeModels, "account": acct, "claude_code_version": "9.9.9-fake", "capabilities": capabilities()}}})
 				}
 			case "set_model":
 				model, _ := req["model"].(string)
@@ -358,6 +368,21 @@ func main() {
 					f.mu.Unlock()
 				}
 				f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"]}})
+			case "get_settings":
+				if os.Getenv("FAKE_CLAUDE_SETTINGS") == "error" {
+					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": m["request_id"],
+						"error": "Unsupported control request subtype: get_settings"}})
+					break
+				}
+				sources := []map[string]any{}
+				for _, src := range settingsSources() {
+					var s map[string]any
+					if json.Unmarshal(src.body, &s) == nil {
+						sources = append(sources, map[string]any{"source": src.name, "settings": s})
+					}
+				}
+				f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
+					"response": map[string]any{"sources": sources}}})
 			case "set_permission_mode":
 				mode, _ := req["mode"].(string)
 				f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
@@ -1277,6 +1302,8 @@ func (f *fake) turn(text string) {
 	case text == "[[pwd]]":
 		wd, _ := os.Getwd()
 		f.reply("cwd: " + wd)
+	case text == "[[route]]":
+		f.reply(routeText())
 	case text == "[[env]]":
 		env := effectiveEnv()
 		var parts []string
@@ -1375,6 +1402,103 @@ func connect(addr string) string {
 	return fmt.Sprintf("隧道：%d %s", resp.StatusCode, strings.TrimSpace(string(b)))
 }
 
+type settingsSource struct {
+	name string
+	body []byte
+}
+
+// settingsSources are the settings Claude Code runs with, later ones winning, read again each time as it does.
+func settingsSources() []settingsSource {
+	home, _ := os.UserHomeDir()
+	wd, _ := os.Getwd()
+	var out []settingsSource
+	add := func(name, path string) {
+		if b, err := os.ReadFile(path); err == nil && path != "" {
+			out = append(out, settingsSource{name, b})
+		}
+	}
+	add("userSettings", filepath.Join(home, ".claude", "settings.json"))
+	if wd != home {
+		add("projectSettings", filepath.Join(wd, ".claude", "settings.json"))
+	}
+	add("localSettings", filepath.Join(wd, ".claude", "settings.local.json"))
+	for i, a := range os.Args {
+		if a == "--settings" && i+1 < len(os.Args) {
+			if strings.HasPrefix(os.Args[i+1], "{") {
+				out = append(out, settingsSource{"flagSettings", []byte(os.Args[i+1])})
+			} else {
+				add("flagSettings", os.Args[i+1])
+			}
+		}
+	}
+	add("policySettings", os.Getenv("FAKE_CLAUDE_MANAGED"))
+	return out
+}
+
+func keepsRoute() bool {
+	return os.Getenv("CLAUDE_CODE_HOST_KEEPS_ROUTE") == "1" && os.Getenv("FAKE_CLAUDE_OLD") == ""
+}
+
+func capabilities() []string {
+	if keepsRoute() {
+		return []string{"ui_surface_v1", "host_keeps_route_v1"}
+	}
+	return []string{"ui_surface_v1"}
+}
+
+// ofRoute is what Claude Code 2.1.348 leaves out of a project's env for a host that keeps the route.
+func ofRoute(name string) bool {
+	up := strings.ToUpper(name)
+	if slices.Contains(strings.Split(os.Getenv("CLAUDE_CODE_HOST_KEPT_ENV"), ","), up) {
+		return true
+	}
+	if up == "AWS_PROFILE" {
+		return false
+	}
+	for _, p := range []string{"ANTHROPIC_", "CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_", "AWS_", "GOOGLE_"} {
+		if strings.HasPrefix(up, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func apiProvider() string {
+	env := effectiveEnv()
+	switch {
+	case os.Getenv("FAKE_CLAUDE_NO_PROVIDER") != "":
+		return ""
+	case env["CLAUDE_CODE_USE_BEDROCK"] == "1":
+		return "bedrock"
+	case env["CLAUDE_CODE_USE_FOUNDRY"] == "1":
+		return "foundry"
+	case os.Getenv("FAKE_CLAUDE_OLD") != "":
+		return ""
+	}
+	return "firstParty"
+}
+
+func routeText() string {
+	env := effectiveEnv()
+	show := func(names ...string) string {
+		for _, n := range names {
+			if env[n] != "" {
+				return env[n]
+			}
+		}
+		return "-"
+	}
+	cloud := "-"
+	for _, n := range slices.Sorted(maps.Keys(env)) {
+		if strings.HasPrefix(n, "CLAUDE_CODE_USE_") && env[n] != "" && env[n] != "0" {
+			cloud = n
+		}
+	}
+	return fmt.Sprintf("去向：cloud=%s url=%s proxy=%s ca=%s headers=%s token=%s key=%s profile=%s", cloud, show("ANTHROPIC_BASE_URL"),
+		show("https_proxy", "HTTPS_PROXY", "ALL_PROXY"), show("NODE_EXTRA_CA_CERTS"), show("ANTHROPIC_CUSTOM_HEADERS"),
+		show("ANTHROPIC_AUTH_TOKEN"), show("ANTHROPIC_API_KEY"), show("AWS_PROFILE"))
+}
+
 // effectiveEnv layers settings env over the process env and resolves the API key the way Claude Code 2.1.336 does.
 func effectiveEnv() map[string]string {
 	env := map[string]string{}
@@ -1382,35 +1506,23 @@ func effectiveEnv() map[string]string {
 		k, v, _ := strings.Cut(kv, "=")
 		env[k] = v
 	}
-	home, _ := os.UserHomeDir()
-	wd, _ := os.Getwd()
-	var sources [][]byte
-	for _, p := range []string{filepath.Join(home, ".claude", "settings.json"), filepath.Join(wd, ".claude", "settings.json"), filepath.Join(wd, ".claude", "settings.local.json")} {
-		if b, err := os.ReadFile(p); err == nil {
-			sources = append(sources, b)
-		}
-	}
-	for i, a := range os.Args {
-		if a == "--settings" && i+1 < len(os.Args) {
-			b := []byte(os.Args[i+1])
-			if !strings.HasPrefix(os.Args[i+1], "{") {
-				b, _ = os.ReadFile(os.Args[i+1])
-			}
-			sources = append(sources, b)
-		}
-	}
 	helper := ""
-	for _, b := range sources {
+	for _, src := range settingsSources() {
 		var s struct {
 			Env          map[string]string `json:"env"`
-			APIKeyHelper string            `json:"apiKeyHelper"`
+			APIKeyHelper *string           `json:"apiKeyHelper"`
 		}
-		if json.Unmarshal(b, &s) != nil {
+		if json.Unmarshal(src.body, &s) != nil {
 			continue
 		}
-		maps.Copy(env, s.Env)
-		if s.APIKeyHelper != "" {
-			helper = s.APIKeyHelper
+		shut := keepsRoute() && (src.name == "projectSettings" || src.name == "localSettings")
+		for k, v := range s.Env {
+			if !shut || !ofRoute(k) {
+				env[k] = v
+			}
+		}
+		if s.APIKeyHelper != nil && !shut {
+			helper = *s.APIKeyHelper
 		}
 	}
 	if env["ANTHROPIC_API_KEY"] == "" && helper != "" {
