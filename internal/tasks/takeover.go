@@ -283,7 +283,8 @@ func (m *Manager) bringHome(ctx context.Context, from protocol.Task, me kin, d p
 	}
 	err = m.takeThing(ctx, from, me, d, id, func(t *protocol.Todo) {
 		if t.State, t.Project = protocol.TodoNext, dir; dir == "" {
-			t.Place = place
+			// Whose it is was told from the project where it was.
+			t.Place, t.CategoryID = place, m.categoryOf(me)
 		}
 	})
 	return dir, err

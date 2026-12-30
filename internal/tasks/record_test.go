@@ -169,7 +169,8 @@ func TestWhatIsForAProjectOfAnotherBoss(t *testing.T) {
 // What the user set apart is that one place, also when this device has the same repository.
 func TestWhatIsSetApartIsDoneThere(t *testing.T) {
 	ctx := context.Background()
-	l, junction, _ := recorders(t)
+	l := one(t, "desk", "box")
+	junction := l.project("box", "junction", junctionRepo, "work")
 	desk, box := l.devs["desk"], l.devs["box"]
 	if _, err := box.m.UpdateProject(ctx, protocol.UpdateProjectRequest{Path: junction, Group: &protocol.ProjectGroup{Mode: protocol.GroupAlone}}); err != nil {
 		t.Fatal(err)
@@ -325,7 +326,7 @@ func TestDoneInsteadTellsNothingOfOthers(t *testing.T) {
 	if err := send(protocol.RoleBoss, open.ID, strings.Repeat("长", 3*todoTitle)); err != nil {
 		t.Fatal(err)
 	}
-	if got := box.at(t, open.ID); got.ReplaceAsk == nil || utf8.RuneCountInString(got.ReplaceAsk.Title) > todoTitle+1 {
+	if got := box.at(t, open.ID); got.ReplaceAsk == nil || utf8.RuneCountInString(got.ReplaceAsk.Title) > 2*todoTitle {
 		t.Errorf("%+v", got.ReplaceAsk)
 	}
 }

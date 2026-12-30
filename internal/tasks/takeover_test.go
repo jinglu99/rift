@@ -222,6 +222,12 @@ func TestWhatAnotherDeviceKeepsWaitsInLine(t *testing.T) {
 	}
 	eventuallyTrue(t, "box lets go of it", func() bool { _, still := l.stored("box", x.ID); return !still })
 	desk.stop(t, "首页加速")
+	t.Cleanup(func() {
+		if t.Failed() {
+			got, here := l.stored("desk", x.ID)
+			t.Logf("desk has %v %+v queue %+v; at work %+v", here, got, got.Queue, desk.atHand(t))
+		}
+	})
 	eventuallyTrue(t, "it is done on box", func() bool {
 		got, there := l.stored("box", x.ID)
 		return there && got.TaskID != "" && got.Project == junction && got.AddedBy == nil
