@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>看不到就说看不到：每个地方怎么说</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./work/app.css">
+<link rel="stylesheet" href="./work/new.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1280px; height: 1010px; margin: 0; overflow: hidden; }
+.un { margin: 0; padding: 0; list-style: none; border-radius: 12px; background: var(--color-surface); }
+.un li { display: flex; gap: 24px; padding: 14px 24px; border-top: 1px solid var(--color-separator); } .un li:first-child { border-top: 0; }
+.un .w { flex: none; width: 260px; } .un b { display: block; font: 600 15px/22px var(--font-sans); } .un small { display: block; font: 400 13px/20px var(--font-sans); color: var(--color-ink-2); }
+.un .t { align-self: center; font: 400 16px/24px var(--font-sans); }
+</style>
+</helmet>
+<div style="--zoom: 1; position: relative; width: 1280px; height: 1010px"><div class="stage"><div class="cap"><h2>看不到，不等于没有</h2><p>写明是哪台设备、为什么。只有收到过删除的通知，才说“已经删除”。用现有的位置和字体，电脑和手机一样。</p></div><ul class="un"><li><span class="w"><b>任务板</b><small>设备离线，留着上次的</small></span><span class="t">「工作室电脑」上的事可能不是最新：现在离线</span></li><li><span class="w"><b>任务板</b><small>从来没看到过它的</small></span><span class="t">看不到「工作室电脑」上的事：现在离线</span></li><li><span class="w"><b>搜索</b><small>有一台搜不到</small></span><span class="t">能搜到的设备上没有找到相关任务。工作室电脑暂时搜不到：这台设备现在离线</span></li><li><span class="w"><b>派出去的任务、引用</b><small>有设备离线</small></span><span class="t">「工作室电脑」现在离线，看不到这个任务</span></li><li><span class="w"><b>派出去的任务、引用</b><small>设备在线，还没回答</small></span><span class="t">「工作室电脑」还没有回应，看不到这个任务</span></li><li><span class="w"><b>派出去的任务、引用</b><small>每台都答过，都没有</small></span><span class="t">找不到这个任务，可能已经删除</span></li><li><span class="w"><b>派出去的任务、引用</b><small>收到过删除的通知</small></span><span class="t">这个任务已经删除</span></li><li><span class="w"><b>打 @ 找任务</b><small>没找到，有设备离线</small></span><span class="t">没有找到叫「发票」的任务。「工作室电脑」现在离线，上面的可能找不到</span></li><li><span class="w"><b>端口转发</b><small>看不到它开放了什么</small></span><span class="t">工作室电脑离线，看不到它开放了什么</span></li><li><span class="w"><b>任务板</b><small>刚启动，还没连上服务端</small></span><span class="t">还没连上服务端，看不到其他设备上的事</span></li></ul></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1010}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

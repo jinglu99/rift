@@ -3151,6 +3151,214 @@
       "h": 844,
       "title": "没有建：文件夹已经有了",
       "page": "mobile"
+    },
+    "ports-panel.dc.html": {
+      "x": 0,
+      "y": 40350,
+      "w": 1240,
+      "h": 820,
+      "title": "点开「端口转发」：三条在转发，一个网页开放给了别人",
+      "page": "desktop"
+    },
+    "ports-add.dc.html": {
+      "x": 1320,
+      "y": 40350,
+      "w": 1000,
+      "h": 680,
+      "title": "点「新加」填两样，加好后列在它那台设备下面",
+      "page": "desktop"
+    },
+    "ports-add-errors.dc.html": {
+      "x": 2400,
+      "y": 40350,
+      "w": 1480,
+      "h": 720,
+      "title": "加不上时原因写在输入框下面，填的内容留着",
+      "page": "desktop"
+    },
+    "ports-states.dc.html": {
+      "x": 3960,
+      "y": 40350,
+      "w": 1480,
+      "h": 1080,
+      "title": "各种情况",
+      "page": "desktop"
+    },
+    "ports-confirm.dc.html": {
+      "x": 5520,
+      "y": 40350,
+      "w": 1240,
+      "h": 820,
+      "title": "有连接时全部关掉才问一次",
+      "page": "desktop"
+    },
+    "ports-web.dc.html": {
+      "x": 6840,
+      "y": 40350,
+      "w": 460,
+      "h": 400,
+      "title": "网页版：只说明原因，加上「别人能看到的」",
+      "page": "desktop"
+    },
+    "work-d-full.dc.html": {
+      "x": 0,
+      "y": 41630,
+      "w": 1240,
+      "h": 820,
+      "title": "点了引号：放进输入框，光标也在里面",
+      "page": "desktop"
+    },
+    "work-d-at.dc.html": {
+      "x": 1320,
+      "y": 41630,
+      "w": 1312,
+      "h": 630,
+      "title": "打 @：列表，和正在找",
+      "page": "desktop"
+    },
+    "work-d-none.dc.html": {
+      "x": 2712,
+      "y": 41630,
+      "w": 1312,
+      "h": 600,
+      "title": "没找到，和满 3 条",
+      "page": "desktop"
+    },
+    "work-d-sent.dc.html": {
+      "x": 4104,
+      "y": 41630,
+      "w": 1312,
+      "h": 700,
+      "title": "发出去以后",
+      "page": "desktop"
+    },
+    "work-d-narrow.dc.html": {
+      "x": 5496,
+      "y": 41630,
+      "w": 1312,
+      "h": 790,
+      "title": "窗口窄，这一页盖住对话时",
+      "page": "desktop"
+    },
+    "work-r-rows.dc.html": {
+      "x": 6888,
+      "y": 41630,
+      "w": 1000,
+      "h": 480,
+      "title": "哪些能引用",
+      "page": "desktop"
+    },
+    "work-r-at.dc.html": {
+      "x": 7968,
+      "y": 41630,
+      "w": 1000,
+      "h": 400,
+      "title": "什么时候弹出列表",
+      "page": "desktop"
+    },
+    "unseen-list.dc.html": {
+      "x": 0,
+      "y": 42650,
+      "w": 1280,
+      "h": 1010,
+      "title": "每个地方怎么说",
+      "page": "desktop"
+    },
+    "ports-p-devices.dc.html": {
+      "x": 0,
+      "y": 21527,
+      "w": 390,
+      "h": 844,
+      "title": "入口在「设备」页最上面",
+      "page": "mobile"
+    },
+    "ports-p-list.dc.html": {
+      "x": 470,
+      "y": 21527,
+      "w": 390,
+      "h": 844,
+      "title": "端口转发",
+      "page": "mobile"
+    },
+    "ports-p-add.dc.html": {
+      "x": 940,
+      "y": 21527,
+      "w": 390,
+      "h": 844,
+      "title": "点右上角的加号",
+      "page": "mobile"
+    },
+    "ports-p-added.dc.html": {
+      "x": 1410,
+      "y": 21527,
+      "w": 390,
+      "h": 844,
+      "title": "加好了：手动加的点一下是复制地址",
+      "page": "mobile"
+    },
+    "ports-p-trouble.dc.html": {
+      "x": 1880,
+      "y": 21527,
+      "w": 390,
+      "h": 844,
+      "title": "一台离线，一个服务停了",
+      "page": "mobile"
+    },
+    "ports-p-confirm.dc.html": {
+      "x": 2350,
+      "y": 21527,
+      "w": 390,
+      "h": 844,
+      "title": "有连接时全部关掉才问一次",
+      "page": "mobile"
+    },
+    "ports-p-empty.dc.html": {
+      "x": 2820,
+      "y": 21527,
+      "w": 390,
+      "h": 844,
+      "title": "空的",
+      "page": "mobile"
+    },
+    "ports-p-ipad.dc.html": {
+      "x": 3290,
+      "y": 21527,
+      "w": 390,
+      "h": 844,
+      "title": "iPad、iPhone：只说明原因",
+      "page": "mobile"
+    },
+    "ports-p-notice.dc.html": {
+      "x": 3760,
+      "y": 21527,
+      "w": 390,
+      "h": 300,
+      "title": "安卓常驻通知：点它就到这一页",
+      "page": "mobile"
+    },
+    "work-p-at.dc.html": {
+      "x": 0,
+      "y": 22571,
+      "w": 1330,
+      "h": 1010,
+      "title": "打 @：列表、正在找、没找到",
+      "page": "mobile"
+    },
+    "work-p-after.dc.html": {
+      "x": 1410,
+      "y": 22571,
+      "w": 1330,
+      "h": 1010,
+      "title": "选好以后、发出去以后、满 3 条",
+      "page": "mobile"
+    },
+    "work-p-more.dc.html": {
+      "x": 2820,
+      "y": 22571,
+      "w": 1330,
+      "h": 1010,
+      "title": "点引号之后，和“＋”里的入口",
+      "page": "mobile"
     }
   },
   "order": [
@@ -3543,7 +3751,33 @@
     "newproj-p-ask.dc.html",
     "newproj-p-after.dc.html",
     "newproj-p-home.dc.html",
-    "newproj-p-fail.dc.html"
+    "newproj-p-fail.dc.html",
+    "ports-panel.dc.html",
+    "ports-add.dc.html",
+    "ports-add-errors.dc.html",
+    "ports-states.dc.html",
+    "ports-confirm.dc.html",
+    "ports-web.dc.html",
+    "work-d-full.dc.html",
+    "work-d-at.dc.html",
+    "work-d-none.dc.html",
+    "work-d-sent.dc.html",
+    "work-d-narrow.dc.html",
+    "work-r-rows.dc.html",
+    "work-r-at.dc.html",
+    "unseen-list.dc.html",
+    "ports-p-devices.dc.html",
+    "ports-p-list.dc.html",
+    "ports-p-add.dc.html",
+    "ports-p-added.dc.html",
+    "ports-p-trouble.dc.html",
+    "ports-p-confirm.dc.html",
+    "ports-p-empty.dc.html",
+    "ports-p-ipad.dc.html",
+    "ports-p-notice.dc.html",
+    "work-p-at.dc.html",
+    "work-p-after.dc.html",
+    "work-p-more.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -4388,6 +4622,51 @@
       "w": 1880,
       "h": 924,
       "name": "让总管新建项目（决策 0261）",
+      "page": "mobile"
+    },
+    "ports-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 40310,
+      "w": 7380,
+      "h": 1160,
+      "name": "“设置”旁边看端口转发、关掉、手动新加（决策 0264）",
+      "page": "desktop"
+    },
+    "work-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 41590,
+      "w": 9048,
+      "h": 900,
+      "name": "跟总管说话时带上某一件任务：点引号，或打 @（决策 0263）",
+      "page": "desktop"
+    },
+    "unseen-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 42610,
+      "w": 1360,
+      "h": 1090,
+      "name": "看不到就说看不到，写明是哪台、为什么（决策 0262）",
+      "page": "desktop"
+    },
+    "ports-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 21487,
+      "w": 4230,
+      "h": 924,
+      "name": "端口转发（决策 0264）",
+      "page": "mobile"
+    },
+    "work-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 22531,
+      "w": 4230,
+      "h": 1090,
+      "name": "跟总管说话时带上某一件任务（决策 0263）",
       "page": "mobile"
     }
   },
