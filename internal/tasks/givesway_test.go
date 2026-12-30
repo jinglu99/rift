@@ -245,6 +245,21 @@ func TestTaskSaysWhatItWaitsFor(t *testing.T) {
 	}
 }
 
+func TestWaitForACommandInTheBackgroundSaysWhatThatIs(t *testing.T) {
+	e := newWaiting(t, time.Hour)
+	x := e.create(t, protocol.PermissionAll, "[[longtask bash 3000 bg cmd=make e2e-ci > /tmp/ci.log 2>&1]]")
+	first := e.waitStep(t, x.ID)
+	e.wait(t, x.ID, protocol.TaskIdle)
+	e.waitSay(t, x.ID, "[[longtask bash 1500 cmd=until grep -q exit= /tmp/ci.log; do sleep 5; done]]", "")
+	eventuallyTrue(t, "it waits in the foreground", func() bool { w := e.waitTask(t, x.ID).Waits; return w != nil && !w.Background })
+	w := e.waitTask(t, x.ID).Waits
+	since, err := time.Parse(time.RFC3339Nano, w.Since)
+	began, _ := time.Parse(time.RFC3339Nano, first.TS)
+	if err != nil || w.Kind != protocol.WaitChecks || w.LetsIn == "" || since.Sub(began).Abs() > 300*time.Millisecond {
+		t.Fatalf("waits %+v, the checks began %s: %v", w, first.TS, err)
+	}
+}
+
 func TestShortWaitIsNotTold(t *testing.T) {
 	e := newWaiting(t, time.Hour)
 	e.m.Close()

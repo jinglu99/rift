@@ -1,7 +1,10 @@
 package policy
 
 import (
+	"io"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,9 +14,10 @@ import (
 
 // Waits says what a shell command waits for, and whether waiting and looking is all it does, so that it may as well go on
 // in the background while its agent does something else (decision 0282). What it cannot make out is no waiting: only is
-// false then, and kind what is known of it, WaitCommand when that is nothing.
-func Waits(cmd string) (kind protocol.WaitKind, only bool) {
-	w := waits{}
+// false then, and kind what is known of it, WaitCommand when that is nothing. A shell script it runs is looked into, from
+// dir, where the command starts.
+func Waits(cmd, dir string) (kind protocol.WaitKind, only bool) {
+	w := waits{dir: dir, own: map[string]bool{}}
 	only = w.all(cmd, 0) && strings.TrimSpace(cmd) != ""
 	kind = protocol.WaitCommand
 	if len(w.kinds) == 1 {
@@ -22,7 +26,17 @@ func Waits(cmd string) (kind protocol.WaitKind, only bool) {
 	return kind, only
 }
 
-type waits struct{ kinds []protocol.WaitKind }
+type waits struct {
+	dir   string
+	kinds []protocol.WaitKind
+	// own are the functions the command makes for itself; what they do is looked at where they are made.
+	own map[string]bool
+	// looked counts what was looked into: a script that runs itself would keep it at it for long.
+	looked int
+}
+
+// most is how many commands within commands are looked into.
+const most = 500
 
 func (w *waits) sees(k protocol.WaitKind) {
 	if !slices.Contains(w.kinds, k) {
@@ -33,21 +47,39 @@ func (w *waits) sees(k protocol.WaitKind) {
 // sums are what the shell works out by itself, as in $((i+1)).
 var sums = regexp.MustCompile(`\$?\(\(([^()]|\([^()]*\))*\)\)`)
 
+// makes is where a shell function begins.
+var makes = regexp.MustCompile(`(?m)(^|[;\s])([A-Za-z_][A-Za-z0-9_]*)\s*\(\)\s*\{`)
+
 // all looks at each simple command in cmd; it goes on after one that does more, for what else there is to wait for.
 func (w *waits) all(cmd string, depth int) bool {
-	if depth > 8 {
+	if w.looked++; depth > 8 || w.looked > most {
 		return false
 	}
+	cmd = sums.ReplaceAllString(cmd, "0")
+	for _, f := range makes.FindAllStringSubmatch(cmd, -1) {
+		w.own[f[2]] = true
+	}
+	cmd = makes.ReplaceAllString(cmd, "$1{")
 	only := true
 	var cur []string
-	flush := func() {
-		if len(cur) > 0 && !w.one(cur) {
-			only = false
+	// pattern is set in a case where the next words are what it compares with, up to the parenthesis.
+	pattern, op := false, ""
+	flush := func(by string) {
+		cur = opened(cur)
+		switch {
+		case len(cur) == 0:
+			pattern = pattern && by != ")" || by == ";" && op == ";"
+		case cur[0] == "case":
+			pattern = by != ")"
+		case pattern:
+			pattern = by != ")"
+		default:
+			only = w.one(cur, depth) && only
 		}
-		cur = nil
+		cur, op = nil, by
 	}
 	redirect := ""
-	for _, word := range commandWords(sums.ReplaceAllString(cmd, "0")) {
+	for _, word := range commandWords(cmd) {
 		for _, run := range word.runs {
 			only = w.all(run, depth+1) && only
 		}
@@ -55,7 +87,7 @@ func (w *waits) all(cmd string, depth int) bool {
 		case word.op && (word.text == ">" || word.text == "<"):
 			redirect = word.text
 		case word.op:
-			flush()
+			flush(word.text)
 			redirect = ""
 		case redirect != "":
 			if redirect == ">" && !passing(word.text) {
@@ -66,7 +98,7 @@ func (w *waits) all(cmd string, depth int) bool {
 			cur = append(cur, word.text)
 		}
 	}
-	flush()
+	flush("")
 	return only
 }
 
@@ -84,17 +116,23 @@ func passing(p string) bool {
 var (
 	assigns = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
 	// opens stand before a command and say when it runs.
-	opens = strings.Fields("while until if elif then else do ! { } done fi time command env")
+	opens = strings.Fields("while until if elif then else do ! { } done fi esac time command env")
 	// quiet change nothing but the shell they run in, or only look.
 	quiet = strings.Fields("0 : cd pushd popd [ [[ test export local set shift read break continue exit return wait sleep pgrep ps jq seq")
 )
 
-// one is whether a simple command only waits or looks.
-func (w *waits) one(words []string) bool {
+// opened is a command without what stands before it.
+func opened(words []string) []string {
 	for len(words) > 0 && (slices.Contains(opens, words[0]) || assigns.MatchString(words[0])) {
 		words = words[1:]
 	}
-	if len(words) == 0 || words[0] == "for" {
+	return words
+}
+
+// one is whether a simple command only waits or looks.
+func (w *waits) one(words []string, depth int) bool {
+	words = opened(words)
+	if len(words) == 0 || words[0] == "for" || w.own[words[0]] {
 		// What a loop goes through are words; the commands among them are looked at already.
 		return true
 	}
@@ -104,9 +142,14 @@ func (w *waits) one(words []string) bool {
 		for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 			args = args[1:]
 		}
-		return len(args) > 1 && w.one(args[1:])
+		return len(args) > 1 && w.one(args[1:], depth)
+	case name == "perl" && len(args) > 1 && args[0] == "-e":
+		// Where there is no timeout, and no sleep that may be used.
+		return pauses.MatchString(args[1]) && len(args) == 2 || limits.MatchString(args[1]) && len(args) > 2 && w.one(args[2:], depth)
+	case (name == "bash" || name == "sh") && len(args) > 1 && (args[0] == "-c" || args[0] == "-lc"):
+		return w.all(args[1], depth+1)
 	case (name == "bash" || name == "sh") && len(args) > 0 && strings.HasSuffix(args[0], ".sh"):
-		return w.one(args)
+		return w.one(args, depth)
 	case slices.Contains(quiet, name):
 		return true
 	}
@@ -114,7 +157,22 @@ func (w *waits) one(words []string) bool {
 		w.sees(k)
 		return only
 	}
+	if strings.HasSuffix(name, ".sh") {
+		// By its name when that says enough, as one of a project's may do a lot around the waiting.
+		k, waits := named(name)
+		if waits {
+			w.sees(k)
+			return true
+		}
+		only := w.script(words[0], depth)
+		if k != "" && len(w.kinds) == 0 {
+			w.sees(k)
+		}
+		return only
+	}
 	switch name {
+	case "sed":
+		return edits(args)
 	case "gh":
 		return w.gh(args)
 	case "curl":
@@ -139,6 +197,71 @@ func (w *waits) one(words []string) bool {
 		said = append(said, saidWord(a))
 	}
 	return (&looker{dir: "/", may: func(string) bool { return true }}).step(said)
+}
+
+var (
+	pauses = regexp.MustCompile(`^select\(undef, *undef, *undef, *[\d.]+\);?$`)
+	limits = regexp.MustCompile(`^alarm[ (]+\d+\)?; *exec @ARGV;?$`)
+)
+
+// longestScript is the most that is read of a script; one that waits is short.
+const longestScript = 16 << 10
+
+// script is whether the shell script at p only waits or looks.
+func (w *waits) script(p string, depth int) bool {
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(w.dir, p)
+	}
+	// A pipe or a device would keep whoever reads it waiting.
+	if fi, err := os.Stat(p); err != nil || !fi.Mode().IsRegular() || fi.Size() > longestScript {
+		return false
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, longestScript+1))
+	return err == nil && len(b) <= longestScript && w.all(string(b), depth+1)
+}
+
+// picks is a sed script that prints the lines between two others.
+var picks = regexp.MustCompile(`^(\d+|\$|/[^/]*/)(,(\d+|\$|/[^/]*/))?[pd]$`)
+
+// edits is whether sed only shows what it is given in another way.
+func edits(args []string) bool {
+	scripts := 0
+	for _, a := range args {
+		switch {
+		case a == "-n" || a == "-E" || a == "-r" || a == "-e" || a == "-nE" || a == "-ne":
+		case strings.HasPrefix(a, "-"):
+			return false
+		case picks.MatchString(a) || printLines.MatchString(a) || swaps(a):
+			scripts++
+		case scripts == 0:
+			return false
+		}
+	}
+	return scripts > 0
+}
+
+// swaps is whether a sed script puts one text in the place of another; behind it could stand a file to write to, or that
+// the outcome is to be run.
+func swaps(s string) bool {
+	if len(s) < 4 || s[0] != 's' || strings.ContainsAny(s[1:2], "\\\n") {
+		return false
+	}
+	end := 0
+	for i, n := 2, 0; i < len(s); i++ {
+		if s[i] == '\\' {
+			i++
+		} else if s[i] == s[1] {
+			if n++; n == 2 {
+				end = i + 1
+			}
+		}
+	}
+	return end > 0 && strings.Trim(s[end:], "gIp0123456789") == ""
 }
 
 func saidWord(s string) said { return said{text: s} }
@@ -222,9 +345,6 @@ func does(name string, args []string) (k protocol.WaitKind, only bool) {
 	default:
 		if slices.Contains(testers, name) {
 			return protocol.WaitTests, false
-		}
-		if strings.HasSuffix(name, ".sh") {
-			return named(name)
 		}
 	}
 	return "", false

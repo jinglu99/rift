@@ -1846,7 +1846,9 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 		return err
 	}
 	t.asked(ev, into)
-	t.unheard = t.unheard || into
+	// What a process is told first begins its turn, though the task counts as at work from when it was made.
+	t.unheard = t.unheard || into && t.spoken
+	t.spoken = true
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		if !into {
 			// As when the disk is full: the agent is told nothing, so nothing would ever end this turn.
@@ -1990,7 +1992,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 	case protocol.EventToolCall:
 		if ev.ToolUseID != "" {
 			t.step(ev.ToolUseID).viewed = m.viewed(ctx, t.t.ID, ev)
-			t.step(ev.ToolUseID).starts(ev)
+			t.step(ev.ToolUseID).starts(ev, t.t.Workdir)
 		}
 		return m.emit(ctx, t, ev)
 	case protocol.EventToolResult:

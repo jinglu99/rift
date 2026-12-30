@@ -28,6 +28,8 @@ const goesOnBehind = "【Rift 的说明，不是用户写的】你手上那条�
 type letIn struct {
 	// alarm is for when what the task waits for is to be looked at again.
 	alarm *time.Timer
+	// spoken is set once it was told anything.
+	spoken bool
 	// unheard is set from when something is said into a turn until the agent gets to see it.
 	unheard bool
 	// aside is set while the last message that is let in is handed over, letting until its command is out of the way.
@@ -37,10 +39,10 @@ type letIn struct {
 }
 
 // starts notes what the tool call ev waits for.
-func (s *stepRun) starts(ev protocol.Event) {
+func (s *stepRun) starts(ev protocol.Event, dir string) {
 	s.began, s.inner = time.Now(), ev.ParentToolUseID != ""
 	if cmd, _ := ev.Input["command"].(string); strings.HasSuffix(ev.Tool, "Bash") {
-		s.waits, s.only = policy.Waits(cmd)
+		s.waits, s.only = policy.Waits(cmd, dir)
 	}
 }
 
@@ -93,12 +95,33 @@ func (m *Manager) waitsFor(t *task) (w *protocol.TaskWait, since time.Time, ids 
 	if w == nil {
 		return nil, since, nil
 	}
-	w.Since = since.UTC().Format(time.RFC3339Nano)
+	began := since
+	if k, at := t.leftBehind(); !behind && moves && w.Kind == protocol.WaitCommand && k != "" {
+		// It looks whether something it began before is done.
+		w.Kind, began = k, at
+	}
+	w.Since = began.UTC().Format(time.RFC3339Nano)
 	if _, ok := t.sess.(agent.StepController); behind || !ok || !moves || t.unmoved || t.stop != nil {
 		return w, since, nil
 	}
 	w.LetsIn = since.Add(m.opt.WaitLong).UTC().Format(time.RFC3339Nano)
 	return w, since, ids
+}
+
+// leftBehind is what everything t runs in the background waits for and since when, empty when there is nothing, or
+// something else among it. Caller holds t.mu.
+func (t *task) leftBehind() (kind protocol.WaitKind, since time.Time) {
+	for _, s := range t.steps {
+		switch {
+		case !s.background || s.finished() || s.inner:
+			continue
+		case s.waits == "" || s.waits == protocol.WaitCommand || kind != "" && kind != s.waits:
+			return "", since
+		case kind == "" || s.began.Before(since):
+			kind, since = s.waits, s.began
+		}
+	}
+	return kind, since
 }
 
 // minds looks whether t waits for a command after something happened to it. Caller holds t.mu.
