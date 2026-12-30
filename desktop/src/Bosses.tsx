@@ -21,7 +21,8 @@ import type { Place, Thing } from '../../shared/board';
 import { fromBody, fromText, isAssignment, itsTurn } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
 import type { DeviceTask, LinedUp } from '../../shared/state';
-import type { MessageFrom } from '../../shared/types';
+import type { TakenNow } from '../../shared/settled';
+import type { MessageFrom, SettledNote, TodoWords } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { Icon } from './Icon';
@@ -226,6 +227,12 @@ export const OtherTasks = createContext<{
   thing?: (device: string, id: string) => Thing | undefined;
   waits?: (t: Thing) => string;
   openThing?: (t: Thing) => void;
+  // How something stands now that was taken off the board in a conversation on device, and the way back for it; that
+  // resolves with why it could not be, or null.
+  taken?: (n: SettledNote, device: string) => TakenNow;
+  takeBack?: (t: Thing) => Promise<string | null>;
+  // toWords leads to where the user said that, for a thing that device keeps, or says why it cannot.
+  toWords?: (w: TodoWords, device: string) => string;
   online: (device: string) => boolean;
   // asked leads to what the task waits for, when it does.
   open: (key: string, at?: 'asked') => void;

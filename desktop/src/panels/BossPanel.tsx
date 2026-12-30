@@ -13,6 +13,7 @@ import {
 import type { BossRow, BossWork } from '../../../shared/bosswork';
 import { isCut } from '../../../shared/cutoff';
 import { type Ended, endedSince } from '../../../shared/ended';
+import { notTakenBack } from '../../../shared/settled';
 import type { DeviceTask } from '../../../shared/state';
 import type { Event, Todo } from '../../../shared/types';
 import { OtherTasks } from '../Bosses';
@@ -126,6 +127,10 @@ export function BossPanel(props: {
     const act = async () => {
       const does = p.act?.does;
       if (r.thing && does === 'settle') return side.settle(r.thing, 'done');
+      if (r.about && does === 'takeBack') {
+        const why = await side.settle(r.about, 'next');
+        return why && notTakenBack(why);
+      }
       if (!r.about || (does !== 'end' && does !== 'undo'))
         return side.goOn(r.task);
       const to = does === 'end' ? 'done' : 'next';
@@ -403,19 +408,21 @@ function WorkRow(props: {
           </small>
         </span>
       </button>
-      <button
-        className="rp-q"
-        aria-label={`引用：${name}`}
-        aria-pressed={props.quoted}
-        title={
-          props.noQuote ||
-          (props.quoted ? '取消引用' : '引用，在这段对话里说这件事')
-        }
-        disabled={!!props.noQuote}
-        onClick={props.onQuote}
-      >
-        <Icon name="quote" />
-      </button>
+      {act?.does !== 'takeBack' && (
+        <button
+          className="rp-q"
+          aria-label={`引用：${name}`}
+          aria-pressed={props.quoted}
+          title={
+            props.noQuote ||
+            (props.quoted ? '取消引用' : '引用，在这段对话里说这件事')
+          }
+          disabled={!!props.noQuote}
+          onClick={props.onQuote}
+        >
+          <Icon name="quote" />
+        </button>
+      )}
       <span className="rp-end">
         {act ? (
           <button

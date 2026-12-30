@@ -863,6 +863,7 @@ func up(v variant.Variant, args []string) error {
 			SwitchesAgent:   true,
 			Queues:          true,
 			SharesProjects:  true,
+			Settles:         true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
 			Workdirs:        wd.All(),

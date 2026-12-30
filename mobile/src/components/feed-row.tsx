@@ -62,6 +62,7 @@ import { PastedCards } from '@/components/pasted';
 import { QuoteButton, QuoteCards } from '@/components/quotes';
 import { Spinner } from '@/components/spinner';
 import { SwitchedLine } from '@/components/switched';
+import { Took } from '@/components/took';
 import { Markdown } from '@/markdown/markdown';
 import type { StepAction } from '@/rift/client';
 import { radius, space } from '@/theme/tokens';
@@ -436,6 +437,18 @@ function BlockRow({
       );
     case 'handed':
       return <Handed ids={b.ids} lined={b.lined} device={ctx.device ?? ''} />;
+    case 'settled':
+      return (
+        <Took
+          notes={b.notes}
+          device={ctx.device ?? ''}
+          taskId={ctx.taskId ?? ''}
+          onOpen={
+            quoting &&
+            ((q) => quoting.open(q, Number(b.key.replace(/^settled:/, ''))))
+          }
+        />
+      );
     case 'say':
       if (ctx.boss)
         return (

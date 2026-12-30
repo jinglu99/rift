@@ -23,6 +23,7 @@ import { isCut } from '@shared/cutoff';
 import { endedSince } from '@shared/ended';
 import { routes } from '@shared/routes';
 import { isUnseen, unreadOf } from '@shared/seen';
+import { notTakenBack } from '@shared/settled';
 import type { DeviceTask } from '@shared/state';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
@@ -197,6 +198,10 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
     const act = async () => {
       const does = p.act?.does;
       if (r.thing && does === 'settle') return settle(r.thing, 'done');
+      if (r.about && does === 'takeBack') {
+        const why = await settle(r.about, 'next');
+        return why && notTakenBack(why);
+      }
       if (!r.about || (does !== 'end' && does !== 'undo'))
         return goOnWith(r.task);
       const to = does === 'end' ? 'done' : 'next';
@@ -572,28 +577,30 @@ function WorkRow(props: {
           </Text>
         </View>
       </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`引用：${name}`}
-        accessibilityHint={props.noQuote || undefined}
-        accessibilityState={{
-          selected: props.quoted,
-          disabled: !!props.noQuote,
-        }}
-        disabled={!!props.noQuote}
-        onPress={props.onQuote}
-        style={({ pressed }) => [
-          styles.quote,
-          props.quoted && { backgroundColor: c.cta },
-          { opacity: pressed || props.noQuote ? 0.5 : 1 },
-        ]}
-      >
-        <Icon
-          name="quote"
-          size={18}
-          color={props.quoted ? c.ctaText : c.textTertiary}
-        />
-      </Pressable>
+      {act?.does !== 'takeBack' && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`引用：${name}`}
+          accessibilityHint={props.noQuote || undefined}
+          accessibilityState={{
+            selected: props.quoted,
+            disabled: !!props.noQuote,
+          }}
+          disabled={!!props.noQuote}
+          onPress={props.onQuote}
+          style={({ pressed }) => [
+            styles.quote,
+            props.quoted && { backgroundColor: c.cta },
+            { opacity: pressed || props.noQuote ? 0.5 : 1 },
+          ]}
+        >
+          <Icon
+            name="quote"
+            size={18}
+            color={props.quoted ? c.ctaText : c.textTertiary}
+          />
+        </Pressable>
+      )}
       <View style={styles.end}>
         {act ? (
           <Small

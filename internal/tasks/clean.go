@@ -40,8 +40,9 @@ type judged struct {
 	busy string
 	open []string
 	// approved means that it is on the board and over there. waits, that it is there for the user to say that it is right.
-	// edits, that it changed files right in the project's folder.
-	approved, waits, edits bool
+	// taken, that a boss ended it by what the user said: that is no click. edits, that it changed files right in the
+	// project's folder.
+	approved, waits, taken, edits bool
 	// finished is when it was over. worked is when the task itself last did something, whatever the user said of it since;
 	// shown, when the user was last told that they can look at it.
 	finished, worked, shown time.Time
@@ -159,6 +160,9 @@ func (m *Manager) standingOf(ctx context.Context, t *task, helps helpers) (j jud
 			// A boss may have said so: nobody looked at what is in the folder.
 			j.finished = laterOf(j.finished, x.DoneAt)
 			j.open = append(j.open, "这件事由「"+x.ReplacedBy.Title+"」取代了，它做到一半的要不要留由你定")
+		case x.Settled != nil && x.State == protocol.TodoDone:
+			// The user did not end it themselves: it waits as if they had not said so.
+			j.waits, j.taken, j.shown = true, true, laterOf(j.shown, x.DoneAt)
 		case x.State == protocol.TodoDone || x.State == protocol.TodoDropped:
 			j.approved, j.finished = true, laterOf(j.finished, x.DoneAt)
 		case x.Ready != "":
@@ -241,6 +245,7 @@ func (j judged) movedOn(was judged) bool {
 
 const (
 	saysWaits   = "你还没在任务板上点“没问题”"
+	saysTaken   = "总管按你的话收走的，你没有亲手点过“没问题”"
 	saysMatched = "它在打开“比对内容”之前就结束了，认得对不对由你看"
 )
 
@@ -276,7 +281,11 @@ func (j judged) idleAt(c protocol.Category) (at time.Time, ok bool) {
 func (m *Manager) unsure(j judged, c protocol.Category) []string {
 	var out []string
 	if at, ok := j.idleAt(c); j.waits && (!ok || m.now().Before(at)) {
-		out = append(out, saysWaits)
+		if j.taken {
+			out = append(out, saysTaken)
+		} else {
+			out = append(out, saysWaits)
+		}
 	}
 	if len(j.matched) > 0 && !j.since(moreRules(c).MatchSince) {
 		out = append(out, saysMatched)

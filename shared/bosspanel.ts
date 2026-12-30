@@ -14,6 +14,7 @@ import type { Boss } from './bosses';
 import { bossy } from './bosses';
 import type { BossRow, BossWork } from './bosswork';
 import { share } from './line';
+import { awayToTakeBack, TAKE_BACK, takenWhy } from './settled';
 import { cutWhy, isCut, notDone, waitingForNet } from './cutoff';
 import { ago } from './devices';
 import type { Ended } from './ended';
@@ -44,7 +45,7 @@ export type PanelRow = {
   text: string;
   bad?: boolean;
   // What the user can do about it from the list; what it asks is answered in its conversation.
-  act?: { does: 'settle' | 'goOn' | 'open' | 'end' | 'undo'; label: string };
+  act?: { does: 'settle' | 'goOn' | 'open' | 'end' | 'undo' | 'takeBack'; label: string };
 };
 
 export type About = {
@@ -105,6 +106,15 @@ export function panelRow(r: BossRow, p: About): PanelRow {
     return says(look, r.ended ? endedText.row : unchecked, {
       act: { does: r.ended ? 'undo' : 'end', label: endActs[act].label },
     });
+  }
+  if (r.about?.settled && (r.stage === 'later' || r.stage === 'over')) {
+    const later = r.stage === 'later' && '暂时不做';
+    const why = takenWhy(r.about);
+    return p.online(task.device)
+      ? says(later ? 'still' : 'done', [why, later].filter(Boolean).join('，'), {
+          act: { does: 'takeBack', label: TAKE_BACK },
+        })
+      : says(later ? 'still' : 'done', `${why}，${awayToTakeBack}`);
   }
   if (r.stage === 'later') return says('still', '暂时不做');
   if (isCut(task)) {

@@ -2,6 +2,7 @@ import {
   actsOf,
   ALL,
   awayToEnd,
+  cardText,
   type BoardAct,
   columnNote,
   columns,
@@ -367,6 +368,8 @@ function Row(
     bad?: boolean;
     // It was not done.
     quiet?: boolean;
+    // It was taken away for the user.
+    tag?: string;
   },
 ) {
   const { note, quiet } = props;
@@ -375,7 +378,7 @@ function Row(
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[title, note].filter(Boolean).join('，')}
+      accessibilityLabel={[title, note, props.tag].filter(Boolean).join('，')}
       onPress={() => (props.t ? openThing(props.t) : props.onOpen())}
       style={({ pressed }) => [
         styles.row,
@@ -411,6 +414,11 @@ function Row(
           </Text>
         )}
       </View>
+      {!!props.tag && (
+        <Text style={[styles.note, styles.tag, { color: c.textTertiary }]}>
+          {props.tag}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -498,12 +506,7 @@ function Card(props: {
   const { t, now } = props;
   const place = placeOf(t);
   const wait = place === 'you' ? waitOf(t) : undefined;
-  const says =
-    wait === 'major'
-      ? t.major
-      : wait === 'test' && t.ready
-        ? t.ready
-        : noteOf(t, now);
+  const says = cardText(t, now);
   const bad = wait === 'stopped' && t.halt?.why === 'error';
   if (place === 'finished') return <FinishedCard t={t} now={now} />;
   return (
@@ -747,8 +750,11 @@ function History(props: {
               <Row
                 t={t}
                 quiet={end.how !== 'done'}
+                tag={t.settled && end.tag}
                 note={
-                  [end.tag, end.text].filter(Boolean).join('：') || originOf(t)
+                  [!t.settled && end.tag, end.text]
+                    .filter(Boolean)
+                    .join('：') || originOf(t)
                 }
               />
             </View>
@@ -826,6 +832,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  tag: { alignSelf: 'center' },
   rowTitle: { fontSize: 16, lineHeight: 23, fontWeight: '500' },
   note: { fontSize: 13, lineHeight: 19 },
   card: {
