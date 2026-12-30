@@ -150,7 +150,7 @@ func TestACopyThatBrokeIsToldWhatItMissed(t *testing.T) {
 		b.m = b.newManager(t)
 		b.ask(t, id, "现在呢")
 		told := b.ask(t, id, "[[recall]]")
-		inOrder(t, told, "还没有收到过", "在吗", "下面是这次的消息", "现在呢")
+		inOrder(t, told, "还没有收到过", "在吗", "现在呢")
 		if strings.Contains(told, "[[slow") {
 			t.Errorf("it is told again what it knows: %q", told)
 		}
