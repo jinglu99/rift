@@ -1,6 +1,6 @@
 # 0138 项目组：一个文件夹里的多个仓库当成一个项目，任务给每个仓库建 worktree；合并进远端主分支的分支也自动删
 
-> 日期：2026-12-23 ｜ 状态：生效 ｜ 级别：重要（新增能力，扩大 0122 的自动删分支范围，负责人 2026-12-23 确认）｜ 方案：[plans/project-groups.md](../plans/project-groups.md)
+> 日期：2026-12-23 ｜ 状态：生效（第 5 条被 [0283](0283-rules-of-a-project-group.md) 修改：只写了 `@AGENTS.md` 的 `CLAUDE.md` 不链）｜ 级别：重要（新增能力，扩大 0122 的自动删分支范围，负责人 2026-12-23 确认）｜ 方案：[plans/project-groups.md](../plans/project-groups.md)
 
 ## 背景
 

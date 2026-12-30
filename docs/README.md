@@ -95,6 +95,7 @@
 | [quote-task.md](plans/quote-task.md) | 跟总管说话时带上某一件任务：列表里的引用按钮、输入框里打 @，格式、新旧混用、分两步（负责人已定，决策 0263） |
 | [switch-agent.md](plans/switch-agent.md) | 会话中途更换 Agent：交接全在 Rift 这边，每个 Agent 只填一张清单（第一步已写完，决策 0267） |
 | [work-queue.md](plans/work-queue.md) | 派活满员时先排队，有空位由 Rift 自动开始：什么算占位置、先后、不丢不重、什么时候停、分三步（负责人已定，决策 0270；第 1 步的后台和界面都写完） |
+| [project-group-rules.md](plans/project-group-rules.md) | 在设置里写项目组的规范：两种 Agent 实际读不读得到、怎样不丢内容、谁能改（决策 0283） |
 | [waiting-gives-way.md](plans/waiting-gives-way.md) | 任务等检查时也能收到消息、写明在等什么等了多久：真的 Claude Code 上核实的结果、哪些命令不转、界面怎么写（决策 0282） |
 | [boss-panel-split.md](plans/boss-panel-split.md) | 总管右侧栏的任务和单独聊各自滚动，中间能拖动调整高度，手机同样分两块（负责人 2026-12-30 看图后同意，见决策 0269） |
 | [end-button-out.md](plans/end-button-out.md) | 把“结束”按钮放出来：任务板、总管右侧栏、左侧栏右键和手机（负责人 2026-12-30 看图后同意，见决策 0273） |
