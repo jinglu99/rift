@@ -496,6 +496,17 @@ test('the line between the work and the talks of a boss moves, stays there, and 
   const high = async () => Math.round((await work.boundingBox())!.height);
   // There is little work: all of the talks are right below it.
   await expect(talks).toHaveCount(9, { timeout: 20_000 });
+  // One with a new answer is never put behind a line: the user has read them all.
+  await expect(beside.locator('.rp-talk.look-new')).toHaveCount(9, {
+    timeout: 20_000,
+  });
+  const { data } = await riftdCall(box.socket, 'GET', '/v1/tasks');
+  for (const t of data as Task[])
+    if (t.role === 'boss_chat')
+      await riftdCall(box.socket, 'PUT', `/v1/tasks/${t.id}/seen`, {
+        seen_at: t.updated_at,
+      });
+  await expect(beside.locator('.rp-talk.look-new')).toHaveCount(0);
   const usual = await high();
 
   const drag = async (by: number) => {
