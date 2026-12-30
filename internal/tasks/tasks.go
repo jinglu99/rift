@@ -118,6 +118,10 @@ type Options struct {
 	// AutoEvery and AutoIdle are how often to look for something to begin by itself, and for how long nothing must have
 	// gone on; 0 means the usual.
 	AutoEvery, AutoIdle time.Duration
+	// LineEvery is how often to look whether something that waits for room can begin, besides whenever something changed,
+	// and LineRetry how often to try again what could not. AskGrace and AwayGrace are how long a task keeps its place while
+	// it waits for the user, or while its device is away (decision 0270).
+	LineEvery, LineRetry, AskGrace, AwayGrace time.Duration
 	// CleanEvery is how often to look for finished tasks to clean up; 0 means the usual. Terminals are what the user has
 	// open for tasks; nil means none.
 	CleanEvery time.Duration
@@ -253,6 +257,19 @@ type Manager struct {
 	takeMu sync.Mutex
 	// handMu is held while a task gives work away, over the count of how much it has given already.
 	handMu sync.Mutex
+	// placeMu is held while the order of what waits for room changes; handMu may be held then.
+	placeMu sync.Mutex
+	// lineCall has the line looked at. lineMu is a leaf over what goes with it: when what could not begin was last tried,
+	// what began by itself and is still at its first turn, which of that broke down at once in a row, by category, and
+	// since when a device is away.
+	lineCall chan struct{}
+	lineMu   sync.Mutex
+	tried    map[string]time.Time
+	begun    map[string]time.Time
+	fails    map[string][]protocol.HandTask
+	wentOff  map[string]time.Time
+	// there are the devices that were online last.
+	there string
 	// makeMu is held while a new project is made.
 	makeMu sync.Mutex
 	// bossMu is held while a category gets its boss.
@@ -460,6 +477,11 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.AutoIdle == 0 {
 		opt.AutoIdle = autoIdle
 	}
+	for d, usual := range map[*time.Duration]time.Duration{&opt.LineEvery: lineEvery, &opt.LineRetry: lineRetry, &opt.AskGrace: askGrace, &opt.AwayGrace: awayGrace} {
+		if *d == 0 {
+			*d = usual
+		}
+	}
 	if opt.CleanEvery == 0 {
 		opt.CleanEvery = cleanEvery
 	}
@@ -480,7 +502,8 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), board: board{doing: map[string]string{}},
+		lineCall: make(chan struct{}, 1), tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
 		return nil, err
@@ -610,7 +633,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	m.cleanWG.Go(func() { m.autoLoop(m.opt.AutoEvery) })
 	m.cleanWG.Go(func() { m.cleanLoop(m.opt.CleanEvery) })
 	m.cleanWG.Go(m.watchSleep)
-	return m, m.catchUp(ctx)
+	err = m.catchUp(ctx)
+	m.cleanWG.Go(func() { m.lineLoop(m.opt.LineEvery) })
+	return m, err
 }
 
 // showPaused lets the user see that a queue is held, and have it go on: it may have been waiting without that being said.
@@ -721,6 +746,7 @@ func (m *Manager) countBackground(t *task) {
 	t.inBackground.Store(int32(n))
 	snap := t.t
 	m.broadcast(Notice{Task: &snap})
+	m.fillSoon()
 }
 
 // setStatus persists the task and records the change in the log. Caller holds t.mu.
@@ -744,11 +770,13 @@ func (m *Manager) setState(ctx context.Context, t *task, s protocol.TaskStatus, 
 	}
 	if !active(t) {
 		m.rested(t.t.ID)
+		m.cameToRest(ctx, t)
 	}
 	if err := m.saveTask(ctx, t); err != nil {
 		return err
 	}
 	m.todoMoves(ctx, t)
+	m.fillSoon()
 	return nil
 }
 
@@ -933,6 +961,8 @@ type lineage struct {
 	category string
 	// title is what it is about, when the prompt does not begin with it.
 	title string
+	// id is the one it is to have, when that was settled before.
+	id string
 }
 
 func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTaskRequest, born lineage) (protocol.Task, error) {
@@ -1031,7 +1061,7 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 		return protocol.Task{}, errors.Join(err, m.opt.Store.ReleaseClientMsg(ctx, "", req.ClientMsgID))
 	}
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
-		ID: "t_" + randHex(12), Title: cmp.Or(title(born.title), taskTitle(prompt, staged)), Agent: req.Agent, Workdir: req.Workdir,
+		ID: cmp.Or(born.id, "t_"+randHex(12)), Title: cmp.Or(title(born.title), taskTitle(prompt, staged)), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice, ProviderID: providerID,
 		Effort: req.Effort, ParentTaskID: born.parent, ParentDeviceID: born.device, ParentRole: born.giver, Role: born.role, CategoryID: works.category,
@@ -2807,6 +2837,9 @@ func (m *Manager) Close() {
 	m.closeSessions()
 	m.pumps.Wait()
 	m.cleanWG.Wait()
+	// What was just beginning by itself may have got its process meanwhile.
+	m.closeSessions()
+	m.pumps.Wait()
 	m.cloneWG.Wait()
 }
 

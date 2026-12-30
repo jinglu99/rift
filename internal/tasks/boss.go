@@ -39,6 +39,11 @@ type Bosses interface {
 	SetBoss(id, task string) error
 	HandedOver(id, task string) bool
 	Lose(id, task string) error
+	// Stops are what keeps what waits for room from beginning by itself. StopQueue adds one and says whether that is news;
+	// SetQueue is the user's own switch, which turned on ends the others as well (decision 0270).
+	Stops(id string) []protocol.QueueStop
+	StopQueue(id string, stop protocol.QueueStop) (bool, error)
+	SetQueue(id string, on bool) error
 }
 
 var errNoBosses = &UserError{"这台设备还不支持总管"}
@@ -337,6 +342,8 @@ func (m *Manager) BossesChanged(ctx context.Context) {
 	}
 	m.replaced(ctx)
 	m.keepToLimits(ctx)
+	// What waits in line may be allowed now what it was refused before.
+	m.lineAgain()
 	for _, id := range m.bossesHere() {
 		k, _ := m.kinship(id)
 		if c, ok := m.opt.Bosses.Get(k.category); ok && c.BossTaskID == id {
@@ -546,6 +553,18 @@ func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.
 		return "你现在的做法：\n" + boss.Describe(c, m.projectsKnown(c.ID)), nil
 	}
 	clean := m.cleanWays(*ch)
+	if clean.Queue != nil {
+		h, err := m.SetQueue(ctx, from.CategoryID, *clean.Queue)
+		if err != nil {
+			return "", err
+		}
+		if clean.Queue = nil; clean == (protocol.WaysChange{}) {
+			if !*ch.Queue {
+				return fmt.Sprintf("好，排着的 %d 件先不自动开始，等用户说接着排。", h.Waiting), nil
+			}
+			return fmt.Sprintf("好，接着自动开始。现在在做 %d / %d，还排着 %d 件。", len(h.Busy), h.Limit, h.Waiting), nil
+		}
+	}
 	if clean.AddProject != "" && !slices.ContainsFunc(m.opt.Workdirs.Projects(), func(p protocol.Project) bool { return p.Path == clean.AddProject }) {
 		m.askProjects(ctx, c.ID, 0)
 		text, found := m.whereabouts(kinOf(from), clean.AddProject)
@@ -730,6 +749,8 @@ func (m *Manager) UpdateCategory(ctx context.Context, id string, ch protocol.Cat
 	if ch.Name != nil || ch.Off != nil || ch.Ways != nil && ch.Ways.Name != nil {
 		m.newPeers()
 	}
+	// There may be more room now, a boss again, or a model that was refused before.
+	m.lineAgain()
 	return m.whole(c), m.newWays(ctx, c)
 }
 
@@ -746,6 +767,7 @@ func (m *Manager) UndoCategory(ctx context.Context, id string) (protocol.Categor
 		_, back := m.opt.Bosses.Update(id, protocol.CategoryChange{Devices: &was.Devices})
 		return c, errors.Join(err, back)
 	}
+	m.lineAgain()
 	return m.whole(c), m.newWays(ctx, c)
 }
 

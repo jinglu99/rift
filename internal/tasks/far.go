@@ -391,6 +391,12 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 		defer cancel()
 		return m.opt.Peers.Call(ctx, d.Info.DeviceID, c)
 	}
+	if req.NewID != "" {
+		if err := m.asksThere(ctx, req.NewID, d.Info.DeviceID); err != nil {
+			placed("")
+			return "", err
+		}
+	}
 	ans, err := start()
 	var no *UserError
 	if err != nil && !errors.As(err, &no) {
@@ -401,6 +407,9 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 		placed("")
 		if !errors.As(err, &no) {
 			log.Printf("start a task on %s: %v", d.Info.DeviceID, err)
+			if req.NewID != "" {
+				return "", &unsureError{&UserError{"「" + d.Info.Name + "」没有回应，还不知道开始了没有"}}
+			}
 			return "", &UserError{"「" + d.Info.Name + "」没有回应，不确定派成了没有。先用 list_tasks 看看，没有再派一次"}
 		}
 		return "", m.unreached(d, err)
@@ -573,6 +582,11 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		dir, perr := m.placeFor(ctx, me, c)
 		if perr != nil {
 			return ans, perr
+		}
+		if todo, terr := m.visibleTodo(ctx, me, req.TodoID); terr == nil && me.bossy() {
+			if err := m.mayTakeUp(ctx, todo, c.Caller.Said); err != nil {
+				return ans, err
+			}
 		}
 		if why := m.refusesFar(ctx, from, me, req); why != "" {
 			return ans, &UserError{why}
@@ -807,6 +821,9 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 		m.pumps.Go(func() { m.sendOut(context.Background()) })
 		return nil
 	}
+	defer m.fillSoon()
+	// Before its place is free: see cameToRest.
+	m.endedAway(ctx, giver, r)
 	if r.From.Kind == protocol.MessageCut {
 		parent, err := m.opt.Store.TakeCut(ctx, r.ID, giver, r.From)
 		if err == nil && parent != "" {
@@ -833,6 +850,7 @@ func (m *Manager) Seen(ctx context.Context) {
 	if m.opt.Peers == nil || m.self() == "" {
 		return
 	}
+	m.sawOthers()
 	away, err := m.opt.Store.AwayAtWork(ctx)
 	if err != nil {
 		log.Printf("work on other devices: %v", err)

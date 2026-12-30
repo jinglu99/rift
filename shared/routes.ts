@@ -11,6 +11,7 @@ import type {
   ForkTaskRequest,
   ImportMemoriesRequest,
   LocalLoginRequest,
+  MoveTodoRequest,
   PermissionDecisionRequest,
   PermissionMode,
   ProbeProviderRequest,
@@ -460,6 +461,9 @@ export const routes = {
   // version is the one the user looked at.
   startTodo: (device: unknown, id: unknown, version?: number) =>
     r('POST', todo(device, id, '/start'), version ? { version } : undefined),
+  // Its place among what waits for room, or out of the line (decision 0270).
+  moveTodo: (device: unknown, id: unknown, req: MoveTodoRequest) =>
+    r('POST', todo(device, id, '/queue'), req),
   todoTalk: (device: unknown, id: unknown) =>
     r('GET', todo(device, id, '/talk')),
   askTodo: (device: unknown, id: unknown, text: unknown) =>
@@ -478,6 +482,9 @@ export const routes = {
     r('POST', category(device, id, '/boss'), req),
   startBossChat: (device: unknown, id: unknown) =>
     r('POST', category(device, id, '/chats')),
+  // Whether what waits for room begins by itself; on also ends what had stopped it.
+  setQueue: (device: unknown, id: unknown, on: unknown) =>
+    r('POST', category(device, id, '/queue'), { on: on === true }),
   // match shows how it would be if the same changes in other commits counted as merged.
   cleanable: (device: unknown, id: unknown, match?: unknown) =>
     r(

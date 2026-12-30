@@ -170,6 +170,7 @@ func (m *Manager) setCut(ctx context.Context, t *task, c *protocol.CutOff) error
 		return err
 	}
 	m.stored(t, saved)
+	m.fillSoon()
 	return nil
 }
 

@@ -106,6 +106,10 @@ func (s *Store) leave(k *kept, task string) {
 	}
 	slices.Sort(gone)
 	k.Gone, k.Living = gone, living
+	// What stopped the line of the one before is nothing the next one knows of.
+	if s.own(*k) < 0 {
+		k.Stopped = nil
+	}
 }
 
 func (s *Store) keep(k *kept, task string) error {
@@ -185,7 +189,7 @@ func (s *Store) HandedOver(id, task string) bool {
 func (s *Store) said() protocol.CategorySync {
 	out := protocol.CategorySync{Rules: s.rules(), Bosses: []protocol.BossRule{}}
 	for _, k := range s.list {
-		if k.B > 0 || k.AvatarN > 0 || k.OffN > 0 || k.ReachN > 0 || k.CleanN > 0 || k.MoreN > 0 || k.ModelsN > 0 || k.WorkerModelN > 0 || len(k.Living)+len(k.Gone) > 0 {
+		if k.B > 0 || k.AvatarN > 0 || k.OffN > 0 || k.ReachN > 0 || k.CleanN > 0 || k.MoreN > 0 || k.ModelsN > 0 || k.WorkerModelN > 0 || k.QueueN > 0 || len(k.Living)+len(k.Gone) > 0 {
 			out.Bosses = append(out.Bosses, s.bossRule(k))
 		}
 	}
@@ -198,7 +202,7 @@ func (s *Store) bossRule(k kept) protocol.BossRule {
 	w.Wishes = append([]string{}, w.Wishes...)
 	w.WorkerMode = cmp.Or(w.WorkerMode, protocol.PermissionAuto)
 	return protocol.BossRule{ID: k.ID, N: k.B, Ways: w, Living: s.living(k), Gone: append([]string{}, k.Gone...), Avatar: k.avatarRule(), Off: k.offRule(), Reach: k.reachRule(), Clean: k.cleanRule(), CleanMore: k.moreRule(),
-		Models: k.modelsRule(), WorkerModel: k.workerModelRule()}
+		Models: k.modelsRule(), WorkerModel: k.workerModelRule(), Queue: k.queueRule()}
 }
 
 // waysAhead orders two ways of one boss like ahead: the later change first, then what lets it do less.
@@ -241,6 +245,10 @@ func (s *Store) meetBoss(k *kept, r protocol.BossRule) bool {
 	k.meetClean(r.Clean)
 	k.meetMore(r.CleanMore)
 	k.meetModels(r.Models, r.WorkerModel)
+	k.meetQueue(r.Queue)
+	if s.own(*k) < 0 {
+		k.Stopped = nil
+	}
 	if r.Off != nil && (r.Off.N > k.OffN || r.Off.N == k.OffN && r.Off.On && !k.Off) {
 		k.Off, k.OffN = r.Off.On, r.Off.N
 	}
@@ -274,7 +282,7 @@ func soundBoss(r protocol.BossRule) (protocol.BossRule, bool) {
 	if !categoryIDs.MatchString(r.ID) || r.N < 0 || r.N > maxN || len(r.Living) > maxBosses || len(r.Gone) > maxGone || slices.ContainsFunc(r.Gone, func(s string) bool { return !id(s) }) {
 		return r, false
 	}
-	if !soundAvatar(r.Avatar) || !soundReach(r.Reach) || !soundClean(r.Clean) || !soundMore(r.CleanMore) || !soundModels(r.Models, r.WorkerModel) || r.Off != nil && (r.Off.N < 1 || r.Off.N > maxN) {
+	if !soundAvatar(r.Avatar) || !soundReach(r.Reach) || !soundClean(r.Clean) || !soundMore(r.CleanMore) || !soundModels(r.Models, r.WorkerModel) || !soundQueue(r.Queue) || r.Off != nil && (r.Off.N < 1 || r.Off.N > maxN) {
 		return r, false
 	}
 	var ok bool

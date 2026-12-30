@@ -283,8 +283,8 @@ func TestChatsShareTheHands(t *testing.T) {
 	b.wait(t, chat.ID, protocol.TaskIdle)
 	b.workdir = b.app
 	b.begin(t, protocol.PermissionAuto, "[[slow 3000]]", lineage{parent: b.boss.ID})
-	if _, err := b.call(chat.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "x", Project: "app"}); !isUserError(err) || !strings.Contains(err.Error(), "最多同时 1 个") {
-		t.Fatalf("one too many: %v", err)
+	if out := b.must(t, chat.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "x", Project: "app"}); !queued.MatchString(out) || !strings.Contains(out, "1 / 1") {
+		t.Fatalf("one too many: %s", out)
 	}
 }
 

@@ -55,6 +55,9 @@ type Info struct {
 	MakesProjects bool `json:"makes_projects,omitempty"`
 	// SwitchesAgent means that another agent can go on with a task on it (decision 0267).
 	SwitchesAgent bool `json:"switches_agent,omitempty"`
+	// Queues means that it keeps what a boss gives away while there is no room, and makes a task under the id it is told
+	// (decision 0270).
+	Queues bool `json:"queues,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

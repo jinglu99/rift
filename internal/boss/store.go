@@ -70,6 +70,9 @@ type kept struct {
 	// ModelsN and WorkerModelN count the changes of Models and WorkerModel.
 	ModelsN      int64 `json:"models_n,omitempty"`
 	WorkerModelN int64 `json:"worker_model_n,omitempty"`
+	// QueueN counts the changes of QueueOff; Stopped is what else holds up the line of the boss on this device.
+	QueueN  int64                `json:"queue_n,omitempty"`
+	Stopped []protocol.QueueStop `json:"stopped,omitempty"`
 }
 
 // Store holds the categories in categories.json.
@@ -468,6 +471,7 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 	ways, avatar := c.Ways, c.Avatar
 	c.Ways, c.Avatar, c.Clean, c.CleanMore, c.BossTaskID, c.HomeDeviceID, c.Bosses = next[i].Ways, next[i].Avatar, next[i].Clean, next[i].CleanMore, "", "", nil
 	c.Models, c.WorkerModel = next[i].Models, next[i].WorkerModel
+	c.QueueOff = next[i].QueueOff
 	next[i].Category = c
 	if s.setWays(&next[i], ways) {
 		defer s.nudge()

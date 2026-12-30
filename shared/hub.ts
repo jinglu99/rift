@@ -96,6 +96,8 @@ export function waysText(ch: WaysChange): string {
     ch.worker_mode !== undefined &&
       `派出去的权限：${modeName[ch.worker_mode] ?? ch.worker_mode}，${workerModes[ch.worker_mode] ?? ''}。${ownCommands}`,
     ch.hands !== undefined && `同时最多做 ${ch.hands} 件`,
+    ch.queue !== undefined &&
+      (ch.queue ? '排着队的接着自动开始' : '排着队的先不自动开始'),
     ch.quiet !== undefined &&
       (ch.quiet ? `免打扰时间：${ch.quiet}` : '不再有免打扰时间'),
     ch.talk !== undefined && `说话方式：${ch.talk}`,

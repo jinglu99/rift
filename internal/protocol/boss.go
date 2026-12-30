@@ -48,6 +48,8 @@ type WaysChange struct {
 	DropWish     string `json:"drop_wish,omitempty"`
 	// AddProject has the boss look after a project, by its path: as well, when that belongs to another.
 	AddProject string `json:"add_project,omitempty"`
+	// Queue has what waits for room go on beginning by itself, or stand still (decision 0270).
+	Queue *bool `json:"queue,omitempty"`
 }
 
 // Avatar is how a boss looks: a picture, else a character or two or an emoji on a color. With none of them it is the last
@@ -108,6 +110,8 @@ type Category struct {
 	// agent that is what the boss uses itself (decision 0268). Missing from a riftd that knows no such limit.
 	Models      *ModelLimit  `json:"models,omitempty"`
 	WorkerModel *ModelChoice `json:"worker_model,omitempty"`
+	// QueueOff means the user has what waits for room not begin by itself (decision 0270).
+	QueueOff bool `json:"queue_off,omitempty"`
 	// Clash means two devices changed those at the same time and the stricter is in force until the user has looked.
 	Clash bool `json:"clash,omitempty"`
 }
@@ -160,6 +164,8 @@ type BossRule struct {
 	// Models and WorkerModel are missing until the user once set them.
 	Models      *ModelLimitRule  `json:"models,omitempty"`
 	WorkerModel *WorkerModelRule `json:"worker_model,omitempty"`
+	// Queue is missing until the user once stopped the line.
+	Queue *QueueRule `json:"queue,omitempty"`
 }
 
 // ReachMode is what happens before a boss writes to another.

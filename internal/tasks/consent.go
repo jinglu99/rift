@@ -231,7 +231,7 @@ func (m *Manager) beginKept(ctx context.Context, t protocol.Todo) (task, device 
 		if err != nil {
 			return "", "", err
 		}
-		said, err := m.giveAway(ctx, from, me, w.Said, req, true)
+		said, err := m.giveAway(ctx, from, me, w.Said, req, agreed)
 		if err != nil {
 			return "", "", err
 		}

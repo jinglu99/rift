@@ -76,7 +76,11 @@ func (m *Manager) autoNext(ctx context.Context) error {
 			continue
 		}
 		// It begins, or failed to, in the words of the boss that brought it up.
-		if t.Ask != nil && t.Ask.Start != nil {
+		if t.Ask != nil && t.Ask.Start != nil || t.Queue != nil {
+			continue
+		}
+		// What was given away goes first.
+		if len(inLineFor(todos, c.ID)) > 0 {
 			continue
 		}
 		// It counts even if it cannot be begun: whatever is wrong must not use up the day in the end.
@@ -142,6 +146,12 @@ func (m *Manager) StartTodo(ctx context.Context, id string, version int64) (prot
 	}
 	if version != 0 && version != t.Version {
 		return protocol.Todo{}, todoErr(store.ErrTodoMoved)
+	}
+	if err := m.stillAtIt(ctx, t); err != nil {
+		return protocol.Todo{}, err
+	}
+	if t.Queue != nil && m.opt.Bosses != nil && (t.State == protocol.TodoNext || t.State == protocol.TodoLater) {
+		return m.startLined(ctx, t)
 	}
 	if t.Ask != nil && t.Ask.Start != nil && (t.State == protocol.TodoNext || t.State == protocol.TodoLater) {
 		return m.startAsAsked(ctx, t)

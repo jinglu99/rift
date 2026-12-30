@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>什么算占着位置，谁先开始</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/tasks.css">
+<link rel="stylesheet" href="./css/new.css">
+<link rel="stylesheet" href="./css/new2.css">
+<link rel="stylesheet" href="./css/queue.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1000px; height: 690px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1000px; height: 690px"><div class="stage"><h2 class="big">什么算占着位置</h2><table class="tbl"><tr><th>情况</th><th>占不占</th></tr><tr><td>Agent 在写、在跑命令、在等检查</td><td>占</td></tr><tr><td>合并、检查（不上任务板的）</td><td>占，任务板上列出来</td></tr><tr><td>做完的又接着改</td><td>占。不拦，可能暂时超过 4 件</td></tr><tr><td>停下来等你批准、等你回答</td><td>不占。等你的也满 4 件时，先不开新的</td></tr><tr><td>做完了、出错了、被停下了</td><td>不占</td></tr><tr><td>那台设备离线</td><td>不占，连上后再算</td></tr></table><h2 class="big" style="margin-top:28px">谁先开始</h2><table class="tbl"><tr><th>谁</th><th>怎么排</th></tr><tr><td>你亲手点的、你批准的</td><td>马上开始，不排队</td></tr><tr><td>总管派的</td><td>先派的先开始；修冲突、合并可以排最前</td></tr><tr><td>在等别的事的</td><td>条件没到就让后面的先开始，到了按原来的先后</td></tr></table></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":690}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

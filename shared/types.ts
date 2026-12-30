@@ -708,6 +708,8 @@ export type Info = {
   makes_projects?: boolean;
   // Another agent can go on with a task on it (decision 0267).
   switches_agent?: boolean;
+  // It keeps what a boss gives away while there is no room (decision 0270).
+  queues?: boolean;
   hub?: boolean;
 };
 
@@ -941,6 +943,9 @@ export type AgentHubRequest = {
   todo?: TodoChange;
   title?: string;
   off_board?: boolean;
+  // It goes before all others that wait for room; new_id is for riftd to say.
+  first?: boolean;
+  new_id?: string;
   // Where a new task or a copy goes, what the new task cannot do without, and what to copy.
   device?: string;
   needs?: string[];
@@ -1108,6 +1113,8 @@ export type WaysChange = {
   wish_asks_less?: boolean;
   drop_wish?: string;
   add_project?: string;
+  // What waits for room goes on beginning by itself, or stands still (decision 0270).
+  queue?: boolean;
 };
 
 // How a boss looks: a picture, a square JPEG in base64, else a character or two or an emoji on a color; with none of them
@@ -1163,6 +1170,8 @@ export type Category = {
   // itself (decision 0268). Missing from a riftd that knows no such limit.
   models?: ModelLimit;
   worker_model?: ModelChoice;
+  // The user has what waits for room not begin by itself (decision 0270).
+  queue_off?: boolean;
   // Two devices changed those at the same time; the stricter is in force until the user has looked.
   clash?: boolean;
 };
@@ -1380,6 +1389,7 @@ export type BossRule = {
   clean_more?: CleanMoreRule;
   models?: ModelLimitRule;
   worker_model?: WorkerModelRule;
+  queue?: QueueRule;
 };
 
 // What happens before a boss writes to another: the user reads it, it is sent, or it is not.
@@ -1453,6 +1463,8 @@ export type Todo = {
   auto?: boolean;
   gen?: number;
   task_id?: string;
+  // The task that did it before it was put back.
+  last_task_id?: string;
   // How to try what was done; it then waits for the user.
   ready?: string;
   result?: string;
@@ -1480,6 +1492,77 @@ export type Todo = {
   clash?: TodoClash[];
   // Where a boss asked for the user's yes; missing once that is over.
   ask?: TodoAsk;
+  // Set while it waits for room, or was taken out of the line; it is among what is next.
+  queue?: TodoQueue;
+};
+
+// Work a boss gave away while there was no room for more: it begins by itself as soon as there is (decision 0270).
+export type TodoQueue = {
+  // Its place: the lowest goes first. ahead is how many go before it.
+  at: number;
+  ahead?: number;
+  queued_at: string;
+  // What the boss wrote.
+  start: KeptStart;
+  // The user took it out of the line.
+  off?: boolean;
+  // Why it could not begin when its turn came; those behind it go on.
+  stuck?: string;
+  // For riftd: the task that is to do it and the device asked to make it and when, and that nobody can tell whether it did.
+  task_id?: string;
+  device_id?: string;
+  asked_at?: string;
+  unsure?: boolean;
+};
+
+export type QueueMove = 'first' | 'up' | 'down' | 'off' | 'on';
+
+export type MoveTodoRequest = {
+  version?: number;
+  move: QueueMove;
+};
+
+export type SetQueueRequest = {
+  on: boolean;
+};
+
+// How much a boss has at work, told by the device it lives on. Every place that says so goes by this.
+export type BossHands = {
+  category_id: string;
+  limit: number;
+  // The tasks at work, those that are no thing on the board as well; there may be more than limit.
+  busy: HandTask[];
+  // How many stopped half way for the user: they take no place, but as many as limit hold up the line.
+  asking?: number;
+  // How many wait for room.
+  waiting?: number;
+  // Why nothing begins by itself; one with an agent is for what goes to that agent's own login alone.
+  stops?: QueueStop[];
+};
+
+export type HandTask = {
+  task_id: string;
+  // Set when it is on another device than the one that tells.
+  device_id?: string;
+  title: string;
+};
+
+export type QueueStopWhy = 'user' | 'spent' | 'failing';
+
+export type QueueStop = {
+  why: QueueStopWhy;
+  at?: string;
+  // Whose login has nothing left, when that ends, and what it said of that.
+  agent?: AgentKind;
+  until?: string;
+  resets?: string;
+  // Those that broke down right after they began.
+  tasks?: HandTask[];
+};
+
+export type QueueRule = {
+  n: number;
+  off: boolean;
 };
 
 // How a boss brought something major to the user: its card shows in that conversation too (decision 0221).
@@ -1523,6 +1606,8 @@ export type TodoClash = {
 export type TodoList = {
   todos: Todo[];
   more_done?: boolean;
+  // How much the bosses that live there have at work; missing from an older riftd.
+  hands?: BossHands[];
 };
 
 export type TodoChange = {

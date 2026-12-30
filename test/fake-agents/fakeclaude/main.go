@@ -11,6 +11,7 @@
 //	[[stream]]          streams 60 paragraphs at once, then one every 100ms for 60s or until interrupted
 //	[[cancelperm]]      asks for Bash, then withdraws the request with control_cancel_request
 //	[[crash]]           exits with status 3 mid-turn
+//	[[broken <words>]]  ends the turn as an error with those words, like Claude Code when its account has nothing left
 //	[[unknown]]         writes a system message of a subtype riftd does not know, then replies like plain text
 //	[[retry <status> <n> [ms] [deaf]]]
 //	                    fails its model request like Claude Code 2.1.336: n system/api_retry messages (attempt 1..n of 10,
@@ -1305,6 +1306,12 @@ func (f *fake) turn(text string) {
 		before := f.before
 		f.mu.Unlock()
 		f.reply("前面的事：" + before)
+	case strings.HasPrefix(text, "[[broken "):
+		// What gives work away adds words of its own after it.
+		words, _, _ := strings.Cut(strings.TrimPrefix(text, "[[broken "), "]]")
+		f.emit(map[string]any{"type": "assistant", "session_id": f.session, "error": "rate_limit",
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": words}}}})
+		f.result(true, words, "success")
 	case text == "[[recall]]":
 		prev := "（没有）"
 		if len(f.history) > 0 {
