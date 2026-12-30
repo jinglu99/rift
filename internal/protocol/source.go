@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -40,8 +41,24 @@ func (s ModelSource) Login() AgentKind {
 	return AgentKind(kind)
 }
 
-// AllowedSource is a source a boss may use. Host is the server it had when the user allowed it; with another one it is
-// somebody else, and has to be allowed anew. Empty means it was not known.
+// UnknownHost is where a login goes when its device cannot tell: no limit allows that.
+const UnknownHost = "?"
+
+// LoginHost is who gets what is said to an agent's own login on the device that says info of it: a host or a cloud's
+// name, empty for the agent's maker, UnknownHost when that is not known.
+func LoginHost(info AgentInfo) string {
+	switch {
+	case info.SendsTo != nil && info.SendsTo.To != "":
+		return info.SendsTo.To
+	case info.SendsTo != nil, info.Kind == AgentClaudeCode && !info.LoggedIn:
+		return UnknownHost
+	}
+	return ""
+}
+
+// AllowedSource is a source a boss may use. Host is the server a provider had when the user allowed it; with another one
+// it is somebody else, and has to be allowed anew. Empty means it was not known. For a login it is what LoginHost says:
+// one source is there once for each that may get it, as it differs between devices.
 type AllowedSource struct {
 	Source ModelSource `json:"source"`
 	Host   string      `json:"host,omitempty"`
@@ -53,17 +70,22 @@ type ModelLimit struct {
 	Sources []AllowedSource `json:"sources"`
 }
 
-// Allows is whether a source may be used while its server is host; an empty host is not compared.
+// Allows is whether a source may be used while its server is host; an empty host of a provider is not compared.
 func (l ModelLimit) Allows(s ModelSource, host string) bool {
 	if !l.On {
 		return true
 	}
 	for _, a := range l.Sources {
-		if a.Source == s {
-			return host == "" || a.Host == "" || host == a.Host
+		if a.Source == s && host != UnknownHost && (host == a.Host || s.Login() == "" && (host == "" || a.Host == "")) {
+			return true
 		}
 	}
 	return false
+}
+
+// Names is whether a source may be used at all, wherever it goes: for a login that is up to the device.
+func (l ModelLimit) Names(s ModelSource) bool {
+	return !l.On || slices.ContainsFunc(l.Sources, func(a AllowedSource) bool { return a.Source == s })
 }
 
 // Within is whether whatever l allows, other allows as well.

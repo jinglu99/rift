@@ -140,7 +140,7 @@ function Models(props: {
   const s = standing(c, own, read);
   const home = 'home' in s ? s.home : undefined;
   const boss = 'home' in s ? taskOf(state.tasks, s.home.at, s.task) : undefined;
-  const rows = sourceRows({ c, own, providers, boss });
+  const rows = sourceRows({ c, own, providers, boss, home });
   const on = !!c.models?.on;
   const now = boss && {
     agent: boss.agent,
@@ -158,13 +158,13 @@ function Models(props: {
   const save = async (req: CategoryChange) =>
     setError((await onChange(req)) ?? '');
   const begin = () => {
-    const to = firstLimit(c.models, boss);
+    const to = firstLimit(c.models, boss, home);
     const old = tooOld(c, own);
     if (old.length) setAsking({ is: 'old', to, old });
     else void save({ models: to });
   };
   const flip = (row: SourceRow, to: boolean) => {
-    const next = withSource(c.models!, row.source, to);
+    const next = withSource(c.models!, row, to);
     if (to) setAsking({ is: 'widen', row, to: next });
     else void save({ models: next });
   };
@@ -216,8 +216,9 @@ function Models(props: {
         <Group title="打开的才能用" note={say.later}>
           {rows.map((r) => (
             <SheetSwitch
-              key={r.source}
+              key={r.key}
               label={r.name}
+              spoken={r.label}
               note={[r.to && `发给 ${r.to}`, r.note, r.fixed && '不能关']
                 .filter(Boolean)
                 .join(' · ')}

@@ -111,3 +111,30 @@ func TestWhatWorkIsGivenToStaysWithinTheLimit(t *testing.T) {
 		t.Errorf("once another agent was asked for: %+v %v", c.WorkerModel, err)
 	}
 }
+
+func TestALoginIsAllowedForEachWhoGetsIt(t *testing.T) {
+	ds := devices(t, 2)
+	a, b := ds[0], ds[1]
+	login := func(hosts ...string) *protocol.ModelLimit {
+		l := &protocol.ModelLimit{On: true}
+		for _, h := range hosts {
+			l.Sources = append(l.Sources, protocol.AllowedSource{Source: "login:claude-code", Host: h})
+		}
+		return l
+	}
+	if _, err := a.Update("work", protocol.CategoryChange{Models: login("b.example", "", "b.example")}); err != nil {
+		t.Fatal(err)
+	}
+	talk(t, a, b)
+	got := limitIn(t, b)
+	if len(got.Sources) != 2 || got.Sources[0].Host != "" || got.Sources[1].Host != "b.example" {
+		t.Errorf("the other has %+v", got)
+	}
+	if _, err := a.Update("work", protocol.CategoryChange{Models: login(protocol.UnknownHost)}); err == nil {
+		t.Error("what nobody knows was allowed")
+	}
+	pick := &protocol.ModelChoice{Agent: protocol.AgentClaudeCode, Model: "opus"}
+	if c, err := a.Update("work", protocol.CategoryChange{Models: login("b.example"), WorkerModel: pick}); err != nil || *c.WorkerModel != *pick {
+		t.Errorf("work given to a login that is allowed on some device: %+v %v", c.WorkerModel, err)
+	}
+}

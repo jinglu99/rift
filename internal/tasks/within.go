@@ -204,7 +204,7 @@ func (m *Manager) stays(t *task) error {
 	if err := m.beyond(t.kin, t.t.AgentDeviceID, ""); err != nil {
 		return err
 	}
-	return m.beyondLimit(t.kin, t.t.Agent, t.t.ProviderID)
+	return m.beyondOwn(t.kin, t.t)
 }
 
 // MayRelay says why the model requests of a task may not go through device now; the rule may have changed since its

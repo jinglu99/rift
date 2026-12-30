@@ -985,7 +985,7 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	providerID := strings.TrimSpace(req.ProviderID)
 	begun := works
 	begun.owner, begun.role, begun.parent, begun.parentDevice, begun.parentRole = by.UserID == "", born.role, born.parent, born.device, born.giver
-	if err := m.beyondLimit(begun, req.Agent, providerID); err != nil {
+	if err := m.beyondLimitOn(begun, req.Agent, providerID, agentDevice); err != nil {
 		return protocol.Task{}, err
 	}
 	if providerID != "" {
@@ -1264,6 +1264,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if t.t.ProviderID != "" && t.t.AgentDeviceID != "" {
 		return nil, nil, errors.New("这个任务用的是旧的借用方式，请新建一个任务")
 	}
+	m.renewLogin(t)
 	if err := m.stays(t); err != nil {
 		return nil, nil, err
 	}
@@ -1491,7 +1492,7 @@ func (m *Manager) RelayFailed(ctx context.Context, id, why string) error {
 		return nil
 	}
 	// What the user took away is not a way that was lost: nothing is to go on by itself.
-	t.interrupting, t.interruptWhy, t.routeLost = true, why, m.beyondLimit(t.kin, t.t.Agent, t.t.ProviderID) == nil
+	t.interrupting, t.interruptWhy, t.routeLost = true, why, m.beyondOwn(t.kin, t.t) == nil
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}

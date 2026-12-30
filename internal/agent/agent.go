@@ -136,6 +136,11 @@ type DetectForgetter interface {
 	ForgetDetect()
 }
 
+// DetectRenewer is implemented by adapters whose Detect may give an answer from before: with it the next is of now.
+type DetectRenewer interface {
+	RenewDetect(ctx context.Context)
+}
+
 // RecordDeleter is implemented by adapters whose agent keeps its conversations in the home riftd runs it with: once a
 // task is deleted nobody can continue them there (decision 0129).
 type RecordDeleter interface {

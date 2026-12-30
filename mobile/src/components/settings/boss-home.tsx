@@ -12,7 +12,7 @@ import {
 } from '@shared/bosspage';
 import { ago } from '@shared/devices';
 import { routes } from '@shared/routes';
-import { allows, sourceOf } from '@shared/sources';
+import { allows, loginHost, sourceOf } from '@shared/sources';
 import { taskOf } from '@shared/state';
 import type { Category, Task } from '@shared/types';
 import { router } from 'expo-router';
@@ -199,6 +199,7 @@ function Start(props: {
               c.models,
               sourceOf('claude-code', g.provider_id),
               providers.view,
+              loginHost(home?.d.info, 'claude-code'),
             )
               ? [
                   { heading: g.title },

@@ -175,7 +175,7 @@ function Options(
             p,
             task,
             limitsOn(task, categories[device]),
-            providers.view,
+            place,
           );
           return off ? { ok: false, ...off } : switchTo(task, p);
         }}

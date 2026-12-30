@@ -69,7 +69,7 @@ export function BossModels(props: {
   const s = standing(c, own, read);
   const home = 'home' in s ? s.home : undefined;
   const boss = 'home' in s ? taskOf(props.tasks, s.home.at, s.task) : undefined;
-  const rows = sourceRows({ c, own, providers, boss });
+  const rows = sourceRows({ c, own, providers, boss, home });
   const on = c.models.on;
   const now = boss && {
     agent: boss.agent,
@@ -91,14 +91,14 @@ export function BossModels(props: {
   };
   // begin has a limit hold, once no device is left that would not keep to it.
   const begin = () => {
-    const to = firstLimit(c.models, boss);
+    const to = firstLimit(c.models, boss, home);
     const old = tooOld(c, own);
     setError('');
     if (old.length) setAsking({ is: 'old', to, old });
     else void save({ models: to });
   };
   const flip = (row: SourceRow, to: boolean) => {
-    const next = withSource(c.models!, row.source, to);
+    const next = withSource(c.models!, row, to);
     setError('');
     if (to) setAsking({ is: 'widen', row, to: next });
     else void save({ models: next });
@@ -169,10 +169,10 @@ export function BossModels(props: {
           {on &&
             rows.map((r) => (
               <div
-                key={r.source}
+                key={r.key}
                 className={`gr src${r.on ? '' : ' off'}`}
                 role="group"
-                aria-label={r.name}
+                aria-label={r.label}
               >
                 <div className="gr-l grow">
                   {r.name}
@@ -188,7 +188,7 @@ export function BossModels(props: {
                 </div>
                 <span className="src-on" title={r.fixed || undefined}>
                   <Switch
-                    label={`${name}能用${r.name}`}
+                    label={`${name}能用${r.label}`}
                     checked={r.on}
                     disabled={!!r.fixed || (!r.to && !r.on && !r.moved)}
                     onChange={(to) => flip(r, to)}

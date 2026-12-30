@@ -14,7 +14,7 @@ import {
   startRequest,
 } from '../../shared/bosspage';
 import { ago } from '../../shared/devices';
-import { allows, sourceOf } from '../../shared/sources';
+import { allows, loginHost, sourceOf } from '../../shared/sources';
 import { type DeviceTask, onlyBackground, taskOf } from '../../shared/state';
 import type { Category, ProvidersView } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -146,6 +146,7 @@ function Model(props: {
               props.category.models,
               sourceOf('claude-code', g.provider_id),
               providers,
+              loginHost(props.device?.d.info, 'claude-code'),
             ),
           )
           .map((g) => (

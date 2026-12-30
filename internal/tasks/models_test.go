@@ -26,6 +26,14 @@ type tap struct {
 	r *limitRig
 }
 
+func (a tap) Detect(ctx context.Context) protocol.AgentInfo {
+	info := a.Adapter.Detect(ctx)
+	a.r.mu.Lock()
+	defer a.r.mu.Unlock()
+	info.LoggedIn, info.SendsTo = !a.r.silent, a.r.sendsTo
+	return info
+}
+
 func (a tap) Start(ctx context.Context, spec agent.SessionSpec) (agent.Session, error) {
 	to := string(loginSource)
 	for _, kv := range spec.Env {
@@ -45,6 +53,22 @@ type limitRig struct {
 	mu      sync.Mutex
 	started []protocol.ModelSource
 	hosts   map[string]string
+	// sendsTo is what this device says of its login, and silent that it does not answer.
+	sendsTo *protocol.Recipient
+	silent  bool
+}
+
+// login sets who gets what is said to the login of the device: nil is its maker.
+func (r *limitRig) login(to *protocol.Recipient) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sendsTo, r.silent = to, false
+}
+
+func (r *limitRig) allow(t *testing.T, sources ...protocol.AllowedSource) error {
+	t.Helper()
+	_, err := r.m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Models: &protocol.ModelLimit{On: true, Sources: sources}})
+	return err
 }
 
 func (r *limitRig) providers() []protocol.ProviderConfig {
@@ -611,4 +635,136 @@ func TestADeviceThatKnowsNoLimitIsLeftOut(t *testing.T) {
 	if _, err := l.devs["desk"].m.UpdateCategory(ctx, "work", protocol.CategoryChange{Devices: &[]string{"d_desk", "d_box"}}); err != nil {
 		t.Errorf("once it was updated: %v", err)
 	}
+}
+
+var elsewhere = &protocol.Recipient{To: "models.elsewhere.example"}
+
+func TestALoginGoesByWhoGetsIt(t *testing.T) {
+	r := newLimitRig(t)
+	ctx := context.Background()
+	hait := protocol.AllowedSource{Source: haitang}
+	// The boss is on a provider, so that only its work is about the login.
+	fresh, err := r.m.StartBoss(ctx, "work", protocol.StartBossRequest{Fresh: true, ProviderID: "p_haitang", Model: "haitang-large"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.boss = fresh
+	r.wait(t, r.boss.ID, protocol.TaskIdle)
+	if err := r.allow(t, hait, protocol.AllowedSource{Source: loginSource}); err != nil {
+		t.Fatal(err)
+	}
+	give := func() error {
+		_, err := r.call(r.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "写说明", Project: "app", Model: "opus", OffBoard: true})
+		return err
+	}
+	was := r.heard(loginSource)
+	if err := give(); err != nil || r.heard(loginSource) != was+1 {
+		t.Fatalf("its maker is allowed: %v", err)
+	}
+	child := r.workers(t)[0]
+	r.wait(t, child.ID, protocol.TaskIdle)
+	was = r.heard(loginSource)
+	shut := func(what, says string) {
+		t.Helper()
+		if err := give(); err == nil || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s, given away: %v", what, err)
+		}
+		if _, err := r.m.Send(ctx, child.ID, protocol.SendMessageRequest{Text: "继续", ClientMsgID: "on-" + what}); offLimits(err) != "work" {
+			t.Errorf("%s, going on: %v", what, err)
+		}
+		if n := r.heard(loginSource); n != was || len(r.workers(t)) != 1 {
+			t.Errorf("%s: %d processes and %d tasks were started", what, n-was, len(r.workers(t))-1)
+		}
+		n := r.notices(t, r.boss.ID)
+		if len(n) == 0 || !strings.Contains(n[len(n)-1], "没派出去：Claude Code 登录的账号"+says) {
+			t.Errorf("%s: the user reads %q", what, n)
+		}
+	}
+	r.login(elsewhere)
+	shut("somebody else", "（内容发给 models.elsewhere.example）不在小北的名单里")
+	r.login(&protocol.Recipient{})
+	shut("not known", "（不知道内容会发给谁）不在小北的名单里")
+	r.login(nil)
+	r.mu.Lock()
+	r.silent = true
+	r.mu.Unlock()
+	shut("no answer", "（不知道内容会发给谁）不在小北的名单里")
+
+	r.login(elsewhere)
+	if err := r.allow(t, hait, protocol.AllowedSource{Source: loginSource, Host: protocol.UnknownHost}); err == nil {
+		t.Error("what nobody knows was allowed")
+	}
+	if err := r.allow(t, hait, protocol.AllowedSource{Source: loginSource, Host: elsewhere.To}); err != nil {
+		t.Fatal(err)
+	}
+	if err := give(); err != nil || r.heard(loginSource) != was+1 {
+		t.Errorf("the one that was allowed: %v", err)
+	}
+	was = r.heard(loginSource)
+	r.login(nil)
+	if err := give(); err == nil || r.heard(loginSource) != was {
+		t.Errorf("only somebody else is allowed, not the maker: %v", err)
+	}
+}
+
+func TestABossIsNotLeftOnALoginThatGoesElsewhere(t *testing.T) {
+	r := newLimitRig(t)
+	r.login(elsewhere)
+	refused(t, "the maker, while it goes elsewhere", r.allow(t, protocol.AllowedSource{Source: loginSource}), "小北自己正在用Claude Code 登录的账号（内容发给 models.elsewhere.example），不在这份名单里")
+	if err := r.allow(t, protocol.AllowedSource{Source: loginSource, Host: elsewhere.To}); err != nil {
+		t.Fatal(err)
+	}
+	r.send(t, r.boss.ID, "你好")
+	r.wait(t, r.boss.ID, protocol.TaskIdle)
+	was := r.heard(loginSource)
+	r.login(&protocol.Recipient{})
+	if _, err := r.m.Send(context.Background(), r.boss.ID, protocol.SendMessageRequest{Text: "你好", ClientMsgID: "unknown"}); offLimits(err) != "work" || r.heard(loginSource) != was {
+		t.Errorf("the boss itself went on: %v", err)
+	}
+}
+
+func TestEachDeviceGoesByItsOwnLogin(t *testing.T) {
+	l, rigs := limitLan(t, "desk", "box")
+	rigs["desk"].limit(t, loginSource, haitang)
+	l.agree("desk", "box")
+	start := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "一件事", Project: "app"}
+	on := start
+	on.Device = "box"
+	rigs["box"].login(elsewhere)
+	_, err := l.boss("desk", on)
+	if err == nil || !strings.Contains(err.Error(), "「box」Claude Code 登录的账号（内容发给 models.elsewhere.example）不在小北的名单里") || rigs["box"].heard(loginSource) != 0 {
+		t.Errorf("work went to a login that goes elsewhere: %v", err)
+	}
+	// It is the other way round now: what this device may not do is done where it may.
+	rigs["box"].login(nil)
+	rigs["desk"].login(elsewhere)
+	was := rigs["desk"].heard(loginSource)
+	if _, err := l.boss("desk", start); err != nil {
+		t.Fatal(err)
+	}
+	if rigs["box"].heard(loginSource) != 1 || rigs["desk"].heard(loginSource) != was {
+		t.Errorf("box began %d, desk %d", rigs["box"].heard(loginSource), rigs["desk"].heard(loginSource)-was)
+	}
+}
+
+func TestWordsForTheUsersOwnTaskGoByWhoGetsThem(t *testing.T) {
+	r := newLimitRig(t)
+	r.limit(t, loginSource, haitang)
+	own, err := r.with(t, r.app, "", "opus", "写首页")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.wait(t, own.ID, protocol.TaskIdle)
+	r.login(elsewhere)
+	me, _ := r.m.kinship(r.boss.ID)
+	err = r.m.carries(context.Background(), r.boss.ID, me, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: own.ID, Text: "补充"})
+	if offLimits(err) != "work" {
+		t.Fatalf("the user is not asked: %v", err)
+	}
+	if note := r.m.carryNote(context.Background(), err, own.ID); strings.Count(note, "models.elsewhere.example") != 2 || !strings.Contains(note, "，不在小北的名单里。") {
+		t.Errorf("the card says %q", note)
+	}
+	// The user's own goes on all the same.
+	r.send(t, own.ID, "继续")
+	r.wait(t, own.ID, protocol.TaskIdle)
 }

@@ -111,25 +111,25 @@ describe('which models a boss may use', () => {
     const list = [cat(limit([LOGIN])), cat(undefined, { id: 'personal' })];
     const mine = aTask({ provider_id: 'pine' });
     expect(limitsOn(mine, list)).toEqual([]);
-    expect(barred(pick('pine'), mine, limitsOn(mine, list), providers)).toBe(
+    expect(barred(pick('pine'), mine, limitsOn(mine, list), place)).toBe(
       undefined,
     );
     const theirs = aTask({ kept_by: ['work', 'personal'] });
     const limits = limitsOn(theirs, list);
     expect(limits.map((c) => c.id)).toEqual(['work']);
-    expect(barred(pick('pine'), theirs, limits, providers)).toMatchObject({
+    expect(barred(pick('pine'), theirs, limits, place)).toMatchObject({
       short: '不在小北的名单里',
       category: 'work',
     });
-    expect(barred(pick('pine'), theirs, limits, providers)?.note).toContain(
+    expect(barred(pick('pine'), theirs, limits, place)?.note).toContain(
       '可以自己新开一个，不受名单限制',
     );
-    expect(barred(pick('', 'agy'), theirs, limits, providers)?.short).toBe(
+    expect(barred(pick('', 'agy'), theirs, limits, place)?.short).toBe(
       '不在小北的名单里',
     );
-    expect(barred(pick(''), theirs, limits, providers)).toBeUndefined();
+    expect(barred(pick(''), theirs, limits, place)).toBeUndefined();
     const boss = aTask({ role: 'boss', kept_by: ['work'] });
-    expect(barred(pick('pine'), boss, limits, providers)?.note).toBe(
+    expect(barred(pick('pine'), boss, limits, place)?.note).toBe(
       '青松不在小北的名单里，小北用不了。',
     );
   });
@@ -184,11 +184,13 @@ describe('which models a boss may use', () => {
 
   it('allows a source for where it is now, and keeps the others as they were', () => {
     const l = limit([HAITANG, 'old.example'], [LOGIN]);
-    expect(withSource(l, HAITANG, true).sources).toEqual([
+    expect(withSource(l, { source: HAITANG }, true).sources).toEqual([
       { source: LOGIN },
       { source: HAITANG },
     ]);
-    expect(withSource(l, HAITANG, false).sources).toEqual([{ source: LOGIN }]);
+    expect(withSource(l, { source: HAITANG }, false).sources).toEqual([
+      { source: LOGIN },
+    ]);
     expect(firstLimit(undefined, aTask({ provider_id: 'pine' }))).toEqual({
       on: true,
       sources: [{ source: PINE }],
@@ -267,5 +269,80 @@ describe('which models a boss may use', () => {
     expect(reaches(said({ on: false, sources: [] }), free)).toBe('free');
     expect(reaches(said(limit([LOGIN], [PINE])), free)).toBe('ask');
     expect(reaches(said(), free)).toBe('ask');
+  });
+
+  it('tells apart who gets what a login is told on each device', () => {
+    const sends = (to?: string) => ({
+      agents: [
+        {
+          kind: 'claude-code',
+          installed: true,
+          logged_in: true,
+          sends_to: to ? { to } : {},
+        },
+      ],
+    });
+    const three = ownDevices(
+      [
+        device('d_mac', '办公 Mac'),
+        device('d_box', '开发机', sends('b.example')),
+        device('d_home', '家里的 Mac', sends()),
+      ],
+      '',
+    );
+    const c = cat(limit([LOGIN]));
+    const boss = aTask({});
+    const rows = sourceRows({
+      c,
+      own: three,
+      providers: null,
+      boss,
+      home: three[0],
+    });
+    expect(rows.map((r) => [r.to, r.note, r.on, !!r.fixed])).toEqual([
+      ['Anthropic', '“办公 Mac” · 小北自己在用', true, true],
+      ['b.example', '“开发机”', false, false],
+      ['', '“家里的 Mac”上的不知道内容会发给谁，不能用', false, false],
+    ]);
+    expect(rows[1].label).toBe('Claude Code 登录的账号（内容发给 b.example）');
+    expect(widening(c, rows[1], []).body.join('')).toContain('发给b.example');
+    const more = withSource(c.models!, rows[1], true);
+    expect(more.sources).toEqual([
+      { source: LOGIN },
+      { source: LOGIN, host: 'b.example' },
+    ]);
+    expect(withSource(more, rows[0], false).sources).toEqual([
+      { source: LOGIN, host: 'b.example' },
+    ]);
+    // One that no device goes to any more can still be taken away.
+    const gone = sourceRows({
+      c: cat(more),
+      own: [three[0]],
+      providers: null,
+      boss,
+      home: three[0],
+    });
+    expect(gone[1]).toMatchObject({ on: true, note: '现在没有设备发给它' });
+    expect(firstLimit(undefined, boss, three[1]).sources).toEqual([
+      { source: LOGIN, host: 'b.example' },
+    ]);
+    // In a task it goes by the device its agent is on.
+    const at: PickPlace = {
+      ...place,
+      hosts: three.map((o) => ({ id: o.id, name: o.name, info: o.d.info })),
+    };
+    const theirs = aTask({ kept_by: ['work'], status: 'idle' });
+    const limits = limitsOn(theirs, [c]);
+    expect(barred(pick(''), theirs, limits, at)).toBeUndefined();
+    expect(
+      barred({ ...pick(''), host: 'd_box' }, theirs, limits, at)?.note,
+    ).toContain('要用Claude Code 登录的账号（内容发给 b.example）');
+    expect(
+      barred({ ...pick(''), host: 'd_home' }, theirs, limits, at)?.note,
+    ).toContain('（不知道内容会发给谁）');
+    const there = { ...at, hosts: [at.hosts[2]] };
+    expect(halted(theirs, limits, there)?.title).toBe(
+      '停下了：Claude Code 登录的账号（不知道内容会发给谁）不在小北的名单里',
+    );
   });
 });

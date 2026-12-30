@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"rift/internal/agent"
 	"rift/internal/protocol"
 )
 
@@ -88,9 +89,67 @@ func (m *Manager) limitsOn(k kin) []protocol.Category {
 	return out
 }
 
-// beyondLimit says why a task of kin k may not use the models of an agent's own login, or of a provider; nil when it may.
+// beyondLimit says why a task of kin k may not use the models of an agent's own login on this device, or of a provider;
+// nil when it may.
 func (m *Manager) beyondLimit(k kin, agent protocol.AgentKind, providerID string) error {
-	return m.beyondLimitAt(k, protocol.SourceOf(agent, providerID), "")
+	return m.beyondLimitOn(k, agent, providerID, "")
+}
+
+// beyondLimitOn is beyondLimit with the agent on another device, whose login it then uses.
+func (m *Manager) beyondLimitOn(k kin, agent protocol.AgentKind, providerID, device string) error {
+	limits := m.limitsOn(k)
+	if len(limits) == 0 {
+		return nil
+	}
+	s := protocol.SourceOf(agent, providerID)
+	return m.outOf(limits, s, m.loginHost(s, device))
+}
+
+// beyondOwn is it for what a task uses now.
+func (m *Manager) beyondOwn(k kin, t protocol.Task) error {
+	return m.beyondLimitOn(k, t.Agent, t.ProviderID, t.AgentDeviceID)
+}
+
+// detectWait is how long an agent may take to say what it is: cut short, it would seem to be logged out.
+const detectWait = 15 * time.Second
+
+// loginHost is who gets what is said to a login on a device, empty for this one; a provider's own check says where it is.
+func (m *Manager) loginHost(s protocol.ModelSource, device string) string {
+	kind := s.Login()
+	if kind == "" {
+		return ""
+	}
+	if device == "" || device == m.self() {
+		ad, ok := m.adapters[kind]
+		if !ok {
+			return protocol.UnknownHost
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), detectWait)
+		defer cancel()
+		info := ad.Detect(ctx)
+		info.Kind = kind
+		return protocol.LoginHost(info)
+	}
+	if m.opt.Peers != nil {
+		for _, d := range m.opt.Peers.List() {
+			if i := slices.IndexFunc(d.Info.Agents, func(a protocol.AgentInfo) bool { return a.Kind == kind }); d.Info.DeviceID == device && i >= 0 {
+				return protocol.LoginHost(d.Info.Agents[i])
+			}
+		}
+	}
+	return protocol.UnknownHost
+}
+
+// renewLogin has the next answer of loginHost be of now, for a process of t that is about to start with a login.
+func (m *Manager) renewLogin(t *task) {
+	if t.t.ProviderID != "" || len(m.limitsOn(t.kin)) == 0 {
+		return
+	}
+	if ad, ok := m.adapters[t.t.Agent].(agent.DetectRenewer); ok {
+		ctx, cancel := context.WithTimeout(context.Background(), detectWait)
+		defer cancel()
+		ad.RenewDetect(ctx)
+	}
 }
 
 // beyondLimitAt is beyondLimit with the server the source has now, where that is known.
@@ -103,13 +162,34 @@ func (m *Manager) outOf(limits []protocol.Category, s protocol.ModelSource, host
 		if c.Models.Allows(s, host) {
 			continue
 		}
-		msg := m.sourceName(s) + "不在" + c.Ways.Name + "的名单里"
-		if c.Models.Allows(s, "") {
+		msg := m.calledAt(s, host) + "不在" + c.Ways.Name + "的名单里"
+		if s.Login() == "" && c.Models.Names(s) {
 			msg = m.sourceName(s) + "换了服务地址，要在" + c.Ways.Name + "的名单里重新打开"
 		}
 		return &OffLimitsError{Category: c.ID, msg: msg}
 	}
 	return nil
+}
+
+// unnamed is outOf before it is settled on which device: a login passes if it may be used for anyone.
+func (m *Manager) unnamed(limits []protocol.Category, s protocol.ModelSource) error {
+	for _, c := range limits {
+		if !c.Models.Names(s) {
+			return &OffLimitsError{Category: c.ID, msg: m.sourceName(s) + "不在" + c.Ways.Name + "的名单里"}
+		}
+	}
+	return nil
+}
+
+// calledAt is sourceName with who gets it, where that is not the one its name says.
+func (m *Manager) calledAt(s protocol.ModelSource, host string) string {
+	switch {
+	case s.Login() == "" || host == "":
+		return m.sourceName(s)
+	case host == protocol.UnknownHost:
+		return m.sourceName(s) + "（不知道内容会发给谁）"
+	}
+	return m.sourceName(s) + "（内容发给 " + host + "）"
 }
 
 // sourceName is what the user calls a source.
@@ -196,7 +276,8 @@ func (m *Manager) carries(ctx context.Context, id string, me kin, req protocol.A
 		if err != nil {
 			return nil
 		}
-		return m.outOf(limits, protocol.SourceOf(t.Agent, t.ProviderID), "")
+		s := protocol.SourceOf(t.Agent, t.ProviderID)
+		return m.outOf(limits, s, m.loginHost(s, t.AgentDeviceID))
 	}
 	if a, away, err := m.opt.Store.AwayTask(ctx, req.TaskID); me.parent == req.TaskID || err == nil && away && m.gaveAway(id, me, a.ParentID) {
 		return nil
@@ -217,7 +298,8 @@ func (m *Manager) carryNote(ctx context.Context, err error, id string) string {
 		return err.Error() + "。同意后，这段话会发过去，" + also
 	}
 	// What is not in the limit is said by its name: that is where the words go.
-	name := m.sourceName(protocol.SourceOf(t.Agent, t.ProviderID))
+	s := protocol.SourceOf(t.Agent, t.ProviderID)
+	name := m.calledAt(s, m.loginHost(s, t.AgentDeviceID))
 	return "「" + t.Title + "」用的是" + name + "，" + strings.TrimPrefix(err.Error(), name) + "。同意后，这段话会发给" + name + "，" + also
 }
 
@@ -229,6 +311,8 @@ type offer struct {
 	protocol.ModelChoice
 	label  string
 	source string
+	// host is the server of a provider.
+	host string
 }
 
 func (o offer) name() string { return o.label + "（" + o.source + "）" }
@@ -240,15 +324,17 @@ func (m *Manager) offers(ctx context.Context, limits []protocol.Category) (out [
 	defer cancel()
 	for _, kind := range []protocol.AgentKind{protocol.AgentClaudeCode, protocol.AgentAntigravity} {
 		ad, ok := m.adapters[kind]
-		if !ok || m.outOf(limits, protocol.SourceOf(kind, ""), "") != nil {
+		if !ok || m.unnamed(limits, protocol.SourceOf(kind, "")) != nil {
 			continue
 		}
-		info := ad.Detect(ctx)
+		wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), detectWait)
+		info := ad.Detect(wait)
+		cancel()
 		if len(info.Models) == 0 {
 			unlisted = append(unlisted, kind)
 		}
 		for _, x := range info.Models {
-			out = append(out, offer{protocol.ModelChoice{Agent: kind, Model: x.ID}, orElse(x.Name, x.ID), agentNames[kind] + " 登录的账号"})
+			out = append(out, offer{protocol.ModelChoice{Agent: kind, Model: x.ID}, orElse(x.Name, x.ID), agentNames[kind] + " 登录的账号", ""})
 		}
 	}
 	for _, p := range m.providersHere(ctx) {
@@ -256,7 +342,7 @@ func (m *Manager) offers(ctx context.Context, limits []protocol.Category) (out [
 			continue
 		}
 		for _, x := range p.Models {
-			out = append(out, offer{protocol.ModelChoice{Agent: protocol.AgentClaudeCode, ProviderID: p.ID, Model: x.ID}, orElse(x.Name, x.ID), p.Name})
+			out = append(out, offer{protocol.ModelChoice{Agent: protocol.AgentClaudeCode, ProviderID: p.ID, Model: x.ID}, orElse(x.Name, x.ID), p.Name, protocol.HostOf(p.BaseURL)})
 		}
 	}
 	return out, unlisted
@@ -310,7 +396,7 @@ func (m *Manager) workModel(ctx context.Context, giver protocol.Task, me kin, re
 	}
 	want := strings.TrimSpace(req.Model)
 	if want == "" || want == pick.Model {
-		return pick, m.outOf(limits, protocol.SourceOf(pick.Agent, pick.ProviderID), "")
+		return pick, m.unnamed(limits, protocol.SourceOf(pick.Agent, pick.ProviderID))
 	}
 	ofAgent := func(o offer) bool { return req.Agent != "" && o.Agent != req.Agent }
 	all, unlisted := m.offers(ctx, limits)
@@ -329,7 +415,7 @@ func (m *Manager) workModel(ctx context.Context, giver protocol.Task, me kin, re
 	if near < 0 && pick.Agent == protocol.AgentClaudeCode && pick.ProviderID == "" && aModel.MatchString(want) {
 		// Its login takes that name, too: a provider that happens to have one of the same name is not what is meant.
 		pick.Model = want
-		return pick, m.outOf(limits, protocol.SourceOf(pick.Agent, ""), "")
+		return pick, m.unnamed(limits, protocol.SourceOf(pick.Agent, ""))
 	}
 	switch {
 	case len(found) == 1:
@@ -343,7 +429,7 @@ func (m *Manager) workModel(ctx context.Context, giver protocol.Task, me kin, re
 	}
 	login := func(kind protocol.AgentKind) bool {
 		_, ok := m.adapters[kind]
-		return ok && (req.Agent == "" || req.Agent == kind) && m.outOf(limits, protocol.SourceOf(kind, ""), "") == nil
+		return ok && (req.Agent == "" || req.Agent == kind) && m.unnamed(limits, protocol.SourceOf(kind, "")) == nil
 	}
 	if login(protocol.AgentClaudeCode) && aModel.MatchString(want) {
 		return protocol.ModelChoice{Agent: protocol.AgentClaudeCode, Model: want, Effort: pick.Effort}, nil
@@ -356,10 +442,10 @@ func (m *Manager) workModel(ctx context.Context, giver protocol.Task, me kin, re
 	if len(limits) > 0 {
 		beyond, _ := m.offers(ctx, nil)
 		if off := matches(slices.DeleteFunc(beyond, ofAgent), want); len(off) > 0 {
-			return pick, m.outOf(limits, protocol.SourceOf(off[0].Agent, off[0].ProviderID), "")
+			return pick, m.outOf(limits, protocol.SourceOf(off[0].Agent, off[0].ProviderID), off[0].host)
 		}
 		if aModel.MatchString(want) && (req.Agent == "" || req.Agent == protocol.AgentClaudeCode) {
-			return pick, m.outOf(limits, protocol.SourceOf(protocol.AgentClaudeCode, ""), "")
+			return pick, m.unnamed(limits, protocol.SourceOf(protocol.AgentClaudeCode, ""))
 		}
 	}
 	return pick, &UserError{"没有「" + want + "」这个模型，没有派出。能用的有：" + namesOf(all) + "。用户没点名要哪个，就不要写 model"}
@@ -383,7 +469,8 @@ func (m *Manager) boardModel(ctx context.Context, c protocol.Category, project s
 		return *c.WorkerModel
 	}
 	allowed := func(x protocol.ModelChoice) bool {
-		return c.Models == nil || c.Models.Allows(protocol.SourceOf(x.Agent, x.ProviderID), "")
+		s := protocol.SourceOf(x.Agent, x.ProviderID)
+		return c.Models == nil || !c.Models.On || c.Models.Allows(s, m.loginHost(s, ""))
 	}
 	last := protocol.ModelChoice{Agent: c.Ways.Worker}
 	if like, err := m.lastLike(ctx, project, c.Ways.Worker); err == nil {
@@ -438,7 +525,7 @@ func (m *Manager) keepToLimits(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		err = m.beyondLimit(t.kin, t.t.Agent, t.t.ProviderID)
+		err = m.beyondOwn(t.kin, t.t)
 		if err == nil || t.sess == nil {
 			t.mu.Unlock()
 			continue
@@ -474,8 +561,11 @@ func (m *Manager) limitFits(ctx context.Context, id string, ch protocol.Category
 		return nil
 	}
 	if ch.Models != nil && now.BossTaskID != "" {
-		if t, err := m.opt.Store.Task(ctx, now.BossTaskID); err == nil && !limit.Allows(protocol.SourceOf(t.Agent, t.ProviderID), "") {
-			return &UserError{now.Ways.Name + "自己正在用" + m.sourceName(protocol.SourceOf(t.Agent, t.ProviderID)) + "，先给它换一个，再从名单里去掉"}
+		if t, err := m.opt.Store.Task(ctx, now.BossTaskID); err == nil {
+			s := protocol.SourceOf(t.Agent, t.ProviderID)
+			if host := m.loginHost(s, t.AgentDeviceID); !limit.Allows(s, host) {
+				return &UserError{now.Ways.Name + "自己正在用" + m.calledAt(s, host) + "，不在这份名单里。先给" + now.Ways.Name + "换一个，再改名单"}
+			}
 		}
 	}
 	if m.opt.Peers == nil {
@@ -516,6 +606,14 @@ func (m *Manager) modelsText(c protocol.Category) string {
 	b.WriteString("\n\n## 能用的模型\n")
 	if len(limits) > 0 {
 		b.WriteString("用户给你设了名单：你和你派出去的任务只能用这些，名单外的 Rift 会拦下，内容不会发过去。你改不了名单，也不要想办法绕过；用户要用名单外的，就请他到“设置 → 总管”里打开，或者自己新开一个任务。\n")
+	}
+	for _, kind := range []protocol.AgentKind{protocol.AgentClaudeCode, protocol.AgentAntigravity} {
+		s := protocol.SourceOf(kind, "")
+		if _, ok := m.adapters[kind]; ok && len(limits) > 0 && m.unnamed(limits, s) == nil {
+			if err := m.outOf(limits, s, m.loginHost(s, "")); err != nil {
+				b.WriteString("- 这台设备上，" + err.Error() + "，不能用；别的设备上的由那台设备自己核对\n")
+			}
+		}
 	}
 	if c.WorkerModel != nil && c.WorkerModel.Agent != "" {
 		name := orElse(c.WorkerModel.Model, "默认模型")

@@ -57,7 +57,7 @@ func (m *Manager) mayAskOf(ctx context.Context, me kin, req protocol.AgentHubReq
 	if err != nil {
 		return err
 	}
-	if err := m.beyondLimit(me, t.Agent, t.ProviderID); err != nil && !req.Shown {
+	if err := m.beyondOwn(me, t); err != nil && !req.Shown {
 		return &UserError{err.Error() + "，没有问。要先给用户看原文，用户同意了才能问"}
 	}
 	return nil

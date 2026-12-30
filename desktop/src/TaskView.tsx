@@ -3199,7 +3199,7 @@ export function TaskView(props: {
                               title={pickLabel(current, place)}
                               disabled={disabled}
                               check={(p) => {
-                                const off = barred(p, task, limits, providers);
+                                const off = barred(p, task, limits, place);
                                 return off
                                   ? { ok: false, ...off }
                                   : switchTo(task, p);

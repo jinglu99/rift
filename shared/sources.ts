@@ -4,7 +4,6 @@ import { agentName } from './format';
 import { leftOut } from './providers';
 import type {
   AgentKind,
-  AllowedSource,
   Category,
   Info,
   ModelChoice,
@@ -25,7 +24,19 @@ export const providerIn = (s: ModelSource): string =>
 const loginIn = (s: ModelSource): string =>
   s.startsWith('login:') ? s.slice('login:'.length) : '';
 
-// companyOf is who gets what is said to an agent with its own login.
+// UNKNOWN is where a login goes when its device cannot tell: no limit allows that.
+export const UNKNOWN = '?';
+
+// loginHost is who gets what is said to an agent's own login on a device: '' is the agent's maker.
+export function loginHost(
+  info: Info | null | undefined,
+  agent: string,
+): string {
+  const to = info?.agents?.find((a) => a.kind === agent)?.sends_to;
+  return to ? to.to || UNKNOWN : '';
+}
+
+// companyOf is who makes an agent, and gets what is said to its login unless that was set otherwise.
 export const companyOf = (agent: string): string =>
   ({ 'claude-code': 'Anthropic', agy: 'Google' })[agent] ?? '不知道是谁';
 
@@ -52,14 +63,33 @@ export const sourceName = (
     ? loginName(loginIn(s))
     : (providerOf(s, providers)?.provider.name ?? '一个已经删掉的供应商');
 
+// calledAt is sourceName with who gets it, where that is not the one its name says.
+const calledAt = (
+  s: ModelSource,
+  providers: ProvidersView | null,
+  host: string,
+): string =>
+  sourceName(s, providers) +
+  (!loginIn(s) || !host
+    ? ''
+    : host === UNKNOWN
+      ? '（不知道内容会发给谁）'
+      : `（内容发给 ${host}）`);
+
 // allows is whether l lets a source be used; of one that is at another server now it says no until the user allows it
-// anew. Without a list of providers its server is not known.
+// anew. Without a list of providers its server is not known. host is who gets what is said to a login (loginHost).
 export function allows(
   l: ModelLimit | undefined,
   s: ModelSource,
   providers: ProvidersView | null,
+  host = '',
 ): boolean {
   if (!l?.on) return true;
+  if (loginIn(s))
+    return (
+      host !== UNKNOWN &&
+      l.sources.some((x) => x.source === s && (x.host ?? '') === host)
+    );
   const a = l.sources.find((x) => x.source === s);
   if (!a) return false;
   const v = providerOf(s, providers);
@@ -80,7 +110,16 @@ export const barredBy = (
   limits: Category[],
   s: ModelSource,
   providers: ProvidersView | null,
-): Category | undefined => limits.find((c) => !allows(c.models, s, providers));
+  host = '',
+): Category | undefined =>
+  limits.find((c) => !allows(c.models, s, providers, host));
+
+// hostIn is loginHost for the device an agent runs on, '' for the execution device.
+const hostIn = (place: PickPlace, agent: string, device: string): string =>
+  loginHost(
+    (device ? place.hosts.find((h) => h.id === device) : place.hosts[0])?.info,
+    agent,
+  );
 
 export const outsideText = (c: Category): string =>
   `不在${c.ways.name}的名单里`;
@@ -92,18 +131,20 @@ export function barred(
   p: ModelPick,
   task: Task | undefined,
   limits: Category[],
-  providers: ProvidersView | null,
+  place: PickPlace,
 ): Barred | undefined {
   const s = sourceOf(p.agent, p.provider_id);
-  const c = barredBy(limits, s, providers);
+  const host = hostIn(place, p.agent, p.host);
+  const c = barredBy(limits, s, place.providers, host);
   if (!c) return undefined;
+  const name = calledAt(s, place.providers, host);
   const boss = task?.role === 'boss' || task?.role === 'boss_chat';
   return {
     short: outsideText(c),
     category: c.id,
     note: boss
-      ? `${sourceName(s, providers)}${outsideText(c)}，${c.ways.name}用不了。`
-      : `这个任务是总管派的，只能用${c.ways.name}名单里的。要用${sourceName(s, providers)}，可以自己新开一个，不受名单限制。`,
+      ? `${name}${outsideText(c)}，${c.ways.name}用不了。`
+      : `这个任务是总管派的，只能用${c.ways.name}名单里的。要用${name}，可以自己新开一个，不受名单限制。`,
   };
 }
 
@@ -128,7 +169,8 @@ export function halted(
   if (task.archived || task.status === 'running' || task.status === 'waiting')
     return undefined;
   const s = sourceOf(task.agent, task.provider_id);
-  const c = barredBy(limits, s, place.providers);
+  const host = hostIn(place, task.agent, task.agent_device_id ?? '');
+  const c = barredBy(limits, s, place.providers, host);
   if (!c) return undefined;
   // Without the list of providers the name is not known yet.
   if (providerIn(s) && !place.providers) return undefined;
@@ -148,7 +190,7 @@ export function halted(
       );
   const m = v?.provider.models[0];
   return {
-    title: `停下了：${sourceName(s, place.providers)}${outsideText(c)}`,
+    title: `停下了：${calledAt(s, place.providers, host)}${outsideText(c)}`,
     text: m
       ? '没有再发给它。改过的文件和对话都在'
       : '没有再发给它。改过的文件和对话都在；要接着做，就在名单里打开它，或者自己新开一个任务',
@@ -169,8 +211,13 @@ export function halted(
 }
 
 export type SourceRow = {
+  // There may be several of a login, one for each that gets what is said to it.
+  key: string;
   source: ModelSource;
+  host: string;
   name: string;
+  // label tells it from the others of the same name.
+  label: string;
   // Who gets what is said, and what else there is to know of it.
   to: string;
   note: string;
@@ -181,13 +228,18 @@ export type SourceRow = {
   moved: boolean;
 };
 
+// rank has the maker of an agent first, and what nobody can tell last.
+const rank = (host: string): number =>
+  host === '' ? 0 : host === UNKNOWN ? 2 : 1;
+
 // sourceRows are the sources there are to allow, those of the limit that are gone at the end.
 export function sourceRows(p: {
   c: Category;
   own: OwnDevice[];
   providers: ProvidersView | null;
-  // The boss's own conversation, where that is known.
+  // The boss's own conversation, where that is known, and the device it is on.
   boss: Task | undefined;
+  home?: OwnDevice;
 }): SourceRow[] {
   const { c, own, providers } = p;
   const allowed = c.models?.sources ?? [];
@@ -199,31 +251,73 @@ export function sourceRows(p: {
         o.d.info.agents?.some((a) => a.kind === k && a.installed),
       ),
   );
+  const mineAt = p.boss ? loginHost(p.home?.d.info, p.boss.agent) : '';
   const row = (
     source: ModelSource,
     to: string,
     note: string,
-    name = sourceName(source, providers),
+    // Who gets it, of a login.
+    host = '',
   ): SourceRow => {
-    const at = allowed.find((a) => a.source === source);
+    const login = !!loginIn(source);
+    const at = allowed.find(
+      (a) => a.source === source && (!login || (a.host ?? '') === host),
+    );
     const on =
-      !!at && allows({ on: true, sources: allowed }, source, providers);
+      !!at && allows({ on: true, sources: allowed }, source, providers, host);
+    const used = source === mine && (!login || host === mineAt);
     return {
+      key: `${source} ${host}`,
       source,
-      name,
+      host,
+      name: sourceName(source, providers),
+      label: calledAt(source, providers, host),
       to,
       note: [
         note,
         at && !on ? '换了服务地址，重新打开才能用' : '',
-        source === mine ? `${c.ways.name}自己在用` : '',
+        used ? `${c.ways.name}自己在用` : '',
       ]
         .filter(Boolean)
         .join(' · '),
       on,
       moved: !!at && !on,
-      fixed:
-        on && source === mine ? `${c.ways.name}自己正在用它，先给它换一个` : '',
+      fixed: on && used ? `${c.ways.name}自己正在用它，先给它换一个` : '',
     };
+  };
+  // One login may be set to go to somebody else on each device: every one who gets something is a row of its own.
+  const logins = (k: AgentKind): SourceRow[] => {
+    const at = new Map<string, string[]>();
+    for (const o of own) {
+      const a = o.d.info.agents?.find((x) => x.kind === k);
+      if (!does(c, o.id) || !a?.installed || !(a.logged_in || a.sends_to))
+        continue;
+      const host = loginHost(o.d.info, k);
+      at.set(host, [...(at.get(host) ?? []), o.name]);
+    }
+    const s = sourceOf(k);
+    for (const a of allowed)
+      if (a.source === s && !at.has(a.host ?? '')) at.set(a.host ?? '', []);
+    if (!at.size) at.set('', []);
+    return [...at]
+      .sort(([a], [b]) => rank(a) - rank(b) || (a < b ? -1 : 1))
+      .map(([host, names]) =>
+        host === UNKNOWN
+          ? row(
+              s,
+              '',
+              `${names.map((n) => `“${n}”`).join('、')}上的不知道内容会发给谁，不能用`,
+              host,
+            )
+          : row(
+              s,
+              host || companyOf(k),
+              at.size > 1
+                ? names.map((n) => `“${n}”`).join('、') || '现在没有设备发给它'
+                : '',
+              host,
+            ),
+      );
   };
   const where = (v: ProvidersView['providers'][number]) => {
     const can = own.filter(
@@ -238,7 +332,7 @@ export function sourceRows(p: {
       : `${c.ways.name}能用的设备都连不上`;
   };
   const listed = [
-    ...kinds.map((k) => row(sourceOf(k), companyOf(k), '')),
+    ...kinds.flatMap(logins),
     ...(providers?.providers ?? []).map((v) =>
       row(sourceOf('', v.provider.id), v.provider.name, where(v)),
     ),
@@ -251,32 +345,50 @@ export function sourceRows(p: {
   return [...listed, ...gone];
 }
 
-// withSource is the limit once a source is allowed or no longer. One without a host is allowed for where it is now.
+type Allowed = { source: ModelSource; host?: string };
+
+const sameSource = (a: Allowed, b: Allowed): boolean =>
+  a.source === b.source &&
+  (!loginIn(a.source) || (a.host ?? '') === (b.host ?? ''));
+
+// withSource is the limit once a source is allowed or no longer. A provider is allowed for where it is now, which riftd
+// notes; a login for who gets it on some device.
 export const withSource = (
   l: ModelLimit,
-  source: ModelSource,
+  row: Allowed,
   on: boolean,
 ): ModelLimit => ({
   on: l.on,
   sources: [
-    ...l.sources.filter((a) => a.source !== source),
-    ...(on ? [{ source } satisfies AllowedSource] : []),
+    ...l.sources.filter((a) => !sameSource(a, row)),
+    ...(on
+      ? [
+          {
+            source: row.source,
+            ...(loginIn(row.source) && row.host ? { host: row.host } : {}),
+          },
+        ]
+      : []),
   ],
 });
 
-// firstLimit is what a limit begins with: what was picked before, else only what the boss uses itself.
+// firstLimit is what a limit begins with: what was picked before, and what the boss uses itself on its device.
 export function firstLimit(
   l: ModelLimit | undefined,
   boss: Task | undefined,
+  home?: OwnDevice,
 ): ModelLimit {
-  const mine = sourceOf(boss?.agent ?? 'claude-code', boss?.provider_id);
-  const kept = l?.sources ?? [];
-  return {
-    on: true,
-    sources: kept.some((a) => a.source === mine)
-      ? kept
-      : [...kept, { source: mine }],
+  const agent = boss?.agent ?? 'claude-code';
+  const host = loginHost(home?.d.info, agent);
+  // One nobody knows cannot be allowed: riftd then says what to do.
+  const mine = {
+    source: sourceOf(agent, boss?.provider_id),
+    host: host === UNKNOWN ? '' : host,
   };
+  const kept = { on: true, sources: l?.sources ?? [] };
+  return kept.sources.some((a) => sameSource(a, mine))
+    ? kept
+    : withSource(kept, mine, true);
 }
 
 // tooOld are the devices that do the work of c without knowing such limits.
@@ -321,7 +433,7 @@ export function widening(
       note: NOTE(name),
     };
   return {
-    title: `让${name}也能用${row.name}？`,
+    title: `让${name}也能用${row.label}？`,
     body: [
       `打开后，${name}和它派出去的任务可以把`,
       `对话、代码和图片发给${row.to || row.name}`,
@@ -420,7 +532,9 @@ export function choiceGroups(p: {
       continue;
     for (const g of prefsGroups(agent, p.info, p.providers)) {
       const s = sourceOf(agent, g.provider_id);
-      if (!allows(p.c.models, s, p.providers)) continue;
+      const named =
+        !p.c.models?.on || p.c.models.sources.some((a) => a.source === s);
+      if (loginIn(s) ? !named : !allows(p.c.models, s, p.providers)) continue;
       const options = g.models.map((m) => ({
         value: choiceValue({ agent, provider_id: g.provider_id, model: m.id }),
         label: m.label,

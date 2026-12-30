@@ -826,6 +826,12 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 			}
 			return handedText(child, "") + unchecked, nil
 		case here || m.opt.Peers == nil || len(m.opt.Peers.List()) == 0 && !m.opt.Peers.Unlisted():
+			if off := m.beyondLimit(me, as.Agent, as.ProviderID); off != nil && lost == nil {
+				if me.bossy() && me.device == "" {
+					m.noteOffLimits(ctx, from.ID, off)
+				}
+				return "", notGiven(off)
+			}
 			return "", &UserError{why}
 		}
 	}
@@ -841,6 +847,9 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 	}
 	out, err := m.sendAway(ctx, as, me, said, place, mode, only, why, req)
 	if err != nil {
+		if why != "" && lost == nil && me.bossy() && me.device == "" {
+			m.noteOffLimits(ctx, from.ID, m.beyondLimit(me, as.Agent, as.ProviderID))
+		}
 		return "", err
 	}
 	return out + unchecked, nil
@@ -972,10 +981,10 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 	}
 	if !onlyTakesBack(req) {
 		// Its boss may no longer use the model it is on, or the one that writes may not.
-		if err := m.beyondLimit(o.kin, o.t.Agent, o.t.ProviderID); err != nil {
+		if err := m.beyondOwn(o.kin, o.t); err != nil {
 			return "", false, err
 		}
-		if err := m.beyondLimit(me, o.t.Agent, o.t.ProviderID); err != nil && !req.Shown {
+		if err := m.beyondOwn(me, o.t); err != nil && !req.Shown {
 			return "", false, &UserError{err.Error() + "，没有发出。要先给用户看原文，用户同意了才能发"}
 		}
 	}

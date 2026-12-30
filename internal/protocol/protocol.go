@@ -111,6 +111,14 @@ type AgentInfo struct {
 	LoggedIn       bool        `json:"logged_in"`
 	TokenExpiresAt string      `json:"token_expires_at,omitempty"`
 	Models         []ModelInfo `json:"models,omitempty"`
+	// SendsTo is set when the login's conversations do not go to the agent's maker, or this device cannot tell
+	// (decision 0265). Nil is the maker, or a device too old to say.
+	SendsTo *Recipient `json:"sends_to,omitempty"`
+}
+
+// Recipient is who gets a conversation, for showing: a host or a cloud's name; an empty To is not known.
+type Recipient struct {
+	To string `json:"to,omitempty"`
 }
 
 // Load: percentages are 0–100 and memory is in GiB (decision 0016).

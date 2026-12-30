@@ -1,3 +1,4 @@
+import { agentHosts } from '@shared/agentchoice';
 import { routes } from '@shared/routes';
 import { GO_ON, halted, limitsOn } from '@shared/sources';
 import type { DeviceTask } from '@shared/state';
@@ -92,11 +93,11 @@ function Halting(
   props: Parameters<typeof HaltedDock>[0] & { limits: Category[] },
 ) {
   const { task } = props;
-  const { act, send, deviceName } = useTaskStore();
+  const { act, send, deviceName, devices } = useTaskStore();
   const { view } = useProviders(task.device);
   const h = halted(task, props.limits, {
     execName: deviceName(task.device),
-    hosts: [],
+    hosts: agentHosts(task.device, null, devices ?? []),
     providers: view,
     web: false,
   });

@@ -55,14 +55,20 @@ func cleanLimit(l protocol.ModelLimit) (protocol.ModelLimit, error) {
 		switch {
 		case !sourceIDs.MatchString(string(a.Source)) || len(a.Host) > maxHost:
 			return out, &ValidationError{"不认识的模型来源"}
-		case !slices.ContainsFunc(out.Sources, func(x protocol.AllowedSource) bool { return x.Source == a.Source }):
+		case a.Host == protocol.UnknownHost:
+			return out, &ValidationError{"还不知道它的内容会发给谁，不能放进名单"}
+		case !slices.ContainsFunc(out.Sources, func(x protocol.AllowedSource) bool {
+			return x == a || x.Source == a.Source && a.Source.Login() == ""
+		}):
 			out.Sources = append(out.Sources, a)
 		}
 	}
 	if len(out.Sources) > maxSources {
 		return out, &ValidationError{"模型来源太多"}
 	}
-	slices.SortFunc(out.Sources, func(a, b protocol.AllowedSource) int { return cmp.Compare(a.Source, b.Source) })
+	slices.SortFunc(out.Sources, func(a, b protocol.AllowedSource) int {
+		return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.Host, b.Host))
+	})
 	return out, nil
 }
 
@@ -94,7 +100,7 @@ func (k *kept) setModels(limit *protocol.ModelLimit, choice *protocol.ModelChoic
 			return false, err
 		}
 	}
-	if c.Agent != "" && !now.Allows(protocol.SourceOf(c.Agent, c.ProviderID), "") {
+	if c.Agent != "" && !now.Names(protocol.SourceOf(c.Agent, c.ProviderID)) {
 		if choice != nil {
 			return false, &ValidationError{"“派出去默认用”的模型不在名单里，先在名单里打开它"}
 		}
