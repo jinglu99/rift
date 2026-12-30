@@ -643,6 +643,8 @@ export type Info = {
   cut_notes?: boolean;
   // A boss's message can be said into a turn on it, and taken back.
   steers?: boolean;
+  // A report from another device gets to the conversation it names (decision 0259).
+  tells_askers?: boolean;
   hub?: boolean;
 };
 
@@ -781,6 +783,18 @@ export type MessageFrom = {
   waits?: boolean;
   // Set when the task will go on and report again.
   more?: boolean;
+  // On a note whose sender gets to hear what comes of it (decision 0259).
+  asks?: boolean;
+  // The same on each copy of a report that goes to several conversations.
+  report?: string;
+  // The conversation that had asked for what this tells of, when another stands in for it.
+  asked_by?: string;
+};
+
+// A conversation that is to hear what comes of a turn, and its device when that is another one than where this is read.
+export type Asker = {
+  task_id: string;
+  device_id?: string;
 };
 
 // Which words of the user led to the work of a task, or, until they approve it, to a thing on the board (decision 0257).
@@ -929,6 +943,8 @@ export type HubReport = {
   parent_task_id: string;
   from: MessageFrom;
   text: string;
+  // That of the work: its boss stands in for a parent_task_id that is gone.
+  category_id?: string;
 };
 
 export type ToolKind = 'skill' | 'mcp' | 'command' | 'system' | 'other';
@@ -1464,6 +1480,8 @@ export type Event = {
   memory?: MemoryNote;
   // user_message the user did not write: the tasks it comes from.
   from?: MessageFrom[];
+  // On a user_message of work given away: who is to hear what comes of the turn.
+  askers?: Asker[];
   // Which words of the user led to the work a report, or what a boss says, is about; on asked events, to the work it just
   // gave away.
   asked?: AskedFor[];

@@ -282,6 +282,8 @@ type Event struct {
 	Memory *MemoryNote `json:"memory,omitempty"`
 	// From is set on a user_message the user did not write: the tasks it comes from.
 	From []MessageFrom `json:"from,omitempty"`
+	// Askers is set on a user_message of work given away: who is to hear what comes of the turn (decision 0259).
+	Askers []Asker `json:"askers,omitempty"`
 	// Asked is which words of the user led to the work of the tasks that a report, or what a boss says, is about; on asked
 	// events, to the work just given away. It is for the user to see, and riftd alone writes it.
 	Asked []AskedFor `json:"asked,omitempty"`

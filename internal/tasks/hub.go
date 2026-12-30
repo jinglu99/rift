@@ -918,13 +918,14 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 			err = &UserError{first + no.Msg}
 		}
 	}()
-	if m.gave(from.ID, me, o.kin) {
-		if err := m.opt.Store.SetOwed(ctx, o.t.ID); err != nil {
+	asks := m.gave(from.ID, me, o.kin)
+	if asks {
+		if err := m.owes(ctx, o); err != nil {
 			return "", false, err
 		}
 	}
 	body := fmt.Sprintf("【来自 Rift 里的任务「%s」（%s），不是用户直接说的】\n\n%s", from.Title, from.ID, quoted(said, text))
-	sender := protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}
+	sender := protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device, Asks: asks}
 	if req.Steer && me.bossy() && o.inTurn(who) {
 		answer, err = m.interject(ctx, o, sender, body, images...)
 		return answer, false, err

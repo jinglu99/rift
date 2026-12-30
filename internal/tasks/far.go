@@ -209,6 +209,11 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 	if deaf && req.Withdraw {
 		ans.Text += "「" + d.Info.Name + "」上的 Rift 是旧版，没有撤回：你更早发的要是还排着，它会先看到那些。"
 	}
+	if req.Action == protocol.HubMessage && !d.Info.TellsAskers && !onlyTakesBack(req) {
+		if a, ok, err := m.opt.Store.AwayTask(ctx, id); err == nil && ok && a.ParentID != from.ID {
+			ans.Text += "「" + d.Info.Name + "」上的 Rift 是旧版，结果会回到最早派出它的那段对话，不回这里：告诉用户去那里看，或者更新那台设备上的 Rift。"
+		}
+	}
 	if req.Action == protocol.HubMessage && !ans.Held && !onlyTakesBack(req) {
 		if err := m.opt.Store.AwayBusy(ctx, id); err != nil {
 			return "", err
@@ -630,7 +635,16 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 	}
 	// A boss that handed over passes on word of work on yet another device.
 	r.From.DeviceID = orElse(r.From.DeviceID, device)
-	to, giver := m.inCharge(r.ParentTaskID)
+	to, giver, err := m.takenBy(ctx, device, r)
+	if err != nil {
+		return err
+	}
+	if giver != r.ParentTaskID && r.From.AskedBy == "" && m.isTalk(r.ParentTaskID) {
+		r.From.AskedBy = r.ParentTaskID
+	}
+	if to == "" && m.hasReport(ctx, giver, r.From) {
+		return nil
+	}
 	if to != "" {
 		if err := m.opt.Store.PassOn(ctx, r.ID, to, giver, r.From, clipped(r.Text, reportLen)); err != nil {
 			return err
@@ -741,7 +755,7 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 			}
 			o.DeviceID = device
 		}
-		if k, ok := m.kinship(o.From.TaskID); ok && k.parentRole == protocol.RoleBoss {
+		if k, ok := m.kinship(o.From.TaskID); ok && k.parentRole.Bossy() {
 			// It may have moved while this waited.
 			device, task := m.bossNow(m.categoryOf(k), o.DeviceID, o.ParentTaskID)
 			if device == "" && o.From.Kind == protocol.MessageCut {
@@ -765,6 +779,17 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 		to, ok := online[o.DeviceID]
 		if !ok {
 			continue
+		}
+		if isAgain(o.ID) && o.From.DeviceID == "" && !to.TellsAskers {
+			// A Rift from before would tell the same conversation twice.
+			if err := m.opt.Store.Sent(ctx, o.ID); err != nil {
+				log.Print(err)
+				return
+			}
+			continue
+		}
+		if k, ok := m.kinship(o.From.TaskID); ok && o.From.DeviceID == "" {
+			o.CategoryID = m.categoryOf(k)
 		}
 		if o.From.Answer != nil && !to.TodoAsks || o.From.Kind == protocol.MessageCut && !to.CutNotes {
 			// A Rift from before turns it down. Of a cut its boss is told once that device is updated, if it still is so;

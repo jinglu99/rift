@@ -71,8 +71,8 @@ func (s *Store) away(ctx context.Context, where string, args ...any) ([]Away, er
 	return out, rows.Err()
 }
 
-// Take keeps a report another device sent under id for whoever gave from its work, and returns who that is: giver, unless
-// another has taken over since. It is empty when that task is gone, or the report was taken before.
+// Take keeps a report another device sent under id for giver, and returns who gets it: giver, or when that is gone whoever
+// has the work now. It is empty when both are gone, or the report was taken before.
 func (s *Store) Take(ctx context.Context, id, giver string, from protocol.MessageFrom, text string) (parent string, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -84,6 +84,10 @@ func (s *Store) Take(ctx context.Context, id, giver string, from protocol.Messag
 	switch {
 	case err == nil && last == id:
 		return "", nil
+	case err == nil:
+		if parent, err = there(ctx, tx, giver, parent); err != nil {
+			return "", fmt.Errorf("take report: %w", err)
+		}
 	case errors.Is(err, sql.ErrNoRows):
 		// The call that made it may have been cut off before its answer came.
 		res, err := tx.ExecContext(ctx, `INSERT INTO hub_away (task_id, parent_id, device_id, title, busy) SELECT ?, id, ?, ?, 1 FROM tasks WHERE id=?`,
@@ -95,7 +99,7 @@ func (s *Store) Take(ctx context.Context, id, giver string, from protocol.Messag
 			return "", nil
 		}
 		parent = giver
-	case err != nil:
+	default:
 		return "", fmt.Errorf("take report: %w", err)
 	}
 	sender, err := json.Marshal(from)
@@ -114,8 +118,8 @@ func (s *Store) Take(ctx context.Context, id, giver string, from protocol.Messag
 	return parent, nil
 }
 
-// TakeCut notes that work on another device was cut off, so that it does nothing for now, and returns who gave it: giver
-// when it is not known here. It is empty when that task is gone, or this was noted before.
+// TakeCut notes that work on another device was cut off, so that it does nothing for now, and returns who is to
+// know, as Take does.
 func (s *Store) TakeCut(ctx context.Context, id, giver string, from protocol.MessageFrom) (parent string, err error) {
 	var last string
 	err = s.db.QueryRowContext(ctx, `SELECT parent_id, last_report FROM hub_away WHERE task_id=? AND device_id=?`, from.TaskID, from.DeviceID).Scan(&parent, &last)
@@ -139,7 +143,23 @@ func (s *Store) TakeCut(ctx context.Context, id, giver string, from protocol.Mes
 	if _, err := s.db.ExecContext(ctx, `UPDATE hub_away SET busy=0, last_report=? WHERE task_id=?`, id, from.TaskID); err != nil {
 		return "", fmt.Errorf("note work that was cut off: %w", err)
 	}
+	if parent, err = there(ctx, s.db, giver, parent); err != nil {
+		return "", fmt.Errorf("note work that was cut off: %w", err)
+	}
 	return parent, nil
+}
+
+type rower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// there is id if there is such a task, and else other.
+func there(ctx context.Context, db rower, id, other string) (string, error) {
+	var ok bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE id=?)`, id).Scan(&ok); err != nil || !ok {
+		return other, err
+	}
+	return id, nil
 }
 
 // Outgoing is a report to be sent to another device.

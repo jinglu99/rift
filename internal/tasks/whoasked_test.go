@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/store"
 )
 
 // asking is a hub whose agents do only what a test has them do, with a talk beside the boss's own conversation.
@@ -378,7 +379,8 @@ func TestATalkThatIsNoMoreIsStoodInForByTheBoss(t *testing.T) {
 		ctx := context.Background()
 		b.workdir = b.app
 		b.bids(t, "主对话里说的")
-		job := b.begin(t, protocol.PermissionAuto, "[[slow 900]]", lineage{parent: b.boss.ID})
+		b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "[[slow 900]]", Project: "app", Title: "方向建议"})
+		job := b.workers(t)[0]
 		chat := b.beside(t, "单聊里说的")
 		b.must(t, chat.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: job.ID, Text: "补上别家的"})
 		var err error
@@ -391,6 +393,19 @@ func TestATalkThatIsNoMoreIsStoodInForByTheBoss(t *testing.T) {
 			t.Fatal(err)
 		}
 		hears(t, b.hubEnv, b.boss.ID, "补上别家的")
+		// The words it shows are those said there, never what was said here before; of a talk that is gone, none.
+		told := b.told(t, b.boss.ID)
+		got := askedFrom(told[len(told)-1], job.ID)
+		if how == "deleted" {
+			wantWords(t, got)
+		} else if wantWords(t, got, "单聊里说的"); got[0].ChatID != chat.ID {
+			t.Errorf("leads to %+v", got[0])
+		}
+		b.wait(t, b.boss.ID, protocol.TaskIdle)
+		b.bids(t, "怎么样了\n\n## [好了](rift-task:"+job.ID+")\n好了")
+		if said := askedFrom(b.lastSaid(t, b.boss.ID), job.ID); !slices.Equal(texts(said), texts(got)) {
+			t.Errorf("%s: what the boss says of it shows %q, the report %q", how, texts(said), texts(got))
+		}
 		if n := b.linesOn(t, chat.ID); n != 0 {
 			t.Errorf("%s: %d lines on what it was told itself", how, n)
 		}
@@ -489,4 +504,158 @@ func TestATalkGoesOnWhereItWasAfterTheBossMoved(t *testing.T) {
 	l.set(l.deaf, "desk", false)
 	l.devs["box"].m.Seen(ctx)
 	hears(t, l.devs["rack"].hubEnv, next.ID, "再补一处")
+}
+
+// A report both were to get and the talk has not been told of yet is not told to the boss again when the talk is put away.
+func TestWhatBothWereToHearIsNotToldTwice(t *testing.T) {
+	b := newBossed(t)
+	ctx := context.Background()
+	b.workdir = b.app
+	job := b.begin(t, protocol.PermissionAuto, "[[slow 1500]]", lineage{parent: b.boss.ID})
+	chat := b.beside(t, "单聊里说的")
+	// Stopped by the user, it is told of nothing until they go on with it.
+	b.send(t, chat.ID, "[[slow 20000]]")
+	b.waitStreaming(t, chat.ID)
+	b.must(t, chat.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: job.ID, Text: "补上别家的"})
+	for _, id := range []string{chat.ID, job.ID} {
+		if err := b.m.Interrupt(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.wait(t, chat.ID, protocol.TaskInterrupted)
+	eventuallyTrue(t, "it waits to be told", func() bool {
+		r, err := b.st.Reports(ctx, chat.ID)
+		return err == nil && len(r) == 1
+	})
+	b.waitTold(t, b.boss.ID, 1)
+	if n := b.linesOn(t, chat.ID); n != 0 {
+		t.Errorf("%d lines on what it was told itself", n)
+	}
+	if _, err := b.m.SetArchived(ctx, chat.ID, true, false); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if n := len(b.told(t, b.boss.ID)); n != 1 {
+		t.Errorf("the boss was told %d times", n)
+	}
+}
+
+// Both wait for one turn on another device: a Rift that knows of it tells each, one from before tells the boss, once.
+func TestBothHearFromAnotherDevice(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		l := newLan(t, "desk", "box")
+		desk, box := l.devs["desk"], l.devs["box"]
+		job := l.far(t, "写份建议")
+		chat := desk.beside(t, "单聊里说的")
+		box.send(t, job.ID, "[[slow 20000]]")
+		box.waitStreaming(t, job.ID)
+		for _, id := range []string{desk.boss.ID, chat.ID} {
+			desk.must(t, id, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: job.ID, Text: "都要的"})
+		}
+		if old {
+			l.set(l.old, "desk", true)
+			l.set(l.hub, "desk", true)
+		}
+		// What is queued is held, so that both have to know.
+		if err := box.m.Interrupt(context.Background(), job.ID); err != nil {
+			t.Fatal(err)
+		}
+		hears(t, desk.hubEnv, desk.boss.ID, "被停下了")
+		if old {
+			hearsNothing(t, desk.hubEnv, chat.ID, "被停下了")
+			eventuallyTrue(t, "nothing is left to be sent", func() bool {
+				out, err := box.st.Out(context.Background(), time.Hour)
+				return err == nil && len(out) == 0
+			})
+		} else {
+			hears(t, desk.hubEnv, chat.ID, "被停下了")
+		}
+		if n := desk.linesOn(t, chat.ID); n != 0 {
+			t.Errorf("older %v: %d lines on what it was told itself", old, n)
+		}
+	}
+}
+
+// A task on a device with an older Rift reports to whoever gave it its work, whoever asks: that is said right away.
+func TestAnOlderDeviceTellsOnlyWhoeverGaveTheWork(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	desk := l.devs["desk"]
+	job := l.far(t, "写份建议")
+	chat := desk.beside(t, "单聊里说的")
+	l.set(l.old, "box", true)
+	l.set(l.hub, "box", true)
+	leavesOut(t, desk.must(t, desk.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: job.ID, Text: "主对话要的"}), "旧版，结果会回到")
+	mentions(t, desk.must(t, chat.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: job.ID, Text: "补上别家的"}), "旧版，结果会回到最早派出它的那段对话")
+}
+
+// Word from another device gets to nobody but the boss whose work it is, and the talks beside it.
+func TestAReportNamesNoOtherBoss(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	desk, ctx := l.devs["desk"], context.Background()
+	job := l.far(t, "写份建议")
+	other, err := desk.m.StartBoss(ctx, "personal", protocol.StartBossRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := protocol.HubReport{ID: "r_x", ParentTaskID: other.ID, From: protocol.MessageFrom{TaskID: job.ID, Title: "x", Kind: protocol.MessageDone}, Text: "NOT-YOURS"}
+	if err := desk.m.TakeReport(ctx, "d_box", r); err != nil {
+		t.Fatal(err)
+	}
+	hears(t, desk.hubEnv, desk.boss.ID, "NOT-YOURS")
+	hearsNothing(t, desk.hubEnv, other.ID, "NOT-YOURS")
+}
+
+// The sleep of another device cuts off a turn of the boss's while the talk waits in the queue: both know, and each gets
+// its own result once the user has it go on.
+func TestATalkKnowsThatWorkElsewhereWasCutOff(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	b := &bed{wall: time.Now()}
+	desk, box := l.devs["desk"], l.devs["box"]
+	box.opt.Clock = b.clock
+	l.restart("box")
+	job := box.begin(t, protocol.PermissionAuto, "[[retry 0 10 100]]", lineage{parent: desk.boss.ID, device: "d_desk", giver: protocol.RoleBoss})
+	if err := desk.st.PutAway(context.Background(), store.Away{TaskID: job.ID, ParentID: desk.boss.ID, DeviceID: "d_box"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", desk.opt.DataDir)
+	chat := desk.beside(t, "单聊里说的")
+	desk.must(t, chat.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: job.ID, Text: "补上别家的"})
+	cut := box.slept(t, b, job.ID)
+	lines := func(id string) (n int) {
+		for _, ev := range find(desk.events(t, id), protocol.EventNotice) {
+			if strings.Contains(ev.Text, "被打断了") {
+				n++
+			}
+		}
+		return n
+	}
+	for _, id := range []string{desk.boss.ID, chat.ID} {
+		eventuallyTrue(t, "it has a line on it", func() bool { return lines(id) == 1 })
+	}
+	if _, err := box.m.Continue(context.Background(), job.ID, cut.CutOff.ID); err != nil {
+		t.Fatal(err)
+	}
+	hears(t, desk.hubEnv, chat.ID, "补上别家的")
+	hearsNothing(t, desk.hubEnv, desk.boss.ID, "补上别家的")
+	eventuallyTrue(t, "the boss hears of its own", func() bool { return strings.Contains(l.told("desk"), "d_box done") })
+}
+
+// The boss of a device moves while both the one that was and the one that is have asked: that is one conversation now.
+func TestTheBossThatWasAndTheOneThatIsHearOnce(t *testing.T) {
+	b := newBossed(t)
+	ctx := context.Background()
+	b.workdir = b.app
+	job := b.begin(t, protocol.PermissionAuto, "[[slow 2500]]", lineage{parent: b.boss.ID})
+	next, err := b.m.StartBoss(ctx, "work", protocol.StartBossRequest{Fresh: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.send(t, next.ID, "你好")
+	b.wait(t, next.ID, protocol.TaskIdle)
+	b.must(t, next.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: job.ID, Text: "补上别家的"})
+	if err := b.m.Interrupt(ctx, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	hears(t, b.hubEnv, next.ID, "被停下了")
+	hearsNothing(t, b.hubEnv, b.boss.ID, "被停下了")
 }

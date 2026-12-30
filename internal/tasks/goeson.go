@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"log"
+	"slices"
 	"time"
 
 	"rift/internal/agent"
@@ -30,10 +31,10 @@ func (m *Manager) goesOn(ctx context.Context, t *task, ev protocol.Event) error 
 	m.begins(t)
 	if t.told {
 		// What was told of was not the end of it.
-		if err := m.opt.Store.SetOwed(ctx, t.t.ID); err != nil {
+		if err := m.owes(ctx, t); err != nil {
 			return err
 		}
-		t.told = false
+		t.told, t.askers = false, slices.Clone(t.askedLast)
 	}
 	return m.setStatus(ctx, t, protocol.TaskRunning, "")
 }

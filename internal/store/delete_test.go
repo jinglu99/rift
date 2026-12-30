@@ -81,7 +81,7 @@ func fill(t *testing.T, s *Store, id, word string) {
 		if err := s.SetOwed(ctx, id); err != nil {
 			t.Fatal(err)
 		}
-		if ok, err := s.Report(ctx, id, protocol.MessageFrom{TaskID: id, Kind: protocol.MessageDone}, "报告 "+word, false); !ok || err != nil {
+		if ok, err := s.Report(ctx, id, false, Copy{ParentID: id, From: protocol.MessageFrom{TaskID: id, Kind: protocol.MessageDone}, Text: "报告 " + word}); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
 	}

@@ -325,7 +325,7 @@ func (m *Manager) pickUp(ctx context.Context, t *task, c protocol.CutOff) error 
 		return &UserError{"没能交给 Agent：" + err.Error()}
 	}
 	t.again = &c
-	if id := t.t.ID; t.kin.parent != "" && t.kin.parentDevice == "" {
+	if id := t.t.ID; t.kin.parent != "" {
 		m.pumps.Go(func() { m.unheard(id) })
 	}
 	if t.paused && c.HeldQueue {
@@ -403,7 +403,7 @@ func queuePaused(evs []protocol.Event) bool {
 	return false
 }
 
-// owesCut lets the one who gave t its work know that it was cut off, once. The report it owes stays owed. Caller holds
+// owesCut lets those who wait for what t is at know that it was cut off, once. The report it owes stays owed. Caller holds
 // t.mu.
 func (m *Manager) owesCut(ctx context.Context, t *task) error {
 	if t.kin.parent == "" || t.t.CutOff.Noted {
@@ -414,14 +414,21 @@ func (m *Manager) owesCut(ctx context.Context, t *task) error {
 		return err
 	}
 	from := protocol.MessageFrom{TaskID: t.t.ID, Title: m.boardTitle(ctx, t.t), Kind: protocol.MessageCut}
-	device, to := m.hears(t.kin)
-	if device != "" {
-		if err := m.opt.Store.PassOn(ctx, cutReport(t.t.CutOff), device, to, from, ""); err != nil {
+	to, err := m.hearers(ctx, t, true)
+	if err != nil {
+		return err
+	}
+	copies := copiesFor(to, cutReport(t.t.CutOff), from, "")
+	for _, c := range copies {
+		if c.DeviceID == "" {
+			continue
+		}
+		if err := m.opt.Store.PassOn(ctx, c.ID, c.DeviceID, c.ParentID, c.From, ""); err != nil {
 			return err
 		}
-		m.pumps.Go(func() { m.sendOut(context.Background()) })
-	} else {
-		m.pumps.Go(func() { m.noteCut(context.Background(), to, from) })
+	}
+	for _, c := range m.sendAll(copies) {
+		m.pumps.Go(func() { m.noteCut(context.Background(), c.ParentID, c.From) })
 	}
 	c := *t.t.CutOff
 	c.Noted = true
@@ -434,7 +441,7 @@ func cutReport(c *protocol.CutOff) string { return "c_" + c.ID }
 // stillCut is whether what o tells of a task here is so now: it may have waited long, and the task gone on meanwhile.
 func (m *Manager) stillCut(ctx context.Context, o store.Outgoing) bool {
 	t, err := m.Task(ctx, o.From.TaskID)
-	return err == nil && t.CutOff != nil && cutReport(t.CutOff) == o.ID
+	return err == nil && t.CutOff != nil && strings.HasPrefix(o.ID, cutReport(t.CutOff))
 }
 
 // noteCut leaves one line in the conversation of id on work it gave away, and has its agent know of it when it is next
@@ -451,17 +458,26 @@ func (m *Manager) noteCut(ctx context.Context, id string, from protocol.MessageF
 	}
 }
 
-// unheard forgets what the one who gave id its work has not been told yet of its being cut off.
+// unheard forgets what those who wait for what id is at have not been told yet of its being cut off.
 func (m *Manager) unheard(id string) {
-	c, err := m.get(id)
+	c, err := m.lock(id)
 	if err != nil {
 		return
 	}
-	_, to := m.hears(c.kin)
-	t, err := m.lock(to)
+	to, err := m.hearers(context.Background(), c, true)
+	c.mu.Unlock()
 	if err != nil {
-		return
+		log.Printf("task %s: %v", id, err)
 	}
-	defer t.mu.Unlock()
-	t.heard = slices.DeleteFunc(t.heard, func(s string) bool { return strings.Contains(s, "（"+id+"）"+wasCut) })
+	for _, h := range to {
+		if h.device != "" {
+			continue
+		}
+		t, err := m.lock(h.task)
+		if err != nil {
+			continue
+		}
+		t.heard = slices.DeleteFunc(t.heard, func(s string) bool { return strings.Contains(s, "（"+id+"）"+wasCut) })
+		t.mu.Unlock()
+	}
 }

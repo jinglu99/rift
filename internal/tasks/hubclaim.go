@@ -115,7 +115,7 @@ func (m *Manager) tellFree(ctx context.Context, c *claim, waiter string) error {
 	}
 	// It has told whoever gave it the work that it waits; what comes of it now is news again.
 	if t.kin.parent != "" {
-		if err := m.opt.Store.SetOwed(ctx, waiter); err != nil {
+		if err := m.owes(ctx, t); err != nil {
 			return err
 		}
 	}

@@ -45,6 +45,8 @@ type Info struct {
 	CutNotes bool `json:"cut_notes,omitempty"`
 	// Steers means that a boss's message can be said into a turn on it, and taken back (decision 0243).
 	Steers bool `json:"steers,omitempty"`
+	// TellsAskers means that a report from another device gets to the conversation it names (decision 0259).
+	TellsAskers bool `json:"tells_askers,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

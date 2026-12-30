@@ -393,7 +393,7 @@ func TestImagesFollowAReportThatMoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	from := protocol.MessageFrom{TaskID: child.ID, Title: child.Title, Kind: protocol.MessageDone}
-	if ok, err := b.m.opt.Store.Report(ctx, chat.ID, from, show(protocol.AttachmentURLPrefix+id), false); err != nil || !ok {
+	if ok, err := b.m.opt.Store.Report(ctx, from.TaskID, false, store.Copy{ParentID: chat.ID, From: from, Text: show(protocol.AttachmentURLPrefix + id)}); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	n := len(b.told(t, b.boss.ID))

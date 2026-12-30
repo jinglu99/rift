@@ -260,6 +260,62 @@ test('in the web app work given away in a talk comes back to that talk', async (
   await expect(page.getByLabel('要做的事')).toBeVisible();
 });
 
+test('in the web app a talk hears of what it asked of work given away before', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box } = rig;
+  const shot = async (name: string) => {
+    if (process.env.RIFT_SHOTS)
+      await page.screenshot({
+        path: path.join(process.env.RIFT_SHOTS, `${name}.png`),
+      });
+  };
+  await loginWeb(page);
+  await begin(page);
+  await say(
+    page,
+    '[[rift start_task {"text":"写一份方向建议","project":"proj","title":"方向建议"}]]',
+  );
+  const report = page.getByRole('button', { name: '「方向建议」这一轮做完了' });
+  await expect(report).toHaveCount(1, { timeout: 20_000 });
+  const all = await riftdCall(box.socket, 'GET', '/v1/tasks');
+  const job = (all.data as Task[]).find((t) => t.parent_task_id)!;
+  await shot('1-own');
+
+  // In a talk beside it the same task is asked for more: that comes back here, with what the user said here.
+  await page.getByRole('button', { name: '右侧栏' }).click();
+  await page.getByRole('button', { name: '另开一段' }).click();
+  await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
+  const words = `[[rift message_task {"task_id":"${job.id}","text":"补上和别家的对比"}]]`;
+  await say(page, words);
+  await expect(report).toHaveCount(1, { timeout: 20_000 });
+  await shot('2-talk');
+  await say(
+    page,
+    `补好了。\n\n## [补上了对比](rift-task:${job.id})\n和别家各有长短。`,
+  );
+  const asked = page
+    .getByRole('region', { name: '补上了对比' })
+    .or(page.locator('.say', { hasText: '和别家各有长短' }))
+    .getByTitle('看原来的消息')
+    .first();
+  await expect(asked).toContainText('rift message_task');
+  await asked.click();
+  await expect(page.locator('.me.msg-flash')).toContainText('补上和别家的对比');
+  await page.getByRole('button', { name: '回到刚才的位置' }).click();
+  await shot('3-talk-words');
+
+  // Its own conversation has one line on that, which leads there, and no second report.
+  await page.getByRole('button', { name: '回主对话' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  const line = page.locator('.aside');
+  await expect(line).toContainText('「方向建议」这一轮做完了，在单独聊的');
+  await expect(report).toHaveCount(1);
+  await shot('4-own-after');
+  await line.getByRole('button', { name: '过去看' }).click();
+  await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
+});
+
 test('the page beside a boss says what waits, and does what the user clicks', async () => {
   const rig = await launchWeb();
   close = rig.close;

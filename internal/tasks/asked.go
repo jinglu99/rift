@@ -135,14 +135,21 @@ func (m *Manager) askedAbout(ctx context.Context, t *task, text string) []protoc
 
 // askedFor is what the user said that led to what each of the tasks did last; nil when nothing is known of any of them.
 // Caller holds t.mu, where t is the boss that tells of them.
-func (m *Manager) askedFor(ctx context.Context, t *task, ids []string) []protocol.AskedFor {
+// from is the word on them that t is about to be told, if that is it.
+func (m *Manager) askedFor(ctx context.Context, t *task, ids []string, from ...protocol.MessageFrom) []protocol.AskedFor {
 	var out []protocol.AskedFor
 	known := false
 	for i, id := range ids {
 		if slices.Contains(ids[:i], id) {
 			continue
 		}
-		words, err := m.wordsFor(ctx, t, id)
+		by := ""
+		for _, f := range from {
+			if f.TaskID == id && isResult(f) {
+				by = f.AskedBy
+			}
+		}
+		words, err := m.wordsFor(ctx, t, id, by)
 		if err != nil {
 			log.Printf("task %s: look for what the user asked of %s: %v", t.t.ID, id, err)
 		}
@@ -155,24 +162,29 @@ func (m *Manager) askedFor(ctx context.Context, t *task, ids []string) []protoco
 	return out
 }
 
-func (m *Manager) wordsFor(ctx context.Context, t *task, id string) ([]protocol.AskedWords, error) {
-	words, err := m.wordsIn(ctx, t.t.ID, id)
-	if err != nil || len(words) > 0 {
-		return words, err
+// wordsFor looks in the conversation by, for which t stands in, or else in t's own.
+func (m *Manager) wordsFor(ctx context.Context, t *task, id, by string) (words []protocol.AskedWords, err error) {
+	if by == "" {
+		if words, by, err = m.wordsIn(ctx, t.t.ID, id); err != nil || len(words) > 0 {
+			return words, err
+		}
 	}
-	// Another conversation with the boss may have given it away: one beside this, or the one before.
-	k, ok := m.kinship(id)
-	if !ok || k.parent == "" || k.parent == t.t.ID || k.parentDevice != "" {
+	if by == "" {
+		// Another conversation with the boss may have given it away: one beside this, or the one before.
+		k, ok := m.kinship(id)
+		if !ok || k.parent == "" || k.parent == t.t.ID || k.parentDevice != "" {
+			return nil, nil
+		}
+		by = k.parent
+	}
+	if p, ok := m.kinship(by); !ok || !p.bossy() || p.category != t.kin.category {
 		return nil, nil
 	}
-	if p, ok := m.kinship(k.parent); !ok || !p.bossy() || p.category != t.kin.category {
-		return nil, nil
-	}
-	chat, err := m.opt.Store.Task(ctx, k.parent)
+	chat, err := m.opt.Store.Task(ctx, by)
 	if err != nil {
 		return nil, err
 	}
-	words, err = m.wordsIn(ctx, chat.ID, id)
+	words, _, err = m.wordsIn(ctx, chat.ID, id)
 	for i := range words {
 		words[i].ChatID, words[i].Chat = chat.ID, chat.Title
 	}
@@ -180,11 +192,12 @@ func (m *Manager) wordsFor(ctx context.Context, t *task, id string) ([]protocol.
 }
 
 // wordsIn is what the user said in the conversation chat for the task id since it last reported there, or before that
-// when they said nothing more.
-func (m *Manager) wordsIn(ctx context.Context, chat, id string) ([]protocol.AskedWords, error) {
+// when they said nothing more. When that last report was of what another conversation had asked for, there are none, and
+// by is that.
+func (m *Manager) wordsIn(ctx context.Context, chat, id string) (words []protocol.AskedWords, by string, err error) {
 	evs, err := m.opt.Store.AskedOf(ctx, chat, id)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	names := []string{id}
 	for _, ev := range slices.Clone(evs) {
@@ -195,17 +208,20 @@ func (m *Manager) wordsIn(ctx context.Context, chat, id string) ([]protocol.Aske
 			names = append(names, f.Answer.ID)
 			more, err := m.opt.Store.AskedOf(ctx, chat, f.Answer.ID)
 			if err != nil {
-				return nil, err
+				return nil, "", err
 			}
 			evs = append(evs, more...)
 		}
 	}
 	slices.SortFunc(evs, func(a, b protocol.Event) int { return int(a.Seq - b.Seq) })
-	var words []protocol.AskedWords
 	told := false
 	for _, ev := range evs {
 		if ev.Type != protocol.EventAsked {
-			told = told || slices.Contains(resultsIn(ev.From), id)
+			for _, f := range ev.From {
+				if f.TaskID == id && isResult(f) {
+					told, by = true, f.AskedBy
+				}
+			}
 			continue
 		}
 		for _, a := range ev.Asked {
@@ -213,7 +229,7 @@ func (m *Manager) wordsIn(ctx context.Context, chat, id string) ([]protocol.Aske
 				continue
 			}
 			if told {
-				words, told = nil, false
+				words, told, by = nil, false, ""
 			}
 			for _, w := range a.Words {
 				if !slices.ContainsFunc(words, func(o protocol.AskedWords) bool { return o.Seq == w.Seq }) {
@@ -222,5 +238,8 @@ func (m *Manager) wordsIn(ctx context.Context, chat, id string) ([]protocol.Aske
 			}
 		}
 	}
-	return words, nil
+	if by != "" {
+		return nil, by, nil
+	}
+	return words, "", nil
 }

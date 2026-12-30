@@ -234,8 +234,8 @@ func TestTalkingWithTheBossAside(t *testing.T) {
 	// Both are the boss: its own conversation has a say in that work without asking.
 	b.wait(t, chat.ID, protocol.TaskIdle)
 	b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: job, Text: "再补个测试"})
-	b.waitTold(t, chat.ID, 2)
-	b.wait(t, chat.ID, protocol.TaskIdle)
+	b.waitTold(t, b.boss.ID, 2)
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
 
 	// Put away, it hears no more: the boss's own conversation does.
 	b.workdir = b.app
@@ -243,7 +243,7 @@ func TestTalkingWithTheBossAside(t *testing.T) {
 	if _, err := b.m.SetArchived(ctx, chat.ID, true, false); err != nil {
 		t.Fatal(err)
 	}
-	last := b.waitTold(t, b.boss.ID, 2)[1]
+	last := b.waitTold(t, b.boss.ID, 3)[2]
 	if last.From[0].Title != "[[slow 1000]]" {
 		t.Fatalf("the boss is told %+v", last.From)
 	}

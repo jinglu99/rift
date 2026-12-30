@@ -280,8 +280,12 @@ type task struct {
 	silent, leftover bool
 	hush             *time.Timer
 	// told is set once the one that gave the task its work heard of the last turn.
-	told         bool
-	interrupting bool
+	told bool
+	// askers are those yet to hear what comes of what t is at, and askedLast those it was last at something for; known is
+	// set once they are recalled after a start of riftd.
+	askers, askedLast []protocol.Asker
+	askersKnown       bool
+	interrupting      bool
 	// interruptWhy explains an interrupt that did not come from the user.
 	interruptWhy string
 	trouble
@@ -1497,8 +1501,11 @@ func (m *Manager) advance(ctx context.Context, t *task) error {
 // Caller holds t.mu.
 func (m *Manager) deliverQueued(ctx context.Context, t *task, q protocol.QueuedMessage) error {
 	// What was owed for it may have been settled while it waited for the user, with word that the task was stopped.
-	if t.kin.parent != "" && slices.ContainsFunc(q.From, func(f protocol.MessageFrom) bool { return f.TaskID == t.kin.parent && f.Kind == protocol.MessageNote }) {
-		if err := m.opt.Store.SetOwed(ctx, t.t.ID); err != nil {
+	if by := t.askersIn(q.From); len(by) > 0 {
+		if err := m.reportFirst(ctx, t, by); err != nil {
+			return err
+		}
+		if err := m.owes(ctx, t); err != nil {
 			return err
 		}
 	}
@@ -1678,7 +1685,10 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 		ev.AgentMsgID = newUUID()
 	}
 	if ids := resultsIn(ev.From); len(ids) > 0 && t.kin.bossy() {
-		ev.Asked = m.askedFor(ctx, t, ids)
+		ev.Asked = m.askedFor(ctx, t, ids, ev.From...)
+	}
+	if err := m.takesOn(ctx, t, &ev); err != nil {
+		return err
 	}
 	if err := m.emit(ctx, t, ev); err != nil {
 		return err
