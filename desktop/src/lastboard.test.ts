@@ -12,6 +12,7 @@ import {
   wentOff,
 } from '../../shared/lastboard';
 import { kindOf, things } from '../../shared/board';
+import { wasText } from '../../shared/boardaway';
 import type { DeviceCategories } from '../../shared/bosses';
 import type { Store } from '../../shared/lastseen';
 import type { Category, Todo, TodoList } from '../../shared/types';
@@ -200,6 +201,24 @@ describe('what is kept of them', () => {
       kind: '小北',
       version: 2,
     });
+  });
+
+  it('still knows what was on its way to another device', () => {
+    const goes = todo('g', {
+      moving: {
+        device_id: 'd2',
+        task_id: 't_1',
+        at: '2026-12-29T09:00:00Z',
+        from: 't9',
+        unsure: true,
+        device: '客厅电脑',
+      },
+    });
+    const got = back(raw(list(goes)))!;
+    const [t] = things(
+      boardsOf(got.seen, { online: nobody, keeps: true, now }),
+    );
+    expect(wasText(t)).toBe('离线前：正在交给「客厅电脑」，断开了');
   });
 
   it('is only what a card and its page show: no full request, nothing said in a conversation', () => {
