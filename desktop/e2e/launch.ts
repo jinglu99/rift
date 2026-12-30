@@ -47,7 +47,8 @@ function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const s = net.createServer().listen(0, '127.0.0.1', () => {
       const { port } = s.address() as net.AddressInfo;
-      s.close(() => resolve(port));
+      // Electron takes no debug port as high as 65535 and listens on another.
+      s.close(() => resolve(port === 65_535 ? freePort() : port));
     });
     s.on('error', reject);
   });
