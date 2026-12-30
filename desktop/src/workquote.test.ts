@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Boards } from '../../shared/board';
 import { bossesOf } from '../../shared/bosses';
-import type { About } from '../../shared/bosspanel';
+import { type About, panelRow } from '../../shared/bosspanel';
 import { bossWork } from '../../shared/bosswork';
 import { joinMessage, splitMessage } from '../../shared/pasted';
 import {
@@ -19,6 +19,7 @@ import {
   nothingFound,
   onlyNames,
   rowOf,
+  standing,
   workNow,
   workQuote,
 } from '../../shared/workquote';
@@ -266,6 +267,16 @@ describe('finding a task', () => {
     expect(ids('LONGAGO')).toEqual(['long ago']);
     expect(ids('other')).toEqual([]);
     expect(ids('put away')).toEqual([]);
+  });
+  it('says of each what the list has no heading for', () => {
+    const { w, facts } = see(
+      [t('f'), t('d'), t('r', { status: 'running' })],
+      [todo('f', '甲', { shows: 'finished', result: '好了' })],
+    );
+    const says = (id: string) => standing(panelRow(rowOf(w, id)!, facts));
+    expect(says('f')).toBe('已完成，还不能用，检查完叫你');
+    expect(says('d')).toMatch(/前结束$/);
+    expect(says('r')).toBe('正在做');
   });
   it('does not say that there is none while a device is away', () => {
     expect(nothingFound('发票', '小北', ['客厅电脑'])).toEqual({

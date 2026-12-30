@@ -2014,9 +2014,8 @@ button.sec:hover {
   flex: none;
 }
 .mention .slash-name {
-  flex: 0 1 auto;
-  min-width: 45%;
-  max-width: max-content;
+  flex: none;
+  max-width: 65%;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 13.5px;

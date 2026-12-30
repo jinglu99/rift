@@ -1,4 +1,4 @@
-import { type About, panelTasks, stateWord } from './bosspanel';
+import { type About, type PanelRow, panelTasks, stateWord } from './bosspanel';
 import type { BossRow, BossWork } from './bosswork';
 import { isCut, notDone } from './cutoff';
 import { localTime, MAX_QUOTES, type Quote } from './quote';
@@ -111,6 +111,14 @@ export function workNow(
 // workAt is where a task is among what a message quotes, or -1.
 export const workAt = (quotes: Quote[], task: string): number =>
   quotes.findIndex((q) => q.kind === 'work' && q.task === task);
+
+// standing is what a row of the page says where nothing above it tells what is through.
+export const standing = ({ look, text }: PanelRow): string =>
+  look === 'finished'
+    ? `已完成，${text}`
+    : look === 'done'
+      ? `${text}结束`
+      : text;
 
 // onlyNames is whether a message says nothing but which tasks it is about.
 export function onlyNames(text: string, quotes: Quote[]): boolean {

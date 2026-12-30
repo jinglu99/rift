@@ -1,6 +1,6 @@
 import { panelRow } from '@shared/bosspanel';
 import { parted } from '@shared/mention';
-import { nothingFound } from '@shared/workquote';
+import { nothingFound, standing } from '@shared/workquote';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { LookMark } from '@/components/boss-panel';
@@ -40,7 +40,8 @@ export function MentionList(props: {
       style={styles.list}
     >
       {rows.map((r) => {
-        const { look, text } = panelRow(r, facts);
+        const row = panelRow(r, facts);
+        const text = standing(row);
         const [before, found, after] = parted(r.name, q);
         return (
           <Pressable
@@ -54,7 +55,7 @@ export function MentionList(props: {
             ]}
           >
             <View style={styles.mark}>
-              <LookMark look={look} />
+              <LookMark look={row.look} />
             </View>
             <View style={styles.words}>
               <Text numberOfLines={1} style={[styles.name, { color: c.text }]}>

@@ -17,7 +17,12 @@ import {
   sought,
 } from '../../shared/mention';
 import { slashKey } from '../../shared/slash';
-import { calledAs, findWork, nothingFound } from '../../shared/workquote';
+import {
+  calledAs,
+  findWork,
+  nothingFound,
+  standing,
+} from '../../shared/workquote';
 import { LookIcon } from './panels/BossPanel';
 
 // useMention lets an "@" in a message to a boss find what it gave away (decision 0262); picking one quotes it and leaves
@@ -147,25 +152,25 @@ export function MentionMenu(props: {
     <div className="slash mention">
       <div role="listbox" aria-label="引用任务" ref={box}>
         {rows.map((r, i) => {
-          const { look, text } = panelRow(r, facts);
+          const row = panelRow(r, facts);
           const [before, found, after] = parted(r.name, q);
           return (
             <div
               key={r.task.key}
               role="option"
               aria-selected={i === selected}
-              className={`slash-row look-${look}${i === selected ? ' on' : ''}`}
+              className={`slash-row${i === selected ? ' on' : ''}`}
               // Keeps focus in the textarea.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(r)}
             >
-              <LookIcon look={look} />
+              <LookIcon look={row.look} />
               <span className="slash-name" title={r.name}>
                 {before}
                 {found && <mark>{found}</mark>}
                 {after}
               </span>
-              <span className="slash-desc">{text}</span>
+              <span className="slash-desc">{standing(row)}</span>
             </div>
           );
         })}

@@ -151,7 +151,8 @@
   background: var(--color-fill);
   color: var(--color-ink);
 }
-.rp .rp-q[aria-pressed='true'] {
+.rp .rp-q[aria-pressed='true'],
+.rp .rp-q[aria-pressed='true']:not(:disabled):hover {
   background: var(--color-ink);
   color: var(--color-on-ink);
 }

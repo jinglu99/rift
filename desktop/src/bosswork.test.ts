@@ -59,6 +59,7 @@ describe('bossWork', () => {
       first: [],
       rest: [],
       older: 0,
+      past: [],
       open: [],
       unchecked: [],
       done: [],
@@ -143,9 +144,11 @@ describe('bossWork', () => {
     const old = t('old', { hours: 50 });
     const w = work([old, t('done')], ready('old'));
     expect(w.first).toEqual([
-      { task: t('done'), yours: false },
+      { task: t('done'), name: 'done', yours: false },
       {
         task: old,
+        name: 'x',
+        about: expect.objectContaining({ id: 'x' }),
         yours: true,
         ask: '做好了，你看一下',
         thing: expect.objectContaining({ id: 'x', device: '' }),
@@ -162,6 +165,8 @@ describe('bossWork', () => {
   it('leaves out what was over long ago', () => {
     const w = work([t('d1'), t('d2', { hours: 2 }), t('stale', { hours: 30 })]);
     expect([ids(w.first), w.more]).toEqual([['d1', 'd2'], '']);
+    // It can still be found by its name.
+    expect(ids(w.past)).toEqual(['stale']);
   });
 
   it('has what was over before only as far as the board has it', () => {

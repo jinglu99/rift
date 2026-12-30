@@ -143,6 +143,7 @@ describe('the work in the page', () => {
       }),
     ).toEqual({
       task: tasks.finished[0].task,
+      name: 'x',
       look: 'finished',
       text: '还不能用，检查完叫你',
     });

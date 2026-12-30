@@ -315,7 +315,11 @@ describe('the panel of a boss', () => {
 
   it('finds a task with an "@", and leaves its name in the sentence', async () => {
     const f = await begin(
-      [job('t1', 'idle'), job('t2', 'running'), job('t3', 'waiting')],
+      [
+        job('t1', 'idle', { updated_at: new Date().toISOString() }),
+        job('t2', 'running', { updated_at: new Date().toISOString() }),
+        job('t3', 'waiting'),
+      ],
       [ready],
     );
     await type('先上');

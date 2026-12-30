@@ -25,13 +25,14 @@ import {
 import { Button } from '@/components/button';
 import { Dock, DockError } from '@/components/dock';
 import { CommandList } from '@/components/command-list';
-import { after, DraftStrip } from '@/components/draft-strip';
+import { DraftStrip } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
 import { EnterSends } from '@/components/input-view';
 import { MentionList } from '@/components/mention-list';
 import { drafting, PastedStrip } from '@/components/pasted';
 import { QuotePicker } from '@/components/quote-picker';
 import { QuoteStrip } from '@/components/quotes';
+import { afterSheet } from '@/components/sheet';
 import { Planning, TaskOptions } from '@/components/task-options';
 import { useKept } from '@/rift/kept';
 import { useAttachments } from '@/rift/use-attachments';
@@ -106,7 +107,7 @@ export function Composer({
   useEffect(() => {
     if (attended.current === attend) return;
     attended.current = attend;
-    after(() => input.current?.focus());
+    afterSheet(() => input.current?.focus());
   }, [attend]);
   const draft = drafting({ text, pastes }, (to) => {
     setText(to.text);
@@ -273,7 +274,7 @@ export function Composer({
             its &&
             (() => {
               mention.begin();
-              input.current?.focus();
+              afterSheet(() => input.current?.focus());
             })
           }
           takeDraft={() => {

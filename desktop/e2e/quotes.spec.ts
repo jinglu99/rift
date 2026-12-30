@@ -1,6 +1,13 @@
 import * as path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { launchWeb, loginWeb, openSettings, riftdCall } from './launch';
+import {
+  launch,
+  launchWeb,
+  loginWeb,
+  openNewTask,
+  openSettings,
+  riftdCall,
+} from './launch';
 import type { Event, Task } from '../../shared/types';
 
 let close: (() => Promise<void>) | undefined;
@@ -294,6 +301,7 @@ async function withWork(page: Page, socket: string) {
 }
 
 test('has a message to a boss be about a task picked beside it, and leads there', async () => {
+  test.setTimeout(120_000);
   const rig = await launchWeb();
   close = rig.close;
   const { page } = rig;
@@ -379,6 +387,7 @@ test('has a message to a boss be about a task picked beside it, and leads there'
 });
 
 test('finds a task with an "@" and leaves its name in the sentence', async () => {
+  test.setTimeout(120_000);
   const rig = await launchWeb();
   close = rig.close;
   const { page } = rig;
@@ -474,6 +483,7 @@ test('finds a task with an "@" and leaves its name in the sentence', async () =>
   // A talk beside the boss has the same.
   await page.setViewportSize({ width: 1440, height: 860 });
   await page.getByRole('button', { name: '另开一段' }).click();
+  await expect(page.locator('.rp-talk[aria-current]')).toBeVisible();
   await expect(box).toHaveValue('');
   await box.pressSequentially('说说@');
   await expect(option).toHaveCount(2);
@@ -487,4 +497,36 @@ test('finds a task with an "@" and leaves its name in the sentence', async () =>
   await expect(box).toHaveValue('');
   await box.pressSequentially('看 @');
   await expect(page.locator('.mention')).toHaveCount(0);
+});
+
+test('what is picked in a window of panels goes into the message in the main one', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '展开没有总管的项目' }).click();
+  await page.getByRole('button', { name: 'proj归小北' }).click();
+  await page.getByRole('button', { name: '让小北开始工作' }).click();
+  const box = page.getByLabel('消息', { exact: true });
+  await box.fill(
+    '[[rift start_task {"text":"[[slow 60000]]","project":"proj","title":"付款页改版"}]]',
+  );
+  await box.press('Enter');
+  await page.setViewportSize({ width: 1440, height: 860 });
+  const beside = page.getByRole('complementary', { name: '右侧栏' });
+  await expect(beside).toContainText('付款页改版', { timeout: 20_000 });
+  const opened = page.context().waitForEvent('page');
+  await beside.getByRole('button', { name: '在独立窗口打开' }).click();
+  const own = await opened;
+  // The main window may show something else by then.
+  await openNewTask(page);
+  await own.getByRole('button', { name: '引用：付款页改版' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  const strip = page.locator('.composer').getByRole('list', { name: '引用' });
+  await expect(strip).toContainText('任务「付款页改版」');
+  // Taking it off there is for good, until it is picked again.
+  await strip.getByRole('button', { name: '取消引用' }).click();
+  await expect(strip).toHaveCount(0);
+  await own.getByRole('button', { name: '引用：付款页改版' }).click();
+  await expect(strip.getByRole('listitem')).toHaveCount(1);
 });

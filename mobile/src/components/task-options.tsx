@@ -215,7 +215,7 @@ function Options(
           note="派出去的任务，和打 @ 一样"
           onPress={() => {
             onClose();
-            after(props.onMention!);
+            props.onMention!();
           }}
         />
       )}
