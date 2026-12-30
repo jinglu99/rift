@@ -38,10 +38,11 @@ function stands(r: BossRow, p: About): string {
             t,
             r.thing ? 'you' : r.stage === 'over' ? 'done' : r.stage,
           ).replace('等你', '等用户');
+  // First, as it may be all there is room for.
   return [
-    state,
+    away ? `设备离线，最后知道的是“${state}”` : state,
     (t.device !== p.boss.device || away) &&
-      `在「${one(p.deviceName(t.device))}」上${away ? '，那台设备离线，这是最后知道的样子' : ''}`,
+      `在「${one(p.deviceName(t.device))}」上`,
     talk && `在单独聊「${one(talk.title)}」里派的`,
   ]
     .filter(Boolean)
@@ -123,9 +124,9 @@ export const standing = ({ look, text }: PanelRow): string =>
 // onlyNames is whether a message says nothing but which tasks it is about.
 export function onlyNames(text: string, quotes: Quote[]): boolean {
   const about = quotes.filter((q) => q.kind === 'work');
-  if (about.length === 0 || !text.trim()) return false;
   const rest = about.reduce((s, q) => s.replaceAll(`「${q.chat}」`, ''), text);
-  return !/[\p{L}\p{N}]/u.test(rest);
+  // A mere question mark asks something.
+  return rest !== text && !/[\p{L}\p{N}?？]/u.test(rest);
 }
 export const ONLY_NAMES = '再写一句要怎么做，才能发送';
 

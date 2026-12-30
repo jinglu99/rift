@@ -315,11 +315,7 @@ describe('the panel of a boss', () => {
 
   it('finds a task with an "@", and leaves its name in the sentence', async () => {
     const f = await begin(
-      [
-        job('t1', 'idle', { updated_at: new Date().toISOString() }),
-        job('t2', 'running', { updated_at: new Date().toISOString() }),
-        job('t3', 'waiting'),
-      ],
+      [job('t1', 'idle'), job('t2', 'running'), job('t3', 'waiting')],
       [ready],
     );
     await type('先上');
@@ -330,7 +326,7 @@ describe('the panel of a boss', () => {
       within(list()!)
         .getAllByRole('button')
         .map((b) => b.props.accessibilityLabel.split('，')[0]),
-    ).toEqual(['登录不再掉线', '任务 t3', '任务 t2']);
+    ).toEqual(['任务 t3', '登录不再掉线', '任务 t2']);
     // The letters of a word that is not chosen yet move nothing.
     await type('先上@denglu');
     expect(within(list()!).getAllByRole('button')).toHaveLength(3);

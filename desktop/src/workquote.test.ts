@@ -134,7 +134,7 @@ describe('a quote that says which task a message is about', () => {
       'is on a device that is away, also when it was through',
       t('t1', {}, { on: 'away' }),
       [],
-      '这一轮做完了，在「客厅电脑」上，那台设备离线，这是最后知道的样子',
+      '设备离线，最后知道的是“这一轮做完了”，在「客厅电脑」上',
     ],
   ])('says so when it %s', (_, task, todos, line) => {
     expect(quoteLook(quoteOf(task, ...todos)).line).toBe(line);
@@ -293,5 +293,7 @@ it('knows a message that only names tasks', () => {
   expect(onlyNames('先上「付款页改版」', [q])).toBe(false);
   expect(onlyNames('「付款页改版」', [])).toBe(false);
   expect(onlyNames('', [q])).toBe(false);
+  expect(onlyNames('@', [q])).toBe(false);
+  expect(onlyNames('「付款页改版」？', [q])).toBe(false);
   expect(calledAs({ task: t('x'), name: 'a @b', yours: false })).toBe('a ＠b');
 });
