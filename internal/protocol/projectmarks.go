@@ -10,7 +10,7 @@ const (
 	MarkAlso  = "also:"
 )
 
-// ProjectMark is one setting of a project that goes for all of the user's devices (decision 0270).
+// ProjectMark is one setting of a project that goes for all of the user's devices (decision 0272).
 type ProjectMark struct {
 	// Project is repo:<address>#<folder in it>, or dir:<device>:<path> for a folder that is known by nothing else.
 	Project string `json:"project"`

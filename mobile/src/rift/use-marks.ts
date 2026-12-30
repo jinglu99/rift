@@ -30,7 +30,7 @@ export type ProjectMarks = {
 };
 
 // useMarks keeps what the user set for projects on all of their devices, which the node in the app has a copy of
-// (decision 0270). A device is asked again when it comes online and when it says that something changed there; its
+// (decision 0272). A device is asked again when it comes online and when it says that something changed there; its
 // projects are read again too, for their names.
 export function useMarks(p: {
   client: RiftClient | null;

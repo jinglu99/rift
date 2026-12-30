@@ -649,7 +649,7 @@ export type Info = {
   tells_projects?: boolean;
   // A boss can have a new project made on it (decision 0261).
   makes_projects?: boolean;
-  // Goes by what the user said of a project on their other devices (decision 0270).
+  // Goes by what the user said of a project on their other devices (decision 0272).
   shares_projects?: boolean;
   hub?: boolean;
 };
@@ -1303,7 +1303,7 @@ export type CategorySync = {
   bosses: BossRule[];
 };
 
-// What the user set for a project on all of their devices (decision 0270): what is missing they have not said, and each
+// What the user set for a project on all of their devices (decision 0272): what is missing they have not said, and each
 // client and device goes by its own. Of two devices the one with the higher rev knows more.
 export type ProjectMarkView = {
   // repo:<address>#<folder in it>, or dir:<device>:<path> for a folder that is known by nothing else.

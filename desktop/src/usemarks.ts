@@ -20,7 +20,7 @@ import { isWeb } from './platform';
 
 type Listed = Record<string, ListedProject[]>;
 
-// useMarks keeps what the user set for projects on all of their devices (decision 0270). It reads that again whenever a
+// useMarks keeps what the user set for projects on all of their devices (decision 0272). It reads that again whenever a
 // device says that it changed, has reload read the names of the projects there, and gives those of devices that are off
 // the names they got meanwhile.
 export function useMarks(p: {

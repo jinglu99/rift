@@ -4,7 +4,7 @@ import { type Place, placeKey, placesOf, putWith } from './sameproject';
 import { dirName } from './state';
 import type { Device, ProjectMarkView } from './types';
 
-// What the user set for projects on any of their devices, by what each goes by there (decision 0270).
+// What the user set for projects on any of their devices, by what each goes by there (decision 0272).
 export type Marks = ReadonlyMap<string, ProjectMarkView>;
 
 export const noMarks: Marks = new Map();

@@ -1,6 +1,6 @@
 // Package projectmarks keeps what the user said of a project once for all of their devices: whose it is, its name and
 // whether they want to hear of it. Changes made apart from each other are put together the same way everywhere, whatever
-// the clocks say (decision 0270).
+// the clocks say (decision 0272).
 package projectmarks
 
 import (

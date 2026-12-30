@@ -112,7 +112,7 @@ func (m *Manager) MarkKeysAt(paths []string) map[string]string {
 }
 
 // FollowProjects brings the projects here together with what the user said of them on any device: what they changed here
-// goes for all devices, what they changed elsewhere is so here from now on (decision 0270).
+// goes for all devices, what they changed elsewhere is so here from now on (decision 0272).
 func (m *Manager) FollowProjects() {
 	if m.opt.Marks == nil || m.closing.Load() {
 		return

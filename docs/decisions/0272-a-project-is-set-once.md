@@ -1,4 +1,4 @@
-# 0270 归哪位总管、名字、免打扰跟着项目走：设一次，自己的设备都算数
+# 0272 归哪位总管、名字、免打扰跟着项目走：设一次，自己的设备都算数
 
 > 日期：2026-12-30 ｜ 状态：生效 ｜ 级别：重要（负责人 2026-12-30：项目归给总管一次、所有设备都算数，几台不一致时按限制更严的来；免打扰电脑和手机互通。细节自定）｜ 修改 [0053](0053-desktop-notifications.md)、[0151](0151-phone-notifications-from-node.md) 的免打扰存放位置，[0130](0130-session-list-and-same-project.md)“只影响显示”和 [0213](0213-one-boss-for-all-devices.md) 第 8 条；沿用 [0207](0207-where-each-category-runs.md)、[0215](0215-several-bosses-for-a-project.md)、[0260](0260-bosses-know-the-projects-of-all-devices.md)、[0262](0262-not-seen-is-not-nothing.md)
 

@@ -125,12 +125,32 @@ func TestChangesMadeApartEndTheSameEverywhere(t *testing.T) {
 }
 
 func TestSaidApartTheBossSeesLess(t *testing.T) {
-	a, b := open(t, "a", 0), open(t, "b", 0)
+	// By its clock a is the later one.
+	a, b := open(t, "a", time.Hour), open(t, "b", 0)
 	say(t, a, "also:work", "1")
 	say(t, b, "also:work", "0")
 	meet(t, a, b)
 	if text(t, a, "also:work") != "0" {
 		t.Error("a boss got to a project it was taken from at the same time")
+	}
+}
+
+func TestSaidApartTheLaterNameCounts(t *testing.T) {
+	a, b, c := open(t, "a", time.Hour), open(t, "b", 0), open(t, "c", 0)
+	say(t, a, protocol.MarkName, "前端")
+	say(t, b, protocol.MarkName, "网页")
+	meet(t, b, c)
+	meet(t, a, b)
+	meet(t, b, c)
+	for _, s := range []*Store{a, b, c} {
+		if got := text(t, s, protocol.MarkName); got != "前端" {
+			t.Errorf("goes by %q", got)
+		}
+	}
+	say(t, c, protocol.MarkName, "网页")
+	meet(t, c, a)
+	if got := text(t, a, protocol.MarkName); got != "网页" {
+		t.Errorf("the user's last word gave way to %q", got)
 	}
 }
 
@@ -189,6 +209,7 @@ func TestNumbersBegunAgainAreNotTakenForOldOnes(t *testing.T) {
 	}
 	time.Sleep(2 * time.Millisecond)
 	say(t, a, protocol.MarkMuted, "0")
+	say(t, a, protocol.MarkMuted, "1")
 	meet(t, a, b)
 	// The file of before is put back, as from a backup, and the user goes on from there.
 	if err := os.WriteFile(a.path, was, 0o600); err != nil {
@@ -198,16 +219,12 @@ func TestNumbersBegunAgainAreNotTakenForOldOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(2 * time.Millisecond)
+	time.Sleep(5 * time.Millisecond)
 	if err := again.Say(web, protocol.MarkMuted, "0"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(2 * time.Millisecond)
-	if err := again.Say(web, protocol.MarkMuted, "1"); err != nil {
-		t.Fatal(err)
-	}
 	meet(t, again, b)
-	if text(t, b, protocol.MarkMuted) != "1" {
+	if text(t, b, protocol.MarkMuted) != "0" {
 		t.Error("what the user said last is lost")
 	}
 	// Logged out and in again it begins with nothing, and is heard all the same.
@@ -215,11 +232,11 @@ func TestNumbersBegunAgainAreNotTakenForOldOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	meet(t, again, b)
-	if err := again.Say(web, protocol.MarkMuted, "0"); err != nil {
+	if err := again.Say(web, protocol.MarkMuted, "1"); err != nil {
 		t.Fatal(err)
 	}
 	meet(t, again, b)
-	if text(t, b, protocol.MarkMuted) != "0" {
+	if text(t, b, protocol.MarkMuted) != "1" {
 		t.Error("after a new login it is not heard")
 	}
 }

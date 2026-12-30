@@ -450,7 +450,7 @@ export type Rift = {
   todoTalk(device: string, id: string): Promise<Reply<TodoTalk[]>>;
   // Asks about it; the answer is in the talk once the board changes.
   askTodo(device: string, id: string, text: string): Promise<Reply<TodoTalk>>;
-  // What the user set for projects on all of their devices, as far as this one knows (decision 0270).
+  // What the user set for projects on all of their devices, as far as this one knows (decision 0272).
   projectMarks(): Promise<Reply<ProjectMarkView[]>>;
   muteProjects(req: MuteProjectsRequest): Promise<Reply<ProjectMarkView[]>>;
   // What the user's business on a device is sorted into, each with its boss (decision 0204).
