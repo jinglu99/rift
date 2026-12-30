@@ -283,7 +283,10 @@ type task struct {
 	sess agent.Session
 	// pumped is closed once the last event of the process started most recently has been handled.
 	pumped  chan struct{}
-	started bool // the agent conversation exists, so later starts must resume it
+	started bool // the agent was sent something, so later starts resume its conversation if it has one; see hasBegun
+	// anew is set when it had none, and unsaid is what was said without getting there, until the next message.
+	anew    bool
+	unsaid  []protocol.Event
 	pending map[string]pendingReq
 	always  []string
 	turnErr string
@@ -1261,6 +1264,14 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if err != nil {
 		return nil, nil, err
 	}
+	t.anew, t.unsaid = false, nil
+	if resume {
+		if resume, err = m.hasBegun(ctx, t, ad, spec); err != nil {
+			release()
+			return nil, nil, err
+		}
+		spec.Resume, t.anew = resume, !resume
+	}
 	home := t.t.AgentHome
 	if err := m.withExtensions(ctx, t, &spec, resume); err != nil {
 		release()
@@ -1699,7 +1710,8 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	t.hearing = false
 	t.silent, t.leftover, t.told = true, false, false
 	into := active(t)
-	atts, err := m.agentAttachments(ctx, t.t.ID, ev.Attachments)
+	text, refs := t.withUnsaid(text, ev.Attachments)
+	atts, err := m.agentAttachments(ctx, t.t.ID, refs)
 	if err != nil {
 		return err
 	}
@@ -1726,7 +1738,7 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	}
 	text = t.withHeard(text)
 	if t.kin.bossy() && len(ev.From) == 0 {
-		text = withAddresses(text, ev.Attachments)
+		text = withAddresses(text, refs)
 	}
 	if err := t.sess.Send(ctx, agent.UserInput{ID: ev.AgentMsgID, Text: text, Attachments: atts}); err != nil {
 		// A process that exited before this write reports its exit through the pump, which ends the turn;
@@ -1735,8 +1747,8 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 			return fmt.Errorf("send to agent: %w", err)
 		}
 	}
-	first := !t.started
-	t.started = true
+	first := !t.started || t.anew
+	t.started, t.anew, t.unsaid = true, false, nil
 	if first {
 		m.autoTitle(t, t.sess, false)
 	}

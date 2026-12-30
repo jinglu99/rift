@@ -143,6 +143,12 @@ type RecordDeleter interface {
 	DeleteRecord(ctx context.Context, home, sessionID string) error
 }
 
+// RecordFinder is implemented by adapters that can tell whether their agent has a conversation without starting it.
+type RecordFinder interface {
+	// HasRecord is whether the agent, started as spec says, has conversation spec.SessionID.
+	HasRecord(spec SessionSpec) (bool, error)
+}
+
 // SessionIDProvider is implemented by sessions whose agent assigns its own conversation ID (e.g. agy ACP).
 type SessionIDProvider interface {
 	SessionID() string

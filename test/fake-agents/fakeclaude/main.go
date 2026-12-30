@@ -102,6 +102,9 @@
 // --fork-session.
 // FAKE_CLAUDE_LINGER=1 keeps the process running after its input closes, until it is killed. Each invocation's arguments
 // are appended to $HOME/.fakeclaude/argv.log; conversations persist in $HOME/.fakeclaude/<session>.
+// Like Claude Code 2.1.336, a conversation gets its file under projects/ in the config folder once the first message is
+// in, --resume without that file ends in an error result and exit code 1, and --session-id with it
+// is refused; unlike there, --fork-session exits without a result and takes an id that is in use.
 package main
 
 import (
@@ -278,10 +281,19 @@ func main() {
 	if mode != "" {
 		f.mode = mode
 	}
+	if _, err := os.Stat(transcript(f.session)); err == nil && !resume {
+		fmt.Fprintf(os.Stderr, "Error: Session ID %s is already in use.\n", f.session)
+		os.Exit(1)
+	}
 	if resume {
 		b, err := os.ReadFile(f.store)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "No conversation found with session ID:", f.session)
+			why := "No conversation found with session ID: " + f.session
+			if !fork {
+				f.emit(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0,
+					"session_id": f.session, "total_cost_usd": 0, "errors": []string{why}, "startup_failure_reason": "resume_target_not_found"})
+			}
+			fmt.Fprintln(os.Stderr, why)
 			os.Exit(1)
 		}
 		f.history = strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
@@ -734,6 +746,17 @@ func (f *fake) save() {
 	f.replace(f.store+".files", string(b))
 }
 
+// transcript is where Claude Code keeps a conversation; the folder is named after the working directory.
+func transcript(session string) string {
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if dir == "" {
+		home, _ := os.UserHomeDir()
+		dir = filepath.Join(home, ".claude")
+	}
+	wd, _ := os.Getwd()
+	return filepath.Join(dir, "projects", strings.NewReplacer("/", "-", ".", "-", "_", "-").Replace(wd), session+".jsonl")
+}
+
 func checkpointing() bool { return os.Getenv("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING") != "" }
 
 // checkpoint opens the checkpoint of a user message with every file changed so far as it is now.
@@ -870,6 +893,8 @@ func (f *fake) turnLoop(turns chan userMsg) {
 	for msg := range turns {
 		text := msg.text
 		f.leftBehind()
+		_ = os.MkdirAll(filepath.Dir(transcript(f.session)), 0o700)
+		f.replace(transcript(f.session), "{}\n")
 		f.checkpoint(msg.uuid)
 		select {
 		case <-f.interrupt:
