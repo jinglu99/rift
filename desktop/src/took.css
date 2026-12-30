@@ -25,6 +25,12 @@
 .took .tkr + .tkr {
   border-top: 0.5px solid var(--color-separator);
 }
+.tkr-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
 .took .grow {
   flex: 1;
   min-width: 0;
