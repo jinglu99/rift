@@ -454,10 +454,10 @@ export function widening(
     body: [
       `打开后，${name}和它派出去的任务可以把`,
       `对话、代码和图片${via ? '交给' : '发给'}${after(to)}`,
-      `${via ? `，${via.then}` : ''}。发出去的收不回来。`,
+      `${via ? `，${via.lastly}` : ''}。发出去的收不回来。`,
     ],
     facts: [
-      ['发到', [to, via && via.then, row.note].filter(Boolean).join(' · ')],
+      ['发到', [to, via && via.lastly, row.note].filter(Boolean).join(' · ')],
       all,
       later,
     ],

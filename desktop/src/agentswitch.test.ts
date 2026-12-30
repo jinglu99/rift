@@ -189,7 +189,13 @@ describe('wayTo another agent', () => {
       '前面的对话会发给 localhost.example.com，包括你贴过的内容',
     );
     const by = (provider_id: string) =>
-      says(wayTo(task(), pick({ provider_id }), place()))[0];
+      says(
+        wayTo(
+          task(),
+          pick({ agent: 'agy' as AgentKind, provider_id }),
+          place(),
+        ),
+      )[0];
     expect(by('p_gate')).toBe(
       '前面的对话会交给同一台设备上的转发程序（localhost:8080），最后发给谁 Rift 不知道，包括你贴过的内容',
     );
@@ -365,6 +371,7 @@ describe('wayTo with the same agent', () => {
     expect(wayTo(glm, pick({ provider_id: 'p_local' }), place()).go).toBe(
       'now',
     );
+    expect(wayTo(glm, pick({ provider_id: 'p_gate' }), place()).go).toBe('now');
   });
 
   it.each<[string, Task, ModelPick, string]>([

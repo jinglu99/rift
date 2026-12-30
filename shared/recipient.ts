@@ -33,7 +33,7 @@ export const saysTo = (at: string): string =>
 // theProgram is what is told of such an address where there is room for more.
 export const theProgram = (at: string) => ({
   gets: `${PROGRAM}（${at}）`,
-  then: NOBODY,
+  lastly: NOBODY,
 });
 
 // recipient is who gets what is said with a pick: what matters is where its model is, not which agent it is.
@@ -67,9 +67,12 @@ function recipient(p: ModelPick, place: PickPlace): Recipient {
   if (!v) return { id, says: '' };
   // Only a model that runs there keeps it there: at such an address any other provider is reached through a program.
   if (loopback.test(host))
-    return v.kind === 'local_model'
-      ? { id, says: '', here: true }
-      : { id, says: at, via: at };
+    return {
+      id,
+      says: '',
+      here: true,
+      ...(v.kind !== 'local_model' && { via: at }),
+    };
   return {
     id: host || id,
     says: host ? `「${v.name}」（${host}）` : `「${v.name}」`,
@@ -85,14 +88,15 @@ export function goesTo(
   const to = recipient(p, place);
   const was = recipient(from, place);
   if (to.id === was.id) return null;
-  if (to.here) return { text: '前面的对话留在那台设备上，不发到外面' };
-  if (to.via) {
-    const { gets, then } = theProgram(to.via);
+  const { gets, lastly } = theProgram(to.via ?? '');
+  const passed = `前面的对话会交给${gets}，${lastly}`;
+  if (to.here)
     return {
-      strong: `前面的对话会交给${gets}，${then}`,
-      text: '，包括你贴过的内容',
+      text: to.via
+        ? `${passed}，包括你贴过的内容`
+        : '前面的对话留在那台设备上，不发到外面',
     };
-  }
+  if (to.via) return { strong: passed, text: '，包括你贴过的内容' };
   if (!to.says)
     return {
       strong: '不知道内容会发给谁',

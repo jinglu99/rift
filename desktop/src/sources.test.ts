@@ -329,7 +329,7 @@ describe('which models a boss may use', () => {
       `对话、代码和图片交给同一台设备上的转发程序（${to}），最后发给谁 Rift 不知道。发出去的收不回来。`,
     );
     expect(w.facts[0][1]).toBe(
-      `同一台设备上的转发程序（${to}） · 最后发给谁 Rift 不知道`,
+      `同一台设备上的转发程序（${to}） · 最后发给谁 Rift 不知道 · “办公 Mac”`,
     );
     expect(withSource(c.models!, program, true).sources).toContainEqual({
       source: LOGIN,
