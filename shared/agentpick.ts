@@ -163,7 +163,7 @@ export function menuGroups(
     const name = i === 0 ? place.execName : h.name;
     out.push({
       key: `login:${h.id}`,
-      title: `${name}${/[\x21-\x7e]$/.test(name) ? ' ' : ''}上登录的账号`,
+      title: `${name}${/[\x21-\x7e]$/.test(name) ? ' ' : ''}上登录的账号${loginNote(h.info, agent)}`,
       host: h.id,
       provider_id: '',
       models,
@@ -302,6 +302,13 @@ export function switchTo(task: Task, p: ModelPick): Availability {
   return a;
 }
 
+// loginNote says who a device's login sends conversations to when that is not the agent's maker (decision 0265).
+export function loginNote(info: Info | null, agent: AgentKind): string {
+  const to = info?.agents?.find((a) => a.kind === agent)?.sends_to;
+  if (!to) return '';
+  return to.to ? `（内容发给 ${to.to}）` : '（不知道内容会发给谁）';
+}
+
 export type PrefsGroup = {
   provider_id: string;
   title: string;
@@ -320,7 +327,11 @@ export function prefsGroups(
     label: modelLabel(m),
   }));
   const out: PrefsGroup[] = [
-    { provider_id: '', title: loginQuotaName, models: own },
+    {
+      provider_id: '',
+      title: loginQuotaName + loginNote(info, agent),
+      models: own,
+    },
   ];
   if (agent === 'claude-code')
     for (const v of (providers?.providers ?? []).filter(forClaude))

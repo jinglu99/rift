@@ -64,6 +64,13 @@ export type AgentInfo = {
   logged_in: boolean;
   token_expires_at?: string;
   models?: ModelInfo[];
+  // Set when the login's conversations do not go to the agent's maker, or the device cannot tell (decision 0265).
+  sends_to?: Recipient;
+};
+
+// Recipient is who gets a conversation: a host or a cloud's name; without to it is not known.
+export type Recipient = {
+  to?: string;
 };
 
 export type ProviderKind = 'api_anthropic' | 'local_model';

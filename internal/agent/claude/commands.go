@@ -13,7 +13,10 @@ import (
 	"rift/internal/protocol"
 )
 
-const commandsRequestID = "riftd_commands"
+const (
+	commandsRequestID = "riftd_commands"
+	settingsRequestID = "riftd_settings"
+)
 
 type initProbeReply struct {
 	Type     string `json:"type"`
@@ -22,7 +25,10 @@ type initProbeReply struct {
 		RequestID string `json:"request_id"`
 		Error     string `json:"error"`
 		Response  struct {
-			Commands []struct {
+			// Sources answers get_settings.
+			Sources      []settingsSource `json:"sources"`
+			Capabilities []string         `json:"capabilities"`
+			Commands     []struct {
 				Name         string          `json:"name"`
 				Description  string          `json:"description"`
 				ArgumentHint json.RawMessage `json:"argumentHint"`
@@ -38,6 +44,7 @@ type initProbeReply struct {
 				TokenSource  string `json:"tokenSource"`
 				APIKeySource string `json:"apiKeySource"`
 				Email        string `json:"email"`
+				APIProvider  string `json:"apiProvider"`
 			} `json:"account"`
 		} `json:"response"`
 	} `json:"response"`
@@ -47,10 +54,17 @@ type initProbeResult struct {
 	Commands []protocol.SlashCommand
 	Models   []protocol.ModelInfo
 	LoggedIn bool
+	// SendsTo is set when settings were asked for, see recipient.
+	SendsTo *protocol.Recipient
 }
 
 // probeInit runs a throwaway CLI and sends only initialize (no model call), returning commands, login state and models.
 func (a *Adapter) probeInit(ctx context.Context, workdir string, baseEnv []string) (initProbeResult, error) {
+	return a.ask(ctx, workdir, baseEnv, false)
+}
+
+// ask is probeInit, and with recipient it also finds out who gets what the user's Claude Code is told.
+func (a *Adapter) ask(ctx context.Context, workdir string, baseEnv []string, recipient bool) (initProbeResult, error) {
 	path, err := agent.LookPath(a.Bin)
 	if err != nil {
 		return initProbeResult{}, fmt.Errorf("本机没有安装 Claude Code: %w", err)
@@ -65,13 +79,13 @@ func (a *Adapter) probeInit(ctx context.Context, workdir string, baseEnv []strin
 		base = baseEnv
 	}
 	base = agent.WithPWD(base, workdir)
-	prep, err := a.prepare(&spec, base)
+	prep, err := a.prepare(&spec, path, base)
 	if err != nil {
 		return initProbeResult{}, err
 	}
 	defer prep.cleanup()
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}
-	if spec.Extensions != nil || len(spec.Proxy) > 0 {
+	if spec.Extensions != nil || len(spec.Proxy) > 0 || prep.kept.env != nil {
 		args = append(args, "--settings", prep.settings(spec))
 		if mcp := extensionMCP(spec, prep); len(mcp) > 0 {
 			args = append(append(args, "--mcp-config"), mcp...)
@@ -85,11 +99,7 @@ func (a *Adapter) probeInit(ctx context.Context, workdir string, baseEnv []strin
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = workdir
-	env, err := BuildEnv(base, agent.SessionSpec{Proxy: spec.Proxy})
-	if err != nil {
-		return initProbeResult{}, err
-	}
-	cmd.Env = env
+	cmd.Env = prep.env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return initProbeResult{}, fmt.Errorf("claude stdin: %w", err)
@@ -108,20 +118,38 @@ func (a *Adapter) probeInit(ctx context.Context, workdir string, baseEnv []strin
 	}()
 	req, _ := json.Marshal(map[string]any{"type": "control_request", "request_id": commandsRequestID,
 		"request": map[string]any{"subtype": "initialize", "hooks": nil}})
-	if _, err := stdin.Write(append(req, '\n')); err != nil {
+	req = append(req, '\n')
+	if recipient {
+		more, _ := json.Marshal(map[string]any{"type": "control_request", "request_id": settingsRequestID,
+			"request": map[string]any{"subtype": "get_settings"}})
+		req = append(append(req, more...), '\n')
+	}
+	if _, err := stdin.Write(req); err != nil {
 		return initProbeResult{}, fmt.Errorf("write to claude: %w", err)
 	}
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	var got *initProbeResult
+	provider := ""
 	for sc.Scan() {
 		var m initProbeReply
-		if json.Unmarshal(sc.Bytes(), &m) != nil || m.Type != "control_response" || m.Response.RequestID != commandsRequestID {
+		if json.Unmarshal(sc.Bytes(), &m) != nil || m.Type != "control_response" {
+			continue
+		}
+		if got != nil && m.Response.RequestID == settingsRequestID {
+			if m.Response.Subtype == "success" {
+				got.SendsTo = recipientOf(provider, m.Response.Response.Sources, prep.env)
+			}
+			return *got, nil
+		}
+		if m.Response.RequestID != commandsRequestID {
 			continue
 		}
 		if m.Response.Subtype != "success" {
 			return initProbeResult{}, fmt.Errorf("Claude Code 拒绝了 initialize：%s", m.Response.Error)
 		}
 		res := m.Response.Response
+		a.programs.learn(path, res.Capabilities)
 		out := initProbeResult{
 			Commands: make([]protocol.SlashCommand, 0, len(res.Commands)),
 			LoggedIn: (res.Account.TokenSource != "" && res.Account.TokenSource != "none") ||
@@ -154,7 +182,15 @@ func (a *Adapter) probeInit(ctx context.Context, workdir string, baseEnv []strin
 			}
 			out.Models = append(out.Models, protocol.ModelInfo{ID: id, Name: name, Description: md.Description})
 		}
-		return out, nil
+		if !recipient {
+			return out, nil
+		}
+		// Until it says what its settings are, nobody knows.
+		out.SendsTo = &protocol.Recipient{}
+		got, provider = &out, res.Account.APIProvider
+	}
+	if got != nil {
+		return *got, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return initProbeResult{}, fmt.Errorf("Claude Code 没有及时返回初始化信息: %w", err)

@@ -575,6 +575,7 @@ func up(v variant.Variant, args []string) error {
 		}}
 	cc := claude.New()
 	cc.Proxy = func(env []string) ([]string, func()) { return agentProxy(protocol.AgentClaudeCode, env) }
+	cc.Startup = func() string { return wd.DeviceAgentEnv().Agents[protocol.AgentClaudeCode] }
 	// The slash-command probe loads what the owner's own tasks load.
 	probeExtensions := func(kind protocol.AgentKind) func(context.Context) *agent.Extensions {
 		return func(ctx context.Context) *agent.Extensions {
