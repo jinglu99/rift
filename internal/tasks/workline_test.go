@@ -103,6 +103,14 @@ func (b *bossed) atHand(t *testing.T) protocol.BossHands {
 	return protocol.BossHands{}
 }
 
+func (b *bossed) stuck(t *testing.T, id string) string {
+	t.Helper()
+	if q := b.at(t, id).Queue; q != nil {
+		return q.Stuck
+	}
+	return ""
+}
+
 func (b *bossed) noticed(t *testing.T, words string) int {
 	t.Helper()
 	n := 0
@@ -723,7 +731,7 @@ func TestItsTurnComesWhileAnotherIsAtItAgain(t *testing.T) {
 	b.send(t, was.ID, goesOn)
 	b.wait(t, was.ID, protocol.TaskRunning)
 	b.hands(t, 3)
-	eventuallyTrue(t, "it says why not", func() bool { return strings.Contains(b.at(t, id).Queue.Stuck, "又在做了") })
+	eventuallyTrue(t, "it says why not", func() bool { return strings.Contains(b.stuck(t, id), "又在做了") })
 	if n := len(b.workers(t)); n != 2 {
 		t.Errorf("%d tasks", n)
 	}
@@ -811,7 +819,7 @@ func TestWhatIsKnownToHaveBegunIsNotMadeAgain(t *testing.T) {
 	if _, err := desk.m.ContinueLater(ctx, x.ID, x.CutOff.ID); err != nil {
 		t.Fatal(err)
 	}
-	eventuallyTrue(t, "box is asked, and has no such task", func() bool { return strings.Contains(desk.at(t, id).Queue.Stuck, "还没说开始了没有") })
+	eventuallyTrue(t, "box is asked, and has no such task", func() bool { return strings.Contains(desk.stuck(t, id), "还没说开始了没有") })
 	if err := desk.m.TakeReport(ctx, "d_box", protocol.HubReport{ID: "r_1", ParentTaskID: desk.boss.ID, Text: "写好了",
 		From: protocol.MessageFrom{TaskID: task, Title: "会员年付", Kind: protocol.MessageDone}}); err != nil {
 		t.Fatal(err)
