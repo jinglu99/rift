@@ -26,7 +26,12 @@ type Memory interface {
 	Join(ctx context.Context, folder, repo string) error
 	// Brief is what an agent with reach r, in the category of that name, is told at its start.
 	Brief(ctx context.Context, r memory.Reach, category string) (string, error)
+	// Look is what a boss on another device finds in scopes; more is how many were left out.
+	Look(ctx context.Context, scopes []string, req protocol.AgentMemoryRequest) (found []protocol.Memory, more int, err error)
 	Scope(ctx context.Context, scope string) (protocol.MemoryScopeView, error)
+	// Plan is where the memories of projects go once the user lets them be shared, and Begun whether they have.
+	Plan(ctx context.Context) (protocol.MemoryPlan, error)
+	Begun() bool
 	// Undo takes back the change that made version, unless there has been another since.
 	Undo(ctx context.Context, id, version string) error
 	// Scopes are all that hold a memory here or are shared.
@@ -55,6 +60,7 @@ func (m *Manager) AgentMemory(ctx context.Context, token string, req protocol.Ag
 	own := t.remembers && t.sess != nil
 	reachOf := m.memoryReach(t)
 	w := memory.Writer{TaskID: t.t.ID, TaskTitle: t.t.Title}
+	from, k := t.t, t.kin
 	t.mu.Unlock()
 	if !own {
 		return "", ErrAgentToken
@@ -64,6 +70,9 @@ func (m *Manager) AgentMemory(ctx context.Context, token string, req protocol.Ag
 		return "", err
 	}
 	text, note, err := m.opt.Memory.Agent(ctx, reach, req, w)
+	if (req.Action == protocol.MemorySearch || req.Action == protocol.MemoryRead) && k.bossy() && k.device == "" && reach.Category != "" && m.opt.Peers != nil {
+		return m.memoryAway(ctx, from, k, req, text, err)
+	}
 	if err != nil || note == nil {
 		return text, err
 	}
@@ -164,6 +173,7 @@ func (m *Manager) MemoryScopes(ctx context.Context) ([]protocol.MemoryScopeView,
 		seen[scope] = true
 		v, err := m.opt.Memory.Scope(ctx, scope)
 		v.Name, v.Path = p.Name, p.Path
+		m.nameBosses(&v)
 		out = append(out, v)
 		return err
 	}
@@ -225,6 +235,7 @@ func (m *Manager) NamedMemoryScope(ctx context.Context, v protocol.MemoryScopeVi
 			break
 		}
 	}
+	m.nameBosses(&v)
 	return v
 }
 
@@ -313,6 +324,9 @@ func (m *Manager) memoryReach(t *task) func(context.Context) (memory.Reach, stri
 		}
 		if !me.bossy() {
 			r.Project, err = m.memoryScope(ctx, dir)
+			if before := memory.FolderScope(dir); err == nil && r.Project != before {
+				r.Before = before
+			}
 			return r, name, err
 		}
 		for _, p := range m.projectsOf(c.ID) {

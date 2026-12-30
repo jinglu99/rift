@@ -636,7 +636,10 @@ func up(v variant.Variant, args []string) error {
 	}
 	defer memStore.Close()
 	memSvc := &memory.Service{Store: memStore, Self: selfID, Known: envSvc.AllValues, Home: home,
-		Devices: provSvc.Devices, Dial: provSvc.Dial, SelfKey: envSvc.SelfKey, DeviceKey: envSvc.DeviceKey, Usual: devSettings.MemoryDevices}
+		Devices: provSvc.Devices, Dial: provSvc.Dial, SelfKey: envSvc.SelfKey, DeviceKey: envSvc.DeviceKey}
+	if memSvc.Kept, err = memory.OpenPlaces(filepath.Join(*dataDir, "memory-places.json")); err != nil {
+		return err
+	}
 	memSvc.Nudge = func() { memSvc.Sync(ctx) }
 	bosses, err := boss.Open(filepath.Join(*dataDir, "categories.json"))
 	if err != nil {
@@ -683,12 +686,14 @@ func up(v variant.Variant, args []string) error {
 			}
 			return keys, errors.Join(err, verr)
 		},
-		Memory:       memSvc,
-		MemoryOn:     devSettings.Memory,
-		Online:       wake.Online,
-		WorktreeRoot: filepath.Join(home, v.FilesDir, "worktrees"),
-		GroupRoot:    filepath.Join(home, v.FilesDir, "projects"),
-		Home:         home,
+		Memory: memSvc,
+		// Where memories belong follows from the projects here and whose they are.
+		ProjectsMoved: func() { memSvc.Sync(ctx) },
+		MemoryOn:      devSettings.Memory,
+		Online:        wake.Online,
+		WorktreeRoot:  filepath.Join(home, v.FilesDir, "worktrees"),
+		GroupRoot:     filepath.Join(home, v.FilesDir, "projects"),
+		Home:          home,
 		Shared: func(uid string) ([]string, bool) {
 			t, ok := trust()
 			sh, shared := t.Shares[uid]
@@ -759,7 +764,8 @@ func up(v variant.Variant, args []string) error {
 	markSync := &projectmarks.Syncer{Store: marks, Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial, Asks: tm.PutWith, Answer: tm.MarkKeysAt}
 	marks.Nudge, marks.Changed = func() { markSync.Sync(ctx) }, tm.ProjectsSaid
 	go tm.FollowProjects()
-	provSvc.MayRelay, provSvc.MayAsk, memSvc.May = tm.MayRelay, tm.MayAsk, tm.MayRemember
+	provSvc.MayRelay, provSvc.MayAsk = tm.MayRelay, tm.MayAsk
+	memSvc.Stand, memSvc.Here = tm.MemoryStand, tm.MemoriesHere
 	// The loopback entry ends a task's process when its model requests can no longer go the way they started.
 	provSvc.EndTask = func(taskID, why string) {
 		if err := tm.RelayFailed(context.Background(), taskID, why); err != nil && !errors.Is(err, tasks.ErrNotRunning) {
@@ -863,6 +869,7 @@ func up(v variant.Variant, args []string) error {
 			SwitchesAgent:   true,
 			Queues:          true,
 			SharesProjects:  true,
+			SharesMemories:  true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
 			Workdirs:        wd.All(),

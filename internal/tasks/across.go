@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -466,12 +465,13 @@ func (m *Manager) onAnother(k kin, path string) string {
 // memoriesElsewhere adds to have the projects of the boss that only other devices have: what is remembered of one goes
 // by its repository, wherever that is. One that is another boss's here stays so, whatever another device says.
 func (m *Manager) memoriesElsewhere(k kin, have []memory.Named) []memory.Named {
-	far, _ := m.farSpots(k)
-	for _, p := range far {
-		scope := memory.RepoScope(p.Repo, p.RepoDir)
-		if p.Hold != protocol.HoldNone && p.Repo != "" && !m.othersHere(k.category, p.Repo) && !slices.ContainsFunc(have, func(n memory.Named) bool { return n.Scope == scope }) {
-			have = append(have, memory.Named{Name: p.Name, Scope: scope})
+	away, _ := m.memoriesAway(k)
+	for _, a := range away {
+		var on []string
+		for _, d := range a.devices {
+			on = append(on, "「"+m.deviceName(d)+"」")
 		}
+		have = append(have, memory.Named{Name: a.name, Scope: memory.RepoScope(a.place.Repo, a.place.RepoDir), Away: strings.Join(on, "、")})
 	}
 	return have
 }
@@ -491,22 +491,4 @@ func (m *Manager) othersHere(category, repo string) bool {
 		}
 	}
 	return here
-}
-
-// heldElsewhere is the category that a device said the user put the project of a repository in, so that its memories keep
-// to the devices of that also where the project is not.
-func (m *Manager) heldElsewhere(repo string) string {
-	m.toldMu.Lock()
-	defer m.toldMu.Unlock()
-	found := ""
-	for _, category := range slices.Sorted(maps.Keys(m.told)) {
-		for _, t := range m.told[category] {
-			if slices.ContainsFunc(t.Projects, func(p protocol.BossProject) bool {
-				return p.Repo == repo && p.Hold != protocol.HoldNone && !p.ByAddress
-			}) && (found == "" || len(m.devicesOf(found)) == 0) {
-				found = category
-			}
-		}
-	}
-	return found
 }

@@ -196,7 +196,7 @@ func forwardable(method, path string) bool {
 	case path == "/v1/env-vars":
 		// Only the read: values are typed in on the device that keeps them (decision 0180).
 		return method == http.MethodGet
-	case path == "/v1/memory-scopes":
+	case path == "/v1/memory-scopes", path == "/v1/memory-plan":
 		// Only the read: which devices share memories is settled on one of them.
 		return method == http.MethodGet
 	case path == "/v1/memories", path == "/v1/legacy-memories":

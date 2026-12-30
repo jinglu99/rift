@@ -34,6 +34,8 @@ type lan struct {
 	during func(from, to string)
 	// after runs between an answer and its arrival.
 	after func(from, to string)
+	// tells are the devices with a Rift that says how it stands to a scope; none in tests of what the user picks.
+	tells map[string]bool
 }
 
 type wire struct{ from, to, body string }
@@ -56,6 +58,9 @@ func (l line) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	if during != nil {
 		during(l.from, to)
+	}
+	if r.URL.Path == "/v1/memory-places" {
+		return l.places(r, to, body)
 	}
 	if r.URL.Path != "/v1/memory-sync" || r.Method != http.MethodPost {
 		return nil, errors.New("wrong address")
@@ -85,7 +90,7 @@ func (l line) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func newLan(t *testing.T, names ...string) *lan {
 	t.Helper()
-	l := &lan{t: t, devs: map[string]*Service{}, off: map[string]bool{}, removed: map[string]bool{}, keys: map[string]string{}}
+	l := &lan{t: t, devs: map[string]*Service{}, off: map[string]bool{}, removed: map[string]bool{}, keys: map[string]string{}, tells: map[string]bool{}}
 	for _, n := range names {
 		s := newService(t)
 		s.Self = func() string { return n }
@@ -103,7 +108,7 @@ func newLan(t *testing.T, names ...string) *lan {
 			var out []protocol.Device
 			for _, o := range names {
 				if o != n && !l.removed[o] {
-					out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !l.off[o] && !l.off[n], Info: protocol.Info{DeviceID: o, Name: o}})
+					out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !l.off[o] && !l.off[n], Info: protocol.Info{DeviceID: o, Name: o, SharesMemories: l.tells[o]}})
 				}
 			}
 			return out
@@ -122,9 +127,21 @@ func (l *lan) online(name string, on bool) {
 func (l *lan) settle() {
 	for range 5 {
 		for _, s := range l.devs {
-			s.starting.Wait()
 			s.Sync(context.Background())
 		}
+	}
+}
+
+// only stands for the rules of bosses: device may have what is in scope where may says so.
+func only(may func(scope, device string) bool) func(string) protocol.MemoryStand {
+	return func(scope string) protocol.MemoryStand {
+		st := protocol.MemoryStand{Has: true, Sure: true, Limit: protocol.MemoryLimit{Limited: true}}
+		for _, d := range []string{"a", "b", "c", "d"} {
+			if may(scope, d) {
+				st.Limit.Devices = append(st.Limit.Devices, d)
+			}
+		}
+		return st
 	}
 }
 
@@ -1099,14 +1116,11 @@ func TestTwoDevicesToMixAreAskedOnceEach(t *testing.T) {
 // only it had.
 func TestADeviceOutsideTheCategory(t *testing.T) {
 	l := newLan(t, "a", "b", "c")
-	for _, s := range l.devs {
-		s.May = func(string, string) bool { return true }
-	}
 	l.at("a").save("project", "甲", "正文")
 	l.share("a", "a", "b")
 	l.settle()
 	for _, s := range l.devs {
-		s.May = func(scope, device string) bool { return scope != projA || device == "a" }
+		s.Stand = only(func(scope, device string) bool { return scope != projA || device == "a" })
 	}
 	l.at("a").save("project", "乙", "after-the-rule")
 	l.at("b").save("project", "丙", "only-on-b")
@@ -1115,7 +1129,7 @@ func TestADeviceOutsideTheCategory(t *testing.T) {
 		t.Error("something went over the border")
 	}
 	// Whatever the other device thinks of the rule.
-	l.devs["b"].May = nil
+	l.devs["b"].Stand = nil
 	l.settle()
 	if l.heard("b", "after-the-rule") {
 		t.Error("it was given out for the asking")
@@ -1126,7 +1140,9 @@ func TestADeviceOutsideTheCategory(t *testing.T) {
 	if _, err := l.devs["a"].SetDevices(context.Background(), protocol.SetMemoryDevicesRequest{Scope: projA, DeviceIDs: []string{"a", "b", "c"}}); err == nil {
 		t.Error("another one outside could be picked")
 	}
-	l.share("a", "a")
+	if _, err := l.devs["a"].SetDevices(context.Background(), protocol.SetMemoryDevicesRequest{Scope: projA, DeviceIDs: []string{"a"}, TakeOff: []string{"b"}}); err != nil {
+		t.Fatal(err)
+	}
 	l.settle()
 	l.want("a", "丙 乙 甲")
 	l.want("b", "")

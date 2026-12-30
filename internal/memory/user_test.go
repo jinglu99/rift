@@ -142,34 +142,6 @@ func TestSettlingAConflict(t *testing.T) {
 	}
 }
 
-func TestNewProjectsStartWithTheUsualDevices(t *testing.T) {
-	l := newLan(t, "a", "b", "c")
-	for _, d := range []string{"a", "c"} {
-		l.devs[d].Usual = func() []string { return []string{"b", "left-the-account"} }
-	}
-	l.at("a").save("user", "偏好", "")
-	l.at("a").save("project", "甲", "body-of-a")
-	l.settle()
-	l.want("b", "甲")
-	if v, _ := l.devs["a"].Scope(context.Background(), UserScope); len(v.Devices) != 1 {
-		t.Errorf("what applies to the user went out by itself: %+v", v.Devices)
-	}
-	// The user took b off: the next memory does not bring it back.
-	l.share("a", "a")
-	l.settle()
-	l.at("a").save("project", "甲二", "")
-	l.settle()
-	l.want("b", "")
-
-	l.at("b").save("project", "乙", "body-of-b")
-	l.at("c").save("project", "丙", "body-of-c")
-	l.settle()
-	l.want("b", "乙")
-	if s := l.state("c", "b").State; s != protocol.MemoryDeviceUnmerged || l.heard("c", "body-of-b") {
-		t.Errorf("b has its own: state %s", s)
-	}
-}
-
 // The version before is gone: taking the change back must not take the memory with it, nor claim to have worked.
 func TestUndoAfterTheOldTextIsGone(t *testing.T) {
 	ctx := context.Background()

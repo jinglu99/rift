@@ -140,6 +140,66 @@ type MemoryMember struct {
 	N        int64  `json:"n"`
 	// Gone is set once a device taken out has handed over what only it had, and dropped the scope.
 	Gone bool `json:"gone,omitempty"`
+	// Picked says that the user had it put in by hand, which also counts where devices would wait for that (MemoryStand.Was).
+	Picked bool `json:"picked,omitempty"`
+}
+
+// MemoryLimit is whose a project is, by category, and which devices may have to do with it: any of them unless Limited.
+type MemoryLimit struct {
+	Whose   []string `json:"whose,omitempty"`
+	Limited bool     `json:"limited,omitempty"`
+	Devices []string `json:"devices,omitempty"`
+}
+
+// MemoryStand is how a device stands to a scope. Text only goes between two that both know whose it is and say the same
+// of it (decision 0277).
+type MemoryStand struct {
+	// Has is whether the project is on the device; so for what is about no project. Without it no text comes in.
+	Has bool `json:"has,omitempty"`
+	// Sure is whether the device knows every boss that Limit is about.
+	Sure  bool        `json:"sure,omitempty"`
+	Limit MemoryLimit `json:"limit"`
+	// Off says that the user does not want the scope on the device.
+	Off bool `json:"off,omitempty"`
+	// Was is the limit from before the project went to a boss that may use more devices, as long as those wait for the user.
+	Was *MemoryLimit `json:"was,omitempty"`
+	// What follows only goes with MemoryPlaces. Out are the devices the user left out before they had anything, by how
+	// often that was changed: an odd number is out. Name and Count are what the user is shown before the sharing begins.
+	Out   map[string]int64 `json:"out,omitempty"`
+	Name  string           `json:"name,omitempty"`
+	Count int              `json:"count,omitempty"`
+}
+
+// MemoryPlaces is how a device stands to each scope it has to do with, and as the answer the same of the other
+// (POST /v1/memory-places).
+type MemoryPlaces struct {
+	Places map[string]MemoryStand `json:"places"`
+	// Begun is whether the user has let the memories of projects be shared, on whichever device.
+	Begun bool `json:"begun,omitempty"`
+}
+
+// MemoryPlan is where the memories of all projects go once the user lets them be shared, as far as can be seen from here
+// (GET /v1/memory-plan); posting to it begins that.
+type MemoryPlan struct {
+	Begun    bool                `json:"begun"`
+	Projects []MemoryPlanProject `json:"projects"`
+}
+
+type MemoryPlanProject struct {
+	Scope   string             `json:"scope"`
+	Name    string             `json:"name"`
+	Bosses  []string           `json:"bosses,omitempty"`
+	Limited bool               `json:"limited,omitempty"`
+	Devices []MemoryPlanDevice `json:"devices"`
+}
+
+// MemoryPlanDevice has Count memories of a project now, and is to have all of them unless Why says otherwise.
+type MemoryPlanDevice struct {
+	DeviceID string    `json:"device_id"`
+	Count    int       `json:"count"`
+	Why      MemoryWhy `json:"why,omitempty"`
+	// Picked is that the user had put it in by hand before, so that it goes on meanwhile.
+	Picked bool `json:"picked,omitempty"`
 }
 
 // MemoryMark says which content of a memory a device has, without the text.
@@ -148,6 +208,8 @@ type MemoryMark struct {
 	Clock MemoryClock `json:"clock"`
 	N     int64       `json:"n"`
 	By    string      `json:"by"`
+	// Deleted tells also a device that gets no text any more what to drop.
+	Deleted bool `json:"deleted,omitempty"`
 }
 
 // MemorySync goes from one device of the account to another, over mutual TLS only. With Have the other compares, with
@@ -165,6 +227,8 @@ type MemorySync struct {
 	Compare  bool         `json:"compare,omitempty"`
 	Have     []MemoryMark `json:"have,omitempty"`
 	Memories []Memory     `json:"memories,omitempty"`
+	// Stand is that of the sender; a Rift from before says nothing.
+	Stand *MemoryStand `json:"stand,omitempty"`
 }
 
 type MemorySyncReply struct {
@@ -181,6 +245,9 @@ type MemorySyncReply struct {
 	Keeps bool `json:"keeps,omitempty"`
 	// Gone says this device has no part in the scope.
 	Gone bool `json:"gone,omitempty"`
+	// Stand is that of this device. Held says that no text may go between the two now: Want is only what to drop.
+	Stand *MemoryStand `json:"stand,omitempty"`
+	Held  bool         `json:"held,omitempty"`
 }
 
 type MemoryDeviceState string
@@ -201,9 +268,34 @@ const (
 	MemoryDeviceOutside MemoryDeviceState = "outside"
 )
 
+// MemoryWhy is why a device does not have a project's memories, or gets nothing new any more.
+type MemoryWhy string
+
+const (
+	MemoryNoProject MemoryWhy = "no_project"
+	// MemoryNotAllowed: the boss of the project may not use the device.
+	MemoryNotAllowed MemoryWhy = "not_allowed"
+	// MemoryOff: the user took the device off.
+	MemoryOff MemoryWhy = "off"
+	// MemoryAsk: it may have them only since the project changed hands, and waits for the user.
+	MemoryAsk MemoryWhy = "ask"
+	// MemoryAskThere is the same seen from one that waits: the user says so on a device that had them before.
+	MemoryAskThere MemoryWhy = "ask_there"
+	// MemoryApart: the two devices do not say the same of whose the project is, or one does not know.
+	MemoryApart MemoryWhy = "apart"
+	// MemoryUnseen: it has not said whether it has the project.
+	MemoryUnseen MemoryWhy = "unseen"
+	MemoryOld    MemoryWhy = "old"
+	// MemorySoon: it is to have them, and gets them once it is there.
+	MemorySoon MemoryWhy = "soon"
+	// MemoryPaused: it is to have them once the user lets the memories of projects be shared.
+	MemoryPaused MemoryWhy = "paused"
+)
+
 type MemoryDevice struct {
 	DeviceID string            `json:"device_id"`
 	State    MemoryDeviceState `json:"state"`
+	Why      MemoryWhy         `json:"why,omitempty"`
 	// Count is, of an unmerged device, how many memories it has, and Others which more devices they would all go to.
 	Count  int      `json:"count,omitempty"`
 	Others []string `json:"others,omitempty"`
@@ -217,11 +309,24 @@ type MemoryScopeView struct {
 	Path      string `json:"path,omitempty"`
 	Count     int    `json:"count"`
 	Conflicts int    `json:"conflicts"`
-	Shareable bool   `json:"shareable"`
+	// SameTitles is how many have the title of another, as when two devices each noted it before they shared.
+	SameTitles int  `json:"same_titles,omitempty"`
+	Shareable  bool `json:"shareable"`
 	// JoinScope is set on what a folder remembered before it became part of a repository whose memories other devices
 	// share: the scope it goes to once the user agrees.
 	JoinScope string         `json:"join_scope,omitempty"`
 	Devices   []MemoryDevice `json:"devices"`
+	// Auto means that the devices follow from where the project is; Elsewhere are then the user's others, with Why each
+	// does not have it. Clients from before Auto show Devices only.
+	Auto bool `json:"auto,omitempty"`
+	// Paused is that this has not begun: only what the user picked by hand before goes on.
+	Paused    bool           `json:"paused,omitempty"`
+	Elsewhere []MemoryDevice `json:"elsewhere,omitempty"`
+	// Bosses are the names of those the project belongs to, Limited whether that leaves out devices, and WereBosses whose
+	// it was while devices wait for the user.
+	Bosses     []string `json:"bosses,omitempty"`
+	Limited    bool     `json:"limited,omitempty"`
+	WereBosses []string `json:"were_bosses,omitempty"`
 }
 
 // SetMemoryDevicesRequest picks the devices that share a scope. Agreed are those of an answer's Unmerged, with their
@@ -229,7 +334,14 @@ type MemoryScopeView struct {
 type SetMemoryDevicesRequest struct {
 	Scope     string   `json:"scope"`
 	DeviceIDs []string `json:"device_ids"`
-	Agreed    []string `json:"agreed,omitempty"`
+	// TakeOff are those to take off a project's memories. Devices come in there by themselves, so that DeviceIDs only adds:
+	// one the user has not seen yet is not taken off for being missing.
+	TakeOff []string `json:"take_off,omitempty"`
+	// LeaveOut are devices without any of a project's memories that are not to get them either; TakeBack are those the
+	// user said so of before.
+	LeaveOut []string `json:"leave_out,omitempty"`
+	TakeBack []string `json:"take_back,omitempty"`
+	Agreed   []string `json:"agreed,omitempty"`
 }
 
 // JoinMemoryScopeRequest puts what the folder of Scope remembered into the scope of its project.

@@ -162,6 +162,9 @@ func (m *Manager) FollowProjects() {
 		m.pumps.Go(func() { m.keepToLimits(context.Background()) })
 		m.lineAgain()
 	}
+	if m.opt.ProjectsMoved != nil && !m.closing.Load() {
+		go m.opt.ProjectsMoved()
+	}
 }
 
 // ProjectsSaid follows what another device told of, and has clients read it again.
@@ -360,22 +363,6 @@ func farKey(p spot) string {
 		return projectmarks.DirKey(p.device, p.Path)
 	}
 	return projectmarks.RepoKey(p.Repo, p.RepoDir)
-}
-
-// markedFor is the category the user put a repository in, on whichever device; of several folders in it, the one kept to
-// the fewest devices counts.
-func (m *Manager) markedFor(repo string) string {
-	if m.opt.Marks == nil || repo == "" {
-		return ""
-	}
-	found, least := "", 0
-	for _, key := range m.opt.Marks.In(projectmarks.RepoKey(repo, "")) {
-		c, _ := m.whose(m.opt.Marks.Of(key, protocol.MarkBoss), "")
-		if n := len(m.devicesOf(c)); c != "" && (found == "" || n > 0 && (least == 0 || n < least)) {
-			found, least = c, n
-		}
-	}
-	return found
 }
 
 // takeable is the project only other devices have that the boss of me means by want, which it may be given; the error

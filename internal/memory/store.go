@@ -259,14 +259,13 @@ func (s *Store) Wipe(ctx context.Context, scope string) error {
 	return nil
 }
 
-// Untouched is whether scope never held a memory and never was shared on this device.
-func (s *Store) Untouched(ctx context.Context, scope string) (bool, error) {
-	var none bool
-	if err := s.db.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM memories WHERE scope = ?)
-		AND NOT EXISTS (SELECT 1 FROM shares WHERE scope = ?)`, scope, scope).Scan(&none); err != nil {
-		return false, fmt.Errorf("look for memories: %w", err)
+// Count is how many memories a scope has, and how many of them were last written by device.
+func (s *Store) Count(ctx context.Context, scope, device string) (all, own int, err error) {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(by_device = ?), 0) FROM memories WHERE scope = ? AND deleted = 0`,
+		device, scope).Scan(&all, &own); err != nil {
+		return 0, 0, fmt.Errorf("count memories: %w", err)
 	}
-	return none, nil
+	return all, own, nil
 }
 
 // Scopes are those with a memory, or that are shared.

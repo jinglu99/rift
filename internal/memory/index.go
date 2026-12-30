@@ -15,7 +15,7 @@ const maxIndex = 12000
 // Guide says how to remember; the agent sees nothing else about it.
 const Guide = `# Rift 记忆
 
-用户的多个任务和多台设备共用一份记忆，用 rift 的工具存取：save_memory、read_memory、search_memory、delete_memory。不要把记忆写进 MEMORY.md 或别的文件。
+用户的多个任务共用一份记忆；同一个项目的，在有这个项目的几台设备上是同一份。用 rift 的工具存取：save_memory、read_memory、search_memory、delete_memory。不要把记忆写进 MEMORY.md 或别的文件。
 
 每次收到用户的消息，先看里面有没有该记的，哪怕这句话主要在问别的事。有就马上用 save_memory 记下，再做别的；不用问用户，也不用等任务结束。该记的有：
 - 用户的要求和习惯：怎么回答、怎么做事、不要做什么，以及对你做法的纠正。连同原因一起记。
@@ -37,7 +37,7 @@ const Guide = `# Rift 记忆
 // categoryGuide goes with Guide where there is a category.
 const categoryGuide = `
 
-这个任务归总管「%s」管，scope 还可以用 category：这个总管管的事怎么安排、谁负责什么、几个项目共同的规矩。只有这个总管和它管的任务看得到。拿不准是不是所有事都适用时用 category，不要用 user：user 的记忆别的总管和别的设备也看得到。`
+这个任务归总管「%s」管，scope 还可以用 category：这个总管管的事怎么安排、谁负责什么、几个项目共同的规矩。只有这个总管和它管的任务看得到。拿不准是不是所有事都适用时用 category，不要用 user：user 的记忆别的总管也看得到，用户还可能让别的设备共用。`
 
 // section is the memories of one scope under their heading.
 type section struct {
@@ -72,7 +72,7 @@ func index(guide string, all []section) string {
 func lines(ms []protocol.Memory) []string {
 	out := make([]string, len(ms))
 	for i, m := range ms {
-		out[i] = "\n" + entry(m)
+		out[i] = "\n" + Entry(m)
 	}
 	return out
 }
@@ -133,10 +133,27 @@ func (s *Service) Brief(ctx context.Context, r Reach, category string) (string, 
 			return "", err
 		}
 	}
+	if r.Before != "" {
+		if err := add("这个项目配上仓库地址之前记的，只在这台设备上", r.Before); err != nil {
+			return "", err
+		}
+		if last := len(all) - 1; len(all[last].entries) == 0 {
+			all = all[:last]
+		}
+	}
+	away := false
 	for _, o := range r.Others {
 		if err := add("项目 "+o.Name+" 的记忆", o.Scope); err != nil {
 			return "", err
 		}
+		if o.Away != "" {
+			away = true
+			last := &all[len(all)-1]
+			last.entries = append([]string{"\n- 这个项目不在这台设备上，在 " + o.Away + "，那边记的不在这里。用 search_memory 会当场去那边查；下面只有在这台上记的。"}, last.entries...)
+		}
+	}
+	if away {
+		guide += "\n不在这台设备上的项目：新记的会送到有它的设备；那边的记忆只能看，要改就派任务到那边。"
 	}
 	return index(guide, all), nil
 }

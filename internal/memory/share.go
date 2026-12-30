@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -16,6 +17,14 @@ var (
 	errFolder    = &Error{http.StatusBadRequest, "这个项目没有 git 仓库地址，认不出别的设备上哪个文件夹是同一个项目，记忆只能留在这台设备上"}
 	errNobody    = &Error{http.StatusConflict, "要先有另一台选中的设备在线，把记忆收齐后，才能从这台设备上移除"}
 	errCategory  = &Error{http.StatusConflict, "总管的记忆由能干它的活的设备自动共享，请在“设置 → 总管”里选设备"}
+	errUnseen    = &Error{http.StatusConflict, "还不知道那台设备上有没有这个项目，等它连上以后再放"}
+	errNoProject = &Error{http.StatusConflict, "那台设备上没有这个项目，不能把记忆放过去"}
+	errApart     = &Error{http.StatusConflict, "这个项目归哪位总管，两台设备上还不一样，先不能放过去。请在“设置 → 总管”里把它重新归一次"}
+	errRaced     = &Error{http.StatusConflict, "刚在另一台设备上改过，请重试"}
+	errPaused    = &Error{http.StatusConflict, "项目的记忆还没开始自动共用。先在“设置 → 记忆”里看过会放到哪几台，再开始"}
+	errTakenOff  = &Error{http.StatusConflict, "那台是你以前移除的，开始共用以后才能放回去"}
+	errAskThere  = &Error{http.StatusConflict, "这个项目换过总管，以前这台设备不能放它的记忆。请在以前就能放的设备上同意"}
+	errOldRift   = &Error{http.StatusConflict, "那台设备上的 Rift 是旧版，更新以后才能放过去"}
 	errOutside   = &Error{http.StatusConflict, "这个项目的总管限定了设备，选中的设备不在里面，不能把记忆送过去"}
 	errLeaving   = &Error{http.StatusConflict, "这份记忆正在从这台设备上移除，完成后才能重新设置"}
 )
@@ -26,15 +35,22 @@ func (s *Service) Scope(ctx context.Context, scope string) (protocol.MemoryScope
 	defer s.mu.Unlock()
 	// The user picks nothing there: the devices follow from the category.
 	_, category := CategoryOf(scope)
-	v := protocol.MemoryScopeView{Scope: scope, Shareable: Shareable(scope) && !category, Devices: []protocol.MemoryDevice{}}
+	v := protocol.MemoryScopeView{Scope: scope, Shareable: Shareable(scope) && !category, Devices: []protocol.MemoryDevice{}, Auto: isRepo(scope) && s.Stand != nil}
 	all, err := s.Store.List(ctx, scope, false)
 	if err != nil {
 		return v, err
 	}
 	v.Count = len(all)
+	titles := map[string]int{}
 	for _, m := range all {
 		if m.Conflict {
 			v.Conflicts++
+		}
+		titles[strings.ToLower(oneLine(m.Title))]++
+	}
+	for _, n := range titles {
+		if n > 1 {
+			v.SameTitles += n
 		}
 	}
 	self := s.Self()
@@ -47,7 +63,29 @@ func (s *Service) Scope(ctx context.Context, scope string) (protocol.MemoryScope
 	if sh.active(self) && !sh.members[self].In {
 		here.State = protocol.MemoryDeviceRemoving
 	}
+	st := s.stand(ctx, scope)
+	if v.Auto {
+		v.Paused = !s.begun(scope)
+		v.Limited = st.Sure && st.Limit.Limited
+		if st.Was != nil {
+			// Its ids; whoever knows the names puts them in.
+			v.WereBosses = st.Was.Whose
+		}
+		switch {
+		case s.left(scope, self, sh):
+			here.Why = protocol.MemoryOff
+		case st.Sure && !within(st.Limit, self):
+			here.Why = protocol.MemoryNotAllowed
+		case !st.Has:
+			here.Why = protocol.MemoryNoProject
+		case !st.Sure:
+			here.Why = protocol.MemoryApart
+		}
+	}
 	v.Devices = append(v.Devices, here)
+	if v.Auto {
+		v.Elsewhere = s.elsewhere(ctx, scope, sh, own)
+	}
 	if !sh.active(self) {
 		return v, nil
 	}
@@ -56,8 +94,8 @@ func (s *Service) Scope(ctx context.Context, scope string) (protocol.MemoryScope
 		d := protocol.MemoryDevice{DeviceID: id, State: protocol.MemoryDeviceWaiting}
 		_, mine := own[id]
 		switch {
-		case m.In && id != self && !s.may(scope, id):
-			d.State = protocol.MemoryDeviceOutside
+		case m.In && id != self && st.Sure && !within(st.Limit, id):
+			d.State, d.Why = protocol.MemoryDeviceOutside, protocol.MemoryNotAllowed
 		case id == self || !m.In && (m.Gone || !mine):
 			continue
 		case !mine:
@@ -68,6 +106,12 @@ func (s *Service) Scope(ctx context.Context, scope string) (protocol.MemoryScope
 			d.State = protocol.MemoryDeviceOutdated
 		case last.apart != nil:
 			d = unmerged(id, *last.apart, sh)
+		case v.Auto && s.tells(id) && s.begun(scope) && s.why(ctx, scope, id, sh) == protocol.MemoryNoProject:
+			d.State, d.Why = protocol.MemoryDeviceOutside, protocol.MemoryNoProject
+		case v.Auto && s.tells(id) && isAsk(s.why(ctx, scope, id, sh)):
+			d.State, d.Why = protocol.MemoryDeviceOutside, s.why(ctx, scope, id, sh)
+		case v.Auto && s.tells(id) && s.begun(scope) && s.why(ctx, scope, id, sh) == protocol.MemoryApart:
+			d.Why = protocol.MemoryApart
 		case last.settled && last.rev == s.revs[scope]:
 			d.State = protocol.MemoryDeviceSynced
 		}
@@ -87,9 +131,25 @@ func unmerged(id string, r protocol.MemorySyncReply, sh share) protocol.MemoryDe
 	return d
 }
 
-// may is whether this device and another may tell each other of scope.
-func (s *Service) may(scope, device string) bool {
-	return s.May == nil || s.May(scope, device) && s.May(scope, s.Self())
+func isAsk(why protocol.MemoryWhy) bool {
+	return why == protocol.MemoryAsk || why == protocol.MemoryAskThere
+}
+
+// elsewhere are the user's other devices that do not have a project's memories, with why. Caller holds s.mu.
+func (s *Service) elsewhere(ctx context.Context, scope string, sh share, own map[string]protocol.Device) []protocol.MemoryDevice {
+	out := []protocol.MemoryDevice{}
+	for _, id := range slices.Sorted(maps.Keys(own)) {
+		// One on its way out is still among those that have them.
+		if m, listed := sh.members[id]; listed && !m.Gone && sh.active(s.Self()) {
+			continue
+		}
+		d := protocol.MemoryDevice{DeviceID: id, State: protocol.MemoryDeviceAbsent, Why: s.why(ctx, scope, id, sh)}
+		if d.Why == "" {
+			d.State, d.Why = protocol.MemoryDeviceWaiting, protocol.MemorySoon
+		}
+		out = append(out, d)
+	}
+	return out
 }
 
 // covers is whether the user has agreed knowing of d and of every device it brings.
@@ -103,7 +163,94 @@ func (s *Service) SetDevices(ctx context.Context, req protocol.SetMemoryDevicesR
 	if _, ok := CategoryOf(req.Scope); ok {
 		return protocol.SetMemoryDevicesResponse{}, errCategory
 	}
+	if isRepo(req.Scope) && s.Stand != nil {
+		if err := s.putIn(ctx, req.Scope, req.DeviceIDs); err != nil {
+			return protocol.SetMemoryDevicesResponse{}, err
+		}
+		if len(req.LeaveOut)+len(req.TakeBack) > 0 {
+			s.mu.Lock()
+			if sh, err := s.Store.Share(ctx, req.Scope); err != nil || slices.ContainsFunc(req.TakeBack, sh.off) {
+				s.mu.Unlock()
+				return protocol.SetMemoryDevicesResponse{}, cmp.Or(err, error(errTakenOff))
+			}
+			s.places().leave(req.Scope, req.LeaveOut, true)
+			s.places().leave(req.Scope, req.TakeBack, false)
+			s.touched(req.Scope)
+			s.mu.Unlock()
+			v, err := s.Scope(ctx, req.Scope)
+			return protocol.SetMemoryDevicesResponse{Scope: v}, err
+		}
+		return s.changeDevices(ctx, req)
+	}
 	return s.setDevices(ctx, req, true)
+}
+
+// changeDevices adds and takes off devices of a project, whoever else came in by itself meanwhile.
+func (s *Service) changeDevices(ctx context.Context, req protocol.SetMemoryDevicesRequest) (resp protocol.SetMemoryDevicesResponse, err error) {
+	for range 5 {
+		sh, err := s.Store.Share(ctx, req.Scope)
+		if err != nil {
+			return resp, err
+		}
+		now := req
+		now.DeviceIDs = slices.Clone(req.DeviceIDs)
+		for id, m := range sh.members {
+			if m.In && !slices.Contains(now.DeviceIDs, id) {
+				now.DeviceIDs = append(now.DeviceIDs, id)
+			}
+		}
+		now.DeviceIDs = slices.DeleteFunc(now.DeviceIDs, func(id string) bool { return slices.Contains(req.TakeOff, id) })
+		if resp, err = s.setDevices(ctx, now, true); !errors.Is(err, errRaced) {
+			return resp, err
+		}
+	}
+	return resp, errRaced
+}
+
+// putIn notes the devices the user adds to those of a project, or says why one cannot have its memories.
+func (s *Service) putIn(ctx context.Context, scope string, ids []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sh, err := s.Store.Share(ctx, scope)
+	if err != nil {
+		return err
+	}
+	self := s.Self()
+	var added []string
+	for _, id := range ids {
+		why := s.why(ctx, scope, id, share{})
+		// One that is in may wait for the user too, since the project left it out for a while.
+		if id == self || sh.members[id].In && why != protocol.MemoryAsk {
+			continue
+		}
+		if !s.begun(scope) {
+			return errPaused
+		}
+		switch why {
+		case protocol.MemoryNotAllowed:
+			return errOutside
+		case protocol.MemoryUnseen:
+			return errUnseen
+		case protocol.MemoryNoProject:
+			return errNoProject
+		case protocol.MemoryApart:
+			return errApart
+		case protocol.MemoryAskThere:
+			return errAskThere
+		case protocol.MemoryOld:
+			return errOldRift
+		}
+		added = append(added, id)
+	}
+	s.places().leave(scope, added, false)
+	for _, id := range added {
+		s.places().pick(scope, id)
+		delete(s.met, meetingKey(scope, id))
+	}
+	if len(added) > 0 {
+		s.touched(scope)
+	}
+	return nil
 }
 
 // setDevices with wait off picks the devices even where the user has something to agree to; that waits, then.
@@ -122,7 +269,7 @@ func (s *Service) setDevices(ctx context.Context, req protocol.SetMemoryDevicesR
 		return resp, err
 	}
 	for _, id := range req.DeviceIDs {
-		if id != self && !before.members[id].In && !s.may(req.Scope, id) {
+		if id != self && !before.members[id].In && !s.mayNow(ctx, req.Scope, id) {
 			return resp, errOutside
 		}
 	}
@@ -181,6 +328,12 @@ func (s *Service) setDevices(ctx context.Context, req protocol.SetMemoryDevicesR
 	}
 	resp.Scope, err = s.Scope(ctx, req.Scope)
 	return resp, err
+}
+
+func (s *Service) mayNow(ctx context.Context, scope, device string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !bound(scope) || s.may(ctx, scope, device)
 }
 
 // pick is sh with the devices of ids in it and all others out; this one stays until the rest have everything.
@@ -277,7 +430,7 @@ func (s *Service) change(ctx context.Context, scope string, before, next share) 
 		return err
 	}
 	if now.group != before.group || !maps.Equal(now.members, before.members) {
-		return &Error{http.StatusConflict, "刚在另一台设备上改过，请重试"}
+		return errRaced
 	}
 	if err := s.Store.PutShare(ctx, scope, next); err != nil {
 		return err
@@ -287,6 +440,7 @@ func (s *Service) change(ctx context.Context, scope string, before, next share) 
 			delete(s.met, meetingKey(scope, id))
 		}
 	}
+	s.places().keepPicks(scope, func(id string) bool { return next.members[id].In })
 	s.touched(scope)
 	return nil
 }

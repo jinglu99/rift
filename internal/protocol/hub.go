@@ -127,6 +127,8 @@ const (
 	HubRelease HubAction = "release"
 	// HubWays reads or changes how the calling boss works.
 	HubWays HubAction = "ways"
+	// HubMemory looks into the memories of the projects in HubCall.Places.
+	HubMemory HubAction = "memory"
 	// HubAsk has another task answer the user.
 	HubAsk HubAction = "ask"
 	// HubTodos, HubTodoAdd, HubTodoChange and HubTodoTake are for the board: list it, add to it, change one, do one.
@@ -199,6 +201,8 @@ type AgentHubRequest struct {
 	Boss *NewBoss `json:"boss,omitempty"`
 	// NewProject is the project to make, on Device if that is given.
 	NewProject *NewProject `json:"new_project,omitempty"`
+	// Memory is what a boss looks for in the memories of projects that are not where it lives; it never changes any.
+	Memory *AgentMemoryRequest `json:"memory,omitempty"`
 	// Clean cleans up, all that may go or only TaskIDs; without it nothing changes. Asked means the user's own words led
 	// to it: riftd says so, never the agent.
 	Clean   bool     `json:"clean,omitempty"`
@@ -280,7 +284,9 @@ type HubCall struct {
 	// Projects only asks a device whose Info says it tells them for its projects, as far as the calling boss may know.
 	Projects bool `json:"projects,omitempty"`
 	// Place is the project Request is about, for a device where it goes by another name.
-	Place   *HubPlace       `json:"place,omitempty"`
+	Place *HubPlace `json:"place,omitempty"`
+	// Places are the projects a boss looks into the memories of.
+	Places  []HubPlace      `json:"places,omitempty"`
 	Request AgentHubRequest `json:"request"`
 	// FromDeviceID and ExtensionID say what a copy is to be made of.
 	FromDeviceID string `json:"from_device_id,omitempty"`
@@ -309,6 +315,9 @@ type HubAnswer struct {
 	// Project is the project that would be made, or was. Taken says which one here already goes by its name.
 	Project *ProjectPlan `json:"project,omitempty"`
 	Taken   string       `json:"taken,omitempty"`
+	// Memories answers HubMemory: without their text unless one was asked for by its id. More is how many did not fit.
+	Memories []Memory `json:"memories,omitempty"`
+	More     int      `json:"more,omitempty"`
 }
 
 // ProjectHold is what a boss has to do with a project.

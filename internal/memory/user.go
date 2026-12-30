@@ -3,7 +3,6 @@ package memory
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -172,25 +171,4 @@ func (s *Service) Undo(ctx context.Context, id, want string) error {
 		return sum == m.N-1 && v.Memory.Clock[m.By] == m.Clock[m.By]-1
 	})
 	return err
-}
-
-// startSharing gives a project that has just got its first memory to the devices the user usually shares with. Where
-// one has memories of its own, the settings show it as waiting for the user.
-func (s *Service) startSharing(scope string) {
-	if s.Usual == nil || !strings.HasPrefix(scope, repoPrefix) {
-		return
-	}
-	self, own := s.Self(), s.own()
-	ids := []string{self}
-	for _, id := range s.Usual() {
-		if _, ok := own[id]; ok && id != self && s.may(scope, id) {
-			ids = append(ids, id)
-		}
-	}
-	if self == "" || len(ids) < 2 {
-		return
-	}
-	if _, err := s.setDevices(context.Background(), protocol.SetMemoryDevicesRequest{Scope: scope, DeviceIDs: ids}, false); err != nil {
-		log.Printf("memory: a new project is not shared: %v", err)
-	}
 }

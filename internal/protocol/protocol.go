@@ -60,6 +60,9 @@ type Info struct {
 	Queues bool `json:"queues,omitempty"`
 	// SharesProjects means that it goes by what the user said of a project on their other devices (decision 0272).
 	SharesProjects bool `json:"shares_projects,omitempty"`
+	// SharesMemories means that it has the memories of a project where the project is, by itself, and lets a boss on
+	// another device look into those of its projects (decision 0277).
+	SharesMemories bool `json:"shares_memories,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

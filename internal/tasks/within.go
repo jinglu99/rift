@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"rift/internal/agent"
-	"rift/internal/memory"
 	"rift/internal/protocol"
 )
 
@@ -223,33 +222,6 @@ func (m *Manager) MayRelay(taskID, device string) error {
 		return nil
 	}
 	return m.beyond(k, "", device)
-}
-
-// MayRemember is whether device may have the memories of a scope.
-func (m *Manager) MayRemember(scope, device string) bool {
-	if m.opt.Bosses == nil {
-		return true
-	}
-	if id, ok := memory.CategoryOf(scope); ok {
-		in := m.devicesOf(id)
-		return len(in) == 0 || slices.Contains(in, device)
-	}
-	repo, ok := memory.RepoOf(scope)
-	if !ok {
-		return true
-	}
-	category := ""
-	for _, p := range m.opt.Workdirs.Projects() {
-		if c := m.opt.Bosses.Of(p.Path); c != "" && slices.Contains(m.reposOf(p.Path), repo) {
-			category = c
-			break
-		}
-	}
-	if category == "" {
-		category = orElse(m.markedFor(repo), orElse(m.heldElsewhere(repo), m.opt.Bosses.OfRepo(repo)))
-	}
-	in := m.devicesOf(category)
-	return len(in) == 0 || slices.Contains(in, device)
 }
 
 // extensionKey is how a category names a skill or an MCP server.
