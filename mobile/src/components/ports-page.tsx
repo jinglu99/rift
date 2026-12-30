@@ -224,7 +224,7 @@ export function PortsPage() {
             { opacity: pressed && !dead ? 0.5 : 1 },
           ]}
         >
-          <View style={styles.line}>
+          <View style={[styles.line, styles.where]}>
             {text(`端口 ${m.port}`, styles.port, off ? c.textTertiary : c.text)}
             <Icon name="forward" size={14} color={c.textTertiary} />
             {text(
@@ -618,6 +618,8 @@ const styles = StyleSheet.create({
   },
   words: { flex: 1, minWidth: 0, paddingVertical: 10 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // With large text the address goes below as a whole: broken in the middle, a port reads as another one.
+  where: { flexWrap: 'wrap', rowGap: 0 },
   port: { fontSize: 16, lineHeight: 22, fontWeight: '500' },
   address: {
     flexShrink: 1,
