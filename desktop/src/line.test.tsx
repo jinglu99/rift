@@ -157,6 +157,19 @@ describe('what waits in line', () => {
     expect([t.text, other.text]).toEqual(['', '在排队，有空位自动开始']);
   });
 
+  it('says once why it could not begin', () => {
+    const why = '这个项目现在归阿满管，不归小北管了';
+    const [t] = things(
+      board([
+        {
+          ...lined('a', 1, { stuck: why }),
+          text: `还没开始，过一会儿再试：${why}`,
+        },
+      ]),
+    );
+    expect([t.text, noteOf(t, now)]).toEqual(['', why]);
+  });
+
   it('begins in the words of the boss, wherever that is', () => {
     const [t, plain] = things(
       board([

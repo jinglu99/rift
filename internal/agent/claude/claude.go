@@ -403,6 +403,7 @@ func (s *session) read(stdout io.Reader) {
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	var last lastMessage
 	var inputs toolInputs
+	lost := false
 	for sc.Scan() {
 		if id, r, ok := parseControlReply(sc.Bytes()); ok {
 			s.deliver(id, r)
@@ -417,6 +418,7 @@ func (s *session) read(stdout io.Reader) {
 		}
 		for _, ev := range parseLine(sc.Bytes(), s.custom) {
 			inputs.pass(&ev)
+			lost = lost || ev.Type == protocol.EventError && ev.Text == lostText
 			if ev, ok := s.screen(last.pass(ev)); ok && s.track(ev) {
 				s.events <- ev
 			}
@@ -438,7 +440,8 @@ func (s *session) read(stdout io.Reader) {
 	for _, id := range expired {
 		s.events <- protocol.Event{Type: protocol.EventPermissionResolved, RequestID: id, Decision: protocol.DecisionDeny, Reason: protocol.ResolvedByExpiry}
 	}
-	if !closed {
+	// That it is gone with its record says nothing more.
+	if !closed && !lost {
 		s.events <- protocol.Event{Type: protocol.EventError, Text: exitText(err), Broke: protocol.BrokeExit}
 	}
 	close(s.events)

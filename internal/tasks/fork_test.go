@@ -192,12 +192,13 @@ func TestForkFirstStartFailureKeepsTheForkPoint(t *testing.T) {
 	if err := os.Remove(conv); err != nil {
 		t.Fatal(err)
 	}
-	e.send(t, f.ID, "[[history]]")
+	e.send(t, f.ID, "二")
 	e.wait(t, f.ID, protocol.TaskError)
 	if err := os.WriteFile(conv, saved, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.ask(t, f.ID, "[[history]]"); got != "历史：一" {
+	e.ask(t, f.ID, "三")
+	if got := e.ask(t, f.ID, "[[history]]"); !strings.HasPrefix(got, "历史：一 | ") || strings.Count(got, "二") != 1 || !strings.HasSuffix(got, "三") {
 		t.Fatalf("retry remembers %q", got)
 	}
 }

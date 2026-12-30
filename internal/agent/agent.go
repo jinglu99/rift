@@ -165,6 +165,9 @@ type RecordDeleter interface {
 type RecordFinder interface {
 	// HasRecord is whether the agent, started as spec says, has conversation spec.SessionID.
 	HasRecord(spec SessionSpec) (bool, error)
+	// ReadRecord is which of the messages ids that conversation has. One whose agent was ended right at its beginning
+	// can be there with no message at all, and some is false then: it cannot be gone on with, and its id is taken.
+	ReadRecord(spec SessionSpec, ids ...string) (held map[string]bool, some bool, err error)
 }
 
 // SessionIDProvider is implemented by sessions whose agent assigns its own conversation ID (e.g. agy ACP).
