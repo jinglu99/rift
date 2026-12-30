@@ -67,6 +67,24 @@ it('says when nothing was found', async () => {
   expect(screen.getByText('没有找到相关任务。')).toBeOnTheScreen();
 });
 
+it('says which devices were not searched', async () => {
+  await openApp({
+    url: '/search',
+    devices: three,
+    prep: (f) => {
+      f.reply('GET', at('nA', 'x'), []);
+      f.reply('GET', at('nB', 'x'), []);
+    },
+  });
+  await type('x');
+  expect(
+    screen.getByText('能搜到的设备上没有找到相关任务。'),
+  ).toBeOnTheScreen();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'nas 暂时搜不到：这台设备现在离线',
+  );
+});
+
 it('searches one project where that is, and says which of its devices are away', async () => {
   const f = await openApp({
     devices: three,
