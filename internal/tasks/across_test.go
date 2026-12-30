@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"rift/internal/memory"
 	"rift/internal/protocol"
 )
 
@@ -131,6 +132,7 @@ func TestADeviceThatIsOffIsNotSaidToHaveNothing(t *testing.T) {
 
 func TestAProjectAddedMeanwhileReachesTheBoss(t *testing.T) {
 	l := one(t, "desk", "box")
+	l.restart("desk")
 	d := l.devs["desk"]
 	say := func(text string) any {
 		t.Helper()
@@ -179,6 +181,7 @@ func TestAProjectAddedMeanwhileReachesTheBoss(t *testing.T) {
 
 func TestAProjectOnlyElsewhereIsFoundByItsName(t *testing.T) {
 	l := one(t, "desk", "box", "rack")
+	l.restart("desk")
 	dir := l.project("box", "junction", junctionRepo, "work")
 	other := l.project("rack", "junction-two", junctionRepo, "work")
 	l.devs["desk"].m.Seen(context.Background())
@@ -224,4 +227,201 @@ func TestWhatIsElsewhereIsSaidToBe(t *testing.T) {
 		_, err = l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubWays, Ways: &protocol.WaysChange{AddProject: name}})
 		refused(t, "taking on "+name, err, want)
 	}
+}
+
+// A device with an older Rift is not asked, and what it says of having no such project is not passed on as if it went
+// for all of them.
+func TestAnOlderDeviceIsSaidNotToBeSeen(t *testing.T) {
+	l := one(t, "desk", "box")
+	l.project("box", "junction", junctionRepo, "work")
+	l.set(l.old, "box", true)
+	l.set(l.hub, "box", true)
+	d := l.devs["desk"]
+	l.calls = nil
+	d.m.surveyProjects()
+	if len(l.calls) != 0 {
+		t.Errorf("asked: %v", l.calls)
+	}
+	if text := l.guide("desk", d.boss.ID); !strings.Contains(text, "「box」上的 Rift 是旧版") || strings.Contains(text, "junction") {
+		t.Error("it is not told that box cannot be seen")
+	}
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubDevices}); err != nil || !strings.Contains(out, "junction") {
+		t.Errorf("the devices: %q %v", out, err)
+	}
+	out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubList, Project: "nowhere"})
+	if err != nil || strings.Contains(out, "请用户说明哪些项目归你管") || !strings.Contains(out, noProject) {
+		t.Errorf("a project that is nowhere: %q %v", out, err)
+	}
+	// Work goes there by the name all the same.
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "看一遍", Project: "junction"}); err != nil || !strings.Contains(out, "在「box」上") {
+		t.Errorf("%q %v", out, err)
+	}
+	l.set(l.hub, "box", false)
+	if text := l.guide("desk", d.boss.ID); !strings.Contains(text, "看不到那里的项目") {
+		t.Error("one from before devices worked together")
+	}
+}
+
+func TestOnlyWhatABossMayKnowIsTold(t *testing.T) {
+	l := one(t, "desk", "box")
+	ctx := context.Background()
+	box, d := l.devs["box"], l.devs["desk"]
+	l.project("box", "junction", junctionRepo, "work")
+	l.project("box", "diary", "", "personal")
+	joint := l.project("box", "joint", "", "personal")
+	set := func(b *bossed, id string, ch protocol.CategoryChange) {
+		t.Helper()
+		if _, err := b.m.UpdateCategory(ctx, id, ch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(box, "work", protocol.CategoryChange{Also: &[]string{joint}})
+	ask := protocol.HubCall{Projects: true, Caller: protocol.HubCaller{TaskID: "t_1", Role: protocol.RoleBoss, CategoryID: "work", Mode: protocol.PermissionAsk}}
+	names := func() (out []string) {
+		t.Helper()
+		ans, err := box.m.HubCall(ctx, "d_desk", ask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range ans.Projects {
+			out = append(out, p.Name+" "+string(p.Hold))
+		}
+		slices.Sort(out)
+		return slices.DeleteFunc(out, func(s string) bool { return strings.HasSuffix(s, " none") })
+	}
+	if got := names(); !slices.Equal(got, []string{"app main", "joint also", "junction main"}) {
+		t.Errorf("told %v", got)
+	}
+	d.m.surveyProjects()
+	if line, _ := lineOf(l.guide("desk", d.boss.ID), "- joint"); !strings.Contains(line, "主要归别的总管，你一起负责") {
+		t.Errorf("not said to be another's as well: %q", line)
+	}
+	// Its first boss may now use fewer devices than this one.
+	set(box, "personal", protocol.CategoryChange{Devices: &[]string{"d_box"}})
+	if got := names(); !slices.Equal(got, []string{"app main", "junction main"}) {
+		t.Errorf("told %v of what the boss may not get to", got)
+	}
+	plain := ask
+	plain.Caller.Role = ""
+	_, err := box.m.HubCall(ctx, "d_desk", plain)
+	refused(t, "a task that is no boss", err, "只有总管")
+
+	l.limit("d_box")
+	_, err = box.m.HubCall(ctx, "d_desk", ask)
+	refused(t, "a device that may not do its work", err, "不能接触")
+	l.limit("d_desk")
+	_, err = box.m.HubCall(ctx, "d_desk", ask)
+	refused(t, "on a device that may not", err, "只能在")
+	l.calls = nil
+	d.m.surveyProjects()
+	if text := l.guide("desk", d.boss.ID); len(l.calls) != 0 || strings.Contains(text, "junction") || !strings.Contains(text, "「box」不能做「小北」的事") {
+		t.Errorf("what was known before the limit is still shown, or asked for: %v", l.calls)
+	}
+}
+
+// Another device that has not heard yet whose repository it is does not decide that here.
+func TestTheRulesHereHoldForWhatOthersSay(t *testing.T) {
+	l := one(t, "desk", "box")
+	ctx := context.Background()
+	d := l.devs["desk"]
+	l.project("box", "junction", junctionRepo, "")
+	l.project("box", "secret", "https://code.example.com/team/secret.git", "")
+	repos := func(n, id string, r ...string) {
+		t.Helper()
+		if _, err := l.devs[n].m.UpdateCategory(ctx, id, protocol.CategoryChange{Repos: &r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repos("box", "work", "code.example.com/team/junction")
+	d.m.askProjects(ctx, "work", 0)
+	if text := l.guide("desk", d.boss.ID); strings.Contains(text, "junction") || !strings.Contains(text, "- secret") {
+		t.Error("the address is nobody's here yet")
+	}
+	repos("desk", "work", "code.example.com/team/junction")
+	repos("desk", "personal", "code.example.com/team/secret")
+	if text := l.guide("desk", d.boss.ID); !strings.Contains(text, "- junction") || strings.Contains(text, "secret") {
+		t.Error("the rules here do not hold")
+	}
+}
+
+func TestABossRemembersForProjectsElsewhere(t *testing.T) {
+	l := one(t, "desk", "box", "rack")
+	d := l.devs["desk"]
+	st, err := memory.Open(context.Background(), filepath.Join(t.TempDir(), "memory.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	d.opt.Memory = &memory.Service{Store: st, Home: d.opt.DataDir, Self: func() string { return "d_desk" }, Known: func() (map[string]string, error) { return nil, nil }}
+	l.restart("desk")
+	l.project("box", "junction", junctionRepo, "work")
+	save := protocol.AgentMemoryRequest{Action: protocol.MemorySave, Scope: protocol.MemoryScopeProject, Project: "junction", Title: "发布前先看日志", Summary: "发布前先看日志", Body: "用户要求发布前先看日志"}
+	if _, err := d.mem(d.boss.ID, save); err == nil {
+		t.Fatal("remembered for a project it knows nothing of")
+	}
+	d.m.surveyProjects()
+	if _, err := d.mem(d.boss.ID, save); err != nil {
+		t.Fatal(err)
+	}
+	scope := memory.RepoScope("code.example.com/team/junction", "")
+	if v, err := d.opt.Memory.Scope(context.Background(), scope); err != nil || v.Count != 1 {
+		t.Errorf("not in the scope box goes by: %+v %v", v, err)
+	}
+	// box gives the boss what is another's here: its memories are not for this one.
+	l.project("desk", "secret", "https://code.example.com/team/secret.git", "personal")
+	l.project("box", "secret", "https://code.example.com/team/secret.git", "work")
+	d.m.askProjects(context.Background(), "work", 0)
+	save.Project = "secret"
+	if _, err := d.mem(d.boss.ID, save); err == nil {
+		t.Error("it gets at the memories of another boss's project")
+	}
+	if !d.m.MayRemember(scope, "d_rack") {
+		t.Error("kept from a device that may have it")
+	}
+	l.limit("d_desk", "d_box")
+	if d.m.MayRemember(scope, "d_rack") || !d.m.MayRemember(scope, "d_box") {
+		t.Error("it does not keep to the devices of the boss")
+	}
+}
+
+func TestSameProjects(t *testing.T) {
+	at := func(device, name, repo string, g protocol.ProjectGroup) spot {
+		return spot{device: device, BossProject: protocol.BossProject{Path: "/" + name, Name: name, Repo: repo, Group: g}}
+	}
+	with := func(device, name string) protocol.ProjectGroup {
+		return protocol.ProjectGroup{Mode: protocol.GroupWith, DeviceID: device, Path: "/" + name}
+	}
+	auto, alone := protocol.ProjectGroup{Mode: protocol.GroupAuto}, protocol.ProjectGroup{Mode: protocol.GroupAlone}
+	for name, x := range map[string]struct {
+		list []spot
+		// want has the same letter for what is the same project.
+		want string
+	}{
+		"one repository":               {[]spot{at("a", "app", "h/app", auto), at("b", "clone", "h/app", auto)}, "aa"},
+		"one name, two repositories":   {[]spot{at("a", "app", "h/app", auto), at("b", "app", "h/other", auto)}, "ab"},
+		"a name without a repository":  {[]spot{at("a", "app", "h/app", auto), at("b", "App", "", auto)}, "aa"},
+		"a name two repositories have": {[]spot{at("a", "app", "h/app", auto), at("b", "app", "h/other", auto), at("c", "app", "", auto)}, "abc"},
+		"kept alone":                   {[]spot{at("a", "app", "h/app", auto), at("b", "app", "h/app", alone)}, "ab"},
+		"put with another":             {[]spot{at("a", "app", "h/app", auto), at("b", "x", "h/x", with("a", "app")), at("c", "y", "", with("b", "x"))}, "aaa"},
+		"put with one that is gone":    {[]spot{at("a", "app", "h/app", auto), at("b", "app", "h/app", with("z", "app"))}, "aa"},
+		"in a circle":                  {[]spot{at("a", "x", "h/x", with("b", "y")), at("b", "y", "h/y", with("a", "x")), at("c", "z", "h/y", auto)}, "aab"},
+	} {
+		keys, got := sameProjects(x.list), ""
+		for _, k := range keys {
+			got += string(rune('a' + slices.Index(firsts(keys), k)))
+		}
+		if got != x.want {
+			t.Errorf("%s: %s, want %s: %q", name, got, x.want, keys)
+		}
+	}
+}
+
+// firsts are the different ones of list, in their order.
+func firsts(list []string) (out []string) {
+	for _, s := range list {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }

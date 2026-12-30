@@ -208,6 +208,12 @@ type Manager struct {
 	// outAgain asks whoever holds outMu to look for more before it is done.
 	outAgain atomic.Bool
 
+	// told is what other devices said of their projects, by category and device; toldMu is a leaf but for what Bosses
+	// locks. surveying is held while they are asked.
+	toldMu    sync.Mutex
+	told      map[string]map[string]saidThere
+	surveying sync.Mutex
+
 	repoCache   map[string]*projectRepo // by the project's path
 	repoTimeout time.Duration
 
@@ -344,6 +350,8 @@ type task struct {
 	turnFrom int64
 	// stale has the agent start anew at the next message, to be told how it works now.
 	stale bool
+	// knew is which projects a boss's agent was told of when it began; see projectsKey.
+	knew string
 	// apiOK is set once the user let the agent call riftd's own interface for the rest of the task; only in memory too.
 	apiOK bool
 	// held is what was kept back of texts that come in pieces, and warned names the keys the user was told of; see veil.
@@ -451,7 +459,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
 		return nil, err
@@ -1233,6 +1241,8 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if err != nil {
 		return nil, nil, err
 	}
+	// Before the agent is told: what changes meanwhile is news to it.
+	knew := m.projectsKey(t.kin)
 	spec, release, err := m.spec(ctx, t, resume)
 	if err != nil {
 		return nil, nil, err
@@ -1259,7 +1269,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 		release()
 		return nil, nil, err
 	}
-	t.stale = false
+	t.stale, t.knew = false, knew
 	t.forking = from != ""
 	m.noteSkipped(ctx, t, spec.Extensions)
 	m.noteMemory(ctx, t, !resume)
@@ -1411,7 +1421,7 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 
 // rouse has t's agent there to be sent something, starting it when its process is gone. Caller holds t.mu.
 func (m *Manager) rouse(ctx context.Context, t *task) error {
-	if t.stale && t.sess != nil && !active(t) && !t.backgroundRunning() {
+	if t.sess != nil && !active(t) && !t.backgroundRunning() && (t.stale || m.projectsKey(t.kin) != t.knew) {
 		old := m.detach(t)
 		go old.Close()
 	}
@@ -2710,6 +2720,7 @@ func (m *Manager) Purge(ctx context.Context) error {
 	if err := m.opt.Store.DeleteAll(ctx); err != nil {
 		return err
 	}
+	m.forgetTold()
 	if m.opt.DataDir != "" {
 		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "attachments"))
 		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "agent-tools"))

@@ -321,6 +321,7 @@ func (m *Manager) memoryReach(t *task) func(context.Context) (memory.Reach, stri
 				r.Others = append(r.Others, memory.Named{Name: filepath.Base(p), Scope: scope})
 			}
 		}
+		r.Others = m.memoriesElsewhere(me, r.Others)
 		return r, name, nil
 	}
 }

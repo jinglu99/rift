@@ -643,6 +643,8 @@ export type Info = {
   cut_notes?: boolean;
   // A boss's message can be said into a turn on it, and taken back.
   steers?: boolean;
+  // It tells a boss on another device which projects it has for it.
+  tells_projects?: boolean;
   hub?: boolean;
 };
 
