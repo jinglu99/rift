@@ -140,6 +140,43 @@ func TestFinishedWorkGoesOn(t *testing.T) {
 	}
 }
 
+// The user may end what nobody has checked, and take that back: it is as it was, for the boss to check.
+func TestWhatTheUserEndedComesBack(t *testing.T) {
+	d := newTidy(t)
+	ctx := context.Background()
+	task := d.give(t, "a/login", "[[edit login.go package x]]")
+	was := d.placed(t, d.thing(t, task.ID).ID, protocol.ColumnFinished)
+	end := turned(protocol.TodoDone)
+	end.Version = was.Version
+	over, err := d.m.ChangeTodo(ctx, was.ID, end)
+	if err != nil || over.Shows != protocol.ColumnDone || over.DoneAt == "" {
+		t.Fatalf("%+v %v", over, err)
+	}
+	back := turned(protocol.TodoNext)
+	back.Version = was.Version
+	if _, err := d.m.ChangeTodo(ctx, was.ID, back); !isUserError(err) {
+		t.Errorf("taken back from an old look at it: %v", err)
+	}
+	back.Version = over.Version
+	if _, err := d.m.ChangeTodo(ctx, was.ID, back); err != nil {
+		t.Fatal(err)
+	}
+	x := d.placed(t, was.ID, protocol.ColumnFinished)
+	if x.State != protocol.TodoDoing || x.TaskID != task.ID || x.Result != was.Result || !x.Rested || x.DoneAt != "" {
+		t.Errorf("%+v, was %+v", x, was)
+	}
+	still(t, "it does not stay with what is finished", func() bool { return d.todo(t, was.ID).Shows == protocol.ColumnFinished })
+	if now, _ := d.m.Task(ctx, task.ID); now.Status != protocol.TaskIdle {
+		t.Errorf("the task went on: %s", now.Status)
+	}
+	// The boss goes on with it as if nothing had been.
+	how := "退出再登录一次"
+	if _, err := d.says(t, was.ID, protocol.TodoChange{Ready: &how}); err != nil {
+		t.Fatal(err)
+	}
+	d.stands(t, was.ID, protocol.ColumnYou, protocol.WaitTest)
+}
+
 func TestWhyWorkStandsStill(t *testing.T) {
 	h := newHub(t)
 	ctx := context.Background()
