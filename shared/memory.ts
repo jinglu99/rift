@@ -7,6 +7,7 @@ import type {
   MemoryChange,
   MemoryDevice,
   MemoryPlan,
+  MemoryPlanDevice,
   MemoryPlanProject,
   MemoryScopeView,
   MemoryWhy,
@@ -492,7 +493,7 @@ export function planCards(
 
 function planRow(
   p: MemoryPlanProject,
-  d: MemoryPlanProject['devices'][number],
+  d: MemoryPlanDevice,
   rows: EnvDevice[],
 ): PlaceRow {
   const r = rows.find((x) => x.id === d.device_id);

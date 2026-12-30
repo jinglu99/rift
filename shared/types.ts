@@ -266,6 +266,32 @@ export type MemoryMember = {
   in: boolean;
   n: number;
   gone?: boolean;
+  picked?: boolean;
+};
+
+// Whose a project is, and which devices may have to do with it: any of them unless limited.
+export type MemoryLimit = {
+  whose?: string[];
+  limited?: boolean;
+  devices?: string[];
+};
+
+// How a device stands to a scope; text only goes between two that say the same (decision 0277).
+export type MemoryStand = {
+  has?: boolean;
+  sure?: boolean;
+  limit: MemoryLimit;
+  off?: boolean;
+  was?: MemoryLimit;
+  out?: Record<string, number>;
+  name?: string;
+  count?: number;
+};
+
+// POST /v1/memory-places, between the account's computers and servers only.
+export type MemoryPlaces = {
+  places: Record<string, MemoryStand>;
+  begun?: boolean;
 };
 
 export type MemoryMark = {
@@ -273,6 +299,7 @@ export type MemoryMark = {
   clock: MemoryClock;
   n: number;
   by: string;
+  deleted?: boolean;
 };
 
 // POST /v1/memory-sync，只在同账号的电脑和服务器之间传。
@@ -285,6 +312,7 @@ export type MemorySync = {
   compare?: boolean;
   have?: MemoryMark[];
   memories?: Memory[];
+  stand?: MemoryStand;
 };
 
 export type MemorySyncReply = {
@@ -297,6 +325,8 @@ export type MemorySyncReply = {
   count?: number;
   keeps?: boolean;
   gone?: boolean;
+  stand?: MemoryStand;
+  held?: boolean;
 };
 
 /** unmerged：那台设备自己已有记忆，用户同意合并前两边都不传；removing：已取消勾选，还没确认删完。 */
@@ -367,13 +397,15 @@ export type MemoryPlanProject = {
   name: string;
   bosses?: string[];
   limited?: boolean;
-  /** picked：以前手动选过，开始之前也在同步。 */
-  devices: {
-    device_id: string;
-    count: number;
-    why?: MemoryWhy;
-    picked?: boolean;
-  }[];
+  devices: MemoryPlanDevice[];
+};
+
+/** picked：以前手动选过，开始之前也在同步。 */
+export type MemoryPlanDevice = {
+  device_id: string;
+  count: number;
+  why?: MemoryWhy;
+  picked?: boolean;
 };
 
 export type JoinMemoryScopeRequest = {
@@ -973,6 +1005,7 @@ export type HubAction =
   | 'answer_boss'
   | 'make_boss'
   | 'make_project'
+  | 'memory'
   | 'clean';
 
 // A call of a tool with which an agent sees and reaches other tasks.
@@ -997,6 +1030,7 @@ export type AgentHubRequest = {
   blocked?: string;
   todo_id?: string;
   todo?: TodoChange;
+  memory?: AgentMemoryRequest;
   title?: string;
   off_board?: boolean;
   // It goes before all others that wait for room; new_id is for riftd to say.
@@ -1065,6 +1099,7 @@ export type HubCall = {
   check?: boolean;
   projects?: boolean;
   place?: HubPlace;
+  places?: HubPlace[];
   request: AgentHubRequest;
   from_device_id?: string;
   extension_id?: string;
@@ -1085,6 +1120,8 @@ export type HubAnswer = {
   // The project that would be made, or was; taken says which one here goes by its name already.
   project?: ProjectPlan;
   taken?: string;
+  memories?: Memory[];
+  more?: number;
 };
 
 export type ProjectHold = 'main' | 'also' | 'none';
