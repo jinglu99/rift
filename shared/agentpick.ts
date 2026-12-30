@@ -280,28 +280,6 @@ export function taskPick(task: Task): ModelPick {
   };
 }
 
-// taskSwitch: a running task keeps its agent, and a login stays a login; between model providers it moves freely, as its
-// agent never knows which one answers (decision 0137).
-export function taskSwitch(task: Task, p: ModelPick): Availability {
-  const t = taskPick(task);
-  if (p.agent !== t.agent) return { ok: false, note: '换 Agent 要新开任务' };
-  if (p.provider_id && t.provider_id) return ok;
-  if (p.provider_id !== t.provider_id)
-    return { ok: false, note: '登录的账号和模型供应商之间切换，要新开任务' };
-  if (p.host !== t.host)
-    return { ok: false, note: '换到别的设备上的账号，要新开任务' };
-  return ok;
-}
-
-// switchTo: a running task can only change model and effort, and the default model cannot be chosen again once another is set.
-export function switchTo(task: Task, p: ModelPick): Availability {
-  const a = taskSwitch(task, p);
-  if (!a.ok) return a;
-  if (!p.model && task.model)
-    return { ok: false, note: '对话中不能换回默认模型' };
-  return a;
-}
-
 export type PrefsGroup = {
   provider_id: string;
   title: string;

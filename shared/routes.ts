@@ -31,6 +31,7 @@ import type {
   TestAgentEnvRequest,
   TodoChange,
   UpdateProjectRequest,
+  SetTaskAgentRequest,
 } from './types';
 
 // How each Rift call reaches riftd; the desktop main process and the web app both build requests here,
@@ -496,6 +497,8 @@ export const routes = {
         })
       : r('POST', `${taskPath(device, id)}/unarchive`),
   task: (device: unknown, id: unknown) => r('GET', taskPath(device, id)),
+  setAgent: (device: unknown, id: unknown, req: SetTaskAgentRequest) =>
+    r('PUT', `${taskPath(device, id)}/agent`, req),
   setProvider: (
     device: unknown,
     id: unknown,

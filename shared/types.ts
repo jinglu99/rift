@@ -64,6 +64,54 @@ export type AgentInfo = {
   logged_in: boolean;
   token_expires_at?: string;
   models?: ModelInfo[];
+  // What the agent says of itself; without it nothing is known.
+  card?: AgentCard;
+};
+
+// AgentAct is something an agent may ask about before it does it.
+export type AgentAct =
+  | 'command'
+  | 'write'
+  | 'write_temp'
+  | 'read_outside'
+  | 'web'
+  | 'mcp';
+
+// AgentCard is what an agent can do and keeps to (decision 0267). What is left out counts as cannot, does not, or is
+// not known.
+export type AgentCard = {
+  name?: string;
+  // Who gets what is said to it with its own login.
+  company?: string;
+  talks_only?: boolean;
+  resumes?: boolean;
+  across_sources?: boolean;
+  handover_chars?: number;
+  opens_files?: boolean;
+  rule_files?: string[];
+  // What it asks about first in each permission mode.
+  asks?: Partial<Record<PermissionMode, AgentAct[]>>;
+  keeps_keys?: boolean;
+  rewinds?: boolean;
+  forks?: boolean;
+  efforts?: boolean;
+};
+
+// AgentRecord is the conversation an agent keeps of its own part of a task.
+export type AgentRecord = {
+  agent: AgentKind;
+  name: string;
+  provider_id?: string;
+  model?: string;
+  effort?: Effort;
+  session_id: string;
+  resumable?: boolean;
+  knows?: number;
+};
+
+export type AgentSwitch = {
+  from: AgentRecord;
+  to: AgentRecord;
 };
 
 export type ProviderKind = 'api_anthropic' | 'local_model';
@@ -643,6 +691,8 @@ export type Info = {
   cut_notes?: boolean;
   // A boss's message can be said into a turn on it, and taken back.
   steers?: boolean;
+  // Another agent can go on with a task on it (decision 0267).
+  switches_agent?: boolean;
   hub?: boolean;
 };
 
@@ -1468,6 +1518,10 @@ export type Event = {
   // gave away.
   asked?: AskedFor[];
   // On answer events.
+  // On the notice from where on another agent goes on (decision 0267).
+  switched?: AgentSwitch;
+  // On the first user_message after that: what the agent was told of the conversation so far, and the whole of it.
+  handover?: AttachmentRef[];
   question?: string;
   // On the status event of a turn that was cut off.
   cut?: boolean;
@@ -1768,6 +1822,13 @@ export type SetPermissionModeRequest = {
 
 export type SetPlanModeRequest = {
   plan: boolean;
+};
+
+export type SetTaskAgentRequest = {
+  agent: AgentKind;
+  provider_id?: string;
+  model?: string;
+  effort?: Effort;
 };
 
 export type SetModelRequest = {

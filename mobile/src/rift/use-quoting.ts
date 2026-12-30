@@ -1,3 +1,4 @@
+import type { Speaker } from '@shared/agentswitch';
 import { plainMessage } from '@shared/pasted';
 import {
   pictures,
@@ -51,7 +52,7 @@ export function useQuoting(p: {
   loadEarlier: () => void;
   // Why an older page could not be loaded.
   stuck: string;
-  agent: string;
+  agent: Speaker;
 }) {
   const { items, ends, times, complete, agent, loadEarlier, stuck } = p;
   const { add, setProblem } = useQuotes(p.key);

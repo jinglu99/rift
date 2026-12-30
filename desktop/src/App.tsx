@@ -1079,6 +1079,12 @@ export function App(props: { onAppearance: () => void }) {
       onManageAgent={(agent) =>
         openSettings({ cat: 'agents', agent, host: task.device })
       }
+      onLogin={(agent) =>
+        openSettings({
+          cat: 'providers',
+          setup: { device: task.device, agent, need: 'login' },
+        })
+      }
       boss={boss}
       bossSide={
         boss && {

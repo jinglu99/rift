@@ -1550,14 +1550,13 @@ test('the composer picks Agent and model in one menu, and permission behind its 
   await model.click();
   const menu = page.getByRole('menu', { name: 'Agent 和模型' });
   const agents = menu.getByRole('group', { name: 'Agent', exact: true });
-  // A running task keeps its Agent: another agent's models are greyed and offer a new task instead.
+  // Another agent's model is not simply taken: the menu says first what that comes to (decision 0267).
   await agents.getByRole('menuitemradio', { name: 'Antigravity' }).click();
-  const other = menu.locator('.am-model').first();
-  await expect(other).toHaveAttribute('aria-disabled', 'true');
-  // A greyed model is still clickable to offer the new task; Playwright would wait for it to become enabled.
-  await other.click({ force: true });
+  await menu.locator('.am-model').first().click();
+  await expect(menu.getByText('换成 Antigravity 接着做？')).toBeVisible();
+  await expect(menu.getByText('前面的对话会发给 Google')).toBeVisible();
   await expect(
-    menu.getByRole('button', { name: /^用「Antigravity · .+」新开任务$/ }),
+    menu.getByRole('button', { name: '另开一个任务' }),
   ).toBeVisible();
   await agents.getByRole('menuitemradio', { name: 'Claude Code' }).click();
   await menu.getByRole('menuitemradio', { name: 'Claude Opus 4.6' }).click();
@@ -1581,6 +1580,62 @@ test('the composer picks Agent and model in one menu, and permission behind its 
   ).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu', { name: '权限模式' })).toHaveCount(0);
+});
+
+test('another agent goes on with a conversation, and the first comes back to it', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await newTask(rig, '第一件事', '自动');
+  await expect(
+    page.locator('.say').filter({ hasText: '收到：第一件事' }),
+  ).toBeVisible();
+  const model = page.getByRole('button', { name: 'Agent 和模型', exact: true });
+  const menu = page.getByRole('menu', { name: 'Agent 和模型' });
+  const goTo = async (agent: string) => {
+    await model.click();
+    await menu
+      .getByRole('group', { name: 'Agent', exact: true })
+      .getByRole('menuitemradio', { name: agent })
+      .click();
+    await menu.locator('.am-model').first().click();
+    await menu.getByRole('button', { name: '换过去' }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(model).toContainText(agent);
+  };
+  const say = async (text: string) => {
+    await page.getByLabel('消息', { exact: true }).fill(text);
+    await page.getByLabel('消息', { exact: true }).press('Enter');
+  };
+
+  await goTo('Antigravity');
+  const line = page.locator('.swline');
+  await expect(line).toHaveText('从这里起由 Antigravity 接着做');
+  await say('[[before]]');
+  await expect(
+    page.locator('.say').filter({ hasText: '用户：第一件事' }),
+  ).toBeVisible();
+  await expect(page.locator('.turn-end').last()).toContainText('Antigravity');
+  await expect(page.locator('.turn-end').first()).toContainText('Claude Code');
+  // What it was told can be looked at, and the whole of it.
+  await line.getByRole('button', { name: '看交接内容' }).click();
+  const told = page.getByRole('alertdialog', {
+    name: '交给 Antigravity 的内容',
+  });
+  await expect(told.getByText('用户：第一件事')).toBeVisible();
+  await told.getByRole('button', { name: /^完整原文/ }).click();
+  const whole = page.getByRole('dialog', { name: '附件预览：完整原文.md' });
+  await expect(whole.getByText('前面的对话原文')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(whole).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(told).toHaveCount(0);
+
+  await goTo('Claude Code');
+  await say('[[before]]');
+  const back = page.locator('.say').filter({ hasText: '你离开这段对话以后' });
+  await expect(back).toBeVisible();
+  await expect(back).not.toContainText('收到：第一件事');
 });
 
 test('a task shows its folder and the branch it is on now', async () => {

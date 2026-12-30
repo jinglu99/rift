@@ -3,18 +3,19 @@ import {
   type ModelPick,
   pickBrief,
   type PickPlace,
-  switchTo,
   taskPick,
   takesEffort,
 } from '@shared/agentpick';
+import { wayTo } from '@shared/agentswitch';
 import { bossy } from '@shared/bosses';
 import { CHAT } from '@shared/chat';
-import { modeName } from '@shared/format';
+import { agentName, modeName } from '@shared/format';
 import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
 import type { DeviceTask } from '@shared/state';
+import type { AgentKind } from '@shared/types';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { after, AttachItems } from '@/components/draft-strip';
@@ -22,6 +23,7 @@ import { Icon } from '@/components/icon';
 import { ModeSheet, modeIcon } from '@/components/mode-sheet';
 import { ModelSheet } from '@/components/model-sheet';
 import { blank, FORM, type Form } from '@/components/new-task';
+import { settingsHref } from '@/components/settings/at';
 import { Sheet, SheetItem } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import { RiftError } from '@/rift/client';
@@ -45,10 +47,25 @@ export function TaskOptions(props: {
   takeDraft(): { text: string; pastes: string[] };
   // Opens what there is to quote.
   onQuote(): void;
+  // Opens the models at another agent, once for each new n.
+  summoned?: { n: number; agent: AgentKind };
+  onInterrupt(): void;
 }) {
   const c = usePalette();
   const [at, setAt] = useState<'' | 'more' | 'model' | 'mode'>('');
-  const close = () => setAt('');
+  const [first, setFirst] = useState<AgentKind>();
+  const close = () => {
+    setAt('');
+    setFirst(undefined);
+  };
+  const { summoned } = props;
+  const came = useRef(summoned?.n);
+  useEffect(() => {
+    if (!summoned || came.current === summoned.n) return;
+    came.current = summoned.n;
+    setFirst(summoned.agent);
+    setAt('model');
+  }, [summoned]);
   const { devices, deviceName } = useTaskStore();
   const { task } = props;
   const model = pickBrief(taskPick(task), {
@@ -89,7 +106,15 @@ export function TaskOptions(props: {
         </Text>
         <Icon name="chevron-down" size={14} color={c.textTertiary} />
       </Pressable>
-      {at !== '' && <Options {...props} at={at} show={setAt} onClose={close} />}
+      {at !== '' && (
+        <Options
+          {...props}
+          at={at}
+          first={first}
+          show={setAt}
+          onClose={close}
+        />
+      )}
     </>
   );
 }
@@ -97,6 +122,7 @@ export function TaskOptions(props: {
 function Options(
   props: Parameters<typeof TaskOptions>[0] & {
     at: 'more' | 'model' | 'mode';
+    first?: AgentKind;
     show(at: 'mode'): void;
     onClose(): void;
   },
@@ -127,6 +153,18 @@ function Options(
   };
   const change = (p: ModelPick) =>
     run(async () => {
+      if (p.agent !== task.agent) {
+        const why = await act(
+          routes.setAgent(device, id, {
+            agent: p.agent,
+            ...(p.provider_id ? { provider_id: p.provider_id } : {}),
+            ...(p.model ? { model: p.model } : {}),
+            ...(p.effort ? { effort: p.effort } : {}),
+          }),
+        );
+        if (!why) onClose();
+        return why;
+      }
       if (p.provider_id === (task.provider_id ?? ''))
         return p.model === (task.model ?? '')
           ? null
@@ -168,7 +206,29 @@ function Options(
         place={place}
         prefs={prefs}
         current={current}
-        check={(p) => switchTo(task, p)}
+        way={(p) => wayTo(task, p, place)}
+        first={props.first}
+        only={
+          bossy(task)
+            ? {
+                agent: task.agent,
+                note: `总管目前只能用 ${agentName[task.agent]}。它派出去的任务可以换。`,
+              }
+            : undefined
+        }
+        onAct={(act, agent) => {
+          onClose();
+          if (act === 'stop') props.onInterrupt();
+          if (act === 'login')
+            after(() =>
+              router.push(
+                settingsHref({
+                  cat: 'providers',
+                  setup: { device, agent, need: 'login' },
+                }),
+              ),
+            );
+        }}
         busy={busy}
         error={error}
         onPick={(p) => void change(p)}

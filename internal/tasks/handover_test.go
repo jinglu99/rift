@@ -95,7 +95,7 @@ func TestTheHandoverTellsWhatWasDoneAndWhatWasNot(t *testing.T) {
 	has(t, text, "RULES.md 里，你不会自动读到", "[图片 图.png：/data/a_1-图.png]", "[文件 表.csv]", "## 改过的文件\n\n- src/a.go", "- go test ./... → 失败：FAIL x",
 		"## 列过、还没做完的\n\n- 还没做的", "另一个任务「总管的事」：说一下进展", "Claude Code：改了一半", "最后一轮还没有回答")
 	lacks(t, text, "b.go", "sub.go", "做过的", "收回的话")
-	has(t, h.whole(), "Claude Code 的步骤 Bash：go test ./...", "> FAIL x", "b.go")
+	has(t, h.whole(), "Claude Code 的步骤 Bash：go test ./...", "> 失败：FAIL x", "b.go")
 	h.card.OpensFiles = false
 	lacks(t, h.brief(""), "/data/")
 }

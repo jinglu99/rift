@@ -127,8 +127,10 @@ func (h *handover) read(evs []protocol.Event) {
 			switch ev.Status {
 			case protocol.TaskIdle:
 				h.left = ""
-			case protocol.TaskInterrupted, protocol.TaskError:
+			case protocol.TaskInterrupted:
 				h.left = strings.TrimSuffix("没做完就停下了："+oneLine(ev.Text, maxHandRun), "：")
+			case protocol.TaskError:
+				h.left = strings.TrimSuffix("出错停下了："+oneLine(ev.Text, maxHandRun), "：")
 			}
 		}
 	}

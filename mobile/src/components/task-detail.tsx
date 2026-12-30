@@ -1,3 +1,10 @@
+import { agentHosts } from '@shared/agentchoice';
+import {
+  lastSwitch,
+  others,
+  speakers,
+  type Switched,
+} from '@shared/agentswitch';
 import { asksIn } from '@shared/board';
 import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
 import { bossFor, bossy } from '@shared/bosses';
@@ -36,6 +43,7 @@ import {
   turnTimes,
 } from '@shared/turns';
 import type {
+  AgentKind,
   AttachmentRef,
   Event,
   MemoryNote,
@@ -70,6 +78,7 @@ import { CutOffDock } from '@/components/cut-off';
 import { QueueList } from '@/components/queue-list';
 import { RenameTask } from '@/components/rename-task';
 import { RewindSheet } from '@/components/rewind-sheet';
+import { BrokeDown, HandoverSheet } from '@/components/switched';
 import { TaskTools } from '@/components/task-tools';
 import { settingsHref } from '@/components/settings/at';
 import { TextButton } from '@/components/text-button';
@@ -300,7 +309,17 @@ export function TaskDetail(props: {
   );
   const { clear } = unseen;
   const asksBelow = useAsksBelow(asks, follow);
-  const agentIs = task ? agentCalled(task, bosses) : '';
+  const called = task ? agentCalled(task, bosses) : '';
+  const speaker = useMemo(() => speakers(visible, called), [visible, called]);
+  const who = typeof speaker === 'string' ? undefined : speaker;
+  const switchedAt = useMemo(() => lastSwitch(events ?? []), [events]);
+  // summoned opens the models at another agent.
+  const [summoned, setSummoned] = useState<{ n: number; agent: AgentKind }>();
+  const [handover, setHandover] = useState<Switched | null>(null);
+  const [next] = task
+    ? others(task, agentHosts(device, null, devices ?? [])[0])
+    : [];
+  const broke = task?.status === 'error' && !!next && task.last_error !== '';
   const quoting = useQuoting({
     key,
     items,
@@ -309,7 +328,7 @@ export function TaskDetail(props: {
     complete,
     loadEarlier,
     stuck: offline ? '现在连不上那台设备' : earlierLoading.error,
-    agent: agentIs,
+    agent: speaker,
   });
   const openAttachment = useOpenAttachment();
   const { set: setQuotes } = useQuotes(key);
@@ -432,7 +451,9 @@ export function TaskDetail(props: {
       : active || firstPending
         ? '任务正在运行，等这一轮结束再回退'
         : undefined;
-  const lastFork = turns.ended.findLast((t) => t.fork)?.fork;
+  const lastFork = turns.ended.findLast(
+    (t) => t.fork && t.endSeq > switchedAt,
+  )?.fork;
   const toggle = useCallback(
     (seq: number) =>
       setShown((s) => {
@@ -652,6 +673,14 @@ export function TaskDetail(props: {
                     toggle,
                   }}
                   fork={isBoss ? undefined : { why: forkWhy, go: setForkAt }}
+                  who={who}
+                  from={switchedAt}
+                  onHandover={setHandover}
+                  failed={
+                    broke
+                      ? items.findLast((b) => b.kind === 'error')?.key
+                      : undefined
+                  }
                   memory={memory}
                   boss={
                     replies && {
@@ -704,14 +733,26 @@ export function TaskDetail(props: {
                     />
                   </View>
                 )}
-                {task.status === 'error' && task.last_error !== '' && (
-                  <Text
-                    accessibilityRole="alert"
-                    style={[styles.p, { color: c.textError }]}
-                  >
-                    {task.last_error}
-                  </Text>
+                {broke && (
+                  <BrokeDown
+                    name={agentName[task.agent]}
+                    why={task.last_error}
+                    disabled={!!blocked}
+                    onSwitch={() =>
+                      setSummoned((s) => ({ n: (s?.n ?? 0) + 1, agent: next }))
+                    }
+                  />
                 )}
+                {!broke &&
+                  task.status === 'error' &&
+                  task.last_error !== '' && (
+                    <Text
+                      accessibilityRole="alert"
+                      style={[styles.p, { color: c.textError }]}
+                    >
+                      {task.last_error}
+                    </Text>
+                  )}
               </ScrollView>
               <WayBack
                 raised={follow.away}
@@ -823,6 +864,7 @@ export function TaskDetail(props: {
                     return send(device, id, text, mode, files);
                   }}
                   onInterrupt={() => interrupt(device, id)}
+                  summoned={summoned}
                 />
               </>
             )}
@@ -847,6 +889,18 @@ export function TaskDetail(props: {
             );
           }}
           onClose={() => setQuoted(null)}
+        />
+      )}
+      {handover && (
+        <HandoverSheet
+          device={device}
+          taskId={id}
+          of={handover}
+          onWhole={(a) => {
+            setHandover(null);
+            after(() => openAttachment(a));
+          }}
+          onClose={() => setHandover(null)}
         />
       )}
       {held && <MessageMenu of={held} onClose={() => setHeld(null)} />}

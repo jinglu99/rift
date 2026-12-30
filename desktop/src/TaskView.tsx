@@ -47,8 +47,14 @@ import {
   pickLabel,
   takesEffort,
   taskPick,
-  switchTo,
 } from '../../shared/agentpick';
+import {
+  lastSwitch,
+  others,
+  speakers,
+  type Switched,
+  wayTo,
+} from '../../shared/agentswitch';
 import {
   agentName,
   agentShort,
@@ -134,6 +140,7 @@ import { type Panels, togglePanels } from './panels/state';
 import { useOpenBeside, usePanels } from './panels/usePanels';
 import { PickMenu, type PickItem } from './PickMenu';
 import { AgentModelPicker } from './AgentModelPicker';
+import { HandoverDialog, SwitchedLine } from './switched';
 import { PlanCard, PlanStepBody } from './PlanCard';
 import { PastedCards, PastedStrip, typed, usePastes } from './Pasted';
 import { clearSent, composerMode, QueueList } from './Queue';
@@ -922,6 +929,14 @@ type BlocksProps = {
   boss?: Speaker;
   // The block that what is new to the reader starts with, by its key.
   newFrom?: string;
+  // who names the agent that answered a turn, by the event that ended it, where more than one has.
+  who?: (endSeq: number) => string;
+  // forkFrom is where the turns begin that can be forked: another agent had those before.
+  forkFrom?: number;
+  // onHandover shows what an agent was told when it went on.
+  onHandover?: (of: Switched) => void;
+  // failed is the error the task stopped at, and has another agent go on.
+  failed?: { key: string; name: string; onSwitch: () => void };
 };
 
 export function Blocks(props: BlocksProps) {
@@ -955,7 +970,8 @@ export function Blocks(props: BlocksProps) {
           key={`end:${b.key}`}
           end={end}
           now={now}
-          onFork={props.onFork}
+          who={props.who?.(end.endSeq)}
+          onFork={end.endSeq < (props.forkFrom ?? 0) ? undefined : props.onFork}
           forkBlocked={
             props.hidden?.has(end.endSeq)
               ? '这一轮已经回退掉了，不能从这里分叉'
@@ -984,6 +1000,7 @@ function NewLine() {
 function TurnFooter({
   end,
   now,
+  who,
   onFork,
   forkBlocked,
   quoting,
@@ -992,6 +1009,7 @@ function TurnFooter({
 }: {
   end: TurnEnd;
   now: Date;
+  who?: string;
   onFork?: (seq: number) => void;
   forkBlocked?: string;
   quoting?: BlocksProps['quoting'];
@@ -1011,6 +1029,7 @@ function TurnFooter({
         {at}
         {at && end.ms !== undefined && ' · '}
         {end.ms !== undefined && `用时 ${duration(end.ms)}`}
+        {who && ` · ${who}`}
       </span>
       {boss && (
         <BossFoot
@@ -1106,6 +1125,8 @@ function BlockView({
   boss,
   heads,
   asks,
+  onHandover,
+  failed,
 }: BlocksProps & {
   b: Block;
   newest?: Block;
@@ -1233,7 +1254,32 @@ function BlockView({
           <Markdown text={b.text} />
         </div>
       );
+    case 'switched':
+      return (
+        <SwitchedLine
+          key={b.key}
+          of={b}
+          onHandover={onHandover && (() => onHandover(b))}
+        />
+      );
     case 'error':
+      if (failed?.key === b.key)
+        return (
+          <div key={b.key} className="err-card" role="alert" data-key={b.key}>
+            <Icon name="alert" size={16} />
+            <span className="grow">
+              {failed.name} 出错停下了
+              <small>它说：{b.text}</small>
+            </span>
+            <button
+              type="button"
+              className="btn secondary sm"
+              onClick={failed.onSwitch}
+            >
+              换个 Agent 接着做
+            </button>
+          </div>
+        );
       return (
         <div key={b.key} className="err-line" role="alert" data-key={b.key}>
           <Icon name="alert" />
@@ -1543,6 +1589,8 @@ export function TaskView(props: {
   hosts: AgentHost[];
   prefs: AgentPrefs[];
   onManageAgent: (agent: AgentKind) => void;
+  // onLogin leads to signing an agent in on the task's device.
+  onLogin: (agent: AgentKind) => void;
   onLegacyMemory: () => void;
   // For a boss and the talks with it: what it is, and what leads on from there.
   boss?: Boss;
@@ -1593,6 +1641,9 @@ export function TaskView(props: {
     web: isWeb(),
   };
   const current = taskPick(task);
+  // summoned opens the menu of models at another agent.
+  const [summoned, setSummoned] = useState<{ n: number; agent: AgentKind }>();
+  const [handover, setHandover] = useState<Switched | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   // forkAt is the turn_done seq the fork dialog asks about.
@@ -1625,6 +1676,26 @@ export function TaskView(props: {
     [now, events, items, unfolded],
   );
   const turns = useMemo(() => turnTimes(visible), [visible]);
+  const switchedAt = useMemo(() => lastSwitch(events), [events]);
+  const speaker = useMemo(
+    () => speakers(visible, agentName[task.agent]),
+    [visible, task.agent],
+  );
+  const who = typeof speaker === 'string' ? undefined : speaker;
+  const broke =
+    task.status === 'error'
+      ? items.findLast((b) => b.kind === 'error')?.key
+      : undefined;
+  const [next] = others(task, props.hosts[0]);
+  const failed =
+    broke !== undefined && next
+      ? {
+          key: broke,
+          name: agentName[task.agent],
+          onSwitch: () =>
+            setSummoned((s) => ({ n: (s?.n ?? 0) + 1, agent: next })),
+        }
+      : undefined;
   const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
   const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
   const recent = useMemo(() => recentRows(items, turns), [items, turns]);
@@ -1806,6 +1877,7 @@ export function TaskView(props: {
     setBackgroundKey('');
     setDetailKey(null);
     setPreviewAtt(null);
+    setHandover(null);
     setFull(false);
     inputRef.current?.focus();
     // What goes wrong after they left is there when they are back.
@@ -1913,8 +1985,7 @@ export function TaskView(props: {
         props.history.ensureEarlier(events[0].seq, complete);
     },
     stuck: online ? props.history.earlier.error : '现在连不上那台设备',
-    agent:
-      (isBoss && (props.boss?.name ?? task.title)) || agentName[task.agent],
+    agent: (isBoss && (props.boss?.name ?? task.title)) || speaker,
     feed: feedRef,
     input: inputRef,
     stay,
@@ -2165,6 +2236,13 @@ export function TaskView(props: {
   };
 
   const switchModel = async (p: ModelPick) => {
+    if (p.agent !== task.agent)
+      return window.rift.setAgent(task.device, task.id, {
+        agent: p.agent,
+        ...(p.provider_id ? { provider_id: p.provider_id } : {}),
+        ...(p.model ? { model: p.model } : {}),
+        ...(p.effort ? { effort: p.effort } : {}),
+      });
     if (p.provider_id !== (task.provider_id ?? '')) {
       const r = await window.rift.setProvider(
         task.device,
@@ -2411,7 +2489,9 @@ export function TaskView(props: {
       : !online
         ? '连不上任务所在的设备'
         : undefined;
-  const lastFork = turns.ended.findLast((t) => t.fork)?.fork;
+  const lastFork = turns.ended.findLast(
+    (t) => t.fork && t.endSeq > switchedAt,
+  )?.fork;
   // A chat's fork shares its folder, as /branch does, so there is nothing to ask.
   const askFork = (seq: number) =>
     task.chat ? void fork(seq) : setForkAt(seq);
@@ -2761,6 +2841,10 @@ export function TaskView(props: {
                             : undefined
                         }
                         newFrom={newFrom}
+                        who={who}
+                        forkFrom={switchedAt}
+                        onHandover={setHandover}
+                        failed={failed}
                       />
                     </Detail.Provider>
                     {waitingReply && <Thinking />}
@@ -3162,7 +3246,24 @@ export function TaskView(props: {
                               fallback={`${agentName[task.agent]} · ${modelText}`}
                               title={pickLabel(current, place)}
                               disabled={disabled}
-                              check={(p) => switchTo(task, p)}
+                              way={(p) => wayTo(task, p, place)}
+                              only={
+                                isBoss
+                                  ? {
+                                      agent: task.agent,
+                                      note: `总管目前只能用 ${agentName[task.agent]}。它派出去的任务可以换。`,
+                                    }
+                                  : undefined
+                              }
+                              summoned={summoned}
+                              onAct={(act, agent) => {
+                                if (act === 'stop') void interrupt();
+                                else if (act === 'answer')
+                                  follow.toBottom(true);
+                                else if (act === 'background')
+                                  openPanel({ kind: 'background' });
+                                else props.onLogin(agent);
+                              }}
                               onPick={(p) => void run(() => switchModel(p))}
                               onEffort={(e) =>
                                 takesEffort(task.agent) &&
@@ -3395,6 +3496,15 @@ export function TaskView(props: {
           onRevealed={clearReveal}
           visit={visit}
           onVisited={clearVisit}
+        />
+      )}
+      {handover && !previewAtt && (
+        <HandoverDialog
+          device={task.device}
+          taskId={task.id}
+          of={handover}
+          onWhole={setPreviewAtt}
+          onClose={() => setHandover(null)}
         />
       )}
       {previewAtt && (

@@ -43,7 +43,7 @@ const render = (over: Partial<Parameters<typeof ModelMenuBody>[0]> = {}) =>
       place={place}
       prefs={[]}
       current={current}
-      check={null}
+      way={null}
       onPick={() => {}}
       onEffort={() => {}}
       onManage={() => {}}
@@ -66,19 +66,70 @@ describe('ModelMenuBody', () => {
     expect(html).toContain('未安装');
   });
 
-  it('greys a model a running task cannot switch to and offers a new task for it', () => {
+  it('greys a model the task cannot have and offers a new task for it', () => {
     const pending: ModelPick = { ...current, host: 'd_astra' };
     const html = render({
-      check: (p) =>
+      way: (p) =>
         p.host
-          ? { ok: false, note: '换到别的设备上的账号，要新开任务' }
-          : { ok: true, note: '' },
+          ? { go: 'no', note: '换到别的设备上的账号，要新开任务' }
+          : { go: 'now' },
       state: { agent: 'claude-code', open: { 'login:d_astra': true }, pending },
       onNewTask: () => {},
     });
     expect(html).toContain('title="换到别的设备上的账号，要新开任务"');
     expect(html).toContain('am-model off');
-    expect(html).toContain('用「Claude Code · opus · Astra」新开任务');
+    expect(html).toContain('另开一个任务');
+    expect(html).not.toContain('换过去');
+  });
+
+  it('says what a switch comes to before it takes the word for it', () => {
+    const pending: ModelPick = { ...current, model: 'sonnet' };
+    const html = render({
+      way: () => ({
+        go: 'ask',
+        title: '换成 Antigravity 接着做？',
+        facts: [
+          { strong: '前面的对话会发给 Google', text: '，包括你贴过的内容' },
+        ],
+        agent: true,
+      }),
+      state: { agent: 'claude-code', open: {}, pending },
+      onNewTask: () => {},
+    });
+    expect(html).toContain('<b>前面的对话会发给 Google</b>，包括你贴过的内容');
+    expect(html).toContain('换过去');
+    expect(html).toContain('另开一个任务');
+    expect(html).toContain('发下一句话时才交接');
+    // The settings below wait until that is answered.
+    expect(html).not.toContain('推理强度');
+  });
+
+  it('leads to what is in the way', () => {
+    const html = render({
+      way: () => ({
+        go: 'no',
+        title: 'Claude Code 正在回答',
+        note: '等它答完，或者先让它停下，再换。',
+        act: 'stop',
+      }),
+      state: {
+        agent: 'claude-code',
+        open: {},
+        pending: { ...current, model: 'sonnet' },
+      },
+      onAct: () => {},
+      onNewTask: () => {},
+    });
+    expect(html).toContain('>停下</button>');
+    expect(html).not.toContain('另开一个任务');
+  });
+
+  it('has only the agent of a boss, and says why', () => {
+    const html = render({
+      only: { agent: 'claude-code', note: '总管目前只能用 Claude Code。' },
+    });
+    expect(html).not.toContain('Antigravity');
+    expect(html).toContain('总管目前只能用 Claude Code。');
   });
 
   it('has no effort row for agy', () => {

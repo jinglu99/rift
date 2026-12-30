@@ -743,7 +743,7 @@ export function NewTask(props: {
                             ? pickLabel(pick, place)
                             : notice || 'Agent 和模型'
                         }
-                        check={null}
+                        way={null}
                         onPick={setUserPick}
                         onEffort={(effort) =>
                           pick && setUserPick({ ...pick, effort })

@@ -3,7 +3,7 @@ import { joinMessage, messageProblem } from '@shared/pasted';
 import { wholeProblem } from '@shared/wholechat';
 import { filesOf, type Quote, quoteFrom } from '@shared/quote';
 import type { DeviceTask } from '@shared/state';
-import type { AttachmentRef, SendMode } from '@shared/types';
+import type { AgentKind, AttachmentRef, SendMode } from '@shared/types';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -46,6 +46,7 @@ type Props = {
     attachments?: string[],
   ): Promise<string | null>;
   onInterrupt(): Promise<string | null>;
+  summoned?: { n: number; agent: AgentKind };
 };
 
 // What the buttons do: during a turn an empty box stops it and text is queued or steered in;
@@ -67,6 +68,7 @@ export function Composer({
   hint,
   onSend,
   onInterrupt,
+  summoned,
 }: Props) {
   const c = usePalette();
   const sized = useSized();
@@ -214,6 +216,8 @@ export function Composer({
           files={files}
           disabled={!!blocked}
           onQuote={() => setPicking(true)}
+          summoned={summoned}
+          onInterrupt={() => void run(onInterrupt)}
           takeDraft={() => {
             setText('');
             setPastes([]);
