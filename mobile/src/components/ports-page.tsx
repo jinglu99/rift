@@ -205,7 +205,7 @@ export function PortsPage() {
         style={[
           styles.row,
           { borderBottomColor: c.separator },
-          isNew && { backgroundColor: c.fill },
+          isNew && [styles.fresh, { backgroundColor: c.fill }],
         ]}
       >
         <Pressable
@@ -457,6 +457,7 @@ function AddPort(props: {
         </Text>
       ) : (
         <>
+          <Text style={[styles.which, { color: c.textSecondary }]}>设备</Text>
           {list.map((d) => (
             <Choice
               key={d.id}
@@ -537,7 +538,7 @@ function OpenedToOthers(props: {
     return (
       <View style={[styles.nobody, { borderTopColor: c.separator }]}>
         <Icon name="users" size={17} color={c.textTertiary} />
-        <View style={styles.words}>
+        <View style={styles.why}>
           <Text style={[styles.small, { color: c.textTertiary }]}>
             {openedNone(opened)}
           </Text>
@@ -609,6 +610,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  // Its color goes a little beyond the text, which stays where it was.
+  fresh: {
+    marginHorizontal: -space.md,
+    paddingHorizontal: space.md,
+    borderRadius: radius.control,
+  },
   words: { flex: 1, minWidth: 0, paddingVertical: 10 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   port: { fontSize: 16, lineHeight: 22, fontWeight: '500' },
@@ -621,6 +628,7 @@ const styles = StyleSheet.create({
   task: { fontSize: 14, lineHeight: 20 },
   small: { flexShrink: 1, fontSize: 13, lineHeight: 19 },
   dot: { width: 6, height: 6, borderRadius: radius.pill },
+  which: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   warn: { paddingVertical: space.md },
   full: { fontSize: 15, lineHeight: 21, paddingVertical: space.sm },
   none: { paddingTop: space.lg, paddingBottom: space.xl, gap: 6 },
@@ -650,8 +658,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: space.sm,
     marginTop: space.lg,
+    paddingTop: space.md,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  why: { flex: 1, minWidth: 0 },
   others: {
     marginTop: space.xl,
     paddingHorizontal: space.md,

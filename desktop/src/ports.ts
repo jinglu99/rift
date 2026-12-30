@@ -9,6 +9,8 @@ export const ShowPorts = createContext<(() => void) | null>(null);
 // How often what other devices opened to others is read while the list is shut: only its number is seen then.
 const OPENED_SHUT = 60_000;
 const OFTEN = 5_000;
+// This computer itself is asked, and somebody is looking.
+const WATCHED = 2_000;
 
 // usePorts keeps up with the ports of other devices open here and with what the user's devices have opened to others;
 // on is false where neither is shown.
@@ -30,7 +32,7 @@ export function usePorts(props: {
   useEffect(() => {
     if (!on) return;
     void load();
-    const t = window.setInterval(() => void load(), OFTEN);
+    const t = window.setInterval(() => void load(), open ? WATCHED : OFTEN);
     return () => window.clearInterval(t);
   }, [on, open, load]);
 

@@ -136,13 +136,19 @@
   font: 400 13px/18px var(--font-sans);
   color: var(--color-ink);
 }
+.pf-line input:focus,
+.pf-line select:focus {
+  outline: none;
+  border-color: var(--color-border-strong);
+}
 .pf-line select {
   max-width: 150px;
 }
 .pf-line input {
   width: 72px;
 }
-.pf-line input.bad {
+.pf-line input.bad,
+.pf-line input.bad:focus {
   border-color: var(--color-error);
 }
 .pf-form > .pf-s,
