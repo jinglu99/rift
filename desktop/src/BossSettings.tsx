@@ -12,6 +12,7 @@ import {
   pageText,
   type ProjectRow,
   projectRows,
+  queueSwitch,
   reaches,
   reachModes,
   reachNote,
@@ -210,6 +211,12 @@ export function BossSettings(props: {
     return r.ok ? '' : r.error;
   };
   const ways = (w: WaysChange) => void change({ ways: w });
+  const queue = async (on: boolean) => {
+    if (!c || !read) return;
+    const r = await window.rift.setQueue(read.at, c.id, on);
+    setError(r.ok ? '' : r.error);
+    if (r.ok) await load(read.at);
+  };
   const nameOf = (id: string) =>
     own.find((o) => o.id === id)?.name ?? '一台已经不在的设备';
   const rowsOf = (pick: Parameters<typeof projectRows>[0]['pick']) =>
@@ -480,6 +487,7 @@ export function BossSettings(props: {
                   category={c}
                   read={read}
                   onWays={ways}
+                  onQueue={(on) => void queue(on)}
                   onChange={(req) => void change(req)}
                 />
               </Fold>
@@ -1257,6 +1265,7 @@ function More(props: {
   category: Category;
   read: OwnDevice;
   onWays: (w: WaysChange) => void;
+  onQueue: (on: boolean) => void;
   onChange: (req: CategoryChange) => void;
 }) {
   const { category: c, onWays } = props;
@@ -1279,6 +1288,15 @@ function More(props: {
             onPick={(hands) => onWays({ hands })}
           />
         </SettingRow>
+        {props.read.d.info.queues && (
+          <SettingRow label={queueSwitch.label} desc={queueSwitch.desc}>
+            <Switch
+              label={queueSwitch.label}
+              checked={!c.queue_off}
+              onChange={props.onQueue}
+            />
+          </SettingRow>
+        )}
         <SettingRow label="说话" desc="给你看的话写多长、多细。">
           <Line
             label="说话"

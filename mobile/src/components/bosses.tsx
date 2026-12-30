@@ -1,14 +1,15 @@
 import { faceOf } from '@shared/avatar';
-import { placeOf, taskPlaces } from '@shared/board';
+import { ALL, placeOf, taskPlaces, thingKey, things } from '@shared/board';
 import { type Boss, bossesOf, bossNote, bossy } from '@shared/bosses';
-import { sentLine, sentState } from '@shared/bosspanel';
+import { sentLine, sentRows } from '@shared/bosspanel';
 import { type Report, reportsOf, taskIn } from '@shared/bossreply';
 import { type BossRow, bossWork, calledOn, olderText } from '@shared/bosswork';
 import { foldAllText, openedBoss } from '@shared/foldall';
-import { fromBody, fromText, isAssignment } from '@shared/hub';
+import { fromBody, fromText, isAssignment, itsTurn } from '@shared/hub';
+import { handsIn, waitsAs } from '@shared/line';
 import { missing } from '@shared/outofsight';
 import { isUnseen, unreadOf } from '@shared/seen';
-import { taskOf } from '@shared/state';
+import { type LinedUp, taskOf } from '@shared/state';
 import type { Avatar, MessageFrom } from '@shared/types';
 import { router } from 'expo-router';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
@@ -37,7 +38,7 @@ import type { TaskListing } from '@/components/use-task-list';
 import { open as openPage } from '@/layout/go';
 import { usePanes, useTight } from '@/layout/panes';
 import { Markdown } from '@/markdown/markdown';
-import { taskHref } from '@/rift/routes';
+import { taskHref, thingHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useNow } from '@/rift/use-now';
 import { avatarTones, radius, shadow, space } from '@/theme/tokens';
@@ -364,20 +365,43 @@ export function BossRows({ listing }: { listing: TaskListing }) {
 
 // Handed is the line about what a turn gave away, and how each stands on a tap; what there is to do about them is in the
 // panel of the boss (decision 0228).
-export function Handed(props: { ids: string[]; device: string }) {
+export function Handed(props: {
+  ids: string[];
+  lined?: Record<string, LinedUp>;
+  device: string;
+}) {
   const c = usePalette();
-  const { boards, state, order, deviceName, deviceOnline } = useTaskStore();
+  const { boards, categories, state, order, deviceName, deviceOnline } =
+    useTaskStore();
   const [open, setOpen] = useState(false);
   const places = useMemo(() => taskPlaces(boards), [boards]);
   const place = (id: string) => {
     const thing = places.get(id);
     return thing && placeOf(thing);
   };
-  const given = props.ids.map((id) => {
-    const task = taskOf(state.tasks, props.device, id);
-    return { id, task, name: task && calledOn(task, places.get(id)) };
+  const hands = handsIn({
+    boards,
+    categories,
+    online: deviceOnline,
+    tab: ALL,
   });
-  const line = sentLine(given.map((g) => g.name ?? ''));
+  const given = sentRows({
+    ids: props.ids,
+    lined: props.lined,
+    task: (id) => taskOf(state.tasks, props.device, id),
+    about: (t) => ({ name: calledOn(t, places.get(t.id)), place: place(t.id) }),
+    thing: (id) =>
+      things(boards).find((t) => t.key === thingKey(props.device, id)),
+    waits: (t) => waitsAs(t, hands),
+    online: deviceOnline,
+  });
+  const count = (how: 'lined' | 'idle') =>
+    given.filter((g) => g.how === how).length;
+  const line = sentLine(
+    given.map((g) => g.name ?? ''),
+    count('lined'),
+    count('idle'),
+  );
   return (
     <View
       accessibilityLabel="派出去的"
@@ -403,21 +427,25 @@ export function Handed(props: { ids: string[]; device: string }) {
       </Pressable>
       {open && (
         <View style={styles.fromBody}>
-          {given.map(({ id, task: t, name }) => (
+          {given.map(({ id, task: t, thing, name, state: says }) => (
             <Pressable
               key={id}
               accessibilityRole="button"
-              accessibilityLabel={t ? `打开「${name}」` : undefined}
-              disabled={!t}
-              onPress={() => t && router.push(taskHref(t.device, t.id))}
+              accessibilityLabel={t || thing ? `打开「${name}」` : undefined}
+              disabled={!t && !thing}
+              onPress={() =>
+                t
+                  ? router.push(taskHref(t.device, t.id))
+                  : thing && router.push(thingHref(thing.device, thing.id))
+              }
               style={styles.sent}
             >
               <Text
-                numberOfLines={t ? 1 : undefined}
+                numberOfLines={name ? 1 : undefined}
                 style={[
                   styles.goText,
                   styles.words,
-                  { color: t ? c.text : c.textTertiary },
+                  { color: t || thing ? c.text : c.textTertiary },
                 ]}
               >
                 {name ??
@@ -428,9 +456,9 @@ export function Handed(props: { ids: string[]; device: string }) {
                     deviceName,
                   })}
               </Text>
-              {t && (
+              {name !== undefined && (
                 <Text style={[styles.small, { color: c.textTertiary }]}>
-                  {sentState(t, deviceOnline, place(t.id))}
+                  {says}
                 </Text>
               )}
             </Pressable>
@@ -639,6 +667,21 @@ export function Aside(props: {
   const c = usePalette();
   const { state } = useTaskStore();
   const there = taskOf(state.tasks, props.device, props.from.task_id);
+  if (itsTurn(props))
+    return (
+      <Pressable
+        accessibilityRole="button"
+        disabled={!there}
+        onPress={() => there && router.push(taskHref(there.device, there.id))}
+        style={[styles.from, styles.fromHead, { backgroundColor: c.fill }]}
+      >
+        <Icon name="play" size={16} color={c.textSecondary} />
+        <Text style={[styles.title, styles.words, { color: c.text }]}>
+          {props.text}
+        </Text>
+        {there && <Icon name="chevron" size={16} color={c.textTertiary} />}
+      </Pressable>
+    );
   return (
     <Pressable
       accessibilityRole="button"

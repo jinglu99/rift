@@ -1,0 +1,59 @@
+/* 这块画板新增的部分；其余沿用现有界面样式 */
+.stage { padding: 32px 36px; }
+.stage .cols { gap: 40px; }
+.stage .cap { min-height: 0; padding-bottom: 16px; }
+.stage .cap h2 { font-size: 22px; line-height: 30px; }
+.stage .cap p { font-size: 16px; line-height: 24px; }
+.frame .insp { border-left: 0; height: 100%; }
+.frame .main { height: 100%; }
+.rp-talks .rp-talk { margin: 0; } .rp-talks .rp-old { margin: 0; width: 100%; }
+.rp-open b, .rp-open small { text-align: left; }
+
+/* 入口一：行里的引用按钮。一直在，固定一列，上下对齐 */
+.rp-row { gap: 6px; padding-right: 12px; }
+.rp-q { display: inline-grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; }
+.rp .rp-q { color: var(--color-ink-3); }
+.rp .rp-q.hov { background: var(--color-fill); color: var(--color-ink); }
+.rp .rp-q.on { background: var(--color-ink); color: var(--color-on-ink); }
+.rp-end { display: flex; flex: none; justify-content: flex-end; width: 58px; } .rp-end.go { color: var(--color-ink-3); padding-right: 4px; }
+.rp-row.at { background: color-mix(in srgb, var(--color-fill) 45%, transparent); }
+.tip { position: absolute; z-index: 9; padding: 4px 9px; border-radius: 7px; background: var(--color-ink); color: var(--color-on-ink); font: 500 12px/18px var(--font-sans); white-space: nowrap; }
+.cur { position: absolute; z-index: 10; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .35)); }
+
+/* 入口二：打 @ 后的列表，用的是斜杠菜单的样子 */
+.box { position: relative; }
+.at-m .slash-row { align-items: center; }
+.at-m .slash-row .ic { flex: none; }
+.at-m .slash-name { flex: none; max-width: 62%; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
+.at-m .slash-name mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
+.at-m .slash-desc { flex: 1; font-size: 12px; color: var(--color-ink-3); }
+.at-m .old { width: auto; overflow: visible; border: 0; border-top: .5px solid var(--color-separator); border-radius: 0; background: none; box-shadow: none; margin: 4px 0 0; padding: 7px 10px 5px; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.at-m .none { padding: 9px 10px; font: 400 13px/20px var(--font-sans); color: var(--color-ink-2); } .at-m .none small { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.ty { min-height: 44px; padding: 2px 2px 0; font: 400 14px/22px var(--font-sans); color: var(--color-ink); }
+.ty i, .tx i { display: inline-block; width: 2px; height: 17px; margin: 0 1px; background: var(--color-ink); vertical-align: -3px; }
+.ty em, .tx em { font-style: normal; }
+.ty u, .tx u { text-decoration: underline; text-underline-offset: 3px; }
+.me-text b { font-weight: 500; }
+.pfr { width: 390px; height: 844px; }
+.hl { box-shadow: 0 0 0 2px var(--color-awaiting); }
+
+/* 小窗和表 */
+.lab2 { margin: 0 0 8px; font: 600 15px/22px var(--font-sans); color: #33332f; }
+.tbl { width: 100%; border-collapse: collapse; font: 400 15px/23px var(--font-sans); background: var(--color-surface); border-radius: 12px; overflow: hidden; }
+.tbl th, .tbl td { padding: 11px 16px; border-top: 1px solid #dcdcd6; text-align: left; vertical-align: top; } .tbl tr:first-child th { border-top: 0; } .tbl th { font-weight: 600; background: #f1f1ec; } .tbl td:first-child { font-weight: 600; white-space: nowrap; }
+
+/* 手机 */
+.ph .pt-r .rq2 { display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin: 0 -4px 0 -6px; padding: 0; border-radius: 12px; background: none; color: var(--t3); }
+.ph .pt-r .rq2.on { background: var(--cta); color: var(--ctat); }
+.ph .pt-r .en2 { display: flex; flex: none; justify-content: flex-end; width: 72px; } .ph .pt-r .en2.go { color: var(--t3); }
+.rp-ps { padding-right: 4px; padding-left: 4px; }
+.kb { position: absolute; right: 0; bottom: 0; left: 0; display: grid; place-items: center; height: 282px; background: #d3d3cd; color: #5a5a56; font-size: 14px; }
+.ph .pcomp.up { bottom: 292px; }
+.patl { max-height: 226px; margin: -2px 0 0; overflow: hidden; border-bottom: 1px solid var(--sep); }
+.patl .r { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 5px 6px; } .patl .r .m { display: grid; flex: none; place-items: center; width: 16px; color: var(--t3); } .patl .r .w { flex: 1; min-width: 0; }
+.patl b, .patl small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .patl b { font-size: 15px; line-height: 21px; font-weight: 500; } .patl mark { background: none; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.patl .none { padding: 8px 8px 12px; font-size: 15px; line-height: 22px; } .patl .none small { white-space: normal; }
+.pone { display: flex; align-items: center; gap: 8px; padding: 2px 8px 6px; font-size: 13px; line-height: 18px; color: var(--t2); }
+.pcomp .tx i { background: var(--t); }
+.pmen { position: absolute; z-index: 3; right: 20px; left: 60px; overflow: hidden; border-radius: 18px; background: var(--surface); box-shadow: 0 12px 40px rgb(0 0 0 / .25); } .pmen div { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 18px; font-size: 16px; border-top: 1px solid var(--sep); } .pmen div:first-child { border-top: 0; }
+.pt-r.press { background: var(--fill); }

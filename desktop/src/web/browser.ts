@@ -18,7 +18,10 @@ export function browserNotifier(
   return (note, onClick) => {
     if (!N) return;
     const show = () => {
-      const n = new N(note.title, { body: note.body, tag: note.key });
+      const n = new N(note.title, {
+        body: note.body,
+        tag: note.tag ?? note.key,
+      });
       n.onclick = () => {
         focus();
         n.close();

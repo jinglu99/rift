@@ -1,5 +1,6 @@
-import { type Boards, inTurn, withTodo } from '@shared/board';
+import { type Boards, inTurn, type Thing, withTodo } from '@shared/board';
 import { ownMachines } from '@shared/devices';
+import { type Ended, withEnded } from '@shared/ended';
 import { routes } from '@shared/routes';
 import type { Device, Todo, TodoList } from '@shared/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -7,8 +8,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RiftClient } from './client';
 
 // useBoards keeps the boards of the user's own devices. One is read when its device comes online and whenever that says
-// that it changed; moved counts up with each change. putTodo takes in what a device answered to a change. failed says why
-// the last reading of one came to nothing.
+// that it changed; moved counts up with each change. putTodo takes in what a device answered to a change of a thing that
+// was so. failed says why the last reading of one came to nothing, and ended is what the user ended unchecked since the
+// app began.
 export function useBoards(
   client: RiftClient | null,
   devices: Device[] | null,
@@ -16,10 +18,12 @@ export function useBoards(
 ): {
   boards: Boards;
   failed: Record<string, string>;
-  putTodo: (device: string, t: Todo) => void;
+  ended: Ended;
+  putTodo: (device: string, t: Todo, was?: Thing) => void;
 } {
   const [boards, setBoards] = useState<Boards>({});
   const [failed, setFailed] = useState<Record<string, string>>({});
+  const [ended, setEnded] = useState<Ended>({});
   const asked = useRef<Record<string, number>>({});
   const [ask] = useState(inTurn);
   const read = useCallback(
@@ -43,7 +47,8 @@ export function useBoards(
     [ask, client],
   );
   const putTodo = useCallback(
-    (device: string, t: Todo) => {
+    (device: string, t: Todo, was?: Thing) => {
+      if (was) setEnded((e) => withEnded(e, was, t));
       setBoards((b) => ({ ...b, [device]: withTodo(b[device], t) }));
       // What was asked before may not know of it yet.
       void read(device);
@@ -61,5 +66,5 @@ export function useBoards(
     }
     asked.current = now;
   }, [client, devices, moved, read]);
-  return { boards, failed, putTodo };
+  return { boards, failed, ended, putTodo };
 }

@@ -1,4 +1,10 @@
-import { changeFor, GO_ON } from '@shared/board';
+import {
+  changeFor,
+  type EndAct,
+  GO_ON,
+  notEnded,
+  type Thing,
+} from '@shared/board';
 import type { Boss } from '@shared/bosses';
 import {
   bossPanelName,
@@ -8,29 +14,46 @@ import {
   panelRow,
   panelTalks,
   panelTasks,
+  splitPanel,
   type TalkRow,
 } from '@shared/bosspanel';
 import type { BossRow } from '@shared/bosswork';
 import { workAt, workQuote } from '@shared/workquote';
 import { isCut } from '@shared/cutoff';
+import { endedSince } from '@shared/ended';
 import { routes } from '@shared/routes';
 import { isUnseen, unreadOf } from '@shared/seen';
 import type { DeviceTask } from '@shared/state';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { Small, useGoOn } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
+import {
+  type Line,
+  LineMore,
+  StopCards,
+  useLine,
+  useOpenHand,
+  useSays,
+} from '@/components/line';
 import { RightClick } from '@/components/input-view';
-import { Sheet } from '@/components/sheet';
+import { Sheet, type SheetRoom } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { useTaskMenu } from '@/components/task-menu';
 import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
-import { taskHref } from '@/rift/routes';
+import { taskHref, thingHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useAsk } from '@/rift/use-ask';
 import { useQuotes } from '@/rift/use-quoting';
@@ -40,7 +63,7 @@ import { usePalette } from '@/theme/use-palette';
 
 // useBossPanel is what there is to show about a boss beside its conversation, by the rules all clients share (decision
 // 0228).
-function useBossPanel(boss: Boss) {
+function useBossPanel(boss: Boss, fits?: number) {
   const store = useTaskStore();
   const { deviceOnline: online, me, seen } = store;
   const { work, facts } = useWork(boss)!;
@@ -49,8 +72,33 @@ function useBossPanel(boss: Boss) {
     online,
     unseen: (t) => isUnseen(t, me, seen),
     now,
+    fits,
   });
   return { store, facts, work, talks };
+}
+
+// useParts divides the page between the work and the talks, by the rules of the computer but with nothing to drag, which
+// would be in the way of scrolling (decision 0269).
+function useParts(talks: number, { room, bottom }: SheetRoom) {
+  const { fontScale } = useWindowDimensions();
+  // What all of the work takes, once that is known.
+  const [work, setWork] = useState(Infinity);
+  const least = (high: number, text: number) =>
+    Math.max(high, text * fontScale);
+  const head = least(HEAD, 24);
+  return {
+    setWork,
+    split: splitPanel({
+      room,
+      tasks: head + work,
+      least: head + 2 * (least(WORK - 16, 21 + 18) + 16),
+      // While there is none, a few words are in their place.
+      talks: talks || 1,
+      talk: talks ? least(TALK, 21) : 63 * fontScale + space.lg,
+      more: least(TALK, 18),
+      frame: head + space.xs + 1 + bottom,
+    }),
+  };
 }
 
 // BossPanelButton leads to the work of a boss and the talks beside it, and says how much of it waits for the user.
@@ -93,13 +141,20 @@ export function BossPanelButton(props: {
   );
 }
 
-function BossPanel(
-  props: Parameters<typeof BossPanelButton>[0] & { onClose(): void },
-) {
+type PanelProps = Parameters<typeof BossPanelButton>[0] & { onClose(): void };
+
+const BossPanel = (props: PanelProps) => (
+  <Sheet label={bossPanelName} onClose={props.onClose}>
+    {(has) => <Parts {...props} has={has} />}
+  </Sheet>
+);
+
+function Parts(props: PanelProps & { has: SheetRoom }) {
   const c = usePalette();
-  const { boss } = props;
-  const { store, facts, work, talks } = useBossPanel(boss);
-  const { putTodo, send } = store;
+  const { boss, has } = props;
+  const { split, setWork } = useParts(boss.talks.length, has);
+  const { store, facts, work, talks } = useBossPanel(boss, split?.fits);
+  const { ended, putTodo, send } = store;
   const { seen } = store;
   const ask = useAsk();
   const goOn = useGoOn();
@@ -108,17 +163,24 @@ function BossPanel(
   const [allFinished, setAllFinished] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [allTalks, setAllTalks] = useState(false);
-  const tasks = panelTasks(work);
+  // What had ended before is with what is over.
+  const [before] = useState(ended);
+  const tasks = panelTasks(work, endedSince(ended, before));
+  const line: Line = {
+    lined: tasks.lined,
+    hands: work.hands ? [work.hands] : [],
+  };
+  const openHand = useOpenHand();
   const go = (t: DeviceTask, at?: 'asked') => {
     props.onClose();
     router.push(taskHref(t.device, t.id, at));
   };
   // Each resolves with why it was not done, or null.
-  const settle = async ({ thing }: BossRow) => {
-    const req = thing && changeFor(thing, 'done');
+  const settle = async (thing: Thing, act: EndAct) => {
+    const req = changeFor(thing, act);
     if (!req) return null;
     const r = await ask<Todo>(routes.changeTodo(thing.device, thing.id, req));
-    if (r.ok) putTodo(thing.device, r.data);
+    if (r.ok) putTodo(thing.device, r.data, thing);
     return r.ok ? null : r.error;
   };
   const goOnWith = (t: DeviceTask) =>
@@ -132,13 +194,22 @@ function BossPanel(
   };
   const row = (r: BossRow) => {
     const p = panelRow(r, facts);
+    const act = async () => {
+      const does = p.act?.does;
+      if (r.thing && does === 'settle') return settle(r.thing, 'done');
+      if (!r.about || (does !== 'end' && does !== 'undo'))
+        return goOnWith(r.task);
+      const to = does === 'end' ? 'done' : 'next';
+      const why = await settle(r.about, to);
+      return why && notEnded(to, why);
+    };
     return (
       <WorkRow
         // What was asked of it is over once it has changed.
-        key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
+        key={`${r.task.key} ${r.task.updated_at} ${r.about?.version ?? ''}`}
         row={p}
         onOpen={() => go(r.task, 'asked')}
-        act={() => (p.act?.does === 'settle' ? settle(r) : goOnWith(r.task))}
+        act={act}
         quoted={workAt(quoting.quotes, r.task.id) >= 0}
         noQuote={props.noQuote}
         onQuote={() => quote(r)}
@@ -202,37 +273,84 @@ function BossPanel(
   const none = (text: string) => (
     <Text style={[styles.none, { color: c.textTertiary }]}>{text}</Text>
   );
-  return (
-    <Sheet label={bossPanelName} onClose={props.onClose}>
-      <View accessibilityLabel="任务">
+  const given = (
+    <View onLayout={(e) => setWork(Math.ceil(e.nativeEvent.layout.height))}>
+      <StopCards
+        line={line}
+        onLook={(t, device) => {
+          props.onClose();
+          openHand(t, device);
+        }}
+      />
+      {tasks.open.length +
+        tasks.lined.length +
+        tasks.finished.length +
+        tasks.done.length ===
+        0 &&
+        none(`没有派出去的事。告诉${boss.name}要做什么，派出去的会列在这里。`)}
+      {tasks.open.map(row)}
+      {tasks.lined.map((t) => (
+        <LinedRow
+          key={t.key}
+          t={t}
+          line={line}
+          onOpen={() => {
+            props.onClose();
+            router.push(thingHref(t.device, t.id));
+          }}
+        />
+      ))}
+      {tasks.finished.map(row)}
+      {tasks.more.length > 0 && (
+        <Fold
+          label={`还有 ${tasks.more.length} 件已完成`}
+          open={allFinished}
+          onPress={() => setAllFinished(!allFinished)}
+        />
+      )}
+      {allFinished && tasks.more.map(row)}
+      {tasks.done.length > 0 && (
+        <Fold
+          label={`刚结束 ${tasks.done.length} 件`}
+          mark={<Icon name="check" size={16} color={c.textDone} />}
+          open={allDone}
+          onPress={() => setAllDone(!allDone)}
+        />
+      )}
+      {allDone && tasks.done.map(row)}
+    </View>
+  );
+  const beside = (
+    <>
+      {boss.talks.length === 0 &&
+        none('想避开别的进展，细聊一件事，就在这里另开一段。')}
+      {talks.first.map(talk)}
+      {talks.rest.length > 0 && (
+        <Fold
+          label={allTalks ? '收起更早的' : `更早的 ${talks.rest.length} 段`}
+          open={allTalks}
+          onPress={() => setAllTalks(!allTalks)}
+        />
+      )}
+      {allTalks && talks.rest.map(talk)}
+    </>
+  );
+  const parts = (
+    <>
+      <View
+        accessibilityLabel="任务"
+        style={split && { maxHeight: split.tasks }}
+      >
         <Head title="任务" note={tasks.note} />
-        {tasks.open.length + tasks.finished.length + tasks.done.length === 0 &&
-          none(
-            `没有派出去的事。告诉${boss.name}要做什么，派出去的会列在这里。`,
-          )}
-        {tasks.open.map(row)}
-        {tasks.finished.length > 0 && (
-          <Fold
-            label={`${tasks.finished.length} 件已完成`}
-            mark={<Icon name="check-ring" size={16} color={c.textTertiary} />}
-            open={allFinished}
-            onPress={() => setAllFinished(!allFinished)}
-          />
-        )}
-        {allFinished && tasks.finished.map(row)}
-        {tasks.done.length > 0 && (
-          <Fold
-            label={`刚结束 ${tasks.done.length} 件`}
-            mark={<Icon name="check" size={16} color={c.textDone} />}
-            open={allDone}
-            onPress={() => setAllDone(!allDone)}
-          />
-        )}
-        {allDone && tasks.done.map(row)}
+        {split ? <Scroll>{given}</Scroll> : given}
       </View>
       <View
         accessibilityLabel="单独聊"
-        style={[styles.talks, { borderTopColor: c.separator }]}
+        style={[
+          styles.talks,
+          !!split && styles.shrinks,
+          { borderTopColor: c.separator },
+        ]}
       >
         <Head
           title="单独聊"
@@ -258,21 +376,32 @@ function BossPanel(
             </Pressable>
           }
         />
-        {boss.talks.length === 0 &&
-          none('想避开别的进展，细聊一件事，就在这里另开一段。')}
-        {talks.first.map(talk)}
-        {talks.rest.length > 0 && (
-          <Fold
-            label={allTalks ? '收起更早的' : `更早的 ${talks.rest.length} 段`}
-            open={allTalks}
-            onPress={() => setAllTalks(!allTalks)}
-          />
-        )}
-        {allTalks && talks.rest.map(talk)}
+        {split ? <Scroll bottom={has.bottom}>{beside}</Scroll> : beside}
       </View>
-    </Sheet>
+    </>
+  );
+  // Without room for some of both they scroll as one.
+  return split ? (
+    <View style={[styles.shrinks, { maxHeight: has.room }]}>{parts}</View>
+  ) : (
+    <Scroll bottom={has.bottom}>{parts}</Scroll>
   );
 }
+
+// Scroll is no higher than what is in it, and reaches to the edges of the sheet.
+const Scroll = (props: { bottom?: number; children: React.ReactNode }) => (
+  <ScrollView
+    bounces={false}
+    keyboardShouldPersistTaps="handled"
+    style={styles.scroll}
+    contentContainerStyle={[
+      styles.scrolled,
+      { paddingBottom: props.bottom ?? 0 },
+    ]}
+  >
+    {props.children}
+  </ScrollView>
+);
 
 function Head(props: { title: string; note: string; right?: React.ReactNode }) {
   const c = usePalette();
@@ -320,6 +449,57 @@ function Fold(props: {
   );
 }
 
+// LinedRow is something that waits for room: no task does it yet, so there is none to quote.
+function LinedRow(props: { t: Thing; line: Line; onOpen(): void }) {
+  const c = usePalette();
+  const { t, line } = props;
+  const online = useTaskStore().deviceOnline(t.device);
+  const { act, busy, dialog, says, ...last } = useLine(t);
+  const { text, bad } = useSays(line.hands)(t);
+  const error = online && last.error;
+  const wrong = !!error || (bad && !says);
+  const words = error || says || (bad || !online ? text : `在排队，${text}`);
+  return (
+    <View style={[styles.work, { borderBottomColor: c.separator }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t.title}，${words}`}
+        onPress={props.onOpen}
+        style={({ pressed }) => [styles.open, { opacity: pressed ? 0.5 : 1 }]}
+      >
+        <View style={styles.mark}>
+          {wrong ? (
+            <Icon name="alert" size={16} color={c.textError} />
+          ) : (
+            <View style={[styles.dash, { borderColor: c.borderStrong }]} />
+          )}
+        </View>
+        <View style={styles.grow}>
+          <Text
+            numberOfLines={1}
+            style={[styles.name, styles.plain, { color: c.textSecondary }]}
+          >
+            {t.title}
+          </Text>
+          <Text
+            accessibilityRole={error ? 'alert' : undefined}
+            style={[
+              styles.small,
+              { color: wrong ? c.textError : c.textTertiary },
+            ]}
+          >
+            {words}
+          </Text>
+        </View>
+      </Pressable>
+      {online && (
+        <LineMore t={t} line={line} busy={busy} onAct={(a) => void act(a)} />
+      )}
+      {dialog}
+    </View>
+  );
+}
+
 function WorkRow(props: {
   row: PanelRow;
   onOpen(): void;
@@ -336,16 +516,21 @@ function WorkRow(props: {
   const { going, failed } = t.cut_off ?? {};
   // How it goes on with what was cut off changes no time of the task.
   useEffect(() => setError(''), [going, failed]);
+  // Two taps can come before the button is drawn as off.
+  const at = useRef(false);
   const run = async () => {
+    if (at.current) return;
+    at.current = true;
     setBusy(true);
     setError('');
     const why = await props.act();
     // It may fail to go on in the very same way, with nothing to tell; asked twice, it still goes on once.
     if (why === null && !isCut(t)) return;
+    at.current = false;
     setError(why ?? '');
     setBusy(false);
   };
-  const dim = ['away', 'done', 'still', 'finished'].includes(look);
+  const dim = ['away', 'done', 'still', 'finished', 'ended'].includes(look);
   return (
     <View style={[styles.work, { borderBottomColor: c.separator }]}>
       <Pressable
@@ -363,7 +548,14 @@ function WorkRow(props: {
             style={[
               styles.name,
               dim && styles.plain,
-              { color: dim ? c.textSecondary : c.text },
+              {
+                color:
+                  look === 'ended'
+                    ? c.textTertiary
+                    : dim
+                      ? c.textSecondary
+                      : c.text,
+              },
             ]}
           >
             {name}
@@ -407,6 +599,7 @@ function WorkRow(props: {
           <Small
             label={act.label}
             hint={name}
+            undo={act.does === 'undo'}
             disabled={busy}
             onPress={act.does === 'open' ? props.onOpen : () => void run()}
           />
@@ -427,6 +620,8 @@ export function LookMark({ look }: { look: Look }) {
       return <Spinner />;
     case 'finished':
       return <Icon name="check-ring" size={16} color={c.textTertiary} />;
+    case 'ended':
+      return <Icon name="check" size={16} color={c.textTertiary} />;
     case 'done':
       return <Icon name="check" size={16} color={c.textDone} />;
     case 'still':
@@ -444,6 +639,11 @@ export function LookMark({ look }: { look: Look }) {
   }
 }
 
+// How high a head, a piece of work and a talk are at least.
+const HEAD = 48;
+const WORK = 60;
+const TALK = 46;
+
 const styles = StyleSheet.create({
   call: {
     flexDirection: 'row',
@@ -458,7 +658,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    minHeight: 48,
+    minHeight: HEAD,
   },
   title: { fontSize: 17, lineHeight: 24, fontWeight: '700' },
   small: { fontSize: 13, lineHeight: 18 },
@@ -476,8 +676,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    minHeight: 60,
+    minHeight: WORK,
     paddingVertical: space.sm,
+  },
+  dash: {
+    width: 13,
+    height: 13,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderRadius: 7,
   },
   mark: { width: 18, alignItems: 'center' },
   quote: {
@@ -491,6 +698,9 @@ const styles = StyleSheet.create({
   end: { minWidth: 72, alignItems: 'flex-end' },
   name: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
   plain: { fontWeight: '400' },
+  shrinks: { flexShrink: 1 },
+  scroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -20 },
+  scrolled: { paddingHorizontal: 20 },
   talks: {
     marginTop: space.xs,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -506,7 +716,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    minHeight: 46,
+    minHeight: TALK,
   },
   talkText: { flex: 1, fontSize: 15, lineHeight: 21 },
   strong: { fontWeight: '600' },

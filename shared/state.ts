@@ -10,6 +10,8 @@ import {
   hubToolAsks,
   hubToolLabel,
   isHubTool,
+  itsTurn,
+  linedUp,
   planText,
   startTaskTool,
 } from './hub';
@@ -37,6 +39,8 @@ export type DeviceTask = Task & {
   key: string;
   // What the board called it when its device was last there, on one brought back from then (lastseen.ts).
   called?: string;
+  // The board had it then among what is finished and not checked yet.
+  unchecked?: boolean;
 };
 
 const atWork = (t: Task) => t.status === 'running' || t.status === 'waiting';
@@ -653,8 +657,15 @@ export type RewoundBlock = {
   conversation: boolean;
 };
 
-// HandedBlock lists the tasks a turn gave work to, by id, below what it says about them.
-export type HandedBlock = { kind: 'handed'; key: string; ids: string[] };
+// HandedBlock lists the tasks a turn gave work to, by id, below what it says about them. lined are the things on the board
+// among them that had to wait for room, and the task that does it once its turn came (decision 0270).
+export type HandedBlock = {
+  kind: 'handed';
+  key: string;
+  ids: string[];
+  lined?: Record<string, LinedUp>;
+};
+export type LinedUp = { title: string; task?: string };
 
 export type Block =
   | Exclude<FeedItem, { kind: 'tool' }>
@@ -735,13 +746,25 @@ export function conversation(events: Event[]): Block[] {
   let init: InitBlock | null = null;
   let turns = 0;
   let handed: string[] = [];
+  const lined = new Map<string, LinedUp>();
   const endThink = (b: Box) => {
     if (b.think) b.think.streaming = false;
     b.think = null;
   };
   const endTurn = (e: Event) => {
     if (handed.length)
-      main.items.push({ kind: 'handed', key: `handed:${e.seq}`, ids: handed });
+      main.items.push({
+        kind: 'handed',
+        key: `handed:${e.seq}`,
+        ids: handed,
+        ...(handed.some((id) => lined.has(id))
+          ? {
+              lined: Object.fromEntries(
+                [...lined].filter(([id]) => handed.includes(id)),
+              ),
+            }
+          : {}),
+      });
     handed = [];
     for (const b of all()) {
       if (b.live) b.live.streaming = false;
@@ -921,6 +944,12 @@ export function conversation(events: Event[]): Block[] {
         c.isError = e.is_error;
         const made = c.tool === startTaskTool && handedOut(c.result);
         if (made) handed.push(made);
+        const waits = c.tool === startTaskTool && linedUp(c.result);
+        if (waits) {
+          // Written again, it is still one thing in one place.
+          if (!handed.includes(waits.id)) handed.push(waits.id);
+          lined.set(waits.id, { title: waits.title });
+        }
         if (c.kind === 'tool' && e.attachments?.length)
           c.attachments = e.attachments;
         break;
@@ -985,6 +1014,10 @@ export function conversation(events: Event[]): Block[] {
       case 'notice': {
         const item = noticeItem(e, switches);
         if (item) main.items.push(item);
+        if (itsTurn({ text: e.text, from: e.from?.[0] }))
+          for (const x of lined.values())
+            if (!x.task && x.title === e.from?.[0].title)
+              x.task = e.from[0].task_id;
         break;
       }
       case 'memory_saved':

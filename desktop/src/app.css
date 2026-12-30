@@ -781,6 +781,16 @@ button.sec:hover {
 .ctx-menu button:disabled {
   color: var(--color-ink-3);
 }
+.ctx-menu .apart {
+  position: relative;
+  margin-top: 9px;
+}
+.ctx-menu .apart::before {
+  content: '';
+  position: absolute;
+  inset: -5px 4px auto;
+  border-top: 0.5px solid var(--color-separator);
+}
 .ctx-menu .danger:not(:disabled) {
   color: var(--color-error);
 }
@@ -1919,6 +1929,11 @@ button.sec:hover {
 }
 .btn.secondary {
   background: var(--color-fill);
+  color: var(--color-ink);
+}
+.btn.back {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
   color: var(--color-ink);
 }
 .btn.ghost {

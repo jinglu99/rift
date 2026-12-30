@@ -510,32 +510,103 @@
   color: var(--color-error);
 }
 .bd-card.slim {
-  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
   background: color-mix(in srgb, var(--color-fill) 45%, transparent);
   box-shadow: none;
 }
 .bd-card.slim.on {
   box-shadow: 0 0 0 1px var(--color-ink);
 }
+.bd-card.slim .bd-card-open {
+  flex: 1;
+  min-width: 0;
+}
 .bd-card.slim b {
   font-weight: 500;
 }
 .bd-card.slim small {
   display: flex;
-  align-items: center;
   gap: 6px;
   margin-top: 3px;
   font: 400 12px/18px var(--font-sans);
   color: var(--color-ink-3);
 }
-.bd-card.slim time {
-  margin-left: auto;
+.bd-card.slim small svg {
+  flex: none;
+  margin-top: 2.5px;
+}
+.bd-card.slim small span {
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+/* When the thing last changed is left out where one line has no room for it. */
+.bd-card.slim small:has(time) {
+  flex-wrap: wrap;
+  height: 18px;
+  overflow: hidden;
+}
+.bd-card.slim small time {
   white-space: nowrap;
+}
+.bd-card.slim small:has(time) span {
+  flex: 0 1 auto;
+  max-width: calc(100% - 19px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-card.slim small.bad {
+  color: var(--color-error);
+}
+.bd-card.slim .btn {
+  flex: none;
+  min-width: 48px;
+  justify-content: center;
+}
+/* The card is filled itself. */
+.bd-card.slim .btn.secondary {
+  background: color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+.bd-card.slim.ended {
+  background: transparent;
+}
+.bd-card.slim.ended b {
+  font-weight: 400;
+  color: var(--color-ink-3);
 }
 @media (prefers-color-scheme: dark) {
   .bd-card.slim {
     background: transparent;
   }
+}
+.bd-say {
+  margin: 8px 0 0;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-say.bad {
+  color: var(--color-error);
+}
+.bd-over {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 10px;
+  background: var(--color-fill);
+  font: 400 13px/20px var(--font-sans);
+}
+.bd-over small {
+  display: block;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
 }
 .bd-card .bd-acts {
   margin-top: 10px;

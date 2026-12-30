@@ -271,6 +271,8 @@ type Manager struct {
 	begun    map[string]time.Time
 	fails    map[string][]protocol.HandTask
 	wentOff  map[string]time.Time
+	// untold are the categories whose line stopped by itself while the user was not to be disturbed.
+	untold map[string]bool
 	// there are the devices that were online last.
 	there string
 	// makeMu is held while a new project is made.
@@ -513,7 +515,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
 		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), board: board{doing: map[string]string{}},
-		lineCall: make(chan struct{}, 1), tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, agentTemp: claudeTempDirs()}
+		lineCall: make(chan struct{}, 1), tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, untold: map[string]bool{}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
 		return nil, err
@@ -701,7 +703,7 @@ func (m *Manager) Subscribe(buffer int) (<-chan Notice, func()) {
 func (m *Manager) broadcast(n Notice) {
 	if n.Task != nil {
 		t := *n.Task
-		t.Hushed, t.KeptBy = m.hushed(t), m.keptBy(kinOf(t))
+		t.Hushed, t.KeptBy, t.LineStop = m.hushed(t), m.keptBy(kinOf(t)), m.lineStop(t)
 		n.Task = &t
 	}
 	m.subMu.Lock()
@@ -874,7 +876,7 @@ func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
 	list = slices.DeleteFunc(list, func(x protocol.Task) bool { return m.tasks[x.ID] == nil })
 	for i := range list {
 		list[i].BackgroundRunning = int(m.tasks[list[i].ID].inBackground.Load())
-		list[i].Hushed = m.hushed(list[i])
+		list[i].Hushed, list[i].LineStop = m.hushed(list[i]), m.lineStop(list[i])
 	}
 	return list, nil
 }

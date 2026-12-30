@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Thing } from '../../shared/board';
 import type { DeviceTask } from '../../shared/state';
+import { endingOf } from '../../shared/taskmenu';
 import type { Task } from '../../shared/types';
 import type { MenuItem } from './Menu';
 import { aTask } from './testtask';
@@ -12,11 +14,12 @@ const t = (over: Partial<Task> = {}): DeviceTask => ({
 });
 
 // menu lists the entries: what is off in brackets, with why.
-function menu(task: DeviceTask, online = true) {
+function menu(task: DeviceTask, online = true, ending?: 'end' | 'unend') {
   const got: string[] = [];
   const items = taskMenu(task, {
     me: 'u_me',
     online,
+    ending,
     onRename: () => got.push('rename'),
     onAct: (a) => got.push(a),
   });
@@ -73,6 +76,39 @@ describe('taskMenu', () => {
       '(归档)',
       '(删除)',
     ]);
+  });
+
+  it('begins with ending what has yet to be checked, or taking that back', () => {
+    const end = menu(t(), true, 'end');
+    expect(end.text[0]).toBe('结束');
+    expect(end.items[0].hint).toBe('不等检查了，不代表能用');
+    const back = menu(t(), true, 'unend');
+    expect(back.text[0]).toBe('撤回结束');
+    end.items[0].onPick?.();
+    back.items[0].onPick?.();
+    expect([...end.got, ...back.got]).toEqual(['end', 'unend']);
+    expect(menu(t(), false, 'end').text[1]).toBe('(结束)');
+  });
+
+  it('knows from the board which of the two there is', () => {
+    const thing = {
+      id: 'x',
+      key: 'x',
+      device: '',
+      title: 'x',
+      state: 'done',
+      column: 'done',
+      done_at: 'a',
+      created_at: '',
+      updated_at: '',
+      version: 1,
+    } satisfies Thing;
+    const finished = { ...thing, column: 'now', shows: 'finished' } as Thing;
+    const ended = { x: { was: finished, at: 'a' } };
+    expect(endingOf(finished, {})).toBe('end');
+    expect(endingOf(thing, ended)).toBe('unend');
+    expect(endingOf(thing, {})).toBeUndefined();
+    expect(endingOf(undefined, ended)).toBeUndefined();
   });
 
   it('does what it says', () => {

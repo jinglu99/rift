@@ -99,6 +99,8 @@ import type {
   TodoChange,
   TodoList,
   TodoTalk,
+  BossHands,
+  MoveTodoRequest,
 } from '../../shared/types';
 
 export type { Connection, DeviceNotice, Reply, ServiceState, TerminalEvent };
@@ -455,6 +457,18 @@ export type Rift = {
   // Has the task that did it go on with what is still wrong.
   // Has a new task do it at once.
   startTodo(device: string, id: string, version: number): Promise<Reply<Todo>>;
+  // Changes its place among what waits for room, takes it out of the line or puts it back.
+  moveTodo(
+    device: string,
+    id: string,
+    req: MoveTodoRequest,
+  ): Promise<Reply<Todo>>;
+  // Whether what waits for the boss of a category begins by itself.
+  setQueue(
+    device: string,
+    category: string,
+    on: boolean,
+  ): Promise<Reply<BossHands>>;
   todoBack(device: string, id: string, text: string): Promise<Reply<Todo>>;
   todoTalk(device: string, id: string): Promise<Reply<TodoTalk[]>>;
   // Asks about it; the answer is in the talk once the board changes.

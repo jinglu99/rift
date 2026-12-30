@@ -115,6 +115,32 @@ test('what a boss has to check is apart from what goes on, and what was not done
     .toBe(true);
   expect(await left(finished)).toBeLessThan(await left(next));
 
+  // Nobody has to wait for the check: it ends in its place, and can be taken back until the user leaves the board.
+  const end = finished.getByRole('button', { name: '结束：登录不再掉线' });
+  const undo = finished.getByRole('button', { name: '撤回：登录不再掉线' });
+  // What was open in the list still is, over the cards.
+  await board.getByRole('button', { name: '关上' }).click();
+  await end.click();
+  await expect(finished).toContainText('已结束，没检查过，未必能用');
+  await undo.click();
+  await expect(finished).toContainText('还不能用，检查完叫你');
+  await finished.getByRole('button', { name: /^登录不再掉线/ }).click();
+  const one = board.getByRole('region', { name: '登录不再掉线' });
+  await one.getByRole('button', { name: '结束：登录不再掉线' }).click();
+  await expect(one).toContainText('没检查过，未必能用，也不会再叫你试');
+  await expect(undo).toBeVisible();
+  await one.getByRole('button', { name: '撤回：登录不再掉线' }).click();
+  await expect(one).toContainText('“结束”是不等检查了');
+  await one.getByRole('button', { name: '关上' }).click();
+  await end.click();
+  await expect(undo).toBeVisible();
+  await page.locator('.boss-row .item').click();
+  await page.getByRole('button', { name: /^任务板/ }).click();
+  await expect(finished).toHaveCount(0);
+  await expect(board.getByRole('button', { name: /^已结束/ })).toContainText(
+    '登录不再掉线',
+  );
+
   const you = board.getByRole('region', { name: '等你' });
   await you.getByRole('button', { name: /^比较三种登录方式/ }).click();
   await board.getByRole('button', { name: '更多' }).click();

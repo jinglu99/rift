@@ -17,6 +17,7 @@ import { RightClick } from '@/components/input-view';
 import { Spinner } from '@/components/spinner';
 import { TextButton } from '@/components/text-button';
 import type { TaskListing } from '@/components/use-task-list';
+import { useSettled } from '@/components/use-settled';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -201,9 +202,14 @@ export function Small(props: {
   // What it is about, for who only hears it.
   hint: string;
   disabled?: boolean;
+  // It takes back what was done right here. The second tap of a double tap was meant for what stood there before.
+  undo?: boolean;
+  // What it stands on is filled itself.
+  deep?: boolean;
   onPress(): void;
 }) {
   const c = usePalette();
+  const settled = useSettled(props.label);
   return (
     <Pressable
       accessibilityRole="button"
@@ -211,11 +217,18 @@ export function Small(props: {
       accessibilityState={{ disabled: !!props.disabled }}
       disabled={props.disabled}
       hitSlop={6}
-      onPress={props.onPress}
+      onPress={() => {
+        if (!props.undo || settled()) props.onPress();
+      }}
       style={({ pressed }) => [
         styles.small,
+        props.undo && [styles.undo, { borderColor: c.borderStrong }],
         {
-          backgroundColor: c.fill,
+          backgroundColor: props.undo
+            ? undefined
+            : props.deep
+              ? c.separator
+              : c.fill,
           opacity: props.disabled ? 0.5 : pressed ? 0.7 : 1,
         },
       ]}
@@ -305,6 +318,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  undo: { borderWidth: 1 },
   smallText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   more: { paddingHorizontal: space.lg, alignItems: 'flex-start' },
   acts: {
