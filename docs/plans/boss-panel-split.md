@@ -1,7 +1,7 @@
 # 任务和单独聊：各自滚动，中间能拖
 
-> 日期：2026-12-30 ｜ 状态：图和方案已出，等负责人看图；没有写代码
-> 界面稿：`design/artboard/boss-panel-split/`；会改决策 [0228](../decisions/0228-work-and-talks-beside-the-boss.md) 第 1、4、9 条，定下来后新写一条
+> 日期：2026-12-30 ｜ 状态：负责人看图后同意三件都按推荐，已写完，还没合并；决策 [0269](../decisions/0269-the-line-between-work-and-talks.md)
+> 界面稿：`design/artboard/boss-panel-split/`；修改决策 [0228](../decisions/0228-work-and-talks-beside-the-boss.md) 第 1、4、9 条
 
 ## 现在是什么样
 
@@ -39,5 +39,5 @@
 
 ## 没核实的
 
-- 图是照现有样式画的静态图，在 Firefox 里看过；拖动的手感要做出来才知道。
+- 电脑端的拖动已在无头浏览器里用真实组件走过；手感还要用户自己试。
 - 手机上两块各自滑动，在小屏和大字下够不够用，要在真机上看。
