@@ -146,9 +146,18 @@ export function useBoards(p: {
     return () => window.removeEventListener('pagehide', flush);
   }, [keeper]);
 
+  const was = useRef<Boards>({});
+  const known = devices.length > 0;
   const boards = useMemo(
-    () => boardsOf(seen, { online, keeps: !isWeb(), now: new Date() }),
-    [seen, online],
+    () =>
+      (was.current = boardsOf(seen, {
+        online,
+        known,
+        keeps: !isWeb(),
+        now: new Date(),
+        was: was.current,
+      })),
+    [seen, online, known],
   );
   return { boards, failed, ended, names, put, forget };
 }

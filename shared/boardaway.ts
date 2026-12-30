@@ -60,11 +60,15 @@ function how(t: Thing): string {
 
 export const wasText = (t: Thing): string => `离线前：${how(t)}`;
 
-const UPDATING = '连上了，正在更新';
+// A name in Latin letters stands apart from what follows.
+const apart = (name: string, words: string) =>
+  `${name}${/[\w)]$/.test(name) ? ' ' : ''}${words}`;
 
 // offPlace is which device it is on, on its card, and offRow all there is to say of it in a list.
 export const offPlace = (t: Thing, name: Name): string =>
-  `${name(t.device)}${t.off?.back ? UPDATING : '离线'}`;
+  t.off?.back
+    ? `${name(t.device)}，正在读最新的`
+    : apart(name(t.device), '离线');
 
 export const offRow = (t: Thing, name: Name): string =>
   `${offPlace(t, name)}，${wasText(t)}`;
@@ -82,9 +86,9 @@ export function offBar(
   const at = t.off ? seenAt(t.off, now) : '';
   return {
     title: t.off?.back
-      ? `「${name(t.device)}」${UPDATING}`
+      ? `正在读「${name(t.device)}」上最新的`
       : `「${name(t.device)}」离线了`,
-    until: `连上后才能${act ? `点「${act.label}」` : '操作'}`,
+    until: `${t.off?.back ? '读到' : '连上'}后才能${act ? `点「${act.label}」` : '操作'}`,
     text: `上面是${/^\d+:/.test(at) ? '今天 ' : ''}${at} 看到的样子，那以后可能变过。`,
   };
 }
@@ -148,7 +152,7 @@ export function awayNotes(p: {
       `${of(none)}离线，${seenAt(none[0].off, now)} 看到时这里没有它的事`,
     );
   else if (none.length) out.push(`${of(none)}离线，最后看到时这里没有它们的事`);
-  if (back.length) out.push(`${of(back)}${UPDATING}`);
+  if (back.length) out.push(`正在读${of(back)}上最新的`);
   return out;
 }
 
@@ -160,11 +164,11 @@ export function awayHead(p: {
   known: boolean;
 }): { title: string; sub: string } {
   const open = p.shown.filter(isOpen);
-  const then = asks(open);
+  const then = asks(open.filter((t) => !t.off?.long));
   return {
     title: p.known ? '电脑都离线了' : '正在连接电脑',
     sub: !Object.keys(p.boards).length
-      ? '连上后才能看到上面的事'
+      ? '连上后才能看'
       : !open.length
         ? '连上后才能处理。最后看到时这里没有事'
         : `连上后才能处理。下面是最后看到的样子${then ? `，当时有 ${then} 件等你` : ''}`,

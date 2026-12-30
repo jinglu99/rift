@@ -92,28 +92,49 @@ const offFor = (b: SeenBoard, now: Date, back: boolean): Off | undefined => {
 };
 
 // boardsOf are the boards to show. Without keeps only what is there now: the web may be open on somebody else's computer
-// (decision 0130).
+// (decision 0130). Until it is known which devices are there, none is said to be away. was is what this gave before: what is
+// still so stays the same object.
 export function boardsOf(
   seen: SeenBoards,
-  p: { online: (device: string) => boolean; keeps: boolean; now: Date },
+  p: {
+    online: (device: string) => boolean;
+    known?: boolean;
+    keeps: boolean;
+    now: Date;
+    was?: Boards;
+  },
 ): Boards {
   const out: Boards = {};
   for (const [d, b] of Object.entries(seen)) {
-    const up = p.online(d);
-    if (up && b.live) out[d] = b.list;
-    else if (p.keeps) {
-      const off = offFor(b, p.now, up);
-      if (off)
-        out[d] = {
-          ...b.list,
-          // Nobody can say how much is at work there now.
-          hands: undefined,
-          off,
-          ...(b.kinds ? { kinds: b.kinds } : {}),
-        };
+    if (b.live && p.online(d)) {
+      out[d] = b.list;
+      continue;
     }
+    const off = p.keeps && offFor(b, p.now, p.known === false || p.online(d));
+    if (!off) continue;
+    const was = p.was?.[d];
+    out[d] =
+      was?.off &&
+      was.todos === b.list.todos &&
+      was.off.at === off.at &&
+      was.off.back === off.back &&
+      was.off.long === off.long
+        ? was
+        : {
+            ...b.list,
+            // Nobody can say how much is at work there now.
+            hands: undefined,
+            off,
+            ...(b.kinds ? { kinds: b.kinds } : {}),
+          };
   }
-  return out;
+  const { was } = p;
+  const ids = Object.keys(out);
+  return was &&
+    ids.length === Object.keys(was).length &&
+    ids.every((d) => out[d] === was[d])
+    ? was
+    : out;
 }
 
 type Stored = {

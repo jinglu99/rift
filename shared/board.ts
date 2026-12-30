@@ -27,8 +27,8 @@ export type Thing = Todo & {
   kind?: string;
 };
 
-// When a board was last seen. back is that its device is there again and has yet to say how it is now, and long that it
-// was not there for a week.
+// When a board was last seen. back is that its device is there, or may be, and has yet to say how it is now, and long that
+// it was not there for a week.
 export type Off = { at: string; back?: boolean; long?: boolean };
 
 export type Board = TodoList & { off?: Off; kinds?: Record<string, string> };

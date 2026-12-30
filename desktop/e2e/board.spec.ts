@@ -204,13 +204,15 @@ test('what is on a computer that went away stays in its column, grey and with no
   const you = board.getByRole('region', { name: '等你' });
   const card = you.getByRole('article').filter({ hasText: '那台的事' });
   await toBoard();
-  await expect(card).toContainText('box · 你加的', { timeout: 20_000 });
+  await expect(card).toContainText(/box · .*你加的/, {
+    timeout: 20_000,
+  });
   await expect(card.getByRole('button', { name: '同意' })).toBeVisible();
   await expect(page.getByLabel('2 件等你')).toBeVisible();
 
   await box.stop();
   const grey = async () => {
-    await expect(card).toContainText('box离线', { timeout: 60_000 });
+    await expect(card).toContainText('box 离线', { timeout: 60_000 });
     await expect(card).toContainText('离线前：要你同意才开始');
     await expect(card.getByRole('button')).toHaveCount(1);
     await expect(

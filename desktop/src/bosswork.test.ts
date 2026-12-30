@@ -292,8 +292,10 @@ describe('bossWork', () => {
     expect(count(at('finished', { hours: 90 }))).toEqual([0, 0, 1]);
     // At it again before the board says so.
     expect(count(at('finished', { status: 'running' }))).toEqual([0, 1, 0]);
-    // Its device went away: it is not over for that.
-    expect(count(at('finished', { on: 'away' }))).toEqual([0, 0, 1]);
+    // Its device went away: it is in no count then (decision 0279), and not over for that.
+    const gone = at('finished', { on: 'away' });
+    expect(count(gone)).toEqual([0, 0, 0]);
+    expect(ids(work(...gone).unchecked)).toEqual(['x']);
     expect(count(at('finished', { on: 'away', status: 'running' }))).toEqual([
       0, 0, 0,
     ]);
@@ -310,6 +312,7 @@ describe('bossWork', () => {
     const last = { ...t('f', { on: 'away' }), unchecked: true };
     expect(ids(work([last]).unchecked)).toEqual(['f']);
     expect(work([last]).unchecked[0].stage).toBe('finished');
+    expect(work([last]).finished).toBe(0);
     // A device that is there says so itself.
     const here = { ...t('f', { on: 'd1' }), unchecked: true };
     expect(ids(work([here]).unchecked)).toEqual([]);

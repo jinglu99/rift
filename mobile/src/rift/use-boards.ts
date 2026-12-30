@@ -162,9 +162,18 @@ export function useBoards(p: {
     return () => sub.remove();
   }, [keeper]);
 
+  const was = useRef<Boards>({});
+  const known = !!devices;
   const boards = useMemo(
-    () => boardsOf(seen, { online, keeps: true, now: new Date() }),
-    [seen, online],
+    () =>
+      (was.current = boardsOf(seen, {
+        online,
+        known,
+        keeps: true,
+        now: new Date(),
+        was: was.current,
+      })),
+    [seen, online, known],
   );
   return { boards, failed, ended, names, putTodo, forgetBoards };
 }

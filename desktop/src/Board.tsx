@@ -536,9 +536,22 @@ export function BoardPage(props: {
     </LongLine>
   ));
   const side = lost ? (
-    <p className="bd-none" role="status">
-      「{name(lost)}」离线了，连上后才能看这件事
-    </p>
+    <section className="bd-detail">
+      {view === 'cards' && (
+        <button
+          className="hbtn icon plain bd-close"
+          aria-label="关上"
+          onClick={() => setPicked(null)}
+        >
+          <Icon name="close" />
+        </button>
+      )}
+      <div className="bd-in">
+        <p className="bd-lost" role="status">
+          「{name(lost)}」离线了，连上后才能看这件事
+        </p>
+      </div>
+    </section>
   ) : (
     detail
   );
@@ -811,7 +824,7 @@ function OffCard(props: {
           {offPlace(t, props.name)}
         </span>
         <span className="grow" />
-        {t.off && `${seenAt(t.off, props.now)} 看到的`}
+        {t.off && <time>{seenAt(t.off, props.now)} 看到的</time>}
       </footer>
     </article>
   );
@@ -968,9 +981,10 @@ function Card(props: {
       </button>
       {place !== 'now' && <Acts list={actsOf(t).main} onAct={props.onAct} />}
       <footer>
-        {[props.where, props.kind, originOf(t)].filter(Boolean).join(' · ')}
-        <span className="grow" />
-        {relativeTime(t.updated_at, now)}
+        <span className="grow">
+          {[props.where, props.kind, originOf(t)].filter(Boolean).join(' · ')}
+        </span>
+        <time>{relativeTime(t.updated_at, now)}</time>
       </footer>
     </article>
   );

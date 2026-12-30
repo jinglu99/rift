@@ -658,6 +658,11 @@
   color: var(--color-ink-3);
   opacity: 1;
 }
+.bd-lost {
+  margin: 0;
+  font: 400 14px/22px var(--font-sans);
+  color: var(--color-ink-2);
+}
 .bd-longoff {
   display: flex;
   align-items: center;
@@ -731,6 +736,12 @@
   margin-top: 10px;
   font: 400 12px/18px var(--font-sans);
   color: var(--color-ink-3);
+}
+.bd-card footer > .grow {
+  min-width: 0;
+}
+.bd-card footer > time {
+  flex: none;
 }
 .bd-cards > .bd-done {
   margin: 0 28px;

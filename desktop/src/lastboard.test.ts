@@ -95,6 +95,33 @@ describe('the boards of devices that come and go', () => {
     expect(at(30)).toBeUndefined();
   });
 
+  it('are not said to be away before it is known which devices are there', () => {
+    const gone = wentOff(box, on(), {});
+    const b = boardsOf(gone, {
+      online: nobody,
+      known: false,
+      keeps: true,
+      now: later(9 * DAY),
+    });
+    expect(b.d1?.off).toEqual({ at: now.toISOString(), back: true });
+  });
+
+  it('are the same as before while nothing about them changed', () => {
+    const gone: SeenBoards = {
+      ...wentOff(box, on(), {}),
+      d2: seen(list(todo('b'))),
+    };
+    const p = { online: on('d2'), keeps: true, now };
+    const first = boardsOf(gone, p);
+    expect(boardsOf(gone, { ...p, now: later(1), was: first })).toBe(first);
+    const next = boardsOf(gone, { ...p, online: on('d1', 'd2'), was: first });
+    expect(next.d1).not.toBe(first.d1);
+    expect(next.d2).toBe(first.d2);
+    expect(boardsOf(forgot(gone, ['d2']), { ...p, was: first })).not.toBe(
+      first,
+    );
+  });
+
   it('leave alone what did not change, so that nothing is drawn again', () => {
     expect(wentOff(box, on('d1'), {})).toBe(box);
     expect(forgot(box, ['d9'])).toBe(box);

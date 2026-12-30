@@ -118,7 +118,7 @@ export function bossWork(
     !goes(t) &&
     placed(t) === 'finished';
   // What its board said when its device was last there: how it is now nobody knows, so it is in no count (decision 0279).
-  const known = (t: DeviceTask) => !thingOf(t)?.off;
+  const known = (t: DeviceTask) => online(t.device) && !thingOf(t)?.off;
   const wasOpen = (t: DeviceTask) => {
     const thing = thingOf(t);
     return (

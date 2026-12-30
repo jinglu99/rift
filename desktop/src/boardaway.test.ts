@@ -100,10 +100,11 @@ describe('a thing of a device that is away', () => {
       '书房电脑离线，离线前：做好了，等你看',
     );
     expect(offPlace(thing(), name)).toBe('书房电脑离线');
+    expect(offPlace(thing(), () => 'MacBook')).toBe('MacBook 离线');
     expect(seenAt(off, now)).toBe('14:05');
     expect(seenAt(off, new Date('2026-12-31T09:00:00'))).toBe('昨天 14:05');
     expect(offPlace(thing({}, { at, back: true }), name)).toBe(
-      '书房电脑连上了，正在更新',
+      '书房电脑，正在读最新的',
     );
   });
 
@@ -229,7 +230,7 @@ describe('the board with a device away', () => {
         name,
         now,
       }),
-    ).toEqual(['「书房电脑」连上了，正在更新']);
+    ).toEqual(['正在读「书房电脑」上最新的']);
   });
 
   it('says that all are off instead of that there is nothing', () => {
@@ -248,7 +249,7 @@ describe('the board with a device away', () => {
     // Nothing is kept on the web, and nothing was seen yet on a new phone.
     expect(awayHead({ boards: {}, shown: [], known: true })).toEqual({
       title: '电脑都离线了',
-      sub: '连上后才能看到上面的事',
+      sub: '连上后才能看',
     });
   });
 
@@ -330,6 +331,11 @@ describe('a device that was not there for a week', () => {
     ]);
     expect(ids(longAway(all, name, now)[0].things)).toEqual(['p', 'q', 'r']);
     expect(awayNotes({ boards, shown: all, name, now })).toEqual([]);
+    // Its line says how much waited there; the title is about what is below it.
+    const only = { d1: { off, todos: [todo('m', test_)] }, d3: boards.d3 };
+    expect(
+      awayHead({ boards: only, shown: things(only), known: true }).sub,
+    ).toContain('当时有 1 件等你');
   });
 });
 

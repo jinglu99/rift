@@ -170,7 +170,7 @@ it('is replaced by how things are now once the computer is back', async () => {
   );
   await f.setDevices([desk(), study()]);
   // Not to be acted on before the computer has said how it is.
-  expect(part('等你').getByText(/^书房电脑连上了，正在更新/)).toBeTruthy();
+  expect(part('等你').getByText(/^书房电脑，正在读最新的/)).toBeTruthy();
   expect(screen.getAllByRole('button', { name: '没问题' })).toHaveLength(1);
   await act(async () =>
     answer({ todos: [{ ...member, title: '会员分四级', version: 3 }] }),
