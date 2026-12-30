@@ -1040,6 +1040,13 @@ func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin,
 			return "", &UserError{"它改了代码，或者看不出有没有改。请在 ready 里写用户怎么试，写了才会给用户看"}
 		}
 	}
+	// A boss on another device may be of an earlier Rift, whose tool has no said; one of today knows of it anyway.
+	inWords := func(hint string) string {
+		if me.device != "" || !me.bossy() {
+			return ""
+		}
+		return hint
+	}
 	said := "已改好。"
 	t, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(t *protocol.Todo) error {
 		if ch.Major != nil && t.Major != "" && strings.TrimSpace(*ch.Major) == "" {
@@ -1082,7 +1089,7 @@ func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin,
 			case !added:
 				return &UserError{"用户加的事只有用户能放下"}
 			case t.State != protocol.TodoNext:
-				return &UserError{"已经在做的事，要放下先问用户。他已经说过先不做的，把原话抄进 said"}
+				return &UserError{"已经在做的事，要放下先问用户。" + inWords("他已经说过先不做的，把原话抄进 said")}
 			case t.Note == "":
 				return &UserError{"放进暂时不做要在 note 里写原因"}
 			}
@@ -1100,7 +1107,7 @@ func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin,
 				return nil
 			}
 			t.Ready = orElse(t.Ready, lookAndSay)
-			said = "已放到“等你”。用户点“没问题”才算结束；他在对话里已经说可以的，把原话抄进 said 收走。"
+			said = "已放到“等你”，用户点“没问题”才算结束。" + inWords("他在对话里已经说可以的，把原话抄进 said 收走。")
 			return nil
 		}
 		return &UserError{"不做一件事要由用户定，你可以建议他"}

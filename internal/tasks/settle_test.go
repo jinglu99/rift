@@ -254,7 +254,15 @@ func TestCodeIsTakenAwayOnlyOnceItWasTried(t *testing.T) {
 	d.bids(t, "付款页可以了")
 	d.refuses(t, x.ID, done, "付款页可以了", "先写 ready")
 
-	d.invites(t, x.ID, "打开付款页付一次")
+	// It was written elsewhere, so that nobody told them here how to try it.
+	how := "打开付款页付一次"
+	if _, err := d.says(t, x.ID, protocol.TodoChange{Ready: &how}); err != nil {
+		t.Fatal(err)
+	}
+	d.bids(t, "付款页试过，没问题")
+	d.refuses(t, x.ID, done, "付款页试过，没问题", "还没写明用户怎么试")
+
+	d.invites(t, x.ID, how)
 	d.refuses(t, x.ID, done, "付款页可以了", "写明怎么试之前")
 	d.bids(t, "付款页的图不错")
 	d.refuses(t, x.ID, done, "付款页的图不错", "图或方案")
