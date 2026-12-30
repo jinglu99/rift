@@ -347,6 +347,11 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 		}
 		if moved = err == nil; moved {
 			req.TodoID, req.Title, req.OffBoard = "", t.Title, false
+			if goesWhole(t) {
+				var old []string
+				open, old = takers(open)
+				whys = append(whys, old...)
+			}
 		}
 	}
 	c := protocol.HubCall{Caller: m.callerOf(from, me, category, said), Check: true, Place: &place, Request: req}
@@ -373,6 +378,9 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 		return "", &UserError{text}
 	}
 	d := best.from
+	if moved && d.Info.MovesTodos {
+		return m.moveAway(ctx, from, d, c, todo)
+	}
 	placed := func(string) {}
 	if moved {
 		t, done, err := m.holdTodo(ctx, todo, false)
@@ -421,6 +429,7 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 		if err := m.DeleteTodo(ctx, todo); err != nil {
 			log.Printf("drop %s, which is on another device now: %v", todo, err)
 		}
+		ans.Text += "「" + d.Info.Name + "」上的 Rift 是旧版，任务板上只带过去了标题，说明和原因写在给它的要求里。"
 	}
 	return ans.Text + leftBehind(d, len(req.Images), ans.Images), nil
 }
@@ -469,6 +478,9 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		if cat.Models != nil && cat.Models.On && !me.users && !m.keepsLimits(device) {
 			return none, &UserError{"那台设备上的 Rift 太旧，不认识「" + cat.Ways.Name + "」的模型名单，更新后再试"}
 		}
+	}
+	if h := c.Handover; h != nil && h.Ask != protocol.HandoverMove {
+		return m.handover(ctx, me, *h)
 	}
 	if c.Find != "" {
 		return m.hasHere(ctx, me, c.Find), nil
@@ -592,7 +604,13 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 			return ans, &UserError{why}
 		}
 		from.PermissionMode = m.farMode(c.Caller, me)
-		child, serr := m.startHere(ctx, from, me, dir, from.PermissionMode, c.Caller.Said, req)
+		var child protocol.Task
+		var serr error
+		if c.Handover != nil {
+			child, serr = m.startMoved(ctx, from, me, dir, c)
+		} else {
+			child, serr = m.startHere(ctx, from, me, dir, from.PermissionMode, c.Caller.Said, req)
+		}
 		if serr != nil {
 			return ans, serr
 		}

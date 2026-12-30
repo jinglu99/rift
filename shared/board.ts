@@ -58,14 +58,42 @@ export const uncheckedTasks = (boards: Boards): Set<string> =>
 export const doingNow = (boards: Boards, task: string): string =>
   things(boards).find((t) => t.task_id === task)?.card?.doing ?? '';
 
-export const things = (boards: Boards): Thing[] =>
-  Object.entries(boards).flatMap(([device, list]) =>
+export function things(boards: Boards): Thing[] {
+  const all = Object.entries(boards).flatMap(([device, list]) =>
     (list?.todos ?? []).map((t) => ({
       ...t,
       device,
       key: thingKey(device, t.id),
     })),
   );
+  // What has arrived on another device may still be on its way here, until that is known.
+  const there = new Set(all.filter((t) => !t.moving).map((t) => t.id));
+  return all.filter((t) => !t.moving || !there.has(t.id));
+}
+
+// thingAt is the one with key, also once it has gone to another device: it keeps its id.
+export const thingAt = (
+  list: Thing[],
+  key: string | null | undefined,
+): Thing | undefined =>
+  key
+    ? (list.find((t) => t.key === key) ??
+      list.find(
+        (t) => !!t.came && t.id === key.slice(key.lastIndexOf('/') + 1),
+      ))
+    : undefined;
+
+// movingText says of a thing that goes to another device how that stands, and why there is nothing to do about it.
+export function movingText(t: Todo): { now: string; why: string } | undefined {
+  if (!t.moving) return undefined;
+  const to = `正在交给「${t.moving.device || '另一台设备'}」`;
+  return t.moving.unsure
+    ? {
+        now: `${to}，断开了`,
+        why: '还不知道它接到没有。连上后自动核对，先别另外开始。',
+      }
+    : { now: to, why: '接到以后就在那台设备上开始。' };
+}
 
 // placeOf is the column a thing is in. A riftd from before has what is finished among what is being done.
 export function placeOf(t: Todo): TodoColumn {
@@ -243,6 +271,7 @@ export function noteOf(t: Thing, now: Date): string {
     case 'finished':
       return unchecked;
     case 'next':
+      if (t.moving) return movingText(t)?.now ?? '';
       // It was tried and could not be begun.
       if (t.auto && t.note) return t.note;
       return t.approved ? '你同意了，可以开始' : t.why || t.text || '还没人做';
@@ -278,6 +307,7 @@ export function partsOf(t: Thing): [string, string][] {
       '现在怎样',
       wait === 'stopped' || wait === 'replaced' ? waitText(t) : undefined,
     ],
+    [movingText(t)?.now ?? '', movingText(t)?.why],
     ['为什么换', wait === 'replaced' ? t.replace_ask?.why : undefined],
     ['怎么看', t.ready],
     ['结果', place === 'finished' ? undefined : t.result],
@@ -380,6 +410,10 @@ export function actsOf(t: Thing): {
   main: BoardChoice[];
   more: BoardChoice[];
 } {
+  // Its device takes no change until it is known where the thing is.
+  if (t.moving) return { main: [], more: [] };
+  // Its device takes no change until it is known where the thing is.
+  if (t.moving) return { main: [], more: [] };
   const later: BoardChoice = { act: 'later', label: '暂时不做' };
   const drop: BoardChoice = { act: 'drop', label: '不做了' };
   const remove: BoardChoice = { act: 'delete', label: '删除' };

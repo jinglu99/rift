@@ -63,7 +63,7 @@ func (e *unsureError) Unwrap() error { return e.UserError }
 
 // lined is whether t begins by itself once it is its turn.
 func lined(t protocol.Todo) bool {
-	return t.State == protocol.TodoNext && t.Queue != nil && !t.Queue.Off && !waitsForYes(t)
+	return t.Moving == nil && t.State == protocol.TodoNext && t.Queue != nil && !t.Queue.Off && !waitsForYes(t)
 }
 
 // inLineFor is what waits for the boss of a category, what goes first at the front.
@@ -101,7 +101,7 @@ func aheadOf(todos []protocol.Todo) map[string]int {
 
 // pending is whether another device was asked to make the task for t, and nobody knows yet whether it did.
 func pending(t protocol.Todo) bool {
-	return t.Queue != nil && t.Queue.DeviceID != "" && !t.Queue.Unsure
+	return t.Moving != nil || t.Queue != nil && t.Queue.DeviceID != "" && !t.Queue.Unsure
 }
 
 // leaveLine settles what is to become of what a boss wrote once t is no longer to begin by itself.
@@ -171,6 +171,7 @@ func (m *Manager) lineLoop(every time.Duration) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
+		m.settleMoves(m.cloneCtx)
 		m.fillHands(m.cloneCtx)
 		select {
 		case <-m.cloneCtx.Done():
@@ -390,7 +391,7 @@ func (m *Manager) beginLined(ctx context.Context, c protocol.Category, t protoco
 		}
 	}
 	if req.OffBoard {
-		if err := m.opt.Store.DeleteTodo(ctx, t.ID); err != nil && !errors.Is(err, store.ErrNoTodo) {
+		if err := m.dropTodo(ctx, t); err != nil && !errors.Is(err, store.ErrNoTodo) {
 			return err
 		}
 		t.State = protocol.TodoDropped
@@ -451,6 +452,11 @@ func (m *Manager) notBegun(ctx context.Context, t protocol.Todo, from protocol.T
 	ctx = context.WithoutCancel(ctx)
 	if m.closing.Load() {
 		// Not for a reason of its own: riftd looks again when it is back.
+		return why
+	}
+	var moving *movingError
+	if errors.As(why, &moving) {
+		// The board says so, until settleMoves knows more.
 		return why
 	}
 	var unsure *unsureError
@@ -559,7 +565,7 @@ func (m *Manager) lookThere(ctx context.Context, c protocol.Category, t protocol
 		if err := m.opt.Store.PutAway(ctx, store.Away{TaskID: q.TaskID, ParentID: from.ID, DeviceID: q.DeviceID, Title: title}); err != nil {
 			return true, err
 		}
-		if err := m.opt.Store.DeleteTodo(ctx, t.ID); err != nil && !errors.Is(err, store.ErrNoTodo) {
+		if err := m.dropTodo(ctx, t); err != nil && !errors.Is(err, store.ErrNoTodo) {
 			return true, err
 		}
 		gone := t
@@ -918,6 +924,9 @@ func (m *Manager) startLined(ctx context.Context, t protocol.Todo) (protocol.Tod
 		now.State, now.Queue, now.Column = protocol.TodoDoing, nil, protocol.ColumnNow
 		return now, nil
 	}
+	if err == nil && after.Moving != nil {
+		return protocol.Todo{}, todoErr(store.ErrTodoMoving)
+	}
 	if err == nil && pending(after) {
 		return protocol.Todo{}, &UserError{after.Queue.Stuck}
 	}
@@ -926,6 +935,9 @@ func (m *Manager) startLined(ctx context.Context, t protocol.Todo) (protocol.Tod
 
 // settleLine finds out, as riftd starts, what became of t, which was about to begin when it stopped; true when it began.
 func (m *Manager) settleLine(ctx context.Context, t protocol.Todo) (bool, error) {
+	if t.Moving != nil {
+		return true, m.moveLost(ctx, t.ID)
+	}
 	q := t.Queue
 	if q == nil || q.TaskID == "" {
 		return false, nil
@@ -937,7 +949,7 @@ func (m *Manager) settleLine(ctx context.Context, t protocol.Todo) (bool, error)
 	}
 	switch {
 	case away, here && q.Start.Request.OffBoard:
-		return true, m.opt.Store.DeleteTodo(ctx, t.ID)
+		return true, m.dropTodo(ctx, t)
 	case here:
 		_, err := m.opt.Store.ChangeTodo(ctx, t.ID, 0, func(t *protocol.Todo) error {
 			t.State, t.TaskID, t.Queue = protocol.TodoDoing, q.TaskID, nil

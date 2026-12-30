@@ -517,3 +517,25 @@ describe('one thing', () => {
     expect(screen.getByText('这件事不在任务板上了。')).toBeTruthy();
   });
 });
+
+describe('something that goes to another device', () => {
+  const moving = {
+    device_id: 'nB',
+    task_id: 't_1',
+    at: '2026-12-26T08:00:00Z',
+    device: '客厅电脑',
+    unsure: true,
+  };
+
+  it.each(['list', 'cards'])('offers nothing to do in %s', async (view) => {
+    local.setItem('rift.board.view', view);
+    await begin([todo('m', '换掉旧的短信服务', { moving })]);
+    expect(screen.getByText('正在交给「客厅电脑」，断开了')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '开始做' })).toBeNull();
+    await press(/^换掉旧的短信服务/);
+    expect(
+      screen.getByText('还不知道它接到没有。连上后自动核对，先别另外开始。'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '更多' })).toBeNull();
+  });
+});

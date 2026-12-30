@@ -36,7 +36,9 @@ type lan struct {
 	// slow holds up the first result on its way until it is closed; begun is closed once that is so.
 	slow, begun chan struct{}
 	// lose drops the answers to that many calls that were done.
-	lose  int
+	lose int
+	// miss keeps that many starts from getting there at all.
+	miss  int
 	calls []string
 	// blind are those no image is got from, nil until a test has some; fake stands for any that is.
 	blind map[string]bool
@@ -66,7 +68,7 @@ func (p peerOf) List() []protocol.Device {
 			if a, ok := p.l.devs[n].opt.Adapters[0].(tap); ok {
 				agents = append(agents, a.Detect(context.Background()))
 			}
-			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Agents: agents, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n], TellsAskers: !p.l.old[n], TellsProjects: !p.l.old[n], MakesProjects: !p.l.old[n], ModelLimits: !p.l.old[n], Queues: !p.l.old[n], SharesProjects: !p.l.old[n]}})
+			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Agents: agents, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n], TellsAskers: !p.l.old[n], TellsProjects: !p.l.old[n], MakesProjects: !p.l.old[n], ModelLimits: !p.l.old[n], Queues: !p.l.old[n], SharesProjects: !p.l.old[n], MovesTodos: !p.l.old[n]}})
 		}
 	}
 	return out
@@ -99,6 +101,12 @@ func (p peerOf) Call(ctx context.Context, device string, c protocol.HubCall) (an
 		return protocol.HubAnswer{}, err
 	}
 	p.l.mu.Lock()
+	asks := c.Check || c.Find != "" || c.Request.Action == protocol.HubTodos || c.Handover != nil && c.Handover.Ask != protocol.HandoverMove
+	if p.l.miss > 0 && !asks {
+		p.l.miss--
+		p.l.mu.Unlock()
+		return protocol.HubAnswer{}, errors.New("cut off")
+	}
 	capped, old := p.l.capped[strings.TrimPrefix(device, "d_")], p.l.old[strings.TrimPrefix(device, "d_")]
 	p.l.mu.Unlock()
 	if old && c.Request.Action == protocol.HubList {
@@ -117,7 +125,7 @@ func (p peerOf) Call(ctx context.Context, device string, c protocol.HubCall) (an
 	ans, err = m.HubCall(ctx, "d_"+p.me, c)
 	p.l.mu.Lock()
 	defer p.l.mu.Unlock()
-	if p.l.lose > 0 && !c.Check && c.Find == "" && c.Request.Action != protocol.HubTodos {
+	if p.l.lose > 0 && !asks {
 		p.l.lose--
 		return protocol.HubAnswer{}, errors.New("cut off")
 	}

@@ -122,6 +122,10 @@ type Todo struct {
 	Ask *TodoAsk `json:"ask,omitempty"`
 	// Queue is set while it waits for room, or was taken out of the line (decision 0270). It shows among what is next.
 	Queue *TodoQueue `json:"queue,omitempty"`
+	// Moving is set while it goes to another device; Came is the TaskID of the move by which it came from one (decision
+	// 0278).
+	Moving *TodoMove `json:"moving,omitempty"`
+	Came   string    `json:"came,omitempty"`
 }
 
 // TodoAsk is how a boss brought something major to the user: its card shows in that conversation too, not only on the

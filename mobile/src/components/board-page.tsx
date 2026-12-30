@@ -12,6 +12,7 @@ import {
   endsAs,
   headline,
   kindOf,
+  movingText,
   noteOf,
   openColumns,
   originOf,
@@ -349,6 +350,32 @@ function Card(props: {
         ? t.ready
         : noteOf(t, now);
   const bad = wait === 'stopped' && t.halt?.why === 'error';
+  const moving = movingText(t);
+  if (moving)
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t.title}，${moving.now}`}
+        onPress={() => openThing(t)}
+        style={[
+          styles.slim,
+          { backgroundColor: c.code, borderColor: c.separator },
+        ]}
+      >
+        <Text style={[styles.rowTitle, { color: c.text }]}>{t.title}</Text>
+        <View style={styles.slimNote}>
+          <Mark t={t} />
+          <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
+            {moving.now}
+          </Text>
+        </View>
+        {t.moving?.unsure && (
+          <Text style={[styles.note, { color: c.textSecondary }]}>
+            {moving.why}
+          </Text>
+        )}
+      </Pressable>
+    );
   // Nothing is asked of the user about it, so it takes less room.
   if (place === 'finished')
     return (

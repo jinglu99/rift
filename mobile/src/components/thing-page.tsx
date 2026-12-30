@@ -7,6 +7,7 @@ import {
   placeOf,
   quickAsks,
   type Thing,
+  thingAt,
   thingKey,
   things,
 } from '@shared/board';
@@ -50,18 +51,21 @@ import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // ThingPage is one thing on the board in full, with the talk about it.
-export function ThingPage({ device, id }: { device: string; id: string }) {
+export function ThingPage(props: { device: string; id: string }) {
+  const { id } = props;
   const c = usePalette();
   const { boards, deviceName, deviceOnline, order, state } = useTaskStore();
   const now = useNow();
   const t = useMemo(
-    () => things(boards).find((x) => x.key === thingKey(device, id)),
-    [boards, device, id],
+    () => thingAt(things(boards), thingKey(props.device, id)),
+    [boards, props.device, id],
   );
   // Older ones that are done are not in what is held.
   const [last, setLast] = useState<Thing>();
   if (t && t !== last) setLast(t);
   const shown = t ?? last;
+  // It may have gone to another one while it is open.
+  const device = shown?.device ?? props.device;
   const { act, dialog, error } = useBoardActs(goBack);
   const ask = useAsk();
   const talk = useRead<TodoTalk[]>(routes.todoTalk(device, id));
@@ -108,11 +112,13 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
           title=""
           back={{ go: goBack }}
           right={
-            <IconButton
-              icon="more"
-              label="更多"
-              onPress={() => setMenu(true)}
-            />
+            shown.moving ? undefined : (
+              <IconButton
+                icon="more"
+                label="更多"
+                onPress={() => setMenu(true)}
+              />
+            )
           }
         />
         <ScrollView

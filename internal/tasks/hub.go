@@ -894,7 +894,7 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 				return protocol.Task{}, err
 			}
 		}
-		if todo, placed, err = m.holdTodo(ctx, req.TodoID, false); err != nil {
+		if todo, placed, err = m.holdFor(ctx, req.TodoID, req.NewID); err != nil {
 			return protocol.Task{}, err
 		}
 		text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)

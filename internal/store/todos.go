@@ -111,6 +111,15 @@ func (s *Store) AddTodo(ctx context.Context, t protocol.Todo) (protocol.Todo, er
 // fails. version, unless 0, has to be what it is at. change has the only connection to the database: it must neither use
 // that nor wait for a lock whose holder may.
 func (s *Store) ChangeTodo(ctx context.Context, id string, version int64, change func(*protocol.Todo) error) (protocol.Todo, error) {
+	return s.changeTodo(ctx, id, version, func(t *protocol.Todo) error {
+		if t.Moving != nil {
+			return ErrTodoMoving
+		}
+		return change(t)
+	})
+}
+
+func (s *Store) changeTodo(ctx context.Context, id string, version int64, change func(*protocol.Todo) error) (protocol.Todo, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return protocol.Todo{}, fmt.Errorf("change todo: %w", err)
@@ -156,12 +165,12 @@ func (s *Store) ChangeTodo(ctx context.Context, id string, version int64, change
 }
 
 func (s *Store) DeleteTodo(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM todos WHERE id=?`, id)
+	res, err := s.db.ExecContext(ctx, `DELETE FROM todos WHERE id=? AND json_extract(data, '$.moving') IS NULL`, id)
 	if err != nil {
 		return fmt.Errorf("delete todo: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNoTodo
+		return s.notMoving(ctx, id)
 	}
 	return nil
 }

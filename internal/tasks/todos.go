@@ -185,6 +185,11 @@ func (m *Manager) shown(ctx context.Context, t protocol.Todo, at doers) (protoco
 		shows = protocol.ColumnYou
 	}
 	t.Shows = protocol.TodoColumn(orElse(string(shows), string(t.Column)))
+	if t.Moving != nil {
+		mv := *t.Moving
+		mv.Device = m.deviceName(mv.DeviceID)
+		t.Moving = &mv
+	}
 	t.Ask = m.askShown(t)
 	return t, nil
 }
@@ -286,7 +291,7 @@ func (m *Manager) oneShown(ctx context.Context, t protocol.Todo, err error) (pro
 }
 
 func todoErr(err error) error {
-	if errors.Is(err, store.ErrTodoMoved) {
+	if errors.Is(err, store.ErrTodoMoved) || errors.Is(err, store.ErrTodoMoving) {
 		return &UserError{err.Error()}
 	}
 	return err
@@ -451,8 +456,8 @@ func (m *Manager) DeleteTodo(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if err := m.opt.Store.DeleteTodo(ctx, id); err != nil {
-		return err
+	if err := m.dropTodo(ctx, t); err != nil {
+		return todoErr(err)
 	}
 	if lined(t) {
 		m.outOfLine(ctx, t.Queue.Start.Caller.TaskID, t)
@@ -928,6 +933,9 @@ func todoText1(t protocol.Todo) string {
 		default:
 			b.WriteString("；在排队，有空位自动开始")
 		}
+	}
+	if t.Moving != nil {
+		fmt.Fprintf(&b, "；正在交给「%s」，还没核对清它接到没有，先不要再派", t.Moving.Device)
 	}
 	b.WriteString("\n")
 	for _, l := range []struct{ name, text string }{{"说明", t.Text}, {"为什么", t.Why}, {majorFor, t.Major}, {"备注", t.Note}, {"结果", t.Result}} {

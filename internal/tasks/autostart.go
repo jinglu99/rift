@@ -72,7 +72,7 @@ func (m *Manager) autoNext(ctx context.Context) error {
 		if ok && t.CategoryID != "" && t.CategoryID != main && m.looksAfter(t.CategoryID, t.Project) {
 			continue
 		}
-		if !ok || t.State != protocol.TodoNext || t.Project == "" || waitsForYes(t) || t.Auto {
+		if !ok || t.State != protocol.TodoNext || t.Project == "" || waitsForYes(t) || t.Auto || t.Moving != nil {
 			continue
 		}
 		// It begins, or failed to, in the words of the boss that brought it up.

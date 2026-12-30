@@ -204,7 +204,7 @@ func (m *Manager) answeredTodo(ctx context.Context, id string) error {
 	})
 	if err == nil {
 		m.boardChanged(now)
-	} else if !errors.Is(err, store.ErrNoTodo) {
+	} else if !errors.Is(err, store.ErrNoTodo) && !errors.Is(err, store.ErrTodoMoving) {
 		return errors.Join(failed, err)
 	}
 	return failed

@@ -40,7 +40,13 @@ export function Mark({ t }: { t: Thing }) {
       ) : place === 'finished' ? (
         <Icon name="check-ring" size={17} color={c.textSecondary} />
       ) : place === 'next' ? (
-        <View style={[styles.dash, { borderColor: c.borderStrong }]} />
+        <View
+          style={[
+            styles.dash,
+            t.moving && styles.ring,
+            { borderColor: c.borderStrong },
+          ]}
+        />
       ) : place === 'later' ? (
         <View style={[styles.square, { backgroundColor: c.separator }]} />
       ) : (
@@ -233,5 +239,6 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderRadius: 7,
   },
+  ring: { borderStyle: 'solid' },
   square: { width: 11, height: 11, borderRadius: 3 },
 });

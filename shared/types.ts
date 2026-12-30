@@ -712,6 +712,8 @@ export type Info = {
   queues?: boolean;
   // Goes by what the user said of a project on their other devices (decision 0272).
   shares_projects?: boolean;
+  // Something on the board comes to it as it is, under the same id (decision 0278).
+  moves_todos?: boolean;
   hub?: boolean;
 };
 
@@ -1012,6 +1014,8 @@ export type HubCall = {
   projects?: boolean;
   place?: HubPlace;
   request: AgentHubRequest;
+  // About a thing on the board that goes from one of the two devices to the other.
+  handover?: TodoHandover;
   from_device_id?: string;
   extension_id?: string;
 };
@@ -1027,6 +1031,7 @@ export type HubAnswer = {
   tools?: DeviceTools;
   // How many of the images sent along were taken; an older Rift takes none and does not say so.
   images?: number;
+  handover?: TodoHanded;
   projects?: BossProject[];
   // The project that would be made, or was; taken says which one here goes by its name already.
   project?: ProjectPlan;
@@ -1537,6 +1542,39 @@ export type Todo = {
   ask?: TodoAsk;
   // Set while it waits for room, or was taken out of the line; it is among what is next.
   queue?: TodoQueue;
+  // Set while it goes to another device: nobody changes or begins it until it is known whether it arrived. came is the
+  // task_id of the move by which it came from one (decision 0278).
+  moving?: TodoMove;
+  came?: string;
+};
+
+export type TodoMove = {
+  device_id: string;
+  task_id: string;
+  from?: string;
+  at: string;
+  given?: boolean;
+  // Nobody heard what became of it: riftd looks.
+  unsure?: boolean;
+  // What the other device is called.
+  device?: string;
+};
+
+export type HandoverAsk = 'move' | 'give' | 'came';
+
+export type TodoHandover = {
+  ask: HandoverAsk;
+  todo_id: string;
+  task_id: string;
+};
+
+export type TodoCame = 'no' | 'soon' | 'here' | 'left';
+
+export type TodoHanded = {
+  todo?: Todo;
+  talk?: TodoTalk[];
+  came?: TodoCame;
+  task_id?: string;
 };
 
 // Work a boss gave away while there was no room for more: it begins by itself as soon as there is (decision 0270).

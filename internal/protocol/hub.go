@@ -282,6 +282,8 @@ type HubCall struct {
 	// Place is the project Request is about, for a device where it goes by another name.
 	Place   *HubPlace       `json:"place,omitempty"`
 	Request AgentHubRequest `json:"request"`
+	// Handover is about a thing on the board that goes from one of the two to the other.
+	Handover *TodoHandover `json:"handover,omitempty"`
 	// FromDeviceID and ExtensionID say what a copy is to be made of.
 	FromDeviceID string `json:"from_device_id,omitempty"`
 	ExtensionID  string `json:"extension_id,omitempty"`
@@ -304,6 +306,8 @@ type HubAnswer struct {
 	Tools *DeviceTools `json:"tools,omitempty"`
 	// Images is how many of the request's images were taken along; a Rift from before takes none and does not say so.
 	Images int `json:"images,omitempty"`
+	// Handover answers HubCall.Handover.
+	Handover *TodoHanded `json:"handover,omitempty"`
 	// Projects answers HubCall.Projects.
 	Projects []BossProject `json:"projects,omitempty"`
 	// Project is the project that would be made, or was. Taken says which one here already goes by its name.

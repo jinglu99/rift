@@ -11,6 +11,7 @@ import {
   headline,
   inTurn,
   kindOf,
+  movingText,
   needsSetup,
   noteOf,
   originOf,
@@ -20,6 +21,7 @@ import {
   tabsOf,
   taskPlaces,
   type Thing,
+  thingAt,
   things,
   uncheckedTasks,
   withTodo,
@@ -377,5 +379,48 @@ describe('a change of the board', () => {
     cursor.connected();
     cursor.feed('event: synced\ndata: {}\n\n');
     expect(s.boards).toEqual({ d1: 2 });
+  });
+});
+
+describe('something that goes to another device', () => {
+  const moving = { device_id: 'd1', task_id: 't_1', at: ago(1), device: 'box' };
+
+  it('says so, and that nobody is to begin it again while that is not known', () => {
+    const going = thing({ moving, major: '收不回来', approved: true });
+    expect(noteOf(going, now)).toBe('正在交给「box」');
+    const lost = thing({ moving: { ...moving, unsure: true } });
+    expect(noteOf(lost, now)).toBe('正在交给「box」，断开了');
+    expect(movingText(lost)?.why).toContain('先别另外开始');
+    expect(partsOf(lost)).toContainEqual([
+      '正在交给「box」，断开了',
+      movingText(lost)?.why,
+    ]);
+    for (const t of [going, lost])
+      expect(actsOf(t)).toEqual({ main: [], more: [] });
+    expect(movingText(thing())).toBeUndefined();
+  });
+
+  it('shows once while it is on both boards', () => {
+    const there = todo({ came: 't_1', state: 'doing', column: 'now' });
+    const boards = {
+      '': { todos: [todo({ moving }), todo({ id: 'todo_2' })] },
+      d1: { todos: [there] },
+    };
+    expect(things(boards).map((t) => t.key)).toEqual(['todo_2', 'd1/todo_1']);
+    expect(
+      things({ '': { todos: [todo({ moving })] } }).map((t) => t.key),
+    ).toEqual(['todo_1']);
+  });
+
+  it('stays open once it is there', () => {
+    const list = things({
+      '': { todos: [todo({ id: 'todo_2' })] },
+      d1: { todos: [todo({ came: 't_1' })] },
+    });
+    expect(thingAt(list, 'todo_1')?.key).toBe('d1/todo_1');
+    expect(thingAt(list, 'd2/todo_1')?.key).toBe('d1/todo_1');
+    // One that was always there is not what was open.
+    expect(thingAt(list, 'd1/todo_2')).toBeUndefined();
+    expect(thingAt(list, null)).toBeUndefined();
   });
 });

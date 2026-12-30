@@ -27,6 +27,7 @@ import {
   GO_ON,
   headline,
   kindOf,
+  movingText,
   needsSetup,
   noteOf,
   openColumns,
@@ -36,6 +37,7 @@ import {
   quickAsks,
   tabsOf,
   type Thing,
+  thingAt,
   things,
   unchecked,
   waitOf,
@@ -128,8 +130,7 @@ export function BoardPage(props: {
   const notes = props.notes(boards);
   const head = headline(cols, at, now, notes.length > 0);
   const first = cols.you[0] ?? cols.now[0] ?? cols.finished[0] ?? cols.next[0];
-  const current =
-    all.find((t) => t.key === picked) ?? (view === 'list' ? first : undefined);
+  const current = thingAt(all, picked) ?? (view === 'list' ? first : undefined);
 
   const autos = autosOf(categories, props.devices, at);
   // How many were begun today changes with the board.
@@ -526,7 +527,7 @@ function Mark({ t }: { t: Thing }) {
     case 'next':
       return (
         <span className="ic">
-          <i className="bd-dash" />
+          <i className={t.moving ? 'bd-ring' : 'bd-dash'} />
         </span>
       );
     case 'later':
@@ -564,6 +565,20 @@ function Card(props: {
         ? t.ready
         : noteOf(t, now);
   const bad = wait === 'stopped' && t.halt?.why === 'error';
+  const moving = movingText(t);
+  if (moving)
+    return (
+      <article className={`bd-card slim${props.on ? ' on' : ''}`}>
+        <button className="bd-card-open" onClick={props.onOpen}>
+          <b>{t.title}</b>
+          <small>
+            <i className="bd-ring" />
+            {moving.now}
+          </small>
+          {t.moving?.unsure && <span>{moving.why}</span>}
+        </button>
+      </article>
+    );
   // Nothing is asked of the user about it, so it takes less room.
   if (place === 'finished')
     return (
@@ -693,19 +708,21 @@ function ThingDetail(props: {
               也在改 {c.file}，合在一起时可能冲突
             </p>
           ))}
-          <Acts list={main} onAct={props.onAct}>
-            <button
-              className="hbtn icon plain"
-              aria-label="更多"
-              aria-haspopup="menu"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setMenu({ x: r.left, y: r.bottom + 4 });
-              }}
-            >
-              <Icon name="more" />
-            </button>
-          </Acts>
+          {!t.moving && (
+            <Acts list={main} onAct={props.onAct}>
+              <button
+                className="hbtn icon plain"
+                aria-label="更多"
+                aria-haspopup="menu"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenu({ x: r.left, y: r.bottom + 4 });
+                }}
+              >
+                <Icon name="more" />
+              </button>
+            </Acts>
+          )}
           <hr />
           {talk.map((x) => (
             <div key={x.seq}>
