@@ -39,13 +39,21 @@ import {
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { Small, useGoOn } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
+import {
+  type Line,
+  LineMore,
+  StopCards,
+  useLine,
+  useOpenHand,
+  useSays,
+} from '@/components/line';
 import { RightClick } from '@/components/input-view';
 import { Sheet, type SheetRoom } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { useTaskMenu } from '@/components/task-menu';
 import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
-import { taskHref } from '@/rift/routes';
+import { taskHref, thingHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useAsk } from '@/rift/use-ask';
 import { useQuotes } from '@/rift/use-quoting';
@@ -158,6 +166,11 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
   // What had ended before is with what is over.
   const [before] = useState(ended);
   const tasks = panelTasks(work, endedSince(ended, before));
+  const line: Line = {
+    lined: tasks.lined,
+    hands: work.hands ? [work.hands] : [],
+  };
+  const openHand = useOpenHand();
   const go = (t: DeviceTask, at?: 'asked') => {
     props.onClose();
     router.push(taskHref(t.device, t.id, at));
@@ -262,9 +275,31 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
   );
   const given = (
     <View onLayout={(e) => setWork(Math.ceil(e.nativeEvent.layout.height))}>
-      {tasks.open.length + tasks.finished.length + tasks.done.length === 0 &&
+      <StopCards
+        line={line}
+        onLook={(t, device) => {
+          props.onClose();
+          openHand(t, device);
+        }}
+      />
+      {tasks.open.length +
+        tasks.lined.length +
+        tasks.finished.length +
+        tasks.done.length ===
+        0 &&
         none(`没有派出去的事。告诉${boss.name}要做什么，派出去的会列在这里。`)}
       {tasks.open.map(row)}
+      {tasks.lined.map((t) => (
+        <LinedRow
+          key={t.key}
+          t={t}
+          line={line}
+          onOpen={() => {
+            props.onClose();
+            router.push(thingHref(t.device, t.id));
+          }}
+        />
+      ))}
       {tasks.finished.map(row)}
       {tasks.more.length > 0 && (
         <Fold
@@ -411,6 +446,57 @@ function Fold(props: {
         <Icon name="chevron" size={16} color={c.textTertiary} />
       </View>
     </Pressable>
+  );
+}
+
+// LinedRow is something that waits for room: no task does it yet, so there is none to quote.
+function LinedRow(props: { t: Thing; line: Line; onOpen(): void }) {
+  const c = usePalette();
+  const { t, line } = props;
+  const online = useTaskStore().deviceOnline(t.device);
+  const { act, busy, dialog, says, ...last } = useLine(t);
+  const { text, bad } = useSays(line.hands)(t);
+  const error = online && last.error;
+  const wrong = !!error || (bad && !says);
+  const words = error || says || (bad || !online ? text : `在排队，${text}`);
+  return (
+    <View style={[styles.work, { borderBottomColor: c.separator }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t.title}，${words}`}
+        onPress={props.onOpen}
+        style={({ pressed }) => [styles.open, { opacity: pressed ? 0.5 : 1 }]}
+      >
+        <View style={styles.mark}>
+          {wrong ? (
+            <Icon name="alert" size={16} color={c.textError} />
+          ) : (
+            <View style={[styles.dash, { borderColor: c.borderStrong }]} />
+          )}
+        </View>
+        <View style={styles.grow}>
+          <Text
+            numberOfLines={1}
+            style={[styles.name, styles.plain, { color: c.textSecondary }]}
+          >
+            {t.title}
+          </Text>
+          <Text
+            accessibilityRole={error ? 'alert' : undefined}
+            style={[
+              styles.small,
+              { color: wrong ? c.textError : c.textTertiary },
+            ]}
+          >
+            {words}
+          </Text>
+        </View>
+      </Pressable>
+      {online && (
+        <LineMore t={t} line={line} busy={busy} onAct={(a) => void act(a)} />
+      )}
+      {dialog}
+    </View>
   );
 }
 
@@ -592,6 +678,13 @@ const styles = StyleSheet.create({
     gap: space.md,
     minHeight: WORK,
     paddingVertical: space.sm,
+  },
+  dash: {
+    width: 13,
+    height: 13,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderRadius: 7,
   },
   mark: { width: 18, alignItems: 'center' },
   quote: {

@@ -27,6 +27,7 @@ import {
 } from '@shared/board';
 import { endedSince, inPlace } from '@shared/ended';
 import { relativeTime } from '@shared/format';
+import { columnHead, handsIn, lineSum, offBoard } from '@shared/line';
 import { projectLabels } from '@shared/projects';
 import { routes } from '@shared/routes';
 import type { Category, Todo, TodoList } from '@shared/types';
@@ -46,11 +47,20 @@ import { Button } from '@/components/button';
 import { Small } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
+import {
+  ExtraCard,
+  type Line,
+  LinedCard,
+  StopCards,
+  useOpenHand,
+  useSays,
+} from '@/components/line';
 import { Field } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
 import { settingsHref } from '@/components/settings/at';
 import { Pick } from '@/components/settings/pick';
 import { SheetSwitch } from '@/components/sheet';
+import { Spinner } from '@/components/spinner';
 import { TextButton } from '@/components/text-button';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
@@ -75,6 +85,7 @@ export function BoardPage() {
     boards,
     boardsFailed,
     categories,
+    deviceName,
     deviceOnline,
     devices,
     ended: justEnded,
@@ -105,7 +116,19 @@ export function BoardPage() {
     failed: boardsFailed,
     unlisted: false,
   });
-  const head = headline(columnsOf(shown), at, now, notes.length > 0);
+  const hands = handsIn({ boards, categories, online: deviceOnline, tab: at });
+  // What takes a place and is no thing on the board.
+  const extra = offBoard(hands, boards, deviceName);
+  const line: Line = { lined: cols.lined, hands };
+  const lineSays = useSays(hands);
+  const openHand = useOpenHand();
+  const head = headline(
+    columnsOf(shown),
+    at,
+    now,
+    notes.length > 0,
+    lineSum(hands),
+  );
   const autos = autosOf(
     categories,
     Object.keys(boards).filter(deviceOnline),
@@ -205,6 +228,7 @@ export function BoardPage() {
             {n}
           </Text>
         ))}
+        <StopCards line={line} onLook={openHand} />
         {(autos.on.length > 0 || (autos.able && cols.next.length > 0)) && (
           <View style={styles.auto}>
             <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
@@ -234,26 +258,44 @@ export function BoardPage() {
             发现该做的事，也会加到这里。
           </Text>
         )}
-        {openColumns.map(
-          (col) =>
-            cols[col].length > 0 && (
+        {openColumns.map((col) => {
+          const { count, note = columnNote[col] } = columnHead(
+            col,
+            cols,
+            hands,
+            autos.on.length > 0,
+          );
+          const more = col === 'now' ? extra : [];
+          return (
+            cols[col].length + more.length > 0 && (
               <View key={col} accessibilityLabel={columns[col]}>
                 {(col !== 'you' || view === 'cards') && (
                   <Text
                     accessibilityRole="header"
                     style={[styles.heading, { color: c.textSecondary }]}
                   >
-                    {columns[col]} {cols[col].length}
-                    {columnNote[col] && (
+                    {columns[col]} {count}
+                    {note && (
                       <Text style={[styles.aside, { color: c.textTertiary }]}>
                         {'  '}
-                        {columnNote[col]}
+                        {note}
                       </Text>
                     )}
                   </Text>
                 )}
                 {cols[col].map((t) =>
-                  view === 'cards' && col !== 'later' ? (
+                  col === 'lined' ? (
+                    view === 'cards' ? (
+                      <LinedCard key={t.key} t={t} line={line} />
+                    ) : (
+                      <Row
+                        key={t.key}
+                        t={t}
+                        note={lineSays(t).text}
+                        bad={lineSays(t).bad}
+                      />
+                    )
+                  ) : view === 'cards' && col !== 'later' ? (
                     <Card
                       key={t.key}
                       t={t}
@@ -265,9 +307,22 @@ export function BoardPage() {
                     <Row key={t.key} t={t} note={noteOf(t, now)} />
                   ),
                 )}
+                {more.map((x) =>
+                  view === 'cards' ? (
+                    <ExtraCard key={x.task_id} x={x} />
+                  ) : (
+                    <Row
+                      key={x.task_id}
+                      title={x.title}
+                      note={x.note}
+                      onOpen={() => openHand(x, x.device)}
+                    />
+                  ),
+                )}
               </View>
-            ),
-        )}
+            )
+          );
+        })}
         {cols.done.length > 0 && (
           <Pressable
             accessibilityRole="button"
@@ -301,25 +356,39 @@ export function BoardPage() {
   );
 }
 
-function Row(props: {
-  t: Thing;
-  note: string;
-  // It was not done.
-  quiet?: boolean;
-}) {
-  const { t, note, quiet } = props;
+function Row(
+  props: (
+    | { t: Thing }
+    // A task that is at work with nothing on the board.
+    | { t?: undefined; title: string; onOpen(): void }
+  ) & {
+    note: string;
+    // Why it could not begin, which may name each device.
+    bad?: boolean;
+    // It was not done.
+    quiet?: boolean;
+  },
+) {
+  const { note, quiet } = props;
   const c = usePalette();
+  const title = props.t?.title ?? ('title' in props ? props.title : '');
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[t.title, note].filter(Boolean).join('，')}
-      onPress={() => openThing(t)}
+      accessibilityLabel={[title, note].filter(Boolean).join('，')}
+      onPress={() => (props.t ? openThing(props.t) : props.onOpen())}
       style={({ pressed }) => [
         styles.row,
         pressed && { backgroundColor: c.selected },
       ]}
     >
-      <Mark t={t} />
+      {props.t ? (
+        <Mark t={props.t} />
+      ) : (
+        <View style={styles.rowMark}>
+          <Spinner size={16} />
+        </View>
+      )}
       <View style={styles.grow}>
         <Text
           style={[
@@ -328,12 +397,15 @@ function Row(props: {
             { color: quiet ? c.textSecondary : c.text },
           ]}
         >
-          {t.title}
+          {title}
         </Text>
         {note !== '' && (
           <Text
-            numberOfLines={2}
-            style={[styles.note, { color: c.textTertiary }]}
+            numberOfLines={props.t && placeOf(props.t) === 'lined' ? 0 : 2}
+            style={[
+              styles.note,
+              { color: props.bad ? c.textError : c.textTertiary },
+            ]}
           >
             {note}
           </Text>
@@ -748,6 +820,12 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   grow: { flex: 1, minWidth: 0 },
+  rowMark: {
+    width: 20,
+    height: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   rowTitle: { fontSize: 16, lineHeight: 23, fontWeight: '500' },
   note: { fontSize: 13, lineHeight: 19 },
   card: {

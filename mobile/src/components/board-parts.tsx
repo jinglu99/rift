@@ -50,7 +50,7 @@ export function Mark({ t }: { t: Thing }) {
           size={17}
           color={t.ended ? c.textTertiary : c.textSecondary}
         />
-      ) : place === 'next' ? (
+      ) : place === 'next' || place === 'lined' ? (
         <View style={[styles.dash, { borderColor: c.borderStrong }]} />
       ) : place === 'later' ? (
         <View style={[styles.square, { backgroundColor: c.separator }]} />
@@ -188,6 +188,11 @@ export function useBoardActs(onGone?: () => void) {
         return void start(t);
       case 'setup':
         return setup(t);
+      case 'line':
+        return void run(
+          t.device,
+          routes.moveTodo(t.device, t.id, { version: t.version, move: 'on' }),
+        );
       case 'resume':
         return void run(t.device, routes.todoBack(t.device, t.id, GO_ON));
       case 'later':

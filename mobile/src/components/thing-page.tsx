@@ -1,6 +1,8 @@
 import {
   actsOf,
+  ALL,
   awayToEnd,
+  columnsOf,
   endActs,
   endedText,
   finishedText,
@@ -14,6 +16,7 @@ import {
   things,
 } from '@shared/board';
 import { isEnded } from '@shared/ended';
+import { askedBy, handsIn, lineActs } from '@shared/line';
 import { routes } from '@shared/routes';
 import type { Todo, TodoTalk } from '@shared/types';
 import { router } from 'expo-router';
@@ -40,6 +43,7 @@ import { EndedNote, useBoardActs, useEnding } from '@/components/board-parts';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
+import { Asked, type Line, LineSteps, useLine } from '@/components/line';
 import { Field } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
 import { Sheet, SheetItem } from '@/components/sheet';
@@ -57,7 +61,7 @@ import { usePalette } from '@/theme/use-palette';
 // ThingPage is one thing on the board in full, with the talk about it.
 export function ThingPage({ device, id }: { device: string; id: string }) {
   const c = usePalette();
-  const { boards, deviceName, deviceOnline, ended, order, state } =
+  const { boards, categories, deviceName, deviceOnline, ended, order, state } =
     useTaskStore();
   const online = deviceOnline(device);
   const now = useNow();
@@ -71,6 +75,14 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
   const shown = t ?? last;
   const { act, dialog, error } = useBoardActs(goBack);
   const ending = useEnding(shown);
+  const waits = useLine(shown);
+  const line = useMemo<Line>(
+    () => ({
+      lined: columnsOf(things(boards)).lined,
+      hands: handsIn({ boards, categories, online: deviceOnline, tab: ALL }),
+    }),
+    [boards, categories, deviceOnline],
+  );
   const ask = useAsk();
   const talk = useRead<TodoTalk[]>(routes.todoTalk(device, id));
   const { reload } = talk;
@@ -108,6 +120,10 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
     );
   const place = placeOf(shown);
   const { more } = actsOf(shown);
+  const inLine =
+    place === 'lined' && online ? lineActs(shown, line.lined, line.hands) : [];
+  const [begin] = inLine;
+  const near = inLine.filter((a) => ['start', 'first', 'off'].includes(a.act));
   return (
     <Page>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
@@ -152,6 +168,11 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
           {(place === 'now' || place === 'finished') && (
             <Progress t={shown} note={noteOf(shown, now)} />
           )}
+          {place === 'lined' ? (
+            <LineSteps t={shown} line={line} says={waits.says} />
+          ) : (
+            <Asked t={shown} who={askedBy(shown)} />
+          )}
           {place === 'finished' && !!shown.result && (
             <ForBoss text={shown.result} />
           )}
@@ -175,6 +196,16 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
             />
           )}
           <Acts t={shown} onAct={(a) => act(shown, a)}>
+            {near.map((a, i) => (
+              <Button
+                key={a.act}
+                label={a.label}
+                primary={i === 0}
+                disabled={waits.busy}
+                onPress={() => void waits.act(a.act)}
+                style={styles.end}
+              />
+            ))}
             {place === 'finished' && online && (
               <Button
                 label={endActs.done.label}
@@ -187,6 +218,17 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
           {place === 'finished' && (
             <Text style={[styles.small, { color: c.textTertiary }]}>
               {online ? `${endedText.before}。` : awayToEnd('done')}
+            </Text>
+          )}
+          {begin && (
+            <Text
+              accessibilityRole={waits.error ? 'alert' : undefined}
+              style={[
+                styles.small,
+                { color: waits.error ? c.textError : c.textTertiary },
+              ]}
+            >
+              {waits.error || `「${begin.label}」${begin.note}。`}
             </Text>
           )}
           {ending.error !== '' && (
@@ -300,6 +342,18 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
               setEditing(true);
             }}
           />
+          {inLine
+            .filter((a) => !near.includes(a))
+            .map((a) => (
+              <SheetItem
+                key={a.act}
+                label={a.label}
+                onPress={() => {
+                  setMenu(false);
+                  void waits.act(a.act);
+                }}
+              />
+            ))}
           {more.map((m) => (
             <SheetItem
               key={m.act}
@@ -315,6 +369,7 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
       )}
       {editing && <EditThing t={shown} onClose={() => setEditing(false)} />}
       {dialog}
+      {waits.dialog}
     </Page>
   );
 }

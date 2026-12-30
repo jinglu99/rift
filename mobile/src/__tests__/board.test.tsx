@@ -1,4 +1,11 @@
-import type { Category, Todo, TodoList, TodoTalk } from '@shared/types';
+import type {
+  BossHands,
+  Category,
+  QueueStop,
+  Todo,
+  TodoList,
+  TodoTalk,
+} from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
 import { local } from '@/rift/local';
@@ -644,5 +651,185 @@ describe('one thing', () => {
   it('says so when it is gone', async () => {
     await begin([], { url: '/thing/nA/zzz' });
     expect(screen.getByText('这件事不在任务板上了。')).toBeTruthy();
+  });
+});
+
+describe('what waits in line', () => {
+  const lined = (id: string, title: string, at: number, stuck?: string) =>
+    todo(id, title, {
+      category_id: 'work',
+      queue: {
+        at,
+        ahead: at - 1,
+        queued_at: '2026-12-26T08:00:00Z',
+        ...(stuck ? { stuck } : {}),
+        start: {
+          caller: {
+            task_id: 'b1',
+            title: '小北',
+            category_id: 'work',
+            agent: 'claude-code',
+            mode: 'auto',
+          },
+          request: { action: 'start', text: `${title}，写清楚省了多少` },
+        },
+      },
+    });
+  const member = lined('m', '会员年付', 1);
+  const sms = lined('s', '换短信服务', 2);
+  const hands = (over: Partial<BossHands> = {}): BossHands => ({
+    category_id: 'work',
+    limit: 2,
+    busy: [
+      { task_id: 't1', title: '登录不再掉线' },
+      { task_id: 't8', title: '合并做好的几件' },
+    ],
+    waiting: 2,
+    ...over,
+  });
+  const board = async (
+    list: Omit<TodoList, 'todos'> & { todos?: Todo[] } = { hands: [hands()] },
+    p: Parameters<typeof openApp>[0] = {},
+  ) =>
+    begin([], {
+      ...p,
+      prep: (f) => {
+        f.reply('GET', `${TODOS}?q=&ended=1`, {
+          todos: [login, sms, member, todo('n', '帮助页加目录')],
+          ...list,
+        });
+        p.prep?.(f);
+      },
+    });
+
+  it('stands below what is at work, which says that it is full and lists what has no place on the board', async () => {
+    await board();
+    expect(screen.getByText('同时 2 / 2 件在做，2 件在排队')).toBeTruthy();
+    const now = within(screen.getByLabelText('正在做'));
+    expect(now.getByText(/^正在做 2 \/ 2/)).toHaveTextContent(/满了/);
+    expect(
+      now.getByRole('button', {
+        name: '合并做好的几件，不用你管，也占一个位置',
+      }),
+    ).toBeTruthy();
+    const line = within(screen.getByLabelText('排队中'));
+    expect(line.getByText(/^排队中 2/)).toHaveTextContent(/有空位自动开始/);
+    expect(
+      line.getAllByRole('button').map((b) => b.props.accessibilityLabel),
+    ).toEqual(['会员年付，下一个开始', '换短信服务，前面还有 1 件']);
+    expect(
+      within(screen.getByLabelText('接下来')).getByText(/还没排，不会自己开始/),
+    ).toBeTruthy();
+  });
+
+  it('is moved from its card, and says there why it could not begin', async () => {
+    local.setItem('rift.board.view', 'cards');
+    const f = await board();
+    await press('更多：换短信服务');
+    expect(screen.getByText('在排队，前面还有 1 件')).toBeTruthy();
+    // It is the last already.
+    expect(screen.queryByRole('button', { name: '往后挪一个' })).toBeNull();
+    f.reply('POST', `${TODOS}/s/queue`, sms);
+    await press('排到最前');
+    await press('更多：换短信服务');
+    await press('取消排队');
+    expect(sent(f, 'POST')).toEqual([
+      ['/s/queue', { version: 2, move: 'first' }],
+      ['/s/queue', { version: 2, move: 'off' }],
+    ]);
+    await press('更多：会员年付');
+    expect(screen.getByText('不等空位，会变成同时 3 件')).toBeTruthy();
+    f.client.run.mockRejectedValueOnce(
+      new RiftError(400, '「客厅电脑」没回应，还不知道它开始没有'),
+    );
+    await press('现在就做');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '「客厅电脑」没回应，还不知道它开始没有',
+    );
+    expect(screen).toHavePathname('/board');
+  });
+
+  it('is at work once it began, also when nobody can say yet by which task', async () => {
+    const f = await board(undefined, { url: '/thing/nA/m' });
+    expect(screen.getByText('下一个就是它')).toBeTruthy();
+    await press('小北写的完整要求');
+    expect(screen.getByText(/写清楚省了多少/)).toBeTruthy();
+    const begun: Todo = {
+      ...todo('m', '会员年付'),
+      state: 'doing',
+      column: 'now',
+      version: 3,
+    };
+    f.reply('POST', `${TODOS}/m/start`, begun);
+    f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [begun] });
+    await press('现在就做');
+    expect(screen.queryByRole('button', { name: '现在就做' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '打开会话' })).toBeNull();
+    expect(screen.getByLabelText('进展')).toBeTruthy();
+  });
+
+  it('is put back after it was taken out, with what was asked still there', async () => {
+    const off = { ...sms, queue: { ...sms.queue!, off: true } };
+    const f = await board(
+      { hands: [hands()], todos: [off] },
+      { url: '/thing/nA/s' },
+    );
+    expect(screen.getByText('小北写的完整要求')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '开始做' })).toBeTruthy();
+    await press('更多');
+    f.reply('POST', `${TODOS}/s/queue`, sms);
+    await press('放回排队');
+    expect(sent(f, 'POST')).toEqual([['/s/queue', { version: 2, move: 'on' }]]);
+  });
+
+  it('says on top why nothing begins, and goes on with a tap', async () => {
+    const stops: QueueStop[] = [
+      {
+        why: 'failing',
+        at: '2026-12-26T09:00:00Z',
+        tasks: [
+          { task_id: 't1', title: '头像' },
+          { task_id: 't8', title: '页脚' },
+        ],
+      },
+    ];
+    const f = await board({ hands: [hands({ busy: [], stops })] });
+    const card = within(
+      screen.getByLabelText('排队先停下了：连着 2 件一开始就出错'),
+    );
+    expect(
+      card.getByText('「头像」和「页脚」都没能开始。先看原因，再接着排。'),
+    ).toBeTruthy();
+    expect(screen.getByText(/^排队中 2/)).toHaveTextContent(/先停着/);
+    expect(
+      screen.getByRole('button', { name: '会员年付，等你点「接着开始」' }),
+    ).toBeTruthy();
+    const go = '/v1/devices/nA/v1/categories/work/queue';
+    f.client.run.mockRejectedValueOnce(new RiftError(502, '连不上「mbp」'));
+    await press('接着开始');
+    expect(card.getByRole('alert')).toHaveTextContent('连不上「mbp」');
+    f.reply('POST', go, hands({ busy: [] }));
+    await press('接着开始');
+    expect(sent(f, 'POST').at(-1)).toEqual([go, { on: true }]);
+    await press('去看看');
+    expect(screen).toHavePathname('/task/nA/t1');
+  });
+
+  it('shows all of a long reason', async () => {
+    const why =
+      '没有设备能做这件事：\n- 「办公 Mac」没装 Go\n- 「客厅电脑」离线';
+    await board({ todos: [lined('s', '换短信服务', 1, why)] });
+    const said = screen.getByText(why);
+    expect(said.props.numberOfLines ?? 0).toBe(0);
+  });
+
+  it('is nothing a device from before knows of', async () => {
+    local.setItem('rift.board.view', 'cards');
+    await board({ todos: [login, todo('n', '帮助页加目录')] });
+    expect(screen.queryByLabelText('排队中')).toBeNull();
+    expect(screen.queryByText(/还没排/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^更多：/ })).toBeNull();
+    expect(screen.getByText('正在做 1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '开始做' })).toBeTruthy();
   });
 });

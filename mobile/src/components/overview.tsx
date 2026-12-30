@@ -1,5 +1,6 @@
-import { placeOf, things } from '@shared/board';
+import { ALL, placeOf, things } from '@shared/board';
 import { relativeTime } from '@shared/format';
+import { handsIn, offBoard } from '@shared/line';
 import { isMuted } from '@shared/projectmenu';
 import { firstRows } from '@shared/recent';
 import { isUnseen } from '@shared/seen';
@@ -170,12 +171,16 @@ export function Overview(props: {
 // BoardEntry leads to the board, and says how much of it waits.
 export function BoardEntry() {
   const c = usePalette();
-  const { boards } = useTaskStore();
+  const { boards, categories, deviceName, deviceOnline } = useTaskStore();
   const { split } = usePanes();
   const tight = useTight();
   const all = things(boards);
+  const hands = handsIn({ boards, categories, online: deviceOnline, tab: ALL });
   const waiting = all.filter((t) => placeOf(t) === 'you').length;
-  const going = all.filter((t) => placeOf(t) === 'now').length;
+  // As many as the board itself lists.
+  const going =
+    all.filter((t) => placeOf(t) === 'now').length +
+    offBoard(hands, boards, deviceName).length;
   const finished = all.filter((t) => placeOf(t) === 'finished').length;
   const says = [
     waiting && `${waiting} 件等你`,

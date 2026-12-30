@@ -1,5 +1,6 @@
-import type { Category, CutOff, Task, Todo } from '@shared/types';
+import type { BossHands, Category, CutOff, Task, Todo } from '@shared/types';
 import { splitMessage } from '@shared/pasted';
+import { router } from 'expo-router';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 import { Dimensions, StyleSheet } from 'react-native';
 
@@ -33,12 +34,12 @@ const ready: Todo = {
   task_id: 't1',
 };
 
-async function begin(tasks: Task[], todos: Todo[] = []) {
+async function begin(tasks: Task[], todos: Todo[] = [], hands?: BossHands[]) {
   const f = await openApp({
     devices: [dev('nA', 'mbp', true), dev('nOff', '客厅电脑', false)],
     url: '/task/nA/b1',
     prep: (f) => {
-      f.reply('GET', `${TODOS}?q=&ended=1`, { todos });
+      f.reply('GET', `${TODOS}?q=&ended=1`, { todos, hands });
       f.reply('GET', '/v1/devices/nA/v1/categories', [
         { id: 'work', name: '工作', ways: { name: '小北' } } as Category,
         { id: 'home', name: '个人', ways: { name: '阿满' } } as Category,
@@ -126,6 +127,64 @@ describe('the panel of a boss', () => {
     expect(
       screen.getByRole('button', { name: '刚结束 1 件' }),
     ).toBeOnTheScreen();
+  });
+
+  it('has what waits for room after what goes on, with nothing to quote yet', async () => {
+    const waits: Todo = {
+      ...ready,
+      id: 'q',
+      title: '会员年付',
+      state: 'next',
+      column: 'next',
+      wait: undefined,
+      task_id: undefined,
+      queue: {
+        at: 1,
+        queued_at: ready.created_at,
+        start: {
+          caller: {
+            task_id: 'b1',
+            title: '小北',
+            category_id: 'work',
+            agent: 'claude-code',
+            mode: 'auto',
+          },
+          request: { action: 'start', text: '会员页可以买年付' },
+        },
+      },
+    };
+    const f = await begin(
+      [job('t2', 'running')],
+      [waits],
+      [
+        {
+          category_id: 'work',
+          limit: 1,
+          busy: [{ task_id: 't2', title: 't2' }],
+          waiting: 1,
+          stops: [{ why: 'spent', agent: 'agy', at: ready.created_at }],
+        },
+      ],
+    );
+    await press('任务和单独聊，排队停下了');
+    expect(part('任务').getByText('1 / 1 在做，1 件排队')).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('排队先停下了：Antigravity 的额度用完'),
+    ).toBeOnTheScreen();
+    // That is of no matter to this one.
+    await press('会员年付，在排队，下一个开始');
+    expect(screen).toHavePathname('/thing/nA/q');
+    await act(async () => void router.back());
+    await press('任务和单独聊，排队停下了');
+    expect(screen.queryByRole('button', { name: '引用：会员年付' })).toBeNull();
+    f.reply('POST', `${TODOS}/q/queue`, waits);
+    await press('更多：会员年付');
+    await press('取消排队');
+    expect(
+      f.client.run.mock.calls
+        .map(([r]) => r)
+        .filter((r) => r.method === 'POST'),
+    ).toMatchObject([{ path: `${TODOS}/q/queue`, body: { move: 'off' } }]);
   });
 
   it('has what failed or was cut off go on, but only leads to what it asks', async () => {
