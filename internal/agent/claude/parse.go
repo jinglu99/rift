@@ -305,7 +305,7 @@ func resultImages(raw json.RawMessage) []protocol.InlineImage {
 }
 
 // lostText is told each time a message is sent to a conversation that is gone, or whose beginning is.
-const lostText = "找不到这段对话之前的记录，接不上前面的内容，所以这条消息没有处理。记录可能被 Claude Code 清理了，或者换了存放位置。找回来以后再发一条就能接着说；找不回来就请新开一个，把需要的背景重新告诉它。"
+const lostText = "找不到这段对话之前的记录，接不上前面的内容，所以这条消息没有处理。记录可能被 Claude Code 清理了，或者换了存放位置。能找回来的话，再发一条通常就能接着说；找不回来就请新开一个，把需要的背景重新告诉它。"
 
 // recordLost is whether Claude Code could not start because of why: the conversation is not there, or not the message
 // it was to go on after.
