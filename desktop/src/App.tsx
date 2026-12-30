@@ -112,6 +112,7 @@ import { TaskFacts } from './Bosses';
 import { useTaskActions } from './taskactions';
 import { taskPlace } from '../../shared/chat';
 import type { Quote } from '../../shared/quote';
+import { goneNote } from '../../shared/workquote';
 import { type ListedProject, projectNamer } from '../../shared/projects';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
 import { bossFor, bossy } from '../../shared/bosses';
@@ -857,11 +858,12 @@ export function App(props: { onAppearance: () => void }) {
     (key) => !!state.loaded[key],
   );
   const history = histories(task?.key);
+  const away = order.filter((d) => !deviceOnline(d)).map(deviceName);
   const follow = (q: Quote, from: number, spot?: Spot): string => {
     if (!task) return '';
     if (q.kind === 'work') {
       const its = tasks.find((t) => t.id === q.task);
-      if (!its) return '这个任务已经删除，这里是引用时留下的内容。';
+      if (!its) return `${goneNote(away)}。这里是引用时留下的内容。`;
       if (!deviceOnline(its.device))
         return `这个任务在「${deviceName(its.device)}」上，它现在离线。这里是引用时留下的内容。`;
       select(its.key);
@@ -1110,7 +1112,7 @@ export function App(props: { onAppearance: () => void }) {
           onAct: actions.act,
           settle,
           goOn,
-          away: order.filter((d) => !deviceOnline(d)).map(deviceName),
+          away,
         }
       }
       about={about?.key === task.key ? about : undefined}

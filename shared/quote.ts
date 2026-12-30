@@ -14,7 +14,7 @@ export type Quote = {
   // When, with the offset from UTC.
   at?: string;
   // What it is when nobody simply said it: a thing that waits for the user's yes, another task's answer, or all of
-  // another conversation (shared/wholechat.ts), or a task that the message is about (shared/workquote.ts, decision 0262).
+  // another conversation (shared/wholechat.ts), or a task that the message is about (shared/workquote.ts, decision 0263).
   kind?: 'approval' | 'task' | 'chat' | 'work';
   // The conversation it is from, when not the one it is quoted in: what it is called, and its id.
   chat?: string;

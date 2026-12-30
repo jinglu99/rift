@@ -5,7 +5,7 @@ import { localTime, MAX_QUOTES, type Quote } from './quote';
 import { hideTasks } from './tasklink';
 
 // A quote that only says which task a message is about, how it stands and how its last result begins; who gets it looks
-// up the rest (decision 0262).
+// up the rest (decision 0263).
 
 const MOST_NAME = 60;
 const MOST_RESULT = 200;
@@ -120,6 +120,12 @@ export const standing = ({ look, text }: PanelRow): string =>
     : look === 'done'
       ? `${text}结束`
       : text;
+
+// goneNote says of a task that is not here what may have become of it: one on a device that is away may just not be known.
+export const goneNote = (away: string[]): string =>
+  away.length > 0
+    ? `现在看不到这个任务：可能已经删除，也可能在${away.map((d) => `「${d}」`).join('、')}上，现在离线`
+    : '这个任务已经删除';
 
 // onlyNames is whether a message says nothing but which tasks it is about.
 export function onlyNames(text: string, quotes: Quote[]): boolean {

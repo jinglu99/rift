@@ -1939,7 +1939,7 @@ export function TaskView(props: {
     input: inputRef,
     stay,
   });
-  // What the message being written can be about, and how it stands (decision 0262).
+  // What the message being written can be about, and how it stands (decision 0263).
   const { bossSide } = props;
   const facts: About | undefined = bossSide && {
     boss: bossSide.boss,

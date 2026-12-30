@@ -40,7 +40,7 @@ export type BossSide = {
   away: string[];
 };
 
-// Quoting is what the button that has a message be about a task needs (decision 0262).
+// Quoting is what the button that has a message be about a task needs (decision 0263).
 export type WorkQuoting = {
   has: (t: DeviceTask) => boolean;
   toggle: (r: BossRow) => void;

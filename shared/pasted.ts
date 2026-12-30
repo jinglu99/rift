@@ -20,7 +20,7 @@ export const isLongPaste = (text: string) =>
 const tag = /<(?=(?:quoted_message|pasted_text)(?:_\d+)?[ >])/g;
 
 // joinMessage is what is sent. What was typed never passes for a quote or a pasted text: only Rift says which task or
-// whose words one holds (decision 0262).
+// whose words one holds (decision 0263).
 export function joinMessage(m: Message): string {
   const typed = m.text.trim();
   const msg = joined({ ...m, text: typed });

@@ -25,7 +25,7 @@ import {
 } from '../../shared/workquote';
 import { LookIcon } from './panels/BossPanel';
 
-// useMention lets an "@" in a message to a boss find what it gave away (decision 0262); picking one quotes it and leaves
+// useMention lets an "@" in a message to a boss find what it gave away (decision 0263); picking one quotes it and leaves
 // its name in the sentence.
 export function useMention(p: {
   // Missing where a message is not for a boss, or nothing can be quoted now.

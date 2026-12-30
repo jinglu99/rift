@@ -298,7 +298,10 @@ describe('the panel of a boss', () => {
     // Under each other they would grow as high as the conversation on Android.
     expect(StyleSheet.flatten(card().props.style).flexGrow).toBeUndefined();
     await fireEvent.press(card());
-    expect(screen.getByText(/^这个任务已经删除/)).toBeOnTheScreen();
+    // A device is away that may have it.
+    expect(
+      screen.getByText(/^现在看不到这个任务.*「客厅电脑」上/),
+    ).toBeOnTheScreen();
     await press('关闭弹窗');
     await act(async () =>
       f.emit('nA', { kind: 'event', event: { ...about('t1'), seq: 2 } }),

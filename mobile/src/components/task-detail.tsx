@@ -16,6 +16,7 @@ import { fileGeneration } from '@shared/mdimage';
 import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
 import { jumpTarget } from '@shared/search';
+import { goneNote } from '@shared/workquote';
 import {
   awaitingReply,
   conversation,
@@ -355,7 +356,9 @@ export function TaskDetail(props: {
     if (!there)
       return setQuoted({
         q,
-        why: `${work ? '这个任务' : '原来的对话'}已经删除，这里是引用时留下的内容。`,
+        why: work
+          ? `${goneNote(order.filter((d) => !deviceOnline(d)).map(deviceName))}。这里是引用时留下的内容。`
+          : '原来的对话已经删除，这里是引用时留下的内容。',
       });
     if (!deviceOnline(there.device))
       return setQuoted({

@@ -16,7 +16,7 @@ type Quote struct {
 const (
 	// QuoteChat is the kind of a quote that holds all of another conversation.
 	QuoteChat = "chat"
-	// QuoteWork is the kind of one that only says which task the message is about; Chat is what that is called (decision 0262).
+	// QuoteWork is the kind of one that only says which task the message is about; Chat is what that is called (decision 0263).
 	QuoteWork = "work"
 )
 

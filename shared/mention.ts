@@ -1,4 +1,4 @@
-// An "@" in a message to a boss opens the list of what it gave away (decision 0262). Inputs tell only what is in them
+// An "@" in a message to a boss opens the list of what it gave away (decision 0263). Inputs tell only what is in them
 // now, on a phone not even where the cursor is, so all of this goes by how one text became the next.
 
 // Mention is what is being looked for: text.slice(from, to) is the "@" with what was typed after it.

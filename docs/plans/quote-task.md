@@ -1,7 +1,7 @@
 # 跟总管说话时带上某一件任务
 
 > 日期：2026-12-30 ｜ 状态：开发完成，待合入
-> 界面稿：`design/artboard/quote-task/`；规则：[决策 0262](../decisions/0262-saying-which-task.md)
+> 界面稿：`design/artboard/quote-task/`；规则：[决策 0263](../decisions/0263-saying-which-task.md)
 
 ## 负责人定的（2026-12-30：“按推荐”）
 

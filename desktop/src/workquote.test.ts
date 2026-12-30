@@ -16,6 +16,7 @@ import type { Task, Todo } from '../../shared/types';
 import {
   calledAs,
   findWork,
+  goneNote,
   nothingFound,
   onlyNames,
   rowOf,
@@ -284,6 +285,8 @@ describe('finding a task', () => {
       note: '只找小北派出去的，不含已归档的。「客厅电脑」现在离线，上面的可能找不到',
     });
     expect(nothingFound('发票', '小北', []).note).not.toContain('离线');
+    expect(goneNote([])).toBe('这个任务已经删除');
+    expect(goneNote(['客厅电脑'])).toContain('「客厅电脑」上，现在离线');
   });
 });
 

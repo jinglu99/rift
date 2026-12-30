@@ -11,7 +11,7 @@ import { calledAs, findWork } from '@shared/workquote';
 import { type RefObject, useEffect, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
 
-// useMention lets an "@" in a message to a boss find what it gave away (decision 0262); picking one quotes it and leaves
+// useMention lets an "@" in a message to a boss find what it gave away (decision 0263); picking one quotes it and leaves
 // its name in the sentence.
 export function useMention(p: {
   // Missing where a message is not for a boss, or nothing can be sent now.
