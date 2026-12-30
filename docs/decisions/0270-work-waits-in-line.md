@@ -19,6 +19,14 @@
 9. **总管搬家**：排队停在原来那台，告诉新的总管重新派。
 10. 用户的开关在自己的设备之间同步；因为额度或出错停下的，只记在总管住的那台。
 
+## 界面（2026-12-30 写完）
+
+1. **界面不再自己数。** 「正在做」旁边写 `4 / 4 满了`，用的是 riftd 给的数；合并、检查这类不上任务板的也列成小卡片，写明“不用你管，也占一个位置”。不算在内的（用户自己新建的任务、离线设备上的）写“另有 N 件不占位置”，免得件数和列表对不上。
+2. **「排队中」是界面上的一栏**，协议里仍是「接下来」加 `queue`，所以旧版照常能用。现在就做、排到最前、往后挪一个、取消排队、暂时不做，不放进通用的按钮列表，另由 `lineActs` 按它排在哪里决定。取消后在「接下来」写“取消了排队，要求还留着”，“更多”里能“放回排队”。
+3. **停下的卡片**在任务板和总管右侧栏最上面。连着出错的有两个按钮：“去看看”打开第一件出错的，“接着开始”继续排。用户自己停的也有卡片，但没有在排队的时候不显示。
+4. **推送**：停下时总管那个任务带上原因（`Task.line_stop`），电脑、网页和手机各自弹一次，重启后不再弹；和总管自己的通知分开放，不会被它下一条盖掉。用户自己停的不弹。免打扰时间里不给，**结束后补一次**，和 [0204](0204-bosses-and-categories.md) 的“不补发”不同：排队停着没人知道，会一直空着。
+5. 开关放在“同时最多做几件”下面，设置合成一处留到第 3 步。
+
 ## 第一版还没有的
 
 - 等另一件做完、合好、用户看过再开始；保管在别的设备任务板上的事还不能排，照旧退回并说明。
@@ -41,4 +49,4 @@
 
 ## 影响
 
-`internal/tasks` 的 `workline.go`、`hands.go`、`linestop.go`（新）和 `hub.go`、`far.go`、`todos.go`、`autostart.go`，`internal/protocol/line.go`，`internal/boss/queue.go`、`guide.go`，`internal/agenttools/hub.go`，`shared/types.ts`、`routes.ts`。接口 `POST /v1/todos/{id}/queue`、`POST /v1/categories/{id}/queue`，`TodoList.hands`。界面另做。
+`internal/tasks` 的 `workline.go`、`hands.go`、`linestop.go`（新）和 `hub.go`、`far.go`、`todos.go`、`autostart.go`，`internal/protocol/line.go`，`internal/boss/queue.go`、`guide.go`，`internal/agenttools/hub.go`，`shared/types.ts`、`routes.ts`。接口 `POST /v1/todos/{id}/queue`、`POST /v1/categories/{id}/queue`，`TodoList.hands`，`Task.line_stop`。界面：`shared/line.ts`（规则和文案）、`shared/told.ts`，`desktop/src/Line.tsx`，`mobile/src/components/line.tsx`，手机后台的提醒在 `internal/mobilenode/watch.go`。
