@@ -1,6 +1,12 @@
 import { createContext, useEffect, useState } from 'react';
 import type { TaskWait } from '../../shared/types';
-import { tillNext, waited, whenSent } from '../../shared/waits';
+import {
+  howLong,
+  tillNext,
+  waited,
+  whatFor,
+  whenSent,
+} from '../../shared/waits';
 import { Icon } from './Icon';
 
 // useTime is the time, told anew after as long as next says.
@@ -42,7 +48,10 @@ export const WaitIcon = ({ size = 13 }: { size?: number }) => (
 export const WaitRun = ({ wait }: { wait: TaskWait }) => (
   <span className="run waits tnum">
     <WaitIcon size={12} />
-    <Waited wait={wait} />
+    <span>
+      <span className="what">{whatFor(wait)}，</span>
+      {howLong(wait, useTime(wait, tillNext))}
+    </span>
   </span>
 );
 

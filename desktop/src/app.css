@@ -1545,6 +1545,12 @@ button.sec:hover {
 .run svg {
   flex: none;
 }
+/* A narrow window needs the room for what the step is; the sidebar says what it waits for. */
+@media (max-width: 900px) {
+  .run.waits .what {
+    display: none;
+  }
+}
 .run.background {
   color: var(--color-auto);
 }

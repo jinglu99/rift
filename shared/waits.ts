@@ -42,8 +42,10 @@ const what: Record<string, string> = {
 export const howLong = (w: TaskWait, now: number): string =>
   `已 ${minutes(w, now)} 分钟`;
 
+export const whatFor = (w: TaskWait): string => what[w.kind] ?? '在等一条命令';
+
 export const waited = (w: TaskWait, now: number): string =>
-  `${what[w.kind] ?? '在等一条命令'}，${howLong(w, now)}`;
+  `${whatFor(w)}，${howLong(w, now)}`;
 
 // tillNext is after how many milliseconds that says something else.
 export const tillNext = (w: TaskWait, now: number): number =>

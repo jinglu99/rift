@@ -524,7 +524,7 @@ describe('the page of a task', () => {
 
   it('says at the step what it waits for, with nothing that turns', () => {
     const html = steps(running(), checks);
-    expect(html).toContain('在等检查，已 12 分钟');
+    expect(html.replace(/<[^>]*>/g, '')).toContain('在等检查，已 12 分钟');
     expect(html).toContain('sdot waits');
     expect(html).not.toContain('sdot live');
     expect(html).not.toContain('class="spin"');
