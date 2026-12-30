@@ -219,7 +219,9 @@ func TestNewsOfProjectsDoesNotDisturbTheBoss(t *testing.T) {
 	d.wait(t, d.boss.ID, protocol.TaskRunning)
 	l.project("box", "junction", junctionRepo, "work")
 	d.m.askProjects(ctx, "work", 0)
-	d.send(t, d.boss.ID, "排着的这句")
+	if r, err := d.m.Send(ctx, d.boss.ID, protocol.SendMessageRequest{Text: "排着的这句", ClientMsgID: "queued", Mode: protocol.SendQueue}); err != nil || r.Queued == nil {
+		t.Fatalf("it does not wait its turn: %+v %v", r, err)
+	}
 	if sess() != before || turns() != n {
 		t.Error("it was disturbed in the middle of a turn")
 	}
