@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -304,5 +305,74 @@ func (r *riftd) unserved(base string) {
 	})
 	if err != nil || !found {
 		r.t.Fatalf("no address of rift-server to change: %v", err)
+	}
+}
+
+// Something the user added and agreed to goes to another device as it is (decision 0278), and stays in one place when that
+// device stops answering on the way.
+func TestAThingGoesToAnotherDeviceWhole(t *testing.T) {
+	a := newEnvAccount(t)
+	proj := a.project(a.desk).proj
+	a.project(a.box)
+	repo, _, _ := strings.Cut(strings.TrimPrefix(appScope, "repo:"), "#")
+	if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Repos: &[]string{repo}}, nil); code != 200 {
+		t.Fatalf("sort the project = %d", code)
+	}
+	var boss protocol.Task
+	if code := a.desk.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss = %d", code)
+	}
+	eventually(t, "box knows the boss and its project", func() bool {
+		var cs []protocol.Category
+		a.box.do("GET", "/v1/categories", nil, &cs)
+		return slices.ContainsFunc(cs, func(c protocol.Category) bool { return c.BossTaskID == boss.ID && len(c.Matched) == 1 })
+	})
+	on := func(r *riftd, id string) (x protocol.Todo, ok bool) {
+		var list protocol.TodoList
+		r.do("GET", "/v1/todos", nil, &list)
+		i := slices.IndexFunc(list.Todos, func(x protocol.Todo) bool { return x.ID == id })
+		if i < 0 {
+			return x, false
+		}
+		return list.Todos[i], true
+	}
+	for _, stops := range []bool{false, true} {
+		title, text, major, yes := fmt.Sprintf("换掉旧的短信服务，停下 %v", stops), "验证码改用新的发", "要花钱", true
+		var x protocol.Todo
+		if code := a.desk.do("POST", "/v1/todos", protocol.TodoChange{Title: &title, Text: &text, Project: &proj, Major: &major}, &x); code/100 != 2 {
+			t.Fatalf("add = %d", code)
+		}
+		if code := a.desk.do("PATCH", "/v1/todos/"+x.ID, protocol.TodoChange{Version: x.Version, Approved: &yes}, nil); code != 200 {
+			t.Fatalf("agree = %d", code)
+		}
+		a.desk.say(boss.ID, `[[rift start_task {"text":"照着做","todo_id":"`+x.ID+`","device":"box"}]]`)
+		if stops {
+			// Wherever that finds it: before it was fetched, or after.
+			eventually(t, "it leaves", func() bool { here, ok := on(a.desk, x.ID); return !ok || here.Moving != nil })
+			a.box.kill()
+			a.box.start()
+		}
+		one := func() bool {
+			here, h := on(a.desk, x.ID)
+			_, b := on(a.box, x.ID)
+			return h != b && here.Moving == nil
+		}
+		// desk looks every 20 seconds, and once box is back.
+		for deadline := time.Now().Add(time.Minute); !one(); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("stopped %v: it is not in one place", stops)
+			}
+		}
+		got, there := on(a.box, x.ID)
+		if !there {
+			if !stops {
+				t.Fatal("it did not go")
+			}
+			got, _ = on(a.desk, x.ID)
+		}
+		if got.Title != title || got.Text != text || got.Major != major || !got.Approved || got.AddedBy != nil {
+			t.Errorf("stopped %v: it became %+v", stops, got)
+		}
+		a.desk.wait(boss.ID, protocol.TaskIdle)
 	}
 }
