@@ -643,7 +643,7 @@ export type Info = {
   cut_notes?: boolean;
   // A boss's message can be said into a turn on it, and taken back.
   steers?: boolean;
-  // A boss can have a new project made on it (decision 0260).
+  // A boss can have a new project made on it (decision 0261).
   makes_projects?: boolean;
   hub?: boolean;
 };
@@ -1448,7 +1448,7 @@ export type Event = {
   env_vars?: EnvVarRef[];
   // permission_request to run a command that saves variables; has_value means it replaces the value here.
   env_saves?: EnvVarRef[];
-  // permission_request to make a new project: where it goes, which is what the user agrees to (decision 0260).
+  // permission_request to make a new project: where it goes, which is what the user agrees to (decision 0261).
   new_project?: ProjectPlan;
   // permission_request riftd settles itself: nobody is asked.
   auto?: boolean;

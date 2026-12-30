@@ -121,7 +121,7 @@ const (
 	HubAnswerBoss HubAction = "answer_boss"
 	// HubMakeBoss makes a boss the user asked for, or without a name lists those there are.
 	HubMakeBoss HubAction = "make_boss"
-	// HubMakeProject makes a new project for a boss to look after (decision 0260).
+	// HubMakeProject makes a new project for a boss to look after (decision 0261).
 	HubMakeProject HubAction = "make_project"
 	// HubClean looks at what a boss's tasks are done with, and cleans up what loses nothing.
 	HubClean HubAction = "clean"

@@ -1,7 +1,7 @@
 # 让总管新建项目
 
 > 日期：2026-12-30 ｜ 状态：开发中，负责人看图后已定（“按推荐”）
-> 界面稿：`design/artboard/boss-new-project/`；规则：[决策 0260](../decisions/0260-bosses-make-projects.md)
+> 界面稿：`design/artboard/boss-new-project/`；规则：[决策 0261](../decisions/0261-bosses-make-projects.md)
 
 ## 目标
 

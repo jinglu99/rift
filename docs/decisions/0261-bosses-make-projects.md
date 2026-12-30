@@ -1,4 +1,4 @@
-# 0260 总管能新建项目：Rift 先算好建在哪，用户点了卡片才建，而且只按那一份建
+# 0261 总管能新建项目：Rift 先算好建在哪，用户点了卡片才建，而且只按那一份建
 
 > 日期：2026-12-30 ｜ 状态：生效 ｜ 级别：重要（负责人 2026-12-30 看图后定“按推荐”，细节自定）｜ 方案：[boss-new-project.md](../plans/boss-new-project.md)；沿用 [0138](0138-project-groups.md)、[0213](0213-one-boss-for-all-devices.md)、[0215](0215-several-bosses-for-a-project.md)、[0217](0217-agents-make-bosses.md)
 

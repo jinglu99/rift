@@ -23,7 +23,7 @@ import (
 )
 
 // A boss makes a new project when the user asks for one: an empty repository on one of their devices, which it looks
-// after from then on. The user agrees to a plan riftd made, with where it goes, and that is what is made (decision 0260).
+// after from then on. The user agrees to a plan riftd made, with where it goes, and that is what is made (decision 0261).
 
 // maxNote bounds, in characters, the line that says what a new project is.
 const maxNote = 200
