@@ -848,7 +848,9 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 				if err != nil {
 					return "", err
 				}
-				dir, lost, only = at, nil, ""
+				if dir, lost, only = at, nil, ""; dir == "" {
+					lost = &UserError{"这件事的项目不在这台设备上"}
+				}
 			}
 		}
 	}

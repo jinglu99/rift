@@ -648,6 +648,45 @@ describe('one thing', () => {
     );
   });
 
+  it('goes along to the other device the user picks', async () => {
+    const n = todo('n', '整理相册', { project: '/w' });
+    const mbp = dev('nA', 'mbp', true);
+    const f = await begin([n], {
+      url: '/thing/nA/n',
+      devices: [
+        { ...mbp, info: { ...mbp.info, hands_todos: true } },
+        dev('nB', '客厅电脑', true),
+      ],
+      prep: (f) => {
+        f.client.projects.mockResolvedValue([
+          { path: '/w', name: 'web', default_name: true, init_script: '' },
+        ]);
+      },
+    });
+    await press('更多');
+    await fireEvent.press(screen.getByText('自己选设备和模型再开始'));
+    await press(/^设备：/);
+    await fireEvent.press(screen.getByText('客厅电脑'));
+    expect(
+      screen.getByText('这件事会跟着交给「客厅电脑」，任务板上还是同一件。'),
+    ).toBeTruthy();
+    f.reply('POST', `${TODOS}/n/hand`, {
+      ...n,
+      moving: { device_id: 'nB', task_id: 't_9', at: '' },
+    });
+    f.client.createTask.mockResolvedValue(task('t_9', 'running'));
+    await fireEvent.press(screen.getByText('开始'));
+    expect(sent(f, 'POST')).toEqual([['/n/hand', { device_id: 'nB' }]]);
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nB',
+      expect.objectContaining({
+        todo_id: 'n',
+        todo_device_id: 'nA',
+        todo_task_id: 't_9',
+      }),
+    );
+  });
+
   it('says so when it is gone', async () => {
     await begin([], { url: '/thing/nA/zzz' });
     expect(screen.getByText('这件事不在任务板上了。')).toBeTruthy();

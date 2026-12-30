@@ -5,11 +5,14 @@ import { forOthers, isLined, lineNote, lineOrder } from './line';
 import { dirName } from './state';
 import type {
   Category,
+  CreateTaskRequest,
   Event,
+  Info,
   Todo,
   TodoAnswer,
   TodoChange,
   TodoColumn,
+  TodoHand,
   TodoHalt,
   TodoList,
   TodoPlace,
@@ -631,6 +634,50 @@ export const GO_ON = '接着做。';
 export const needsSetup = (t: Thing, status = 0): boolean =>
   // What a boss wrote says where, also when that is on another device.
   (!t.project && !t.place && !t.queue) || status === 404;
+
+type Host = { id: string; name: string; info?: Info | null; mine?: boolean };
+
+// goesAlong says what becomes of a thing the device from keeps when the user begins it on the device to (decision 0281).
+export function goesAlong(
+  from: Host,
+  to: Host,
+): { how: 'here' | 'along' | 'stays'; note: string } {
+  if (from.id === to.id) return { how: 'here', note: '' };
+  const stays = '这件事不会跟着过去，还留在任务板上，做完要自己去结束。';
+  if (to.mine === false)
+    return { how: 'stays', note: `「${to.name}」是别人分享给你的，${stays}` };
+  if (!from.info?.hands_todos)
+    return { how: 'stays', note: `「${from.name}」上的 Rift 是旧版，${stays}` };
+  return {
+    how: 'along',
+    note: `这件事会跟着交给「${to.name}」，任务板上还是同一件。`,
+  };
+}
+
+// beginThere has a thing handed to the device to before make makes the task for it there. When none comes of that, the
+// device from finds out where the thing is, so that it is free again.
+export async function beginThere<T>(
+  thing: { id: string; from: string; to: string },
+  hand: (req: TodoHand) => Promise<Todo>,
+  make: (
+    link: Pick<
+      CreateTaskRequest,
+      'todo_id' | 'todo_device_id' | 'todo_task_id'
+    >,
+  ) => Promise<T>,
+): Promise<T> {
+  const held = await hand({ device_id: thing.to });
+  try {
+    return await make({
+      todo_id: thing.id,
+      todo_device_id: thing.from,
+      todo_task_id: held.moving?.task_id,
+    });
+  } catch (e) {
+    await hand({}).catch(() => {});
+    throw e;
+  }
+}
 
 // startPrompt is what a new task is told to do about a thing.
 export function startPrompt(t: Thing): string {

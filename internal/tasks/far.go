@@ -480,7 +480,7 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		}
 	}
 	if h := c.Handover; h != nil && h.Ask != protocol.HandoverMove {
-		return m.handover(ctx, me, *h)
+		return m.handover(ctx, me, c.Caller.Said, *h)
 	}
 	if c.Find != "" {
 		return m.hasHere(ctx, me, c.Find), nil

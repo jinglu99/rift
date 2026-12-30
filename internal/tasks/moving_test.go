@@ -549,7 +549,7 @@ func TestFetchedAfterDeskLooked(t *testing.T) {
 	l.set(l.unlisted, "desk", true)
 	l.restart("desk")
 	looked, _ := l.stored("desk", x.ID)
-	if _, err := desk.m.handover(ctx, kin{owner: true, role: protocol.RoleBoss, category: "work", device: "d_box"}, protocol.TodoHandover{Ask: protocol.HandoverGive, TodoID: x.ID, TaskID: task}); err != nil {
+	if _, err := desk.m.handover(ctx, kin{owner: true, role: protocol.RoleBoss, category: "work", device: "d_box"}, "", protocol.TodoHandover{Ask: protocol.HandoverGive, TodoID: x.ID, TaskID: task}); err != nil {
 		t.Fatal(err)
 	}
 	// Its own loop still knows of no devices.

@@ -83,6 +83,7 @@ import type {
   CleanPick,
   StartBossRequest,
   TodoChange,
+  TodoHand,
   MoveTodoRequest,
 } from '../../shared/types';
 
@@ -862,6 +863,11 @@ app.whenReady().then(() => {
     'riftd:start-todo',
     (_e, device: string, id: string, version: number) =>
       call(routes.startTodo(device, id, version)),
+  );
+  ipcMain.handle(
+    'riftd:hand-todo',
+    (_e, device: string, id: string, req: TodoHand) =>
+      call(routes.handTodo(device, id, req)),
   );
   ipcMain.handle(
     'riftd:move-todo',

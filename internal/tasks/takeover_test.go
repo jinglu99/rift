@@ -230,8 +230,19 @@ func TestWhatAnotherDeviceKeepsWaitsInLine(t *testing.T) {
 		t.Errorf("%d tasks", n)
 	}
 
-	// An older one keeps its own, as before.
+	// What the user took out of the line is not put in one again unasked.
 	desk.give(t, "再加速", goesOn)
+	z := box.next(t, junction, "页脚换字体", protocol.TodoChange{})
+	if _, err := box.opt.Store.ChangeTodo(ctx, z.ID, 0, func(t *protocol.Todo) error { t.Queue = &protocol.TodoQueue{Off: true}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	_, err = l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: z.ID, Text: "换掉"})
+	refused(t, "taken out by the user", err, "用户取消了")
+	if got := box.at(t, z.ID); got.Moving != nil {
+		t.Errorf("%+v", got)
+	}
+
+	// An older one keeps its own, as before.
 	y := box.next(t, junction, "页脚加电话", protocol.TodoChange{})
 	l.set(l.old, "box", true)
 	l.set(l.hub, "box", true)

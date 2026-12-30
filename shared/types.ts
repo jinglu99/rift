@@ -716,6 +716,8 @@ export type Info = {
   moves_todos?: boolean;
   // What it keeps can be ended for something another device keeps (decision 0280).
   refers_todos?: boolean;
+  // Others can have what is on its board for the asking (decision 0281).
+  hands_todos?: boolean;
   hub?: boolean;
 };
 
@@ -1579,6 +1581,9 @@ export type TodoMove = {
   task_id: string;
   from?: string;
   at: string;
+  // The user agreed to it, or took it up again, with this very move.
+  agreed?: boolean;
+  later?: boolean;
   given?: boolean;
   // Nobody heard what became of it: riftd looks.
   unsure?: boolean;
@@ -1586,7 +1591,13 @@ export type TodoMove = {
   device?: string;
 };
 
-export type HandoverAsk = 'move' | 'give' | 'came' | 'look';
+export type HandoverAsk = 'move' | 'give' | 'came' | 'look' | 'take' | 'done';
+
+// Hands a thing to another device, where the user begins it; without one it is found out what became of that.
+export type TodoHand = {
+  version?: number;
+  device_id?: string;
+};
 
 export type TodoHandover = {
   ask: HandoverAsk;
@@ -1897,8 +1908,11 @@ export type CreateTaskRequest = {
   profile_id?: string;
   // Runs the task in a new git worktree of workdir on a new branch.
   worktree?: NewWorktree;
-  // The thing on the board the task is to do.
+  // The thing on the board the task is to do. One that todo_device_id keeps was handed over first, for a task with the id
+  // todo_task_id.
   todo_id?: string;
+  todo_device_id?: string;
+  todo_task_id?: string;
 };
 
 // An empty base is the repository's default branch.

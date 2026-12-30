@@ -11,7 +11,7 @@ import (
 	"rift/internal/store"
 )
 
-// Other ways for a thing to go to another device than a boss giving it away (decision 0280): the user begins it there, a
+// Other ways for a thing to go to another device than a boss giving it away (decision 0281): the user begins it there, a
 // task there takes it, or a boss there has it wait in line. All of them go the way of decision 0278: the device that keeps
 // it notes whom it goes to, that one fetches it, and what became of it is found out from both boards.
 
@@ -94,16 +94,28 @@ func (m *Manager) mayGoTo(t protocol.Todo, device string) error {
 }
 
 // handTo hands what is free to a device that asked for it.
-func (m *Manager) handTo(ctx context.Context, h protocol.TodoHandover, device string) error {
+func (m *Manager) handTo(ctx context.Context, me kin, said string, h protocol.TodoHandover) error {
 	if !newTaskID.MatchString(h.TaskID) {
 		return &UserError{"请求格式不对"}
+	}
+	t, err := m.visibleTodo(ctx, me, h.TodoID)
+	if err != nil {
+		return err
+	}
+	if me.bossy() {
+		err = m.mayTakeUp(ctx, t, said)
+	} else {
+		err = m.stillAtIt(ctx, t)
+	}
+	if err != nil {
+		return err
 	}
 	now, err := m.opt.Store.ChangeTodo(ctx, h.TodoID, 0, func(t *protocol.Todo) error {
 		free := *t
 		if err := takeable(&free, false); err != nil {
 			return err
 		}
-		t.Moving = &protocol.TodoMove{DeviceID: device, TaskID: h.TaskID, At: m.now().UTC().Format(time.RFC3339Nano)}
+		t.Moving = &protocol.TodoMove{DeviceID: me.device, TaskID: h.TaskID, At: m.now().UTC().Format(time.RFC3339Nano)}
 		return nil
 	})
 	if err == nil {

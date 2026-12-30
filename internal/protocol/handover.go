@@ -36,7 +36,7 @@ const (
 	// HandoverLook only asks what a thing is called and how it stands, for one done instead of another (decision 0280).
 	HandoverLook HandoverAsk = "look"
 	// HandoverTake is for what an agent there wants to do, or a boss there to have wait in line: it is handed over if it is
-	// free, and given at once. HandoverDone says that something arrived (decision 0280).
+	// free, and given at once. HandoverDone says that something arrived (decision 0281).
 	HandoverTake HandoverAsk = "take"
 	HandoverDone HandoverAsk = "done"
 )

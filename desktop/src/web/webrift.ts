@@ -488,6 +488,7 @@ export function createWebRift(d: WebDeps): Rift {
     deleteTodo: (device, id) => call(routes.deleteTodo(device, id)),
     startTodo: (device, id, version) =>
       call(routes.startTodo(device, id, version)),
+    handTodo: (device, id, req) => call(routes.handTodo(device, id, req)),
     moveTodo: (device, id, req) => call(routes.moveTodo(device, id, req)),
     setQueue: (device, category, on) =>
       call(routes.setQueue(device, category, on)),

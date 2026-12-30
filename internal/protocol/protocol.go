@@ -64,7 +64,7 @@ type Info struct {
 	MovesTodos bool `json:"moves_todos,omitempty"`
 	// RefersTodos means that what it keeps can be ended for something another device keeps (decision 0280).
 	RefersTodos bool `json:"refers_todos,omitempty"`
-	// HandsTodos means that others can have what is on its board for the asking (decision 0280).
+	// HandsTodos means that others can have what is on its board for the asking (decision 0281).
 	HandsTodos bool `json:"hands_todos,omitempty"`
 }
 

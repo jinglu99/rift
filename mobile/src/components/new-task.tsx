@@ -7,6 +7,7 @@ import {
   type PickPlace,
   pickTaskFields,
 } from '@shared/agentpick';
+import { beginThere, goesAlong } from '@shared/board';
 import type { Boss } from '@shared/bosses';
 import { CHAT, defaultPick } from '@shared/chat';
 import { loadDefaultMode } from '@shared/defaultmode';
@@ -14,8 +15,14 @@ import { sortDevices } from '@shared/devices';
 import { modeName } from '@shared/format';
 import { groupLabel } from '@shared/groupworktree';
 import { projectLabels, sortProjects } from '@shared/projects';
+import { routes } from '@shared/routes';
 import { dirName } from '@shared/state';
-import type { PermissionMode, Project } from '@shared/types';
+import type {
+  CreateTaskRequest,
+  PermissionMode,
+  Project,
+  Todo,
+} from '@shared/types';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
@@ -339,6 +346,17 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const unsure = providers.loading && !!(form.pick ?? last)?.provider_id;
   const auto = form.pick || unsure ? null : initialPick(last, prefs, place);
   const pick = form.pick ?? (unsure ? last : (auto?.pick ?? null));
+  const keeper = devices?.find((d) => d.info.device_id === form.todo?.device);
+  const goes =
+    form.todo &&
+    goesAlong(
+      {
+        id: form.todo.device,
+        name: keeper?.info.name ?? '那台设备',
+        info: keeper?.info,
+      },
+      { id: device, name: chosen?.info.name ?? '', mine: chosen?.mine },
+    );
   const notice = auto?.notice ?? '';
   const mode = form.mode ?? loadDefaultMode(local);
   const hasScript = !chat && !!project?.init_script?.trim();
@@ -375,7 +393,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
     try {
       const ids = await files.ids();
       if (!ids) throw new Error('附件没有传上去，先重试或移除它');
-      const t = await client.createTask(device, {
+      const request: CreateTaskRequest = {
         workdir: chat ? '' : workdir,
         ...(chat ? { chat: true } : {}),
         permission_mode: mode,
@@ -385,11 +403,19 @@ export function NewTask(props: { device?: string; dir?: string }) {
         ...(ids.length ? { attachment_ids: ids } : {}),
         ...(hasScript && !form.runInit ? { skip_init_script: true } : {}),
         ...(form.plan ? { plan: true } : {}),
-        ...(form.todo && form.todo.device === device
-          ? { todo_id: form.todo.id }
-          : {}),
+        ...(goes?.how === 'here' ? { todo_id: form.todo?.id } : {}),
         ...(worktree.request ? { worktree: worktree.request } : {}),
-      });
+      };
+      const thing = form.todo;
+      const t =
+        thing && goes?.how === 'along'
+          ? await beginThere(
+              { id: thing.id, from: thing.device, to: device },
+              (req) =>
+                client.run<Todo>(routes.handTodo(thing.device, thing.id, req)),
+              (link) => client.createTask(device, { ...request, ...link }),
+            )
+          : await client.createTask(device, request);
       rememberPick(pick);
       if (bosses.length) rememberWhom('');
       worktree.started();
@@ -660,6 +686,11 @@ export function NewTask(props: { device?: string; dir?: string }) {
             {!boss && error === '' && notice !== '' && (
               <Text style={[styles.p, { color: c.textAttention }]}>
                 {notice}
+              </Text>
+            )}
+            {!boss && error === '' && !!goes?.note && (
+              <Text style={[styles.p, { color: c.textSecondary }]}>
+                {goes.note}
               </Text>
             )}
           </ScrollView>

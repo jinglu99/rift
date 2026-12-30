@@ -3,11 +3,13 @@ import {
   actsOf,
   ALL,
   autosOf,
+  beginThere,
   changeFor,
   columnsOf,
   doneDay,
   endOf,
   endsAs,
+  goesAlong,
   headline,
   inTurn,
   kindOf,
@@ -29,7 +31,7 @@ import {
 } from '../../shared/board';
 import { EventCursor } from '../../shared/sse';
 import { initialState, reduce } from '../../shared/state';
-import type { Category, Todo } from '../../shared/types';
+import type { Category, Info, Todo } from '../../shared/types';
 
 const now = new Date('2026-12-26T12:00:00');
 const ago = (hours: number) =>
@@ -464,5 +466,50 @@ describe('something for a project another device has', () => {
         }),
       ).text,
     ).toBe('改由「付款页改版」（在「客厅电脑」上）接着做');
+  });
+});
+
+describe('something the user begins on another device', () => {
+  const info = (over: object) => ({ hands_todos: true, ...over }) as Info;
+  const from = { id: '', name: '书房电脑', info: info({}) };
+
+  it('goes along, or says why it stays where it is', () => {
+    expect(goesAlong(from, { id: '', name: '书房电脑' })).toEqual({
+      how: 'here',
+      note: '',
+    });
+    expect(goesAlong(from, { id: 'd1', name: '客厅电脑' })).toEqual({
+      how: 'along',
+      note: '这件事会跟着交给「客厅电脑」，任务板上还是同一件。',
+    });
+    const old = { ...from, info: info({ hands_todos: undefined }) };
+    const older = goesAlong(old, { id: 'd1', name: '客厅电脑' });
+    expect(older.how).toBe('stays');
+    expect(older.note).toContain('「书房电脑」上的 Rift 是旧版');
+    const theirs = goesAlong(from, { id: 'd2', name: '阿满的', mine: false });
+    expect(theirs.how).toBe('stays');
+    expect(theirs.note).toContain('别人分享给你的');
+  });
+
+  it('is handed over before the task is made, and asked for when none comes of it', async () => {
+    const asked: unknown[] = [];
+    const hand = async (req: object) => {
+      asked.push(req);
+      return todo({ moving: { device_id: 'd1', task_id: 't_1', at: '' } });
+    };
+    const thing = { id: 'todo_1', from: 'd0', to: 'd1' };
+    await expect(
+      beginThere(thing, hand, async (link) => link),
+    ).resolves.toEqual({
+      todo_id: 'todo_1',
+      todo_device_id: 'd0',
+      todo_task_id: 't_1',
+    });
+    expect(asked).toEqual([{ device_id: 'd1' }]);
+    const no = async () => {
+      throw new Error('没有这个分支');
+    };
+    await expect(beginThere(thing, hand, no)).rejects.toThrow('没有这个分支');
+    expect(asked).toEqual([{ device_id: 'd1' }, { device_id: 'd1' }, {}]);
   });
 });

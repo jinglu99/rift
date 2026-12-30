@@ -299,20 +299,19 @@ func (m *Manager) noteMoved(ctx context.Context, t protocol.Todo, task, title st
 }
 
 // handover answers another device about a thing that goes from here to there, or came from there.
-func (m *Manager) handover(ctx context.Context, me kin, h protocol.TodoHandover) (protocol.HubAnswer, error) {
+func (m *Manager) handover(ctx context.Context, me kin, said string, h protocol.TodoHandover) (protocol.HubAnswer, error) {
 	none := protocol.HubAnswer{}
 	switch h.Ask {
 	case protocol.HandoverGive, protocol.HandoverTake:
 		notYours := &UserError{"这件事不是交给这台设备的"}
-		if _, err := m.visibleTodo(ctx, me, h.TodoID); err != nil && h.Ask == protocol.HandoverTake {
-			return none, err
-		} else if t, terr := m.opt.Store.Todo(ctx, h.TodoID); err != nil && (terr != nil || t.Moving == nil || t.Moving.From != "") {
-			// What the user handed over is known by the id of the move alone.
-			return none, notYours
-		}
 		if h.Ask == protocol.HandoverTake {
-			if err := m.handTo(ctx, h, me.device); err != nil {
+			if err := m.handTo(ctx, me, said, h); err != nil {
 				return none, err
+			}
+		} else if _, err := m.visibleTodo(ctx, me, h.TodoID); err != nil {
+			// What the user handed over is known by the id of the move alone.
+			if t, terr := m.opt.Store.Todo(ctx, h.TodoID); terr != nil || t.Moving == nil || t.Moving.From != "" {
+				return none, notYours
 			}
 		}
 		// That it was fetched is noted, so that nobody who looked before takes it back.

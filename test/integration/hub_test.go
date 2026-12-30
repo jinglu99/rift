@@ -378,3 +378,49 @@ func TestAThingGoesToAnotherDeviceWhole(t *testing.T) {
 		a.desk.wait(boss.ID, protocol.TaskIdle)
 	}
 }
+
+// The user picks another device to begin something: what the clients ask for, one after the other.
+func TestTheUserBeginsAThingOnAnotherDevice(t *testing.T) {
+	a := newEnvAccount(t)
+	proj, there := a.project(a.desk).proj, a.project(a.box).proj
+	title, text, major := "换掉旧的短信服务", "验证码改用新的发", "要花钱"
+	var x, held protocol.Todo
+	if code := a.desk.do("POST", "/v1/todos", protocol.TodoChange{Title: &title, Text: &text, Project: &proj, Major: &major}, &x); code/100 != 2 {
+		t.Fatalf("add = %d", code)
+	}
+	hand := func(req protocol.TodoHand) int {
+		return a.desk.do("POST", "/v1/todos/"+x.ID+"/hand", req, &held)
+	}
+	to := protocol.TodoHand{Version: x.Version, DeviceID: a.id[a.box]}
+	if code := hand(to); code != 200 || held.Moving == nil {
+		t.Fatalf("hand over = %d %+v", code, held)
+	}
+	req := protocol.CreateTaskRequest{Workdir: there, Agent: protocol.AgentClaudeCode, Prompt: "照着做", TodoID: x.ID, TodoDeviceID: a.id[a.desk], TodoTaskID: held.Moving.TaskID}
+	bad := req
+	bad.Agent = "nobody"
+	if code := a.box.do("POST", "/v1/tasks", bad, nil); code != 400 {
+		t.Errorf("an agent that is not there = %d", code)
+	}
+	if code := hand(protocol.TodoHand{}); code != 200 || held.Moving != nil || held.Approved || held.State != protocol.TodoNext {
+		t.Fatalf("it is not free again: %d %+v", code, held)
+	}
+	to.Version = held.Version
+	if code := hand(to); code != 200 {
+		t.Fatalf("hand over once more = %d", code)
+	}
+	req.TodoTaskID = held.Moving.TaskID
+	var task protocol.Task
+	if code := a.box.do("POST", "/v1/tasks", req, &task); code/100 != 2 || task.ID != req.TodoTaskID {
+		t.Fatalf("begin = %d %+v", code, task)
+	}
+	list := func(r *riftd) (out []protocol.Todo) {
+		var l protocol.TodoList
+		r.do("GET", "/v1/todos", nil, &l)
+		return l.Todos
+	}
+	eventually(t, "desk lets go of it", func() bool { return len(list(a.desk)) == 0 })
+	got := list(a.box)
+	if len(got) != 1 || got[0].ID != x.ID || got[0].TaskID != task.ID || got[0].Text != text || got[0].Major != major || !got[0].Approved || got[0].AddedBy != nil {
+		t.Errorf("box has %+v", got)
+	}
+}
