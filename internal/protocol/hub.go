@@ -282,11 +282,11 @@ type HubCall struct {
 	// Place is the project Request is about, for a device where it goes by another name.
 	Place   *HubPlace       `json:"place,omitempty"`
 	Request AgentHubRequest `json:"request"`
-	// Handover is about a thing on the board that goes from one of the two to the other.
-	Handover *TodoHandover `json:"handover,omitempty"`
 	// FromDeviceID and ExtensionID say what a copy is to be made of.
 	FromDeviceID string `json:"from_device_id,omitempty"`
 	ExtensionID  string `json:"extension_id,omitempty"`
+	// Handover is about a thing on the board that goes from one of the two to the other.
+	Handover *TodoHandover `json:"handover,omitempty"`
 }
 
 // HubAnswer is what came of a HubCall.
