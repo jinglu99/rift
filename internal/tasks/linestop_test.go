@@ -153,3 +153,82 @@ func TestAnOlderClientSeesWhatWaits(t *testing.T) {
 		}
 	}
 }
+
+// A client tells the user by the boss's own task: at once, or once its quiet hours are over.
+func TestTheUserIsToldThatTheLineStopped(t *testing.T) {
+	for _, c := range []struct {
+		name, clock string
+		now         bool
+	}{{"by day", "12:00", true}, {"by night", "23:00", false}} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newLine(t, 1, func(o *Options) { o.LineEvery = 30 * time.Millisecond })
+			quiet := "22:00-09:00"
+			if _, err := b.m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Ways: &protocol.WaysChange{Quiet: &quiet}}); err != nil {
+				t.Fatal(err)
+			}
+			at := func(clock string) func() time.Time {
+				now, err := time.ParseInLocation("2006-01-02 15:04", time.Now().Format(time.DateOnly)+" "+clock, time.Local)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return func() time.Time { return now }
+			}
+			b.setNow(at(c.clock))
+			ch, stop := b.m.Subscribe(4096)
+			defer stop()
+			told := func() (n int) {
+				for {
+					select {
+					case x := <-ch:
+						if x.Task == nil || x.Task.LineStop == nil {
+							continue
+						}
+						if s := x.Task.LineStop; x.Task.ID != b.boss.ID || s.Why != protocol.StopSpent || s.At == "" {
+							t.Errorf("%s: %+v", x.Task.ID, s)
+						}
+						n++
+					default:
+						return n
+					}
+				}
+			}
+			b.give(t, "首页加速", goesOn)
+			b.give(t, "会员年付", "[[broken You've hit your limit]]")
+			b.give(t, "换短信服务商", goesOn)
+			b.stop(t, "首页加速")
+			eventuallyTrue(t, "it stands still", func() bool { return b.noticed(t, "Claude 的额度用完了") == 1 })
+			if c.now {
+				eventuallyTrue(t, "clients hear of it", func() bool { return told() > 0 })
+			} else {
+				still(t, "the user was disturbed", func() bool { return told() == 0 })
+				b.setNow(at("09:00"))
+				eventuallyTrue(t, "clients hear of it in the morning", func() bool { return told() > 0 })
+			}
+			all, err := b.m.Tasks(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, x := range all {
+				if (x.LineStop != nil) != (x.ID == b.boss.ID) {
+					t.Errorf("%s says %+v", x.Title, x.LineStop)
+				}
+			}
+			// The user's own switch is no news to them.
+			if _, err := b.m.SetQueue(context.Background(), "work", false); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.m.SetQueue(context.Background(), "work", true); err != nil {
+				t.Fatal(err)
+			}
+			if x, _ := b.m.Task(context.Background(), b.boss.ID); b.m.lineStop(x) != nil {
+				t.Error("it still stands still")
+			}
+			if _, err := b.m.SetQueue(context.Background(), "work", false); err != nil {
+				t.Fatal(err)
+			}
+			if x, _ := b.m.Task(context.Background(), b.boss.ID); b.m.lineStop(x) != nil {
+				t.Error("the user is told what they did themselves")
+			}
+		})
+	}
+}

@@ -184,6 +184,7 @@ func (m *Manager) fillHands(ctx context.Context) {
 	if m.opt.Bosses == nil {
 		return
 	}
+	m.afterQuiet()
 	for ctx.Err() == nil && !m.closing.Load() {
 		todos, err := m.opt.Store.OpenTodos(ctx)
 		if err != nil {

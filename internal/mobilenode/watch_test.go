@@ -236,3 +236,33 @@ func TestOneSleepIsToldOfOnce(t *testing.T) {
 		t.Fatalf("told again after a restart: %q", got)
 	}
 }
+
+func TestAStoppedLineIsToldOfOnce(t *testing.T) {
+	stop := func(at string, why protocol.QueueStopWhy) func(*protocol.Task) {
+		return func(t *protocol.Task) {
+			t.Role = protocol.RoleBoss
+			t.LineStop = &protocol.QueueStop{Why: why, At: at, Agent: protocol.AgentClaudeCode, Tasks: make([]protocol.HandTask, 2)}
+		}
+	}
+	const spent, failing = protocol.StopSpent, protocol.StopFailing
+	file := filepath.Join(t.TempDir(), "watched.json")
+	s := watch(t, file, WatchSettings{Enabled: true, Viewing: "d1/looked", Muted: []string{"dir:d1:/muted"}})
+	// Also when it is first seen like this: it may have happened while nobody watched.
+	s.task("a", protocol.TaskIdle, 1, before, stop("one", spent))
+	s.task("a", protocol.TaskIdle, 2, before, stop("one", spent))
+	s.task("looked", protocol.TaskIdle, 1, before, stop("one", spent))
+	s.task("quiet", protocol.TaskIdle, 1, before, stop("one", spent), func(t *protocol.Task) { t.Workdir = "/muted" })
+	s.task("a", protocol.TaskIdle, 3, before)
+	s.task("a", protocol.TaskIdle, 4, before, stop("two", failing))
+	want := []string{"d1/a 排队先停下了：Claude 的额度用完。打开 Rift 可以接着开始", "d1/a 排队先停下了：连着 2 件一开始就出错。打开 Rift 看看原因"}
+	if got := s.heard(t); !slices.Equal(got, want) {
+		t.Fatalf("told %q, want %q", got, want)
+	}
+	s.stop()
+	s = watch(t, file, WatchSettings{Enabled: true})
+	s.task("a", protocol.TaskIdle, 5, before, stop("two", failing))
+	s.task("looked", protocol.TaskIdle, 2, before, stop("one", spent))
+	if got := s.heard(t); len(got) != 0 {
+		t.Fatalf("told again after a restart: %q", got)
+	}
+}

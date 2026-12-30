@@ -11,9 +11,10 @@ import (
 	"rift/internal/mobilenode"
 )
 
-// Listener is implemented by the native module, which shows the notifications. device and task open what it is about.
+// Listener is implemented by the native module, which shows the notifications. device and task open what it is about; what
+// has another about does not take the place of what was told of the task before.
 type Listener interface {
-	OnChange(device, task, title, body string)
+	OnChange(device, task, about, title, body string)
 }
 
 // Settings are kept, so that a service the system starts again without the screens knows them.
@@ -73,7 +74,7 @@ func (b *Node) Watch(l Listener) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	b.unwatch = cancel
 	b.watcher = b.n.Watch(ctx, b.stateFile(), b.watchSettings(), func(c mobilenode.Change) {
-		l.OnChange(c.Device, c.Task, c.Title, c.Body)
+		l.OnChange(c.Device, c.Task, c.About, c.Title, c.Body)
 	})
 	return nil
 }

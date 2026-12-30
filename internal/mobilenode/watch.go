@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -20,7 +21,12 @@ import (
 // how it is, since the lock screen shows them.
 type Change struct {
 	Device, Task, Title, Body string
+	// About is AboutLine when it is not how the task itself is: then it does not take the place of what was told of that.
+	About string
 }
+
+// AboutLine is that what waits for the boss Task no longer begins by itself.
+const AboutLine = "line"
 
 // WatchSettings are what the user chose on the phone, as shared/notify.ts has them on the desktop.
 type WatchSettings struct {
@@ -49,7 +55,7 @@ type Watcher struct {
 	mu       sync.Mutex
 	settings WatchSettings
 	known    map[string]known
-	// told are the sleeps and restarts the user has been told of, as device and break.
+	// told are the sleeps, restarts and stopped lines the user has been told of.
 	told      []string
 	since     time.Time
 	following map[string]bool
@@ -226,6 +232,9 @@ func (w *Watcher) change(ctx context.Context, device string, t protocol.Task) (C
 		return Change{}, false
 	}
 	w.known[key] = known{Status: t.Status, Seq: t.LastSeq}
+	if c, ok := w.stopped(device, t); ok {
+		return c, w.settings.Viewing != key
+	}
 	if t.CutOff != nil && t.Status == protocol.TaskInterrupted {
 		return w.cut(device, t)
 	}
@@ -251,6 +260,33 @@ func (w *Watcher) change(ctx context.Context, device string, t protocol.Task) (C
 	return Change{Device: device, Task: t.ID, Title: t.Title, Body: body}, true
 }
 
+// stopped tells once of each time what waits for a boss stopped by itself; it follows StopNews in shared/line.ts, and
+// riftd leaves it out while the user is not to be disturbed. Called with mu held.
+func (w *Watcher) stopped(device string, t protocol.Task) (Change, bool) {
+	s := t.LineStop
+	if s == nil || w.off(device, t) {
+		return Change{}, false
+	}
+	id := device + " " + t.ID + " " + s.At
+	if slices.Contains(w.told, id) {
+		return Change{}, false
+	}
+	w.tell(id)
+	w.save()
+	body := fmt.Sprintf("连着 %d 件一开始就出错。打开 Rift 看看原因", len(s.Tasks))
+	if s.Why == protocol.StopSpent {
+		name := map[protocol.AgentKind]string{protocol.AgentClaudeCode: "Claude", protocol.AgentAntigravity: "Antigravity"}[s.Agent]
+		body = name + " 的额度用完。打开 Rift 可以接着开始"
+	}
+	return Change{Device: device, Task: t.ID, Title: "排队先停下了", Body: body, About: AboutLine}, true
+}
+
+// tell keeps that the user was told of id. Called with mu held.
+func (w *Watcher) tell(id string) {
+	w.told = append(w.told, id)
+	w.told = w.told[max(0, len(w.told)-toldKept):]
+}
+
 // off is whether the user wants to hear nothing of t. Called with mu held.
 func (w *Watcher) off(device string, t protocol.Task) bool {
 	project := t.WorktreeOf
@@ -260,7 +296,7 @@ func (w *Watcher) off(device string, t protocol.Task) bool {
 	return !w.settings.Enabled || slices.Contains(w.settings.Muted, "dir:"+device+":"+project)
 }
 
-// toldKept is how many sleeps and restarts are remembered as told of.
+// toldKept is how many of those are remembered as told of.
 const toldKept = 50
 
 var cutBodies = map[protocol.CutCause]string{protocol.CutSleep: "电脑睡眠时断开", protocol.CutRestart: "重启时断开"}
@@ -273,8 +309,7 @@ func (w *Watcher) cut(device string, t protocol.Task) (Change, bool) {
 		w.save()
 		return Change{}, false
 	}
-	w.told = append(w.told, id)
-	w.told = w.told[max(0, len(w.told)-toldKept):]
+	w.tell(id)
 	w.save()
 	if w.settings.Viewing == device+"/"+t.ID {
 		return Change{}, false
