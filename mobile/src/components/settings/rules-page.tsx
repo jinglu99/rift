@@ -75,14 +75,11 @@ function Rules({ card }: { card: RuleCard }) {
   const length = lengthSays(file.name, file.text ?? '');
   return (
     <Group title={file.name}>
-      <Note>
-        {[
-          file.state === 'blocked' ? '' : card.who,
-          missing ? '还没有' : fileSays(file, new Date()),
-        ]
-          .filter(Boolean)
-          .join('\n')}
-      </Note>
+      {file.state !== 'blocked' && (
+        <Note>
+          {`${card.who}\n${missing ? '还没有' : fileSays(file, new Date())}`}
+        </Note>
+      )}
       {file.state === 'blocked' && <Note>{`${file.problem}。`}</Note>}
       {!!file.text && (
         <View style={[styles.text, { backgroundColor: c.code }]}>
@@ -125,7 +122,9 @@ export function RulesPage(props: { device: string; path: string }) {
           {ruleCards(data).map((card) => (
             <Rules key={card.file.name} card={card} />
           ))}
-          <Note>要改请到电脑上，在“设置 → 项目”里改。</Note>
+          {ruleCards(data).some((x) => x.file.state !== 'blocked') && (
+            <Note>要改请到电脑上，在“设置 → 项目”里改。</Note>
+          )}
         </>
       )}
     </SettingPage>

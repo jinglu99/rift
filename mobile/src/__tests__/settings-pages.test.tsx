@@ -498,6 +498,8 @@ describe('the rules of a project group', () => {
       }),
     );
     expect(screen.getByText('AGENTS.md 是符号链接。')).toBeOnTheScreen();
+    expect(screen.queryByText(/要改请到电脑上/)).toBeNull();
+    expect(screen.queryByText(/都会读/)).toBeNull();
   });
 
   it('are not asked for on a device that does not know them', async () => {
