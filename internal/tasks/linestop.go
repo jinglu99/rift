@@ -23,11 +23,11 @@ const (
 )
 
 var (
-	// The words of Claude Code 2.1.348 and agy for that, as their programs have them; Claude Code up to 2.0 put the time
+	// The words of Claude Code up to 2.1.348 and agy up to 1.6.6 for that, as their programs have them; Claude Code up to 2.0 put the time
 	// behind a bar. What a provider's server says is anyone's guess, so it is left to failsInRow.
 	spentWords = map[protocol.AgentKind]*regexp.Regexp{
-		protocol.AgentClaudeCode:  regexp.MustCompile(`(?i)you['’]ve hit your (?:[\w'’-]+ ){0,4}limit\b|you['’]re out of (?:extra usage|usage credits)|usage limit reached|credit balance is too low`),
-		protocol.AgentAntigravity: regexp.MustCompile(`(?i)you['’]ve reached your quota limit|exhausted your quota|(?:individual|third-party) quota reached|quota exhausted|AI credits balance is too low|out of prepaid AI credits`),
+		protocol.AgentClaudeCode:  regexp.MustCompile(`(?i)you['’]ve hit your (?:[\w'’-]+ ){0,4}limit\b|you['’]ve reached your (?:session|weekly|fable|opus|sonnet|haiku) limit\b|you['’]re out of (?:extra usage|usage credits)|your org(?:anization)? is out of usage|usage limit reached|credit balance is too low`),
+		protocol.AgentAntigravity: regexp.MustCompile(`(?i)you['’]ve reached your quota limit|exhausted your quota|(?:individual|third-party) quota reached|quota exhausted|AI credits balance is too low|out of prepaid AI credits|prepaid balance is insufficient`),
 	}
 	resetsAt   = regexp.MustCompile(`(?i)\bresets?(?: at| in)? ([^\n.·∙]{1,60})`)
 	resetsUnix = regexp.MustCompile(`\|(\d{10})\b`)
