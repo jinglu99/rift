@@ -1,6 +1,7 @@
 import type { DeviceCategories } from './bosses';
 import { cutWhy, notDone } from './cutoff';
 import { relativeTime } from './format';
+import { isLined, lineNote, lineOrder, lineText } from './line';
 import { dirName } from './state';
 import type {
   Category,
@@ -24,6 +25,10 @@ export type Thing = Todo & {
 
 // By device; missing until it has answered, or when it is too old to have a board.
 export type Boards = Record<string, TodoList | undefined>;
+
+// Where a thing is on the board. What waits in line has a place of its own: a client from before has it among what is next
+// (decision 0270).
+export type Place = TodoColumn | 'lined';
 
 export const thingKey = (device: string, id: string) =>
   device ? `${device}/${id}` : id;
@@ -67,18 +72,23 @@ export const things = (boards: Boards): Thing[] =>
   Object.entries(boards).flatMap(([device, list]) =>
     (list?.todos ?? []).map((t) => ({
       ...t,
+      // Only for a client that knows of no line.
+      ...(t.queue && t.text === lineText ? { text: '' } : {}),
       device,
       key: thingKey(device, t.id),
     })),
   );
 
 // placeOf is the column a thing is in. A riftd from before has what is finished among what is being done.
-export function placeOf(t: Todo): TodoColumn {
+export function placeOf(t: Todo): Place {
   if (t.state === 'dropped') return 'done';
-  if (t.shows && order.includes(t.shows)) return t.shows;
-  return t.column === 'now' && t.result && !t.card?.blocked
-    ? 'finished'
-    : t.column;
+  const place =
+    t.shows && order.includes(t.shows)
+      ? t.shows
+      : t.column === 'now' && t.result && !t.card?.blocked
+        ? 'finished'
+        : t.column;
+  return place === 'next' && isLined(t) ? 'lined' : place;
 }
 
 // waitOf is what a thing in the column 'you' waits for.
@@ -158,35 +168,45 @@ export function tabsOf(list: Thing[], categories: DeviceCategories): Tab[] {
   return [...tabs, { name: ALL, label: '全部', waiting: count(list) }];
 }
 
-export const columns: Record<TodoColumn, string> = {
+export const columns: Record<Place, string> = {
   you: '等你',
   now: '正在做',
   finished: '已完成',
+  lined: '排队中',
   next: '接下来',
   later: '暂时不做',
   done: '已结束',
 };
 
 // Next to the name of a column that is easily taken for another.
-export const columnNote: Partial<Record<TodoColumn, string>> = {
+export const columnNote: Partial<Record<Place, string>> = {
   finished: '能试了会到「等你」',
 };
 
-const order: TodoColumn[] = ['you', 'now', 'finished', 'next', 'later', 'done'];
+const order: Place[] = [
+  'you',
+  'now',
+  'finished',
+  'lined',
+  'next',
+  'later',
+  'done',
+];
 
 // What is not over, in the order it is shown.
 export const openColumns = order.slice(0, -1);
 
 // columnsOf puts them where they belong: what waits for the user with the longest wait first, what is done the other way.
-export function columnsOf(list: Thing[]): Record<TodoColumn, Thing[]> {
+export function columnsOf(list: Thing[]): Record<Place, Thing[]> {
   const out = Object.fromEntries(
     order.map((c) => [c, [] as Thing[]]),
-  ) as Record<TodoColumn, Thing[]>;
+  ) as Record<Place, Thing[]>;
   for (const t of list) out[placeOf(t)].push(t);
   const at = (s?: string) => (s ? Date.parse(s) : 0);
   out.you.sort((a, b) => at(a.updated_at) - at(b.updated_at));
   out.now.sort((a, b) => at(b.updated_at) - at(a.updated_at));
   out.finished.sort((a, b) => at(b.updated_at) - at(a.updated_at));
+  out.lined.sort(lineOrder);
   out.done.sort((a, b) => at(b.done_at) - at(a.done_at));
   return out;
 }
@@ -196,31 +216,38 @@ const sameDay = (iso: string, now: Date) =>
 
 // headline sums the board up in one line, and the rest of it in another.
 export function headline(
-  cols: Record<TodoColumn, Thing[]>,
+  cols: Record<Place, Thing[]>,
   tab: string,
   now: Date,
   // Some devices cannot be seen: what is not here may be there.
   partly = false,
+  // What is known of how much is at work (lineSum in line.ts).
+  line?: { going: string; stopped: boolean },
 ): { title: string; sub: string } {
   const of = tab === ALL ? '' : tab;
   const today = cols.done.filter((t) => sameDay(t.done_at ?? '', now)).length;
   const rest = [
-    cols.now.length && `${cols.now.length} 件正在做`,
-    cols.finished.length
-      ? `${cols.finished.length} 件已完成`
-      : cols.next.length && `${cols.next.length} 件接下来`,
+    line ? line.going : cols.now.length && `${cols.now.length} 件正在做`,
+    cols.lined.length
+      ? `${cols.lined.length} 件在排队`
+      : cols.finished.length
+        ? `${cols.finished.length} 件已完成`
+        : cols.next.length && `${cols.next.length} 件接下来`,
     today && `今天结束了 ${today} 件`,
   ].filter(Boolean);
   return {
     title: cols.you.length
       ? `${of}有 ${cols.you.length} 件事等你`
-      : cols.now.length + cols.finished.length
-        ? '没有要你处理的'
-        : rest.length
-          ? '现在没有在做的'
-          : partly
-            ? '看得到的设备上还没有事'
-            : '还没有事',
+      : line?.stopped
+        ? '排队停着，等你处理'
+        : cols.now.length + cols.finished.length + cols.lined.length ||
+            line?.going
+          ? '没有要你处理的'
+          : rest.length
+            ? '现在没有在做的'
+            : partly
+              ? '看得到的设备上还没有事'
+              : '还没有事',
     sub: rest.join('，'),
   };
 }
@@ -247,10 +274,15 @@ export function noteOf(t: Thing, now: Date): string {
       return t.card?.doing || '正在做';
     case 'finished':
       return t.ended ? endedText.row : unchecked;
+    case 'lined':
+      return lineNote(t);
     case 'next':
+      if (t.queue?.stuck) return t.queue.stuck;
       // It was tried and could not be begun.
       if (t.auto && t.note) return t.note;
-      return t.approved ? '你同意了，可以开始' : t.why || t.text || '还没人做';
+      return t.approved
+        ? '你同意了，可以开始'
+        : t.why || t.text || (t.queue ? offLine : '还没人做');
     case 'later':
       return [t.note || t.text, t.remind_at && `${dayName(t.remind_at)}再问你`]
         .filter(Boolean)
@@ -259,6 +291,9 @@ export function noteOf(t: Thing, now: Date): string {
       return endOf(t).text;
   }
 }
+
+// What stands on what the user took out of the line.
+const offLine = '取消了排队，要求还留着';
 
 // What stands on everything that is finished, so that nobody takes it for ready to use.
 export const unchecked = '还不能用，检查完叫你';
@@ -398,6 +433,8 @@ export type BoardAct =
   | 'resume'
   // Has a new task do it at once.
   | 'start'
+  // Puts it back in the line it was taken out of.
+  | 'line'
   // Has one do it as the user picks: where, and with which model.
   | 'setup'
   // Takes it off its task, or up again.
@@ -472,7 +509,8 @@ export function actsOf(t: Thing): {
   switch (place) {
     case 'now':
       return {
-        main: [{ act: 'open', label: '打开会话' }],
+        // Which task does it is not known yet when it has only just begun.
+        main: open,
         more: [end, later, drop],
       };
     // How it is ended has a place of its own beside these, by endActOf.
@@ -481,10 +519,19 @@ export function actsOf(t: Thing): {
         main: [{ act: 'open', label: '打开会话' }],
         more: [later, drop],
       };
+    // Its turn and its place in the line are changed by lineActs.
+    case 'lined':
+      return { main: [], more: [setup, drop, remove] };
     case 'next':
       return {
         main: [{ act: 'start', label: '开始做' }, later],
-        more: [setup, end, drop, remove],
+        more: [
+          ...(t.queue ? [{ act: 'line' as const, label: '放回排队' }] : []),
+          setup,
+          end,
+          drop,
+          remove,
+        ],
       };
     case 'later':
       return {
@@ -532,10 +579,12 @@ export const GO_ON = '接着做。';
 // needsSetup is whether the user has to say more before something can begin: nobody knows where it is to be done, or
 // the device is too old to begin it, as its answer says.
 export const needsSetup = (t: Thing, status = 0): boolean =>
-  !t.project || status === 404;
+  // What a boss wrote says where, also when that is on another device.
+  (!t.project && !t.queue) || status === 404;
 
 // startPrompt is what a new task is told to do about a thing.
 export function startPrompt(t: Thing): string {
+  if (t.queue?.start.request.text) return t.queue.start.request.text;
   return [
     t.title,
     t.text,

@@ -530,6 +530,7 @@ describe('BossPanel', () => {
           on="talk"
           blocked={blocked}
           onTalkAside={() => {}}
+          onTodo={() => {}}
           onLeave={() => {}}
         />
       </OtherTasks.Provider>,

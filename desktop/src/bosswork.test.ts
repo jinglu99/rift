@@ -63,6 +63,8 @@ describe('bossWork', () => {
       open: [],
       unchecked: [],
       done: [],
+      lined: [],
+      stopped: false,
       more: '',
       less: '收起',
     });

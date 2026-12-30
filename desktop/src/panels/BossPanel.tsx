@@ -14,9 +14,10 @@ import type { BossRow, BossWork } from '../../../shared/bosswork';
 import { isCut } from '../../../shared/cutoff';
 import { type Ended, endedSince } from '../../../shared/ended';
 import type { DeviceTask } from '../../../shared/state';
-import type { Event } from '../../../shared/types';
+import type { Event, Todo } from '../../../shared/types';
 import { OtherTasks } from '../Bosses';
 import { Icon } from '../Icon';
+import { type Line, LineMore, lineSays, StopCards, useLine } from '../Line';
 import { Menu } from '../Menu';
 import { UnreadCount } from '../SessionList';
 import { type TaskAction, taskMenu } from '../taskmenu';
@@ -72,13 +73,16 @@ export function BossPanel(props: {
   // Why no other talk can begin now, or ''.
   blocked: string;
   onTalkAside: () => void;
+  // A device answered a change of what is on its board.
+  onTodo: (device: string, t: Todo) => void;
   quoting: WorkQuoting;
   // Called when the user goes to another conversation from here.
   onLeave: () => void;
 }) {
   const { side, on, quoting } = props;
   const { boss, work } = side;
-  const { deviceName, doing, online, open } = useContext(OtherTasks);
+  const { deviceName, doing, find, online, open, openThing } =
+    useContext(OtherTasks);
   const [allFinished, setAllFinished] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [allTalks, setAllTalks] = useState(false);
@@ -101,6 +105,14 @@ export function BossPanel(props: {
   const go = (t: DeviceTask, at?: 'asked') => {
     props.onLeave();
     open(t.key, at);
+  };
+  const line: Line = {
+    lined: tasks.lined,
+    hands: work.hands ? [work.hands] : [],
+    online,
+    deviceName,
+    onTodo: props.onTodo,
+    now: side.now,
   };
   const row = (r: BossRow) => {
     const p = panelRow(r, {
@@ -197,7 +209,19 @@ export function BossPanel(props: {
         <div className="rp-list">
           {/* As high as all of it, whatever of it is in sight. */}
           <div ref={split.list}>
-            {tasks.open.length + tasks.finished.length + tasks.done.length ===
+            <StopCards
+              hands={line.hands}
+              lined={tasks.lined}
+              now={side.now}
+              onOpenTask={(t, device) => {
+                const there = find(t.device_id || device, t.task_id);
+                if (there) go(there);
+              }}
+            />
+            {tasks.open.length +
+              tasks.lined.length +
+              tasks.finished.length +
+              tasks.done.length ===
               0 && (
               <p className="rp-none">
                 没有派出去的事。
@@ -206,6 +230,20 @@ export function BossPanel(props: {
               </p>
             )}
             {tasks.open.map(row)}
+            {tasks.lined.map((t) => (
+              <LinedRow
+                key={t.key}
+                t={t}
+                line={line}
+                onOpen={
+                  openThing &&
+                  (() => {
+                    props.onLeave();
+                    openThing(t);
+                  })
+                }
+              />
+            ))}
             {tasks.finished.map(row)}
             {folded(
               null,
@@ -280,6 +318,40 @@ export function BossPanel(props: {
           onClose={() => setMenu(null)}
         />
       )}
+    </div>
+  );
+}
+
+// LinedRow is something that waits for room: no task does it yet, so there is none to quote.
+function LinedRow(props: { t: Thing; line: Line; onOpen?: () => void }) {
+  const { t, line } = props;
+  const { act, busy, dialog, says, ...last } = useLine(t, line.onTodo);
+  const { text, bad } = lineSays(t, line);
+  const online = line.online(t.device);
+  const error = online && last.error;
+  return (
+    <div className="rp-row look-lined">
+      <button
+        className="rp-open"
+        title={t.title}
+        disabled={!props.onOpen}
+        onClick={props.onOpen}
+      >
+        <span className={`ic${bad ? ' err' : ''}`}>
+          {bad ? <Icon name="alert" /> : <i className="bd-dash" />}
+        </span>
+        <span className="grow">
+          <b>{t.title}</b>
+          <small
+            className={error || (bad && !says) ? 'bad' : undefined}
+            role={error ? 'alert' : undefined}
+          >
+            {error || says || (bad || !online ? text : `在排队，${text}`)}
+          </small>
+        </span>
+      </button>
+      {online && <LineMore t={t} line={line} busy={busy} onAct={act} />}
+      {dialog}
     </div>
   );
 }

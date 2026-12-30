@@ -149,7 +149,11 @@ function Sheet(props: {
               aria-checked={it.checked}
               aria-haspopup={it.sub ? 'menu' : undefined}
               aria-expanded={it.sub ? sub?.item.label === it.label : undefined}
-              className={it.danger ? 'danger' : undefined}
+              className={
+                [it.danger && 'danger', it.apart && 'apart']
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
               disabled={it.disabled}
               onMouseEnter={(e) => hover(it, e.currentTarget)}
               onClick={(e) => {

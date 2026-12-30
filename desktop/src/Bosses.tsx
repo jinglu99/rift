@@ -7,7 +7,8 @@ import {
   useState,
 } from 'react';
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
-import { sentLine, sentState } from '../../shared/bosspanel';
+import { lineNote } from '../../shared/line';
+import { sentLine, sentRows } from '../../shared/bosspanel';
 import { type Report, reportsOf, taskIn } from '../../shared/bossreply';
 import {
   type BossRow,
@@ -16,10 +17,11 @@ import {
   olderText,
 } from '../../shared/bosswork';
 import { bossFolds, type Fold, isFolded } from '../../shared/foldall';
-import { fromBody, fromText, isAssignment } from '../../shared/hub';
+import type { Place, Thing } from '../../shared/board';
+import { fromBody, fromText, isAssignment, itsTurn } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
-import type { DeviceTask } from '../../shared/state';
-import type { MessageFrom, TodoColumn } from '../../shared/types';
+import type { DeviceTask, LinedUp } from '../../shared/state';
+import type { MessageFrom } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { Icon } from './Icon';
@@ -217,9 +219,13 @@ export const OtherTasks = createContext<{
   // What the agent of a task says it is at.
   doing?: (id: string) => string;
   // Where the board has what a task does.
-  placeOf?: (id: string) => TodoColumn | undefined;
+  placeOf?: (id: string) => Place | undefined;
   // What the board calls what a task does.
   nameOf?: (id: string) => string | undefined;
+  // What is on the board by an id of its own, how it stands in the line, and the way there.
+  thing?: (device: string, id: string) => Thing | undefined;
+  waits?: (t: Thing) => string;
+  openThing?: (t: Thing) => void;
   online: (device: string) => boolean;
   // asked leads to what the task waits for, when it does.
   open: (key: string, at?: 'asked') => void;
@@ -249,14 +255,28 @@ export const TaskFacts = (props: {
 
 // Handed is the line about what a turn gave away, and how each stands on a click; what there is to do about them is on
 // the page beside the conversation (decision 0228).
-export function Handed(props: { ids: string[]; device: string }) {
-  const { find, missing, online, open, placeOf, nameOf } =
+export function Handed(props: {
+  ids: string[];
+  lined?: Record<string, LinedUp>;
+  device: string;
+}) {
+  const { find, missing, online, open, openThing, ...board } =
     useContext(OtherTasks);
   const [all, setAll] = useState(false);
-  const given = props.ids.map((id) => {
-    const task = find(props.device, id);
-    return { id, task, name: task && (nameOf?.(id) || calledOn(task)) };
+  const given = sentRows({
+    ids: props.ids,
+    lined: props.lined,
+    task: (id) => find(props.device, id),
+    about: (t) => ({
+      name: board.nameOf?.(t.id) || calledOn(t),
+      place: board.placeOf?.(t.id),
+    }),
+    thing: (id) => board.thing?.(props.device, id),
+    waits: board.waits ?? lineNote,
+    online,
   });
+  const count = (how: 'lined' | 'idle') =>
+    given.filter((g) => g.how === how).length;
   return (
     <section className="fromcard" aria-label="派出去的">
       <button
@@ -267,17 +287,27 @@ export function Handed(props: { ids: string[]; device: string }) {
         <span className="ic muted">
           <Icon name="message" />
         </span>
-        <span className="grow">{sentLine(given.map((g) => g.name ?? ''))}</span>
+        <span className="grow">
+          {sentLine(
+            given.map((g) => g.name ?? ''),
+            count('lined'),
+            count('idle'),
+          )}
+        </span>
         <span className={`chev${all ? ' open' : ''}`}>
           <Icon name="chevron" size={12} />
         </span>
       </button>
       {all && (
         <div className="fromcard-b sent">
-          {given.map(({ id, task: t, name }) => (
-            <button key={id} disabled={!t} onClick={() => t && open(t.key)}>
+          {given.map(({ id, task: t, thing, name, state }) => (
+            <button
+              key={id}
+              disabled={!t && !(thing && openThing)}
+              onClick={() => (t ? open(t.key) : thing && openThing?.(thing))}
+            >
               <span className="grow">{name ?? missing?.(id)}</span>
-              {t && <small>{sentState(t, online, placeOf?.(t.id))}</small>}
+              {name !== undefined && <small>{state}</small>}
             </button>
           ))}
         </div>
@@ -525,6 +555,26 @@ export function Aside(props: {
 }) {
   const { find, open } = useContext(OtherTasks);
   const there = find(props.device, props.from.task_id);
+  if (itsTurn(props))
+    return (
+      <section className="fromcard" data-key={props.k}>
+        <button
+          className="fromcard-h"
+          disabled={!there}
+          onClick={() => there && open(there.key)}
+        >
+          <span className="ic muted">
+            <Icon name="play" />
+          </span>
+          <span className="grow">{props.text}</span>
+          {there && (
+            <span className="chev">
+              <Icon name="chevron" size={12} />
+            </span>
+          )}
+        </button>
+      </section>
+    );
   return (
     <div className="note aside" data-key={props.k}>
       {props.text}

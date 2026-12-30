@@ -73,6 +73,7 @@ import { asksToGoOn } from '../../shared/sessionlist';
 import { bossWork } from '../../shared/bosswork';
 import { endingOf } from '../../shared/taskmenu';
 import { CutNews, isCut } from '../../shared/cutoff';
+import { StopNews, waitsAs } from '../../shared/line';
 import { newId } from './uuid';
 import type { CutActions } from './CutOff';
 import type { ProjectRef } from './Projects';
@@ -103,6 +104,7 @@ import {
   startPrompt,
   taskPlaces,
   type Thing,
+  thingKey,
   things,
   uncheckedTasks,
 } from '../../shared/board';
@@ -321,6 +323,7 @@ export function App(props: { onAppearance: () => void }) {
   notifyCtx.current = { enabled: notifyOn, muted, viewing };
   const [watcher] = useState(() => new StatusWatcher(Date.now()));
   const [cutNews] = useState(() => new CutNews(window.localStorage));
+  const [stopNews] = useState(() => new StopNews(window.localStorage));
 
   useEffect(() => {
     const off = window.rift.onService(setService);
@@ -337,12 +340,12 @@ export function App(props: { onAppearance: () => void }) {
           ...notifyCtx.current,
           focused: document.hasFocus(),
         };
-        const note = watcher.see(notice, ctx, cutNews);
+        const note = watcher.see(notice, ctx, cutNews, stopNews);
         if (note && panelsFor === null) void window.rift.notify(note);
       },
       (connection) => dispatch({ type: 'connection', connection }),
     );
-  }, [ready, watcher, cutNews, panelsFor]);
+  }, [ready, watcher, cutNews, stopNews, panelsFor]);
 
   useEffect(() => {
     if (panelsFor === null) return window.rift.panelWindows?.onOpen(setPopped);
@@ -684,6 +687,8 @@ export function App(props: { onAppearance: () => void }) {
           waiting: w.waiting,
           running: w.running,
           finished: w.finished,
+          stopped: w.stopped,
+          lined: w.lined,
           shown: w,
         };
       }),
@@ -699,6 +704,15 @@ export function App(props: { onAppearance: () => void }) {
     }),
     [state.gone, state.heard, order, deviceOnline, deviceName],
   );
+  const openThing = useCallback(
+    (t: Thing) => {
+      drafts.set(BOARD_AT, t.key);
+      setBoard(true);
+      setBoardEnded(0);
+      setSettings(null);
+    },
+    [drafts],
+  );
   const otherTasks = useMemo(
     () => ({
       find: (device: string, id: string) => taskOf(state.tasks, device, id),
@@ -710,6 +724,14 @@ export function App(props: { onAppearance: () => void }) {
         return thing && placeOf(thing);
       },
       nameOf: (id: string) => thingsBy.get(id)?.title,
+      thing: (device: string, id: string) =>
+        things(boards).find((t) => t.key === thingKey(device, id)),
+      waits: (t: Thing) =>
+        waitsAs(
+          t,
+          [...works.values()].flatMap((w) => w.hands ?? []),
+        ),
+      openThing: panelsFor === null ? openThing : undefined,
       online: deviceOnline,
       open: (key: string, at?: 'asked') => {
         // A window of panels stays with its own conversation.
@@ -727,6 +749,8 @@ export function App(props: { onAppearance: () => void }) {
       deviceName,
       boards,
       thingsBy,
+      works,
+      openThing,
       panelsFor,
       lookAt,
     ],
@@ -1449,7 +1473,10 @@ export function App(props: { onAppearance: () => void }) {
                 now={now}
                 lead={lead}
                 onOpenTask={(device, id) =>
-                  select(taskKey(device, id), 'asked')
+                  select(
+                    taskOf(state.tasks, device, id)?.key ?? taskKey(device, id),
+                    'asked',
+                  )
                 }
                 onSetup={setupThing}
                 onCategories={putCategories}

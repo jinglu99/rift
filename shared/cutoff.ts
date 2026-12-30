@@ -1,5 +1,6 @@
 import type { Note } from './notify';
 import type { DeviceTask } from './state';
+import { Told } from './told';
 import type { CutCause, CutOff, Task } from './types';
 
 // Tasks that something other than the user cut off at their work, a sleep of the computer or a restart, and that go on
@@ -66,36 +67,18 @@ export function cutLine(
   };
 }
 
-const TOLD_KEY = 'rift.notify.cuts';
-const KEPT = 50;
-
-type Store = Pick<Storage, 'getItem' | 'setItem'>;
-
 // CutNews tells of each sleep or restart once, whatever it cut off, also over a restart of this client.
 export class CutNews {
-  private told: string[];
+  private told: Told;
 
-  constructor(private store: Store) {
-    this.told = [];
-    try {
-      const v: unknown = JSON.parse(store.getItem(TOLD_KEY) ?? '[]');
-      if (Array.isArray(v)) this.told = v.map(String);
-    } catch {
-      // It may be told of once more.
-    }
+  constructor(store: ConstructorParameters<typeof Told>[0]) {
+    this.told = new Told(store, 'rift.notify.cuts');
   }
 
   // see returns the notification for t, or null when it is not news.
   see(t: DeviceTask): Note | null {
     if (!remindsOf(t) || !t.cut_off) return null;
-    const id = `${t.device} ${t.cut_off.break}`;
-    if (this.told.includes(id)) return null;
-    this.told = [...this.told, id].slice(-KEPT);
-    try {
-      this.store.setItem(TOLD_KEY, JSON.stringify(this.told));
-    } catch {
-      // As above.
-    }
+    if (!this.told.first(`${t.device} ${t.cut_off.break}`)) return null;
     return {
       key: t.key,
       title: '有任务上次没做完',

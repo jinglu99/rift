@@ -38,6 +38,7 @@ import {
   openColumns,
   originOf,
   partsOf,
+  type Place,
   placeOf,
   quickAsks,
   tabsOf,
@@ -48,11 +49,20 @@ import {
 import type { DeviceCategories } from '../../shared/bosses';
 import { type Ended, endedSince, inPlace, isEnded } from '../../shared/ended';
 import { relativeTime } from '../../shared/format';
+import {
+  askedBy,
+  columnHead,
+  type Extra,
+  handsIn,
+  lineActs,
+  lineSum,
+  offBoard,
+} from '../../shared/line';
 import { type ListedProject, projectLabels } from '../../shared/projects';
 import type {
   Category,
+  HandTask,
   TodoChange,
-  TodoColumn,
   TodoTalk,
   Todo,
 } from '../../shared/types';
@@ -60,6 +70,15 @@ import type { Reply } from './rift';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useDraft } from './drafts';
 import { Icon } from './Icon';
+import {
+  Asked,
+  type Line,
+  LinedCard,
+  lineSays,
+  LineSteps,
+  StopCards,
+  useLine,
+} from './Line';
 import { Markdown } from './Markdown';
 import { Menu } from './Menu';
 
@@ -141,8 +160,30 @@ export function BoardPage(props: {
   );
   const cols = useMemo(() => columnsOf(inPlace(shown, here)), [shown, here]);
   const notes = props.notes(boards);
-  const head = headline(columnsOf(shown), at, now, notes.length > 0);
-  const first = cols.you[0] ?? cols.now[0] ?? cols.finished[0] ?? cols.next[0];
+  const hands = handsIn({ boards, categories, online: props.online, tab: at });
+  // What takes a place and is no thing on the board.
+  const extra = offBoard(hands, boards, props.deviceName);
+  const line: Line = {
+    lined: cols.lined,
+    hands,
+    online: props.online,
+    deviceName: props.deviceName,
+    onTodo: props.onTodo,
+    now,
+  };
+  const head = headline(
+    columnsOf(shown),
+    at,
+    now,
+    notes.length > 0,
+    lineSum(hands),
+  );
+  const first =
+    cols.you[0] ??
+    cols.now[0] ??
+    cols.finished[0] ??
+    cols.lined[0] ??
+    cols.next[0];
   const byKey = (key?: string | null) => all.find((t) => t.key === key);
   const current =
     byKey(picked) ?? (view === 'list' ? byKey(first?.key) : undefined);
@@ -215,6 +256,10 @@ export function BoardPage(props: {
         return t.task_id && props.onOpenTask(t.device, t.task_id);
       case 'setup':
         return props.onSetup(t);
+      case 'line':
+        return void window.rift
+          .moveTodo(t.device, t.id, { version: t.version, move: 'on' })
+          .then((r) => setError(took(t.device, r)));
       case 'start':
         return void start(t);
       case 'resume':
@@ -228,6 +273,13 @@ export function BoardPage(props: {
         return setAsking({ thing: t, act: a });
     }
   };
+
+  const headOf = (c: Place) => {
+    const { count, note } = columnHead(c, cols, hands, autos.on.length > 0);
+    return { count, note: note ?? columnNote[c] };
+  };
+  const openHand = (t: HandTask, device: string) =>
+    props.onOpenTask(t.device_id || device, t.task_id);
 
   const seg = (
     <div className="bd-view" role="radiogroup" aria-label="样子">
@@ -288,6 +340,12 @@ export function BoardPage(props: {
         </button>
         {seg}
       </div>
+      <StopCards
+        hands={hands}
+        lined={cols.lined}
+        now={now}
+        onOpenTask={openHand}
+      />
       {autos.on.length > 0 ? (
         <div className="bd-auto on">
           <span>{autos.text}</span>
@@ -339,6 +397,7 @@ export function BoardPage(props: {
       }
       moved={props.moved[current.device] ?? 0}
       now={now}
+      line={line}
       online={props.online(current.device)}
       ended={isEnded(props.justEnded, current)}
       onAct={(a) => act(current, a)}
@@ -373,15 +432,23 @@ export function BoardPage(props: {
           <nav className="bd-side" aria-label="任务板上的事">
             {top}
             <div className="bd-rows">
-              {openColumns.map(
-                (c) =>
-                  cols[c].length > 0 && (
+              {openColumns.map((c) => {
+                const { count, note } = headOf(c);
+                const more = c === 'now' ? extra : [];
+                return (
+                  cols[c].length + more.length > 0 && (
                     <section key={c} aria-label={columns[c]}>
                       {c !== 'you' && (
                         <h2>
                           {columns[c]}
-                          {c === 'later' && ` ${cols[c].length}`}
-                          {columnNote[c] && <em>{columnNote[c]}</em>}
+                          {c === 'later' && ` ${count}`}
+                          {(note || (c === 'now' && hands.length > 0)) && (
+                            <em>
+                              {[c === 'now' && count, note]
+                                .filter(Boolean)
+                                .join('，')}
+                            </em>
+                          )}
                         </h2>
                       )}
                       {cols[c].map((t) => (
@@ -393,13 +460,37 @@ export function BoardPage(props: {
                           <Mark t={t} />
                           <span>
                             <b>{t.title}</b>
-                            <small>{noteOf(t, now)}</small>
+                            {c === 'lined' ? (
+                              <small
+                                className={`all${lineSays(t, line).bad ? ' bad' : ''}`}
+                              >
+                                {lineSays(t, line).text}
+                              </small>
+                            ) : (
+                              <small>{noteOf(t, now)}</small>
+                            )}
+                          </span>
+                        </button>
+                      ))}
+                      {more.map((x) => (
+                        <button
+                          key={x.task_id}
+                          className="bd-row"
+                          onClick={() => openHand(x, x.device)}
+                        >
+                          <span className="ic">
+                            <span className="spin" />
+                          </span>
+                          <span>
+                            <b>{x.title}</b>
+                            <small>{x.note}</small>
                           </span>
                         </button>
                       ))}
                     </section>
-                  ),
-              )}
+                  )
+                );
+              })}
               {shown.length === 0 && (
                 <p className="bd-none">
                   想到什么要做的，点上面的加号记下来。Agent
@@ -415,46 +506,68 @@ export function BoardPage(props: {
         <div className="bd-cards">
           <div className="bd-top">{top}</div>
           <div className={`bd-cols${cols.finished.length ? ' four' : ''}`}>
-            {inCards(cols).map((c) => (
-              <section key={c} className={`in-${c}`} aria-label={columns[c]}>
-                <h2>
-                  {columns[c]} <small>{cols[c].length}</small>
-                  {columnNote[c] && <em>{columnNote[c]}</em>}
-                </h2>
-                {cols[c].map((t) => (
-                  <Card
-                    key={t.key}
-                    t={t}
-                    on={t.key === picked}
-                    kind={at === ALL ? kindOf(t, categories) : ''}
-                    now={now}
-                    online={props.online(t.device)}
-                    onOpen={() => setPicked(t.key)}
-                    onAct={(a) => act(t, a)}
-                    onEnd={(a) => end(t, a)}
-                  />
-                ))}
-                {c === 'next' && cols.later.length > 0 && (
-                  <>
-                    <h2 className="bd-later">
-                      {columns.later} <small>{cols.later.length}</small>
+            {inCards(cols).map((under) => (
+              <div key={under[0]} className={`bd-col in-${under.at(-1)}`}>
+                {under.map((c) => (
+                  <section key={c} aria-label={columns[c]}>
+                    <h2>
+                      {columns[c]} <small>{headOf(c).count}</small>
+                      {headOf(c).note && <em>{headOf(c).note}</em>}
                     </h2>
-                    {cols.later.map((t) => (
-                      <button
-                        key={t.key}
-                        className="bd-row"
-                        onClick={() => setPicked(t.key)}
-                      >
-                        <Mark t={t} />
-                        <span>
-                          <b>{t.title}</b>
-                          <small>{noteOf(t, now)}</small>
-                        </span>
-                      </button>
-                    ))}
-                  </>
-                )}
-              </section>
+                    {cols[c].map((t) =>
+                      c === 'lined' ? (
+                        <LinedCard
+                          key={t.key}
+                          t={t}
+                          line={line}
+                          on={t.key === picked}
+                          onOpen={() => setPicked(t.key)}
+                        />
+                      ) : (
+                        <Card
+                          key={t.key}
+                          t={t}
+                          on={t.key === picked}
+                          kind={at === ALL ? kindOf(t, categories) : ''}
+                          now={now}
+                          online={props.online(t.device)}
+                          onOpen={() => setPicked(t.key)}
+                          onAct={(a) => act(t, a)}
+                          onEnd={(a) => end(t, a)}
+                        />
+                      ),
+                    )}
+                    {c === 'now' &&
+                      extra.map((x) => (
+                        <ExtraCard
+                          key={x.task_id}
+                          x={x}
+                          onOpen={() => openHand(x, x.device)}
+                        />
+                      ))}
+                    {c === 'next' && cols.later.length > 0 && (
+                      <>
+                        <h2 className="bd-later">
+                          {columns.later} <small>{cols.later.length}</small>
+                        </h2>
+                        {cols.later.map((t) => (
+                          <button
+                            key={t.key}
+                            className="bd-row"
+                            onClick={() => setPicked(t.key)}
+                          >
+                            <Mark t={t} />
+                            <span>
+                              <b>{t.title}</b>
+                              <small>{noteOf(t, now)}</small>
+                            </span>
+                          </button>
+                        ))}
+                      </>
+                    )}
+                  </section>
+                ))}
+              </div>
             ))}
           </div>
           {doneLine}
@@ -528,11 +641,29 @@ export function BoardPage(props: {
   );
 }
 
-// inCards are the columns of cards. What is finished has one only while there is something: most of the time there is not.
-const inCards = (cols: Record<TodoColumn, Thing[]>): TodoColumn[] =>
-  cols.finished.length
-    ? ['you', 'now', 'finished', 'next']
-    : ['you', 'now', 'next'];
+// inCards are the columns of cards, some with two kinds below each other. What is finished has one only while there is
+// something: most of the time there is not.
+const inCards = (cols: Record<Place, Thing[]>): Place[][] => [
+  ['you'],
+  ['now'],
+  ...(cols.finished.length ? [['finished' as const]] : []),
+  cols.lined.length ? ['lined', 'next'] : ['next'],
+];
+
+// ExtraCard is a task that takes a place and has nothing on the board, such as one that merges.
+function ExtraCard({ x, onOpen }: { x: Extra; onOpen: () => void }) {
+  return (
+    <article className="bd-card slim">
+      <button className="bd-card-open" onClick={onOpen}>
+        <b>{x.title}</b>
+        <small>
+          <span className="spin" />
+          <span>{x.note}</span>
+        </small>
+      </button>
+    </article>
+  );
+}
 
 const endIcons = {
   done: 'check',
@@ -560,6 +691,7 @@ function Mark({ t }: { t: Thing }) {
           <Icon name={t.ended ? 'check' : 'check-ring'} />
         </span>
       );
+    case 'lined':
     case 'next':
       return (
         <span className="ic">
@@ -723,6 +855,7 @@ function ThingDetail(props: {
   deviceName: string;
   moved: number;
   now: Date;
+  line: Line;
   online: boolean;
   // The user ended it unchecked since the app began.
   ended: boolean;
@@ -759,6 +892,13 @@ function ThingDetail(props: {
   };
   const { main, more } = actsOf(t);
   const place = placeOf(t);
+  const waits = useLine(t, props.line.onTodo);
+  const inLine =
+    place === 'lined' && props.online
+      ? lineActs(t, props.line.lined, props.line.hands)
+      : [];
+  const [begin] = inLine;
+  const near = inLine.filter((a) => ['start', 'first', 'off'].includes(a.act));
   return (
     <section className="bd-detail" aria-label={t.title}>
       {props.onClose && (
@@ -791,6 +931,10 @@ function ThingDetail(props: {
           ))}
           {place === 'now' && t.card && <Progress t={t} />}
           {place === 'finished' && <Finished t={t} />}
+          {place === 'lined' && (
+            <LineSteps t={t} line={props.line} says={waits.says} />
+          )}
+          {place !== 'lined' && t.queue && <Asked t={t} who={askedBy(t)} />}
           {t.clash?.map((c) => (
             <p key={c.file + c.task_id} className="bd-clash">
               <Icon name="alert" size={13} />
@@ -820,6 +964,16 @@ function ThingDetail(props: {
             </div>
           )}
           <Acts list={main} onAct={props.onAct}>
+            {near.map((a, i) => (
+              <button
+                key={a.act}
+                className={`btn ${i === 0 ? 'primary' : 'secondary'}`}
+                disabled={waits.busy}
+                onClick={() => void waits.act(a.act)}
+              >
+                {a.label}
+              </button>
+            ))}
             {place === 'finished' && props.online && (
               <EndButton
                 act="done"
@@ -845,6 +999,15 @@ function ThingDetail(props: {
               {props.online ? `${endedText.before}。` : awayToEnd('done')}
             </p>
           )}
+          {begin && (
+            <p
+              className={`bd-say${waits.error ? ' bad' : ''}`}
+              role={waits.error ? 'alert' : undefined}
+            >
+              {waits.error || `「${begin.label}」${begin.note}。`}
+            </p>
+          )}
+          {waits.dialog}
           {notDone && (
             <p className="bd-say bad" role="alert">
               {notDone}
@@ -914,6 +1077,12 @@ function ThingDetail(props: {
           y={menu.y}
           label="这件事"
           items={[
+            ...inLine
+              .filter((a) => !near.includes(a))
+              .map((a) => ({
+                label: a.label,
+                onPick: () => void waits.act(a.act),
+              })),
             { label: '改标题和说明', onPick: props.onEdit },
             ...more.map((c) => ({
               label: c.label,

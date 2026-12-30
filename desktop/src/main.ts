@@ -81,6 +81,7 @@ import type {
   CleanPick,
   StartBossRequest,
   TodoChange,
+  MoveTodoRequest,
 } from '../../shared/types';
 
 if (started) {
@@ -859,6 +860,16 @@ app.whenReady().then(() => {
     'riftd:start-todo',
     (_e, device: string, id: string, version: number) =>
       call(routes.startTodo(device, id, version)),
+  );
+  ipcMain.handle(
+    'riftd:move-todo',
+    (_e, device: string, id: string, req: MoveTodoRequest) =>
+      call(routes.moveTodo(device, id, req)),
+  );
+  ipcMain.handle(
+    'riftd:set-queue',
+    (_e, device: string, category: string, on: boolean) =>
+      call(routes.setQueue(device, category, on)),
   );
   ipcMain.handle(
     'riftd:todo-back',

@@ -3,6 +3,7 @@ import {
   columns,
   placeOf,
   taskPlaces,
+  things,
   type Thing,
   unchecked,
   waitOf,
@@ -11,6 +12,7 @@ import {
 import type { Boss } from './bosses';
 import { type Ended, isEnded } from './ended';
 import { isCut } from './cutoff';
+import { type Hands, handsOf, lineOrder, stopsOf } from './line';
 import { type DeviceTask, onlyBackground } from './state';
 
 // calledOn is what a task is called where the board goes first, also while its device is away.
@@ -58,6 +60,11 @@ export type BossWork = {
   open: BossRow[];
   unchecked: BossRow[];
   done: BossRow[];
+  // How much is at work out of how much may be, where the device of the boss counts it, what waits for room, and whether that
+  // stands still (decision 0270).
+  hands?: Hands;
+  lined: Thing[];
+  stopped: boolean;
   // The line, or '' when nothing is behind it, and what it says once all shows.
   more: string;
   less: string;
@@ -161,6 +168,14 @@ export function bossWork(
             : {}),
     };
   };
+  const hands = handsOf(boards, b.device, b.category, online);
+  const lined = things(b.category ? { [b.device]: boards[b.device] } : {})
+    .filter(
+      (t) =>
+        placeOf(t) === 'lined' &&
+        t.queue?.start.caller.category_id === b.category?.id,
+    )
+    .sort(lineOrder);
   const listed = [...yours, ...open, ...finished, ...over].sort(later);
   const rest = listed.slice(FIRST);
   const past = b.work.filter((t) => !listed.includes(t)).sort(later);
@@ -179,6 +194,9 @@ export function bossWork(
     open: [...yours, ...open].map(row),
     unchecked: finished.map(row),
     done: over.map(row),
+    ...(hands ? { hands } : {}),
+    lined,
+    stopped: !!hands && stopsOf(hands).length > 0,
     more: rest.length ? moreText(rest.length, '件') : '',
     less: '收起',
   };

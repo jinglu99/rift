@@ -759,6 +759,8 @@ export type Task = {
   hushed?: boolean;
   // Set while status is interrupted because something other than the user cut the turn off.
   cut_off?: CutOff;
+  // What keeps what waits for this boss from beginning; missing while the user is not to be disturbed (decision 0270).
+  line_stop?: QueueStop;
 };
 
 export type TaskRole = 'boss' | 'boss_chat';
