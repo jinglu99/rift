@@ -389,13 +389,15 @@ func TestTheUserBeginsAThingOnAnotherDevice(t *testing.T) {
 		t.Fatalf("add = %d", code)
 	}
 	hand := func(req protocol.TodoHand) int {
-		return a.desk.do("POST", "/v1/todos/"+x.ID+"/hand", req, &held)
+		held = protocol.Todo{}
+		// From the other device, as a page or a phone asks for it.
+		return a.box.do("POST", "/v1/devices/"+a.id[a.desk]+"/v1/todos/"+x.ID+"/hand", req, &held)
 	}
 	to := protocol.TodoHand{Version: x.Version, DeviceID: a.id[a.box]}
 	if code := hand(to); code != 200 || held.Moving == nil {
 		t.Fatalf("hand over = %d %+v", code, held)
 	}
-	req := protocol.CreateTaskRequest{Workdir: there, Agent: protocol.AgentClaudeCode, Prompt: "照着做", TodoID: x.ID, TodoDeviceID: a.id[a.desk], TodoTaskID: held.Moving.TaskID}
+	req := protocol.CreateTaskRequest{Workdir: there, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAuto, Prompt: "照着做", ClientMsgID: "u1", TodoID: x.ID, TodoDeviceID: a.id[a.desk], TodoTaskID: held.Moving.TaskID}
 	bad := req
 	bad.Agent = "nobody"
 	if code := a.box.do("POST", "/v1/tasks", bad, nil); code != 400 {
@@ -409,7 +411,7 @@ func TestTheUserBeginsAThingOnAnotherDevice(t *testing.T) {
 		t.Fatalf("hand over once more = %d", code)
 	}
 	req.TodoTaskID = held.Moving.TaskID
-	var task protocol.Task
+	var task struct{ ID, Error string }
 	if code := a.box.do("POST", "/v1/tasks", req, &task); code/100 != 2 || task.ID != req.TodoTaskID {
 		t.Fatalf("begin = %d %+v", code, task)
 	}

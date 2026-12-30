@@ -719,6 +719,8 @@ func TestForwardableBoardRoutes(t *testing.T) {
 		{http.MethodPost, "/v1/todos//start", false},
 		{http.MethodPost, "/v1/todos/todo_1/queue", true},
 		{http.MethodGet, "/v1/todos/todo_1/queue", false},
+		{http.MethodPost, "/v1/todos/todo_1/hand", true},
+		{http.MethodGet, "/v1/todos/todo_1/hand", false},
 		{http.MethodPost, "/v1/categories/work/queue", true},
 		{http.MethodGet, "/v1/categories/work/queue", false},
 		{http.MethodPost, "/v1/todos/todo_1/other", false},

@@ -85,14 +85,40 @@ func TestTheOtherDeviceCannotBeginIt(t *testing.T) {
 	if _, err := desk.m.HandTodo(ctx, x.ID, protocol.TodoHand{Version: x.Version, DeviceID: "d_box"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := desk.at(t, x.ID); got.Moving == nil {
-		t.Errorf("%+v", got)
-	}
+	still(t, "it was taken back before anybody could fetch it", func() bool { got, _ := l.stored("desk", x.ID); return got.Moving != nil })
 	if _, err := desk.m.HandTodo(ctx, x.ID, protocol.TodoHand{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := desk.at(t, x.ID); got.Moving != nil || got.Approved {
 		t.Errorf("%+v", got)
+	}
+	// What was put aside is that again.
+	aside := desk.next(t, desk.app, "换个皮肤", protocol.TodoChange{State: ptr(protocol.TodoLater)})
+	if _, err := l.userBegins("desk", "box", aside, bad); err == nil {
+		t.Fatal("it began")
+	}
+	eventuallyTrue(t, "it is put aside again", func() bool {
+		got, _ := l.stored("desk", aside.ID)
+		return got.Moving == nil && got.State == protocol.TodoLater
+	})
+}
+
+// The user begins on another device what waits in line for the boss: it need not see to that any more.
+func TestTheBossHearsWhatTheUserBeganElsewhere(t *testing.T) {
+	l := movers(t)
+	desk := l.devs["desk"]
+	desk.hands(t, 1)
+	desk.give(t, "首页加速", goesOn)
+	id := desk.give(t, "会员年付", "写清楚省了多少")
+	if id == "" {
+		t.Fatal("it did not wait")
+	}
+	if _, err := l.userBegins("desk", "box", desk.at(t, id)); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "the boss knows", func() bool { return desk.noticed(t, "已经在「box」上开始，不再排队") == 1 })
+	if got, there := l.stored("box", id); !there || got.Queue != nil {
+		t.Errorf("box has %v %+v", there, got)
 	}
 }
 
@@ -168,6 +194,35 @@ func TestATaskTakesWhatAnotherDeviceKeeps(t *testing.T) {
 	if _, err := take(x.ID); err != nil {
 		t.Errorf("once more: %v", err)
 	}
+}
+
+// The device that keeps something looks for itself whether it may go, whatever the other one says.
+func TestWhatIsKeptIsNotGivenToAnybody(t *testing.T) {
+	ctx := context.Background()
+	l := movers(t)
+	desk := l.devs["desk"]
+	from := func(category string, role protocol.TaskRole) kin {
+		return kin{owner: true, role: role, category: category, device: "d_box"}
+	}
+	x := desk.next(t, desk.app, "首页换个颜色", protocol.TodoChange{})
+	take := protocol.TodoHandover{Ask: protocol.HandoverTake, TodoID: x.ID, TaskID: "t_0123456789abcdef01234567"}
+	_, err := desk.m.handover(ctx, from("personal", ""), "", take)
+	refused(t, "another boss's", err, "没有")
+	at := desk.create(t, protocol.PermissionAuto, goesOn)
+	if _, err := desk.opt.Store.ChangeTodo(ctx, x.ID, 0, func(t *protocol.Todo) error { t.LastTaskID = at.ID; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	_, err = desk.m.handover(ctx, from("work", ""), "", take)
+	refused(t, "one that is at it again", err, "又在做了")
+	if got, _ := l.stored("desk", x.ID); got.Moving != nil {
+		t.Errorf("%+v", got)
+	}
+
+	// On its way by a boss, only that boss's device may fetch it.
+	y := desk.weighty(t)
+	task := l.onItsWay(y)
+	_, err = desk.m.handover(ctx, from("personal", protocol.RoleBoss), "", protocol.TodoHandover{Ask: protocol.HandoverGive, TodoID: y.ID, TaskID: task})
+	refused(t, "for another boss", err, "不是交给这台设备的")
 }
 
 // Two devices reach for the same thing at once: one has it.
