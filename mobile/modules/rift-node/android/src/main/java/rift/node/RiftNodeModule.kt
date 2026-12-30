@@ -14,7 +14,6 @@ import java.io.File
 class RiftNodeModule : Module() {
   private fun ctx() = appContext.reactContext!!.applicationContext
   private fun node() = SharedNode.get(ctx())
-  private fun service() = Intent(ctx(), WatchService::class.java)
   private fun show(i: Intent) = ctx().startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
   override fun definition() = ModuleDefinition {
@@ -34,15 +33,15 @@ class RiftNodeModule : Module() {
       Watch.setScheme(ctx(), scheme)
       Watch.setInBackground(ctx(), background)
       if (background) {
-        ctx().startForegroundService(service())
+        WatchService.start(ctx())
       } else {
-        ctx().stopService(service())
+        WatchService.stop(ctx())
         Watch.start(ctx())
       }
     }
     AsyncFunction("unwatch") {
       Watch.setInBackground(ctx(), false)
-      ctx().stopService(service())
+      WatchService.stop(ctx())
       node().stopWatch()
     }
     Function("setWatch") { settings: String -> node().setWatch(settings) }
