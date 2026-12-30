@@ -1,6 +1,6 @@
 # 0213 每类事一个总管，所有设备共用；单独聊也能派活
 
-> 日期：2026-12-28 ｜ 状态：生效 ｜ 级别：重要（负责人 2026-12-28 确认，细节自定）｜ 方案：[one-boss-per-category.md](../plans/one-boss-per-category.md)；修改 [0204](0204-bosses-and-categories.md) 第 8、9、10 条，沿用 [0207](0207-where-each-category-runs.md)、[0208](0208-work-goes-to-other-devices.md)、[0209](0209-idle-devices-begin-by-themselves.md)
+> 日期：2026-12-28 ｜ 状态：生效（第 8 条里“手动选的项目”由 [0270](0270-a-project-is-set-once.md) 修改） ｜ 级别：重要（负责人 2026-12-28 确认，细节自定）｜ 方案：[one-boss-per-category.md](../plans/one-boss-per-category.md)；修改 [0204](0204-bosses-and-categories.md) 第 8、9、10 条，沿用 [0207](0207-where-each-category-runs.md)、[0208](0208-work-goes-to-other-devices.md)、[0209](0209-idle-devices-begin-by-themselves.md)
 
 ## 背景
 
