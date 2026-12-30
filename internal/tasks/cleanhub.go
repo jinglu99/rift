@@ -73,7 +73,10 @@ func (m *Manager) hubClean(ctx context.Context, from protocol.Task, me kin, aske
 		fmt.Fprintf(&b, "\n# 「%s」\n%s\n", d.Info.Name, said[i])
 	}
 	for _, c := range closed {
-		b.WriteString("\n" + c + "，它上面的先不清\n")
+		if c != unlisted {
+			c += "，它上面的先不清"
+		}
+		b.WriteString("\n" + c + "\n")
 	}
 	return b.String() + cleanEnd, nil
 }

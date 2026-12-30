@@ -197,6 +197,10 @@ func TestABossAsksOneOnAnotherDevice(t *testing.T) {
 	box.send(t, help.ID, "你好")
 	box.wait(t, help.ID, protocol.TaskIdle)
 	l.agree("desk", "box")
+	l.set(l.unlisted, "desk", true)
+	_, err = desk.call(desk.boss.ID, askOf("阿满", "帮我看看 blog"))
+	refused(t, "before the devices are known", err, "还没连上服务端")
+	l.set(l.unlisted, "desk", false)
 	l.set(l.off, "box", true)
 	out := desk.must(t, desk.boss.ID, askOf("阿满", "帮我看看 blog"))
 	if !strings.Contains(out, "离线") {

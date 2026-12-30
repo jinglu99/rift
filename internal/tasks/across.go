@@ -200,6 +200,9 @@ func (m *Manager) spots(category string) (out []spot, unseen []string) {
 	if m.opt.Peers == nil {
 		return out, nil
 	}
+	if m.opt.Peers.Unlisted() {
+		return out, []string{unlisted}
+	}
 	in := m.devicesOf(category)
 	devs := slices.Clone(m.opt.Peers.List())
 	slices.SortStableFunc(devs, func(a, b protocol.Device) int {
@@ -313,7 +316,7 @@ func sameProjects(list []spot) []string {
 // projectsKnown is what the boss of category is told of projects.
 func (m *Manager) projectsKnown(category string) boss.Projects {
 	list, unseen := m.spots(category)
-	out := boss.Projects{Several: m.opt.Peers != nil && len(m.opt.Peers.List()) > 0, Unseen: unseen}
+	out := boss.Projects{Several: m.opt.Peers != nil && (len(m.opt.Peers.List()) > 0 || m.opt.Peers.Unlisted()), Unseen: unseen}
 	keys := sameProjects(list)
 	at := map[string]int{}
 	for i, p := range list {

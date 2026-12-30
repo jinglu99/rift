@@ -264,11 +264,11 @@ func TestWorkGoesWhereItCanBeDone(t *testing.T) {
 	l := newLan(t, "desk", "box", "rack")
 	start := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "改首页", Project: "app", Title: "首页更清楚"}
 
-	// Here, as long as that works: nobody is even asked.
+	// Here, as long as that works: the others are only asked what waits for the user.
 	if out, err := l.boss("desk", start); err != nil || strings.Contains(out, "上，") {
 		t.Fatalf("%q %v", out, err)
 	}
-	if len(l.children("desk", "desk")) != 1 || len(l.calls) != 0 {
+	if len(l.children("desk", "desk")) != 1 || slices.ContainsFunc(l.calls, func(c string) bool { return !strings.Contains(c, `"action":"todos"`) }) {
 		t.Fatalf("it did not stay here; calls %v", l.calls)
 	}
 

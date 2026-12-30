@@ -23,6 +23,8 @@ const MaxBody = 4 << 20
 type Peers struct {
 	Self    func() string
 	Devices func() []protocol.Device
+	// Listed is whether Devices was filled since this device logged in or riftd started.
+	Listed func() bool
 	// Dial reaches them; nil while not connected.
 	Dial func() http.RoundTripper
 }
@@ -41,6 +43,9 @@ func (p *Peers) List() []protocol.Device {
 	}
 	return out
 }
+
+// Unlisted is whether this device has an account whose devices it has not heard of yet.
+func (p *Peers) Unlisted() bool { return p.Self() != "" && !p.Listed() }
 
 func (p *Peers) Call(ctx context.Context, device string, c protocol.HubCall) (ans protocol.HubAnswer, err error) {
 	return ans, p.post(ctx, device, "/v1/hub/calls", c, &ans)

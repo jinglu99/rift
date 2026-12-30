@@ -57,6 +57,8 @@ type Discoverer struct {
 	cache []protocol.AccessibleDevice
 	// listed is whether cache was ever read.
 	listed bool
+	// refreshed is whether Dir was filled from it.
+	refreshed bool
 	// lost is since when a device that could be reached, or that rift-server says is there, cannot be.
 	lost map[string]time.Time
 }
@@ -163,6 +165,13 @@ func (d *Discoverer) everListed() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.listed
+}
+
+// Listed is whether Dir says which devices there are. Until then it is empty, which means nothing.
+func (d *Discoverer) Listed() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.refreshed
 }
 
 // Refresh brings the directory up to date once.
@@ -297,6 +306,7 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 	wg.Wait()
 	d.Dir.Retain(keep)
 	d.mu.Lock()
+	d.refreshed = d.listed
 	for id := range d.lost {
 		if !keep[id] {
 			delete(d.lost, id)

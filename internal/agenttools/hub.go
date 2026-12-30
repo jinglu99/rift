@@ -105,7 +105,7 @@ var hubTools = []map[string]any{
 		"Use this instead of explaining from what you have read.",
 		map[string]any{"task_id": taskID, "text": text("The question, in the user's words")}, "task_id", "text"),
 	tool(ClaimSharedName, "Take the turn at what this project has only one of: merging branches together, pushing to the branch everyone shares, the full check, the build. Call it before you start on any of these. "+
-		"If another task has the turn you are told so, and Rift wakes you when it is free: do not wait or look again. It is not needed for work on your own branch or for the few tests of your own change.",
+		"If another task has the turn you are told so, and Rift wakes you when it is free: do not wait or look again. It counts for tasks on this device only: whether one on another device is at it, list_tasks tells. It is not needed for work on your own branch or for the few tests of your own change.",
 		map[string]any{"text": text("What you are about to do, in one line the user understands, such as merging the login fix and the new greeting and checking both")}, "text"),
 	tool(ReleaseSharedName, "End your turn at it as soon as you are done, so that others can go on. It also ends by itself when you stop working.", map[string]any{}),
 	tool(ListTodosName, "See the board the user looks at: what waits for them, what is being done and by which task, what comes next, what they put aside, and what is over. What is finished but not checked yet cannot be used by the user. Look here before starting something, and before adding to it.",

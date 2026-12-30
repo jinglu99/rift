@@ -847,13 +847,13 @@ func todoText1(t protocol.Todo) string {
 	case t.ReplacedBy != nil:
 		fmt.Fprintf(&b, "；被 %s「%s」取代", t.ReplacedBy.ID, t.ReplacedBy.Title)
 	case t.State == protocol.TodoDropped:
-		b.WriteString("；用户说不做了")
+		b.WriteString("；" + userDropped)
 	}
 	if t.Wait == protocol.WaitMajor && t.Ask != nil && t.Ask.Start != nil {
 		b.WriteString("，完整要求已经留着，批准后就按它开工")
 	}
 	b.WriteString("\n")
-	for _, l := range []struct{ name, text string }{{"说明", t.Text}, {"为什么", t.Why}, {"重大，因为", t.Major}, {"备注", t.Note}, {"结果", t.Result}} {
+	for _, l := range []struct{ name, text string }{{"说明", t.Text}, {"为什么", t.Why}, {majorFor, t.Major}, {"备注", t.Note}, {"结果", t.Result}} {
 		if l.text != "" {
 			fmt.Fprintf(&b, "  %s：%s\n", l.name, clipped(strings.Join(strings.Fields(l.text), " "), 400))
 		}
