@@ -1050,3 +1050,32 @@ func TestOldAnswersOfABossCountAsRead(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentSpoke(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	for i, c := range []struct {
+		ev   protocol.Event
+		want bool
+	}{
+		{protocol.Event{Type: protocol.EventUserMessage, Text: "hi"}, false},
+		{protocol.Event{Type: protocol.EventError, Text: "gone"}, false},
+		{protocol.Event{Type: protocol.EventNotice, Text: "n"}, false},
+		{protocol.Event{Type: protocol.EventTurnDone, IsError: true}, false},
+		{protocol.Event{Type: protocol.EventTurnDone}, true},
+		{protocol.Event{Type: protocol.EventAssistantText, Text: "hi"}, true},
+		{protocol.Event{Type: protocol.EventToolCall, Tool: "Bash"}, true},
+	} {
+		id := fmt.Sprint("t", i)
+		if _, err := s.CreateTask(ctx, newTask(id)); err != nil {
+			t.Fatal(err)
+		}
+		c.ev.TaskID = id
+		if _, err := s.AppendEvent(ctx, c.ev); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.AgentSpoke(ctx, id); err != nil || got != c.want {
+			t.Errorf("%s is_error=%v: %v %v, want %v", c.ev.Type, c.ev.IsError, got, err, c.want)
+		}
+	}
+}

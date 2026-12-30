@@ -460,6 +460,18 @@ func (s *Store) Talk(ctx context.Context, taskID string) ([]protocol.Event, erro
 		AND json_extract(data, '$.type') IN ('user_message', 'assistant_text', 'turn_done', 'rewound') ORDER BY seq LIMIT ?`, taskID, 0, 0)
 }
 
+// AgentSpoke is whether the agent of a task ever did anything in it: said something, used a tool or finished a turn.
+func (s *Store) AgentSpoke(ctx context.Context, taskID string) (bool, error) {
+	var yes bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE task_id=?
+		AND (json_extract(data, '$.type') IN ('assistant_text', 'thinking', 'tool_call', 'tool_result', 'permission_request', 'task_started')
+			OR json_extract(data, '$.type') = 'turn_done' AND NOT coalesce(json_extract(data, '$.is_error'), 0)))`, taskID).Scan(&yes)
+	if err != nil {
+		return false, fmt.Errorf("look for what the agent said: %w", err)
+	}
+	return yes, nil
+}
+
 // ReportTalk returns what a task's own agent said, the tools it called with what came of them, and rewinds, oldest first.
 func (s *Store) ReportTalk(ctx context.Context, taskID string) ([]protocol.Event, error) {
 	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>?
