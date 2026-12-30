@@ -131,7 +131,7 @@ test('the user writes, changes, deletes and brings back memories', async () => {
   await expect(toggle).not.toBeChecked();
 });
 
-test('picked devices share a project, and mixing what both had is asked first', async () => {
+test('a project’s memories are where the project is, and the user can keep a device out', async () => {
   const rig = await launch({ setup: asRepo });
   close = rig.close;
   const { page } = rig;
@@ -143,27 +143,6 @@ test('picked devices share a project, and mixing what both had is asked first', 
       summary: '',
       body: '',
     });
-  expect((await save(rig.socket, 'desk 记的')).status).toBe(200);
-  expect((await save(box.socket, 'box 记的')).status).toBe(200);
-
-  await openSettings(page, '记忆');
-  await section(page).getByRole('button', { name: /^proj/ }).click();
-  const picks = page.getByRole('group', { name: '保存到哪些设备' });
-  await expect(picks.getByRole('checkbox', { name: /desk/ })).toBeChecked();
-  const tick = picks.getByText('box', { exact: false }).first();
-  await expect(tick).toBeVisible({ timeout: 20_000 });
-  await tick.click();
-  const ask = page.getByRole('alertdialog');
-  await expect(ask).toContainText('和 box 上的记忆合并？', { timeout: 20_000 });
-  await expect(ask).toContainText('这里有 1 条，box 有 1 条');
-  await ask.getByRole('button', { name: '取消' }).click();
-  await expect(picks.getByRole('checkbox', { name: /box/ })).not.toBeChecked();
-  await expect(page.getByRole('listitem')).toHaveCount(1);
-
-  await tick.click();
-  await ask.getByRole('button', { name: '合并' }).click();
-  await expect(page.getByRole('listitem')).toHaveCount(2, { timeout: 20_000 });
-  await expect(picks).toContainText('已同步', { timeout: 20_000 });
   const there = async () => {
     const { data } = await riftdCall(
       box.socket,
@@ -172,14 +151,130 @@ test('picked devices share a project, and mixing what both had is asked first', 
     );
     return (data as { title: string }[]).map((m) => m.title).sort();
   };
-  await expect.poll(there).toEqual(['box 记的', 'desk 记的']);
+  expect((await save(rig.socket, '发布流程')).status).toBe(200);
+  expect((await save(rig.socket, 'desk 记的')).status).toBe(200);
+  expect((await save(box.socket, '发布流程')).status).toBe(200);
+
+  await openSettings(page, '记忆');
+  await expect(section(page)).not.toContainText('新项目默认共享到');
+  const row = section(page).getByRole('button', { name: /^proj/ });
+  await expect(row).toContainText('其他设备上没有这个项目', {
+    timeout: 20_000,
+  });
+  await row.click();
+  const places = page.getByRole('group', { name: '在哪几台上' });
+  const onBox = places.getByRole('group', { name: 'box', exact: true });
+  await expect(onBox).toContainText('没有这个项目，不传', { timeout: 20_000 });
+  expect(await there()).toEqual(['发布流程']);
+
+  // With the project there, both are to have what either noted; nothing goes before the user has seen where to.
+  const copy = path.join(box.home, 'app-copy');
+  fs.mkdirSync(copy);
+  asRepo(copy);
+  const added = await riftdCall(box.socket, 'POST', '/v1/workdirs', {
+    path: copy,
+  });
+  expect(added.status).toBe(200);
+  await expect(onBox).toContainText('开始共用后会放', { timeout: 20_000 });
+  await page.getByRole('button', { name: '记忆', exact: true }).last().click();
+  const waits = section(page).getByRole('note').filter({ hasText: '还没开始' });
+  await waits.getByRole('button', { name: '看看放到哪' }).click();
+  const plan = page.getByRole('region', { name: '记忆会放到哪' });
+  const planned = plan.getByRole('region', { name: 'proj' });
+  await expect(planned.getByRole('group', { name: /（本机）$/ })).toContainText(
+    '现在 2 条',
+  );
+  const boxPlanned = planned.getByRole('group', { name: 'box', exact: true });
+  await expect(boxPlanned).toContainText('会放');
+  await expect(boxPlanned).toContainText('现在 1 条');
+  // Left out and taken back again, before anything went there.
+  await boxPlanned.getByRole('button', { name: 'box：不放这台' }).click();
+  await page.keyboard.press('Escape');
+  await openSettings(page, '记忆');
+  await row.click();
+  await expect(onBox).toContainText('你移除过', { timeout: 20_000 });
+  await onBox.getByRole('button', { name: 'box：放到这台' }).click();
+  await expect(onBox).toContainText('开始共用后会放', { timeout: 20_000 });
+  expect(await there()).toEqual(['发布流程']);
+  await page.getByRole('button', { name: '记忆', exact: true }).last().click();
+  await waits.getByRole('button', { name: '看看放到哪' }).click();
+  await plan.getByRole('button', { name: '开始共用' }).click();
+  await expect(page.getByText('已经开始共用')).toBeVisible();
+  await page.getByRole('button', { name: '看看记忆' }).click();
+  await expect(waits).toHaveCount(0);
+  await row.click();
+  await expect(onBox).toContainText('已同步', { timeout: 20_000 });
+  await expect.poll(there).toEqual(['desk 记的', '发布流程', '发布流程']);
+  await expect(page.getByRole('listitem')).toHaveCount(3);
+  await page.getByRole('button', { name: '只看这 2 条' }).click();
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+  await page.getByRole('button', { name: '看全部' }).click();
+
+  // Kept out, it hands over and stays out.
+  await onBox.getByRole('button', { name: 'box：不放这台' }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('不在 box 上放 proj 的记忆？');
+  await ask.getByRole('button', { name: '不放', exact: true }).click();
+  await expect(onBox).toContainText('你移除过，不传', { timeout: 20_000 });
+  await expect.poll(there, { timeout: 20_000 }).toEqual([]);
+  expect((await save(rig.socket, '后来记的')).status).toBe(200);
+  await expect(page.getByRole('listitem')).toHaveCount(4, { timeout: 20_000 });
+  expect(await there()).toEqual([]);
+
+  await onBox.getByRole('button', { name: 'box：放到这台' }).click();
+  await expect(onBox).toContainText('已同步', { timeout: 20_000 });
+  await expect.poll(there).toHaveLength(4);
 
   // This device goes, once box has everything.
-  await picks.getByText('desk', { exact: false }).first().click();
-  await expect(ask).toContainText('不在这台设备上保存 proj 的记忆？');
-  await ask.getByRole('button', { name: '移除' }).click();
+  await places.getByRole('button', { name: /（本机）：不放这台$/ }).click();
+  await expect(ask).toContainText('先把最新内容交给 box');
+  await ask.getByRole('button', { name: '不放', exact: true }).click();
   await expect(page.getByRole('listitem')).toHaveCount(0, { timeout: 20_000 });
-  expect(await there()).toHaveLength(2);
+  expect(await there()).toHaveLength(4);
+});
+
+test('a project that goes to a boss with more devices waits for the user', async () => {
+  const rig = await launch({ setup: asRepo });
+  close = rig.close;
+  const { page } = rig;
+  const box = await rig.network!.addDevice('box');
+  const copy = path.join(box.home, 'app-copy');
+  fs.mkdirSync(copy);
+  asRepo(copy);
+  await riftdCall(box.socket, 'POST', '/v1/workdirs', { path: copy });
+  await riftdCall(rig.socket, 'POST', '/v1/memory-plan', {});
+  const info = await riftdCall(rig.socket, 'GET', '/v1/info');
+  const self = (info.data as { device_id: string }).device_id;
+  const work = (change: unknown) =>
+    riftdCall(rig.socket, 'PUT', '/v1/categories/work', change);
+  expect((await work({ devices: [self] })).status).toBe(200);
+  expect((await work({ projects: [rig.workdir] })).status).toBe(200);
+  await riftdCall(rig.socket, 'POST', '/v1/memories', {
+    scope,
+    title: '只给这台',
+    summary: '',
+    body: '',
+  });
+
+  await openSettings(page, '记忆');
+  await section(page).getByRole('button', { name: /^proj/ }).click();
+  const places = page.getByRole('group', { name: '在哪几台上' });
+  const onBox = places.getByRole('group', { name: 'box', exact: true });
+  await expect(onBox).toContainText('不能用这台，不传', { timeout: 20_000 });
+  expect((await work({ projects: [] })).status).toBe(200);
+  await expect(onBox).toContainText('等你同意', { timeout: 20_000 });
+  const count = async () => {
+    const { data } = await riftdCall(
+      box.socket,
+      'GET',
+      `/v1/memories?scope=${encodeURIComponent(scope)}`,
+    );
+    return (data as unknown[]).length;
+  };
+  expect(await count()).toBe(0);
+  await page.getByRole('button', { name: '送到 box' }).click();
+  await expect(onBox).toContainText('已同步', { timeout: 20_000 });
+  await expect.poll(count).toBe(1);
 });
 
 test('what Claude Code remembered before is imported once the user says so', async () => {

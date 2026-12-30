@@ -8,7 +8,10 @@ import {
 import type { EnvDevice } from '../../shared/envvars';
 import {
   agreedTo,
+  askText,
+  bossScopes,
   difference,
+  groupNote,
   legacyLeft,
   legacyPicked,
   maxSummary,
@@ -23,12 +26,20 @@ import {
   memoryRows,
   mergeText,
   pickedDevices,
+  placeBrief,
+  planCards,
+  planText,
+  planWaits,
+  type PlaceRow,
+  placeRows,
   projectScopes,
+  sameTitles,
   scopeName,
   searchMemories,
   shareRows,
   userScope,
   ofCategory,
+  whoseText,
 } from '../../shared/memory';
 import type {
   Device,
@@ -37,8 +48,10 @@ import type {
   Memory,
   MemoryDevice,
   MemoryNote,
+  MemoryPlan,
   MemoryScopeView,
   MemoryVersion,
+  SetMemoryDevicesRequest,
 } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
@@ -79,6 +92,9 @@ const useScopes = (on: string) =>
     useCallback(() => window.rift.memoryScopes(on), [on]),
   );
 
+const usePlan = (on: string) =>
+  useAsked<MemoryPlan>(useCallback(() => window.rift.memoryPlan(on), [on]));
+
 const useMemories = (on: string, scope: string, deleted: boolean) =>
   useAsked<Memory[]>(
     useCallback(
@@ -98,6 +114,21 @@ const nameIn = (devices: Device[]) => (id: string) =>
   devices.find((d) => d.info.device_id === id)?.info.name ?? '';
 
 function Dots({ v, rows }: { v: MemoryScopeView; rows: EnvDevice[] }) {
+  if (v.auto) {
+    const brief = placeBrief(v, rows);
+    return (
+      <span className="ev-ds">
+        {brief.rows.map((r) => (
+          <span key={r.id}>
+            <i className={`nd ${r.dot}`} />
+            {r.name}
+            {(r.dot || r.state === '等你同意') && <em>{r.state || r.why}</em>}
+          </span>
+        ))}
+        {brief.only && <em>{brief.only}</em>}
+      </span>
+    );
+  }
   return (
     <span className="ev-ds">
       {v.devices.map((d) => {
@@ -114,13 +145,7 @@ function Dots({ v, rows }: { v: MemoryScopeView; rows: EnvDevice[] }) {
       {v.join_scope ? (
         <em>还没放进项目，只在这台</em>
       ) : (
-        !v.shareable && (
-          <em>
-            {ofCategory(v)
-              ? '在能干它的活的设备之间自动共享'
-              : '没有仓库地址，只能留在这台'}
-          </em>
-        )
+        !v.shareable && !ofCategory(v) && <em>没有仓库地址，只能留在这台</em>
       )}
     </span>
   );
@@ -140,6 +165,9 @@ function ScopeRow(props: {
           <small>{v.count} 条</small>
           {v.conflicts > 0 && (
             <em className="mm-tag">{v.conflicts} 条有冲突</em>
+          )}
+          {!!v.same_titles && (
+            <em className="mm-tag">{v.same_titles} 条标题一样</em>
           )}
         </span>
         <Dots v={v} rows={props.rows} />
@@ -183,10 +211,9 @@ function Picks(props: {
   );
 }
 
-function Switches({ on, rows }: { on: string; rows: EnvDevice[] }) {
+function Switches({ on }: { on: string }) {
   const [settings, setSettings] = useState<DeviceSettings | null>(null);
   const [error, setError] = useState('');
-  const [picking, setPicking] = useState(false);
   const [turningOff, setTurningOff] = useState(false);
   useEffect(() => {
     void window.rift.deviceSettings(on).then((r) => {
@@ -200,9 +227,6 @@ function Switches({ on, rows }: { on: string; rows: EnvDevice[] }) {
     setError(r.ok ? '' : r.error);
   };
   if (!settings) return <Err text={error} />;
-  const usual = settings.memory_devices ?? [];
-  const others = rows.filter((r) => r.id && !isSelf(r));
-  const names = others.filter((r) => usual.includes(r.id)).map((r) => r.name);
   return (
     <>
       <div className="grp">
@@ -223,35 +247,6 @@ function Switches({ on, rows }: { on: string; rows: EnvDevice[] }) {
             }
           />
         </SettingRow>
-        {!isWeb() && !on && others.length > 0 && (
-          <SettingRow
-            label="新项目默认共享到"
-            desc="项目第一次记下内容时，就同时存到这些设备。"
-          >
-            <button
-              className="btn secondary"
-              aria-expanded={picking}
-              onClick={() => setPicking((p) => !p)}
-            >
-              {names.length ? names.join('、') : '只在这台设备'}
-            </button>
-          </SettingRow>
-        )}
-        {picking && (
-          <Picks
-            label="新项目默认共享到"
-            rows={others}
-            picked={usual}
-            note={(r) => (r.online ? '在线' : '离线')}
-            onToggle={(id, add) =>
-              void save({
-                memory_devices: add
-                  ? [...usual, id]
-                  : usual.filter((x) => x !== id),
-              })
-            }
-          />
-        )}
       </div>
       <Err text={error} />
       {turningOff && (
@@ -276,15 +271,18 @@ const isSelf = (r: EnvDevice) => r.name.endsWith('（本机）');
 function MemoryList({ at, devices, onGo }: PageProps) {
   const { on } = at;
   const { data, error } = useScopes(on);
+  // A Rift from before has none, which is nothing to tell the user.
+  const plan = usePlan(on).data;
   const [legacy, setLegacy] = useState<LegacyProject[] | null>(null);
   useEffect(() => {
     void window.rift.legacyMemories(on).then((r) => r.ok && setLegacy(r.data));
   }, [on]);
   const rows = memoryRows(devices);
   const user = data?.find((v) => v.scope === userScope);
+  const bosses = bossScopes(data ?? []);
   const projects = projectScopes(data ?? []);
   const left = legacyLeft(legacy);
-  const empty = !!data && !user?.count && projects.length === 0;
+  const empty = !!data && !user?.count && bosses.length + projects.length === 0;
   const web = isWeb();
   return (
     <section aria-label="记忆">
@@ -321,7 +319,19 @@ function MemoryList({ at, devices, onGo }: PageProps) {
           </button>
         </div>
       )}
-      <Switches key={on} on={on} rows={rows} />
+      {planWaits(plan) && (
+        <div className="pv-banner mm-banner" role="note">
+          <Icon name="info" size={15} />
+          <div>{planText.banner}</div>
+          <button
+            className="btn secondary"
+            onClick={() => onGo({ on, plan: true })}
+          >
+            看看放到哪
+          </button>
+        </div>
+      )}
+      <Switches key={on} on={on} />
       <Err text={error} />
       {empty && (
         <div className="grp ev-empty mm-gap">
@@ -338,7 +348,9 @@ function MemoryList({ at, devices, onGo }: PageProps) {
       )}
       {user && !empty && (
         <>
-          <div className="gh">所有项目都用</div>
+          <div className="gh">
+            所有项目都用<span className="gh-v">{groupNote.user}</span>
+          </div>
           <div className="grp">
             <ScopeRow
               v={user}
@@ -348,9 +360,35 @@ function MemoryList({ at, devices, onGo }: PageProps) {
           </div>
         </>
       )}
+      {bosses.length > 0 && (
+        <>
+          <div className="gh">
+            总管<span className="gh-v">{groupNote.boss}</span>
+          </div>
+          <div className="grp">
+            {bosses.map((v) => (
+              <ScopeRow
+                key={v.scope}
+                v={v}
+                rows={rows}
+                onOpen={() => onGo({ on, scope: v.scope })}
+              />
+            ))}
+          </div>
+        </>
+      )}
       {projects.length > 0 && (
         <>
-          <div className="gh">项目</div>
+          <div className="gh">
+            项目
+            {projects.some((v) => v.auto || !v.shareable) && (
+              <span className="gh-v">
+                {projects.some((v) => v.paused)
+                  ? '还没开始自动共用'
+                  : groupNote.project}
+              </span>
+            )}
+          </div>
           <div className="grp">
             {projects.map((v) => (
               <ScopeRow
@@ -365,10 +403,245 @@ function MemoryList({ at, devices, onGo }: PageProps) {
       )}
       {web && (
         <div className="gh-note">
-          保存到哪些设备，请在桌面端设置。在网页版里看记忆时，内容和对话一样会经过服务端。
+          不想放在哪台，请在桌面端设置。在网页版里看记忆时，内容和对话一样会经过服务端。
         </div>
       )}
     </section>
+  );
+}
+
+const placeLabel = { off: '不放这台', on: '放到这台', drop: '删掉那台的' };
+
+function PlaceLine(props: {
+  r: PlaceRow;
+  busy: boolean;
+  onAct?: (r: PlaceRow) => void;
+}) {
+  const { r } = props;
+  return (
+    <div role="group" aria-label={r.name} className="pv-mrow ev-pick mm-place">
+      <i className={`nd ${r.dot}`} />
+      <span className={r.dot === 'none' ? 'dim' : ''}>{r.name}</span>
+      <span className="pv-mdn">{r.why}</span>
+      <span className="pv-tag">{r.state}</span>
+      {r.act && props.onAct && (
+        <button
+          className="mm-link"
+          disabled={props.busy}
+          aria-label={`${r.name}：${placeLabel[r.act]}`}
+          onClick={() => props.onAct?.(r)}
+        >
+          {placeLabel[r.act]}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// PlanPage shows where the memories of each project go, and has them shared once the user agrees.
+function PlanPage({ at, devices, onGo }: PageProps) {
+  const { on } = at;
+  const { data: plan, error, load } = usePlan(on);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  if (!plan) return <Err text={error} />;
+  const { cards, same } = planCards(plan, memoryRows(devices));
+  const here = !isWeb() && !on;
+  const run = async (r: Promise<Reply<unknown>>) => {
+    setBusy(true);
+    const done = await r;
+    setBusy(false);
+    setProblem(done.ok ? '' : done.error);
+    await load();
+    return done.ok;
+  };
+  const self = memoryRows(devices).find(isSelf)?.id ?? '';
+  if (plan.begun)
+    return (
+      <div className="grp ev-empty">
+        <b>已经开始共用</b>
+        <span>有这个项目的设备会自动跟上，没连上的等上线后。</span>
+        <button className="btn secondary" onClick={() => onGo({ on })}>
+          看看记忆
+        </button>
+      </div>
+    );
+  return (
+    <section aria-label="记忆会放到哪">
+      <div className="gh-note mm-first">{planText.lead}</div>
+      {cards.map((c) => (
+        <section key={c.scope} aria-label={c.name}>
+          <div className="gh">
+            {c.name}
+            <span className="gh-v">
+              {[c.whose, c.together].filter(Boolean).join(' · ')}
+            </span>
+          </div>
+          <div className="pv-mbox mm-picks">
+            {c.rows.map((r) => (
+              <PlaceLine
+                key={r.id}
+                r={r}
+                busy={busy}
+                onAct={
+                  here
+                    ? (x) =>
+                        void run(
+                          window.rift.setMemoryDevices({
+                            scope: c.scope,
+                            device_ids: [self],
+                            [x.act === 'on' ? 'take_back' : 'leave_out']: [
+                              x.id,
+                            ],
+                          }),
+                        )
+                    : undefined
+                }
+              />
+            ))}
+          </div>
+        </section>
+      ))}
+      {same.length > 0 && (
+        <div className="gh-note">
+          另外 {same.length} 个项目没有变化，只在现在的设备上：
+          {same.join('、')}。
+        </div>
+      )}
+      <div className="gh-note">{planText.after}</div>
+      <Err text={problem || error} />
+      {here ? (
+        <div className="mm-acts">
+          <button
+            className="btn primary"
+            disabled={busy}
+            onClick={() => void run(window.rift.shareMemories())}
+          >
+            开始共用
+          </button>
+          <button
+            className="btn ghost"
+            disabled={busy}
+            onClick={() => onGo({ on })}
+          >
+            先不开始
+          </button>
+        </div>
+      ) : (
+        <div className="gh-note">请在电脑的桌面端点“开始共用”。</div>
+      )}
+    </section>
+  );
+}
+
+// Places says on which devices a project's memories are and why. That follows from where the project is; on this
+// device's own desktop app the user can keep one of them out.
+function Places(props: {
+  v: MemoryScopeView;
+  rows: EnvDevice[];
+  here: boolean;
+  onChanged: () => void;
+}) {
+  const { v, rows } = props;
+  const [asking, setAsking] = useState<PlaceRow | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const places = placeRows(v, rows);
+  const picked = pickedDevices(v);
+  const ask = props.here && !v.paused ? askText(v, rows) : null;
+  const self = v.devices.find((d) => d.state === 'self')?.device_id;
+  const set = async (
+    ids: string[],
+    more: Pick<
+      SetMemoryDevicesRequest,
+      'take_off' | 'leave_out' | 'take_back'
+    > = {},
+  ) => {
+    setBusy(true);
+    const r = await window.rift.setMemoryDevices({
+      scope: v.scope,
+      device_ids: ids,
+      ...more,
+    });
+    setBusy(false);
+    setError(r.ok ? '' : r.error);
+    props.onChanged();
+  };
+  // The last one has nobody to hand them to.
+  const can = (r: PlaceRow) =>
+    props.here && !(r.id === self && picked.length < 2);
+  const act = (r: PlaceRow) => {
+    // Those without any of it are only noted, for when the sharing begins.
+    const inside = picked.includes(r.id);
+    if (r.act === 'on')
+      void (v.paused
+        ? set(picked, { take_back: [r.id] })
+        : set([...picked, r.id]));
+    else if (inside) setAsking(r);
+    else void set(picked, { leave_out: [r.id] });
+  };
+  const others = places
+    .filter((r) => r.id !== asking?.id && r.act === 'off' && r.id !== self)
+    .map((r) => r.name)
+    .join('、');
+  return (
+    <>
+      <div className="gh">
+        在哪几台上<span className="gh-v">{whoseText(v)}</span>
+      </div>
+      <div className="pv-mbox mm-picks" role="group" aria-label="在哪几台上">
+        {places.map((r) => (
+          <PlaceLine
+            key={r.id}
+            r={r}
+            busy={busy}
+            onAct={can(r) ? act : undefined}
+          />
+        ))}
+      </div>
+      <Err text={error} />
+      <div className="gh-note">
+        有这个项目的设备各存一份，改动互相同步。内容经服务端中转时是加密的，服务端看不到。设备丢了的话，它上面已有的内容没法远程删除。
+      </div>
+      {ask && (
+        <div className="pv-banner mm-banner mm-ask" role="note">
+          <Icon name="info" size={15} />
+          <div>{ask.text}</div>
+          <button
+            className="btn secondary"
+            disabled={busy}
+            onClick={() => void set([...new Set([...picked, ...ask.ids])])}
+          >
+            {ask.button}
+          </button>
+        </div>
+      )}
+      {asking && (
+        <ConfirmDialog
+          danger
+          title={
+            asking.act === 'drop'
+              ? `删掉 ${asking.name} 上 ${scopeName(v)} 的记忆？`
+              : `不在 ${asking.name} 上放 ${scopeName(v)} 的记忆？`
+          }
+          body={
+            asking.id === self
+              ? `先把最新内容交给 ${others || '其他设备'}，确认收齐后，再删掉这台上的 ${v.count} 条。之后这台设备上的 Agent 看不到这些内容，也不会自动放回来。`
+              : `它先把只有它有的交出来，再删掉那台上的。离线的话，等它上线后再做。之后不会自动放回去，想放时在这里点“放到这台”。`
+          }
+          confirmLabel={asking.act === 'drop' ? '删掉' : '不放'}
+          onConfirm={() => {
+            const id = asking.id;
+            setAsking(null);
+            void set(
+              picked.filter((x) => x !== id),
+              { take_off: [id] },
+            );
+          }}
+          onCancel={() => setAsking(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -507,11 +780,9 @@ function JoinProject(props: {
       <div className="pv-banner mm-banner" role="note">
         <Icon name="info" size={15} />
         <div>
-          这些是 {scopeName(v)} 配上仓库地址之前记的，现在只在这台设备上，Agent
-          还看不到。放进项目后，
-          {others.length > 0
-            ? `会同步到 ${others.join('、')}。`
-            : '就能接着用。'}
+          这些是 {scopeName(v)} 配上仓库地址之前记的，现在只在这台设备上，这台的
+          Agent 能看到。放进项目后，会和有这个项目的设备共用
+          {others.length > 0 ? `，现在是 ${others.join('、')}。` : '。'}
           {!props.here && '请到这台设备的桌面端操作。'}
         </div>
         {props.here && (
@@ -533,6 +804,7 @@ function ScopePage({ at, devices, now, onGo }: PageProps) {
   const gone = useMemories(on, scope, true);
   const [query, setQuery] = useState('');
   const [showGone, setShowGone] = useState(false);
+  const [onlySame, setOnlySame] = useState(false);
   const [problem, setProblem] = useState('');
   const v = scopes.data?.find((x) => x.scope === scope);
   const nameOf = nameIn(devices);
@@ -550,10 +822,22 @@ function ScopePage({ at, devices, now, onGo }: PageProps) {
   };
   if (scopes.error) return <Err text={scopes.error} />;
   if (!scopes.data || !live.data) return null;
-  const found = searchMemories(live.data, query);
+  const same = sameTitles(live.data);
+  const only = onlySame && same.size > 0;
+  const found = searchMemories(live.data, query)
+    .filter((m) => !only || same.has(m.id))
+    .sort((a, b) => (only ? a.title.localeCompare(b.title, 'zh') : 0));
   return (
     <section aria-label="项目的记忆">
-      {v && !isWeb() && !on && v.shareable && (
+      {v?.auto && (
+        <Places
+          v={v}
+          rows={rows}
+          here={!isWeb() && !on}
+          onChanged={() => void reload()}
+        />
+      )}
+      {v && !v.auto && !isWeb() && !on && v.shareable && (
         <ShareDevices
           v={v}
           rows={rows}
@@ -575,6 +859,22 @@ function ScopePage({ at, devices, now, onGo }: PageProps) {
           {ofCategory(v)
             ? '总管的记忆在能干它的活的设备之间自动共享。哪些设备能干活，在“设置 → 总管”里选。'
             : '这个项目没有 git 仓库地址，认不出别的设备上哪个文件夹是同一个项目，所以记忆只留在这台设备。'}
+        </div>
+      )}
+      {same.size > 0 && (
+        <div className="pv-banner mm-banner mm-ask" role="note">
+          <Icon name="info" size={15} />
+          <div>
+            有 {same.size}{' '}
+            条标题一样，可能是几台设备各记过一次。都留着，内容不一定相同，看看要不要合成一条。
+          </div>
+          <button
+            className="btn secondary"
+            aria-pressed={only}
+            onClick={() => setOnlySame((x) => !x)}
+          >
+            {only ? '看全部' : `只看这 ${same.size} 条`}
+          </button>
         </div>
       )}
       <div className="mm-bar">
@@ -608,6 +908,7 @@ function ScopePage({ at, devices, now, onGo }: PageProps) {
                 <span className="mm-name">
                   {m.title}
                   {m.conflict && <em className="mm-tag">有冲突</em>}
+                  {same.has(m.id) && <em className="mm-tag">标题一样</em>}
                 </span>
                 {m.summary && <span className="ev-note">{m.summary}</span>}
                 <span className="mm-by">{memoryBy(m, nameOf, now)}</span>
@@ -946,7 +1247,7 @@ function MemoryForm(props: {
           title="里面有像密码的内容"
           body={
             <>
-              记忆会存到勾选的设备，Agent
+              记忆会存到共用它的设备，Agent
               也会读到。凭证请存成环境变量，这里只写变量名。
               <br />
               Rift 只能认出常见的写法，没有提示不代表没有凭证。
@@ -988,7 +1289,7 @@ function LegacyPage({ at, onGo }: PageProps) {
     <section aria-label="以前的记忆">
       <div className="gh-note mm-first">
         复制进 Rift 的记忆，原来的文件不变。处理之后，这个项目新开始的任务就改用
-        Rift 的记忆。
+        Rift 的记忆，放到有这个项目的设备上。
       </div>
       <Err text={error} />
       {left.length === 0 && (
@@ -1096,6 +1397,7 @@ export function MemorySettings(props: PageProps) {
     return <Err text="你的电脑和服务器都不在线，暂时看不到记忆" />;
   const next = { ...props, at: { ...at, on } };
   if (at.legacy) return <LegacyPage {...next} />;
+  if (at.plan) return <PlanPage key={on} {...next} />;
   if (at.memory) return <MemoryPage key={`${on} ${at.memory}`} {...next} />;
   if (at.scope) return <ScopePage key={`${on} ${at.scope}`} {...next} />;
   return <MemoryList {...next} />;
@@ -1108,6 +1410,8 @@ export function memoryCrumb(
 ): { title: string; back: string; to: MemoryAt } | null {
   if (at.legacy)
     return { title: '以前的记忆', back: '记忆', to: { on: at.on } };
+  if (at.plan)
+    return { title: '记忆会放到哪', back: '记忆', to: { on: at.on } };
   if (!at.scope) return null;
   const v = scopes.find((x) => x.scope === at.scope) ?? { scope: at.scope };
   if (!at.memory)

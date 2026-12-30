@@ -128,6 +128,8 @@ const rift: Rift = {
   envVarsSole: () => ipcRenderer.invoke('riftd:env-vars-sole'),
   joinMemoryScope: (scope) =>
     ipcRenderer.invoke('riftd:join-memory-scope', scope),
+  memoryPlan: (device) => ipcRenderer.invoke('riftd:memory-plan', device),
+  shareMemories: () => ipcRenderer.invoke('riftd:share-memories'),
   memoryScopes: (device) => ipcRenderer.invoke('riftd:memory-scopes', device),
   setMemoryDevices: (req) =>
     ipcRenderer.invoke('riftd:set-memory-devices', req),

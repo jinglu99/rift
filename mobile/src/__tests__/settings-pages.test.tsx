@@ -1550,6 +1550,7 @@ describe('what agents remember', () => {
       f.reply('GET', at('nA', '/memory-scopes'), views);
       f.reply('GET', at('nA', '/device-settings'), {});
       f.reply('GET', at('nA', '/legacy-memories'), legacy);
+      f.reply('GET', at('nA', '/memory-plan'), { begun: true, projects: [] });
       f.reply('GET', listPath(scope), list);
       f.reply('GET', listPath(scope, true), []);
       f.reply('GET', at('nA', '/memories/m_1/versions'), []);
@@ -1571,6 +1572,62 @@ describe('what agents remember', () => {
     await button('app，1 条');
     expect(screen).toHavePathname('/settings/memory-in');
     expect(screen.getByText(/昨天 21:14 · mbp/)).toBeOnTheScreen();
+  });
+
+  it('shows where the memories of projects go, which is begun on a computer', async () => {
+    await open([memory()], (f) =>
+      f.reply('GET', at('nA', '/memory-plan'), {
+        begun: false,
+        projects: [
+          {
+            scope,
+            name: 'app',
+            devices: [
+              { device_id: 'nA', count: 8 },
+              { device_id: 'nB', count: 5 },
+            ],
+          },
+        ],
+      }),
+    );
+    await button('项目的记忆还没开始共用');
+    expect(screen.getByText(/请在电脑上点“开始共用”/)).toBeOnTheScreen();
+    expect(screen.getByText('现在 5 条')).toBeOnTheScreen();
+    expect(screen.getByText(/合到一起最多 13 条/)).toBeOnTheScreen();
+  });
+
+  it('says on which devices a project’s memories are, and why not on others', async () => {
+    await open([memory(), memory({ id: 'm_2' })], (f) =>
+      f.reply('GET', at('nA', '/memory-scopes'), [
+        {
+          scope,
+          name: 'app',
+          count: 2,
+          conflicts: 0,
+          same_titles: 2,
+          shareable: true,
+          auto: true,
+          bosses: ['小北'],
+          limited: true,
+          devices: [{ device_id: 'nA', state: 'self' }],
+          elsewhere: [{ device_id: 'nB', state: 'absent', why: 'unseen' }],
+        },
+      ]),
+    );
+    expect(
+      screen.getByText('2 条标题一样 · mbp（只在这台）'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText(/在有这个项目的设备上自动共用/)).toBeOnTheScreen();
+    await button('app，2 条');
+    expect(screen.getByText('在哪几台上')).toBeOnTheScreen();
+    expect(screen.getByText('有这个项目')).toBeOnTheScreen();
+    expect(
+      screen.getByText('离线，还不知道那台有没有这个项目'),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText(/归「小北」管，只放在它能用的设备上/),
+    ).toBeOnTheScreen();
+    expect(screen.getAllByText(/^标题一样 /)).toHaveLength(2);
   });
 
   it('changes a memory as of the version read', async () => {

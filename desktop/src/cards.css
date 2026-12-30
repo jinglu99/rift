@@ -598,3 +598,42 @@
   font-style: normal;
   color: var(--color-error);
 }
+/* On which devices a project's memories are. */
+.mm-place {
+  cursor: default;
+}
+.mm-place .nd {
+  flex: none;
+}
+.mm-place .nd.wait {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--color-border-strong);
+  background: transparent;
+}
+.mm-place .nd.warn {
+  background: var(--color-attention);
+}
+.mm-place .nd.none {
+  background: transparent;
+}
+.mm-place .dim {
+  color: var(--color-ink-3);
+}
+.mm-place > span:nth-of-type(1),
+.mm-place .pv-tag {
+  flex: none;
+}
+.mm-place .pv-mdn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-place .mm-link {
+  flex: none;
+  font-size: 12px;
+}
+.mm-ask {
+  margin: 12px 0 0;
+}

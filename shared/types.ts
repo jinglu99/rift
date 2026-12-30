@@ -310,9 +310,23 @@ export type MemoryDeviceState =
   | 'absent'
   | 'outside';
 
+/** 为什么没有这个项目的记忆，或者不再收到新的（决策 0277）。 */
+export type MemoryWhy =
+  | 'no_project'
+  | 'not_allowed'
+  | 'off'
+  | 'ask'
+  | 'ask_there'
+  | 'apart'
+  | 'unseen'
+  | 'old'
+  | 'soon'
+  | 'paused';
+
 export type MemoryDevice = {
   device_id: string;
   state: MemoryDeviceState;
+  why?: MemoryWhy;
   /** 只用于 unmerged：它有几条，合并后还会送到哪些设备。 */
   count?: number;
   others?: string[];
@@ -325,10 +339,41 @@ export type MemoryScopeView = {
   path?: string;
   count: number;
   conflicts: number;
+  /** 有几条和别的标题一样，多半是几台设备各记过一次。 */
+  same_titles?: number;
   shareable: boolean;
   /** 文件夹配上仓库地址之前记的，用户同意后放进这个范围；那份已经和别的设备共享。 */
   join_scope?: string;
   devices: MemoryDevice[];
+  /** 放在哪几台由项目在哪决定；elsewhere 是用户其他的设备，各带原因。旧版 riftd 没有。 */
+  auto?: boolean;
+  /** 自动共用还没开始：只有以前手动选过的在同步。 */
+  paused?: boolean;
+  elsewhere?: MemoryDevice[];
+  /** 归哪几位总管；limited 是它们限定了设备；were_bosses 是有设备等用户同意时，以前归谁。 */
+  bosses?: string[];
+  limited?: boolean;
+  were_bosses?: string[];
+};
+
+/** 开始自动共用以后，每个项目的记忆会放到哪几台；why 为空的会放。 */
+export type MemoryPlan = {
+  begun: boolean;
+  projects: MemoryPlanProject[];
+};
+
+export type MemoryPlanProject = {
+  scope: string;
+  name: string;
+  bosses?: string[];
+  limited?: boolean;
+  /** picked：以前手动选过，开始之前也在同步。 */
+  devices: {
+    device_id: string;
+    count: number;
+    why?: MemoryWhy;
+    picked?: boolean;
+  }[];
 };
 
 export type JoinMemoryScopeRequest = {
@@ -338,6 +383,11 @@ export type JoinMemoryScopeRequest = {
 export type SetMemoryDevicesRequest = {
   scope: string;
   device_ids: string[];
+  /** 从项目的记忆里移除的设备。设备会自己加进来，所以项目的 device_ids 只加不减。 */
+  take_off?: string[];
+  /** 还没有这个项目的记忆、以后也不放的设备；take_back 是取消这么说过的。 */
+  leave_out?: string[];
+  take_back?: string[];
   /** 用户看过说明后同意合并的设备，连同它们已经共享到的设备。 */
   agreed?: string[];
 };
@@ -712,6 +762,8 @@ export type Info = {
   queues?: boolean;
   // Goes by what the user said of a project on their other devices (decision 0272).
   shares_projects?: boolean;
+  // Has the memories of a project where the project is, and lets a boss elsewhere look into them (decision 0277).
+  shares_memories?: boolean;
   hub?: boolean;
 };
 

@@ -42,6 +42,7 @@ import type {
   LocalLoginRequest,
   LocalSettings,
   Memory,
+  MemoryPlan,
   MemoryScopeView,
   MemoryVersion,
   PermissionDecisionRequest,
@@ -257,6 +258,9 @@ export type Rift = {
   deleteEnvVar(id: string, revision: number): Promise<Reply<unknown>>;
   envVarsSole(): Promise<Reply<EnvVarsSole>>;
   joinMemoryScope(scope: string): Promise<Reply<unknown>>;
+  // Where the memories of projects go once they are shared, as that device sees it; shareMemories begins that, on this one.
+  memoryPlan(device: string): Promise<Reply<MemoryPlan>>;
+  shareMemories(): Promise<Reply<MemoryPlan>>;
   // What agents remember, as that device has it; '' is this device. Which devices share it is settled on this one.
   memoryScopes(device: string): Promise<Reply<MemoryScopeView[]>>;
   setMemoryDevices(
