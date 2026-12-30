@@ -412,7 +412,7 @@ func TestTakingAModelAwayStopsWhatUsesIt(t *testing.T) {
 func TestTheBossIsNotLeftWithoutItsModel(t *testing.T) {
 	r := newLimitRig(t)
 	_, err := r.m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Models: &protocol.ModelLimit{On: true, Sources: []protocol.AllowedSource{{Source: haitang}}}})
-	refused(t, "leaving out what the boss uses", err, "先给它换一个")
+	refused(t, "leaving out what the boss uses", err, "先给小北换一个")
 	// Another device may have done so all the same: then nothing works, and nothing goes elsewhere.
 	if _, err := r.cats.Update("work", protocol.CategoryChange{Models: &protocol.ModelLimit{On: true, Sources: []protocol.AllowedSource{{Source: "provider:p_gone"}}}}); err != nil {
 		t.Fatal(err)
@@ -649,6 +649,7 @@ func TestALoginGoesByWhoGetsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.boss = fresh
+	r.send(t, r.boss.ID, "你好")
 	r.wait(t, r.boss.ID, protocol.TaskIdle)
 	if err := r.allow(t, hait, protocol.AllowedSource{Source: loginSource}); err != nil {
 		t.Fatal(err)

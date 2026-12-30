@@ -290,6 +290,7 @@ describe('which models a boss may use', () => {
       ],
       '',
     );
+    const on = (id: string) => three.find((o) => o.id === id)!;
     const c = cat(limit([LOGIN]));
     const boss = aTask({});
     const rows = sourceRows({
@@ -297,7 +298,7 @@ describe('which models a boss may use', () => {
       own: three,
       providers: null,
       boss,
-      home: three[0],
+      home: on('d_mac'),
     });
     expect(rows.map((r) => [r.to, r.note, r.on, !!r.fixed])).toEqual([
       ['Anthropic', '“办公 Mac” · 小北自己在用', true, true],
@@ -317,13 +318,13 @@ describe('which models a boss may use', () => {
     // One that no device goes to any more can still be taken away.
     const gone = sourceRows({
       c: cat(more),
-      own: [three[0]],
+      own: [on('d_mac')],
       providers: null,
       boss,
-      home: three[0],
+      home: on('d_mac'),
     });
     expect(gone[1]).toMatchObject({ on: true, note: '现在没有设备发给它' });
-    expect(firstLimit(undefined, boss, three[1]).sources).toEqual([
+    expect(firstLimit(undefined, boss, on('d_box')).sources).toEqual([
       { source: LOGIN, host: 'b.example' },
     ]);
     // In a task it goes by the device its agent is on.
@@ -340,7 +341,7 @@ describe('which models a boss may use', () => {
     expect(
       barred({ ...pick(''), host: 'd_home' }, theirs, limits, at)?.note,
     ).toContain('（不知道内容会发给谁）');
-    const there = { ...at, hosts: [at.hosts[2]] };
+    const there = { ...at, hosts: at.hosts.filter((h) => h.id === 'd_home') };
     expect(halted(theirs, limits, there)?.title).toBe(
       '停下了：Claude Code 登录的账号（不知道内容会发给谁）不在小北的名单里',
     );
