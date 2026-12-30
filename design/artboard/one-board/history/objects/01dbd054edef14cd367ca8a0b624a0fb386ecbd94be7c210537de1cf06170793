@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>几台混在一起：不在这台的才写是哪台</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/side.css">
+<link rel="stylesheet" href="./css/tasks.css">
+<link rel="stylesheet" href="./css/board.css">
+<link rel="stylesheet" href="./css/queue.css">
+<link rel="stylesheet" href="./css/phone-board.css">
+<link rel="stylesheet" href="./css/frames.css">
+<link rel="stylesheet" href="./css/off.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1352px; height: 570px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1352px; height: 570px"><div class="stage"><div class="cols"><div class="c" style="width:400px"><div class="cap"><h2><span class="tagx off">现在</span>看不出在哪台</h2><p>两张卡片长得一样。</p></div><div class="frame" style="width:400px;height:410px"><div class="crop1"><h2>正在做 <small>2</small></h2><article class="bd-card"><button class="bd-card-open"><b>首页打开得更快一点</b><span>正在压缩首页大图，还差两张</span></button><footer>web-app<span class="grow"></span>刚刚</footer></article><article class="bd-card"><button class="bd-card-open"><b>订单导出加上日期筛选</b><span>正在写导出的部分</span></button><footer>web-app<span class="grow"></span>5 分钟前</footer></article></div></div></div><div class="c" style="width:400px"><div class="cap"><h2><span class="tagx">改后</span>卡片左下角写设备</h2><p>在这台上的不写，免得每张都多几个字。</p></div><div class="frame" style="width:400px;height:410px"><div class="crop1"><h2>正在做 <small>2 / 4</small></h2><article class="bd-card"><button class="bd-card-open"><b>首页打开得更快一点</b><span>正在压缩首页大图，还差两张</span></button><footer>web-app<span class="grow"></span>刚刚</footer></article><article class="bd-card"><button class="bd-card-open"><b>订单导出加上日期筛选</b><span>正在写导出的部分</span></button><footer>客厅电脑 · web-app<span class="grow"></span>5 分钟前</footer></article><article class="bd-card off"><button class="bd-card-open"><b>文章列表按标签筛选</b><span>离线前：正在检查手机版</span></button><footer><span class="dv"><i class="nd hollow"></i>书房电脑离线</span><span class="grow"></span>14:05 看到的</footer></article></div></div></div><div class="c" style="width:400px"><div class="cap"><h2><span class="tagx">改后</span>列表写在小字最前面</h2><p>和总管右侧栏现在的写法一样。</p></div><div class="frame" style="width:400px;height:410px"><nav class="bd-side solo"><div class="bd-rows"><section><h2>正在做<em>2 / 4</em></h2><button class="bd-row"><span class="ic"><span class="spin"></span></span><span><b>首页打开得更快一点</b><small>正在压缩首页大图，还差两张</small></span></button><button class="bd-row"><span class="ic"><span class="spin"></span></span><span><b>订单导出加上日期筛选</b><small>在「客厅电脑」上，正在写导出的部分</small></span></button><button class="bd-row off"><span class="ic"><i class="hol"></i></span><span><b>文章列表按标签筛选</b><small>书房电脑离线，离线前：正在检查手机版</small></span></button></section><section><h2>接下来</h2><button class="bd-row"><span class="ic"><i class="bd-dash"></i></span><span><b>帮助页加上目录</b><small>现在要一直往下翻才找得到</small></span></button><button class="bd-row"><span class="ic"><i class="bd-dash"></i></span><span><b>博客首页换头图</b><small>在「书房电脑」上做，它现在离线</small></span></button></section></div></nav></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1352,"height":570}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>手机：做不了时怎么说；没推荐的放法</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/side.css">
+<link rel="stylesheet" href="./css/tasks.css">
+<link rel="stylesheet" href="./css/board.css">
+<link rel="stylesheet" href="./css/queue.css">
+<link rel="stylesheet" href="./css/phone-board.css">
+<link rel="stylesheet" href="./css/frames.css">
+<link rel="stylesheet" href="./css/off.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1322px; height: 1020px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1322px; height: 1020px"><div class="stage"><div class="cols"><div class="c" style="width:390px"><div class="cap"><h2>写在那件事上</h2><p>没查清、旧版、离线，说法各不一样。</p></div><div class="frame pfr" style="width:390px;height:844px;border-radius:32px"><div class="ph" style="width:390px;height:844px"><div class="pg"><div class="hd"><button aria-label="返回"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button><b>任务板</b><button aria-label="list"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg></button><button aria-label="plus"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button></div><div class="bd"><h2 style="padding-top:8px">等你 1</h2><div class="cd "><div><b>付款步骤太多</b><p>「付款页改版」接着做了（在「客厅电脑」上），这件可以结束吗？</p></div><div class="ac"><button class="p">结束这件</button><button class="">留着</button></div><span class="nt">你加的 · MacBook · web-app</span></div><h2>接下来 3</h2><div class="cd slim "><b>换掉旧的短信服务</b><span class="ln"><i class="hol"></i>正在交给「书房电脑」，断开了</span><p class="why">还不知道它接到没有。连上后自动核对，先别另外开始。</p></div><div class="cd "><div><b>客服入口换位置</b><p>从页脚挪到右下角</p></div><div class="ac"><button class="p">换一台做</button></div><p class="why bad">没有开始：「旧笔记本」上的 Rift 是旧版，接不全这件事。更新它，或者换一台做。</p><span class="nt">MacBook · web-app · 刚刚</span></div><div class="cd "><div><b>博客首页换头图</b><p>在「书房电脑」上做，它现在离线，上线后才能开始</p></div><span class="nt">由「小北」提出 · blog · 刚刚</span></div></div></div></div></div></div><div class="c" style="width:390px"><div class="cap"><h2>总管也照实说</h2><p>能记就先记，查不到就不乱标。</p></div><div class="frame pfr" style="width:390px;height:844px;border-radius:32px"><div class="ph" style="width:390px;height:844px"><div class="pg"><div class="hd"><button aria-label="返回"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button><b>小北</b><button aria-label="more"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></div><div class="talk"><div class="bub">记一下，博客首页要换头图</div><div class="ans">记下了，在「接下来」里。博客只在书房电脑上，它现在离线，上线后才能开始做。</div><div class="bub">这件和书房电脑上那件是一回事吧</div><div class="ans">像是。不过书房电脑离线，没法确认那件还在做，我先没标，两件都留着。它上线后再标。</div></div></div><div class="askb">告诉小北要做什么</div></div></div></div><div class="c" style="width:390px"><div class="cap"><h2><span class="tagx off">没推荐</span>离线的收在最下面</h2><p>等你的那件容易看漏。</p></div><div class="frame pfr" style="width:390px;height:844px;border-radius:32px"><div class="ph" style="width:390px;height:844px"><div class="pg"><div class="hd"><button aria-label="返回"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button><b>任务板</b><button aria-label="list"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg></button><button aria-label="plus"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button></div><div class="bd"><div class="tabs"><button class="on">小北 2</button><button>阿满</button><button>全部 2</button></div><p class="ttl">小北有 2 件事等你</p><p class="sub">同时 2 / 4 件在做，1 件已完成</p><h2>等你 2</h2><div class="cd slim "><b>付款页改版</b><span class="ln">做好了，你看一下</span></div><div class="cd slim "><b>修好登录页偶尔白屏</b><span class="ln">在「客厅电脑」上，有一步要你批准</span></div><h2>正在做 2 / 4</h2><div class="cd slim "><b>首页打开得更快一点</b><span class="ln">正在压缩首页大图，还差两张</span></div><h2><i class="hol" style="align-self:center;margin-right:8px"></i>书房电脑离线<em>14:05 看到的，4 件</em></h2><div class="cd slim off"><b>会员等级怎么分</b><span class="ln">离线前：做好了，等你看</span></div><div class="cd slim off"><b>文章列表按标签筛选</b><span class="ln">离线前：正在检查手机版</span></div><div class="cd slim off"><b>图片断网后接着传</b><span class="ln">离线前：做完了，还没检查</span></div></div></div></div></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1322,"height":1020}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

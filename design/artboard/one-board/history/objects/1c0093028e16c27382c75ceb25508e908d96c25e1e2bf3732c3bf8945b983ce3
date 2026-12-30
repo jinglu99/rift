@@ -1,0 +1,100 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-30T10:00:00Z"
+ },
+ "title": "几台设备的任务板当一块用",
+ "launch": {
+  "view": "canvas",
+  "page": "desk"
+ },
+ "pages": [
+  {
+   "id": "desk",
+   "name": "电脑"
+  },
+  {
+   "id": "phone",
+   "name": "手机"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "title": "推荐：离线设备的事留在原来那一栏，灰着",
+   "page": "desk"
+  },
+  "d-open.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1280,
+   "h": 860,
+   "title": "点开一件离线的事：能看，不能点",
+   "page": "desk"
+  },
+  "d-where.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1352,
+   "h": 570,
+   "title": "几台混在一起：不在这台的才写是哪台",
+   "page": "desk"
+  },
+  "d-cannot.dc.html": {
+   "x": 4312,
+   "y": 0,
+   "w": 1352,
+   "h": 700,
+   "title": "做不了时怎么说",
+   "page": "desk"
+  },
+  "d-long.dc.html": {
+   "x": 5744,
+   "y": 0,
+   "w": 1352,
+   "h": 500,
+   "title": "太久没上线的收成一行；网页版不留",
+   "page": "desk"
+  },
+  "d-two.dc.html": {
+   "x": 7176,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "title": "没推荐：离线的单独收在最下面",
+   "page": "desk"
+  },
+  "p-board.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1322,
+   "h": 1020,
+   "title": "手机：离线的灰着、点开、电脑全都离线",
+   "page": "phone"
+  },
+  "p-cannot.dc.html": {
+   "x": 1402,
+   "y": 0,
+   "w": 1322,
+   "h": 1020,
+   "title": "手机：做不了时怎么说；没推荐的放法",
+   "page": "phone"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "d-open.dc.html",
+  "d-where.dc.html",
+  "d-cannot.dc.html",
+  "d-long.dc.html",
+  "d-two.dc.html",
+  "p-board.dc.html",
+  "p-cannot.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

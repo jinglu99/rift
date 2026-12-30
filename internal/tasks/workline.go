@@ -206,7 +206,10 @@ func (m *Manager) fillHands(ctx context.Context) {
 				continue
 			}
 			if home, id := m.theBoss(c.ID, ""); home != "" && id != "" {
-				m.leaveBehind(ctx, c, line)
+				// As riftd starts it does not know its own device yet, and any home looks like another one.
+				if m.self() != "" {
+					m.leaveBehind(ctx, c, line)
+				}
 				continue
 			}
 			ok, err := m.beginNext(ctx, c)
