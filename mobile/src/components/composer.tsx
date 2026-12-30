@@ -103,11 +103,17 @@ export function Composer({
     workNow(q, its?.work, its?.facts),
   );
   const input = useRef<TextInputInstance>(null);
+  // One that still has the cursor, though the user put the keyboard away, is let go of first: it would not come back.
+  const writeOn = () =>
+    afterSheet(() => {
+      if (input.current?.isFocused()) input.current.blur();
+      input.current?.focus();
+    });
   const attended = useRef(attend);
   useEffect(() => {
     if (attended.current === attend) return;
     attended.current = attend;
-    afterSheet(() => input.current?.focus());
+    writeOn();
   }, [attend]);
   const draft = drafting({ text, pastes }, (to) => {
     setText(to.text);
@@ -274,7 +280,7 @@ export function Composer({
             its &&
             (() => {
               mention.begin();
-              afterSheet(() => input.current?.focus());
+              writeOn();
             })
           }
           takeDraft={() => {
