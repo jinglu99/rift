@@ -232,9 +232,11 @@ test('a port asked for by its number carries any program, and says why when it c
     await button(page).click();
     await panel(page).getByRole('button', { name: '新加' }).click();
     const form = panel(page).getByRole('form', { name: '新加一个转发' });
-    await expect(form.getByLabel('设备')).toContainText('box', {
-      timeout: 20_000,
-    });
+    // Listed while it is still off, it cannot be picked yet.
+    await expect(form.getByLabel('设备').locator('option:checked')).toHaveText(
+      'box',
+      { timeout: 20_000 },
+    );
     const typed = form.getByLabel('端口');
     const why = form.getByRole('alert');
     for (const [text, says] of [
