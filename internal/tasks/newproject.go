@@ -331,7 +331,10 @@ func (m *Manager) hubMakeProject(ctx context.Context, from protocol.Task, me kin
 		_, err = m.makeHere(ctx, category, want)
 	} else {
 		where = "，在「" + plan.Device + "」上"
-		err = m.makeThere(ctx, from, me, category, plan, want)
+		if err = m.makeThere(ctx, from, me, category, plan, want); err == nil {
+			// The next message is for one that knows of it.
+			m.askProjects(ctx, category, 0)
+		}
 	}
 	if err != nil {
 		return "", err
