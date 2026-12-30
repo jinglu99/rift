@@ -279,7 +279,7 @@ describe('quoting in the conversation', () => {
     await press('引用，来自「会员怎么收费」 · 小北：每月 18 元');
     // Nobody said that it was deleted.
     expect(
-      screen.getByText(/^这里看不到原来的对话：「.+」还没有回应。/),
+      screen.getByText(/^「.+」还没有回应，看不到原来的对话。/),
     ).toBeOnTheScreen();
   });
 });

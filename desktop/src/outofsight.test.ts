@@ -103,10 +103,10 @@ describe('missing', () => {
   });
   it('names the devices that may have it', () => {
     expect(missing('这个任务', 't_1', look({ online: (d) => d === '' }))).toBe(
-      '这里看不到这个任务，可能在「box」上：现在离线',
+      '「box」现在离线，看不到这个任务',
     );
     expect(missing('这个任务', 't_1', look({ heard: { '': true } }))).toBe(
-      '这里看不到这个任务：「box」还没有回应',
+      '「box」还没有回应，看不到这个任务',
     );
   });
   it('is not sure once all have answered', () => {

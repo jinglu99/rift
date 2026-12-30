@@ -547,9 +547,7 @@ describe('the conversation of a boss', () => {
     });
     const given = within(screen.getByLabelText('派出去的'));
     await fireEvent.press(given.getByRole('button', { name: /^派出去 1 件/ }));
-    expect(
-      given.getByText('这里看不到这个任务，可能在「box」上：现在离线'),
-    ).toBeTruthy();
+    expect(given.getByText('「box」现在离线，看不到这个任务')).toBeTruthy();
     expect(given.queryByText(/已经删除/)).toBeNull();
   });
 

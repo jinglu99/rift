@@ -93,9 +93,9 @@ export function missing(what: string, id: string, look: Look): string {
     return `${what}已经删除`;
   const off = look.order.filter((d) => !look.online(d));
   if (off.length)
-    return `这里看不到${what}，可能在${names(off.map(look.deviceName))}上：${OFFLINE}`;
+    return `${names(off.map(look.deviceName))}${OFFLINE}，看不到${what}`;
   const silent = look.order.filter((d) => !look.heard[d]);
   if (silent.length)
-    return `这里看不到${what}：${names(silent.map(look.deviceName))}还没有回应`;
+    return `${names(silent.map(look.deviceName))}还没有回应，看不到${what}`;
   return `找不到${what}，可能已经删除`;
 }
