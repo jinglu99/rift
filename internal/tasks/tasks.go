@@ -1718,6 +1718,10 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	}
 	t.asked(ev, into)
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
+		if !into {
+			// As when the disk is full: the agent is told nothing, so nothing would ever end this turn.
+			err = errors.Join(err, m.setStatus(ctx, t, protocol.TaskError, "这句话没能交给 Agent"))
+		}
 		return err
 	}
 	text = t.withHeard(text)

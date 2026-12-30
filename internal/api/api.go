@@ -220,9 +220,10 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		}
 	}
 	if svc.Remote {
-		return svc.requireCaller(mux)
+		return svc.requireCaller(seenThrough(mux))
 	}
-	return svc.requireCaller(svc.agentCalls(mux))
+	// Waiting for the user's yes to a command of an agent still ends with that command.
+	return svc.requireCaller(svc.agentCalls(seenThrough(mux)))
 }
 
 func (s Services) mountDevices(mux *http.ServeMux, info InfoFunc) {

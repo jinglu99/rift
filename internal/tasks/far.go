@@ -502,7 +502,7 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 			return m.farCalled(context.WithoutCancel(ctx), from, me, c)
 		})
 	}
-	return m.farCalled(ctx, from, me, c)
+	return m.farCalled(seenThrough(ctx, c.Request.Action), from, me, c)
 }
 
 func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c protocol.HubCall) (ans protocol.HubAnswer, err error) {
