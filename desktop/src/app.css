@@ -1921,6 +1921,11 @@ button.sec:hover {
   background: var(--color-fill);
   color: var(--color-ink);
 }
+.btn.back {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  color: var(--color-ink);
+}
 .btn.ghost {
   background: transparent;
   color: var(--color-ink-3);

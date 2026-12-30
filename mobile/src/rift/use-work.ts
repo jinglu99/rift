@@ -22,6 +22,7 @@ export function useWork(boss: Boss | undefined): Work | undefined {
     boards,
     deviceName,
     deviceOnline: online,
+    ended,
     order,
     state,
   } = useTaskStore();
@@ -29,7 +30,7 @@ export function useWork(boss: Boss | undefined): Work | undefined {
   return useMemo(
     () =>
       boss && {
-        work: bossWork(boss, boards, online),
+        work: bossWork(boss, boards, online, ended),
         facts: {
           boss,
           online,
@@ -40,6 +41,6 @@ export function useWork(boss: Boss | undefined): Work | undefined {
         },
         away: order.filter((d) => !online(d)).map(deviceName),
       },
-    [boss, boards, online, deviceName, state.events, now, order],
+    [boss, boards, online, ended, deviceName, state.events, now, order],
   );
 }

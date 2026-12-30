@@ -4,7 +4,7 @@ import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 import { local } from '@/rift/local';
 import { RiftError } from '@/rift/client';
 import { dev, task } from '@/test-utils/fixtures';
-import { openApp, wait } from '@/test-utils/open-app';
+import { enter, openApp, wait } from '@/test-utils/open-app';
 import { foldable, phone, tablet } from '@/test-utils/pages';
 
 beforeEach(() => {
@@ -225,12 +225,113 @@ describe('the board', () => {
       expect(part.getByText(/能试了会到「等你」/)).toBeTruthy();
       await fireEvent.press(
         part.getByRole('button', {
-          name: '上传大图不再卡住，还不能用，检查完叫你',
+          name: /^上传大图不再卡住，还不能用，检查完叫你/,
         }),
       );
       expect(screen).toHavePathname('/thing/nA/c');
     },
   );
+
+  // It is over once the device was told so, and back once that was taken back.
+  const ends = (f: App) => {
+    const done: Todo = {
+      ...code,
+      state: 'done',
+      column: 'done',
+      shows: 'done',
+      done_at: '2026-12-30T08:00:00Z',
+      version: 3,
+    };
+    const answer = (t: Todo) => {
+      f.reply('PATCH', `${TODOS}/c`, t);
+      f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [t] });
+    };
+    return {
+      over: () => answer(done),
+      back: () => answer({ ...code, version: 4 }),
+    };
+  };
+  const END = '结束：上传大图不再卡住';
+  const UNDO = '撤回：上传大图不再卡住';
+
+  it('ends what is finished in place, takes it back, and has it with what is over the next time', async () => {
+    local.setItem('rift.board.view', 'cards');
+    const f = await begin([code], { url: '/' });
+    await press(/^任务板/);
+    // It did not get there: that is said on the card, and it can be tried again.
+    await press(END);
+    expect(screen.getByRole('alert')).toHaveTextContent(/^没能结束：/);
+    const device = ends(f);
+    device.over();
+    // Two taps before the first is answered are one.
+    const { onClick } = screen.getByRole('button', { name: END }).props;
+    await act(async () => {
+      onClick({});
+      onClick({});
+    });
+    expect(sent(f, 'PATCH').at(-1)).toEqual([
+      '/c',
+      { version: 2, state: 'done' },
+    ]);
+    const part = () => within(screen.getByLabelText('已完成'));
+    expect(part().getByText('已结束，没检查过，未必能用')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^已结束，最近/ })).toBeNull();
+    // The second tap of a double tap does not take it back.
+    await press(UNDO);
+    expect(sent(f, 'PATCH')).toHaveLength(2);
+    device.back();
+    await wait();
+    await press(UNDO);
+    expect(sent(f, 'PATCH').at(-1)).toEqual([
+      '/c',
+      { version: 3, state: 'next', remind_at: '' },
+    ]);
+    expect(part().getByText(/^还不能用，检查完叫你/)).toBeTruthy();
+    device.over();
+    await press(END);
+    await press('返回');
+    await press(/^任务板/);
+    expect(screen.queryByLabelText('已完成')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: '已结束，最近：上传大图不再卡住' }),
+    ).toBeTruthy();
+  });
+
+  it('ends it from the list of tasks with a long press, and takes it back there', async () => {
+    const f = await begin([code], { url: '/' });
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: task('t2', 'idle') }),
+    );
+    await enter('w');
+    const menu = async () => {
+      await fireEvent(screen.getByText('任务 t2'), 'longPress');
+      await wait();
+      return within(screen.getByLabelText('任务 t2 的操作'))
+        .getAllByRole('button')
+        .map((b) => b.props.accessibilityLabel);
+    };
+    expect((await menu())[0]).toBe('结束');
+    expect(screen.getByText('不等检查了，不代表能用')).toBeTruthy();
+    ends(f).over();
+    await press('结束');
+    expect(sent(f, 'PATCH')).toEqual([['/c', { version: 2, state: 'done' }]]);
+    expect((await menu())[0]).toBe('撤回结束');
+    ends(f).back();
+    await press('撤回结束');
+    expect(sent(f, 'PATCH').at(-1)).toEqual([
+      '/c',
+      { version: 3, state: 'next', remind_at: '' },
+    ]);
+    expect((await menu())[0]).toBe('结束');
+  });
+
+  it('cannot end what is on a device that is away', async () => {
+    local.setItem('rift.board.view', 'cards');
+    const f = await begin([code]);
+    await f.setDevices([dev('nA', 'mbp', false)]);
+    expect(screen.getByText('离线了，连上后才能结束')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: END })).toBeNull();
+  });
 
   it('asks whether what is done in another way may end', async () => {
     const f = await begin([
@@ -387,6 +488,34 @@ describe('one thing', () => {
     expect(screen.queryByText('提交 a1b2c3，没合并')).toBeNull();
     await press('交给总管的说明');
     expect(screen.getByText('提交 a1b2c3，没合并')).toBeTruthy();
+  });
+
+  it('is ended from its page while nobody has checked it, and taken back there', async () => {
+    const f = await open(code);
+    expect(screen.getByText(/^“结束”是不等检查了/)).toBeTruthy();
+    const done = {
+      ...code,
+      state: 'done',
+      column: 'done',
+      shows: 'done',
+      done_at: '2026-12-30T08:00:00Z',
+      version: 3,
+    } satisfies Todo;
+    f.reply('PATCH', `${TODOS}/c`, done);
+    f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [done] });
+    await press('结束');
+    expect(screen.getByText('没检查过，未必能用，也不会再叫你试')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '还有问题' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '结束' })).toBeNull();
+    f.reply('PATCH', `${TODOS}/c`, { ...code, version: 4 });
+    f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [{ ...code, version: 4 }] });
+    await wait();
+    await press('撤回：上传大图不再卡住');
+    expect(sent(f, 'PATCH').at(-1)).toEqual([
+      '/c',
+      { version: 3, state: 'next', remind_at: '' },
+    ]);
+    expect(screen.getByRole('button', { name: '结束' })).toBeTruthy();
   });
 
   it('is asked about, one question at a time', async () => {

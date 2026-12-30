@@ -71,6 +71,8 @@ export function Sidebar(props: {
   onSelect: (key: string, at?: 'asked') => void;
   onRename: (task: DeviceTask, title: string) => void;
   onAct: (task: DeviceTask, action: TaskAction) => void;
+  // Whether what a task did on the board can be ended, or that be taken back.
+  ending: (task: DeviceTask) => 'end' | 'unend' | undefined;
   // The tasks being deleted, by key.
   deleting: ReadonlySet<string>;
   // What each task that waits for the user asks, by key.
@@ -484,6 +486,7 @@ export function Sidebar(props: {
             me,
             online: online(menuTask.device),
             unread: c.unread(menuTask),
+            ending: props.ending(menuTask),
             onRename: () =>
               setEditing({ key: menuTask.key, recent: menu.recent }),
             onAct: (a) => props.onAct(menuTask, a),

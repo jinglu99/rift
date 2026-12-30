@@ -1,4 +1,10 @@
-import { changeFor, GO_ON } from '@shared/board';
+import {
+  changeFor,
+  type EndAct,
+  GO_ON,
+  notEnded,
+  type Thing,
+} from '@shared/board';
 import type { Boss } from '@shared/bosses';
 import {
   bossPanelName,
@@ -14,12 +20,13 @@ import {
 import type { BossRow } from '@shared/bosswork';
 import { workAt, workQuote } from '@shared/workquote';
 import { isCut } from '@shared/cutoff';
+import { endedSince } from '@shared/ended';
 import { routes } from '@shared/routes';
 import { isUnseen, unreadOf } from '@shared/seen';
 import type { DeviceTask } from '@shared/state';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -139,7 +146,7 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
   const { boss, has } = props;
   const { split, setWork } = useParts(boss.talks.length, has);
   const { store, facts, work, talks } = useBossPanel(boss, split?.fits);
-  const { putTodo, send } = store;
+  const { ended, putTodo, send } = store;
   const { seen } = store;
   const ask = useAsk();
   const goOn = useGoOn();
@@ -148,17 +155,19 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
   const [allFinished, setAllFinished] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [allTalks, setAllTalks] = useState(false);
-  const tasks = panelTasks(work);
+  // What had ended before is with what is over.
+  const [before] = useState(ended);
+  const tasks = panelTasks(work, endedSince(ended, before));
   const go = (t: DeviceTask, at?: 'asked') => {
     props.onClose();
     router.push(taskHref(t.device, t.id, at));
   };
   // Each resolves with why it was not done, or null.
-  const settle = async ({ thing }: BossRow) => {
-    const req = thing && changeFor(thing, 'done');
+  const settle = async (thing: Thing, act: EndAct) => {
+    const req = changeFor(thing, act);
     if (!req) return null;
     const r = await ask<Todo>(routes.changeTodo(thing.device, thing.id, req));
-    if (r.ok) putTodo(thing.device, r.data);
+    if (r.ok) putTodo(thing.device, r.data, thing);
     return r.ok ? null : r.error;
   };
   const goOnWith = (t: DeviceTask) =>
@@ -172,13 +181,22 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
   };
   const row = (r: BossRow) => {
     const p = panelRow(r, facts);
+    const act = async () => {
+      const does = p.act?.does;
+      if (r.thing && does === 'settle') return settle(r.thing, 'done');
+      if (!r.about || (does !== 'end' && does !== 'undo'))
+        return goOnWith(r.task);
+      const to = does === 'end' ? 'done' : 'next';
+      const why = await settle(r.about, to);
+      return why && notEnded(to, why);
+    };
     return (
       <WorkRow
         // What was asked of it is over once it has changed.
-        key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
+        key={`${r.task.key} ${r.task.updated_at} ${r.about?.version ?? ''}`}
         row={p}
         onOpen={() => go(r.task, 'asked')}
-        act={() => (p.act?.does === 'settle' ? settle(r) : goOnWith(r.task))}
+        act={act}
         quoted={workAt(quoting.quotes, r.task.id) >= 0}
         noQuote={props.noQuote}
         onQuote={() => quote(r)}
@@ -247,15 +265,15 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
       {tasks.open.length + tasks.finished.length + tasks.done.length === 0 &&
         none(`没有派出去的事。告诉${boss.name}要做什么，派出去的会列在这里。`)}
       {tasks.open.map(row)}
-      {tasks.finished.length > 0 && (
+      {tasks.finished.map(row)}
+      {tasks.more.length > 0 && (
         <Fold
-          label={`${tasks.finished.length} 件已完成`}
-          mark={<Icon name="check-ring" size={16} color={c.textTertiary} />}
+          label={`还有 ${tasks.more.length} 件已完成`}
           open={allFinished}
           onPress={() => setAllFinished(!allFinished)}
         />
       )}
-      {allFinished && tasks.finished.map(row)}
+      {allFinished && tasks.more.map(row)}
       {tasks.done.length > 0 && (
         <Fold
           label={`刚结束 ${tasks.done.length} 件`}
@@ -412,16 +430,21 @@ function WorkRow(props: {
   const { going, failed } = t.cut_off ?? {};
   // How it goes on with what was cut off changes no time of the task.
   useEffect(() => setError(''), [going, failed]);
+  // Two taps can come before the button is drawn as off.
+  const at = useRef(false);
   const run = async () => {
+    if (at.current) return;
+    at.current = true;
     setBusy(true);
     setError('');
     const why = await props.act();
     // It may fail to go on in the very same way, with nothing to tell; asked twice, it still goes on once.
     if (why === null && !isCut(t)) return;
+    at.current = false;
     setError(why ?? '');
     setBusy(false);
   };
-  const dim = ['away', 'done', 'still', 'finished'].includes(look);
+  const dim = ['away', 'done', 'still', 'finished', 'ended'].includes(look);
   return (
     <View style={[styles.work, { borderBottomColor: c.separator }]}>
       <Pressable
@@ -439,7 +462,14 @@ function WorkRow(props: {
             style={[
               styles.name,
               dim && styles.plain,
-              { color: dim ? c.textSecondary : c.text },
+              {
+                color:
+                  look === 'ended'
+                    ? c.textTertiary
+                    : dim
+                      ? c.textSecondary
+                      : c.text,
+              },
             ]}
           >
             {name}
@@ -483,6 +513,7 @@ function WorkRow(props: {
           <Small
             label={act.label}
             hint={name}
+            undo={act.does === 'undo'}
             disabled={busy}
             onPress={act.does === 'open' ? props.onOpen : () => void run()}
           />
@@ -503,6 +534,8 @@ export function LookMark({ look }: { look: Look }) {
       return <Spinner />;
     case 'finished':
       return <Icon name="check-ring" size={16} color={c.textTertiary} />;
+    case 'ended':
+      return <Icon name="check" size={16} color={c.textTertiary} />;
     case 'done':
       return <Icon name="check" size={16} color={c.textDone} />;
     case 'still':

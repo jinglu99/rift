@@ -175,6 +175,14 @@
   font-weight: 400;
   color: var(--color-ink-3);
 }
+.rp-row.look-ended b {
+  font-weight: 400;
+  color: var(--color-ink-3);
+}
+.rp-end .btn {
+  justify-content: center;
+  min-width: 48px;
+}
 .rp-row.look-done b,
 .rp-row.look-finished b,
 .rp-row.look-still b {

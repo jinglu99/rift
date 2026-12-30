@@ -13,12 +13,17 @@ import {
   autosOf,
   type BoardAct,
   type BoardChoice,
+  awayToEnd,
   type Boards,
   changeFor,
   columnNote,
   columns,
   columnsOf,
   doneDay,
+  type EndAct,
+  endActOf,
+  endActs,
+  endedText,
   type EndFilter,
   endOf,
   ends,
@@ -29,6 +34,7 @@ import {
   kindOf,
   needsSetup,
   noteOf,
+  notEnded,
   openColumns,
   originOf,
   partsOf,
@@ -37,10 +43,10 @@ import {
   tabsOf,
   type Thing,
   things,
-  unchecked,
   waitOf,
 } from '../../shared/board';
 import type { DeviceCategories } from '../../shared/bosses';
+import { type Ended, endedSince, inPlace, isEnded } from '../../shared/ended';
 import { relativeTime } from '../../shared/format';
 import { type ListedProject, projectLabels } from '../../shared/projects';
 import type {
@@ -84,6 +90,9 @@ type Asking = {
 
 export function BoardPage(props: {
   boards: Boards;
+  // What the user ended unchecked since the app began.
+  justEnded: Ended;
+  online: (device: string) => boolean;
   categories: DeviceCategories;
   // The devices a thing can be put on, that are online.
   devices: string[];
@@ -93,8 +102,8 @@ export function BoardPage(props: {
   projects: Record<string, ListedProject[] | undefined>;
   // Counts up with each change of a device's board.
   moved: Record<string, number>;
-  // A device answered a change with how the thing is now.
-  onTodo: (device: string, t: Todo) => void;
+  // A device answered a change with how the thing is now; was is how it stood on the page.
+  onTodo: (device: string, t: Todo, was?: Thing) => void;
   now: Date;
   // Begins at what is over.
   ended?: boolean;
@@ -124,12 +133,19 @@ export function BoardPage(props: {
     () => (at === ALL ? all : all.filter((t) => kindOf(t, categories) === at)),
     [all, at, categories],
   );
-  const cols = useMemo(() => columnsOf(shown), [shown]);
+  // What was ended before the user came here is where it belongs; the rest stays in its place until they leave.
+  const [before, setBefore] = useState(props.justEnded);
+  const here = useMemo(
+    () => endedSince(props.justEnded, before),
+    [props.justEnded, before],
+  );
+  const cols = useMemo(() => columnsOf(inPlace(shown, here)), [shown, here]);
   const notes = props.notes(boards);
-  const head = headline(cols, at, now, notes.length > 0);
+  const head = headline(columnsOf(shown), at, now, notes.length > 0);
   const first = cols.you[0] ?? cols.now[0] ?? cols.finished[0] ?? cols.next[0];
+  const byKey = (key?: string | null) => all.find((t) => t.key === key);
   const current =
-    all.find((t) => t.key === picked) ?? (view === 'list' ? first : undefined);
+    byKey(picked) ?? (view === 'list' ? byKey(first?.key) : undefined);
 
   const autos = autosOf(categories, props.devices, at);
   // How many were begun today changes with the board.
@@ -173,6 +189,13 @@ export function BoardPage(props: {
     },
     [took],
   );
+  // end ends what is finished or takes that back, and says why it could not.
+  const end = async (t: Thing, a: EndAct) => {
+    const req = changeFor(t, a);
+    const r = req && (await window.rift.changeTodo(t.device, t.id, req));
+    if (r?.ok) onTodo(t.device, r.data, t);
+    return !r || r.ok ? '' : notEnded(a, r.error);
+  };
   const starting = useRef(new Set<string>());
   const start = async (t: Thing) => {
     if (needsSetup(t)) return props.onSetup(t);
@@ -287,7 +310,13 @@ export function BoardPage(props: {
     </>
   );
   const doneLine = cols.done.length > 0 && (
-    <button className="bd-done" onClick={() => setHistory(true)}>
+    <button
+      className="bd-done"
+      onClick={() => {
+        setBefore(props.justEnded);
+        setHistory(true);
+      }}
+    >
       <span className="ic done">
         <Icon name="check" />
       </span>
@@ -310,7 +339,13 @@ export function BoardPage(props: {
       }
       moved={props.moved[current.device] ?? 0}
       now={now}
+      online={props.online(current.device)}
+      ended={isEnded(props.justEnded, current)}
       onAct={(a) => act(current, a)}
+      onEnd={(a) =>
+        // It keeps the place it has in the list.
+        end(cols.finished.find((t) => t.key === current.key) ?? current, a)
+      }
       onEdit={() => setAsking({ thing: current, act: 'edit' })}
       onOpenTask={(id) => props.onOpenTask(current.device, id)}
       onClose={view === 'cards' ? () => setPicked(null) : undefined}
@@ -393,8 +428,10 @@ export function BoardPage(props: {
                     on={t.key === picked}
                     kind={at === ALL ? kindOf(t, categories) : ''}
                     now={now}
+                    online={props.online(t.device)}
                     onOpen={() => setPicked(t.key)}
                     onAct={(a) => act(t, a)}
+                    onEnd={(a) => end(t, a)}
                   />
                 ))}
                 {c === 'next' && cols.later.length > 0 && (
@@ -520,7 +557,7 @@ function Mark({ t }: { t: Thing }) {
     case 'finished':
       return (
         <span className="ic settled">
-          <Icon name="check-ring" />
+          <Icon name={t.ended ? 'check' : 'check-ring'} />
         </span>
       );
     case 'next':
@@ -546,13 +583,91 @@ function Mark({ t }: { t: Thing }) {
   }
 }
 
+// EndButton ends what is finished without waiting for the check, or takes that back. The second click of two in a row was
+// meant for what stood there before.
+function EndButton(props: {
+  act: EndAct;
+  name: string;
+  small?: boolean;
+  onEnd: (a: EndAct) => Promise<string>;
+  onError: (e: string) => void;
+}) {
+  const { act } = props;
+  const { label } = endActs[act];
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      className={`btn${props.small ? ' sm' : ''} ${act === 'next' ? 'back' : 'secondary'}`}
+      aria-label={`${label}：${props.name}`}
+      aria-disabled={busy}
+      onClick={(e) => {
+        if (busy || e.detail > 1) return;
+        setBusy(true);
+        void props.onEnd(act).then((err) => {
+          props.onError(err);
+          setBusy(false);
+        });
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
+// FinishedCard is what has yet to be checked, or was until the user ended it. Nothing is asked of them about it, so it
+// takes less room.
+function FinishedCard(props: {
+  t: Thing;
+  on: boolean;
+  now: Date;
+  online: boolean;
+  onOpen: () => void;
+  onEnd: (a: EndAct) => Promise<string>;
+}) {
+  const { t, now } = props;
+  const [error, setError] = useState('');
+  const act = endActOf(t);
+  const says = props.online ? noteOf(t, now) : awayToEnd(act);
+  return (
+    <article
+      className={`bd-card slim${props.on ? ' on' : ''}${t.ended ? ' ended' : ''}`}
+    >
+      <button className="bd-card-open" onClick={props.onOpen}>
+        <b>{t.title}</b>
+        <small
+          className={error ? 'bad' : undefined}
+          role={error ? 'alert' : undefined}
+          title={error || says}
+        >
+          <Icon name={t.ended ? 'check' : 'check-ring'} size={13} />
+          <span>{error || says}</span>
+          {!error && !t.ended && props.online && (
+            <time>· {relativeTime(t.updated_at, now)}</time>
+          )}
+        </small>
+      </button>
+      {props.online && (
+        <EndButton
+          act={act}
+          name={t.title}
+          small
+          onEnd={props.onEnd}
+          onError={setError}
+        />
+      )}
+    </article>
+  );
+}
+
 function Card(props: {
   t: Thing;
   on: boolean;
   kind: string;
   now: Date;
+  online: boolean;
   onOpen: () => void;
   onAct: (a: BoardAct) => void;
+  onEnd: (a: EndAct) => Promise<string>;
 }) {
   const { t, now } = props;
   const place = placeOf(t);
@@ -564,20 +679,7 @@ function Card(props: {
         ? t.ready
         : noteOf(t, now);
   const bad = wait === 'stopped' && t.halt?.why === 'error';
-  // Nothing is asked of the user about it, so it takes less room.
-  if (place === 'finished')
-    return (
-      <article className={`bd-card slim${props.on ? ' on' : ''}`}>
-        <button className="bd-card-open" onClick={props.onOpen}>
-          <b>{t.title}</b>
-          <small>
-            <Icon name="check-ring" size={13} />
-            {unchecked}
-            <time>{relativeTime(t.updated_at, now)}</time>
-          </small>
-        </button>
-      </article>
-    );
+  if (place === 'finished') return <FinishedCard {...props} />;
   return (
     <article className={`bd-card${props.on ? ' on' : ''}`}>
       <button className="bd-card-open" onClick={props.onOpen}>
@@ -621,7 +723,11 @@ function ThingDetail(props: {
   deviceName: string;
   moved: number;
   now: Date;
+  online: boolean;
+  // The user ended it unchecked since the app began.
+  ended: boolean;
   onAct: (a: BoardAct) => void;
+  onEnd: (a: EndAct) => Promise<string>;
   onEdit: () => void;
   onOpenTask: (id: string) => void;
   onClose?: () => void;
@@ -630,6 +736,7 @@ function ThingDetail(props: {
   const [talk, setTalk] = useState<TodoTalk[]>([]);
   const [text, setText] = useDraft(`thing ${t.key}`, '');
   const [error, setError] = useState('');
+  const [notDone, setNotDone] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const { device, id } = t;
@@ -693,7 +800,34 @@ function ThingDetail(props: {
               也在改 {c.file}，合在一起时可能冲突
             </p>
           ))}
+          {props.ended && (
+            <div className="bd-over">
+              <span className="grow">
+                {endedText.title}
+                <small>
+                  {props.online ? endedText.note : awayToEnd('next')}
+                </small>
+              </span>
+              {props.online && (
+                <EndButton
+                  act="next"
+                  name={t.title}
+                  small
+                  onEnd={props.onEnd}
+                  onError={setNotDone}
+                />
+              )}
+            </div>
+          )}
           <Acts list={main} onAct={props.onAct}>
+            {place === 'finished' && props.online && (
+              <EndButton
+                act="done"
+                name={t.title}
+                onEnd={props.onEnd}
+                onError={setNotDone}
+              />
+            )}
             <button
               className="hbtn icon plain"
               aria-label="更多"
@@ -706,6 +840,16 @@ function ThingDetail(props: {
               <Icon name="more" />
             </button>
           </Acts>
+          {place === 'finished' && (
+            <p className="bd-say">
+              {props.online ? `${endedText.before}。` : awayToEnd('done')}
+            </p>
+          )}
+          {notDone && (
+            <p className="bd-say bad" role="alert">
+              {notDone}
+            </p>
+          )}
           <hr />
           {talk.map((x) => (
             <div key={x.seq}>

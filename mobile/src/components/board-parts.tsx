@@ -1,9 +1,14 @@
 import {
   type BoardAct,
+  awayToEnd,
   changeFor,
+  type EndAct,
+  endActs,
+  endedText,
   endOf,
   GO_ON,
   needsSetup,
+  notEnded,
   placeOf,
   startPrompt,
   type Thing,
@@ -12,9 +17,10 @@ import { routes } from '@shared/routes';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
+import { Small } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import { blank, FORM, type Form } from '@/components/new-task';
 import { Field } from '@/components/setting-page';
@@ -25,6 +31,7 @@ import { keep } from '@/rift/kept';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useAsk } from '@/rift/use-ask';
+import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // Mark says at a glance how a thing stands.
@@ -38,7 +45,11 @@ export function Mark({ t }: { t: Thing }) {
       ) : place === 'now' ? (
         <Spinner size={16} />
       ) : place === 'finished' ? (
-        <Icon name="check-ring" size={17} color={c.textSecondary} />
+        <Icon
+          name={t.ended ? 'check' : 'check-ring'}
+          size={17}
+          color={t.ended ? c.textTertiary : c.textSecondary}
+        />
       ) : place === 'next' ? (
         <View style={[styles.dash, { borderColor: c.borderStrong }]} />
       ) : place === 'later' ? (
@@ -48,6 +59,60 @@ export function Mark({ t }: { t: Thing }) {
           name={endIcons[endOf(t).how]}
           size={16}
           color={endOf(t).how === 'done' ? c.textDone : c.textTertiary}
+        />
+      )}
+    </View>
+  );
+}
+
+// useEnding ends what is finished without waiting for the check, or takes that back; error says why it could not
+// (decision 0273).
+export function useEnding(t: Thing | undefined) {
+  const ask = useAsk();
+  const { putTodo } = useTaskStore();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  // Two taps can come before the button is drawn as off.
+  const at = useRef(false);
+  const run = async (a: EndAct) => {
+    const req = t && changeFor(t, a);
+    if (!req || at.current) return;
+    at.current = true;
+    setBusy(true);
+    const r = await ask<Todo>(routes.changeTodo(t.device, t.id, req));
+    if (r.ok) putTodo(t.device, r.data, t);
+    setError(r.ok ? '' : notEnded(a, r.error));
+    setBusy(false);
+    at.current = false;
+  };
+  return { busy, error, run };
+}
+
+// EndedNote stands on the page of a thing the user has just ended, with the way back.
+export function EndedNote(props: {
+  t: Thing;
+  online: boolean;
+  busy: boolean;
+  onUndo(): void;
+}) {
+  const c = usePalette();
+  return (
+    <View style={[styles.over, { backgroundColor: c.fill }]}>
+      <View style={styles.grow}>
+        <Text style={[styles.overTitle, { color: c.text }]}>
+          {endedText.title}
+        </Text>
+        <Text style={[styles.overNote, { color: c.textSecondary }]}>
+          {props.online ? endedText.note : awayToEnd('next')}
+        </Text>
+      </View>
+      {props.online && (
+        <Small
+          label={endActs.next.label}
+          hint={props.t.title}
+          undo
+          disabled={props.busy}
+          onPress={props.onUndo}
         />
       )}
     </View>
@@ -220,6 +285,18 @@ const dialogs = {
 };
 
 const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  over: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.md,
+    paddingRight: space.md,
+    paddingLeft: 14,
+    borderRadius: radius.control,
+  },
+  overTitle: { fontSize: 15, lineHeight: 22 },
+  overNote: { fontSize: 13, lineHeight: 19 },
   mark: {
     width: 20,
     height: 23,

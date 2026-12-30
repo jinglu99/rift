@@ -389,9 +389,35 @@ test('the page beside a boss says what waits, and does what the user clicks', as
   );
   // It changed code, which the boss has yet to check: that is nothing for the user, and nothing goes on.
   await expect(note).toHaveText('1 件已完成，等检查');
+  const end = beside.getByRole('button', { name: '结束：修好登录' });
+  await expect(end).toBeVisible();
+
+  // The user need not wait for that: it ends where it is, and is back with another click.
+  await end.click();
+  await expect(beside).toContainText('已结束，没检查过，未必能用');
+  await expect(note).toHaveText('没有在做的事');
+  await beside.getByRole('button', { name: '撤回：修好登录' }).click();
+  await expect(note).toHaveText('1 件已完成，等检查');
+  await expect(end).toBeVisible();
+  // Two clicks in a row are one: the second does not take it back.
+  await end.dblclick();
+  await expect(note).toHaveText('没有在做的事');
   await expect(
-    beside.getByRole('button', { name: /^1 件已完成/ }),
-  ).toContainText('修好登录');
+    beside.getByRole('button', { name: '撤回：修好登录' }),
+  ).toBeVisible();
+
+  // Below the boss as well, by a right click.
+  const below = taskGroup(page, '总管').locator('.item', {
+    hasText: 'login.go',
+  });
+  await below.click({ button: 'right' });
+  await page.getByRole('menuitem').first().click();
+  await expect(note).toHaveText('1 件已完成，等检查');
+  await below.click({ button: 'right' });
+  await expect(page.getByRole('menuitem').first()).toHaveText(
+    '结束不等检查了，不代表能用',
+  );
+  await page.keyboard.press('Escape');
   const { todos } = (await call('GET', '/v1/todos')).data as TodoList;
   const { id, task_id } = todos.find((t) => t.title.includes('修好登录'))!;
   const tell = (text: string) =>

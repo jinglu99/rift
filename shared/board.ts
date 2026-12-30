@@ -15,7 +15,12 @@ import type {
 } from './types';
 
 // A thing on the board of a device ('' is this one).
-export type Thing = Todo & { device: string; key: string };
+export type Thing = Todo & {
+  device: string;
+  key: string;
+  // It is over, and shows as it was before for as long as the user stays (decision 0273).
+  ended?: boolean;
+};
 
 // By device; missing until it has answered, or when it is too old to have a board.
 export type Boards = Record<string, TodoList | undefined>;
@@ -241,7 +246,7 @@ export function noteOf(t: Thing, now: Date): string {
       if (t.card?.blocked) return `卡住了：${t.card.blocked}`;
       return t.card?.doing || '正在做';
     case 'finished':
-      return unchecked;
+      return t.ended ? endedText.row : unchecked;
     case 'next':
       // It was tried and could not be begun.
       if (t.auto && t.note) return t.note;
@@ -265,6 +270,34 @@ export const finishedText = {
   next: '能试了会到「等你」，并写清怎么试',
   words: '交给总管的说明',
 };
+
+// What is said around ending something nobody has checked (decision 0273).
+export const endedText = {
+  // Before: on the page of the thing, and in a menu.
+  before: '“结束”是不等检查了，不代表能用，也不会再叫你试',
+  menu: '不等检查了，不代表能用',
+  // Afterwards: in a list, and on the page of the thing.
+  row: '已结束，没检查过，未必能用',
+  title: '已结束',
+  note: '没检查过，未必能用，也不会再叫你试',
+};
+
+// The acts that end what is finished and take that back.
+export type EndAct = 'done' | 'next';
+
+export const endActs: Record<EndAct, BoardChoice> = {
+  done: { act: 'done', label: '结束' },
+  next: { act: 'next', label: '撤回' },
+};
+
+// endActOf is the one of them there is for a thing that is finished, or was until the user ended it.
+export const endActOf = (t: Thing): EndAct => (t.ended ? 'next' : 'done');
+
+export const awayToEnd = (a: EndAct): string =>
+  `离线了，连上后才能${endActs[a].label}`;
+
+export const notEnded = (a: EndAct, why: string): string =>
+  `没能${endActs[a].label}：${why}`;
 
 // partsOf is all there is to read about a thing below its text, by what it is.
 export function partsOf(t: Thing): [string, string][] {
@@ -387,7 +420,7 @@ export function actsOf(t: Thing): {
   const open: BoardChoice[] = t.task_id
     ? [{ act: 'open', label: '打开会话' }]
     : [];
-  const end: BoardChoice = { act: 'done', label: '直接结束' };
+  const end = endActs.done;
   const place = placeOf(t);
   switch (place === 'you' ? waitOf(t) : undefined) {
     case 'replaced':
@@ -438,10 +471,15 @@ export function actsOf(t: Thing): {
   }
   switch (place) {
     case 'now':
-    case 'finished':
       return {
         main: [{ act: 'open', label: '打开会话' }],
         more: [end, later, drop],
+      };
+    // How it is ended has a place of its own beside these, by endActOf.
+    case 'finished':
+      return {
+        main: [{ act: 'open', label: '打开会话' }],
+        more: [later, drop],
       };
     case 'next':
       return {

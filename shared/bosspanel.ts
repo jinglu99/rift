@@ -1,10 +1,11 @@
 import { askTool, planTool } from './ask';
-import { unchecked } from './board';
+import { awayToEnd, type EndAct, endActs, endedText, unchecked } from './board';
 import type { Boss } from './bosses';
 import { bossy } from './bosses';
 import type { BossRow, BossWork } from './bosswork';
 import { cutWhy, isCut, notDone, waitingForNet } from './cutoff';
 import { ago } from './devices';
+import type { Ended } from './ended';
 import { type DeviceTask, onlyBackground } from './state';
 import { roundDone } from './notify';
 import type { Event, TodoColumn } from './types';
@@ -22,6 +23,7 @@ export type Look =
   | 'away'
   | 'still'
   | 'finished'
+  | 'ended'
   | 'done';
 
 export type PanelRow = {
@@ -31,7 +33,7 @@ export type PanelRow = {
   text: string;
   bad?: boolean;
   // What the user can do about it from the list; what it asks is answered in its conversation.
-  act?: { does: 'settle' | 'goOn' | 'open'; label: string };
+  act?: { does: 'settle' | 'goOn' | 'open' | 'end' | 'undo'; label: string };
 };
 
 export type About = {
@@ -79,7 +81,20 @@ export function panelRow(r: BossRow, p: About): PanelRow {
     return says('asks', r.ask ?? '', {
       act: { does: 'settle', label: '没问题' },
     });
-  if (r.stage === 'finished') return says('finished', unchecked);
+  if (r.stage === 'finished' || r.ended) {
+    const act: EndAct = r.ended ? 'next' : 'done';
+    const look = r.ended ? 'ended' : 'finished';
+    if (!p.online(task.device))
+      return {
+        task,
+        name: r.name,
+        look,
+        text: `在「${name}」上，${awayToEnd(act)}`,
+      };
+    return says(look, r.ended ? endedText.row : unchecked, {
+      act: { does: r.ended ? 'undo' : 'end', label: endActs[act].label },
+    });
+  }
   if (r.stage === 'later') return says('still', '暂时不做');
   if (isCut(task)) {
     const { going, failed } = task.cut_off;
@@ -124,19 +139,33 @@ export function panelRow(r: BossRow, p: About): PanelRow {
   }
 }
 
-// panelTasks is the work without the talks, which have a place of their own.
-export function panelTasks(w: BossWork): {
+// How much of what is finished shows before the rest is behind a line.
+const FINISHED = 3;
+
+// panelTasks is the work without the talks, which have a place of their own. What the user ended while they are here, by
+// key, stays where it was, so that no row moves under the next click (decision 0273).
+export function panelTasks(
+  w: BossWork,
+  here: Ended = {},
+): {
   open: BossRow[];
   finished: BossRow[];
+  // Those of what is finished there is a line for.
+  more: BossRow[];
   done: BossRow[];
   note: string;
 } {
   const open = w.open.filter((r) => !bossy(r.task));
+  const stays = (r: BossRow) => !!r.ended && !!here[r.about?.key ?? ''];
+  const finished = [...w.unchecked, ...w.done.filter(stays)].sort(
+    (x, y) => Date.parse(at(y.task)) - Date.parse(at(x.task)),
+  );
   const yours = open.filter((r) => r.yours).length;
   return {
     open,
-    finished: w.unchecked,
-    done: w.done.filter((r) => !bossy(r.task)),
+    finished: finished.slice(0, FINISHED),
+    more: finished.slice(FINISHED),
+    done: w.done.filter((r) => !bossy(r.task) && !stays(r)),
     note:
       [yours && `${yours} 件等你`, w.running && `${w.running} 件在做`]
         .filter(Boolean)

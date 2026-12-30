@@ -36,6 +36,8 @@ export type DeviceTask = Task & {
   key: string;
   // What the board called it when its device was last there, on one brought back from then (lastseen.ts).
   called?: string;
+  // The board had it then among what is finished and not checked yet.
+  unchecked?: boolean;
 };
 
 const atWork = (t: Task) => t.status === 'running' || t.status === 'waiting';

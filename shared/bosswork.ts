@@ -9,6 +9,7 @@ import {
   waitText,
 } from './board';
 import type { Boss } from './bosses';
+import { type Ended, isEnded } from './ended';
 import { isCut } from './cutoff';
 import { type DeviceTask, onlyBackground } from './state';
 
@@ -34,6 +35,8 @@ export type BossRow = {
   // Where the board has it, when its state does not say: the boss has yet to check it, the user put it aside, or it is
   // over.
   stage?: 'finished' | 'later' | 'over';
+  // The user ended it unchecked since the app began, which can be taken back.
+  ended?: boolean;
 };
 
 export type BossWork = {
@@ -66,13 +69,16 @@ export function bossWork(
   b: Boss,
   boards: Boards,
   online: (device: string) => boolean,
+  ended: Ended = {},
 ): BossWork {
   const places = taskPlaces(boards);
   const thingOf = (t: DeviceTask) => places.get(t.id);
   const at = (t: DeviceTask) => Date.parse(t.active_at || t.updated_at);
   const placed = (t: DeviceTask) => {
     const thing = thingOf(t);
-    return thing && placeOf(thing);
+    if (thing) return placeOf(thing);
+    // Its board is not here: what was known when it was last seen.
+    return t.unchecked && !online(t.device) ? 'finished' : undefined;
   };
   const asks = new Set(b.asking);
   const shown = new Set(b.under);
@@ -98,8 +104,15 @@ export function bossWork(
       ? place === 'you'
       : asks.has(t) || (t.status === 'error' && shown.has(t));
   };
+  // What was finished when its device went away is still not over.
   const isFinished = (t: DeviceTask) =>
-    online(t.device) && !goes(t) && placed(t) === 'finished';
+    (online(t.device) || t.status === 'idle') &&
+    !goes(t) &&
+    placed(t) === 'finished';
+  const wasEnded = (t: DeviceTask) => {
+    const thing = thingOf(t);
+    return !!thing && isEnded(ended, thing);
+  };
 
   const later = (x: DeviceTask, y: DeviceTask) => at(y) - at(x);
   const yours = all
@@ -110,7 +123,10 @@ export function bossWork(
         later(x, y),
     );
   const finished = all.filter(isFinished).sort(later);
-  const others = b.under.filter((t) => !isYours(t) && !isFinished(t));
+  // What the user has just ended is below its boss, however long ago its task was at it.
+  const others = all.filter(
+    (t) => (shown.has(t) || wasEnded(t)) && !isYours(t) && !isFinished(t),
+  );
   const going = others.filter((t) => online(t.device) && goes(t));
   const away = others.filter((t) => !online(t.device) && t.status !== 'idle');
   const stopped = others.filter(
@@ -141,7 +157,7 @@ export function bossWork(
               ask: place === 'finished' ? unchecked : columns.later,
             }
           : place === 'done'
-            ? { stage: 'over' }
+            ? { stage: 'over', ...(wasEnded(t) ? { ended: true } : {}) }
             : {}),
     };
   };

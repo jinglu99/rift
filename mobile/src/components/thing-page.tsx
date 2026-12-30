@@ -1,5 +1,8 @@
 import {
   actsOf,
+  awayToEnd,
+  endActs,
+  endedText,
   finishedText,
   noteOf,
   originOf,
@@ -10,6 +13,7 @@ import {
   thingKey,
   things,
 } from '@shared/board';
+import { isEnded } from '@shared/ended';
 import { routes } from '@shared/routes';
 import type { Todo, TodoTalk } from '@shared/types';
 import { router } from 'expo-router';
@@ -32,7 +36,8 @@ import {
 } from 'react-native';
 
 import { Acts } from '@/components/board-page';
-import { useBoardActs } from '@/components/board-parts';
+import { EndedNote, useBoardActs, useEnding } from '@/components/board-parts';
+import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { Field } from '@/components/setting-page';
@@ -52,7 +57,9 @@ import { usePalette } from '@/theme/use-palette';
 // ThingPage is one thing on the board in full, with the talk about it.
 export function ThingPage({ device, id }: { device: string; id: string }) {
   const c = usePalette();
-  const { boards, deviceName, deviceOnline, order, state } = useTaskStore();
+  const { boards, deviceName, deviceOnline, ended, order, state } =
+    useTaskStore();
+  const online = deviceOnline(device);
   const now = useNow();
   const t = useMemo(
     () => things(boards).find((x) => x.key === thingKey(device, id)),
@@ -63,6 +70,7 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
   if (t && t !== last) setLast(t);
   const shown = t ?? last;
   const { act, dialog, error } = useBoardActs(goBack);
+  const ending = useEnding(shown);
   const ask = useAsk();
   const talk = useRead<TodoTalk[]>(routes.todoTalk(device, id));
   const { reload } = talk;
@@ -158,7 +166,37 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
               </Text>
             </Pressable>
           ))}
-          <Acts t={shown} onAct={(a) => act(shown, a)} />
+          {isEnded(ended, shown) && (
+            <EndedNote
+              t={shown}
+              online={online}
+              busy={ending.busy}
+              onUndo={() => void ending.run('next')}
+            />
+          )}
+          <Acts t={shown} onAct={(a) => act(shown, a)}>
+            {place === 'finished' && online && (
+              <Button
+                label={endActs.done.label}
+                disabled={ending.busy}
+                onPress={() => void ending.run('done')}
+                style={styles.end}
+              />
+            )}
+          </Acts>
+          {place === 'finished' && (
+            <Text style={[styles.small, { color: c.textTertiary }]}>
+              {online ? `${endedText.before}。` : awayToEnd('done')}
+            </Text>
+          )}
+          {ending.error !== '' && (
+            <Text
+              accessibilityRole="alert"
+              style={[styles.small, { color: c.textError }]}
+            >
+              {ending.error}
+            </Text>
+          )}
           {error !== '' && (
             <Text
               accessibilityRole="alert"
@@ -388,6 +426,7 @@ function ForBoss({ text }: { text: string }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  end: { minHeight: 44 },
   pad: { padding: 20 },
   body: {
     width: '100%',

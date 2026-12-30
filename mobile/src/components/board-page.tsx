@@ -1,11 +1,14 @@
 import {
   actsOf,
   ALL,
+  awayToEnd,
   type BoardAct,
   columnNote,
   columns,
   columnsOf,
   doneDay,
+  endActOf,
+  endActs,
   type EndFilter,
   endOf,
   ends,
@@ -20,15 +23,15 @@ import {
   type Thing,
   things,
   autosOf,
-  unchecked,
   waitOf,
 } from '@shared/board';
+import { endedSince, inPlace } from '@shared/ended';
 import { relativeTime } from '@shared/format';
 import { projectLabels } from '@shared/projects';
 import { routes } from '@shared/routes';
 import type { Category, Todo, TodoList } from '@shared/types';
 import { boardNotes } from '@shared/outofsight';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -38,8 +41,9 @@ import {
   View,
 } from 'react-native';
 
-import { Mark, useBoardActs } from '@/components/board-parts';
+import { Mark, useBoardActs, useEnding } from '@/components/board-parts';
 import { Button } from '@/components/button';
+import { Small } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { Field } from '@/components/setting-page';
@@ -73,6 +77,7 @@ export function BoardPage() {
     categories,
     deviceOnline,
     devices,
+    ended: justEnded,
     putCategories,
   } = useTaskStore();
   const ask = useAsk();
@@ -90,14 +95,17 @@ export function BoardPage() {
   const [adding, setAdding] = useState(false);
   const { act, dialog, error } = useBoardActs();
   const keep = (t: Thing) => at === ALL || kindOf(t, categories) === at;
-  const cols = columnsOf(all.filter(keep));
+  // What was ended before the user came here is where it belongs; the rest stays in its place until they leave.
+  const [before, setBefore] = useState(justEnded);
+  const shown = all.filter(keep);
+  const cols = columnsOf(inPlace(shown, endedSince(justEnded, before)));
   const notes = boardNotes({
     devices: devices ?? [],
     boards,
     failed: boardsFailed,
     unlisted: false,
   });
-  const head = headline(cols, at, now, notes.length > 0);
+  const head = headline(columnsOf(shown), at, now, notes.length > 0);
   const autos = autosOf(
     categories,
     Object.keys(boards).filter(deviceOnline),
@@ -264,7 +272,10 @@ export function BoardPage() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${columns.done}，最近：${cols.done[0].title}`}
-            onPress={() => setHistory(true)}
+            onPress={() => {
+              setBefore(justEnded);
+              setHistory(true);
+            }}
             style={({ pressed }) => [
               styles.done,
               { borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 },
@@ -332,6 +343,79 @@ function Row(props: {
   );
 }
 
+// FinishedCard is what has yet to be checked, or was until the user ended it. Nothing is asked of them about it, so it
+// takes less room.
+function FinishedCard({ t, now }: { t: Thing; now: Date }) {
+  const c = usePalette();
+  const online = useTaskStore().deviceOnline(t.device);
+  const { busy, error, run } = useEnding(t);
+  const act = endActOf(t);
+  const says =
+    error ||
+    (online
+      ? [noteOf(t, now), !t.ended && relativeTime(t.updated_at, now)]
+          .filter(Boolean)
+          .join(' · ')
+      : awayToEnd(act));
+  return (
+    <View
+      style={[
+        styles.slim,
+        {
+          backgroundColor: t.ended ? undefined : c.code,
+          borderColor: c.separator,
+        },
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t.title}，${says}`}
+        onPress={() => openThing(t)}
+        style={styles.slimOpen}
+      >
+        <Text
+          style={[
+            styles.rowTitle,
+            t.ended && styles.plain,
+            { color: t.ended ? c.textTertiary : c.text },
+          ]}
+        >
+          {t.title}
+        </Text>
+        <View style={styles.slimNote}>
+          <View style={styles.slimMark}>
+            <Icon
+              name={t.ended ? 'check' : 'check-ring'}
+              size={14}
+              color={c.textTertiary}
+            />
+          </View>
+          <Text
+            accessibilityRole={error ? 'alert' : undefined}
+            style={[
+              styles.note,
+              styles.grow,
+              { color: error ? c.textError : c.textTertiary },
+            ]}
+          >
+            {says}
+          </Text>
+        </View>
+      </Pressable>
+      {online && (
+        <Small
+          label={endActs[act].label}
+          hint={t.title}
+          undo={t.ended}
+          deep
+          disabled={busy}
+          onPress={() => void run(act)}
+        />
+      )}
+    </View>
+  );
+}
+
 function Card(props: {
   t: Thing;
   kind: string;
@@ -349,30 +433,7 @@ function Card(props: {
         ? t.ready
         : noteOf(t, now);
   const bad = wait === 'stopped' && t.halt?.why === 'error';
-  // Nothing is asked of the user about it, so it takes less room.
-  if (place === 'finished')
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${t.title}，${unchecked}`}
-        onPress={() => openThing(t)}
-        style={[
-          styles.slim,
-          { backgroundColor: c.code, borderColor: c.separator },
-        ]}
-      >
-        <Text style={[styles.rowTitle, { color: c.text }]}>{t.title}</Text>
-        <View style={styles.slimNote}>
-          <Icon name="check-ring" size={14} color={c.textTertiary} />
-          <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
-            {unchecked}
-          </Text>
-          <Text style={[styles.note, { color: c.textTertiary }]}>
-            {relativeTime(t.updated_at, now)}
-          </Text>
-        </View>
-      </Pressable>
-    );
+  if (place === 'finished') return <FinishedCard t={t} now={now} />;
   return (
     <View
       style={[
@@ -404,7 +465,11 @@ function Card(props: {
 }
 
 // Acts are the one or two things a thing waits for.
-export function Acts(props: { t: Thing; onAct(a: BoardAct): void }) {
+export function Acts(props: {
+  t: Thing;
+  onAct(a: BoardAct): void;
+  children?: ReactNode;
+}) {
   return (
     <View style={styles.acts}>
       {actsOf(props.t).main.map((a, i) => (
@@ -416,6 +481,7 @@ export function Acts(props: { t: Thing; onAct(a: BoardAct): void }) {
           style={styles.act}
         />
       ))}
+      {props.children}
     </View>
   );
 }
@@ -691,14 +757,18 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   slim: {
-    gap: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
     marginBottom: space.sm,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    paddingRight: space.md,
+    paddingLeft: space.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 16,
   },
-  slimNote: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  slimOpen: { flex: 1, minWidth: 0, gap: 3, paddingVertical: space.md },
+  slimNote: { flexDirection: 'row', gap: 6 },
+  slimMark: { height: 19, justifyContent: 'center' },
   aside: { fontSize: 13, fontWeight: '400' },
   plain: { fontWeight: '400' },
   cardTitle: { fontSize: 16, lineHeight: 23, fontWeight: '600' },

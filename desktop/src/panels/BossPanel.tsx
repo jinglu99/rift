@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
-import type { Thing } from '../../../shared/board';
+import { type EndAct, notEnded, type Thing } from '../../../shared/board';
 import type { Boss } from '../../../shared/bosses';
 import {
   type Look,
@@ -12,6 +12,7 @@ import {
 } from '../../../shared/bosspanel';
 import type { BossRow, BossWork } from '../../../shared/bosswork';
 import { isCut } from '../../../shared/cutoff';
+import { type Ended, endedSince } from '../../../shared/ended';
 import type { DeviceTask } from '../../../shared/state';
 import type { Event } from '../../../shared/types';
 import { OtherTasks } from '../Bosses';
@@ -35,8 +36,10 @@ export type BossSide = {
   asks: (t: DeviceTask) => Event | undefined;
   onAct: (t: DeviceTask, a: TaskAction) => void;
   // Each resolves with why it was not done, or null.
-  settle: (t: Thing) => Promise<string | null>;
+  settle: (t: Thing, act: EndAct) => Promise<string | null>;
   goOn: (t: DeviceTask) => Promise<string | null>;
+  // What the user ended unchecked since the app began.
+  ended: Ended;
   // The devices that are away, by name: what is on them may not be here.
   away: string[];
 };
@@ -85,7 +88,9 @@ export function BossPanel(props: {
     y: number;
   } | null>(null);
   const split = useSplit(boss.talks.length);
-  const tasks = panelTasks(work);
+  // What had ended before is with what is over.
+  const [before] = useState(side.ended);
+  const tasks = panelTasks(work, endedSince(side.ended, before));
   const talks = panelTalks(boss, {
     online,
     unseen: side.unseen,
@@ -106,17 +111,22 @@ export function BossPanel(props: {
       asks: side.asks,
       now: side.now,
     });
+    const act = async () => {
+      const does = p.act?.does;
+      if (r.thing && does === 'settle') return side.settle(r.thing, 'done');
+      if (!r.about || (does !== 'end' && does !== 'undo'))
+        return side.goOn(r.task);
+      const to = does === 'end' ? 'done' : 'next';
+      const why = await side.settle(r.about, to);
+      return why && notEnded(to, why);
+    };
     return (
       <WorkRow
-        // What was asked of it is over once it has changed.
-        key={`${r.task.key} ${r.task.updated_at} ${r.thing?.version ?? ''}`}
+        key={r.task.key}
+        moved={`${r.task.updated_at} ${r.about?.version ?? ''}`}
         row={p}
         onOpen={() => go(r.task, 'asked')}
-        act={() =>
-          r.thing && p.act?.does === 'settle'
-            ? side.settle(r.thing)
-            : side.goOn(r.task)
-        }
+        act={act}
         quoted={quoting.has(r.task)}
         noQuote={quoting.why}
         onQuote={() => quoting.toggle(r)}
@@ -150,7 +160,7 @@ export function BossPanel(props: {
   );
   // What nobody has to do anything about takes one line.
   const folded = (
-    look: Look,
+    look: Look | null,
     label: string,
     rows: BossRow[],
     open: boolean,
@@ -163,7 +173,7 @@ export function BossPanel(props: {
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          <LookIcon look={look} />
+          {look ? <LookIcon look={look} /> : <span className="ic" />}
           <span className="grow">
             <i>{label}</i>
             {!open && rows.map((r) => r.name).join('、')}
@@ -196,10 +206,11 @@ export function BossPanel(props: {
               </p>
             )}
             {tasks.open.map(row)}
+            {tasks.finished.map(row)}
             {folded(
-              'finished',
-              `${tasks.finished.length} 件已完成`,
-              tasks.finished,
+              null,
+              `还有 ${tasks.more.length} 件已完成`,
+              tasks.more,
               allFinished,
               setAllFinished,
             )}
@@ -275,6 +286,8 @@ export function BossPanel(props: {
 
 function WorkRow(props: {
   row: PanelRow;
+  // Different once the task or what the board has about it has changed.
+  moved: string;
   onOpen: () => void;
   act: () => Promise<string | null>;
   quoted: boolean;
@@ -288,6 +301,11 @@ function WorkRow(props: {
   const { going, failed } = t.cut_off ?? {};
   // How it goes on with what was cut off changes no time of the task.
   useEffect(() => setError(''), [going, failed]);
+  // What was asked of it is over once it has changed.
+  useEffect(() => {
+    setError('');
+    setBusy(false);
+  }, [props.moved]);
   const run = async () => {
     setBusy(true);
     setError('');
@@ -329,10 +347,14 @@ function WorkRow(props: {
       <span className="rp-end">
         {act ? (
           <button
-            className="btn sm secondary"
+            className={`btn sm ${act.does === 'undo' ? 'back' : 'secondary'}`}
             aria-label={`${act.label}：${name}`}
             disabled={busy}
-            onClick={act.does === 'open' ? props.onOpen : () => void run()}
+            onClick={(e) => {
+              if (act.does === 'open') props.onOpen();
+              // The second click of two in a row was meant for what stood here before.
+              else if (e.detail < 2) void run();
+            }}
           >
             {act.label}
           </button>
@@ -381,6 +403,12 @@ export function LookIcon({ look }: { look: Look }) {
       return (
         <span className="ic settled">
           <Icon name="check-ring" />
+        </span>
+      );
+    case 'ended':
+      return (
+        <span className="ic settled">
+          <Icon name="check" />
         </span>
       );
     case 'done':
