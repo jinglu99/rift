@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>电脑任务页：不到 2 分钟、不能转、认不出、在干活</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/consent.css">
+<link rel="stylesheet" href="./css/side.css">
+<link rel="stylesheet" href="./css/tasks.css">
+<link rel="stylesheet" href="./css/said.css">
+<link rel="stylesheet" href="./css/panel.css">
+<link rel="stylesheet" href="./css/new.css">
+<link rel="stylesheet" href="./css/board.css">
+<link rel="stylesheet" href="./css/new2.css">
+<link rel="stylesheet" href="./css/split.css">
+<link rel="stylesheet" href="./css/queue.css">
+<link rel="stylesheet" href="./css/wait.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1320px; height: 420px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--zoom:1;width:1320px;height:420px"><div class="stage" style="--chat-width:560px;width:1320px;box-sizing:border-box"><div class="wgrid">
+<div class="wcase"><h3>刚开始等，先不动</h3><p>不到 2 分钟，多半马上就完。写明还要多久送到。</p><div class="wbox"><div class="wstep"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"></path></svg><span class="grow">等检查跑完</span><span class="wt2"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"></path></svg>在等检查，已 1 分钟</span></div><div class="queue"><div class="qhead"><span class="grow">排队中 1 条，再过 40 秒还没跑完就先送到</span></div><div class="qrow"><span class="qn tnum">1</span><span class="qt grow">手机上的大图也一起压一下</span><button class="btn sm secondary">立即插话</button></div></div></div></div>
+<div class="wcase"><h3>不能放到后台的，照旧排队</h3><p>推送、安装、改文件这类，还有分不清的，都不动。</p><div class="wbox"><div class="wstep"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"></path></svg><span class="grow">把改动交上去，再打安装包</span><span class="wt2"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"></path></svg>在等一条命令，已 4 分钟</span></div><div class="queue"><div class="qhead"><span class="grow">排队中 1 条，手上这一步不能放到后台，这一轮结束后送到</span></div><div class="qrow"><span class="qn tnum">1</span><span class="qt grow">手机上的大图也一起压一下</span><button class="btn sm secondary">立即插话</button></div></div></div></div>
+<div class="wcase"><h3>认不出在等什么，就照实写</h3><p>不猜，只写“一条命令”。</p><div class="wbox"><div class="wstep"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"></path></svg><span class="grow">整理旧照片</span><span class="wt2"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"></path></svg>在等一条命令，已 12 分钟</span></div></div></div>
+<div class="wcase"><h3>在干活时和现在一样</h3><p>没在等，或等了不到 1 分钟，不写。</p><div class="wbox"><div class="wstep"><span class="spin"></span><span class="grow">修改 首页大图</span><span class="wt2">运行中</span></div></div></div>
+</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":420}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

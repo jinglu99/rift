@@ -1,0 +1,18 @@
+/* 这块画板新加的；其余都抄现有界面 */
+.wt { display: inline-grid; place-items: center; color: var(--color-ink-3); }
+.ph .wt { color: var(--t3); }
+.bd-wait { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.wsteps { display: flex; flex-direction: column; gap: 8px; }
+.wstep { display: flex; align-items: center; gap: 8px; min-height: 26px; padding-left: 22px; font: 400 13px/18px var(--font-sans); color: var(--color-ink-2); }
+.wstep .grow { flex: 1; } .wstep svg { flex: none; color: var(--color-ink-3); }
+.wt2 { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--color-ink-3); }
+.wnote { display: flex; align-items: center; gap: 12px; margin: 14px 0; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.wnote i { flex: 1; height: 0.5px; background: var(--color-separator); }
+.wnote.p { justify-content: center; margin: 4px 0; font-size: 13px; color: var(--t3); }
+.wgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 40px; }
+.wcase h3 { margin: 0; font: 600 18px/26px var(--font-sans); } .wcase p { margin: 2px 0 12px; font: 400 14px/21px var(--font-sans); color: var(--color-ink-2); }
+.wbox { padding: 14px 16px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-canvas); } .wbox .wstep { padding-left: 0; } .wbox .queue { margin: 10px 0 0; } .wbox .qt.grow { flex: 1; }
+.ph .ptop small.pwt { display: flex; align-items: center; justify-content: flex-start; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--t2); }
+.ph .pbg { position: absolute; right: 12px; bottom: 92px; left: 12px; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--sh); font-size: 15px; } .ph .pbg span { flex: 1; } .ph .pbg small { font-size: 13px; color: var(--t3); } .ph .pbg svg { color: var(--t3); }
+.prec small { flex: none; font-size: 13px; color: var(--t3); }
+.bgopen .wt { flex: none; width: 14px; } .bgopen .qt { flex: 1; }

@@ -1,0 +1,90 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-30T12:00:00Z"
+ },
+ "title": "在等什么、等了多久",
+ "launch": {
+  "view": "canvas",
+  "page": "desk"
+ },
+ "pages": [
+  {
+   "id": "desk",
+   "name": "电脑"
+  },
+  {
+   "id": "phone",
+   "name": "手机"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "title": "电脑任务页：消息先送到，检查在后台接着跑",
+   "page": "desk"
+  },
+  "d-cases.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1320,
+   "h": 420,
+   "title": "电脑任务页：不到 2 分钟、不能转、认不出、在干活",
+   "page": "desk"
+  },
+  "d-board.dc.html": {
+   "x": 2920,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "title": "电脑任务板：在等的多一行，在干活的不变",
+   "page": "desk"
+  },
+  "d-panel.dc.html": {
+   "x": 4440,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "title": "和总管的对话：右侧栏分清在干活和在等",
+   "page": "desk"
+  },
+  "p-all.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1322,
+   "h": 1010,
+   "title": "手机：任务页、任务和单独聊、任务板",
+   "page": "phone"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "d-cases.dc.html",
+  "d-board.dc.html",
+  "d-panel.dc.html",
+  "p-all.dc.html"
+ ],
+ "notes": {
+  "desk": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "电脑：转圈是在干活，钟表是在等",
+   "maxW": 1200,
+   "page": "desk"
+  },
+  "phone": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "手机",
+   "maxW": 1200,
+   "page": "phone"
+  }
+ },
+ "designSystems": []
+}
