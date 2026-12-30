@@ -308,4 +308,85 @@ describe('the panel of a boss', () => {
     );
     expect(screen).toHavePathname('/task/nA/t1');
   });
+
+  const box = () => screen.getByLabelText('消息');
+  const type = (text: string) => fireEvent.changeText(box(), text);
+  const list = () => screen.queryByLabelText('引用任务');
+
+  it('finds a task with an "@", and leaves its name in the sentence', async () => {
+    const f = await begin(
+      [job('t1', 'idle'), job('t2', 'running'), job('t3', 'waiting')],
+      [ready],
+    );
+    await type('先上');
+    expect(list()).toBeNull();
+    await type('先上@');
+    // What waits for the user comes first.
+    expect(
+      within(list()!)
+        .getAllByRole('button')
+        .map((b) => b.props.accessibilityLabel.split('，')[0]),
+    ).toEqual(['登录不再掉线', '任务 t3', '任务 t2']);
+    // The letters of a word that is not chosen yet move nothing.
+    await type('先上@denglu');
+    expect(within(list()!).getAllByRole('button')).toHaveLength(3);
+    await type('先上@登录');
+    expect(within(list()!).getAllByRole('button')).toHaveLength(1);
+    await press(/^登录不再掉线，/);
+    expect(list()).toBeNull();
+    expect(box().props.value).toBe('先上「登录不再掉线」');
+    expect(within(strip()!).getByText('任务「登录不再掉线」')).toBeTruthy();
+    // With the list there, the quotes take one line.
+    await type('先上「登录不再掉线」@');
+    expect(screen.getByText('已引用 1 条，最多 3 条')).toBeOnTheScreen();
+    await type('先上「登录不再掉线」吧');
+    await press('发送');
+    const { text, quotes: said } = quotes(f);
+    expect(text).toBe('先上「登录不再掉线」吧');
+    expect(said).toHaveLength(1);
+  });
+
+  it('says that there is none, and which device may have one', async () => {
+    await begin([job('t1', 'running')]);
+    await type('开@发票');
+    // Pasted at once, it is no "@" that was typed.
+    expect(list()).toBeNull();
+    await type('开');
+    await type('开@');
+    await type('开@发票');
+    expect(within(list()!).getByText(/^没有找到叫「发票」/)).toBeTruthy();
+    expect(within(list()!).getByText(/「客厅电脑」现在离线/)).toBeTruthy();
+    await type('开@发票 ');
+    expect(list()).toBeNull();
+  });
+
+  it('does not send names alone, and opens nothing in an address', async () => {
+    await begin([job('t1', 'running')]);
+    await type('wang');
+    await type('wang@');
+    expect(list()).toBeNull();
+    await type('');
+    await type('@');
+    await press(/^任务 t1，/);
+    expect(screen.queryByRole('button', { name: '发送' })).toBeNull();
+    expect(screen.getByText(/^再写一句/)).toBeOnTheScreen();
+    await type('「任务 t1」怎么样了');
+    expect(screen.getByRole('button', { name: '发送' })).toBeOnTheScreen();
+  });
+
+  it('has the list behind the plus as well, only for a boss', async () => {
+    await begin([job('t1', 'running')]);
+    await type('看看');
+    await press('附件和设置');
+    await press(/^引用任务/);
+    expect(box().props.value).toBe('看看@');
+    await press(/^任务 t1，/);
+    expect(box().props.value).toBe('看看「任务 t1」');
+    await open();
+    await press(/^任务 t1，/);
+    await type('看@');
+    expect(list()).toBeNull();
+    await press('附件和设置');
+    expect(screen.queryByRole('button', { name: /^引用任务/ })).toBeNull();
+  });
 });

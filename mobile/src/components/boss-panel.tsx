@@ -418,7 +418,7 @@ function WorkRow(props: {
   );
 }
 
-function LookMark({ look }: { look: Look }) {
+export function LookMark({ look }: { look: Look }) {
   const c = usePalette();
   switch (look) {
     case 'asks':

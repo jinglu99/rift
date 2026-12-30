@@ -131,7 +131,14 @@ import {
 import { SidePanels } from './panels/SidePanels';
 import type { About } from '../../shared/bosspanel';
 import type { BossRow } from '../../shared/bosswork';
-import { rowOf, workAt, workNow, workQuote } from '../../shared/workquote';
+import {
+  ONLY_NAMES,
+  onlyNames,
+  rowOf,
+  workAt,
+  workNow,
+  workQuote,
+} from '../../shared/workquote';
 import { bossCall, BossPanel, type BossSide } from './panels/BossPanel';
 import { type Panels, togglePanels } from './panels/state';
 import { useOpenBeside, usePanels } from './panels/usePanels';
@@ -163,6 +170,7 @@ import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { carried, commanded, type PanelCommand } from './panels/command';
 import { tightHead } from './sidewidth';
 import { useSideWidth } from './SideHandle';
+import { MentionMenu, useMention } from './MentionMenu';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { type TaskAction, taskMenu } from './taskmenu';
 import { TitleEditor } from './TitleEditor';
@@ -2257,8 +2265,12 @@ export function TaskView(props: {
       new Date(),
     );
   };
-  // What the user wrote; a quote alone says nothing.
-  const words = joinMessage({ text, pastes: pasted.pastes });
+  // What the user wrote; a quote alone says nothing, nor do the names of tasks.
+  const namesOnly = onlyNames(text, quoting.quotes);
+  const words = joinMessage({
+    text: namesOnly ? '' : text,
+    pastes: pasted.pastes,
+  });
   const send = async (mode?: SendMode) => {
     if (sending || !canSend) return;
     if (!online) return setError(unreachable);
@@ -2322,6 +2334,14 @@ export function TaskView(props: {
     setText,
   );
 
+  const mention = useMention({
+    work: online && !req ? bossSide?.work : undefined,
+    text,
+    setText,
+    input: inputRef,
+    onPick: quoteWork,
+  });
+
   const interrupt = () =>
     run(() => window.rift.interrupt(task.device, task.id));
 
@@ -2380,6 +2400,7 @@ export function TaskView(props: {
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return;
+    if (mention.onKeyDown(e)) return;
     if (!req && quoting.onKeyDown(e)) return;
     const does = enterDoes(e.nativeEvent, sendKey);
     if (does === null) return;
@@ -2423,7 +2444,9 @@ export function TaskView(props: {
     quoting.problem ||
     (quoting.quotes.some((q) => q.kind === 'approval')
       ? '引用不算批准。要批准，请点卡片里的「批准」'
-      : '');
+      : namesOnly && !hasInput
+        ? ONLY_NAMES
+        : '');
   // Another conversation has not what is quoted here to look back at, so it goes along as text.
   const elsewhere = () =>
     joinMessage({
@@ -3118,6 +3141,13 @@ export function TaskView(props: {
                           selected={slash.selected}
                           onPick={slash.pick}
                         />
+                        {facts && (
+                          <MentionMenu
+                            mention={mention}
+                            facts={facts}
+                            away={bossSide!.away}
+                          />
+                        )}
                         <DraftStrip
                           drafts={att.drafts}
                           disabled={disabled}
@@ -3159,7 +3189,7 @@ export function TaskView(props: {
                                       : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
                           }
                           aria-label="消息"
-                          onChange={(e) => setText(e.target.value)}
+                          {...mention.input}
                           onPaste={req ? undefined : pasted.onPaste}
                           onKeyDown={onKeyDown}
                         />

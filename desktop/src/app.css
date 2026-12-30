@@ -2007,6 +2007,54 @@ button.sec:hover {
   text-overflow: ellipsis;
   color: var(--color-ink-2);
 }
+.mention .slash-row {
+  align-items: center;
+}
+.mention .slash-row .ic {
+  flex: none;
+}
+.mention .slash-name {
+  flex: 0 1 auto;
+  min-width: 45%;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+}
+.mention .slash-desc {
+  flex: 1;
+  font-size: 12px;
+  color: var(--color-ink-3);
+}
+.mention mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.mention-more,
+.mention-none {
+  margin: 0;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.mention-more {
+  margin-top: 4px;
+  padding: 7px 10px 5px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.mention-none {
+  padding: 8px 10px;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.mention-none small {
+  display: block;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
 .box.attached {
   border-top: 0.5px dashed var(--color-separator);
   border-radius: 0 0 16px 16px;

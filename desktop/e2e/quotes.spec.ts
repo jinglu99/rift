@@ -377,3 +377,114 @@ test('has a message to a boss be about a task picked beside it, and leads there'
   await expect(kept).toContainText('这个任务已经删除');
   await expect(kept).not.toContainText('rift-task');
 });
+
+test('finds a task with an "@" and leaves its name in the sentence', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  const { box } = await withWork(page, rig.box.socket);
+  const list = page.getByRole('listbox', { name: '引用任务' });
+  const option = list.getByRole('option');
+  const strip = page.locator('.composer').getByRole('list', { name: '引用' });
+
+  await box.pressSequentially('先上 @');
+  await expect(option).toHaveCount(2);
+  await shot(page, '20-mention');
+  await box.pressSequentially('付款');
+  await expect(option).toHaveCount(1);
+  await expect(option).toContainText('付款页改版');
+  // Enter picks, and sends nothing.
+  await box.press('Enter');
+  await expect(list).toHaveCount(0);
+  await expect(box).toHaveValue('先上 「付款页改版」');
+  await expect(strip).toContainText('任务「付款页改版」');
+  await box.pressSequentially('，');
+  await expect(box).toHaveValue('先上 「付款页改版」，');
+
+  // Where the cursor is, not only at the end; with the arrows and the mouse as well.
+  await box.press('Home');
+  await box.pressSequentially('@');
+  await expect(option).toHaveCount(2);
+  await expect(option.first()).toHaveAttribute('aria-selected', 'true');
+  await box.press('ArrowDown');
+  await expect(option.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await box.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(box).toHaveValue('@先上 「付款页改版」，');
+  await box.press('Backspace');
+  await box.pressSequentially('@首页');
+  await option.click();
+  await expect(box).toHaveValue('「首页打开得更快一点」先上 「付款页改版」，');
+  await expect(strip.getByRole('listitem')).toHaveCount(2);
+  await expect(box).toBeFocused();
+  // The one there is already is not taken twice.
+  await box.press('End');
+  await box.pressSequentially('@付款');
+  await option.click();
+  await expect(strip.getByRole('listitem')).toHaveCount(2);
+
+  // Names alone say nothing.
+  const send = page.getByRole('button', { name: '发送' });
+  await box.fill('「付款页改版」');
+  await expect(send).toBeDisabled();
+  await expect(page.locator('.q-warn')).toContainText('再写一句');
+
+  // Nothing there: that is said, and Enter does not send half a sentence.
+  await box.fill('');
+  await box.pressSequentially('开@发票');
+  await expect(page.locator('.mention')).toContainText(
+    '没有找到叫「发票」的任务',
+  );
+  await shot(page, '21-none');
+  await box.press('Enter');
+  await expect(page.locator('.mention')).toHaveCount(0);
+  await expect(box).toHaveValue('开@发票');
+  await expect(page.locator('.me', { hasText: '开@发票' })).toHaveCount(0);
+
+  // An address and what is pasted open nothing.
+  await box.fill('');
+  await box.pressSequentially('发给 wang@');
+  await expect(page.locator('.mention')).toHaveCount(0);
+  await box.fill('看 @付款');
+  await expect(page.locator('.mention')).toHaveCount(0);
+
+  // While an input method composes, the list and the keys are left alone.
+  await box.fill('');
+  await box.pressSequentially('@');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', {
+    text: 'fu kuan',
+    selectionStart: 7,
+    selectionEnd: 7,
+  });
+  await expect(box).toHaveValue('@fu kuan');
+  await expect(option).toHaveCount(2);
+  await cdp.send('Input.insertText', { text: '付款' });
+  await expect(box).toHaveValue('@付款');
+  await expect(option).toHaveCount(1);
+  await box.press('Enter');
+  await box.pressSequentially('按钮再大一点');
+  await box.press('Enter');
+  const answer = page.locator('.say', { hasText: '按钮再大一点' });
+  await expect(answer).toContainText('kind="work"');
+  // No "@" goes to the agent, for which it would be a file.
+  await expect(answer).not.toContainText('@');
+
+  // A talk beside the boss has the same.
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.getByRole('button', { name: '另开一段' }).click();
+  await expect(box).toHaveValue('');
+  await box.pressSequentially('说说@');
+  await expect(option).toHaveCount(2);
+  await option.first().click();
+  await expect(strip.getByRole('listitem')).toHaveCount(1);
+  // Any other task has not.
+  await page
+    .locator('.side-list .item', { hasText: '压缩 hero 图' })
+    .first()
+    .click();
+  await expect(box).toHaveValue('');
+  await box.pressSequentially('看 @');
+  await expect(page.locator('.mention')).toHaveCount(0);
+});

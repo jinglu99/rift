@@ -2,7 +2,13 @@ import { MAX_ATTACHMENTS } from '@shared/attachments';
 import { joinMessage, messageProblem } from '@shared/pasted';
 import { wholeProblem } from '@shared/wholechat';
 import { filesOf, type Quote, quoteFrom, quoteText } from '@shared/quote';
-import { workNow } from '@shared/workquote';
+import {
+  ONLY_NAMES,
+  onlyNames,
+  quotesFold,
+  workNow,
+  workQuote,
+} from '@shared/workquote';
 import type { Boss } from '@shared/bosses';
 import type { DeviceTask } from '@shared/state';
 import type { AttachmentRef, SendMode } from '@shared/types';
@@ -22,6 +28,7 @@ import { CommandList } from '@/components/command-list';
 import { after, DraftStrip } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
 import { EnterSends } from '@/components/input-view';
+import { MentionList } from '@/components/mention-list';
 import { drafting, PastedStrip } from '@/components/pasted';
 import { QuotePicker } from '@/components/quote-picker';
 import { QuoteStrip } from '@/components/quotes';
@@ -29,6 +36,7 @@ import { Planning, TaskOptions } from '@/components/task-options';
 import { useKept } from '@/rift/kept';
 import { useAttachments } from '@/rift/use-attachments';
 import { useCommands } from '@/rift/use-commands';
+import { useMention } from '@/rift/use-mention';
 import { useQuotes } from '@/rift/use-quoting';
 import { useWork } from '@/rift/use-work';
 import { useSeal } from '@/rift/use-seal';
@@ -122,6 +130,13 @@ export function Composer({
   const [busy, setBusy] = useKept(`sending:${task.key}`, () => false);
   const [error, setError] = useKept(`send-error:${task.key}`, () => '');
   const [picking, setPicking] = useState(false);
+  const mention = useMention({
+    work: blocked ? undefined : its?.work,
+    text,
+    setText,
+    input,
+    onPick: (r) => !!its && quoting.add([workQuote(r, its.facts)]),
+  });
 
   const run = async (fn: () => Promise<string | null>) => {
     setBusy(true);
@@ -176,19 +191,20 @@ export function Composer({
     quoting.sent(quotes);
   };
 
-  // A file alone is a message too.
-  const hasText = draft.message !== '' || files.drafts.length > 0;
+  // The names of tasks alone say nothing. A file alone is a message too.
+  const namesOnly = pastes.length === 0 && onlyNames(text, quoting.quotes);
+  const says = draft.message !== '' && !namesOnly;
+  const hasText = says || files.drafts.length > 0;
   const mode = composerMode(active || (firstPending && hasText), hasText);
   const canSend =
-    (draft.message !== '' || files.ready) &&
-    !files.uploading &&
-    !busy &&
-    !blocked;
+    (says || files.ready) && !files.uploading && !busy && !blocked;
   const quoteNote =
     quoting.problem ||
     (quoting.quotes.some((q) => q.kind === 'approval')
       ? '引用不算批准。要批准，请点卡片里的「批准」'
-      : '');
+      : namesOnly && !hasText
+        ? ONLY_NAMES
+        : '');
   return (
     <Dock>
       <DockError>{error || files.error}</DockError>
@@ -196,12 +212,20 @@ export function Composer({
         items={commands.items}
         onPick={(x) => setText(commands.complete(x))}
       />
+      {its && <MentionList mention={mention} its={its} />}
       <Planning task={task} disabled={!!blocked} />
-      <QuoteStrip
-        quotes={quoting.quotes}
-        home={{ device, id: taskId }}
-        onRemove={quoting.remove}
-      />
+      {/* The list needs the room there is above the keyboard. */}
+      {mention.open && quoting.quotes.length > 0 ? (
+        <Text style={[styles.note, { color: c.textSecondary }]}>
+          {quotesFold(quoting.quotes.length)}
+        </Text>
+      ) : (
+        <QuoteStrip
+          quotes={quoting.quotes}
+          home={{ device, id: taskId }}
+          onRemove={quoting.remove}
+        />
+      )}
       {!!quoteNote && (
         <Text
           accessibilityRole="summary"
@@ -218,9 +242,10 @@ export function Composer({
       />
       <EnterSends
         onSend={
-          canSend
+          mention.enter ??
+          (canSend
             ? () => void send(mode === 'queue' ? 'queue' : undefined)
-            : undefined
+            : undefined)
         }
       >
         <TextInput
@@ -229,7 +254,10 @@ export function Composer({
           editable={!blocked}
           multiline
           value={text}
-          onChangeText={draft.type}
+          onChangeText={(next) => {
+            mention.typed(next);
+            draft.type(next);
+          }}
           placeholder={blocked ?? (active ? '插话或排队' : (hint ?? '继续说'))}
           placeholderTextColor={c.textTertiary}
           style={[styles.text, sized(16, 24), { color: c.text }]}
@@ -241,6 +269,13 @@ export function Composer({
           files={files}
           disabled={!!blocked}
           onQuote={() => setPicking(true)}
+          onMention={
+            its &&
+            (() => {
+              mention.begin();
+              input.current?.focus();
+            })
+          }
           takeDraft={() => {
             setText('');
             setPastes([]);
