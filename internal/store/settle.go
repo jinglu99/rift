@@ -7,11 +7,11 @@ import (
 )
 
 // BossTalk returns what tells in the conversation of a boss what the user was told and said: the messages, what the boss
-// said, and its calls of tool with what came of them, oldest first.
+// said, its calls of tool with what came of them, and what it took from the board, oldest first.
 func (s *Store) BossTalk(ctx context.Context, taskID, tool string) ([]protocol.Event, error) {
 	var out []protocol.Event
 	err := s.eachEvent(ctx, `SELECT data FROM events WHERE task_id=?1 AND seq>?2
-		AND (json_extract(data, '$.type') IN ('user_message', 'assistant_text', 'rewound')
+		AND (json_extract(data, '$.type') IN ('user_message', 'assistant_text', 'rewound', 'settled')
 			AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = ''
 		OR json_extract(data, '$.type') = 'tool_call' AND json_extract(data, '$.tool') = ?4
 		OR json_extract(data, '$.type') = 'tool_result' AND json_extract(data, '$.tool_use_id') IN

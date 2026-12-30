@@ -940,6 +940,8 @@ export type HubCall = {
   projects?: boolean;
   place?: HubPlace;
   request: AgentHubRequest;
+  // What the user said that request goes by, as the calling device found it.
+  words?: TodoWords;
   from_device_id?: string;
   extension_id?: string;
 };
@@ -1389,11 +1391,15 @@ export type TodoWords = {
   chat_id: string;
   chat?: string;
   device_id?: string;
+  // Only between devices: why they do not say that the user tried something.
+  untried?: string;
 };
+
+export type SettledBy = 'said' | 'seen';
 
 // How a thing was taken away without the user's own click: by what they said to a boss, or once they had read it.
 export type TodoSettled = {
-  by: 'said' | 'seen';
+  by: SettledBy;
   boss?: string;
   words?: TodoWords;
   // As it was before, for when the user takes it back.
@@ -1407,7 +1413,7 @@ export type SettledNote = {
   id: string;
   device_id?: string;
   title: string;
-  state: 'done' | 'later';
+  state: TodoState;
   words: TodoWords;
 };
 
@@ -1469,6 +1475,8 @@ export type TodoChange = {
   remind_at?: string;
   // With state 'dropped' the id in replace_ask, which the user agrees to; empty to keep the thing.
   replaced_by?: string;
+  // Only from a boss: the user's own words that end the thing or put it aside.
+  said?: string;
 };
 
 export type TodoText = {

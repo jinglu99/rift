@@ -161,6 +161,9 @@ func lookRepo(ctx context.Context, src, dir, branch, want string, match bool) (h
 		h.moved = true
 	}
 	if missing(dir) {
+		if at.Commit == "" {
+			h.apart = append(h.apart, "它的分支和文件夹都不在了，查不清合没合好")
+		}
 		return h
 	}
 	if at.Head, err = look(ctx, dir, "rev-parse", "--verify", "HEAD^{commit}"); err != nil {

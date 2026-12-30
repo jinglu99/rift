@@ -23,6 +23,9 @@ const changeTool = "mcp__rift__change_todo"
 // messageLen bounds, in characters, what is kept of the message the words are from.
 const messageLen = 500
 
+// stillWaits is how long something another device keeps is taken to wait for the user after its result was told.
+const stillWaits = 3 * 24 * time.Hour
+
 const askThem = "。没有收走，它还在等用户。请直接问用户一句，或者让他在任务板上点"
 
 // notByThat says why something stays where it is.
@@ -189,24 +192,20 @@ func (m *Manager) wordsOn(ctx context.Context, from protocol.Task, me kin, about
 	}
 	text, _ := protocol.SplitMessage(msg.Text)
 	text = strings.TrimSpace(text)
-	s := spoken{message: letters(text), words: said, quotes: protocol.Quotes(msg.Text)}
+	s := spoken{message: lettersByLine(text), words: said, quotes: protocol.Quotes(msg.Text)}
 	s.reply, s.about = replyBefore(evs[:at])
-	others, err := m.othersThan(ctx, me, about, evs, told)
-	if err != nil {
+	if s.others, s.known, err = m.othersThan(ctx, me, about, evs, told); err != nil {
 		return w, err
 	}
-	for _, o := range others {
+	for _, o := range append([]thingNamed{about}, s.others...) {
 		if o.title != "" && strings.Contains(s.reply, o.title) {
 			s.about = append(s.about, o.keys[0])
 		}
 	}
-	if about.title != "" && strings.Contains(s.reply, about.title) {
-		s.about = append(s.about, about.keys[0])
-	}
-	if why := s.doubt(to); why != "" {
+	if why := s.doubt(about, to); why != "" {
 		return w, notByThat(why)
 	}
-	if why := s.unclear(about, others); why != "" {
+	if why := s.unclear(about); why != "" {
 		return w, notByThat(why)
 	}
 	w = protocol.TodoWords{Text: m.hide(said), Message: m.hide(clipped(text, messageLen)), Seq: msg.Seq, TS: msg.TS, ChatID: from.ID, Chat: from.Title}
@@ -214,7 +213,7 @@ func (m *Manager) wordsOn(ctx context.Context, from protocol.Task, me kin, about
 		if !shown {
 			w.Untried = "你还没写明用户怎么试，或者写了以后它又接着做过"
 		} else {
-			w.Untried = s.untried(about, others)
+			w.Untried = s.untried(about)
 		}
 	}
 	return w, nil
@@ -288,31 +287,40 @@ func replyBefore(evs []protocol.Event) (reply string, about []string) {
 	return reply, about
 }
 
-// othersThan is what else the user may mean: what waits for them on this device, and what the boss heard of since told.
-func (m *Manager) othersThan(ctx context.Context, me kin, about thingNamed, evs []protocol.Event, told int) ([]thingNamed, error) {
+// othersThan is what else the user may mean: what waits for them on this device, and what the boss heard of since told, or
+// not long before when another device keeps it, where nobody here can tell whether it still waits. known is what else is
+// on the board here.
+func (m *Manager) othersThan(ctx context.Context, me kin, about thingNamed, evs []protocol.Event, told int) (others, known []thingNamed, err error) {
 	open, err := m.opt.Store.OpenTodos(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []thingNamed
-	add := func(t thingNamed) {
-		if !slices.ContainsFunc(t.keys, about.is) && !slices.ContainsFunc(out, func(o thingNamed) bool { return slices.ContainsFunc(t.keys, o.is) }) {
-			out = append(out, t)
+	add := func(to *[]thingNamed, t thingNamed) {
+		if !slices.ContainsFunc(t.keys, about.is) && !slices.ContainsFunc(*to, func(o thingNamed) bool { return slices.ContainsFunc(t.keys, o.is) }) {
+			*to = append(*to, t)
 		}
 	}
 	for _, t := range open {
-		if t.State == protocol.TodoDoing && t.Ready != "" && m.looksAfter(m.categoryOf(me), t.Project) {
-			add(m.thingOf(ctx, t))
+		switch {
+		case !m.looksAfter(m.categoryOf(me), t.Project):
+		case t.State == protocol.TodoDoing && t.Ready != "":
+			add(&others, m.thingOf(ctx, t))
+		default:
+			add(&known, m.thingOf(ctx, t))
 		}
 	}
-	for _, ev := range evs[told:] {
-		for _, f := range ev.From {
-			if isResult(f) {
-				add(thingNamed{[]string{f.TaskID}, f.Title})
+	since, over := m.now().Add(-stillWaits).UTC().Format(time.RFC3339Nano), map[string]bool{}
+	for i := len(evs) - 1; i >= 0; i-- {
+		if n := evs[i].Settled; n != nil {
+			over[n.Title] = true
+		}
+		for _, f := range evs[i].From {
+			if isResult(f) && !over[f.Title] && (i >= told || f.DeviceID != "" && later1(evs[i].TS, since)) {
+				add(&others, thingNamed{[]string{f.TaskID}, f.Title})
 			}
 		}
 	}
-	return out, nil
+	return others, known, nil
 }
 
 // settleHere ends or puts aside something this device keeps by words of the user the device of the boss from found, and

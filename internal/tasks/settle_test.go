@@ -48,25 +48,29 @@ func (h *hubEnv) answered(t *testing.T, text, title, project string) protocol.To
 	return h.todo(t, list.Todos[0].ID)
 }
 
-// shows has the boss write how to try something, as its agent does, and tell the user.
-func (h *hubEnv) shows(t *testing.T, id, how string) {
+// invites has the boss write how to try something, as its agent does, and tell the user.
+func (h *hubEnv) invites(t *testing.T, id, how string) {
 	t.Helper()
 	if _, err := h.says(t, id, protocol.TodoChange{Ready: &how}); err != nil {
 		t.Fatal(err)
 	}
 	h.stands(t, id, protocol.ColumnYou, protocol.WaitTest)
+	use := "use_" + randHex(4)
+	h.happens(t,
+		protocol.Event{Type: protocol.EventToolCall, Tool: changeTool, ToolUseID: use, Input: map[string]any{"todo_id": id, "ready": how}},
+		protocol.Event{Type: protocol.EventToolResult, ToolUseID: use, Text: "已放到“等你”"},
+		protocol.Event{Type: protocol.EventAssistantText, Text: "可以试了：" + how})
+}
+
+// happens writes evs into the conversation of the boss.
+func (h *hubEnv) happens(t *testing.T, evs ...protocol.Event) {
+	t.Helper()
 	tk, err := h.m.lock(h.boss.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tk.mu.Unlock()
-	msgN++
-	use := "use_" + randHex(4)
-	for _, ev := range []protocol.Event{
-		{Type: protocol.EventToolCall, Tool: changeTool, ToolUseID: use, Input: map[string]any{"todo_id": id, "ready": how}},
-		{Type: protocol.EventToolResult, ToolUseID: use, Text: "已放到“等你”"},
-		{Type: protocol.EventAssistantText, Text: "可以试了：" + how},
-	} {
+	for _, ev := range evs {
 		if err := h.m.emit(context.Background(), tk, ev); err != nil {
 			t.Fatal(err)
 		}
@@ -216,8 +220,20 @@ func TestWordsWrittenBeforeTheResultWasTold(t *testing.T) {
 		return false
 	})
 	h.wait(t, h.boss.ID, protocol.TaskIdle)
-	if err := h.settles(t, x.ID, protocol.TodoDone, "首页可以了"); !isUserError(err) {
-		t.Errorf("taken for a word on what they had not read: %v", err)
+	h.refuses(t, x.ID, protocol.TodoDone, "首页可以了", "不算")
+
+	// Written while the boss was still telling of it, which the order alone does not show.
+	told := protocol.Event{Type: protocol.EventUserMessage, Text: "又查了一遍", From: []protocol.MessageFrom{{TaskID: x.TaskID, Title: x.Title, Kind: protocol.MessageDone}}}
+	early := []protocol.QueuedMessage{{ID: "q_early", Text: "首页没问题", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}}
+	h.happens(t, told,
+		protocol.Event{Type: protocol.EventQueue, Queue: early},
+		protocol.Event{Type: protocol.EventAssistantText, Text: "首页慢是图片太大"},
+		protocol.Event{Type: protocol.EventUserMessage, Text: "首页没问题"},
+		protocol.Event{Type: protocol.EventQueue})
+	h.refuses(t, x.ID, protocol.TodoDone, "首页没问题", "排着队")
+	h.happens(t, protocol.Event{Type: protocol.EventAssistantText, Text: "好"}, protocol.Event{Type: protocol.EventUserMessage, Text: "首页没问题了"})
+	if err := h.settles(t, x.ID, protocol.TodoDone, "首页没问题了"); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -236,7 +252,7 @@ func TestCodeIsTakenAwayOnlyOnceItWasTried(t *testing.T) {
 	d.bids(t, "付款页可以了")
 	d.refuses(t, x.ID, done, "付款页可以了", "先写 ready")
 
-	d.shows(t, x.ID, "打开付款页付一次")
+	d.invites(t, x.ID, "打开付款页付一次")
 	d.refuses(t, x.ID, done, "付款页可以了", "写明怎么试之前")
 	d.bids(t, "付款页的图不错")
 	d.refuses(t, x.ID, done, "付款页的图不错", "图或方案")
@@ -259,6 +275,42 @@ func TestCodeIsTakenAwayOnlyOnceItWasTried(t *testing.T) {
 	back, err := d.m.ChangeTodo(context.Background(), x.ID, turned(protocol.TodoNext))
 	if err != nil || back.Wait != protocol.WaitTest || back.Ready != "打开付款页付一次" {
 		t.Errorf("taken back it is %+v %v", back, err)
+	}
+}
+
+// What the user tries is often built from the branch everyone merges into, long before the main one has it.
+func TestWhereCodeHasToBeForTheUserToHaveTriedIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		into string
+		ok   bool
+	}{
+		"dev here":           {"refs/heads/dev", true},
+		"dev of the origin":  {"refs/remotes/origin/dev", true},
+		"some other branch":  {"refs/heads/integrate/all", false},
+		"one of the origin":  {"refs/remotes/origin/a/pay", false},
+		"nothing left of it": {"", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newTidy(t)
+			n := len(d.told(t, d.boss.ID))
+			task := d.give(t, "a/pay", "[[edit pay.go package x]]")
+			d.waitTold(t, d.boss.ID, n+1)
+			d.commit(t, task, "more.go")
+			x := d.thing(t, task.ID)
+			d.invites(t, x.ID, "付一次")
+			if c.into != "" {
+				d.git(t, d.app, "update-ref", c.into, task.Branch)
+			} else {
+				d.git(t, d.app, "worktree", "remove", "--force", task.Workdir)
+				d.git(t, d.app, "branch", "-D", task.Branch)
+			}
+			d.bids(t, "我试过了，可以")
+			if !c.ok {
+				d.refuses(t, x.ID, protocol.TodoDone, "我试过了，可以", "不在主线里")
+			} else if err := d.settles(t, x.ID, protocol.TodoDone, "我试过了，可以"); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 }
 
@@ -294,7 +346,7 @@ func TestWhatWasTakenAwayIsNotCleanedByItself(t *testing.T) {
 	d.commit(t, task, "more.go")
 	d.merge(t, task)
 	x := d.thing(t, task.ID)
-	d.shows(t, x.ID, "付一次")
+	d.invites(t, x.ID, "付一次")
 	d.bids(t, "我试过了，可以")
 	if err := d.settles(t, x.ID, protocol.TodoDone, "我试过了，可以"); err != nil {
 		t.Fatal(err)
