@@ -29,6 +29,8 @@ type lan struct {
 	hub map[string]bool
 	// deaf are those no result gets through to.
 	deaf map[string]bool
+	// mute are those that are there but answer nothing, and unlisted those that have not heard of the others yet.
+	mute, unlisted map[string]bool
 	// slow holds up the first result on its way until it is closed; begun is closed once that is so.
 	slow, begun chan struct{}
 	// lose drops the answers to that many calls that were done.
@@ -53,12 +55,21 @@ func (p peerOf) List() []protocol.Device {
 	p.l.mu.Lock()
 	defer p.l.mu.Unlock()
 	var out []protocol.Device
+	if p.l.unlisted[p.me] {
+		return out
+	}
 	for _, n := range []string{"desk", "box", "rack"} {
 		if n != p.me && p.l.devs[n] != nil && !p.l.gone[n] {
 			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n], TellsProjects: !p.l.old[n]}})
 		}
 	}
 	return out
+}
+
+func (p peerOf) Unlisted() bool {
+	p.l.mu.Lock()
+	defer p.l.mu.Unlock()
+	return p.l.unlisted[p.me]
 }
 
 func (p peerOf) reach(device string, what any) (*Manager, error) {
@@ -69,6 +80,9 @@ func (p peerOf) reach(device string, what any) (*Manager, error) {
 	p.l.calls = append(p.l.calls, n+" "+string(b))
 	if p.l.off[n] || p.l.gone[n] {
 		return nil, errors.New("offline")
+	}
+	if p.l.mute[n] {
+		return nil, errors.New("no answer")
 	}
 	return p.l.devs[n].m, nil
 }
@@ -147,7 +161,7 @@ func (p peerOf) Image(ctx context.Context, device, task, id string) (string, []b
 
 func newLan(t *testing.T, names ...string) *lan {
 	t.Helper()
-	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, capped: map[string]bool{}, gone: map[string]bool{}, hub: map[string]bool{}, deaf: map[string]bool{}}
+	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, capped: map[string]bool{}, gone: map[string]bool{}, hub: map[string]bool{}, deaf: map[string]bool{}, mute: map[string]bool{}, unlisted: map[string]bool{}}
 	for _, n := range names {
 		b := newBossed(t)
 		// Nothing may still read what is set below.
