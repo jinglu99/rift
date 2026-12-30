@@ -22,6 +22,7 @@ import { type Line, LineMore, lineSays, StopCards, useLine } from '../Line';
 import { Menu } from '../Menu';
 import { UnreadCount } from '../SessionList';
 import { type TaskAction, taskMenu } from '../taskmenu';
+import { LongRead } from '../Took';
 import { useSplit } from './BossSplit';
 import './bosspanel.css';
 
@@ -95,7 +96,7 @@ export function BossPanel(props: {
   const split = useSplit(boss.talks.length);
   // What had ended before is with what is over.
   const [before] = useState(side.ended);
-  const tasks = panelTasks(work, endedSince(side.ended, before));
+  const tasks = panelTasks(work, endedSince(side.ended, before), online);
   const talks = panelTalks(boss, {
     online,
     unseen: side.unseen,
@@ -224,6 +225,7 @@ export function BossPanel(props: {
               }}
             />
             {tasks.open.length +
+              tasks.long.length +
               tasks.lined.length +
               tasks.finished.length +
               tasks.done.length ===
@@ -235,6 +237,9 @@ export function BossPanel(props: {
               </p>
             )}
             {tasks.open.map(row)}
+            <LongRead list={tasks.long.flatMap((r) => r.thing ?? [])}>
+              {tasks.long.map(row)}
+            </LongRead>
             {tasks.lined.map((t) => (
               <LinedRow
                 key={t.key}

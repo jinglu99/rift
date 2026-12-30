@@ -177,6 +177,7 @@ import { type TaskAction, taskMenu } from './taskmenu';
 import { TitleEditor } from './TitleEditor';
 import { Took } from './Took';
 import { newId } from './uuid';
+import { useShown } from './useshown';
 import { useTaskGit, Workplace } from './Workplace';
 import { ForkDialog } from './ForkDialog';
 import { EditMessage } from './EditMessage';
@@ -1938,6 +1939,7 @@ export function TaskView(props: {
     feed: feedRef,
     reset: task.key,
   });
+  useShown({ task, items, events, feed: feedRef, online });
   const jumped = useRef(0);
   const quoting = useQuoting({
     kept: useDraft<Quote[]>(`quotes ${task.key}`, []),

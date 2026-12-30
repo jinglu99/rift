@@ -22,6 +22,7 @@ func TestWhatOnlyTheUserMayDo(t *testing.T) {
 		{"POST", "/v1/tasks/t_1/permissions/r_1", true},
 		{"PUT", "/v1/tasks/t_1/permission_mode", true},
 		{"POST", "/v1/tasks/t_1/plan", true},
+		{"PUT", "/v1/tasks/t_1/seen", true},
 		{"GET", "/v1/tasks/t_1/terminal", true},
 		{"POST", "/v1/tasks/t_1/terminal/close", true},
 		{"GET", "/v1/agents/claude_code/login", true},

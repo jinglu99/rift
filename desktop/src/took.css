@@ -101,3 +101,49 @@
     flex-basis: 60%;
   }
 }
+
+/* What was read long ago, in one line among what waits. */
+.lread-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.lread-h > button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.lread .chev {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  color: var(--color-ink-3);
+}
+.lread .chev.open {
+  transform: rotate(90deg);
+}
+.lread .bad {
+  margin: 0 0 8px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-error);
+}
+.rp .lread {
+  border-top: 0.5px solid var(--color-separator);
+}
+.rp .lread-h,
+.rp .lread .bad {
+  padding: 0 14px;
+}
+.bd-rows .lread-h {
+  padding: 0 0 0 12px;
+}

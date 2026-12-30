@@ -2,7 +2,10 @@ import { changeFor, type Thing } from '@shared/board';
 import type { Quote } from '@shared/quote';
 import { routes } from '@shared/routes';
 import {
+  longHead,
   notTakenBack,
+  SWEEP,
+  sweepAll,
   TAKE_BACK,
   takenHead,
   takenHow,
@@ -14,9 +17,10 @@ import { taskOf } from '@shared/state';
 import type { SettledNote, Todo } from '@shared/types';
 import { missing } from '@shared/outofsight';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Small } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import { taskHref, thingHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -173,6 +177,67 @@ function Words(props: { text: string; title: string; onPress?(): void }) {
   );
 }
 
+// LongRead is what the user read before Rift took such things away by itself, in one line: children are the rows of it, for
+// them to see which those are before they have all of it go.
+export function LongRead(props: { list: Thing[]; children: ReactNode }) {
+  const c = usePalette();
+  const ask = useAsk();
+  const { putTodo } = useTaskStore();
+  const { list } = props;
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const at = useRef(false);
+  if (list.length === 0) return null;
+  const sweep = async () => {
+    if (at.current) return;
+    at.current = true;
+    setBusy(true);
+    const why = await sweepAll(list, async (t, req) => {
+      const r = await ask<Todo>(routes.changeTodo(t.device, t.id, req));
+      if (r.ok) putTodo(t.device, r.data);
+      return r.ok ? null : r.error;
+    });
+    setError(why);
+    setBusy(false);
+    at.current = false;
+  };
+  return (
+    <View>
+      <View style={styles.long}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen(!open)}
+          style={styles.longOpen}
+        >
+          <View style={open && styles.turned}>
+            <Icon name="chevron" size={16} color={c.textTertiary} />
+          </View>
+          <Text style={[styles.longText, { color: c.textSecondary }]}>
+            {longHead(list.length)}
+          </Text>
+        </Pressable>
+        <Small
+          label={SWEEP}
+          hint={longHead(list.length)}
+          disabled={busy}
+          onPress={() => void sweep()}
+        />
+      </View>
+      {error !== '' && (
+        <Text
+          accessibilityRole="alert"
+          style={[styles.small, { color: c.textError }]}
+        >
+          {error}
+        </Text>
+      )}
+      {open && props.children}
+    </View>
+  );
+}
+
 // TakenPart says on the page of a thing how it was taken away for the user.
 export function TakenPart({ t, now }: { t: Thing; now: Date }) {
   const c = usePalette();
@@ -250,6 +315,16 @@ const styles = StyleSheet.create({
     borderRadius: radius.control,
   },
   backText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  long: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  longOpen: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 52,
+  },
+  longText: { flex: 1, fontSize: 15, lineHeight: 21 },
+  turned: { transform: [{ rotate: '90deg' }] },
   part: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   quote: {
     marginTop: 6,

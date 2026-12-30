@@ -185,7 +185,7 @@ export function cardText(t: Thing, now: Date): string {
     case 'major':
       return t.major ?? '';
     case 'test':
-      return t.ready && t.ready !== lookAndSay
+      return t.ready && t.ready !== lookAndSay && !t.decide
         ? `${waitText(t)}：${t.ready}`
         : waitText(t);
     default:
@@ -363,7 +363,15 @@ export function partsOf(t: Thing): [string, string][] {
       wait === 'stopped' || wait === 'replaced' ? waitText(t) : undefined,
     ],
     ['为什么换', wait === 'replaced' ? t.replace_ask?.why : undefined],
-    ['怎么看', t.ready],
+    ['要你定', wait === 'test' ? t.decide : undefined],
+    [
+      '怎么看',
+      t.read === 'goes'
+        ? '看一下它的结论就行。看过 10 分钟后自动收走，不用点。'
+        : t.decide && t.ready === lookAndSay
+          ? undefined
+          : t.ready,
+    ],
     ['结果', place === 'finished' ? undefined : t.result],
     end && end.how !== 'done' ? [end.tag, end.text] : ['备注', note],
   ];
@@ -406,6 +414,9 @@ export const waitsFor = {
   // look is for what nobody has written how to try.
   look: '做好了，你看一下',
   test: '做好了，要你亲手试',
+  // There is nothing in it but something to read (TodoRead).
+  goes: '有结论了，看过就自动收走',
+  long: '有结论了，你早看过',
   stopped: '停下了',
   remind: '到了你说的日子',
   replaced: '有别的事接着做，问你能不能结束',
@@ -436,8 +447,11 @@ export function waitText(t: Todo): string {
   if (wait === 'stopped') return haltText(t.halt);
   if (wait === 'replaced')
     return `「${t.replace_ask?.title}」接着做了，这件可以结束吗？`;
-  if (wait === 'test' && (t.ready ?? lookAndSay) === lookAndSay)
-    return waitsFor.look;
+  if (wait === 'test') {
+    if (t.decide) return `要你定：${t.decide}`;
+    if (t.read) return waitsFor[t.read];
+    if ((t.ready ?? lookAndSay) === lookAndSay) return waitsFor.look;
+  }
   return waitsFor[wait];
 }
 
@@ -505,14 +519,16 @@ export function actsOf(t: Thing): {
         main: [{ act: 'open', label: '去看看' }],
         more: [later, drop],
       };
-    case 'test':
-      return {
-        main: [
-          { act: 'done', label: '没问题' },
-          { act: 'back', label: '还有问题' },
-        ],
-        more: [...open, later, drop],
-      };
+    case 'test': {
+      const back: BoardChoice = { act: 'back', label: '还有问题' };
+      const fine: BoardChoice = { act: 'done', label: '没问题' };
+      return t.decide && t.task_id
+        ? {
+            main: [{ act: 'open', label: '去看看' }, fine],
+            more: [back, later, drop],
+          }
+        : { main: [fine, back], more: [...open, later, drop] };
+    }
     case 'stopped':
       return {
         main: [
@@ -573,9 +589,7 @@ export function actsOf(t: Thing): {
         };
       return {
         main: [
-          ...(t.settled
-            ? [{ act: 'next' as const, label: TAKE_BACK }]
-            : []),
+          ...(t.settled ? [{ act: 'next' as const, label: TAKE_BACK }] : []),
           { act: 'back', label: '还有问题' },
         ],
         more: [...open, remove],

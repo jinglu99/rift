@@ -8,9 +8,36 @@ type SettledBy string
 const (
 	// SettledBySaid is the user's own words to a boss, which riftd found in the conversation.
 	SettledBySaid SettledBy = "said"
-	// SettledBySeen is for what was only there to be read, once the user had. Nothing does so yet.
+	// SettledBySeen is that there was nothing in it but something to read, and the user had read it: Rift does so by itself.
 	SettledBySeen SettledBy = "seen"
+	// SettledBySwept is the same for what they read before Rift did that: they had all of it taken away at once.
+	SettledBySwept SettledBy = "swept"
 )
+
+// TodoRead is what becomes of a thing that waits for the user and is only there to be read.
+type TodoRead string
+
+const (
+	// ReadGoes is that Rift takes it away a while after they have read it.
+	ReadGoes TodoRead = "goes"
+	// ReadLong is that they read it before Rift did so: it goes when they say so, with all others like it.
+	ReadLong TodoRead = "long"
+)
+
+// ReadOf is what the device of a boss knows of how the user heard what came of a task. The device that keeps the thing
+// asks for it, and decides.
+type ReadOf struct {
+	TaskID string `json:"task_id"`
+	// Shown means that all the boss said about it was on their screen as a whole, and what it said after they last wrote;
+	// Long that they had the conversation open after that, as far as was noted before there was Shown.
+	Shown bool `json:"shown,omitempty"`
+	Long  bool `json:"long,omitempty"`
+	// Asks means that something the boss said there waits for an answer, Busy that it has yet to answer them.
+	Asks bool `json:"asks,omitempty"`
+	Busy bool `json:"busy,omitempty"`
+	// Mark is another one each time they write to the boss.
+	Mark string `json:"mark"`
+}
 
 // TodoWords are words of the user in a conversation with a boss, found there by riftd.
 type TodoWords struct {
@@ -39,7 +66,7 @@ type TodoSettled struct {
 	Note  string `json:"note,omitempty"`
 }
 
-// UserAgreed is whether t is done and the user said so, by a click or in words: having read it is not that. What waits
+// UserAgreed is whether t is done and the user said so, by a click or in words: having read it, or having all that was read taken away, is not that. What waits
 // for the user's word on t goes by it.
 func (t Todo) UserAgreed() bool {
 	return t.State == TodoDone && (t.Settled == nil || t.Settled.By == SettledBySaid)

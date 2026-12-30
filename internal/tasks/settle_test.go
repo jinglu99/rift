@@ -469,6 +469,7 @@ func TestWhatCountsAsTheUsersWord(t *testing.T) {
 		"a click":       {protocol.Todo{State: protocol.TodoDone}, true},
 		"their words":   {protocol.Todo{State: protocol.TodoDone, Settled: &protocol.TodoSettled{By: protocol.SettledBySaid}}, true},
 		"only read":     {protocol.Todo{State: protocol.TodoDone, Settled: &protocol.TodoSettled{By: protocol.SettledBySeen}}, false},
+		"swept away":    {protocol.Todo{State: protocol.TodoDone, Settled: &protocol.TodoSettled{By: protocol.SettledBySwept}}, false},
 		"put aside":     {protocol.Todo{State: protocol.TodoLater, Settled: &protocol.TodoSettled{By: protocol.SettledBySaid}}, false},
 		"not wanted":    {protocol.Todo{State: protocol.TodoDropped}, false},
 		"still waiting": {protocol.Todo{State: protocol.TodoDoing, Ready: "试一下"}, false},

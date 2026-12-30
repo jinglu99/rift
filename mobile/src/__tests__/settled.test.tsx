@@ -79,6 +79,35 @@ async function begin(url: string, todo = icon()) {
 const press = (name: string | RegExp) =>
   fireEvent.press(screen.getByRole('button', { name }));
 
+describe('what is only there to be read', () => {
+  const long = { ...back, kept: undefined, read: 'long' as const };
+
+  it('goes in one line once it was read long ago, when the user says so', async () => {
+    const f = await begin('/board', long);
+    const line = '有 1 件早看过的结论';
+    expect(screen.queryByText('新图标用哪版')).toBeNull();
+    await press(line);
+    expect(screen.getByText('新图标用哪版')).toBeOnTheScreen();
+    const why = '它刚变过，不是早看过的结论了。看一下再点';
+    f.client.run.mockRejectedValueOnce(new RiftError(400, why));
+    await press(`一起收走：${line}`);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      `有 1 件没收走：${why}`,
+    );
+    const gone = icon({ settled: { by: 'swept' }, version: 6 });
+    f.reply('PATCH', `${TODOS}/x`, gone);
+    f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [gone] });
+    await press(`一起收走：${line}`);
+    expect(screen.queryByText(line)).toBeNull();
+    expect(
+      f.client.run.mock.calls
+        .map(([r]) => r)
+        .filter((r) => r.method === 'PATCH')
+        .map((r) => r.body),
+    ).toContainEqual({ version: 5, state: 'done', read: true });
+  });
+});
+
 describe('what a boss took away by the words of the user', () => {
   it('is said in the conversation, and taken back from there', async () => {
     const f = await begin('/task/nA/b1');

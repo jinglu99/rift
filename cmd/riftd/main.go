@@ -409,6 +409,7 @@ func up(v variant.Variant, args []string) error {
 	noTailnet := fs.Bool("no-tailnet", false, "do not join tailnet; use server relay only")
 	newNetwork := networkFlag(fs)
 	refresh := refreshFlag(fs)
+	readWait := readWaitFlag(fs)
 	installOpts := installFlag(fs)
 	_ = fs.Parse(args)
 
@@ -689,6 +690,8 @@ func up(v variant.Variant, args []string) error {
 			return sh.Workdirs, ok && shared && !t.Disabled[uid]
 		},
 		SelfDeviceID: selfID,
+		ReadWait:     *readWait,
+		ReadEvery:    *readWait / 5,
 		Peers:        &hub.Peers{Self: selfID, Devices: provSvc.Devices, Listed: sess.listed, Dial: provSvc.Dial},
 		Tools:        hubTools.List,
 		Terminals:    terms,

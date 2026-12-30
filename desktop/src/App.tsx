@@ -151,6 +151,7 @@ import type {
   PortMap,
   Project,
   SettledNote,
+  TodoChange,
   TodoWords,
 } from '../../shared/types';
 import { takenNow } from '../../shared/settled';
@@ -645,15 +646,20 @@ export function App(props: { onAppearance: () => void }) {
   const unchecked = useMemo(() => uncheckedTasks(boards), [boards]);
   const thingsBy = useMemo(() => taskPlaces(boards), [boards]);
   // settle ends something: what is there to be looked at is fine, or the check is not waited for. Or it takes that back.
-  const settle = useCallback(
-    async (t: Thing, act: EndAct) => {
-      const req = changeFor(t, act);
-      if (!req) return null;
+  const changeThing = useCallback(
+    async (t: Thing, req: TodoChange) => {
       const r = await window.rift.changeTodo(t.device, t.id, req);
       if (r.ok) putTodo(t.device, r.data, t);
       return r.ok ? null : r.error;
     },
     [putTodo],
+  );
+  const settle = useCallback(
+    async (t: Thing, act: EndAct) => {
+      const req = changeFor(t, act);
+      return req ? changeThing(t, req) : null;
+    },
+    [changeThing],
   );
   const setupThing = (t: Thing) => {
     setDraft({
@@ -741,6 +747,7 @@ export function App(props: { onAppearance: () => void }) {
       taken: (n: SettledNote, device: string) =>
         takenNow(n, { boards, device, online: deviceOnline }),
       takeBack: (t: Thing) => settle(t, 'next'),
+      change: changeThing,
       toWords: (w: TodoWords, device: string) => {
         const chat = taskOf(state.tasks, w.device_id || device, w.chat_id);
         if (!chat) return `${missing('那段对话', w.chat_id, look)}。`;
@@ -775,6 +782,7 @@ export function App(props: { onAppearance: () => void }) {
       panelsFor,
       lookAt,
       settle,
+      changeThing,
       look,
     ],
   );

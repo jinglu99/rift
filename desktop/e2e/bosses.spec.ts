@@ -493,6 +493,41 @@ test('the page beside a boss says what waits, and does what the user clicks', as
   await expect.poll(head).toEqual({ past: false, scrolls: false, cut: false });
 });
 
+test('what is only there to be read goes once it was, and stays once it was taken back', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box } = rig;
+  await loginWeb(page);
+  // Room for all of it: nothing here has to be scrolled to.
+  await page.setViewportSize({ width: 1440, height: 1800 });
+  await begin(page);
+  const beside = page.getByRole('complementary', { name: '右侧栏' });
+  const note = page.locator('.boss-row .s');
+  await say(
+    page,
+    '[[rift start_task {"text":"看看首页的图片","title":"查清首页为什么慢","project":"proj"}]]',
+  );
+  await expect(note).toHaveText('1 件等你', { timeout: 20_000 });
+  // Read as it is, but its boss has not said that there is nothing to decide.
+  await expect(beside).toContainText('做好了，你看一下');
+  await page.waitForTimeout(5_000);
+  await expect(note).toHaveText('1 件等你');
+
+  const { data } = await riftdCall(box.socket, 'GET', '/v1/todos');
+  const { id } = (data as TodoList).todos[0];
+  await say(page, `[[rift change_todo {"todo_id":"${id}","decide":""}]]`);
+  await expect(beside).toContainText('刚结束 1 件', { timeout: 20_000 });
+  await expect(note).toHaveText('没有在做的事');
+  await beside.getByRole('button', { name: /^刚结束/ }).click();
+  await expect(beside).toContainText('你看过，自动收走');
+  await beside
+    .getByRole('button', { name: '拿回来：查清首页为什么慢' })
+    .click();
+  await expect(note).toHaveText('1 件等你');
+  await page.waitForTimeout(6_000);
+  await expect(note).toHaveText('1 件等你');
+});
+
 test('the line between the work and the talks of a boss moves, stays there, and goes back', async () => {
   const rig = await launchWeb();
   close = rig.close;

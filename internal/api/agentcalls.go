@@ -109,7 +109,8 @@ func usersAlone(method, path string) bool {
 	reads := method == http.MethodGet || method == http.MethodHead
 	switch part[1] {
 	case "tasks":
-		return part[3] == "permissions" || part[3] == "terminal" || !reads && (part[3] == "permission_mode" || part[3] == "plan")
+		// What they have read ends things on the board (decision 0271).
+		return part[3] == "permissions" || part[3] == "terminal" || !reads && (part[3] == "permission_mode" || part[3] == "plan" || part[3] == "seen")
 	case "agents":
 		return part[3] == "login"
 	}

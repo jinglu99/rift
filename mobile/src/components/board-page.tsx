@@ -30,6 +30,7 @@ import { endedSince, inPlace } from '@shared/ended';
 import { relativeTime } from '@shared/format';
 import { columnHead, handsIn, lineSum, offBoard } from '@shared/line';
 import { projectLabels } from '@shared/projects';
+import { readLong } from '@shared/settled';
 import { routes } from '@shared/routes';
 import type { Category, Todo, TodoList } from '@shared/types';
 import { boardNotes } from '@shared/outofsight';
@@ -63,6 +64,7 @@ import { Pick } from '@/components/settings/pick';
 import { SheetSwitch } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { TextButton } from '@/components/text-button';
+import { LongRead } from '@/components/took';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { thingHref } from '@/rift/routes';
@@ -148,6 +150,27 @@ export function BoardPage() {
   };
   if (history)
     return <History keep={keep} now={now} onBack={() => setHistory(false)} />;
+  const long = readLong(cols.you, deviceOnline);
+  const show = (t: Thing) => {
+    const col = placeOf(t);
+    if (col === 'lined')
+      return view === 'cards' ? (
+        <LinedCard key={t.key} t={t} line={line} />
+      ) : (
+        <Row key={t.key} t={t} note={lineSays(t).text} bad={lineSays(t).bad} />
+      );
+    return view === 'cards' && col !== 'later' ? (
+      <Card
+        key={t.key}
+        t={t}
+        kind={at === ALL ? kindOf(t, categories) : ''}
+        now={now}
+        onAct={(a) => act(t, a)}
+      />
+    ) : (
+      <Row key={t.key} t={t} note={noteOf(t, now)} />
+    );
+  };
   return (
     <Page>
       <PageHead
@@ -284,29 +307,9 @@ export function BoardPage() {
                     )}
                   </Text>
                 )}
-                {cols[col].map((t) =>
-                  col === 'lined' ? (
-                    view === 'cards' ? (
-                      <LinedCard key={t.key} t={t} line={line} />
-                    ) : (
-                      <Row
-                        key={t.key}
-                        t={t}
-                        note={lineSays(t).text}
-                        bad={lineSays(t).bad}
-                      />
-                    )
-                  ) : view === 'cards' && col !== 'later' ? (
-                    <Card
-                      key={t.key}
-                      t={t}
-                      kind={at === ALL ? kindOf(t, categories) : ''}
-                      now={now}
-                      onAct={(a) => act(t, a)}
-                    />
-                  ) : (
-                    <Row key={t.key} t={t} note={noteOf(t, now)} />
-                  ),
+                {cols[col].filter((t) => !long.includes(t)).map(show)}
+                {col === 'you' && (
+                  <LongRead list={long}>{long.map(show)}</LongRead>
                 )}
                 {more.map((x) =>
                   view === 'cards' ? (
