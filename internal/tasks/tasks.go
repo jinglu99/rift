@@ -1710,8 +1710,8 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	t.hearing = false
 	t.silent, t.leftover, t.told = true, false, false
 	into := active(t)
-	text, files := t.withUnsaid(text, ev.Attachments)
-	atts, err := m.agentAttachments(ctx, t.t.ID, files)
+	text, refs := t.withUnsaid(text, ev.Attachments)
+	atts, err := m.agentAttachments(ctx, t.t.ID, refs)
 	if err != nil {
 		return err
 	}
@@ -1734,7 +1734,7 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	}
 	text = t.withHeard(text)
 	if t.kin.bossy() && len(ev.From) == 0 {
-		text = withAddresses(text, files)
+		text = withAddresses(text, refs)
 	}
 	if err := t.sess.Send(ctx, agent.UserInput{ID: ev.AgentMsgID, Text: text, Attachments: atts}); err != nil {
 		// A process that exited before this write reports its exit through the pump, which ends the turn;
