@@ -788,7 +788,8 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 			}
 			continue
 		}
-		if k, ok := m.kinship(o.From.TaskID); ok && o.From.DeviceID == "" {
+		// Who took over from a boss is known here; of a talk beside it that is gone only its own device knows.
+		if k, ok := m.kinship(o.From.TaskID); ok && o.From.DeviceID == "" && (o.ParentTaskID != k.parent || k.parentRole != protocol.RoleBoss) {
 			o.CategoryID = m.categoryOf(k)
 		}
 		if o.From.Answer != nil && !to.TodoAsks || o.From.Kind == protocol.MessageCut && !to.CutNotes {

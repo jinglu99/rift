@@ -613,6 +613,7 @@ func TestATalkKnowsThatWorkElsewhereWasCutOff(t *testing.T) {
 	desk, box := l.devs["desk"], l.devs["box"]
 	box.opt.Clock = b.clock
 	l.restart("box")
+	box.workdir = box.app
 	job := box.begin(t, protocol.PermissionAuto, "[[retry 0 10 100]]", lineage{parent: desk.boss.ID, device: "d_desk", giver: protocol.RoleBoss})
 	if err := desk.st.PutAway(context.Background(), store.Away{TaskID: job.ID, ParentID: desk.boss.ID, DeviceID: "d_box"}); err != nil {
 		t.Fatal(err)
