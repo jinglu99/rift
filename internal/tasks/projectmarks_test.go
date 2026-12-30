@@ -305,6 +305,26 @@ func TestAnotherAddressLetsNothingOut(t *testing.T) {
 	l.belongs("under the address of another", "work", map[string]string{"box": secret})
 }
 
+func TestAnAddressGivesNoProjectAway(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	mine, theirs := l.project("desk", "mine", "", "personal"), l.project("box", "junction", junctionRepo, "")
+	l.put("desk", "work", func(ch *protocol.CategoryChange, _ protocol.Category) { ch.Also = &[]string{mine} })
+	l.follow()
+	repoWith(t, mine, junctionRepo)
+	l.devs["desk"].m.forgetRepo(mine)
+	l.devs["desk"].m.addRepos([]protocol.Project{{Path: mine}})
+	l.follow()
+	l.belongs("one whose address an agent took", "", map[string]string{"box": theirs})
+	l.belongs("the folder that got it", "personal", map[string]string{"desk": mine})
+	if l.devs["box"].m.looksAfter("work", theirs) {
+		t.Error("a boss got to it for an address")
+	}
+	// The user still can.
+	l.take("desk", "personal", mine)
+	l.follow()
+	l.belongs("said by the user", "work", map[string]string{"desk": mine, "box": theirs})
+}
+
 func TestWorkOnAProjectThatFollowedKeepsToItsDevices(t *testing.T) {
 	l := newLan(t, "desk", "box")
 	at := map[string]string{"desk": l.project("desk", "junction", junctionRepo, ""), "box": l.project("box", "junction", junctionRepo, "")}

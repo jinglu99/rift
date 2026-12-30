@@ -749,7 +749,7 @@ func up(v variant.Variant, args []string) error {
 	}
 	markSync := &projectmarks.Syncer{Store: marks, Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial, Asks: tm.PutWith, Answer: tm.MarkKeysAt}
 	marks.Nudge, marks.Changed = func() { markSync.Sync(ctx) }, tm.ProjectsSaid
-	tm.FollowProjects()
+	go tm.FollowProjects()
 	provSvc.MayRelay, memSvc.May = tm.MayRelay, tm.MayRemember
 	// The loopback entry ends a task's process when its model requests can no longer go the way they started.
 	provSvc.EndTask = func(taskID, why string) {

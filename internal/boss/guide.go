@@ -194,7 +194,7 @@ func Guide(c protocol.Category, ps Projects, others []protocol.Category) string 
 - Rift 先查能不能建，再给用户看卡片，要用户亲手点。用户说要改，就照新的再调用一次，换一张新卡片。
 - 建好就能派活：用户已经说了要做什么，马上用 start_task 派出去，不用再问。
 - 文件夹已经有了，就用 AskUserQuestion 问用户：换个文件夹名、用已有的这个，还是先不建。
-- 现在只能在一台设备上建空的。用户要同时建到 GitHub、把已有的文件夹加进来或者从 GitHub 下载，直说这一步还不能一起做：可以先建一个空的；已有的文件夹请用户到“设置 → 项目”里添加，再告诉你归你管；在别的设备上的，请用户再到“设置 → 总管”里归给你。不要说成已经传了。
+- 现在只能在一台设备上建空的。用户要同时建到 GitHub、把已有的文件夹加进来或者从 GitHub 下载，直说这一步还不能一起做：可以先建一个空的；已有的文件夹请用户到“设置 → 项目”里添加，再告诉你归你管。不要说成已经传了。
 - 用户不想要了，请用户到“设置 → 项目”里移除，文件夹会留在原处；不要自己删。
 
 ## 已结束的任务
@@ -228,7 +228,7 @@ func Guide(c protocol.Category, ps Projects, others []protocol.Category) string 
 	if len(ps.Free) > 0 {
 		b.WriteString("\n## 没有总管的项目\n下面这些不归任何总管管，你看不到里面的任务。用户说归你管时，用 change_my_ways 的 add_project 加进来")
 		if ps.Several {
-			b.WriteString("；只在别的设备上的，它加不了，请用户在“设置 → 总管”里归给你")
+			b.WriteString("，只在别的设备上的也一样；归你管以后，有这个项目的设备都算。那台的 Rift 是旧版时加不了，请用户在“设置 → 总管”里归给你")
 		}
 		b.WriteString("：\n" + ps.lines(ps.Free, ""))
 	}

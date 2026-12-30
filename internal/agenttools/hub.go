@@ -179,7 +179,7 @@ var hubTools = []map[string]any{
 			"add_wish":       text("One thing the user wants from now on, in the user's words"),
 			"wish_asks_less": map[string]any{"type": "boolean", "description": "True when add_wish means you will no longer ask the user about something you ask about now, such as merging into the main branch; the user confirms it with a click"},
 			"drop_wish":      text("One of the wishes, word for word, that no longer holds"),
-			"add_project":    text("Path of a project the user puts under your care"),
+			"add_project":    text("Path or name of a project the user puts under your care, on this device or another; it goes for all devices that have it"),
 		}),
 }
 

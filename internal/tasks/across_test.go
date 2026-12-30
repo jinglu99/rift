@@ -288,11 +288,9 @@ func TestWhatIsElsewhereIsSaidToBe(t *testing.T) {
 	})
 	_, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubTodoAdd, Todo: &protocol.TodoChange{Title: ptr("换个首页"), Project: ptr("junction")}})
 	refused(t, "a thing for the board", err, "归你管，在「box」上")
-	for name, want := range map[string]string{"loose": "在「box」上", "junction": "归你管，在「box」上"} {
-		d.lockBoss(t, func(x *task) { d.m.approveHub(x, "mcp__rift__change_my_ways", map[string]any{"add_project": name}) })
-		_, err = l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubWays, Ways: &protocol.WaysChange{AddProject: name}})
-		refused(t, "taking on "+name, err, want)
-	}
+	d.lockBoss(t, func(x *task) { d.m.approveHub(x, "mcp__rift__change_my_ways", map[string]any{"add_project": "junction"}) })
+	_, err = l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubWays, Ways: &protocol.WaysChange{AddProject: "junction"}})
+	refused(t, "taking on what it has", err, "归你管，在「box」上")
 }
 
 // A device with an older Rift is not asked, and what it says of having no such project is not passed on as if it went

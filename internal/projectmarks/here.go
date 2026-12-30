@@ -16,13 +16,15 @@ func none(field string) string {
 }
 
 // Take notes what the device has of the project at path, by field: what differs from when it was looked at last the user
-// changed here since, and all devices go by it from now on. What it had before it was ever looked at, or as another
-// project, counts only where nobody has said anything yet. fresh are the fields that is so for.
+// changed here since, and all devices go by it from now on. What it had before it was ever looked at counts only where
+// nobody has said anything yet, and what it had as another project for nothing: an agent can give a folder another
+// address, which must not say anything of the project that has it. fresh are the fields that is not from the user for.
 func (s *Store) Take(path, project string, has map[string]string) (fresh map[string]bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	h, met := s.here[path]
-	met = met && h.Project == project
+	moved := met && h.Project != project
+	met = met && !moved
 	fresh = map[string]bool{}
 	save, news := s.own(), false
 	had := maps.Clone(h.Had)
@@ -33,7 +35,7 @@ func (s *Store) Take(path, project string, has map[string]string) (fresh map[str
 			before, known = none(f), true
 		}
 		fresh[f] = !met || !known
-		if fresh[f] && text == none(f) || !fresh[f] && text == before {
+		if fresh[f] && (moved || text == none(f)) || !fresh[f] && text == before {
 			continue
 		}
 		said, err := s.say(project, f, text, fresh[f])

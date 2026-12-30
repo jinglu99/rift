@@ -62,6 +62,23 @@ func (m *Manager) markKey(path string, all map[string]protocol.Project) (string,
 	}
 }
 
+// meetRepos has the repositories nobody asked for yet read at the same time.
+func (m *Manager) meetRepos(projects []protocol.Project) {
+	m.repoMu.Lock()
+	unread := slices.DeleteFunc(slices.Clone(projects), func(p protocol.Project) bool { return m.repoCache[p.Path] != nil })
+	m.repoMu.Unlock()
+	if len(unread) == 0 {
+		return
+	}
+	m.addRepos(unread)
+	for _, p := range unread {
+		if p.Repo == "" {
+			// One just added may be about to get its repository: whoever asks next is not to be told of this answer.
+			m.forgetRepo(p.Path)
+		}
+	}
+}
+
 // departed is whether a device is known to be none of the account's any more.
 func (m *Manager) departed(device string) bool {
 	return m.opt.Peers != nil && !m.opt.Peers.Unlisted() && m.self() != "" && !slices.ContainsFunc(m.opt.Peers.List(), func(d protocol.Device) bool { return d.Info.DeviceID == device })
@@ -102,6 +119,7 @@ func (m *Manager) FollowProjects() {
 	m.followMu.Lock()
 	defer m.followMu.Unlock()
 	projects := m.opt.Workdirs.Projects()
+	m.meetRepos(projects)
 	keys := m.markKeys(projects)
 	copies := map[string]int{}
 	for _, key := range keys {

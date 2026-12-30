@@ -377,6 +377,7 @@ describe('projects', () => {
       {
         path: '/code/web',
         name: '官网',
+        name_was: '',
         init_script: 'npm ci && npm run gen',
         agent_startup_env: {
           'claude-code': { script: 'export C=3', no_inherit: true },
