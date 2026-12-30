@@ -89,6 +89,8 @@ export type State = {
   heard: Record<string, true>;
   // Counts up whenever a device's board may have changed.
   boards: Record<string, number>;
+  // Counts how often what is set for the projects of a device changed, or may have while it was not heard.
+  marked: Record<string, number>;
 };
 
 export const initialState: State = {
@@ -102,6 +104,7 @@ export const initialState: State = {
   gone: {},
   heard: {},
   boards: {},
+  marked: {},
 };
 
 // ofDevice says whether a task key belongs to device.
@@ -167,6 +170,11 @@ const boardMoved = (s: State, device: string): State => ({
   boards: { ...s.boards, [device]: (s.boards[device] ?? 0) + 1 },
 });
 
+const markedAgain = (s: State, device: string): State => ({
+  ...s,
+  marked: { ...s.marked, [device]: (s.marked[device] ?? 0) + 1 },
+});
+
 export type Action =
   | { type: 'notice'; notice: DeviceNotice }
   | { type: 'connection'; connection: Connection }
@@ -228,8 +236,14 @@ export function reduce(s: State, a: Action): State {
   }
   if (n.kind === 'removed') return gone(s, [taskKey(n.device, n.task_id)]);
   if (n.kind === 'todos') return boardMoved(s, n.device);
+  if (n.kind === 'projects') return markedAgain(s, n.device);
   if (n.kind === 'synced') {
     s = boardMoved(s, n.device);
+    // Whoever connects for the first time reads them anyway.
+    s =
+      s.marked[n.device] === undefined
+        ? { ...s, marked: { ...s.marked, [n.device]: 0 } }
+        : markedAgain(s, n.device);
     const listed = new Set(n.task_ids.map((id) => taskKey(n.device, id)));
     return gone(
       s,

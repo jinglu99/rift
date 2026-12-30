@@ -96,6 +96,50 @@ describe('createWebRift', () => {
       return json(200, body ?? {});
     });
 
+  it('asks and tells every device that is there what is set for projects on all', async () => {
+    const calls: string[] = [];
+    const info = (id: string) => ({ device_id: id, name: id });
+    const newer = (id: string, over = {}) =>
+      own(id, { info: { ...info(id), shares_projects: true }, ...over });
+    const { d } = deps({
+      fetch: vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/web/api/v1/devices')
+          return json(200, [
+            newer('desk'),
+            newer('box'),
+            own('old'),
+            newer('off', { online: false }),
+            newer('friend', { mine: false }),
+          ]);
+        calls.push(`${init?.method} ${url} ${init?.body ?? ''}`);
+        return json(200, [
+          {
+            project: 'repo:a#',
+            muted: url.includes('/box/'),
+            rev: url.includes('/box/') ? 2 : 1,
+          },
+        ]);
+      }),
+    });
+    const rift = createWebRift(d);
+    expect(await rift.projectMarks()).toMatchObject({
+      ok: true,
+      data: [{ project: 'repo:a#', muted: true, rev: 2 }],
+    });
+    expect(calls).toEqual([
+      'GET /web/api/v1/devices/box/v1/project-marks ',
+      'GET /web/api/v1/devices/desk/v1/project-marks ',
+    ]);
+    calls.length = 0;
+    await rift.muteProjects({ projects: ['repo:a#'], muted: true });
+    expect(calls).toEqual(
+      ['box', 'desk'].map(
+        (id) =>
+          `PUT /web/api/v1/devices/${id}/v1/project-marks {"projects":["repo:a#"],"muted":true}`,
+      ),
+    );
+  });
+
   it('reads and edits providers through the online computer most providers call home', async () => {
     const calls: [string, string | undefined, unknown][] = [];
     const { d } = deps({

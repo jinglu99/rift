@@ -237,6 +237,8 @@ const rift: Rift = {
   todoTalk: (device, id) => ipcRenderer.invoke('riftd:todo-talk', device, id),
   askTodo: (device, id, text) =>
     ipcRenderer.invoke('riftd:ask-todo', device, id, text),
+  projectMarks: () => ipcRenderer.invoke('riftd:project-marks'),
+  muteProjects: (req) => ipcRenderer.invoke('riftd:mute-projects', req),
   categories: (device) => ipcRenderer.invoke('riftd:categories', device),
   makeCategory: (device, req) =>
     ipcRenderer.invoke('riftd:make-category', device, req),

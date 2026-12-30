@@ -180,6 +180,7 @@ function Form(props: {
   const ask = useAsk();
   const store = useTaskStore();
   const [name, setName] = useState(project.default_name ? '' : project.name);
+  const [nameWas, setNameWas] = useState(name);
   const [branch, setBranch] = useState(project.default_branch ?? '');
   const [script, setScript] = useState(project.init_script ?? '');
   const [env, setEnv] = useState(project.agent_startup_env ?? {});
@@ -209,6 +210,7 @@ function Form(props: {
       routes.updateProject(device, {
         path: project.path,
         name: name.trim() ? name : '',
+        name_was: nameWas,
         init_script: script,
         agent_startup_env: env,
         ...(group ? { group } : {}),
@@ -218,6 +220,7 @@ function Form(props: {
     setBusy(false);
     if (!r.ok) return setError(r.error);
     setName(r.data.default_name ? '' : r.data.name);
+    setNameWas(r.data.default_name ? '' : r.data.name);
     setEnv(r.data.agent_startup_env ?? {});
     setBranch(r.data.default_branch ?? '');
     await props.onChanged();

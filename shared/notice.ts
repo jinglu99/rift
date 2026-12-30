@@ -13,7 +13,9 @@ export type Notice =
   | { kind: 'synced'; task_ids: string[] }
   | { kind: 'removed'; task_id: string }
   // The device's board changed, and is to be read again.
-  | { kind: 'todos' };
+  | { kind: 'todos' }
+  // What the user set for projects changed there, and is to be read again.
+  | { kind: 'projects' };
 
 // device is '' for the device the client talks to directly, otherwise a device ID.
 export type DeviceNotice = Notice & { device: string };

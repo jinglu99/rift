@@ -450,9 +450,13 @@ describe('the menu of a project', () => {
   };
 
   it('silences and hides it, which settings take back', async () => {
-    await open();
+    const f = await open();
     await button('消息免打扰');
     expect([...mutedProjects.get()]).toHaveLength(1);
+    // All other devices are to know.
+    expect(f.sent('PUT /v1/project-marks')).toEqual([
+      { projects: ['dir:nA:/code/web'], muted: true },
+    ]);
     expect(screen.getByTestId('group')).toHaveAccessibleName(/免打扰/);
     await fireEvent(screen.getByTestId('group'), 'longPress');
     await button('取消免打扰');

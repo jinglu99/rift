@@ -27,6 +27,9 @@ type WatchSettings struct {
 	Enabled bool `json:"enabled"`
 	// Muted are projects by the keys of placeKey in shared/sameproject.ts.
 	Muted []string `json:"muted"`
+	// Projects says, by the same keys, what each goes by on all devices (markKeys in shared/projectmarks.ts): what the
+	// user said of it on any of them counts for more than Muted.
+	Projects map[string]string `json:"projects,omitempty"`
 	// Viewing is the device/task on screen now, which needs no telling.
 	Viewing string `json:"viewing"`
 }
@@ -44,7 +47,11 @@ type Watcher struct {
 	devices func() []protocol.Device
 	open    func(ctx context.Context, device string) (io.ReadCloser, error)
 	notify  func(Change)
-	file    string
+	// muted is what the user said of a project on any device; hear has a device asked for what was said there. Either may
+	// be nil.
+	muted func(project string) (muted, said bool)
+	hear  func(ctx context.Context, device string)
+	file  string
 
 	mu       sync.Mutex
 	settings WatchSettings
@@ -71,6 +78,7 @@ type watched struct {
 func (n *Node) Watch(ctx context.Context, file string, s WatchSettings, notify func(Change)) *Watcher {
 	client := &http.Client{Transport: &http.Transport{}}
 	w := &Watcher{
+		muted: n.marks.Store.Muted, hear: n.hearMarks,
 		devices: func() []protocol.Device {
 			if o := n.get(); o != nil {
 				return o.dir.List()
@@ -169,6 +177,9 @@ func (w *Watcher) follow(ctx context.Context, device string) {
 		return
 	}
 	defer body.Close()
+	if w.hear != nil {
+		w.hear(ctx, device)
+	}
 	lines := bufio.NewScanner(body)
 	lines.Buffer(nil, 8<<20)
 	event := ""
@@ -188,6 +199,11 @@ func (w *Watcher) follow(ctx context.Context, device string) {
 			var t protocol.Task
 			if json.Unmarshal([]byte(data), &t) == nil {
 				w.see(ctx, device, t)
+			}
+		case "projects":
+			if w.hear != nil {
+				w.hear(ctx, device)
+				idle.Reset(quiet)
 			}
 		case "removed":
 			var t protocol.TaskRemoved
@@ -257,7 +273,23 @@ func (w *Watcher) off(device string, t protocol.Task) bool {
 	if project == "" {
 		project = t.Workdir
 	}
-	return !w.settings.Enabled || slices.Contains(w.settings.Muted, "dir:"+device+":"+project)
+	key := "dir:" + device + ":" + project
+	if !w.settings.Enabled {
+		return true
+	}
+	if w.muted != nil {
+		if muted, said := w.muted(orKey(w.settings.Projects[key], key)); said {
+			return muted
+		}
+	}
+	return slices.Contains(w.settings.Muted, key)
+}
+
+func orKey(known, key string) string {
+	if known != "" {
+		return known
+	}
+	return key
 }
 
 // toldKept is how many sleeps and restarts are remembered as told of.

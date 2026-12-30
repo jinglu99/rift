@@ -229,6 +229,7 @@ export function BossSettings(props: {
       }
       const r = await window.rift.updateCategory(p.own.at, there.id, {
         projects: toggled(there.projects, p.path, !!to),
+        projects_were: there.projects,
       });
       if (!r.ok) return setError(`${p.own.name}：${r.error}`);
       await load(p.own.at);
@@ -242,6 +243,7 @@ export function BossSettings(props: {
       if (!there) continue;
       const r = await window.rift.updateCategory(p.own.at, there.id, {
         also: toggled(there.also ?? [], p.path, on),
+        also_were: there.also ?? [],
       });
       if (!r.ok) return setError(`${p.own.name}：${r.error}`);
       // An older riftd leaves it as it was without a word.

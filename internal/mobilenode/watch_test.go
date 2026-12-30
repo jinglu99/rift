@@ -30,7 +30,7 @@ type station struct {
 	lines *io.PipeWriter
 }
 
-func watch(t *testing.T, file string, s WatchSettings) *station {
+func watch(t *testing.T, file string, s WatchSettings, edit ...func(*Watcher)) *station {
 	t.Helper()
 	st := &station{out: make(chan *io.PipeWriter, 8), told: make(chan string, 16), file: file}
 	st.w = &Watcher{
@@ -51,6 +51,9 @@ func watch(t *testing.T, file string, s WatchSettings) *station {
 		},
 		notify: func(c Change) { st.told <- fmt.Sprintf("%s/%s %s：%s", c.Device, c.Task, c.Title, c.Body) },
 		file:   file, settings: s,
+	}
+	for _, f := range edit {
+		f(st.w)
 	}
 	st.w.load()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -234,5 +237,39 @@ func TestOneSleepIsToldOfOnce(t *testing.T) {
 	s.task("e", protocol.TaskInterrupted, 1, before, cut("night"))
 	if got := s.heard(t); len(got) != 0 {
 		t.Fatalf("told again after a restart: %q", got)
+	}
+}
+
+func TestWatchGoesByWhatWasSaidOnAnyDevice(t *testing.T) {
+	const web, open = "repo:github.com/me/web#", "repo:github.com/me/open#"
+	said := map[string]bool{}
+	asked := 0
+	s := watch(t, filepath.Join(t.TempDir(), "w.json"), WatchSettings{Enabled: true, Muted: []string{"dir:d1:/open", "dir:d1:/own"},
+		Projects: map[string]string{"dir:d1:/web": web, "dir:d1:/open": open, "dir:d1:/own": "repo:github.com/me/own#"}}, func(w *Watcher) {
+		w.muted = func(p string) (bool, bool) { on, ok := said[p]; return on, ok }
+		w.hear = func(_ context.Context, device string) {
+			// With the connection there is nothing yet; then it is that one is muted and the other no longer.
+			if asked++; asked > 1 {
+				said[web], said[open] = true, false
+			}
+		}
+	})
+	in := func(dir string) func(*protocol.Task) { return func(x *protocol.Task) { x.Workdir = dir } }
+	for _, id := range []string{"web", "open", "own"} {
+		s.task(id, protocol.TaskRunning, 1, before, in("/"+id))
+	}
+	s.task("web", protocol.TaskIdle, 2, before, in("/web"))
+	want := []string{"d1/web 任务 web：这一轮做完了"}
+	if got := s.heard(t); !slices.Equal(got, want) {
+		t.Fatalf("before the user said anything: told %q, want %q", got, want)
+	}
+	fmt.Fprint(s.lines, "event: projects\ndata: {}\n\n")
+	// Right after it: what the user said counts already.
+	s.task("web", protocol.TaskWaiting, 3, before, in("/web"))
+	s.task("open", protocol.TaskIdle, 2, before, in("/open"))
+	s.task("own", protocol.TaskIdle, 2, before, in("/own"))
+	want = []string{"d1/open 任务 open：这一轮做完了"}
+	if got := s.heard(t); !slices.Equal(got, want) || asked != 2 {
+		t.Fatalf("told %q, want %q; asked %d times", got, want, asked)
 	}
 }

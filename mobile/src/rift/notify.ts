@@ -4,7 +4,6 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { local } from './local';
-import { mutedProjects } from './marks';
 import { useSession, useUser } from './session';
 import { useTaskStore } from './tasks';
 
@@ -62,15 +61,19 @@ export function useNotifying(viewing: string | undefined) {
   const { notifier } = useSession();
   const user = useUser();
   const { enabled, background } = useNotifyPrefs();
-  const muted = mutedProjects.useAll();
   const active = useActive();
-  const { state, me, deviceOnline } = useTaskStore();
+  const { state, me, deviceOnline, muted, markKeys } = useTaskStore();
 
   const seeing = (active && viewing) || '';
+  // The node writes them down each time, and every word of a task makes them anew.
+  const quiet = JSON.stringify({
+    muted: [...muted],
+    projects: Object.fromEntries(markKeys),
+  });
   useEffect(() => {
-    notifier?.set({ enabled, muted: [...muted], viewing: seeing });
+    notifier?.set({ enabled, ...JSON.parse(quiet), viewing: seeing });
     if (seeing) notifier?.dismiss(seeing);
-  }, [notifier, enabled, muted, seeing]);
+  }, [notifier, enabled, quiet, seeing]);
 
   // A service can only be started while the app is on screen, so it is there before the app is put away.
   const stays = background && !!notifier?.background;

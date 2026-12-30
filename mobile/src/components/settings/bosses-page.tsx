@@ -131,6 +131,7 @@ export function BossesPage() {
       const e = await run(
         routes.updateCategory(p.own.at, there.id, {
           projects: toggled(there.projects, p.path, !!to),
+          projects_were: there.projects,
         }),
         p.own.at,
       );
@@ -146,6 +147,7 @@ export function BossesPage() {
       const e = await run(
         routes.updateCategory(p.own.at, there.id, {
           also: toggled(there.also ?? [], p.path, yes),
+          also_were: there.also ?? [],
         }),
         p.own.at,
         // An older riftd leaves it as it was without a word.

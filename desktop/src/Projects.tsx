@@ -257,6 +257,7 @@ export function ProjectSettings(props: {
   const { project, device } = props;
   const local = device === '';
   const [name, setName] = useState(project.default_name ? '' : project.name);
+  const [nameWas, setNameWas] = useState(name);
   const [branch, setBranch] = useState(project.default_branch ?? '');
   const [script, setScript] = useState(project.init_script ?? '');
   const [agentEnv, setAgentEnv] = useState<
@@ -295,6 +296,7 @@ export function ProjectSettings(props: {
     const r = await window.rift.updateProject(device, {
       path: project.path,
       name: nextName.trim() ? nextName : '',
+      name_was: nameWas,
       init_script: script,
       agent_startup_env: agentEnv,
       ...(group ? { group } : {}),
@@ -306,6 +308,7 @@ export function ProjectSettings(props: {
       return;
     }
     setName(r.data.default_name ? '' : r.data.name);
+    setNameWas(r.data.default_name ? '' : r.data.name);
     setAgentEnv(r.data.agent_startup_env ?? {});
     setBranch(r.data.default_branch ?? '');
     setSaved(true);

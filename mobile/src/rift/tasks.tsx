@@ -59,6 +59,7 @@ import { useBoards } from './use-boards';
 import { useCategories } from './use-categories';
 import { useDevices } from './use-devices';
 import { useLastSeen } from './use-last-seen';
+import { type ProjectMarks, useMarks } from './use-marks';
 import { useProjects } from './use-projects';
 import { useResumeGrace } from './use-resume-grace';
 import { type SeenStore, useSeen } from './use-seen';
@@ -83,6 +84,10 @@ export type TaskStore = {
   projects: Record<string, ListedProject[] | undefined>;
   // Which folders on which devices are one project, by placeKey.
   same: Map<string, SameProject>;
+  // Of which places the user wants to hear nothing, by placeKey, and what each goes by on all devices.
+  muted: ReadonlySet<string>;
+  markKeys: ReadonlyMap<string, string>;
+  mute: ProjectMarks['mute'];
   reloadProjects(device: string): void;
   // What the business on each of the user's own devices is sorted into, once it has told.
   categories: DeviceCategories;
@@ -205,7 +210,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const me = account?.account?.user_id ?? '';
   const user = useUser();
   const { seen, see, dismiss, changing } = useSeen(user);
-  const { names, listed: projects } = useLastSeen({
+  const { names, listed } = useLastSeen({
     user,
     client,
     serverOnline: !!account?.server_online,
@@ -227,6 +232,15 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     (id: string) => !!devices?.some((d) => d.info.device_id === id && d.online),
     [devices],
   );
+  const { projects, muted, markKeys, mute } = useMarks({
+    client,
+    devices,
+    tasks: state.tasks,
+    listed,
+    marked: state.marked,
+    online: deviceOnline,
+    reload: reloadProjects,
+  });
   const tellSeen = useMemo(
     () =>
       client &&
@@ -326,6 +340,9 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       deviceOnline,
       projects,
       same,
+      muted,
+      markKeys,
+      mute,
       reloadProjects,
       categories,
       putCategories,
@@ -449,6 +466,9 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       deviceOnline,
       projects,
       same,
+      muted,
+      markKeys,
+      mute,
       reloadProjects,
       categories,
       putCategories,
