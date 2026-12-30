@@ -84,6 +84,14 @@ describe('a thing of a device that is away', () => {
     ['is stuck', { ...doing, card: { blocked: '缺密钥' } }, '卡住了：缺密钥'],
     ['is finished', { ...doing, shows: 'finished' }, '做完了，还没检查'],
     ['is next', { why: '好找' }, '还没人做'],
+    [
+      'goes to another device',
+      {
+        why: '好找',
+        moving: { device_id: 'd2', task_id: 't_1', at, device: '客厅电脑' },
+      },
+      '正在交给「客厅电脑」',
+    ],
     ['is agreed to', { approved: true, major: 'x' }, '你同意了，还没开始'],
     ['is put aside', { state: 'later', column: 'later' }, '暂时不做'],
     [

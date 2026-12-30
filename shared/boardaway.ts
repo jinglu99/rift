@@ -3,6 +3,7 @@ import {
   type Boards,
   endActs,
   haltText,
+  movingText,
   type Off,
   openColumns,
   placeOf,
@@ -29,6 +30,8 @@ export const reachable = (
 export const seenAt = (off: Off, now: Date): string => clockTime(off.at, now);
 
 function how(t: Thing): string {
+  const moving = movingText(t);
+  if (moving) return moving.now;
   switch (placeOf(t)) {
     case 'you':
       switch (waitOf(t)) {
