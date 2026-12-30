@@ -35,7 +35,8 @@ const rift: Rift = {
   panelWindows: {
     show: (key, cmd) => ipcRenderer.invoke('rift:panels-show', key, cmd),
     close: (key) => ipcRenderer.invoke('rift:panels-close', key),
-    openTask: (key) => ipcRenderer.invoke('rift:panels-open-task', key),
+    openTask: (key, quote) =>
+      ipcRenderer.invoke('rift:panels-open-task', key, quote),
     onOpen: (cb) => {
       const h = (_e: IpcRendererEvent, keys: string[]) => cb(keys);
       ipcRenderer.on('rift:panels-open', h);
@@ -328,7 +329,8 @@ const rift: Rift = {
   notify: (note) => ipcRenderer.invoke('rift:notify', note),
   setBadge: (text) => ipcRenderer.invoke('rift:badge', text),
   onOpenTask: (fn) => {
-    const h = (_e: IpcRendererEvent, key: string) => fn(key);
+    const h = (_e: IpcRendererEvent, key: string, quote?: string) =>
+      fn(key, quote);
     ipcRenderer.on('rift:open-task', h);
     return () => {
       ipcRenderer.off('rift:open-task', h);

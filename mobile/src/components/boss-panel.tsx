@@ -1,4 +1,4 @@
-import { changeFor, doingNow, GO_ON } from '@shared/board';
+import { changeFor, GO_ON } from '@shared/board';
 import type { Boss } from '@shared/bosses';
 import {
   bossPanelName,
@@ -10,11 +10,12 @@ import {
   panelTasks,
   type TalkRow,
 } from '@shared/bosspanel';
-import { type BossRow, bossWork } from '@shared/bosswork';
+import type { BossRow } from '@shared/bosswork';
+import { workAt, workQuote } from '@shared/workquote';
 import { isCut } from '@shared/cutoff';
 import { routes } from '@shared/routes';
 import { isUnseen, unreadOf } from '@shared/seen';
-import { type DeviceTask, pendingRequests } from '@shared/state';
+import type { DeviceTask } from '@shared/state';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -32,7 +33,8 @@ import { UnseenDot } from '@/components/unseen-dot';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useAsk } from '@/rift/use-ask';
-import { useNow } from '@/rift/use-now';
+import { useQuotes } from '@/rift/use-quoting';
+import { useWork } from '@/rift/use-work';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -40,20 +42,25 @@ import { usePalette } from '@/theme/use-palette';
 // 0228).
 function useBossPanel(boss: Boss) {
   const store = useTaskStore();
-  const { boards, deviceOnline: online, me, seen } = store;
-  const now = useNow();
-  const work = bossWork(boss, boards, online);
+  const { deviceOnline: online, me, seen } = store;
+  const { work, facts } = useWork(boss)!;
+  const { now } = facts;
   const talks = panelTalks(boss, {
     online,
     unseen: (t) => isUnseen(t, me, seen),
     now,
   });
-  return { store, now, work, talks };
+  return { store, facts, work, talks };
 }
 
 // BossPanelButton leads to the work of a boss and the talks beside it, and says how much of it waits for the user.
 export function BossPanelButton(props: {
   boss: Boss;
+  // The conversation it is beside, where what is quoted goes.
+  here: DeviceTask;
+  // Why nothing can be quoted now, or ''.
+  noQuote: string;
+  onQuoted(): void;
   // Its device is away.
   blocked: boolean;
   onTalkAside(): void;
@@ -81,31 +88,22 @@ export function BossPanelButton(props: {
           {call?.text ?? bossPanelName}
         </Text>
       </Pressable>
-      {open && (
-        <BossPanel
-          boss={props.boss}
-          blocked={props.blocked}
-          onTalkAside={props.onTalkAside}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      {open && <BossPanel {...props} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function BossPanel(props: {
-  boss: Boss;
-  blocked: boolean;
-  onTalkAside(): void;
-  onClose(): void;
-}) {
+function BossPanel(
+  props: Parameters<typeof BossPanelButton>[0] & { onClose(): void },
+) {
   const c = usePalette();
   const { boss } = props;
-  const { store, now, work, talks } = useBossPanel(boss);
-  const { boards, deviceName, deviceOnline, state, putTodo, send } = store;
+  const { store, facts, work, talks } = useBossPanel(boss);
+  const { putTodo, send } = store;
   const { seen } = store;
   const ask = useAsk();
   const goOn = useGoOn();
+  const quoting = useQuotes(props.here.key);
   const openMenu = useTaskMenu();
   const [allFinished, setAllFinished] = useState(false);
   const [allDone, setAllDone] = useState(false);
@@ -125,15 +123,15 @@ function BossPanel(props: {
   };
   const goOnWith = (t: DeviceTask) =>
     isCut(t) ? goOn(t) : send(t.device, t.id, GO_ON);
+  const quote = (r: BossRow) => {
+    const i = workAt(quoting.quotes, r.task.id);
+    if (i >= 0) return quoting.remove(i);
+    quoting.add([workQuote(r, facts)]);
+    props.onClose();
+    props.onQuoted();
+  };
   const row = (r: BossRow) => {
-    const p = panelRow(r, {
-      boss,
-      online: deviceOnline,
-      deviceName,
-      doing: (id) => doingNow(boards, id),
-      asks: (t) => pendingRequests(state.events[t.key] ?? [])[0],
-      now,
-    });
+    const p = panelRow(r, facts);
     return (
       <WorkRow
         // What was asked of it is over once it has changed.
@@ -141,6 +139,9 @@ function BossPanel(props: {
         row={p}
         onOpen={() => go(r.task, 'asked')}
         act={() => (p.act?.does === 'settle' ? settle(r) : goOnWith(r.task))}
+        quoted={workAt(quoting.quotes, r.task.id) >= 0}
+        noQuote={props.noQuote}
+        onQuote={() => quote(r)}
       />
     );
   };
@@ -323,9 +324,12 @@ function WorkRow(props: {
   row: PanelRow;
   onOpen(): void;
   act(): Promise<string | null>;
+  quoted: boolean;
+  noQuote: string;
+  onQuote(): void;
 }) {
   const c = usePalette();
-  const { task: t, look, text, bad, act } = props.row;
+  const { task: t, name, look, text, bad, act } = props.row;
   // It stays off once it was done, until what comes of it is here.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -346,7 +350,7 @@ function WorkRow(props: {
     <View style={[styles.work, { borderBottomColor: c.separator }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${t.title}，${error || text}`}
+        accessibilityLabel={`${name}，${error || text}`}
         onPress={props.onOpen}
         style={({ pressed }) => [styles.open, { opacity: pressed ? 0.5 : 1 }]}
       >
@@ -362,7 +366,7 @@ function WorkRow(props: {
               { color: dim ? c.textSecondary : c.text },
             ]}
           >
-            {t.title}
+            {name}
           </Text>
           <Text
             numberOfLines={2}
@@ -375,21 +379,46 @@ function WorkRow(props: {
             {error || text}
           </Text>
         </View>
-        {!act && <Icon name="chevron" size={16} color={c.textTertiary} />}
       </Pressable>
-      {act && (
-        <Small
-          label={act.label}
-          hint={t.title}
-          disabled={busy}
-          onPress={act.does === 'open' ? props.onOpen : () => void run()}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`引用：${name}`}
+        accessibilityHint={props.noQuote || undefined}
+        accessibilityState={{
+          selected: props.quoted,
+          disabled: !!props.noQuote,
+        }}
+        disabled={!!props.noQuote}
+        onPress={props.onQuote}
+        style={({ pressed }) => [
+          styles.quote,
+          props.quoted && { backgroundColor: c.cta },
+          { opacity: pressed || props.noQuote ? 0.5 : 1 },
+        ]}
+      >
+        <Icon
+          name="quote"
+          size={18}
+          color={props.quoted ? c.ctaText : c.textTertiary}
         />
-      )}
+      </Pressable>
+      <View style={styles.end}>
+        {act ? (
+          <Small
+            label={act.label}
+            hint={name}
+            disabled={busy}
+            onPress={act.does === 'open' ? props.onOpen : () => void run()}
+          />
+        ) : (
+          <Icon name="chevron" size={16} color={c.textTertiary} />
+        )}
+      </View>
     </View>
   );
 }
 
-function LookMark({ look }: { look: Look }) {
+export function LookMark({ look }: { look: Look }) {
   const c = usePalette();
   switch (look) {
     case 'asks':
@@ -451,6 +480,15 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   mark: { width: 18, alignItems: 'center' },
+  quote: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.control,
+  },
+  // One column for what there is to do, so that the one for quoting is straight.
+  end: { minWidth: 72, alignItems: 'flex-end' },
   name: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
   plain: { fontWeight: '400' },
   talks: {

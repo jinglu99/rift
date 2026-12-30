@@ -9,7 +9,12 @@ import {
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
 import { sentLine, sentState } from '../../shared/bosspanel';
 import { type Report, reportsOf, taskIn } from '../../shared/bossreply';
-import { type BossRow, type BossWork, olderText } from '../../shared/bosswork';
+import {
+  type BossRow,
+  type BossWork,
+  calledOn,
+  olderText,
+} from '../../shared/bosswork';
 import { bossFolds, type Fold, isFolded } from '../../shared/foldall';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
@@ -124,7 +129,13 @@ export function Bosses(props: {
             {open && some && (
               <div className="boss-under">
                 {[
-                  ...talks.map((task): BossRow => ({ task, yours: false })),
+                  ...talks.map(
+                    (task): BossRow => ({
+                      task,
+                      name: task.title,
+                      yours: false,
+                    }),
+                  ),
                   ...first,
                   ...(all ? rest : []),
                 ].map(({ task: t, ...r }) => (
@@ -207,6 +218,8 @@ export const OtherTasks = createContext<{
   doing?: (id: string) => string;
   // Where the board has what a task does.
   placeOf?: (id: string) => TodoColumn | undefined;
+  // What the board calls what a task does.
+  nameOf?: (id: string) => string | undefined;
   online: (device: string) => boolean;
   // asked leads to what the task waits for, when it does.
   open: (key: string, at?: 'asked') => void;
@@ -237,9 +250,13 @@ export const TaskFacts = (props: {
 // Handed is the line about what a turn gave away, and how each stands on a click; what there is to do about them is on
 // the page beside the conversation (decision 0228).
 export function Handed(props: { ids: string[]; device: string }) {
-  const { find, missing, online, open, placeOf } = useContext(OtherTasks);
+  const { find, missing, online, open, placeOf, nameOf } =
+    useContext(OtherTasks);
   const [all, setAll] = useState(false);
-  const given = props.ids.map((id) => ({ id, task: find(props.device, id) }));
+  const given = props.ids.map((id) => {
+    const task = find(props.device, id);
+    return { id, task, name: task && (nameOf?.(id) || calledOn(task)) };
+  });
   return (
     <section className="fromcard" aria-label="派出去的">
       <button
@@ -250,18 +267,16 @@ export function Handed(props: { ids: string[]; device: string }) {
         <span className="ic muted">
           <Icon name="message" />
         </span>
-        <span className="grow">
-          {sentLine(given.map((g) => g.task?.title ?? ''))}
-        </span>
+        <span className="grow">{sentLine(given.map((g) => g.name ?? ''))}</span>
         <span className={`chev${all ? ' open' : ''}`}>
           <Icon name="chevron" size={12} />
         </span>
       </button>
       {all && (
         <div className="fromcard-b sent">
-          {given.map(({ id, task: t }) => (
+          {given.map(({ id, task: t, name }) => (
             <button key={id} disabled={!t} onClick={() => t && open(t.key)}>
-              <span className="grow">{t?.title ?? missing?.(id)}</span>
+              <span className="grow">{name ?? missing?.(id)}</span>
               {t && <small>{sentState(t, online, placeOf?.(t.id))}</small>}
             </button>
           ))}

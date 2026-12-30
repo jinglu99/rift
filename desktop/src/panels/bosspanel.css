@@ -98,10 +98,6 @@
 .rp-open .ic {
   height: 20px;
 }
-.rp-open > svg {
-  align-self: center;
-  color: var(--color-ink-3);
-}
 .rp-open b,
 .rp-open small {
   display: block;
@@ -136,9 +132,51 @@
   font-weight: 400;
   color: var(--color-ink-2);
 }
-.rp-row > .btn {
+/* Quoting has a column of its own, and what else there is to do one beside it. */
+.rp-q {
+  display: grid;
   flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.rp .rp-q {
+  color: var(--color-ink-3);
+}
+.rp .rp-q:not(:disabled):hover {
+  background: var(--color-fill);
   color: var(--color-ink);
+}
+.rp .rp-q[aria-pressed='true'],
+.rp .rp-q[aria-pressed='true']:not(:disabled):hover {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+.rp-q:disabled {
+  opacity: 0.5;
+}
+.rp-end {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  min-width: 58px;
+}
+.rp-go {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.rp .rp-go {
+  margin-right: -8px;
+  color: var(--color-ink-3);
 }
 .rp-done,
 .rp-old {

@@ -5,6 +5,7 @@ import {
   type Quote,
   quoteFrom,
   quoteLook,
+  quoteText,
   quoteWhen,
   readable,
 } from '@shared/quote';
@@ -30,7 +31,7 @@ export type Home = { device: string; id: string };
 const iconOf = (q: Quote): IconName =>
   q.kind === 'approval'
     ? 'shield-ask'
-    : q.chat
+    : q.chat && q.kind !== 'work'
       ? 'messages'
       : q.kind === 'task'
         ? 'message'
@@ -212,7 +213,7 @@ export function QuotedText(props: {
 }) {
   const c = usePalette();
   const { q } = props;
-  const text = hideTasks(q.text);
+  const text = quoteText(q);
   return (
     <Sheet label="引用的内容" title={quoteFrom(q)} onClose={props.onClose}>
       {!!q.at && (

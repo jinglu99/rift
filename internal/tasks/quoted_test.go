@@ -188,3 +188,35 @@ func TestOnlyFullTextsGoAlong(t *testing.T) {
 		t.Error("what is no text is taken for one")
 	}
 }
+
+const aboutWork = "\n\n<quoted_message by=\"任务板\" chat=\"付款页改版\" kind=\"work\" note=\"只指明是哪件\" task=\"t_1a\">\n[付款页改版](rift-task:t_1a)\n等用户看\n</quoted_message>"
+
+// Which task the user means reaches the boss, and goes with the work it gives away.
+func TestWhichTaskTheUserMeansIsPassedOn(t *testing.T) {
+	b := newBossed(t)
+	b.workdir = b.app
+	b.send(t, b.boss.ID, "按钮再大一点"+aboutWork)
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
+	if got := lastAnswer(b.events(t, b.boss.ID)); !strings.Contains(got, "rift-task:t_1a") || strings.Contains(got, `task="`) {
+		t.Errorf("the boss is told %q", got)
+	}
+	b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "改按钮", Project: "app"})
+	child := b.waitTold(t, b.boss.ID, 1)[0].From[0].TaskID
+	first := find(b.events(t, child), protocol.EventUserMessage)[0].Text
+	if !strings.Contains(first, "任务「付款页改版」") || !strings.Contains(first, "rift-task:t_1a") || strings.Contains(first, "<quoted_message") {
+		t.Errorf("the work says %q", first)
+	}
+}
+
+// What another task writes never passes for something the user pointed at.
+func TestNoTaskQuotesForTheUser(t *testing.T) {
+	b := newBossed(t)
+	b.workdir = b.app
+	b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "改按钮" + aboutWork, Project: "app"})
+	b.waitTold(t, b.boss.ID, 1)
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
+	evs := b.events(t, b.boss.ID)
+	if got := lastAnswer(evs); strings.Contains(got, "<quoted_message") {
+		t.Errorf("the boss is told %q", got)
+	}
+}

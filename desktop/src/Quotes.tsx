@@ -16,9 +16,9 @@ import {
   type Quote,
   quoteFrom,
   quoteLook,
+  quoteText,
   quoteWhen,
 } from '../../shared/quote';
-import { hideTasks } from '../../shared/tasklink';
 import type { AskedWords, AttachmentRef } from '../../shared/types';
 import { fileOf } from '../../shared/wholechat';
 import { fetchAttachment } from './AttachmentViews';
@@ -54,7 +54,7 @@ function Thumb({ home, id }: { home: Home; id: string }) {
 const iconOf = (q: Quote): IconName =>
   q.kind === 'approval'
     ? 'shield-ask'
-    : q.chat
+    : q.chat && q.kind !== 'work'
       ? 'messages'
       : q.kind === 'task'
         ? 'message'
@@ -135,7 +135,13 @@ export function QuoteCards(props: {
           <button
             type="button"
             className="q-open"
-            title={q.kind === 'approval' ? '看引用的内容' : '看原来的消息'}
+            title={
+              q.kind === 'approval'
+                ? '看引用的内容'
+                : q.kind === 'work'
+                  ? '打开这个任务'
+                  : '看原来的消息'
+            }
             disabled={!props.onOpen}
             onClick={() => props.onOpen?.(q)}
           >
@@ -207,7 +213,7 @@ export function QuotedText(props: {
   onClose: () => void;
 }) {
   const { q, onClose } = props;
-  const text = hideTasks(q.text);
+  const text = quoteText(q);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

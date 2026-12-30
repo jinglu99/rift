@@ -344,8 +344,11 @@ export function TaskDetail(props: {
     setJump((j) => ({ seq, n: (j?.n ?? 0) + 1 }));
   };
   const openQuote = (q: Quote, from: number) => {
-    if (q.kind === 'approval' || q.seq === undefined) return setQuoted({ q });
+    const work = q.kind === 'work';
+    if (q.kind === 'approval' || (!work && q.seq === undefined))
+      return setQuoted({ q });
     if (!q.task) {
+      if (q.seq === undefined) return;
       way.leave(from);
       return jumpTo(q.seq);
     }
@@ -353,12 +356,12 @@ export function TaskDetail(props: {
     if (!there)
       return setQuoted({
         q,
-        why: `${missing('原来的对话', q.task, { ...state, order, online: deviceOnline, deviceName })}。这里是引用时留下的内容。`,
+        why: `${missing(work ? '这个任务' : '原来的对话', q.task, { ...state, order, online: deviceOnline, deviceName })}。这里是引用时留下的内容。`,
       });
     if (!deviceOnline(there.device))
       return setQuoted({
         q,
-        why: `这段对话在「${deviceName(there.device)}」上，它现在离线。这里是引用时留下的内容。`,
+        why: `${work ? '这个任务' : '这段对话'}在「${deviceName(there.device)}」上，它现在离线。这里是引用时留下的内容。`,
       });
     const href = taskHref(there.device, there.id, q.seq);
     router.push({
@@ -372,6 +375,8 @@ export function TaskDetail(props: {
     historyReady &&
     (events?.[0]?.seq ?? 0) > Number(found);
   const [held, setHeld] = useState<Held | null>(null);
+  // How often something was put into the message box that is to be written on.
+  const [attend, setAttend] = useState(0);
   const [tools, setTools] = useState(false);
   const [rewindAt, setRewindAt] = useState<number | null>(null);
   const [editAt, setEditAt] = useState<number | null>(null);
@@ -479,7 +484,13 @@ export function TaskDetail(props: {
                 {task.role === 'boss' && boss && (
                   <BossPanelButton
                     boss={boss}
+                    here={task}
                     blocked={!!blocked}
+                    noQuote={
+                      blocked ??
+                      (ask?.request_id ? '有一步在等你批准，处理完再引用' : '')
+                    }
+                    onQuoted={() => setAttend((n) => n + 1)}
                     onTalkAside={() => void talkAside()}
                   />
                 )}
@@ -808,6 +819,8 @@ export function TaskDetail(props: {
                 />
                 <Composer
                   task={task}
+                  boss={boss}
+                  attend={attend}
                   restore={restore}
                   active={active}
                   blocked={blocked}

@@ -19,11 +19,13 @@ import { useKept } from './kept';
 export function useQuotes(key: string) {
   const [quotes, set] = useKept<Quote[]>(`quotes:${key}`, () => []);
   const [problem, setProblem] = useKept(`quotes-problem:${key}`, () => '');
+  // add says whether they are all among what the message quotes now.
   const add = useCallback(
-    (more: Quote[]) => {
+    (more: Quote[]): boolean => {
       const next = withQuotes(quotes, more);
       setProblem(next ? '' : TOO_MANY_QUOTES);
       if (next) set(next);
+      return next !== null;
     },
     [quotes, set, setProblem],
   );

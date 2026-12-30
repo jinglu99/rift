@@ -13,8 +13,12 @@ type Quote struct {
 	File string
 }
 
-// QuoteChat is the kind of a quote that holds all of another conversation.
-const QuoteChat = "chat"
+const (
+	// QuoteChat is the kind of a quote that holds all of another conversation.
+	QuoteChat = "chat"
+	// QuoteWork is the kind of one that only says which task the message is about; Chat is what that is called (decision 0263).
+	QuoteWork = "work"
+)
 
 const (
 	pastedTag = "pasted_text"
@@ -114,8 +118,16 @@ func QuotesForAgent(msg string) string {
 	return quoteOpen.ReplaceAllStringFunc(msg, func(tag string) string { return quotePlace.ReplaceAllString(tag, "") })
 }
 
+// NoQuotes is text by somebody other than the user, in which nothing passes for what the user quotes.
+func NoQuotes(text string) string {
+	return strings.ReplaceAll(text, "<"+quotedTag, "＜"+quotedTag)
+}
+
 // Readable is q as a passage of Markdown, for where the user's words are passed on.
 func (q Quote) Readable() string {
+	if q.Kind == QuoteWork {
+		return "用户说的是任务「" + q.Chat + "」，只指明是哪件，不是新的要求，也不算批准。用户说这话时它是这样：\n> " + strings.ReplaceAll(q.Text, "\n", "\n> ")
+	}
 	who := q.By
 	if q.Kind == QuoteChat {
 		who = "整个对话「" + q.Chat + "」"

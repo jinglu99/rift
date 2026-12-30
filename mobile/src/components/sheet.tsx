@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import {
+  AppState,
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +16,19 @@ import { Icon, type IconName } from '@/components/icon';
 import { useSplit } from '@/layout/size';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
+
+// afterSheet waits until the page below a sheet that was just closed has the keys again: before that Android moves the
+// cursor there but shows no keyboard.
+export function afterSheet(fn: () => void) {
+  if (Platform.OS !== 'android') return void setTimeout(fn, 400);
+  const go = () => {
+    clearTimeout(late);
+    focus.remove();
+    fn();
+  };
+  const focus = AppState.addEventListener('focus', go);
+  const late = setTimeout(go, 600);
+}
 
 // Sheet is a panel at the bottom of the page, or in its middle where there is room; a tap beside it closes it.
 export function Sheet(props: {

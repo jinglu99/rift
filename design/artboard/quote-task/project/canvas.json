@@ -1,0 +1,186 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-30T07:00:00Z"
+  },
+  "title": "跟总管说话时带上某一件任务",
+  "launch": {
+    "view": "canvas",
+    "page": "ways"
+  },
+  "pages": [
+    {
+      "id": "ways",
+      "name": "1 按钮的两种放法（已定放法一）"
+    },
+    {
+      "id": "desk",
+      "name": "2 电脑"
+    },
+    {
+      "id": "phone",
+      "name": "3 手机"
+    },
+    {
+      "id": "rules",
+      "name": "4 规则"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 832,
+      "h": 770,
+      "title": "电脑 · 两种放法",
+      "page": "ways"
+    },
+    "c-phone.dc.html": {
+      "x": 912,
+      "y": 0,
+      "w": 892,
+      "h": 1000,
+      "title": "手机 · 两种放法",
+      "page": "ways"
+    },
+    "d-full.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1240,
+      "h": 820,
+      "title": "电脑 · 点了引号：放进输入框，光标也在里面",
+      "page": "desk"
+    },
+    "d-at.dc.html": {
+      "x": 1392,
+      "y": 0,
+      "w": 1312,
+      "h": 630,
+      "title": "电脑 · 打 @：列表，和正在找",
+      "page": "desk"
+    },
+    "d-none.dc.html": {
+      "x": 0,
+      "y": 970,
+      "w": 1312,
+      "h": 600,
+      "title": "电脑 · 没找到，和满 3 条",
+      "page": "desk"
+    },
+    "d-pick.dc.html": {
+      "x": 1392,
+      "y": 970,
+      "w": 1312,
+      "h": 560,
+      "title": "电脑 · 选好以后：名字留不留在句子里",
+      "page": "desk"
+    },
+    "d-sent.dc.html": {
+      "x": 0,
+      "y": 1720,
+      "w": 1312,
+      "h": 700,
+      "title": "电脑 · 发出去以后",
+      "page": "desk"
+    },
+    "d-narrow.dc.html": {
+      "x": 1392,
+      "y": 1720,
+      "w": 1312,
+      "h": 790,
+      "title": "电脑 · 窗口窄，这一页盖住对话时",
+      "page": "desk"
+    },
+    "p-at.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1330,
+      "h": 1010,
+      "title": "手机 · 打 @：列表、正在找、没找到",
+      "page": "phone"
+    },
+    "p-after.dc.html": {
+      "x": 0,
+      "y": 1250,
+      "w": 1330,
+      "h": 1010,
+      "title": "手机 · 选好以后、发出去以后、满 3 条",
+      "page": "phone"
+    },
+    "p-more.dc.html": {
+      "x": 0,
+      "y": 2500,
+      "w": 1330,
+      "h": 1010,
+      "title": "手机 · 点引号之后，和“＋”里的入口",
+      "page": "phone"
+    },
+    "r-rows.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1000,
+      "h": 480,
+      "title": "哪些能引用",
+      "page": "rules"
+    },
+    "r-at.dc.html": {
+      "x": 1080,
+      "y": 0,
+      "w": 1000,
+      "h": 400,
+      "title": "什么时候弹出列表",
+      "page": "rules"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "c-phone.dc.html",
+    "d-full.dc.html",
+    "d-at.dc.html",
+    "d-none.dc.html",
+    "d-pick.dc.html",
+    "d-sent.dc.html",
+    "d-narrow.dc.html",
+    "p-at.dc.html",
+    "p-after.dc.html",
+    "p-more.dc.html",
+    "r-rows.dc.html",
+    "r-at.dc.html"
+  ],
+  "notes": {
+    "w0": {
+      "kind": "title1",
+      "x": 0,
+      "y": -240,
+      "text": "已定放法一：引号一直看得见",
+      "maxW": 1860,
+      "page": "ways"
+    },
+    "d0": {
+      "kind": "title1",
+      "x": 0,
+      "y": -240,
+      "text": "电脑：点引号，和打 @",
+      "maxW": 2700,
+      "page": "desk"
+    },
+    "p0": {
+      "kind": "title1",
+      "x": 0,
+      "y": -240,
+      "text": "手机",
+      "maxW": 1330,
+      "page": "phone"
+    },
+    "r0": {
+      "kind": "title1",
+      "x": 0,
+      "y": -240,
+      "text": "规则",
+      "maxW": 2080,
+      "page": "rules"
+    }
+  },
+  "designSystems": []
+}

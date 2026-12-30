@@ -31,7 +31,12 @@ import type {
 } from './types';
 
 // A task as the desktop sees it: which device runs it ('' is this one) and its key across devices.
-export type DeviceTask = Task & { device: string; key: string };
+export type DeviceTask = Task & {
+  device: string;
+  key: string;
+  // What the board called it when its device was last there, on one brought back from then (lastseen.ts).
+  called?: string;
+};
 
 const atWork = (t: Task) => t.status === 'running' || t.status === 'waiting';
 

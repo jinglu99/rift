@@ -58,12 +58,14 @@ export function useQuoting(p: {
     setAim(null);
   }, [p.reset]);
 
+  // add says whether they are all among what the message quotes now.
   const add = useCallback(
-    (more: Quote[]) => {
+    (more: Quote[]): boolean => {
       const next = withQuotes(quotes, more);
       setProblem(next ? '' : TOO_MANY_QUOTES);
       if (next) set(next);
       input.current?.focus();
+      return next !== null;
     },
     [quotes, set, input],
   );

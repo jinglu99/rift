@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { AccessibleDevice, Project, Task } from '@shared/types';
+import type { AccessibleDevice, Category, Project, Task } from '@shared/types';
 import {
   act,
   fireEvent,
@@ -201,4 +201,49 @@ it('gives nothing to another account that is logged in at the next start', async
   await seen();
   await openInW({ devices: [dev('nA', 'mbp', false)], user: 'u2' });
   expect(screen.queryByText('任务 t1')).toBeNull();
+});
+
+it('calls the work of a boss as the board did, on a device that is away since before the start', async () => {
+  const both = (on: boolean) => ({
+    url: '/task/nA/b1',
+    devices: [dev('nA', 'mbp', true), dev('nB', '客厅电脑', on)],
+    prep: (f: Pick<App, 'reply'>) => {
+      f.reply('GET', '/v1/devices/nA/v1/categories', [
+        { id: 'work', name: '工作', ways: { name: '小北' } } as Category,
+      ]);
+      f.reply('GET', '/v1/devices/nB/v1/todos?q=&ended=1', {
+        todos: [
+          {
+            id: 'l',
+            title: '文章列表按标签筛选',
+            state: 'doing',
+            column: 'now',
+            task_id: 't2',
+            version: 1,
+          },
+        ],
+      });
+    },
+  });
+  const boss = task('b1', 'idle', {
+    title: '小北',
+    role: 'boss',
+    category_id: 'work',
+  });
+  const f = await openInW(both(true));
+  await tell(f, 'nA', boss);
+  await tell(
+    f,
+    'nB',
+    task('t2', 'running', { title: 'tag filter', parent_task_id: 'b1' }),
+  );
+  await wait(2_000);
+  await screen.unmount();
+
+  await tell(await openInW(both(false)), 'nA', boss);
+  await fireEvent.press(screen.getByRole('button', { name: /^任务和单独聊/ }));
+  expect(
+    screen.getByRole('button', { name: '引用：文章列表按标签筛选' }),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('tag filter')).toBeNull();
 });

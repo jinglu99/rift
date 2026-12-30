@@ -130,6 +130,16 @@ import {
   findDetail,
 } from '../../shared/detail';
 import { SidePanels } from './panels/SidePanels';
+import type { About } from '../../shared/bosspanel';
+import type { BossRow } from '../../shared/bosswork';
+import {
+  ONLY_NAMES,
+  onlyNames,
+  rowOf,
+  workAt,
+  workNow,
+  workQuote,
+} from '../../shared/workquote';
 import { bossCall, BossPanel, type BossSide } from './panels/BossPanel';
 import { type Panels, togglePanels } from './panels/state';
 import { useOpenBeside, usePanels } from './panels/usePanels';
@@ -149,12 +159,19 @@ import { agentCalled } from '../../shared/quotepick';
 import { fileOf, wholeOf, wholeProblem } from '../../shared/wholechat';
 import { type ChatsToQuote, QuotePicker } from './QuotePicker';
 import { quotableBlocks, useQuoting } from './quoting';
-import { filesOf, type Quote, quoteFrom, thingQuote } from '../../shared/quote';
+import {
+  filesOf,
+  type Quote,
+  quoteFrom,
+  quoteText,
+  thingQuote,
+} from '../../shared/quote';
 import { RunStatus } from './RunStatus';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { carried, commanded, type PanelCommand } from './panels/command';
 import { tightHead } from './sidewidth';
 import { useSideWidth } from './SideHandle';
+import { MentionMenu, useMention } from './MentionMenu';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { type TaskAction, taskMenu } from './taskmenu';
 import { TitleEditor } from './TitleEditor';
@@ -1549,6 +1566,8 @@ export function TaskView(props: {
   boss?: Boss;
   // The page beside it.
   bossSide?: BossSide;
+  // A task that what is written here is to be about, by its id; n counts how often that was asked for.
+  about?: { task: string; n: number };
   // How wide the columns of the conversation are, in px.
   chatWidth: number;
   // All bosses as the task's device knows them, and what each device is called.
@@ -1655,7 +1674,8 @@ export function TaskView(props: {
     sideWidth.room,
   );
   const panels = isBoss ? { ...kept, open: beside.open } : kept;
-  const { online: onlineOf } = useContext(OtherTasks);
+  const others = useContext(OtherTasks);
+  const { online: onlineOf } = others;
   const panelsNow = useRef(panels);
   panelsNow.current = panels;
   const { show: showBeside } = beside;
@@ -1921,11 +1941,36 @@ export function TaskView(props: {
     input: inputRef,
     stay,
   });
+  // What the message being written can be about, and how it stands (decision 0263).
+  const { bossSide } = props;
+  const facts: About | undefined = bossSide && {
+    boss: bossSide.boss,
+    online: onlineOf,
+    deviceName: others.deviceName,
+    doing: (id) => others.doing?.(id) ?? '',
+    asks: bossSide.asks,
+    now: bossSide.now,
+  };
+  const showChat = () => {
+    setFull(false);
+    if (panelPlace === 'over') showBeside(false);
+  };
+  const quoteWork = (r: BossRow) =>
+    !!facts && quoting.add([workQuote(r, facts)]);
+  const handled = useRef(0);
+  const { about } = props;
+  useEffect(() => {
+    const r = about && bossSide && rowOf(bossSide.work, about.task);
+    if (!r || handled.current === about.n) return;
+    handled.current = about.n;
+    quoteWork(r);
+  });
   const [picking, setPicking] = useState(false);
   const [quoted, setQuoted] = useState<{ q: Quote; why?: string } | null>(null);
   const closeQuoted = useCallback(() => setQuoted(null), []);
   const openQuote = (q: Quote, from: number) => {
-    if (q.kind === 'approval' || q.seq === undefined) return setQuoted({ q });
+    if (q.kind === 'approval' || (q.kind !== 'work' && q.seq === undefined))
+      return setQuoted({ q });
     const why = props.onQuoted(q, from, spotOf(feedRef.current, away));
     if (why) setQuoted({ q, why });
   };
@@ -2206,8 +2251,9 @@ export function TaskView(props: {
       if (ok && decision === 'deny') setText(clearSent(extra.message ?? ''));
     });
 
-  // All of a conversation goes as it is when the message is sent, as far as it is known here.
+  // All of a conversation goes as it is when the message is sent, as far as it is known here; so does how a task stands.
   const upToNow = (q: Quote): Quote => {
+    if (q.kind === 'work') return workNow(q, bossSide?.work, facts);
     const { chats } = props;
     const t =
       q.kind === 'chat' && !q.file
@@ -2221,8 +2267,12 @@ export function TaskView(props: {
       new Date(),
     );
   };
-  // What the user wrote; a quote alone says nothing.
-  const words = joinMessage({ text, pastes: pasted.pastes });
+  // What the user wrote; a quote alone says nothing, nor do the names of tasks.
+  const namesOnly = onlyNames(text, quoting.quotes);
+  const words = joinMessage({
+    text: namesOnly ? '' : text,
+    pastes: pasted.pastes,
+  });
   const send = async (mode?: SendMode) => {
     if (sending || !canSend) return;
     if (!online) return setError(unreachable);
@@ -2286,6 +2336,14 @@ export function TaskView(props: {
     setText,
   );
 
+  const mention = useMention({
+    work: online && !req ? bossSide?.work : undefined,
+    text,
+    setText,
+    input: inputRef,
+    onPick: quoteWork,
+  });
+
   const interrupt = () =>
     run(() => window.rift.interrupt(task.device, task.id));
 
@@ -2344,6 +2402,7 @@ export function TaskView(props: {
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return;
+    if (mention.onKeyDown(e)) return;
     if (!req && quoting.onKeyDown(e)) return;
     const does = enterDoes(e.nativeEvent, sendKey);
     if (does === null) return;
@@ -2387,13 +2446,17 @@ export function TaskView(props: {
     quoting.problem ||
     (quoting.quotes.some((q) => q.kind === 'approval')
       ? '引用不算批准。要批准，请点卡片里的「批准」'
-      : '');
+      : namesOnly && !hasInput
+        ? ONLY_NAMES
+        : '');
   // Another conversation has not what is quoted here to look back at, so it goes along as text.
   const elsewhere = () =>
     joinMessage({
       text,
       pastes: [
-        ...quoting.quotes.map((q) => `${quoteFrom(q)}：\n${q.raw ?? q.text}`),
+        ...quoting.quotes.map(
+          (q) => `${quoteFrom(q)}：\n${q.raw ?? quoteText(q)}`,
+        ),
         ...pasted.pastes,
       ],
     });
@@ -3082,6 +3145,13 @@ export function TaskView(props: {
                           selected={slash.selected}
                           onPick={slash.pick}
                         />
+                        {facts && (
+                          <MentionMenu
+                            mention={mention}
+                            facts={facts}
+                            away={bossSide!.away}
+                          />
+                        )}
                         <DraftStrip
                           drafts={att.drafts}
                           disabled={disabled}
@@ -3125,7 +3195,7 @@ export function TaskView(props: {
                                         : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
                           }
                           aria-label="消息"
-                          onChange={(e) => setText(e.target.value)}
+                          {...mention.input}
                           onPaste={req ? undefined : pasted.onPaste}
                           onKeyDown={onKeyDown}
                         />
@@ -3319,10 +3389,27 @@ export function TaskView(props: {
                 on={task.key}
                 blocked={disabled ? '设备离线' : ''}
                 onTalkAside={props.onTalkAside}
-                onLeave={() => {
-                  setFull(false);
-                  if (panelPlace === 'over') showBeside(false);
+                quoting={{
+                  has: (t) => workAt(quoting.quotes, t.id) >= 0,
+                  toggle: (r) => {
+                    // A window of panels stays without what is written in the other.
+                    if (panelsOnly)
+                      return void window.rift.panelWindows?.openTask(
+                        task.key,
+                        r.task.id,
+                      );
+                    const i = workAt(quoting.quotes, r.task.id);
+                    if (i >= 0) return quoting.remove(i);
+                    showChat();
+                    quoteWork(r);
+                  },
+                  why: !online
+                    ? '设备离线'
+                    : req
+                      ? '有一步在等你批准，处理完再引用'
+                      : '',
                 }}
+                onLeave={showChat}
               />
             ) : (
               <div className="insp-empty">正在读取…</div>

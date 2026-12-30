@@ -17,10 +17,26 @@ const lineCount = (text: string) => text.trimEnd().split('\n').length;
 export const isLongPaste = (text: string) =>
   text.length > LONG_CHARS || lineCount(text) > LONG_LINES;
 
-// joinMessage is what is sent. A pasted text that holds the closing tag itself gets a tag of another name.
-export function joinMessage({ text, pastes, quotes = [] }: Message): string {
+const tag = /<(?=(?:quoted_message|pasted_text)(?:_\d+)?[ >])/g;
+
+// joinMessage is what is sent. What was typed never passes for a quote or a pasted text: only Rift says which task or
+// whose words one holds (decision 0263).
+export function joinMessage(m: Message): string {
+  const typed = m.text.trim();
+  const msg = joined({ ...m, text: typed });
+  if (typed.search(tag) < 0) return msg;
+  const got = splitMessage(msg);
+  return got.text === typed &&
+    got.pastes.length === m.pastes.length &&
+    (got.quotes?.length ?? 0) === (m.quotes?.length ?? 0)
+    ? msg
+    : joined({ ...m, text: typed.replace(tag, '＜') });
+}
+
+// A pasted text that holds the closing tag itself gets a tag of another name.
+function joined({ text, pastes, quotes = [] }: Message): string {
   return [
-    text.trim(),
+    text,
     ...quotes.map(quoteBlock),
     ...pastes.map((p) => {
       let tag = 'pasted_text';

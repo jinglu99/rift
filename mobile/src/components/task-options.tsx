@@ -45,6 +45,8 @@ export function TaskOptions(props: {
   takeDraft(): { text: string; pastes: string[] };
   // Opens what there is to quote.
   onQuote(): void;
+  // Lists what a boss gave away, to say which of it the message is about.
+  onMention?: () => void;
 }) {
   const c = usePalette();
   const [at, setAt] = useState<'' | 'more' | 'model' | 'mode'>('');
@@ -206,6 +208,17 @@ function Options(
           after(props.onQuote);
         }}
       />
+      {props.onMention && (
+        <SheetItem
+          label="引用任务"
+          icon="board"
+          note="派出去的任务，和打 @ 一样"
+          onPress={() => {
+            onClose();
+            props.onMention!();
+          }}
+        />
+      )}
       {/* What the work a boss gives away may do is among its ways. */}
       {!bossy(task) && (
         <>

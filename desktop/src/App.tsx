@@ -280,6 +280,12 @@ export function App(props: { onAppearance: () => void }) {
     seq: number;
     spot?: Spot;
   }>();
+  // A task that the message written in the conversation key is to be about, picked in a window of panels.
+  const [about, setAbout] = useState<{
+    key: string;
+    task: string;
+    n: number;
+  }>();
   // The conversation the user is choosing something to quote from.
   const [browsed, setBrowsed] = useState('');
   // The one device the sidebar shows; every start begins with all of them.
@@ -341,11 +347,12 @@ export function App(props: { onAppearance: () => void }) {
 
   useEffect(
     () =>
-      window.rift.onOpenTask((key) => {
+      window.rift.onOpenTask((key, quote) => {
         setSelected(key);
         setBoard(false);
         setSettings(null);
-        lookAt('asked');
+        lookAt(quote ? undefined : 'asked');
+        if (quote) setAbout((a) => ({ key, task: quote, n: (a?.n ?? 0) + 1 }));
       }),
     [lookAt],
   );
@@ -543,6 +550,7 @@ export function App(props: { onAppearance: () => void }) {
     tasks: state.tasks,
     projects: listed,
     deviceName: (id) => deviceName(id),
+    called: (id) => thingsBy.get(id)?.title,
     onRestore: (seen) => {
       dispatch({ type: 'restore', tasks: seen.tasks });
       setLastProjects(seen.projects);
@@ -691,6 +699,7 @@ export function App(props: { onAppearance: () => void }) {
         const thing = thingsBy.get(id);
         return thing && placeOf(thing);
       },
+      nameOf: (id: string) => thingsBy.get(id)?.title,
       online: deviceOnline,
       open: (key: string, at?: 'asked') => {
         // A window of panels stays with its own conversation.
@@ -894,8 +903,20 @@ export function App(props: { onAppearance: () => void }) {
     (key) => !!state.loaded[key],
   );
   const history = histories(task?.key);
+  const away = order.filter((d) => !deviceOnline(d)).map(deviceName);
   const follow = (q: Quote, from: number, spot?: Spot): string => {
-    if (!task || q.seq === undefined) return '';
+    if (!task) return '';
+    if (q.kind === 'work') {
+      const its = tasks.find((t) => t.id === q.task);
+      if (!its)
+        return `${missing('这个任务', q.task ?? '', look)}。这里是引用时留下的内容。`;
+      if (!deviceOnline(its.device))
+        return `这个任务在「${deviceName(its.device)}」上，它现在离线。这里是引用时留下的内容。`;
+      select(its.key);
+      setLeft({ at: its.key, from: task.key, seq: from, spot });
+      return '';
+    }
+    if (q.seq === undefined) return '';
     const there = q.task ? tasks.find((t) => t.id === q.task) : task;
     if (!there)
       return `${missing('原来的对话', q.task ?? '', look)}。这里是引用时留下的内容。`;
@@ -1180,8 +1201,10 @@ export function App(props: { onAppearance: () => void }) {
           onAct: actions.act,
           settle,
           goOn,
+          away,
         }
       }
+      about={about?.key === task.key ? about : undefined}
       chatWidth={chatPixels(appearance.width)}
       bosses={categories[task.device]}
       nameOfDevice={(id) =>

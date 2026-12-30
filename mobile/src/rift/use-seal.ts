@@ -11,11 +11,16 @@ import { useTaskStore } from './tasks';
 
 // useSeal is for the quotes of a message that is sent. upToNow has all of a conversation go as it is by now, as far as
 // the phone knows it; seal then sends the full text of a long one ahead as a file, or says why that cannot be.
-export function useSeal(here: DeviceTask) {
+export function useSeal(
+  here: DeviceTask,
+  // How a task stands that the message is about.
+  workNow: (q: Quote) => Quote,
+) {
   const client = useRiftClient();
   const { state } = useTaskStore();
   const bosses = useBosses();
   const upToNow = (q: Quote): Quote => {
+    if (q.kind === 'work') return workNow(q);
     const t =
       q.kind === 'chat' && !q.file
         ? Object.values(state.tasks).find((x) => x.id === q.task)

@@ -3,7 +3,7 @@ import { placeOf, taskPlaces } from '@shared/board';
 import { type Boss, bossesOf, bossNote, bossy } from '@shared/bosses';
 import { sentLine, sentState } from '@shared/bosspanel';
 import { type Report, reportsOf, taskIn } from '@shared/bossreply';
-import { type BossRow, bossWork, olderText } from '@shared/bosswork';
+import { type BossRow, bossWork, calledOn, olderText } from '@shared/bosswork';
 import { foldAllText, openedBoss } from '@shared/foldall';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
 import { missing } from '@shared/outofsight';
@@ -300,7 +300,9 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                   { borderLeftColor: c.separator },
                 ]}
               >
-                {talks.map((task) => row({ task, yours: false }))}
+                {talks.map((task) =>
+                  row({ task, name: task.title, yours: false }),
+                )}
                 {work.first.map(row)}
                 {all && work.rest.map(row)}
                 {all && work.older > 0 && (
@@ -366,16 +368,16 @@ export function Handed(props: { ids: string[]; device: string }) {
   const c = usePalette();
   const { boards, state, order, deviceName, deviceOnline } = useTaskStore();
   const [open, setOpen] = useState(false);
-  const places = open ? taskPlaces(boards) : undefined;
+  const places = useMemo(() => taskPlaces(boards), [boards]);
   const place = (id: string) => {
-    const thing = places?.get(id);
+    const thing = places.get(id);
     return thing && placeOf(thing);
   };
-  const given = props.ids.map((id) => ({
-    id,
-    task: taskOf(state.tasks, props.device, id),
-  }));
-  const line = sentLine(given.map((g) => g.task?.title ?? ''));
+  const given = props.ids.map((id) => {
+    const task = taskOf(state.tasks, props.device, id);
+    return { id, task, name: task && calledOn(task, places.get(id)) };
+  });
+  const line = sentLine(given.map((g) => g.name ?? ''));
   return (
     <View
       accessibilityLabel="派出去的"
@@ -401,11 +403,11 @@ export function Handed(props: { ids: string[]; device: string }) {
       </Pressable>
       {open && (
         <View style={styles.fromBody}>
-          {given.map(({ id, task: t }) => (
+          {given.map(({ id, task: t, name }) => (
             <Pressable
               key={id}
               accessibilityRole="button"
-              accessibilityLabel={t ? `打开「${t.title}」` : undefined}
+              accessibilityLabel={t ? `打开「${name}」` : undefined}
               disabled={!t}
               onPress={() => t && router.push(taskHref(t.device, t.id))}
               style={styles.sent}
@@ -418,7 +420,7 @@ export function Handed(props: { ids: string[]; device: string }) {
                   { color: t ? c.text : c.textTertiary },
                 ]}
               >
-                {t?.title ??
+                {name ??
                   missing('这个任务', id, {
                     ...state,
                     order,
