@@ -76,7 +76,10 @@ function Rules({ card }: { card: RuleCard }) {
   return (
     <Group title={file.name}>
       <Note>
-        {[card.who, missing ? '还没有' : fileSays(file, new Date())]
+        {[
+          file.state === 'blocked' ? '' : card.who,
+          missing ? '还没有' : fileSays(file, new Date()),
+        ]
           .filter(Boolean)
           .join('\n')}
       </Note>
@@ -130,6 +133,10 @@ export function RulesPage(props: { device: string; path: string }) {
 }
 
 const styles = StyleSheet.create({
-  text: { padding: space.md, borderRadius: radius.control, marginTop: space.sm },
+  text: {
+    padding: space.md,
+    borderRadius: radius.control,
+    marginTop: space.sm,
+  },
   mono: { fontFamily: 'monospace', fontSize: 13, lineHeight: 20 },
 });

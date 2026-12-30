@@ -161,7 +161,10 @@ export function rulesNotes(
   r: ProjectRules,
   agents: AgentInfo[] | undefined,
 ): string[] {
-  const first = ruleCards(r).every((c) => c.file.state === 'missing');
+  const shown = ruleCards(r).map((c) => c.file.state);
+  // There is nothing to save then.
+  if (shown.every((s) => s === 'blocked')) return [];
+  const first = shown.every((s) => s === 'missing');
   const old =
     claudeAside(r) && r.claude_uses !== 'same' ? claudeTooOld(agents) : null;
   return [

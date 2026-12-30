@@ -229,6 +229,11 @@ describe('when Claude Code does not read AGENTS.md', () => {
     expect(rulesNotes(rules({ agents }), cc('2.1.300'))).toHaveLength(2);
   });
 
+  it('says nothing of saving where nothing can be saved', () => {
+    const blocked: RuleFile = { name: 'AGENTS.md', state: 'blocked' };
+    expect(rulesNotes(rules({ agents: blocked }), undefined)).toEqual([]);
+  });
+
   it('says that a first file is only for tasks to come', () => {
     expect(rulesNotes(rules(), undefined)[0]).toContain('可能看不到');
     expect(rulesNotes(rules({ agents }), undefined)[0]).toContain('过一阵');

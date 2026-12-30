@@ -312,7 +312,7 @@ function RuleEditor(props: {
       <div className="rl-file">
         <b>{name}</b>
         <span className="meta">{fileSays(base, new Date())}</span>
-        <span className="rl-who">{card.who}</span>
+        {base.state !== 'blocked' && <span className="rl-who">{card.who}</span>}
       </div>
       {draft.changed && (
         <div className="pv-banner rl-banner" role="alert">
