@@ -708,6 +708,8 @@ func TestStopAskAndTheBoardReachOtherDevices(t *testing.T) {
 func TestADeviceThatLeft(t *testing.T) {
 	l := newLan(t, "desk", "box")
 	l.has("box", docs)
+	// The boss begins anew once there is no other device.
+	t.Setenv("HOME", l.devs["desk"].opt.DataDir)
 	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "[[slow 30000]]", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
 		t.Fatal(err)
 	}
