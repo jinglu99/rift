@@ -404,6 +404,9 @@ export type Widening = {
   no: string;
 };
 
+// after puts a space between Chinese and a name that begins otherwise.
+const after = (name: string): string => (/^[!-~]/.test(name) ? ' ' : '') + name;
+
 const NOTE = (name: string) =>
   `只有你能点这一下。${name}自己改不了，权限是“完全放行”也一样。`;
 
@@ -433,10 +436,10 @@ export function widening(
       note: NOTE(name),
     };
   return {
-    title: `让${name}也能用${row.label}？`,
+    title: `让${name}也能用${after(row.label)}？`,
     body: [
       `打开后，${name}和它派出去的任务可以把`,
-      `对话、代码和图片发给${row.to || row.name}`,
+      `对话、代码和图片发给${after(row.to || row.name)}`,
       '。发出去的收不回来。',
     ],
     facts: [
@@ -444,7 +447,7 @@ export function widening(
       all,
       later,
     ],
-    yes: `打开${row.name}`,
+    yes: `打开${after(row.name)}`,
     no: '先不开',
     note: NOTE(name),
   };

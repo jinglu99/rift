@@ -735,6 +735,9 @@ func TestEachDeviceGoesByItsOwnLogin(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "「box」Claude Code 登录的账号（内容发给 models.elsewhere.example）不在小北的名单里") || rigs["box"].heard(loginSource) != 0 {
 		t.Errorf("work went to a login that goes elsewhere: %v", err)
 	}
+	if n := rigs["desk"].notices(t, l.devs["desk"].boss.ID); len(n) == 0 || !strings.Contains(n[len(n)-1], "没派出去：Claude Code 登录的账号（内容发给 models.elsewhere.example）") {
+		t.Errorf("the user reads %q", n)
+	}
 	// It is the other way round now: what this device may not do is done where it may.
 	rigs["box"].login(nil)
 	rigs["desk"].login(elsewhere)

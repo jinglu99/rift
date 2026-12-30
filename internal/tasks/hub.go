@@ -847,8 +847,8 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 	}
 	out, err := m.sendAway(ctx, as, me, said, place, mode, only, why, req)
 	if err != nil {
-		if why != "" && lost == nil && me.bossy() && me.device == "" {
-			m.noteOffLimits(ctx, from.ID, m.beyondLimit(me, as.Agent, as.ProviderID))
+		if me.bossy() && me.device == "" {
+			m.noteOffLimits(ctx, from.ID, m.offSomewhere(me, as, err))
 		}
 		return "", err
 	}

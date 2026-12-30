@@ -511,6 +511,22 @@ func (m *Manager) noteOffLimits(ctx context.Context, id string, why error) {
 	}
 }
 
+// offSomewhere is the limit that a device named among the reasons why work of t's was not taken; nil when none did.
+func (m *Manager) offSomewhere(me kin, t protocol.Task, why error) error {
+	devices := []string{""}
+	if m.opt.Peers != nil {
+		for _, d := range m.opt.Peers.List() {
+			devices = append(devices, d.Info.DeviceID)
+		}
+	}
+	for _, d := range devices {
+		if off := m.beyondLimitOn(me, t.Agent, t.ProviderID, d); off != nil && strings.Contains(why.Error(), off.Error()) {
+			return off
+		}
+	}
+	return nil
+}
+
 // keepToLimits ends every process that goes on with a model its task may not use any more: what is not through riftd's
 // own entry cannot be held up in another way.
 func (m *Manager) keepToLimits(ctx context.Context) {

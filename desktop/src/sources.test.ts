@@ -305,7 +305,7 @@ describe('which models a boss may use', () => {
       ['', '“家里的 Mac”上的不知道内容会发给谁，不能用', false, false],
     ]);
     expect(rows[1].label).toBe('Claude Code 登录的账号（内容发给 b.example）');
-    expect(widening(c, rows[1], []).body.join('')).toContain('发给b.example');
+    expect(widening(c, rows[1], []).body.join('')).toContain('发给 b.example');
     const more = withSource(c.models!, rows[1], true);
     expect(more.sources).toEqual([
       { source: LOGIN },
