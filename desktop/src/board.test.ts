@@ -3,30 +3,35 @@ import {
   actsOf,
   ALL,
   autosOf,
+  beginThere,
   changeFor,
   columnsOf,
   doneDay,
   endOf,
   endsAs,
+  goesAlong,
   headline,
   inTurn,
   kindOf,
+  movingText,
   needsSetup,
   noteOf,
   originOf,
   partsOf,
   placeOf,
+  placeText,
   startPrompt,
   tabsOf,
   taskPlaces,
   type Thing,
+  thingAt,
   things,
   uncheckedTasks,
   withTodo,
 } from '../../shared/board';
 import { EventCursor } from '../../shared/sse';
 import { initialState, reduce } from '../../shared/state';
-import type { Category, Todo } from '../../shared/types';
+import type { Category, Info, Todo } from '../../shared/types';
 
 const now = new Date('2026-12-26T12:00:00');
 const ago = (hours: number) =>
@@ -377,5 +382,139 @@ describe('a change of the board', () => {
     cursor.connected();
     cursor.feed('event: synced\ndata: {}\n\n');
     expect(s.boards).toEqual({ d1: 2 });
+  });
+});
+
+describe('something that goes to another device', () => {
+  const moving = { device_id: 'd1', task_id: 't_1', at: ago(1), device: 'box' };
+
+  it('says so, and that nobody is to begin it again while that is not known', () => {
+    const going = thing({ moving, major: '收不回来', approved: true });
+    expect(noteOf(going, now)).toBe('正在交给「box」');
+    const lost = thing({ moving: { ...moving, unsure: true } });
+    expect(noteOf(lost, now)).toBe('正在交给「box」，断开了');
+    expect(movingText(lost)?.why).toContain('先别另外开始');
+    expect(partsOf(lost)).toContainEqual([
+      '正在交给「box」，断开了',
+      movingText(lost)?.why,
+    ]);
+    for (const t of [going, lost])
+      expect(actsOf(t)).toEqual({ main: [], more: [] });
+    expect(movingText(thing())).toBeUndefined();
+  });
+
+  it('shows once while it is on both boards', () => {
+    const there = todo({ came: 't_1', state: 'doing', column: 'now' });
+    const boards = {
+      '': { todos: [todo({ moving }), todo({ id: 'todo_2' })] },
+      d1: { todos: [there] },
+    };
+    expect(things(boards).map((t) => t.key)).toEqual(['todo_2', 'd1/todo_1']);
+    expect(
+      things({ '': { todos: [todo({ moving })] } }).map((t) => t.key),
+    ).toEqual(['todo_1']);
+  });
+
+  it('stays open once it is there', () => {
+    const list = things({
+      '': { todos: [todo({ id: 'todo_2' })] },
+      d1: { todos: [todo({ came: 't_1' })] },
+    });
+    expect(thingAt(list, 'todo_1')?.key).toBe('d1/todo_1');
+    expect(thingAt(list, 'd2/todo_1')?.key).toBe('d1/todo_1');
+    // One that was always there is not what was open.
+    expect(thingAt(list, 'd1/todo_2')).toBeUndefined();
+    expect(thingAt(list, null)).toBeUndefined();
+  });
+});
+
+describe('something for a project another device has', () => {
+  const place = {
+    name: 'blog',
+    device_id: 'd1',
+    path: '/w/blog',
+    group: { mode: 'auto' as const },
+    on: ['书房电脑'],
+  };
+
+  it('says where it is done, and that it waits for that device', () => {
+    expect(placeText(place)).toBe('在「书房电脑」上做');
+    const t = thing({ place: { ...place, away: true }, text: '换成秋天的' });
+    expect(noteOf(t, now)).toBe(
+      '在「书房电脑」上做，它现在离线，上线后才能开始',
+    );
+    expect(originOf(t)).toContain('blog');
+    expect(partsOf(thing({ place }))).toContainEqual([
+      '在哪做',
+      '在「书房电脑」上做',
+    ]);
+    expect(partsOf(thing()).map(([name]) => name)).not.toContain('在哪做');
+    expect(needsSetup(t)).toBe(false);
+    expect(placeText({ ...place, on: [], away: true })).toBe(
+      '「blog」不在能看到的设备上',
+    );
+  });
+
+  it('names the device of what is done instead when that is another one', () => {
+    const by = { id: 'todo_9', title: '付款页改版' };
+    const ask = (over: object) =>
+      noteOf(thing({ column: 'you', replace_ask: { ...by, ...over } }), now);
+    expect(ask({ device_id: 'd1', device: '客厅电脑' })).toContain(
+      '「付款页改版」（在「客厅电脑」上）接着做了',
+    );
+    expect(ask({})).toContain('「付款页改版」接着做了');
+    expect(
+      endOf(
+        thing({
+          state: 'dropped',
+          replaced_by: { ...by, device_id: 'd1', device: '客厅电脑' },
+        }),
+      ).text,
+    ).toBe('改由「付款页改版」（在「客厅电脑」上）接着做');
+  });
+});
+
+describe('something the user begins on another device', () => {
+  const info = (over: object) => ({ hands_todos: true, ...over }) as Info;
+  const from = { id: '', name: '书房电脑', info: info({}) };
+
+  it('goes along, or says why it stays where it is', () => {
+    expect(goesAlong(from, { id: '', name: '书房电脑' })).toEqual({
+      how: 'here',
+      note: '',
+    });
+    expect(goesAlong(from, { id: 'd1', name: '客厅电脑' })).toEqual({
+      how: 'along',
+      note: '这件事会跟着交给「客厅电脑」，任务板上还是同一件。',
+    });
+    const old = { ...from, info: info({ hands_todos: undefined }) };
+    const older = goesAlong(old, { id: 'd1', name: '客厅电脑' });
+    expect(older.how).toBe('stays');
+    expect(older.note).toContain('「书房电脑」上的 Rift 是旧版');
+    const theirs = goesAlong(from, { id: 'd2', name: '阿满的', mine: false });
+    expect(theirs.how).toBe('stays');
+    expect(theirs.note).toContain('别人分享给你的');
+  });
+
+  it('is handed over before the task is made, and asked for when none comes of it', async () => {
+    const asked: unknown[] = [];
+    const hand = async (req: object) => {
+      asked.push(req);
+      return todo({ moving: { device_id: 'd1', task_id: 't_1', at: '' } });
+    };
+    const thing = { id: 'todo_1', from: 'd0', to: 'd1' };
+    await expect(
+      beginThere(thing, hand, async (link) => link),
+    ).resolves.toEqual({
+      todo_id: 'todo_1',
+      todo_device_id: 'd0',
+      todo_task_id: 't_1',
+    });
+    expect(asked).toEqual([{ device_id: 'd1' }]);
+    const no = async () => {
+      throw new Error('没有这个分支');
+    };
+    await expect(beginThere(thing, hand, no)).rejects.toThrow('没有这个分支');
+    expect(asked).toEqual([{ device_id: 'd1' }, { device_id: 'd1' }, {}]);
   });
 });

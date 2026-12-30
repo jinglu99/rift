@@ -428,8 +428,11 @@ type CreateTaskRequest struct {
 	ProfileID string `json:"profile_id,omitempty"`
 	// Worktree runs the task in a new git worktree of Workdir on a new branch.
 	Worktree *NewWorktree `json:"worktree,omitempty"`
-	// TodoID is the thing on the board the task is to do.
-	TodoID string `json:"todo_id,omitempty"`
+	// TodoID is the thing on the board the task is to do. One that TodoDeviceID keeps was handed to this device first, for a
+	// task with the id TodoTaskID (decision 0281).
+	TodoID       string `json:"todo_id,omitempty"`
+	TodoDeviceID string `json:"todo_device_id,omitempty"`
+	TodoTaskID   string `json:"todo_task_id,omitempty"`
 }
 
 // NewWorktree asks for a new task to run in a new git worktree on a new branch.

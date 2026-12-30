@@ -20,6 +20,7 @@ import {
   pickLabel,
   pickTaskFields,
 } from '../../shared/agentpick';
+import { beginThere, goesAlong } from '../../shared/board';
 import { modeName } from '../../shared/format';
 import { DraftStrip, useDraftAttachments } from './AttachmentViews';
 import {
@@ -35,6 +36,7 @@ import { FolderPicker } from './FolderPicker';
 import { isWeb, noDeviceOnline } from './platform';
 import { ProjectIcon } from './ProjectIcon';
 import { SlashMenu, useSlash } from './SlashMenu';
+import type { Reply } from './riftd';
 import { newId } from './uuid';
 import { joinMessage, messageProblem, splitMessage } from '../../shared/pasted';
 import { projectLabels, sortProjects } from '../../shared/projects';
@@ -57,10 +59,12 @@ import {
 import { NewGroupDialog } from './NewGroupDialog';
 import { useDownloads } from './ProjectRepos';
 import { PastedStrip, typed, usePastes } from './Pasted';
+import { type About, sameOn } from '../../shared/sameproject';
 import type { DeviceTask } from '../../shared/state';
 import type {
   AgentKind,
   AgentPrefs,
+  CreateTaskRequest,
   Device,
   Info,
   PermissionMode,
@@ -91,6 +95,18 @@ export function choices(
   if (!local)
     return [...remote.filter((c) => c.mine), ...remote.filter((c) => !c.mine)];
   return [{ id: '', name: info?.name ?? '本机', info, mine: true }, ...remote];
+}
+
+// keeperOf is the device that keeps the thing a task is begun for, also when it is away.
+function keeperOf(id: string, info: Info | null, devices: Device[]) {
+  if (!id) return { id, name: info?.name ?? '本机', info };
+  const d = devices.find((x) => x.info.device_id === id);
+  return { id, name: d?.info.name ?? '那台设备', info: d?.info };
+}
+
+function unwrap<T>(r: Reply<T>): T {
+  if (!r.ok) throw new Error(r.error);
+  return r.data;
 }
 
 const NONE: Project[] = [];
@@ -296,6 +312,8 @@ export function NewTask(props: {
     prompt?: string;
     // The thing on the board the task is to do.
     todo?: string;
+    // The project of that thing, to be found again on another device.
+    about?: About;
   };
   onManageProjects: () => void;
   // Whether something is written here that is not sent yet: the page then stays while another one shows.
@@ -366,6 +384,10 @@ export function NewTask(props: {
   const none = options.length === 0;
   const chosen = options.find((o) => o.id === device) ??
     options[0] ?? { id: '', name: '', info: null, mine: false };
+  const keeper = initial.todo
+    ? keeperOf(initial.device ?? '', props.info, props.devices)
+    : undefined;
+  const goes = keeper && goesAlong(keeper, chosen);
   const hosts = agentHosts(chosen.id, props.info, props.devices);
   const att = useDraftAttachments(chosen.id, '', setError);
   const pasted = usePastes(att.onPaste, begun.pastes);
@@ -412,8 +434,13 @@ export function NewTask(props: {
   // Default to "对话" or the most recently used project, and redo it as the list arrives.
   const canChat = chosen.mine;
   const { tasks } = props;
+  const { about, device: home, workdir: from } = initial;
   useEffect(() => {
     const fallback = () => {
+      if (about) {
+        const back = target === home ? from : undefined;
+        return back || (sameOn(about, projects) ?? '');
+      }
       const d = defaultPick(tasks, target, projects);
       return d === CHAT && !canChat
         ? (sortProjects(projects)[0]?.path ?? '')
@@ -424,7 +451,7 @@ export function NewTask(props: {
       if (w === CHAT) return canChat ? w : fallback();
       return w && projects.some((p) => p.path === w) ? w : fallback();
     });
-  }, [projects, tasks, target, canChat, picked]);
+  }, [projects, tasks, target, canChat, picked, about, home, from]);
 
   const chat = workdir === CHAT;
   const project = projects.find((p) => p.path === workdir);
@@ -574,7 +601,7 @@ export function NewTask(props: {
     }
     setBusy(true);
     setError('');
-    const r = await window.rift.createTask(chosen.id, {
+    const request: CreateTaskRequest = {
       workdir: chat ? '' : workdir,
       ...(chat ? { chat: true } : {}),
       permission_mode: mode,
@@ -583,12 +610,30 @@ export function NewTask(props: {
       client_msg_id: newId(),
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
       ...(plan ? { plan: true } : {}),
-      ...(initial.todo && initial.device === chosen.id
-        ? { todo_id: initial.todo }
-        : {}),
+      ...(goes?.how === 'here' ? { todo_id: initial.todo } : {}),
       ...(ids.length > 0 ? { attachment_ids: ids } : {}),
       ...(wt ? { worktree: wt } : {}),
-    });
+    };
+    const make = (link: Partial<CreateTaskRequest> = {}) =>
+      window.rift.createTask(chosen.id, { ...request, ...link });
+    const r =
+      keeper && goes?.how === 'along'
+        ? await beginThere(
+            {
+              id: initial.todo ?? '',
+              from: keeper.info?.device_id ?? '',
+              to: chosen.info?.device_id ?? '',
+            },
+            async (req) =>
+              unwrap(
+                await window.rift.handTodo(keeper.id, initial.todo ?? '', req),
+              ),
+            async (link) => unwrap(await make(link)),
+          ).then(
+            (data) => ({ ok: true as const, data }),
+            (e: Error) => ({ ok: false as const, error: e.message }),
+          )
+        : await make();
     setBusy(false);
     if (r.ok) {
       try {
@@ -661,6 +706,9 @@ export function NewTask(props: {
               )}
               {!error && notice && (
                 <div className="gh-note pick-note">{notice}</div>
+              )}
+              {!error && goes?.note && (
+                <div className="gh-note pick-note">{goes.note}</div>
               )}
               <div className={offersWorktree ? 'wt-wrap' : undefined}>
                 <div
@@ -755,11 +803,13 @@ export function NewTask(props: {
                         chat={canChat}
                         value={workdir}
                         empty={
-                          chosen.id && !chosen.mine
-                            ? '这台设备还没有项目，请在它上面添加'
-                            : chosen.id
-                              ? '这台设备还没有项目'
-                              : '还没有项目'
+                          projects.length > 0
+                            ? '选一个项目'
+                            : chosen.id && !chosen.mine
+                              ? '这台设备还没有项目，请在它上面添加'
+                              : chosen.id
+                                ? '这台设备还没有项目'
+                                : '还没有项目'
                         }
                         onPick={pickProject}
                         onNewGroup={

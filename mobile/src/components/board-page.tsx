@@ -17,6 +17,7 @@ import {
   endsAs,
   headline,
   kindOf,
+  movingText,
   noteOf,
   openColumns,
   originOf,
@@ -652,6 +653,36 @@ function Card(props: {
   const wait = place === 'you' ? waitOf(t) : undefined;
   const says = cardText(t, now);
   const bad = wait === 'stopped' && t.halt?.why === 'error';
+  const moving = movingText(t);
+  if (moving)
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t.title}，${moving.now}`}
+        onPress={() => openThing(t)}
+        style={[
+          styles.slim,
+          { backgroundColor: c.code, borderColor: c.separator },
+        ]}
+      >
+        <View style={styles.slimOpen}>
+          <Text style={[styles.rowTitle, { color: c.text }]}>{t.title}</Text>
+          <View style={styles.slimNote}>
+            <View style={styles.slimMark}>
+              <View style={[styles.ring, { borderColor: c.borderStrong }]} />
+            </View>
+            <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
+              {moving.now}
+            </Text>
+          </View>
+          {t.moving?.unsure && (
+            <Text style={[styles.note, { color: c.textSecondary }]}>
+              {moving.why}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+    );
   if (place === 'finished') return <FinishedCard t={t} now={now} />;
   return (
     <View
@@ -998,6 +1029,7 @@ const styles = StyleSheet.create({
   slimOpen: { flex: 1, minWidth: 0, gap: 3, paddingVertical: space.md },
   slimNote: { flexDirection: 'row', gap: 6 },
   slimMark: { height: 19, justifyContent: 'center' },
+  ring: { width: 12, height: 12, borderWidth: 1.5, borderRadius: 6 },
   aside: { fontSize: 13, fontWeight: '400' },
   plain: { fontWeight: '400' },
   cardTitle: { fontSize: 16, lineHeight: 23, fontWeight: '600' },

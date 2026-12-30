@@ -260,6 +260,11 @@ type Manager struct {
 	boardMu sync.Mutex
 	board   board
 	addMu   sync.Mutex
+	// arriving are the things that are being taken over from other devices, gone when what one of them brought here left
+	// again, by the id of that move; moveMu is a leaf.
+	moveMu   sync.Mutex
+	arriving map[string]bool
+	gone     map[string]string
 	// yesMu is held while what the user said of something major is acted on.
 	yesMu sync.Mutex
 	// claims has, by project, the task whose turn it is at what the project has only one of.
@@ -530,7 +535,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), board: board{doing: map[string]string{}},
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), arriving: map[string]bool{}, gone: loadLeft(opt.DataDir), board: board{doing: map[string]string{}},
 		lineCall: make(chan struct{}, 1), readCall: make(chan struct{}, 1), tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, untold: map[string]bool{}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
@@ -968,6 +973,9 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	}
 	if by.UserID != "" {
 		return protocol.Task{}, ErrBoardOwnerOnly
+	}
+	if req.TodoDeviceID != "" && req.TodoDeviceID != m.self() {
+		return m.createMoved(ctx, by, req)
 	}
 	_, placed, err := m.holdTodo(ctx, req.TodoID, true)
 	if err != nil {

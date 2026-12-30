@@ -271,6 +271,8 @@ type HubPlace struct {
 	Repo    string `json:"repo,omitempty"`
 	RepoDir string `json:"repo_dir,omitempty"`
 	Name    string `json:"name,omitempty"`
+	// Path is set when it can only be the project at that path there; a Rift from before goes by the rest.
+	Path string `json:"path,omitempty"`
 }
 
 // HubCall has another device do what a task's agent asked for (POST /v1/hub/calls). The same ID is done once.
@@ -297,6 +299,11 @@ type HubCall struct {
 	// FromDeviceID and ExtensionID say what a copy is to be made of.
 	FromDeviceID string `json:"from_device_id,omitempty"`
 	ExtensionID  string `json:"extension_id,omitempty"`
+	// Handover is about a thing on the board that goes from one of the two to the other.
+	Handover *TodoHandover `json:"handover,omitempty"`
+	// Ref is what is done instead of the thing Request is about, when another device than the one that is asked keeps it: as
+	// the device that calls found it, never as an agent wrote it.
+	Ref *TodoRef `json:"ref,omitempty"`
 }
 
 // HubAnswer is what came of a HubCall.
@@ -317,6 +324,8 @@ type HubAnswer struct {
 	Tools *DeviceTools `json:"tools,omitempty"`
 	// Images is how many of the request's images were taken along; a Rift from before takes none and does not say so.
 	Images int `json:"images,omitempty"`
+	// Handover answers HubCall.Handover.
+	Handover *TodoHanded `json:"handover,omitempty"`
 	// Projects answers HubCall.Projects.
 	Projects []BossProject `json:"projects,omitempty"`
 	// Read answers HubCall.Read, without those nobody there knows anything of.

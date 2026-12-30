@@ -31,6 +31,7 @@ import type {
   StartBossRequest,
   TestAgentEnvRequest,
   TodoChange,
+  TodoHand,
   MuteProjectsRequest,
   UpdateProjectRequest,
   SetTaskAgentRequest,
@@ -481,6 +482,8 @@ export const routes = {
   // version is the one the user looked at.
   startTodo: (device: unknown, id: unknown, version?: number) =>
     r('POST', todo(device, id, '/start'), version ? { version } : undefined),
+  handTodo: (device: unknown, id: unknown, req: TodoHand) =>
+    r('POST', todo(device, id, '/hand'), req),
   // Its place among what waits for room, or out of the line (decision 0270).
   moveTodo: (device: unknown, id: unknown, req: MoveTodoRequest) =>
     r('POST', todo(device, id, '/queue'), req),

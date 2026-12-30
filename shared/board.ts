@@ -6,13 +6,18 @@ import { ownNote, takenTag, takenWhy, TAKE_BACK } from './settled';
 import { dirName } from './state';
 import type {
   Category,
+  CreateTaskRequest,
   Event,
+  Info,
   Todo,
   TodoAnswer,
   TodoChange,
   TodoColumn,
+  TodoHand,
   TodoHalt,
   TodoList,
+  TodoPlace,
+  TodoRef,
   TodoWait,
 } from './types';
 
@@ -78,8 +83,9 @@ export const uncheckedTasks = (boards: Boards): Set<string> =>
 export const doingNow = (boards: Boards, task: string): string =>
   things(boards).find((t) => t.task_id === task)?.card?.doing ?? '';
 
-// things is all that is on the boards. What went from one device to another is on both while one of them is away: the one
-// that is there knows, or else the one that was seen last.
+// things is all that is on the boards. What goes from one device to another can be on both: for a moment, until the one it
+// leaves knows that it has arrived, and for as long as one of them is away. The one that is there and has it knows, then
+// the one that is there and gives it away, or else the one that was seen last.
 export function things(boards: Boards): Thing[] {
   const all = Object.entries(boards).flatMap(([device, list]) =>
     (list?.todos ?? []).map((t): Thing => {
@@ -95,14 +101,58 @@ export function things(boards: Boards): Thing[] {
       };
     }),
   );
-  if (!all.some((t) => t.off)) return all;
+  // One that was only seen there before it went is no proof that it has arrived.
+  const there = new Set(
+    all.filter((t) => !t.moving && !t.off).map((t) => t.id),
+  );
   const last = new Map<string, Thing>();
   for (const t of all) {
     const was = last.get(t.id);
     if (!was || (was.off && (!t.off || was.off.at < t.off.at)))
       last.set(t.id, t);
   }
-  return all.filter((t) => !t.off || last.get(t.id) === t);
+  return all.filter(
+    (t) => !(t.moving && there.has(t.id)) && (!t.off || last.get(t.id) === t),
+  );
+}
+
+// thingAt is the one with key, also once it has gone to another device: it keeps its id.
+export const thingAt = (
+  list: Thing[],
+  key: string | null | undefined,
+): Thing | undefined =>
+  key
+    ? (list.find((t) => t.key === key) ??
+      list.find(
+        (t) => !!t.came && t.id === key.slice(key.lastIndexOf('/') + 1),
+      ))
+    : undefined;
+
+// placeText says where something is to be done whose project the device that keeps it does not have.
+export const placeText = (p: TodoPlace): string =>
+  [
+    p.on?.length
+      ? `在「${p.on.join('」或「')}」上做`
+      : `「${p.name}」不在能看到的设备上`,
+    p.on?.length && p.away && '它现在离线，上线后才能开始',
+  ]
+    .filter(Boolean)
+    .join('，');
+
+// refText names what is done instead of something, with the device when that is another one.
+const refText = (r: TodoRef): string =>
+  `「${r.title}」${r.device ? `（在「${r.device}」上）` : ''}`;
+
+// movingText says of a thing that goes to another device how that stands, and why there is nothing to do about it.
+export function movingText(t: Todo): { now: string; why: string } | undefined {
+  if (!t.moving) return undefined;
+  const to = `正在交给「${t.moving.device || '另一台设备'}」`;
+  return t.moving.unsure
+    ? {
+        now: `${to}，断开了`,
+        why: '还不知道它接到没有。连上后自动核对，先别另外开始。',
+      }
+    : { now: to, why: '接到以后就在那台设备上开始。' };
 }
 
 // placeOf is the column a thing is in. A riftd from before has what is finished among what is being done.
@@ -114,7 +164,7 @@ export function placeOf(t: Todo): Place {
       : t.column === 'now' && t.result && !t.card?.blocked
         ? 'finished'
         : t.column;
-  return place === 'next' && isLined(t) ? 'lined' : place;
+  return place === 'next' && isLined(t) && !t.moving ? 'lined' : place;
 }
 
 // Of a device that is away nobody knows how much there is now, so its things are in no count (decision 0279).
@@ -337,9 +387,11 @@ export function noteOf(t: Thing, now: Date): string {
     case 'lined':
       return lineNote(t);
     case 'next':
+      if (t.moving) return movingText(t)?.now ?? '';
       if (t.queue?.stuck) return t.queue.stuck;
       // It was tried and could not be begun.
       if (t.auto && t.note) return t.note;
+      if (t.place) return placeText(t.place);
       return t.approved
         ? '你同意了，可以开始'
         : t.why || t.text || (t.queue ? offLine : '还没人做');
@@ -407,6 +459,8 @@ export function partsOf(t: Thing): [string, string][] {
       '现在怎样',
       wait === 'stopped' || wait === 'replaced' ? waitText(t) : undefined,
     ],
+    [movingText(t)?.now ?? '', movingText(t)?.why],
+    ['在哪做', t.place && placeText(t.place)],
     ['为什么换', wait === 'replaced' ? t.replace_ask?.why : undefined],
     ['要你定', wait === 'test' ? t.decide : undefined],
     [
@@ -436,7 +490,7 @@ export function endOf(t: Thing): End {
     return {
       how: 'replaced',
       tag: '被取代',
-      text: [`改由「${t.replaced_by.title}」接着做`, t.replaced_by.why]
+      text: [`改由${refText(t.replaced_by)}接着做`, t.replaced_by.why]
         .filter(Boolean)
         .join('：'),
     };
@@ -491,7 +545,7 @@ export function waitText(t: Todo): string {
   const wait = waitOf(t);
   if (wait === 'stopped') return haltText(t.halt);
   if (wait === 'replaced')
-    return `「${t.replace_ask?.title}」接着做了，这件可以结束吗？`;
+    return `${t.replace_ask ? refText(t.replace_ask) : '另一件事'}接着做了，这件可以结束吗？`;
   if (wait === 'test') {
     if (t.decide) return `要你定：${t.decide}`;
     if (t.read) return waitsFor[t.read];
@@ -533,6 +587,8 @@ export function actsOf(t: Thing): {
   main: BoardChoice[];
   more: BoardChoice[];
 } {
+  // Its device takes no change until it is known where the thing is.
+  if (t.moving) return { main: [], more: [] };
   const later: BoardChoice = { act: 'later', label: '暂时不做' };
   const drop: BoardChoice = { act: 'drop', label: '不做了' };
   const remove: BoardChoice = { act: 'delete', label: '删除' };
@@ -670,7 +726,51 @@ export const GO_ON = '接着做。';
 // the device is too old to begin it, as its answer says.
 export const needsSetup = (t: Thing, status = 0): boolean =>
   // What a boss wrote says where, also when that is on another device.
-  (!t.project && !t.queue) || status === 404;
+  (!t.project && !t.place && !t.queue) || status === 404;
+
+type Host = { id: string; name: string; info?: Info | null; mine?: boolean };
+
+// goesAlong says what becomes of a thing the device from keeps when the user begins it on the device to (decision 0281).
+export function goesAlong(
+  from: Host,
+  to: Host,
+): { how: 'here' | 'along' | 'stays'; note: string } {
+  if (from.id === to.id) return { how: 'here', note: '' };
+  const stays = '这件事不会跟着过去，还留在任务板上，做完要自己去结束。';
+  if (to.mine === false)
+    return { how: 'stays', note: `「${to.name}」是别人分享给你的，${stays}` };
+  if (!from.info?.hands_todos)
+    return { how: 'stays', note: `「${from.name}」上的 Rift 是旧版，${stays}` };
+  return {
+    how: 'along',
+    note: `这件事会跟着交给「${to.name}」，任务板上还是同一件。`,
+  };
+}
+
+// beginThere has a thing handed to the device to before make makes the task for it there. When none comes of that, the
+// device from finds out where the thing is, so that it is free again.
+export async function beginThere<T>(
+  thing: { id: string; from: string; to: string },
+  hand: (req: TodoHand) => Promise<Todo>,
+  make: (
+    link: Pick<
+      CreateTaskRequest,
+      'todo_id' | 'todo_device_id' | 'todo_task_id'
+    >,
+  ) => Promise<T>,
+): Promise<T> {
+  const held = await hand({ device_id: thing.to });
+  try {
+    return await make({
+      todo_id: thing.id,
+      todo_device_id: thing.from,
+      todo_task_id: held.moving?.task_id,
+    });
+  } catch (e) {
+    await hand({}).catch(() => {});
+    throw e;
+  }
+}
 
 // startPrompt is what a new task is told to do about a thing.
 export function startPrompt(t: Thing): string {
@@ -688,7 +788,7 @@ export function startPrompt(t: Thing): string {
 // originOf says where a thing is from.
 export function originOf(t: Thing): string {
   return [
-    t.project && dirName(t.project),
+    t.project ? dirName(t.project) : t.place?.name,
     t.added_by ? `由「${t.added_by.title}」提出` : '你加的',
     t.auto && t.task_id && '空闲时自动开始的',
   ]

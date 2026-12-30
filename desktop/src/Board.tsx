@@ -34,6 +34,7 @@ import {
   GO_ON,
   headline,
   kindOf,
+  movingText,
   needsSetup,
   noteOf,
   notEnded,
@@ -45,6 +46,7 @@ import {
   quickAsks,
   tabsOf,
   type Thing,
+  thingAt,
   things,
   waitOf,
 } from '../../shared/board';
@@ -213,7 +215,7 @@ export function BoardPage(props: {
     ['you', 'now', 'finished', 'lined', 'next'] as const
   ).flatMap((c) => cols[c]);
   const first = inOrder.find((t) => !t.off) ?? inOrder[0];
-  const byKey = (key?: string | null) => all.find((t) => t.key === key);
+  const byKey = (key?: string | null) => thingAt(all, key);
   // On the web nothing is kept of a device that went, not even of what is on screen.
   const from = picked?.includes('/')
     ? picked.slice(0, picked.lastIndexOf('/'))
@@ -860,7 +862,7 @@ function Mark({ t }: { t: Thing }) {
     case 'next':
       return (
         <span className="ic">
-          <i className="bd-dash" />
+          <i className={t.moving ? 'bd-ring' : 'bd-dash'} />
         </span>
       );
     case 'later':
@@ -972,6 +974,20 @@ function Card(props: {
   const wait = place === 'you' ? waitOf(t) : undefined;
   const says = cardText(t, now);
   const bad = wait === 'stopped' && t.halt?.why === 'error';
+  const moving = movingText(t);
+  if (moving)
+    return (
+      <article className={`bd-card slim${props.on ? ' on' : ''}`}>
+        <button className="bd-card-open" onClick={props.onOpen}>
+          <b>{t.title}</b>
+          <small>
+            <i className="bd-ring" />
+            {moving.now}
+          </small>
+          {t.moving?.unsure && <span>{moving.why}</span>}
+        </button>
+      </article>
+    );
   if (place === 'finished') return <FinishedCard {...props} />;
   return (
     <article className={`bd-card${props.on ? ' on' : ''}`}>
@@ -1139,44 +1155,46 @@ function ThingDetail(props: {
           )}
           {!bar && (
             <>
-              <Acts
-                list={
-                  t.settled
-                    ? [...main, ...more.filter((c) => c.act === 'open')]
-                    : main
-                }
-                onAct={props.onAct}
-              >
-                {near.map((a, i) => (
-                  <button
-                    key={a.act}
-                    className={`btn ${i === 0 ? 'primary' : 'secondary'}`}
-                    disabled={waits.busy}
-                    onClick={() => void waits.act(a.act)}
-                  >
-                    {a.label}
-                  </button>
-                ))}
-                {place === 'finished' && props.online && (
-                  <EndButton
-                    act="done"
-                    name={t.title}
-                    onEnd={props.onEnd}
-                    onError={setNotDone}
-                  />
-                )}
-                <button
-                  className="hbtn icon plain"
-                  aria-label="更多"
-                  aria-haspopup="menu"
-                  onClick={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setMenu({ x: r.left, y: r.bottom + 4 });
-                  }}
+              {!t.moving && (
+                <Acts
+                  list={
+                    t.settled
+                      ? [...main, ...more.filter((c) => c.act === 'open')]
+                      : main
+                  }
+                  onAct={props.onAct}
                 >
-                  <Icon name="more" />
-                </button>
-              </Acts>
+                  {near.map((a, i) => (
+                    <button
+                      key={a.act}
+                      className={`btn ${i === 0 ? 'primary' : 'secondary'}`}
+                      disabled={waits.busy}
+                      onClick={() => void waits.act(a.act)}
+                    >
+                      {a.label}
+                    </button>
+                  ))}
+                  {place === 'finished' && props.online && (
+                    <EndButton
+                      act="done"
+                      name={t.title}
+                      onEnd={props.onEnd}
+                      onError={setNotDone}
+                    />
+                  )}
+                  <button
+                    className="hbtn icon plain"
+                    aria-label="更多"
+                    aria-haspopup="menu"
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setMenu({ x: r.left, y: r.bottom + 4 });
+                    }}
+                  >
+                    <Icon name="more" />
+                  </button>
+                </Acts>
+              )}
               {t.settled && <p className="bd-say">{backNote(t)}</p>}
               {place === 'finished' && (
                 <p className="bd-say">

@@ -26,6 +26,26 @@ export const placeKey = (device: string, path: string) =>
 // Where a task belongs: a worktree's task to the project it was made from.
 export const taskDir = (t: DeviceTask) => t.worktree_of || t.workdir;
 
+// What a project is told by on another device.
+export type About = Pick<ListedProject, 'name' | 'repo' | 'repo_dir' | 'group'>;
+
+// sameOn finds the project about is of among those of another device: by its repository, or by its name when neither has
+// one. A name that several have says nothing.
+export function sameOn(
+  about: About,
+  projects: ListedProject[],
+): string | undefined {
+  if (about.group?.mode === 'alone') return undefined;
+  const found = projects.filter(
+    (p) =>
+      p.group?.mode !== 'alone' &&
+      (about.repo
+        ? p.repo === about.repo && (p.repo_dir ?? '') === (about.repo_dir ?? '')
+        : !p.repo && p.name.toLowerCase() === about.name.toLowerCase()),
+  );
+  return about.repo || found.length === 1 ? found[0]?.path : undefined;
+}
+
 // placesOf lists every project of every device and the folders only their tasks know of.
 export function placesOf(
   tasks: DeviceTask[],

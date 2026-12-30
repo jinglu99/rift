@@ -3,6 +3,7 @@ import {
   type Place,
   placeKey,
   placesOf,
+  sameOn,
   sameProjects,
 } from '../../shared/sameproject';
 import type { DeviceTask } from '../../shared/state';
@@ -328,5 +329,42 @@ describe('placesOf', () => {
       { device: 'd1', path: '/srv/rift', project: rift },
       { device: 'd1', path: '/srv/old' },
     ]);
+  });
+});
+
+describe('sameOn', () => {
+  const of = (o: Over = {}, path = '/home/me/rift') => p('', path, o).project!;
+  const there = (...list: [string, Over][]) =>
+    list.map(([path, o]) => p('d1', path, o).project!);
+
+  it('goes by the repository and the folder in it, whatever the name', () => {
+    const list = there(
+      ['/srv/rift', { repo: 'github.com/other/rift' }],
+      ['/srv/web', { repo: 'github.com/me/mono', dir: 'web' }],
+      ['/srv/api', { repo: 'github.com/me/mono', dir: 'api' }],
+    );
+    expect(sameOn(of({ repo: 'github.com/me/mono', dir: 'api' }), list)).toBe(
+      '/srv/api',
+    );
+    expect(sameOn(of({ repo: 'github.com/me/mono' }), list)).toBeUndefined();
+    expect(sameOn(of(), list)).toBeUndefined();
+  });
+
+  it('goes by the name when neither has a repository, unless several have it', () => {
+    const list = there(['/srv/Rift', {}], ['/srv/web', {}]);
+    expect(sameOn(of(), list)).toBe('/srv/Rift');
+    expect(
+      sameOn(of(), [...list, ...there(['/old/rift', {}])]),
+    ).toBeUndefined();
+  });
+
+  it('leaves alone what the user set apart', () => {
+    const repo = 'github.com/me/rift';
+    expect(
+      sameOn(of({ repo, group: alone }), there(['/srv/rift', { repo }])),
+    ).toBeUndefined();
+    expect(
+      sameOn(of({ repo }), there(['/srv/rift', { repo, group: alone }])),
+    ).toBeUndefined();
   });
 });

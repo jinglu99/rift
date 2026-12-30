@@ -54,7 +54,13 @@ export function Mark({ t }: { t: Thing }) {
           color={t.ended ? c.textTertiary : c.textSecondary}
         />
       ) : place === 'next' || place === 'lined' ? (
-        <View style={[styles.dash, { borderColor: c.borderStrong }]} />
+        <View
+          style={[
+            styles.dash,
+            t.moving && styles.ring,
+            { borderColor: c.borderStrong },
+          ]}
+        />
       ) : place === 'later' ? (
         <View style={[styles.square, { backgroundColor: c.separator }]} />
       ) : (
@@ -145,7 +151,7 @@ export function useBoardActs(onGone?: () => void) {
   const [text, setText] = useState('');
   const [day, setDay] = useState('');
   const [error, setError] = useState('');
-  const { boards, deviceOnline, putTodo } = useTaskStore();
+  const { boards, deviceOnline, projects, putTodo } = useTaskStore();
   const run = useCallback(
     async (device: string, route: Parameters<typeof ask>[0]) => {
       const r = await ask<Todo | null>(route);
@@ -165,7 +171,11 @@ export function useBoardActs(onGone?: () => void) {
       workdir: t.project ?? '',
       touched: !!t.project,
       whom: '',
-      todo: { id: t.id, device: t.device },
+      todo: {
+        id: t.id,
+        device: t.device,
+        about: t.place ?? projects[t.device]?.find((p) => p.path === t.project),
+      },
     } satisfies Form);
     router.push('/new');
   };
@@ -322,5 +332,6 @@ const styles = StyleSheet.create({
     borderRadius: 7,
   },
   hollow: { width: 13, height: 13, borderWidth: 1.5, borderRadius: 7 },
+  ring: { borderStyle: 'solid' },
   square: { width: 11, height: 11, borderRadius: 3 },
 });

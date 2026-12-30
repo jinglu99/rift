@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -501,6 +502,39 @@ func TestTheLineOutlivesARestart(t *testing.T) {
 	if evs := b.events(t, task.ID); !strings.HasPrefix(evs[0].Text, goesOn) {
 		t.Errorf("not what was asked for: %q", evs[0].Text)
 	}
+}
+
+// As riftd starts it does not know yet which device it is on: its boss did not move away for that.
+func TestNotKnowingItselfIsNotWithoutItsBoss(t *testing.T) {
+	l := one(t, "desk", "box")
+	desk := l.devs["desk"]
+	desk.opt.AskGrace, desk.opt.LineRetry, desk.opt.LineEvery = time.Nanosecond, 50*time.Millisecond, 50*time.Millisecond
+	l.restart("desk")
+	desk.hands(t, 2)
+	desk.give(t, "first", goesOn)
+	desk.give(t, "other", goesOn)
+	id := desk.give(t, "second", "do it")
+	desk.waitStreaming(t, desk.worker(t, "first").ID)
+	var known atomic.Bool
+	self := desk.opt.SelfDeviceID
+	desk.opt.SelfDeviceID = func() string {
+		if !known.Load() {
+			return ""
+		}
+		return self()
+	}
+	l.restart("desk")
+	for end := time.Now().Add(400 * time.Millisecond); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if got := desk.at(t, id); !lined(got) {
+			t.Fatalf("it is out of the line: %+v", got.Queue)
+		}
+	}
+	known.Store(true)
+	x := desk.worker(t, "first")
+	if _, err := desk.m.ContinueLater(context.Background(), x.ID, x.CutOff.ID); err != nil {
+		t.Fatal(err)
+	}
+	desk.begins(t, "second")
 }
 
 // riftd stops at any point of beginning something: it begins once all the same.

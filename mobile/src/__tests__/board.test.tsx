@@ -648,9 +648,83 @@ describe('one thing', () => {
     );
   });
 
+  it('goes along to the other device the user picks', async () => {
+    const n = todo('n', '整理相册', { project: '/w' });
+    const mbp = dev('nA', 'mbp', true);
+    const f = await begin([n], {
+      url: '/thing/nA/n',
+      devices: [
+        { ...mbp, info: { ...mbp.info, hands_todos: true } },
+        dev('nB', '客厅电脑', true),
+      ],
+      prep: (f) => {
+        const web = { name: 'web', default_name: true, init_script: '' };
+        const repo = 'github.com/me/web';
+        f.client.projects.mockImplementation(async (device) =>
+          device === 'nA'
+            ? [{ ...web, path: '/w', repo }]
+            : [
+                {
+                  ...web,
+                  path: '/x',
+                  name: 'x',
+                  last_used_at: '2026-12-26T08:00:00Z',
+                },
+                { ...web, path: '/srv/web', repo },
+              ],
+        );
+      },
+    });
+    await press('更多');
+    await fireEvent.press(screen.getByText('自己选设备和模型再开始'));
+    await press(/^设备：/);
+    await fireEvent.press(screen.getByText('客厅电脑'));
+    expect(
+      screen.getByText('这件事会跟着交给「客厅电脑」，任务板上还是同一件。'),
+    ).toBeTruthy();
+    f.reply('POST', `${TODOS}/n/hand`, {
+      ...n,
+      moving: { device_id: 'nB', task_id: 't_9', at: '' },
+    });
+    f.client.createTask.mockResolvedValue(task('t_9', 'running'));
+    await fireEvent.press(screen.getByText('开始'));
+    expect(sent(f, 'POST')).toEqual([['/n/hand', { device_id: 'nB' }]]);
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nB',
+      expect.objectContaining({
+        workdir: '/srv/web',
+        todo_id: 'n',
+        todo_device_id: 'nA',
+        todo_task_id: 't_9',
+      }),
+    );
+  });
+
   it('says so when it is gone', async () => {
     await begin([], { url: '/thing/nA/zzz' });
     expect(screen.getByText('这件事不在任务板上了。')).toBeTruthy();
+  });
+});
+
+describe('something that goes to another device', () => {
+  const moving = {
+    device_id: 'nB',
+    task_id: 't_1',
+    at: '2026-12-26T08:00:00Z',
+    device: '客厅电脑',
+    unsure: true,
+  };
+
+  it.each(['list', 'cards'])('offers nothing to do in %s', async (view) => {
+    local.setItem('rift.board.view', view);
+    await begin([todo('m', '换掉旧的短信服务', { moving })]);
+    expect(screen.getByText('正在交给「客厅电脑」，断开了')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '开始做' })).toBeNull();
+    await press(/^换掉旧的短信服务/);
+    expect(
+      screen.getByText('还不知道它接到没有。连上后自动核对，先别另外开始。'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '更多' })).toBeNull();
   });
 });
 

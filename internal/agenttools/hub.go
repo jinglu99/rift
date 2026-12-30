@@ -130,7 +130,7 @@ var hubTools = []map[string]any{
 			"decide":      text("Only for a boss, once the task is through and you tell the user of it: what the user has to decide about it, in a few words they understand, such as which of the three pictures to use. Empty when there is nothing at all for them to decide or answer and no code changed: then it goes by itself a while after they have read it. Never empty for a plan or a drawing that somebody is still to act on. Left out, it counts as something to decide and waits for them"),
 			"replaced_by": text("Only for a boss: the id of the thing that is done instead of this one, which then is over; say why in note. What the user added or put aside ends only when they agree, which Rift asks them on the board"),
 		}), "todo_id"),
-	tool(TakeTodoName, "Do something from the board yourself: it is then yours, and no other task takes it. Fails when somebody was faster.", map[string]any{"todo_id": text("Its id, such as todo_1a2b")}, "todo_id"),
+	tool(TakeTodoName, "Do something from the board yourself: it is then yours, and no other task takes it. Fails when somebody was faster. One that another device keeps comes to this one, when its project is here as well.", map[string]any{"todo_id": text("Its id, such as todo_1a2b")}, "todo_id"),
 	tool(StopTaskName, "Stop the current turn of another task. Its conversation and files stay, and message_task has it go on in another direction.", map[string]any{"task_id": taskID}, "task_id"),
 	tool(UpdateStatusName, "Say how your own work stands, for the user and for other agents. Call it when you start, change course and finish, not at every step. "+
 		"Write one or two plain sentences someone who does not read code understands; what you leave out stays as it is.",

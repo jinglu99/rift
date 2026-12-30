@@ -367,6 +367,9 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		if req.Todo != nil && req.Todo.Said != nil {
 			return m.hubSettle(ctx, from, me, req)
 		}
+		if req.Todo != nil && req.Todo.ReplacedBy != nil {
+			return m.replaceAnywhere(ctx, from, me, said, req)
+		}
 		if _, err := m.opt.Store.Todo(ctx, req.TodoID); errors.Is(err, store.ErrNoTodo) && m.opt.Peers != nil {
 			return m.farDo(ctx, from, me, said, req.TodoID, req)
 		}
@@ -800,6 +803,7 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 	}
 	// only is the device it has to be, if that is settled; here, that it has to be this one.
 	only, here := "", false
+	var place protocol.HubPlace
 	if req.Device != "" {
 		if only, here, err = m.deviceCalled(req.Device); err != nil {
 			return "", err
@@ -817,6 +821,18 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 				}
 			}
 			dir = orElse(todo.Project, dir)
+			if todo.Place != nil {
+				// Another device has the project, unless it was put on this one since.
+				var at string
+				place, at = hubPlace(*todo.Place)
+				if dir, lost = m.placeHere(me, place); at != "" || lost != nil {
+					dir, lost = "", &UserError{"「" + todo.Place.Name + "」不在这台设备上"}
+				}
+				if at != "" && (here || only != "" && only != at) {
+					return "", &UserError{"「" + todo.Place.Name + "」只在「" + m.deviceName(at) + "」上，要派给那台"}
+				}
+				only = orElse(at, only)
+			}
 		case m.opt.Peers == nil:
 			return "", err
 		default:
@@ -828,7 +844,17 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 				return "", &UserError{"任务板上的这件事在「" + d.Info.Name + "」上，要派给那台"}
 			}
 			if only = d.Info.DeviceID; wait != "" {
-				return "", &UserError{wait + "。这件事在「" + d.Info.Name + "」的任务板上，还不能排队，等有空位再派"}
+				if !d.Info.HandsTodos {
+					return "", &UserError{wait + "。这件事在「" + d.Info.Name + "」的任务板上，那里的 Rift 是旧版，还不能排队，等有空位再派"}
+				}
+				// The line is kept where the boss is: so is what waits in it.
+				at, err := m.bringHome(ctx, from, me, d, req.TodoID)
+				if err != nil {
+					return "", err
+				}
+				if dir, lost, only = at, nil, ""; dir == "" {
+					lost = &UserError{"这件事的项目不在这台设备上"}
+				}
 			}
 		}
 	}
@@ -864,14 +890,16 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 			return "", &UserError{why}
 		}
 	}
-	place := m.placeCalled(me, req.Project)
+	if place == (protocol.HubPlace{}) {
+		place = m.placeCalled(me, req.Project)
+	}
 	if lost == nil && dir != "" {
 		place = m.placeOf(dir)
 		if place.Repo == "" && req.Project != "" {
 			place.Name = nameOf(req.Project)
 		}
 	}
-	if req.Project == "" && place.Repo == "" {
+	if req.Project == "" && place.Repo == "" && place.Path == "" {
 		place.Name = ""
 	}
 	out, err := m.sendAway(ctx, as, me, said, place, mode, only, why, req)
@@ -898,7 +926,7 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 				return protocol.Task{}, err
 			}
 		}
-		if todo, placed, err = m.holdTodo(ctx, req.TodoID, false); err != nil {
+		if todo, placed, err = m.holdFor(ctx, req.TodoID, req.NewID); err != nil {
 			return protocol.Task{}, err
 		}
 		text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)

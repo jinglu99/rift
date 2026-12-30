@@ -307,6 +307,42 @@ describe('something that is on two boards', () => {
     };
     expect(things(boards).map((t) => t.key)).toEqual(['d2/a']);
   });
+
+  describe('while it goes from one to the other', () => {
+    const moving = { device_id: 'd1', task_id: 't_1', at };
+    const goes = todo('a', { moving });
+    const came = todo('a', { ...doing, came: 't_1' });
+    const newer = { at: now.toISOString() };
+    it.each<[string, Boards, string]>([
+      [
+        'both are there',
+        { '': { todos: [goes] }, d1: { todos: [came] } },
+        'd1/a',
+      ],
+      [
+        'it had just arrived when that device went',
+        { '': { todos: [goes] }, d1: { off, todos: [came] } },
+        'a',
+      ],
+      [
+        'the one that gave it away went',
+        { d1: { todos: [came] }, d2: { off: newer, todos: [goes] } },
+        'd1/a',
+      ],
+      [
+        'both went',
+        { d1: { off, todos: [came] }, d2: { off: newer, todos: [goes] } },
+        'd2/a',
+      ],
+      [
+        'only the one that gives it away was seen, and went',
+        { d2: { off, todos: [goes] } },
+        'd2/a',
+      ],
+    ])('shows once when %s', (_, boards, key) => {
+      expect(things(boards).map((t) => t.key)).toEqual([key]);
+    });
+  });
 });
 
 describe('a device that was not there for a week', () => {

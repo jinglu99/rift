@@ -65,6 +65,12 @@ type Info struct {
 	// SharesMemories means that it has the memories of a project where the project is, by itself, and lets a boss on
 	// another device look into those of its projects (decision 0277).
 	SharesMemories bool `json:"shares_memories,omitempty"`
+	// MovesTodos means that something on the board comes to it as it is, under the same id (decision 0278).
+	MovesTodos bool `json:"moves_todos,omitempty"`
+	// RefersTodos means that what it keeps can be ended for something another device keeps (decision 0280).
+	RefersTodos bool `json:"refers_todos,omitempty"`
+	// HandsTodos means that others can have what is on its board for the asking (decision 0281).
+	HandsTodos bool `json:"hands_todos,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

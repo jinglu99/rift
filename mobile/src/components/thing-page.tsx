@@ -12,6 +12,7 @@ import {
   placeOf,
   quickAsks,
   type Thing,
+  thingAt,
   thingKey,
   things,
 } from '@shared/board';
@@ -67,18 +68,21 @@ import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // ThingPage is one thing on the board in full, with the talk about it.
-export function ThingPage({ device, id }: { device: string; id: string }) {
+export function ThingPage(props: { device: string; id: string }) {
+  const { id } = props;
   const c = usePalette();
   const { boards, categories, deviceName, deviceOnline, ended, order, state } =
     useTaskStore();
   const now = useNow();
   const t = useMemo(
-    () => things(boards).find((x) => x.key === thingKey(device, id)),
-    [boards, device, id],
+    () => thingAt(things(boards), thingKey(props.device, id)),
+    [boards, props.device, id],
   );
   // Older ones that are done are not in what is held.
   const [last, setLast] = useState<Thing>();
   if (t && t !== last) setLast(t);
+  // It may have gone to another one while it is open.
+  const device = (t ?? last)?.device ?? props.device;
   const shown = t ?? (deviceOnline(device) ? last : undefined);
   const online = deviceOnline(device) && !shown?.off;
   const bar = shown?.off && offBar(shown, deviceName, now);
@@ -141,7 +145,8 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
           title=""
           back={{ go: goBack }}
           right={
-            !shown.off && (
+            !shown.off &&
+            !shown.moving && (
               <IconButton
                 icon="more"
                 label="更多"

@@ -207,6 +207,14 @@
   border: 1.5px dashed var(--color-border-strong);
   border-radius: 50%;
 }
+.bd-ring {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 50%;
+}
 .bd-sq {
   border: 0;
   border-radius: 3px;
@@ -534,9 +542,17 @@
   font: 400 12px/18px var(--font-sans);
   color: var(--color-ink-3);
 }
+.bd-card.slim .bd-card-open > span {
+  display: block;
+  margin-top: 6px;
+  font: 400 12px/18px var(--font-sans);
+}
 .bd-card.slim small svg {
   flex: none;
   margin-top: 2.5px;
+}
+.bd-card.slim .bd-ring {
+  margin-top: 3.5px;
 }
 .bd-card.slim small span {
   min-width: 0;

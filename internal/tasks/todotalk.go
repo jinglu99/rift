@@ -9,6 +9,7 @@ import (
 
 	"rift/internal/agent"
 	"rift/internal/protocol"
+	"rift/internal/store"
 )
 
 // TodoTalk is what the user asked about something and heard, oldest first.
@@ -33,6 +34,10 @@ func (m *Manager) AskTodo(ctx context.Context, id, text string) (protocol.TodoTa
 	t, err := m.opt.Store.Todo(ctx, id)
 	if err != nil {
 		return none, err
+	}
+	if t.Moving != nil {
+		// What was asked before goes along; what is asked now would stay behind.
+		return none, todoErr(store.ErrTodoMoving)
 	}
 	before, err := m.opt.Store.TodoTalks(ctx, id)
 	if err != nil {

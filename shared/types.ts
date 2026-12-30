@@ -799,6 +799,12 @@ export type Info = {
   settles?: boolean;
   // Has the memories of a project where the project is, and lets a boss elsewhere look into them (decision 0277).
   shares_memories?: boolean;
+  // Something on the board comes to it as it is, under the same id (decision 0278).
+  moves_todos?: boolean;
+  // What it keeps can be ended for something another device keeps (decision 0280).
+  refers_todos?: boolean;
+  // Others can have what is on its board for the asking (decision 0281).
+  hands_todos?: boolean;
   hub?: boolean;
 };
 
@@ -1093,6 +1099,8 @@ export type HubPlace = {
   repo?: string;
   repo_dir?: string;
   name?: string;
+  // Set when it can only be the project at that path there.
+  path?: string;
 };
 
 export type HubCall = {
@@ -1108,6 +1116,10 @@ export type HubCall = {
   request: AgentHubRequest;
   // What the user said that request goes by, as the calling device found it.
   words?: TodoWords;
+  // About a thing on the board that goes from one of the two devices to the other.
+  handover?: TodoHandover;
+  // What is done instead of the thing the request is about, when another device keeps that.
+  ref?: TodoRef;
   from_device_id?: string;
   extension_id?: string;
 };
@@ -1123,6 +1135,7 @@ export type HubAnswer = {
   tools?: DeviceTools;
   // How many of the images sent along were taken; an older Rift takes none and does not say so.
   images?: number;
+  handover?: TodoHanded;
   projects?: BossProject[];
   read?: ReadOf[];
   // The project that would be made, or was; taken says which one here goes by its name already.
@@ -1576,6 +1589,22 @@ export type TodoRef = {
   id: string;
   title: string;
   why?: string;
+  // Set when another device keeps it; device is what that is called.
+  device_id?: string;
+  device?: string;
+};
+
+// The project a thing is about when the device that keeps the thing does not have it (decision 0280).
+export type TodoPlace = {
+  name: string;
+  repo?: string;
+  repo_dir?: string;
+  device_id: string;
+  path: string;
+  group: ProjectGroup;
+  // What the devices that have it are called, and whether none of them is there now.
+  on?: string[];
+  away?: boolean;
 };
 
 export type TodoHaltWhy = 'error' | 'user' | 'task' | 'cut';
@@ -1644,6 +1673,50 @@ export type Todo = {
   ask?: TodoAsk;
   // Set while it waits for room, or was taken out of the line; it is among what is next.
   queue?: TodoQueue;
+  // Set while it goes to another device: nobody changes or begins it until it is known whether it arrived. came is the
+  // task_id of the move by which it came from one (decision 0278).
+  moving?: TodoMove;
+  came?: string;
+  // Set instead of project when this device does not have that.
+  place?: TodoPlace;
+};
+
+export type TodoMove = {
+  device_id: string;
+  task_id: string;
+  from?: string;
+  at: string;
+  // The user agreed to it, or took it up again, with this very move.
+  agreed?: boolean;
+  later?: boolean;
+  given?: boolean;
+  // Nobody heard what became of it: riftd looks.
+  unsure?: boolean;
+  // What the other device is called.
+  device?: string;
+};
+
+export type HandoverAsk = 'move' | 'give' | 'came' | 'look' | 'take' | 'done';
+
+// Hands a thing to another device, where the user begins it; without one it is found out what became of that.
+export type TodoHand = {
+  version?: number;
+  device_id?: string;
+};
+
+export type TodoHandover = {
+  ask: HandoverAsk;
+  todo_id: string;
+  task_id?: string;
+};
+
+export type TodoCame = 'no' | 'soon' | 'here' | 'left';
+
+export type TodoHanded = {
+  todo?: Todo;
+  talk?: TodoTalk[];
+  came?: TodoCame;
+  task_id?: string;
 };
 
 // Work a boss gave away while there was no room for more: it begins by itself as soon as there is (decision 0270).
@@ -1998,8 +2071,11 @@ export type CreateTaskRequest = {
   profile_id?: string;
   // Runs the task in a new git worktree of workdir on a new branch.
   worktree?: NewWorktree;
-  // The thing on the board the task is to do.
+  // The thing on the board the task is to do. One that todo_device_id keeps was handed over first, for a task with the id
+  // todo_task_id.
   todo_id?: string;
+  todo_device_id?: string;
+  todo_task_id?: string;
 };
 
 // An empty base is the repository's default branch.
