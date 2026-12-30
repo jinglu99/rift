@@ -372,11 +372,12 @@ export const modelsText = {
 // oldText asks what to do about devices that would not keep to a limit.
 export const oldText = (c: Category, old: OwnDevice[], more: boolean) => {
   const names = old.map((o) => `“${o.name}”`).join('、');
+  const it = old.length > 1 ? '它们' : '它';
   return {
     title: `${names}的 Rift 太旧，管不住`,
     body: more
-      ? `它不认识模型名单。更新之前，先不让它做${c.ways.name}的事，免得内容发到名单外。你自己在那里开的、${c.ways.name}管的项目里的任务，这期间也会停用。`
-      : `它不认识模型名单，而${c.ways.name}只有它能用。先更新它，再设名单。`,
+      ? `${it}不认识模型名单。更新之前，先不让${it}做${c.ways.name}的事，免得内容发到名单外。你自己在那里开的、${c.ways.name}管的项目里的任务，这期间也会停用。`
+      : `${it}不认识模型名单，而${c.ways.name}能用的设备都是这样。先更新，再设名单。`,
     yes: '先停用',
     no: '先不设名单',
   };

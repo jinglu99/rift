@@ -405,7 +405,7 @@ func notGiven(err error) error {
 	if offLimits(err) == "" {
 		return err
 	}
-	return &OffLimitsError{Category: offLimits(err), msg: err.Error() + "，没有派出，什么都没发给它。你改不了名单：可以换一个你能用的模型派，或者告诉用户，由他在“设置 → 总管”里打开，或者自己新开一个任务"}
+	return &OffLimitsError{Category: offLimits(err), msg: err.Error() + "，没有派出，什么都没发给它。你改不了名单：可以换一个你能用的模型派，或者告诉用户：可以在“设置 → 总管”里打开它，也可以自己新开一个任务用它"}
 }
 
 // noteOffLimits shows the user in the conversation of a boss that its limit kept something from being given away.
@@ -522,7 +522,7 @@ func (m *Manager) modelsText(c protocol.Category) string {
 		if got := matches(list, name); len(got) > 0 {
 			name = got[0].name()
 		}
-		b.WriteString("- 派出去默认用：" + name + "。这是用户在设置里定的，他没点名要别的就不写 model\n")
+		b.WriteString("- 派出去默认用：" + name + "。这是用户在设置里定的，用户没点名要别的就不写 model\n")
 	}
 	b.WriteString("- 用户点名要某个模型时，model 照这里写：" + namesOf(list) + "\n")
 	return b.String()
