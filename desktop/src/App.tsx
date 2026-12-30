@@ -535,6 +535,7 @@ export function App(props: { onAppearance: () => void }) {
     tasks: state.tasks,
     projects: listed,
     deviceName: (id) => deviceName(id),
+    called: (id) => thingsBy.get(id)?.title,
     onRestore: (seen) => {
       dispatch({ type: 'restore', tasks: seen.tasks });
       setLastProjects(seen.projects);

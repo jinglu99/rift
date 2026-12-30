@@ -1,3 +1,4 @@
+import { calledOn } from '../../shared/bosswork';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   departed,
@@ -47,6 +48,24 @@ describe('what is remembered of other devices', () => {
     expect(seen?.projects).toEqual({ d1: [listed] });
     expect(seen?.names).toEqual({ d1: 'Astra', d2: 'Mac mini' });
     expect(raw).not.toContain('/mine');
+  });
+
+  it('has what the board called a task, until its device says so again', () => {
+    const raw = pack('u1', [on('d1', 't1'), on('d1', 't2')], {}, name, (id) =>
+      id === 't1' ? '文章列表按标签筛选' : undefined,
+    );
+    const seen = unpack(raw, 'u1')!;
+    expect(seen.tasks.map((t) => t.called)).toEqual([
+      '文章列表按标签筛选',
+      undefined,
+    ]);
+    expect(seen.tasks.map((t) => calledOn(t))).toEqual([
+      '文章列表按标签筛选',
+      seen.tasks[1].title,
+    ]);
+    expect(calledOn(seen.tasks[0], { title: '改过的' })).toBe('改过的');
+    // Stored again while the device is still away, it is not lost.
+    expect(pack('u1', seen.tasks, {}, name)).toBe(raw);
   });
 
   // A form filled from what is kept must not pass for the project itself: saving it would empty both on the device.

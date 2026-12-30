@@ -5,7 +5,7 @@ import {
   tooOld,
 } from '@shared/deletion';
 import { deviceOrder } from '@shared/devices';
-import type { Boards } from '@shared/board';
+import { type Boards, taskPlaces } from '@shared/board';
 import type { DeviceCategories } from '@shared/bosses';
 import type { HistoryStatus } from '@shared/history';
 import { unlisted } from '@shared/lastseen';
@@ -200,6 +200,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     tasks: state.tasks,
     projects: own,
     deviceName: (id) => deviceName(id),
+    called: (id) => taskPlaces(boards).get(id)?.title,
     dispatch,
     forget,
   });

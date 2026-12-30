@@ -9,7 +9,12 @@ import {
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
 import { sentLine, sentState } from '../../shared/bosspanel';
 import { type Report, reportsOf, taskIn } from '../../shared/bossreply';
-import { type BossRow, type BossWork, olderText } from '../../shared/bosswork';
+import {
+  type BossRow,
+  type BossWork,
+  calledOn,
+  olderText,
+} from '../../shared/bosswork';
 import { bossFolds, type Fold, isFolded } from '../../shared/foldall';
 import { fromBody, fromText, isAssignment } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
@@ -242,7 +247,7 @@ export function Handed(props: { ids: string[]; device: string }) {
   const [all, setAll] = useState(false);
   const given = props.ids.map((id) => {
     const task = find(props.device, id);
-    return { id, task, name: task && (nameOf?.(id) || task.title) };
+    return { id, task, name: task && (nameOf?.(id) || calledOn(task)) };
   });
   return (
     <section className="fromcard" aria-label="派出去的">

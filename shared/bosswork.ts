@@ -12,6 +12,10 @@ import type { Boss } from './bosses';
 import { isCut } from './cutoff';
 import { type DeviceTask, onlyBackground } from './state';
 
+// calledOn is what a task is called where the board goes first, also while its device is away.
+export const calledOn = (t: DeviceTask, onBoard?: { title: string }): string =>
+  onBoard?.title || t.called || t.title;
+
 // How many rows a boss has below it before the rest is behind a line.
 export const FIRST = 3;
 
@@ -121,7 +125,7 @@ export function bossWork(
     const yours = isYours(t);
     return {
       task: t,
-      name: thing?.title || t.title,
+      name: calledOn(t, thing),
       ...(thing ? { about: thing } : {}),
       yours,
       // Its own state says of the others what they ask.

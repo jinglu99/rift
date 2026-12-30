@@ -14,6 +14,7 @@ export function useLastSeen(p: {
   tasks: Record<string, DeviceTask>;
   projects: Projects;
   deviceName: (device: string) => string;
+  called: (task: string) => string | undefined;
   onRestore: (seen: LastSeen) => void;
 }): Record<string, string> {
   const { user, tasks, projects } = p;
@@ -33,8 +34,8 @@ export function useLastSeen(p: {
   }, [keeper, user]);
   useEffect(() => {
     keeper.changed((who) => {
-      const { tasks, projects, deviceName } = now.current;
-      return pack(who, Object.values(tasks), projects, deviceName);
+      const { tasks, projects, deviceName, called } = now.current;
+      return pack(who, Object.values(tasks), projects, deviceName, called);
     });
   }, [keeper, user, tasks, projects]);
   useEffect(() => {

@@ -31,6 +31,7 @@ export function useLastSeen(p: {
   tasks: Record<string, DeviceTask>;
   projects: Record<string, Project[]>;
   deviceName(device: string): string;
+  called(task: string): string | undefined;
   dispatch: Dispatch<Action>;
   // Drops the projects of devices that left the account.
   forget(devices: string[]): void;
@@ -64,8 +65,8 @@ export function useLastSeen(p: {
   now.current = { ...p, listed };
   useEffect(() => {
     keeper.changed((who) => {
-      const { tasks, listed, deviceName } = now.current;
-      return pack(who, Object.values(tasks), listed, deviceName);
+      const { tasks, listed, deviceName, called } = now.current;
+      return pack(who, Object.values(tasks), listed, deviceName, called);
     });
   }, [keeper, user, tasks, listed]);
   // Timers stop in the background, and the system may end the app there.

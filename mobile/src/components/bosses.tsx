@@ -3,7 +3,7 @@ import { placeOf, taskPlaces } from '@shared/board';
 import { type Boss, bossesOf, bossNote, bossy } from '@shared/bosses';
 import { sentLine, sentState } from '@shared/bosspanel';
 import { type Report, reportsOf, taskIn } from '@shared/bossreply';
-import { type BossRow, bossWork, olderText } from '@shared/bosswork';
+import { type BossRow, bossWork, calledOn, olderText } from '@shared/bosswork';
 import { foldAllText, openedBoss } from '@shared/foldall';
 import { fromBody, fromText, isAssignment } from '@shared/hub';
 import { isUnseen, unreadOf } from '@shared/seen';
@@ -374,7 +374,7 @@ export function Handed(props: { ids: string[]; device: string }) {
   };
   const given = props.ids.map((id) => {
     const task = taskOf(state.tasks, props.device, id);
-    return { id, task, name: task && (places.get(id)?.title || task.title) };
+    return { id, task, name: task && calledOn(task, places.get(id)) };
   });
   const line = sentLine(given.map((g) => g.name ?? ''));
   return (

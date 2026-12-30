@@ -8,7 +8,11 @@ type Stored = {
   user: string;
   devices: Record<
     string,
-    { name: string; tasks: Task[]; projects: ListedProject[] }
+    {
+      name: string;
+      tasks: (Task & Pick<DeviceTask, 'called'>)[];
+      projects: ListedProject[];
+    }
   >;
 };
 
@@ -30,6 +34,8 @@ export function pack(
   tasks: DeviceTask[],
   projects: Record<string, ListedProject[] | undefined>,
   name: (device: string) => string,
+  // What the board calls a task; it cannot be read while its device is away.
+  called: (task: string) => string | undefined = () => undefined,
 ): string {
   const devices: Stored['devices'] = {};
   const of = (id: string) =>
@@ -38,8 +44,11 @@ export function pack(
       tasks: [],
       projects: (projects[id] ?? []).map(listed),
     });
-  for (const { device, key: _, ...t } of tasks)
-    if (device) of(device).tasks.push(t);
+  for (const { device, key: _, ...t } of tasks) {
+    if (!device) continue;
+    const title = called(t.id) ?? t.called;
+    of(device).tasks.push(title ? { ...t, called: title } : t);
+  }
   for (const id of Object.keys(projects)) if (id) of(id);
   return JSON.stringify({ user, devices } satisfies Stored);
 }
@@ -141,9 +150,9 @@ export class Keeper {
     this.timer = setTimeout(() => this.save(), saveEvery);
   }
 
-  // flush stores what waits for that moment now: the app is about to go.
+  // flush stores all of it as it is now: the app is about to go.
   flush() {
-    if (this.timer) this.save();
+    if (this.user && this.text) this.save();
   }
 
   private save() {
