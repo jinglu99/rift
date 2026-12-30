@@ -24,6 +24,12 @@ export const inPlace = (list: Thing[], here: Ended): Thing[] =>
   list.map((t) => {
     const was = here[t.key]?.was;
     if (!was) return t;
-    if (isEnded(here, t)) return { ...was, version: t.version, ended: true };
+    if (isEnded(here, t))
+      return {
+        ...was,
+        version: t.version,
+        ended: true,
+        ...(t.off ? { off: t.off } : {}),
+      };
     return placeOf(t) === 'finished' ? { ...t, updated_at: was.updated_at } : t;
   });

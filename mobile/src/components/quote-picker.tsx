@@ -59,7 +59,7 @@ import { Button } from '@/components/button';
 import { DockInput, LINE } from '@/components/dock';
 import { IconButton } from '@/components/icon-button';
 import { Mark, Parts } from '@/components/quotes';
-import { Segments } from '@/components/sheet';
+import { Segments, useCovers } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import type { RiftClient } from '@/rift/client';
 import { useRiftClient } from '@/rift/context';
@@ -195,6 +195,7 @@ export function QuotePicker(props: {
     <Text style={[styles.head, { color: c.textSecondary }]}>{text}</Text>
   );
   const task = at && (state.tasks[at.key] ?? null);
+  useCovers();
   return (
     <Modal
       animationType="slide"

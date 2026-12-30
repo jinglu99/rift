@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from 'react';
 import { type EndAct, notEnded, type Thing } from '../../../shared/board';
+import { reachable } from '../../../shared/boardaway';
 import type { Boss } from '../../../shared/bosses';
 import {
   type Look,
@@ -13,6 +14,7 @@ import {
 import type { BossRow, BossWork } from '../../../shared/bosswork';
 import { isCut } from '../../../shared/cutoff';
 import { type Ended, endedSince } from '../../../shared/ended';
+import { notTakenBack } from '../../../shared/settled';
 import type { DeviceTask } from '../../../shared/state';
 import type { Event, Todo } from '../../../shared/types';
 import { OtherTasks } from '../Bosses';
@@ -21,6 +23,7 @@ import { type Line, LineMore, lineSays, StopCards, useLine } from '../Line';
 import { Menu } from '../Menu';
 import { UnreadCount } from '../SessionList';
 import { type TaskAction, taskMenu } from '../taskmenu';
+import { LongRead } from '../Took';
 import { useSplit } from './BossSplit';
 import './bosspanel.css';
 
@@ -94,7 +97,7 @@ export function BossPanel(props: {
   const split = useSplit(boss.talks.length);
   // What had ended before is with what is over.
   const [before] = useState(side.ended);
-  const tasks = panelTasks(work, endedSince(side.ended, before));
+  const tasks = panelTasks(work, endedSince(side.ended, before), online);
   const talks = panelTalks(boss, {
     online,
     unseen: side.unseen,
@@ -126,6 +129,10 @@ export function BossPanel(props: {
     const act = async () => {
       const does = p.act?.does;
       if (r.thing && does === 'settle') return side.settle(r.thing, 'done');
+      if (r.about && does === 'takeBack') {
+        const why = await side.settle(r.about, 'next');
+        return why && notTakenBack(why);
+      }
       if (!r.about || (does !== 'end' && does !== 'undo'))
         return side.goOn(r.task);
       const to = does === 'end' ? 'done' : 'next';
@@ -219,6 +226,7 @@ export function BossPanel(props: {
               }}
             />
             {tasks.open.length +
+              tasks.long.length +
               tasks.lined.length +
               tasks.finished.length +
               tasks.done.length ===
@@ -230,6 +238,9 @@ export function BossPanel(props: {
               </p>
             )}
             {tasks.open.map(row)}
+            <LongRead list={tasks.long.flatMap((r) => r.thing ?? [])}>
+              {tasks.long.map(row)}
+            </LongRead>
             {tasks.lined.map((t) => (
               <LinedRow
                 key={t.key}
@@ -327,7 +338,7 @@ function LinedRow(props: { t: Thing; line: Line; onOpen?: () => void }) {
   const { t, line } = props;
   const { act, busy, dialog, says, ...last } = useLine(t, line.onTodo);
   const { text, bad } = lineSays(t, line);
-  const online = line.online(t.device);
+  const online = reachable(t, line.online);
   const error = online && last.error;
   return (
     <div className="rp-row look-lined">
@@ -403,19 +414,21 @@ function WorkRow(props: {
           </small>
         </span>
       </button>
-      <button
-        className="rp-q"
-        aria-label={`引用：${name}`}
-        aria-pressed={props.quoted}
-        title={
-          props.noQuote ||
-          (props.quoted ? '取消引用' : '引用，在这段对话里说这件事')
-        }
-        disabled={!!props.noQuote}
-        onClick={props.onQuote}
-      >
-        <Icon name="quote" />
-      </button>
+      {act?.does !== 'takeBack' && (
+        <button
+          className="rp-q"
+          aria-label={`引用：${name}`}
+          aria-pressed={props.quoted}
+          title={
+            props.noQuote ||
+            (props.quoted ? '取消引用' : '引用，在这段对话里说这件事')
+          }
+          disabled={!!props.noQuote}
+          onClick={props.onQuote}
+        >
+          <Icon name="quote" />
+        </button>
+      )}
       <span className="rp-end">
         {act ? (
           <button

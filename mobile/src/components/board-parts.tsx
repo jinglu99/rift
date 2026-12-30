@@ -13,6 +13,7 @@ import {
   startPrompt,
   type Thing,
 } from '@shared/board';
+import { wentAway } from '@shared/boardaway';
 import { routes } from '@shared/routes';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
@@ -40,7 +41,9 @@ export function Mark({ t }: { t: Thing }) {
   const place = placeOf(t);
   return (
     <View style={styles.mark}>
-      {place === 'you' ? (
+      {t.off && !t.ended ? (
+        <View style={[styles.hollow, { borderColor: c.borderStrong }]} />
+      ) : place === 'you' ? (
         <AwaitingDot />
       ) : place === 'now' ? (
         <Spinner size={16} />
@@ -142,7 +145,7 @@ export function useBoardActs(onGone?: () => void) {
   const [text, setText] = useState('');
   const [day, setDay] = useState('');
   const [error, setError] = useState('');
-  const { putTodo } = useTaskStore();
+  const { boards, deviceOnline, putTodo } = useTaskStore();
   const run = useCallback(
     async (device: string, route: Parameters<typeof ask>[0]) => {
       const r = await ask<Todo | null>(route);
@@ -178,6 +181,7 @@ export function useBoardActs(onGone?: () => void) {
     if (r.ok) putTodo(t.device, r.data);
   };
   const act = (t: Thing, a: BoardAct) => {
+    if (t.off) return;
     setError('');
     const req = changeFor(t, a);
     if (req) return void run(t.device, routes.changeTodo(t.device, t.id, req));
@@ -215,6 +219,8 @@ export function useBoardActs(onGone?: () => void) {
         const { t, act: a } = asking;
         const said = text.trim();
         if (a === 'back' && !said) return '写一句哪里不对';
+        // It was asked while the device was there.
+        if (!deviceOnline(t.device) || boards[t.device]?.off) return wentAway;
         const err = await run(
           t.device,
           a === 'back'
@@ -315,5 +321,6 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderRadius: 7,
   },
+  hollow: { width: 13, height: 13, borderWidth: 1.5, borderRadius: 7 },
   square: { width: 11, height: 11, borderRadius: 3 },
 });

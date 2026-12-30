@@ -714,6 +714,11 @@ describe('routes', () => {
       { method: 'PUT', path: `${T}/seen`, body: { seen_at: '1' } },
     ],
     [
+      'read as a whole',
+      routes.setSeen('n/1', 't 1', { shown: [6, 9] }),
+      { method: 'PUT', path: `${T}/seen`, body: { shown: [6, 9] } },
+    ],
+    [
       'delete, asking for nothing else to go',
       routes.deleteTask('n/1', 't 1'),
       { method: 'DELETE', path: T },

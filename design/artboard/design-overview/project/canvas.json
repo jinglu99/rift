@@ -3695,6 +3695,30 @@
       "h": 880,
       "title": "任务和单独聊",
       "page": "mobile"
+    },
+    "away-cards.dc.html": {
+      "x": 0,
+      "y": 49264,
+      "w": 1440,
+      "h": 860,
+      "title": "离线设备的事灰着留在原来那一栏，不算进“几件等你”",
+      "page": "desktop"
+    },
+    "away-open.dc.html": {
+      "x": 1520,
+      "y": 49264,
+      "w": 1280,
+      "h": 860,
+      "title": "点开一件离线的事：能看，不能点",
+      "page": "desktop"
+    },
+    "away-phone.dc.html": {
+      "x": 0,
+      "y": 28949,
+      "w": 1322,
+      "h": 1020,
+      "title": "灰着留在原来那一栏；点开能看；电脑全都离线",
+      "page": "mobile"
     }
   },
   "order": [
@@ -4155,7 +4179,10 @@
     "queue-p-board.dc.html",
     "queue-p-chat.dc.html",
     "end-p-cards.dc.html",
-    "end-p-panel.dc.html"
+    "end-p-panel.dc.html",
+    "away-cards.dc.html",
+    "away-open.dc.html",
+    "away-phone.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -5135,6 +5162,24 @@
       "w": 2804,
       "h": 960,
       "name": "“已完成”的事直接点“结束”（决策 0273）",
+      "page": "mobile"
+    },
+    "g-away-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 49224,
+      "w": 2880,
+      "h": 940,
+      "name": "任务板：设备离线时（决策 0279）",
+      "page": "desktop"
+    },
+    "g-away-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 28909,
+      "w": 1402,
+      "h": 1100,
+      "name": "任务板：电脑离线时（决策 0279）",
       "page": "mobile"
     }
   },

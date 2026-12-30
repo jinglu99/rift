@@ -94,6 +94,10 @@ export function sortDevices(list: Device[]): Device[] {
 export const ownMachines = (list: Device[]): Device[] =>
   sortDevices(list).filter((d) => d.mine !== false && d.kind !== 'phone');
 
+// noneThere is whether there are computers and all of them are away.
+export const noneThere = (machines: Device[]): boolean =>
+  machines.length > 0 && !machines.some((d) => d.online);
+
 export type AgentAccount = {
   kind: AgentKind;
   on: { d: Device; a: AgentInfo }[];

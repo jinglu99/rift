@@ -81,8 +81,8 @@ export function workQuote(r: BossRow, p: About): Quote {
 // rowsOf are all of the tasks a boss gave away that a message can be about, in the order they are offered: what waits
 // for the user, goes on or stands still, then what is through. The talks with it are none.
 const rowsOf = (w: BossWork): BossRow[] => {
-  const { open, finished, done } = panelTasks(w);
-  return [...open, ...finished, ...done];
+  const { open, long, finished, done } = panelTasks(w);
+  return [...open, ...long, ...finished, ...done];
 };
 
 const plain = (s: string) => s.toLowerCase().replace(/\s+/g, '');
@@ -114,12 +114,14 @@ export const workAt = (quotes: Quote[], task: string): number =>
   quotes.findIndex((q) => q.kind === 'work' && q.task === task);
 
 // standing is what a row of the page says where nothing above it tells what is through.
-export const standing = ({ look, text }: PanelRow): string =>
+export const standing = ({ look, text, act }: PanelRow): string =>
   look === 'finished'
     ? `已完成，${text}`
-    : look === 'done'
-      ? `${text}结束`
-      : text;
+    : look === 'done' && act?.does === 'takeBack'
+      ? `已结束，${text}`
+      : look === 'done'
+        ? `${text}结束`
+        : text;
 
 // onlyNames is whether a message says nothing but which tasks it is about.
 export function onlyNames(text: string, quotes: Quote[]): boolean {

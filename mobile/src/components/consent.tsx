@@ -7,6 +7,7 @@ import {
   settledText,
   type Thing,
 } from '@shared/board';
+import { reachable } from '@shared/boardaway';
 import { routes } from '@shared/routes';
 import { taskOf } from '@shared/state';
 import type { Event, Todo, TodoAnswer } from '@shared/types';
@@ -122,7 +123,7 @@ function AskCard(props: {
     if (changed) since.current = Date.now();
   }, [changed, words]);
   const fresh = () => Date.now() - since.current < MOMENT;
-  const online = deviceOnline(t.device);
+  const online = reachable(t, deviceOnline);
   const approve = async () => {
     const req = changeFor(t, 'approve');
     if (busy || !req || fresh()) return;

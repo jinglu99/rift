@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>任务板的“已结束”：谁收的、按哪句话、怎么拿回来</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/side.css">
+<link rel="stylesheet" href="./css/tasks.css">
+<link rel="stylesheet" href="./css/new.css">
+<link rel="stylesheet" href="./css/board.css">
+<link rel="stylesheet" href="./css/queue.css">
+<link rel="stylesheet" href="./css/settle.css">
+<link rel="stylesheet" href="./css/new2.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1228px; height: 840px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1228px; height: 840px"><div class="stage"><div class="cols"><div class="c" style="width:520px"><div class="cap"><h2>已结束</h2><p>右边标着「替你收的」，下面写按哪句话。</p></div><div class="frame" style="width:520px;height:660px;padding-top:18px;box-sizing:border-box;background:var(--color-surface)"><div class="bd-history"><button class="crumb"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>任务板</button><h1>已结束</h1><input class="inp" placeholder="搜索已结束的事"><div class="ochips"><button class="on">全部</button><button>做好的</button><button>没做的</button></div><h2>今天</h2><button class="bd-row ov on"><span class="ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span><b>新图标用哪版</b><small>你说“就用第二版”</small></span><em>替你收的</em></button><button class="bd-row ov"><span class="ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span><b>退款流程怎么改</b><small>你说“退款这个可以了”</small></span><em>替你收的</em></button><button class="bd-row ov"><span class="ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span><b>三家短信服务对比</b><small>你看过，自动收走</small></span><em>替你收的</em></button><button class="bd-row ov"><span class="ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span><b>查清首页为什么慢</b><small>你看过，自动收走</small></span><em>替你收的</em></button><button class="bd-row ov"><span class="ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span><b>付款失败时自动重试</b><small>付款失败会自动再试一次</small></span></button><h2>昨天</h2><button class="bd-row ov"><span class="ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span><b>标题统一</b><small>各页标题的写法统一了</small></span></button></div></div></div><div class="c" style="width:600px"><div class="cap"><h2>点开一件</h2><p>那句原话、谁收的、分支还在不在，都写明。</p></div><div class="frame" style="width:600px;height:660px;display:flex;background:var(--color-surface)"><section class="bd-detail"><div class="bd-scroll" style="overflow:hidden"><div class="bd-in"><p class="bd-from">web-app · 由「小北」提出</p><h1>新图标用哪版</h1><div class="md"><p>给应用换个新图标，两版里选一版。</p></div><div class="bd-part"><b>怎么结束的</b><div class="qk"><p>图标就用第二版。插件市场先不做</p><small>你在和小北的对话里说的，今天 15:20　<u>看原话</u></small></div><div class="md"><p>小北按这句话收走的，你没有亲手点过。</p></div></div><div class="bd-part"><b>结果</b><div class="md"><p>用第二版，缩小后更清楚。图还没合进项目，文件夹和分支都留着。</p></div></div><div class="bd-acts"><button class="btn primary">拿回来</button><button class="btn secondary">还有问题</button><button class="btn secondary">打开会话</button><button class="hbtn icon plain"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></div><p class="bd-from" style="margin-top:10px">「拿回来」放回「等你」，之后只有你能结束它。</p></div></div></section></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1228,"height":840}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

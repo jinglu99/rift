@@ -15,9 +15,11 @@ import {
   thingKey,
   things,
 } from '@shared/board';
+import { askAway, offBar, talkAway } from '@shared/boardaway';
 import { isEnded } from '@shared/ended';
 import { askedBy, handsIn, lineActs } from '@shared/line';
 import { routes } from '@shared/routes';
+import { backNote } from '@shared/settled';
 import type { Todo, TodoTalk } from '@shared/types';
 import { router } from 'expo-router';
 import {
@@ -39,7 +41,12 @@ import {
 } from 'react-native';
 
 import { Acts } from '@/components/board-page';
-import { EndedNote, useBoardActs, useEnding } from '@/components/board-parts';
+import {
+  EndedNote,
+  Mark,
+  useBoardActs,
+  useEnding,
+} from '@/components/board-parts';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
@@ -48,6 +55,7 @@ import { Field } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
 import { Sheet, SheetItem } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
+import { TakenPart } from '@/components/took';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
@@ -63,7 +71,6 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
   const c = usePalette();
   const { boards, categories, deviceName, deviceOnline, ended, order, state } =
     useTaskStore();
-  const online = deviceOnline(device);
   const now = useNow();
   const t = useMemo(
     () => things(boards).find((x) => x.key === thingKey(device, id)),
@@ -72,7 +79,9 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
   // Older ones that are done are not in what is held.
   const [last, setLast] = useState<Thing>();
   if (t && t !== last) setLast(t);
-  const shown = t ?? last;
+  const shown = t ?? (deviceOnline(device) ? last : undefined);
+  const online = deviceOnline(device) && !shown?.off;
+  const bar = shown?.off && offBar(shown, deviceName, now);
   const { act, dialog, error } = useBoardActs(goBack);
   const ending = useEnding(shown);
   const waits = useLine(shown);
@@ -100,7 +109,7 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
     if (said > 1) feed.current?.scrollToEnd({ animated: true });
   }, [said]);
   const say = async (q: string) => {
-    if (!q.trim() || thinking) return;
+    if (!q.trim() || thinking || !online) return;
     const r = await ask<TodoTalk>(routes.askTodo(device, id, q.trim()));
     setProblem(r.ok ? '' : r.error);
     if (!r.ok) return;
@@ -132,11 +141,13 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
           title=""
           back={{ go: goBack }}
           right={
-            <IconButton
-              icon="more"
-              label="更多"
-              onPress={() => setMenu(true)}
-            />
+            !shown.off && (
+              <IconButton
+                icon="more"
+                label="更多"
+                onPress={() => setMenu(true)}
+              />
+            )
           }
         />
         <ScrollView
@@ -157,6 +168,7 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
             {shown.title}
           </Text>
           {!!shown.text && <Markdown text={shown.text} />}
+          <TakenPart t={shown} now={now} />
           {partsOf(shown).map(([name, words]) => (
             <View key={name}>
               <Text style={[styles.name, { color: c.textSecondary }]}>
@@ -195,30 +207,49 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
               onUndo={() => void ending.run('next')}
             />
           )}
-          <Acts t={shown} onAct={(a) => act(shown, a)}>
-            {near.map((a, i) => (
-              <Button
-                key={a.act}
-                label={a.label}
-                primary={i === 0}
-                disabled={waits.busy}
-                onPress={() => void waits.act(a.act)}
-                style={styles.end}
-              />
-            ))}
-            {place === 'finished' && online && (
-              <Button
-                label={endActs.done.label}
-                disabled={ending.busy}
-                onPress={() => void ending.run('done')}
-                style={styles.end}
-              />
-            )}
-          </Acts>
-          {place === 'finished' && (
-            <Text style={[styles.small, { color: c.textTertiary }]}>
-              {online ? `${endedText.before}。` : awayToEnd('done')}
-            </Text>
+          {bar && !isEnded(ended, shown) && (
+            <View style={[styles.away, { backgroundColor: c.fill }]}>
+              <Text style={[styles.awayTitle, { color: c.text }]}>
+                {bar.title}
+              </Text>
+              <Text style={[styles.awayText, { color: c.textSecondary }]}>
+                {`${bar.until}。${bar.text}`}
+              </Text>
+            </View>
+          )}
+          {!bar && (
+            <>
+              <Acts t={shown} onAct={(a) => act(shown, a)}>
+                {near.map((a, i) => (
+                  <Button
+                    key={a.act}
+                    label={a.label}
+                    primary={i === 0}
+                    disabled={waits.busy}
+                    onPress={() => void waits.act(a.act)}
+                    style={styles.end}
+                  />
+                ))}
+                {place === 'finished' && online && (
+                  <Button
+                    label={endActs.done.label}
+                    disabled={ending.busy}
+                    onPress={() => void ending.run('done')}
+                    style={styles.end}
+                  />
+                )}
+              </Acts>
+              {shown.settled && (
+                <Text style={[styles.small, { color: c.textTertiary }]}>
+                  {backNote(shown)}
+                </Text>
+              )}
+              {place === 'finished' && (
+                <Text style={[styles.small, { color: c.textTertiary }]}>
+                  {online ? `${endedText.before}。` : awayToEnd('done')}
+                </Text>
+              )}
+            </>
           )}
           {begin && (
             <Text
@@ -271,69 +302,78 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
               {problem}
             </Text>
           )}
-          <ScrollView
-            horizontal
-            keyboardShouldPersistTaps="handled"
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.quick}
-          >
-            {quickAsks(shown).map((q) => (
-              <Pressable
-                key={q}
-                accessibilityRole="button"
-                disabled={thinking}
-                onPress={() => void say(q)}
-                style={[
-                  styles.chip,
-                  {
-                    borderColor: c.borderStrong,
-                    opacity: thinking ? 0.45 : 1,
-                  },
-                ]}
-              >
-                <Text style={[styles.chipText, { color: c.textSecondary }]}>
-                  {q}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+          {!bar && (
+            <ScrollView
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.quick}
+            >
+              {quickAsks(shown).map((q) => (
+                <Pressable
+                  key={q}
+                  accessibilityRole="button"
+                  disabled={thinking}
+                  onPress={() => void say(q)}
+                  style={[
+                    styles.chip,
+                    {
+                      borderColor: c.borderStrong,
+                      opacity: thinking ? 0.45 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.chipText, { color: c.textSecondary }]}>
+                    {q}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
           <View
             style={[
               styles.box,
-              { backgroundColor: c.surface, borderColor: c.separator },
+              bar
+                ? { backgroundColor: c.fill, borderColor: c.fill }
+                : { backgroundColor: c.surface, borderColor: c.separator },
             ]}
           >
             <TextInput
               accessibilityLabel="接着聊这件事"
-              placeholder="接着聊这件事"
+              placeholder={bar ? askAway(shown, deviceName) : '接着聊这件事'}
               placeholderTextColor={c.textTertiary}
-              value={text}
+              editable={!bar}
+              value={bar ? '' : text}
               onChangeText={setText}
               onSubmitEditing={() => void say(text)}
               style={[styles.input, { color: c.text }]}
             />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="问"
-              disabled={!text.trim() || thinking}
-              onPress={() => void say(text)}
-              style={[
-                styles.round,
-                {
-                  backgroundColor: c.cta,
-                  opacity: !text.trim() || thinking ? 0.4 : 1,
-                },
-              ]}
-            >
-              <Icon name="up" color={c.ctaText} />
-            </Pressable>
+            {!bar && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="问"
+                disabled={!text.trim() || thinking}
+                onPress={() => void say(text)}
+                style={[
+                  styles.round,
+                  {
+                    backgroundColor: c.cta,
+                    opacity: !text.trim() || thinking ? 0.4 : 1,
+                  },
+                ]}
+              >
+                <Icon name="up" color={c.ctaText} />
+              </Pressable>
+            )}
           </View>
           <Text style={[styles.small, styles.hint, { color: c.textTertiary }]}>
-            只是聊，不会开始做，也不改文件
+            {!bar
+              ? '只是聊，不会开始做，也不改文件'
+              : list.length === 0 && talkAway}
           </Text>
         </View>
       </KeyboardAvoidingView>
-      {menu && (
+      {menu && online && (
         <Sheet label="这件事" onClose={() => setMenu(false)}>
           <SheetItem
             label="改标题和说明"
@@ -367,7 +407,9 @@ export function ThingPage({ device, id }: { device: string; id: string }) {
           ))}
         </Sheet>
       )}
-      {editing && <EditThing t={shown} onClose={() => setEditing(false)} />}
+      {editing && online && (
+        <EditThing t={shown} onClose={() => setEditing(false)} />
+      )}
       {dialog}
       {waits.dialog}
     </Page>
@@ -437,7 +479,12 @@ function Progress({ t, note }: { t: Thing; note: string }) {
             finishedText.now,
             true,
           )
-        : line('doing', <Spinner size={16} />, doing || note, true)}
+        : line(
+            'doing',
+            t.off ? <Mark t={t} /> : <Spinner size={16} />,
+            doing || note,
+            true,
+          )}
       {!!blocked &&
         line(
           'blocked',
@@ -491,6 +538,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: space.lg,
   },
+  away: { gap: 3, padding: 14, borderRadius: 14 },
+  awayTitle: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
+  awayText: { fontSize: 14, lineHeight: 21 },
   p: { fontSize: 15, lineHeight: 22 },
   small: { fontSize: 13, lineHeight: 19 },
   title: { fontSize: 23, lineHeight: 32, fontWeight: '700' },

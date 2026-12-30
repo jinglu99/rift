@@ -1,6 +1,7 @@
 import './line.css';
 import { useState } from 'react';
 import type { Thing } from '../../shared/board';
+import { reachable, wentAway } from '../../shared/boardaway';
 import {
   type Hands,
   type LineAct,
@@ -37,6 +38,7 @@ export function useLine(t: Thing, onTodo: Line['onTodo']) {
   const [error, setError] = useState('');
   const [aside, setAside] = useState(false);
   const act = async (a: LineAct) => {
+    if (t.off) return;
     setError('');
     if (a === 'later') return setAside(true);
     if (busy) return;
@@ -57,6 +59,7 @@ export function useLine(t: Thing, onTodo: Line['onTodo']) {
       asking={{ thing: t, act: 'later' }}
       onCancel={() => setAside(false)}
       onDone={async (note, remind_at) => {
+        if (t.off) return wentAway;
         const r = await window.rift.changeTodo(t.device, t.id, {
           version: t.version,
           note,
@@ -125,7 +128,7 @@ export function LineMore(props: {
 
 // lineSays is what stands below the title of something in the line, and whether something is wrong with it.
 export function lineSays(t: Thing, line: Line): { text: string; bad: boolean } {
-  return line.online(t.device)
+  return reachable(t, line.online)
     ? { text: waitsAs(t, line.hands), bad: !!t.queue?.stuck }
     : { text: lineAway(line.deviceName(t.device)), bad: false };
 }
@@ -140,7 +143,7 @@ export function LinedCard(props: {
   const { t, line } = props;
   const { act, busy, dialog, says, ...last } = useLine(t, line.onTodo);
   const { text, bad } = lineSays(t, line);
-  const online = line.online(t.device);
+  const online = reachable(t, line.online);
   // Why it could not be changed is old news once its device is away.
   const error = online && last.error;
   const wrong = !!error || (bad && !says);
@@ -171,7 +174,7 @@ export function LinedCard(props: {
 // LineSteps is where something in the line stands, on its own page; says goes before that.
 export function LineSteps(props: { t: Thing; line: Line; says: string }) {
   const { t, line } = props;
-  const online = line.online(t.device);
+  const online = reachable(t, line.online);
   const { who, sent, at, bad, next } = lineSteps(
     t,
     line.lined,

@@ -5,6 +5,7 @@ import {
   notEnded,
   type Thing,
 } from '@shared/board';
+import { reachable } from '@shared/boardaway';
 import type { Boss } from '@shared/bosses';
 import {
   bossPanelName,
@@ -23,6 +24,7 @@ import { isCut } from '@shared/cutoff';
 import { endedSince } from '@shared/ended';
 import { routes } from '@shared/routes';
 import { isUnseen, unreadOf } from '@shared/seen';
+import { notTakenBack } from '@shared/settled';
 import type { DeviceTask } from '@shared/state';
 import type { Todo } from '@shared/types';
 import { router } from 'expo-router';
@@ -51,6 +53,7 @@ import { RightClick } from '@/components/input-view';
 import { Sheet, type SheetRoom } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { useTaskMenu } from '@/components/task-menu';
+import { LongRead } from '@/components/took';
 import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
 import { taskHref, thingHref } from '@/rift/routes';
@@ -165,7 +168,7 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
   const [allTalks, setAllTalks] = useState(false);
   // What had ended before is with what is over.
   const [before] = useState(ended);
-  const tasks = panelTasks(work, endedSince(ended, before));
+  const tasks = panelTasks(work, endedSince(ended, before), store.deviceOnline);
   const line: Line = {
     lined: tasks.lined,
     hands: work.hands ? [work.hands] : [],
@@ -197,6 +200,10 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
     const act = async () => {
       const does = p.act?.does;
       if (r.thing && does === 'settle') return settle(r.thing, 'done');
+      if (r.about && does === 'takeBack') {
+        const why = await settle(r.about, 'next');
+        return why && notTakenBack(why);
+      }
       if (!r.about || (does !== 'end' && does !== 'undo'))
         return goOnWith(r.task);
       const to = does === 'end' ? 'done' : 'next';
@@ -283,12 +290,16 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
         }}
       />
       {tasks.open.length +
+        tasks.long.length +
         tasks.lined.length +
         tasks.finished.length +
         tasks.done.length ===
         0 &&
         none(`没有派出去的事。告诉${boss.name}要做什么，派出去的会列在这里。`)}
       {tasks.open.map(row)}
+      <LongRead list={tasks.long.flatMap((r) => r.thing ?? [])}>
+        {tasks.long.map(row)}
+      </LongRead>
       {tasks.lined.map((t) => (
         <LinedRow
           key={t.key}
@@ -453,7 +464,7 @@ function Fold(props: {
 function LinedRow(props: { t: Thing; line: Line; onOpen(): void }) {
   const c = usePalette();
   const { t, line } = props;
-  const online = useTaskStore().deviceOnline(t.device);
+  const online = reachable(t, useTaskStore().deviceOnline);
   const { act, busy, dialog, says, ...last } = useLine(t);
   const { text, bad } = useSays(line.hands)(t);
   const error = online && last.error;
@@ -572,28 +583,30 @@ function WorkRow(props: {
           </Text>
         </View>
       </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`引用：${name}`}
-        accessibilityHint={props.noQuote || undefined}
-        accessibilityState={{
-          selected: props.quoted,
-          disabled: !!props.noQuote,
-        }}
-        disabled={!!props.noQuote}
-        onPress={props.onQuote}
-        style={({ pressed }) => [
-          styles.quote,
-          props.quoted && { backgroundColor: c.cta },
-          { opacity: pressed || props.noQuote ? 0.5 : 1 },
-        ]}
-      >
-        <Icon
-          name="quote"
-          size={18}
-          color={props.quoted ? c.ctaText : c.textTertiary}
-        />
-      </Pressable>
+      {act?.does !== 'takeBack' && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`引用：${name}`}
+          accessibilityHint={props.noQuote || undefined}
+          accessibilityState={{
+            selected: props.quoted,
+            disabled: !!props.noQuote,
+          }}
+          disabled={!!props.noQuote}
+          onPress={props.onQuote}
+          style={({ pressed }) => [
+            styles.quote,
+            props.quoted && { backgroundColor: c.cta },
+            { opacity: pressed || props.noQuote ? 0.5 : 1 },
+          ]}
+        >
+          <Icon
+            name="quote"
+            size={18}
+            color={props.quoted ? c.ctaText : c.textTertiary}
+          />
+        </Pressable>
+      )}
       <View style={styles.end}>
         {act ? (
           <Small

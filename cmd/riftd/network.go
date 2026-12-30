@@ -17,6 +17,8 @@ func networkFlag(*flag.FlagSet) func(stateDir string) tailnet.Network { return n
 
 func refreshFlag(*flag.FlagSet) *time.Duration { return new(time.Duration) }
 
+func readWaitFlag(*flag.FlagSet) *time.Duration { return new(time.Duration) }
+
 func installFlag(*flag.FlagSet) func() agentinstall.Options {
 	return func() agentinstall.Options {
 		return agentinstall.Options{Scripts: agentinstall.Official, Redirects: agentinstall.OfficialRedirects, Commands: agentinstall.Commands, Unsupported: agentinstall.CPUProblem}

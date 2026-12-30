@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Boards } from '../../shared/board';
 import { bossesOf } from '../../shared/bosses';
+import { panelRow } from '../../shared/bosspanel';
 import { bossFold, bossWork } from '../../shared/bosswork';
 import type { DeviceTask } from '../../shared/state';
 import type { Task, Todo } from '../../shared/types';
@@ -120,6 +121,78 @@ describe('bossWork', () => {
     expect([ids(w.unchecked), ids(w.done)]).toEqual([['checked'], ['done']]);
   });
 
+  // Decision 0279: what its board said last is still known, and is in no count.
+  describe('with a device away whose board was seen', () => {
+    const off = { at: ago(1) };
+    const there = (id: string, over: Partial<Todo>, off_ = off): Boards => ({
+      away: {
+        off: off_,
+        todos: [{ id: `x${id}`, title: `事 ${id}`, task_id: id, ...over }],
+      } as Boards[string],
+    });
+    const say = (r: ReturnType<typeof work>['open'][0]) =>
+      panelRow(r, {
+        boss: theBoss([boss()]),
+        online,
+        deviceName: () => '书房电脑',
+        doing: () => '',
+        now,
+      });
+
+    it('has what waited then among what is open, not among what is over', () => {
+      const w = work(
+        [t('look', { on: 'away', hours: 90 })],
+        there('look', { column: 'you', wait: 'test' }),
+      );
+      expect([w.waiting, ids(w.open), ids(w.done)]).toEqual([0, ['look'], []]);
+      expect(w.open[0].yours).toBe(false);
+      expect(say(w.open[0])).toMatchObject({
+        look: 'away',
+        text: '书房电脑离线，离线前：做好了，等你看',
+      });
+      expect(say(w.open[0]).act).toBeUndefined();
+    });
+
+    it('does not count what was finished then', () => {
+      const w = work(
+        [t('f', { on: 'away' })],
+        there('f', { column: 'now', shows: 'finished' }),
+      );
+      expect([w.finished, ids(w.unchecked)]).toEqual([0, ['f']]);
+      expect(say(w.unchecked[0])).toMatchObject({ look: 'finished' });
+      expect(say(w.unchecked[0]).act).toBeUndefined();
+    });
+
+    it('asks nothing while the device is back and has not told how things are', () => {
+      const back = { at: ago(1), back: true };
+      const at = (over: Partial<Todo>) => {
+        const boards: Boards = {
+          '': {
+            off: back,
+            todos: [{ id: 'x', title: 'x', task_id: 'k', ...over }],
+          } as Boards[string],
+        };
+        return work([t('k')], boards);
+      };
+      const look = at({ column: 'you', wait: 'test' });
+      expect([look.waiting, ids(look.open)]).toEqual([0, ['k']]);
+      expect(say(look.open[0]).act).toBeUndefined();
+      const done = at({ column: 'now', shows: 'finished' });
+      expect(say(done.unchecked[0]).act).toBeUndefined();
+    });
+
+    it('leaves out what was not there for a week', () => {
+      const w = work(
+        [t('look', { on: 'away', hours: 300 })],
+        there('look', { column: 'you', wait: 'test' }, {
+          at: ago(290),
+          long: true,
+        } as typeof off),
+      );
+      expect(w.open).toEqual([]);
+    });
+  });
+
   it('does not move what goes on with every step', () => {
     const tasks = [
       t('g', { status: 'running', hours: 2, updated_at: ago(0) }),
@@ -219,8 +292,10 @@ describe('bossWork', () => {
     expect(count(at('finished', { hours: 90 }))).toEqual([0, 0, 1]);
     // At it again before the board says so.
     expect(count(at('finished', { status: 'running' }))).toEqual([0, 1, 0]);
-    // Its device went away: it is not over for that.
-    expect(count(at('finished', { on: 'away' }))).toEqual([0, 0, 1]);
+    // Its device went away: it is in no count then (decision 0279), and not over for that.
+    const gone = at('finished', { on: 'away' });
+    expect(count(gone)).toEqual([0, 0, 0]);
+    expect(ids(work(...gone).unchecked)).toEqual(['x']);
     expect(count(at('finished', { on: 'away', status: 'running' }))).toEqual([
       0, 0, 0,
     ]);
@@ -237,6 +312,7 @@ describe('bossWork', () => {
     const last = { ...t('f', { on: 'away' }), unchecked: true };
     expect(ids(work([last]).unchecked)).toEqual(['f']);
     expect(work([last]).unchecked[0].stage).toBe('finished');
+    expect(work([last]).finished).toBe(0);
     // A device that is there says so itself.
     const here = { ...t('f', { on: 'd1' }), unchecked: true };
     expect(ids(work([here]).unchecked)).toEqual([]);

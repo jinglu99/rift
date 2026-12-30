@@ -336,7 +336,7 @@ describe('the board', () => {
     local.setItem('rift.board.view', 'cards');
     const f = await begin([code]);
     await f.setDevices([dev('nA', 'mbp', false)]);
-    expect(screen.getByText('离线了，连上后才能结束')).toBeTruthy();
+    expect(screen.getByText('离线前：做完了，还没检查')).toBeTruthy();
     expect(screen.queryByRole('button', { name: END })).toBeNull();
   });
 

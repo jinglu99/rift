@@ -9,7 +9,7 @@ import {
   waitOf,
   waitText,
 } from './board';
-import type { Boss } from './bosses';
+import { type Boss, STAYS } from './bosses';
 import { type Ended, isEnded } from './ended';
 import { isCut } from './cutoff';
 import { type Hands, handsOf, lineOrder, stopsOf } from './line';
@@ -77,6 +77,7 @@ export function bossWork(
   boards: Boards,
   online: (device: string) => boolean,
   ended: Ended = {},
+  now = new Date(),
 ): BossWork {
   const places = taskPlaces(boards);
   const thingOf = (t: DeviceTask) => places.get(t.id);
@@ -105,7 +106,7 @@ export function bossWork(
   };
   const isYours = (t: DeviceTask) => {
     if (t.status === 'waiting') return asks.has(t);
-    if (!online(t.device) || goes(t)) return false;
+    if (!online(t.device) || goes(t) || thingOf(t)?.off) return false;
     const place = placed(t);
     return place
       ? place === 'you'
@@ -116,9 +117,25 @@ export function bossWork(
     (online(t.device) || t.status === 'idle') &&
     !goes(t) &&
     placed(t) === 'finished';
+  // What its board said when its device was last there: how it is now nobody knows, so it is in no count (decision 0279).
+  const known = (t: DeviceTask) => online(t.device) && !thingOf(t)?.off;
+  const wasOpen = (t: DeviceTask) => {
+    const thing = thingOf(t);
+    return (
+      !!thing?.off && !thing.off.long && ['you', 'now'].includes(placeOf(thing))
+    );
+  };
   const wasEnded = (t: DeviceTask) => {
     const thing = thingOf(t);
     return !!thing && isEnded(ended, thing);
+  };
+  // What was taken away for the user of late, which they are to see and may take back.
+  const wasTaken = (t: DeviceTask) => {
+    const thing = thingOf(t);
+    return (
+      !!thing?.settled &&
+      now.getTime() - Date.parse(thing.done_at || thing.updated_at) < STAYS
+    );
   };
 
   const later = (x: DeviceTask, y: DeviceTask) => at(y) - at(x);
@@ -132,12 +149,23 @@ export function bossWork(
   const finished = all.filter(isFinished).sort(later);
   // What the user has just ended is below its boss, however long ago its task was at it.
   const others = all.filter(
-    (t) => (shown.has(t) || wasEnded(t)) && !isYours(t) && !isFinished(t),
+    (t) =>
+      (shown.has(t) || wasEnded(t) || wasTaken(t) || wasOpen(t)) &&
+      !isYours(t) &&
+      !isFinished(t),
   );
   const going = others.filter((t) => online(t.device) && goes(t));
-  const away = others.filter((t) => !online(t.device) && t.status !== 'idle');
+  const away = others.filter(
+    (t) =>
+      !going.includes(t) &&
+      (wasOpen(t) || (!online(t.device) && t.status !== 'idle')),
+  );
   const stopped = others.filter(
-    (t) => online(t.device) && t.status === 'interrupted' && !goes(t),
+    (t) =>
+      online(t.device) &&
+      t.status === 'interrupted' &&
+      !goes(t) &&
+      !away.includes(t),
   );
   const open = [...going, ...away, ...stopped];
   const over = others.filter((t) => !open.includes(t));
@@ -183,7 +211,7 @@ export function bossWork(
     // The boss itself may ask as well, which is no row below it.
     waiting: b.waiting - asks.size + yours.length,
     running: going.length,
-    finished: finished.length,
+    finished: finished.filter(known).length,
     first: listed.slice(0, FIRST).map(row),
     rest: rest.map(row),
     // A board that is not here in full may have the rest.

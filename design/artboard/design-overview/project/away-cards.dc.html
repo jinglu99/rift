@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>推荐：离线设备的事留在原来那一栏，灰着</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./work/app.css">
+<link rel="stylesheet" href="./board/side.css">
+<link rel="stylesheet" href="./work/tasks.css">
+<link rel="stylesheet" href="./board/new.css">
+<link rel="stylesheet" href="./board/phone.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+/* 这块画板新加的；其余都抄现有界面 */
+.stage { padding: 32px 36px; }
+.stage .cols { gap: 36px; }
+.stage .cap { min-height: 88px; padding-bottom: 14px; }
+.stage .cap h2 { font-size: 22px; line-height: 30px; }
+.stage .cap p { font-size: 16px; line-height: 24px; }
+
+/* 排队的卡片：和「已完成」一样的小卡片，右边一个“更多” */
+.bd-card.q { position: relative; padding-right: 44px; }
+.bd-card.q .bd-slim { color: var(--color-ink-2); }
+.bd-card.q .bd-slim.bad { color: var(--color-error); }
+.bd-card.q .mo { position: absolute; top: 50%; right: 10px; display: grid; place-items: center; width: 28px; height: 28px; margin-top: -14px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--color-ink-3); }
+.bd-card.q .mo.on { background: var(--color-fill); color: var(--color-ink); }
+.bd-card.q .n { display: inline-grid; place-items: center; min-width: 16px; font: 600 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.bd-card.fin2 { position: relative; padding-right: 72px; }
+.bd-card.fin2 .btn { position: absolute; top: 50%; right: 12px; margin-top: -14px; }
+.bd-cols h2.sub { padding-top: 14px; }
+.bd-slim .spin { width: 11px; height: 11px; }
+
+/* 停下来的提示：和“被打断了”那张卡同一种样子 */
+.stopq { display: flex; align-items: center; gap: 12px; margin: 0 12px 14px; padding: 11px 12px 11px 14px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-awaiting) 18%, transparent); }
+.stopq .w { flex: 1; min-width: 0; }
+.stopq b { display: block; font: 600 14px/20px var(--font-sans); }
+.stopq small { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.stopq .err { flex: none; color: var(--color-error); }
+.stopq .btn { flex: none; }
+.rp .stopq { margin: 0 10px 10px; }
+
+.frame .bd-top { padding-top: 14px; }
+.menu1 { position: absolute; z-index: 6; width: 236px; padding: 4px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-surface); box-shadow: 0 8px 28px rgb(15 15 15 / .22); }
+.menu1 div { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; font: 400 13px/18px var(--font-sans); }
+.menu1 div.on { background: var(--color-fill); } .menu1 div small { margin-left: auto; font-size: 12px; color: var(--color-ink-3); }
+.menu1 hr { margin: 4px 8px; border: 0; border-top: 0.5px solid var(--color-separator); }
+
+.fromcard-b.sent div { display: flex; gap: 12px; padding: 4px 0; font: 400 13px/20px var(--font-sans); }
+.fromcard-b.sent .grow { flex: 1; } .fromcard-b.sent small { color: var(--color-ink-3); font: inherit; } .fromcard-b.sent small.k { color: var(--color-ink); }
+.rp-row.look-queued b { font-weight: 400; color: var(--color-ink-2); }
+.rp .bd-dash { display: block; margin-top: 4px; margin-left: 2px; }
+.rp-more { display: grid; place-items: center; width: 28px; height: 28px; color: var(--color-ink-3); }
+
+/* 手机 */
+.ph .cd.slim.q { position: relative; padding-right: 56px; } .ph .cd.slim.q .ln { color: var(--t2); } .ph .cd.slim.q .ln.bad { color: #d91f37; }
+.ph .cd.slim.q .mo { position: absolute; top: 50%; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; margin-top: -22px; color: var(--t3); }
+.ph .cd.slim.f2 { position: relative; padding-right: 92px; } .ph .cd.slim.f2 .en { position: absolute; top: 50%; right: 12px; height: 36px; margin-top: -18px; padding: 0 14px; border-radius: 12px; background: var(--fill); font-size: 14px; font-weight: 600; }
+.ph .cd.slim .n { min-width: 14px; font-weight: 600; color: var(--t3); }
+.ph .stopp { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 4px; padding: 14px 16px; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 3px var(--ring), var(--sh); }
+.ph .stopp > div { display: flex; gap: 12px; } .ph .stopp svg { margin-top: 3px; color: #d91f37; } .ph .stopp b { display: block; font-size: 16px; line-height: 23px; font-weight: 600; } .ph .stopp small { display: block; font-size: 14px; line-height: 21px; color: var(--t2); }
+.ph .stopp .ac { gap: 8px; } .ph .stopp .ac button { flex: 1; min-height: 44px; padding: 0 16px; border-radius: 15px; background: var(--fill); font-size: 16px; font-weight: 600; text-align: center; } .ph .stopp .ac .p { background: var(--cta); color: var(--ctat); }
+.pshd { position: absolute; inset: 0; background: rgb(0 0 0 / .32); }
+.psh { position: absolute; right: 0; bottom: 0; left: 0; padding: 8px 8px 30px; border-radius: 26px 26px 0 0; background: var(--surface); }
+.psh > i { display: block; width: 36px; height: 5px; margin: 0 auto 8px; border-radius: 3px; background: var(--sep); }
+.psh h4 { margin: 0; padding: 6px 16px 2px; font-size: 17px; line-height: 24px; font-weight: 700; } .psh p { margin: 0; padding: 0 16px 10px; font-size: 14px; line-height: 20px; color: var(--t3); }
+.psh div { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 6px 16px; border-top: 1px solid var(--sep); font-size: 16px; } .psh div span { flex: 1; } .psh div small { display: block; font-size: 13px; line-height: 18px; color: var(--t3); } .psh div svg { color: var(--t2); }
+.prec.op { flex-wrap: wrap; padding-bottom: 10px; } .prec.op .li { display: flex; flex-basis: 100%; gap: 10px; padding: 3px 0 3px 24px; font-size: 14px; line-height: 20px; } .prec.op .li b { flex: 1; min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .prec.op .li small { flex: none; line-height: 20px; }
+.pt-r.qd b { font-weight: 400; color: var(--t2); } .pt-r .dash { display: block; width: 13px; height: 13px; border: 1.5px dashed #858581; border-radius: 50%; }
+.rp-ps .stopp { margin: 0 12px 10px; }
+
+/* 设置 */
+.swin.one { display: block; width: auto; min-height: 0; height: auto; } .swin.one .page { margin: 0; }
+.step { display: inline-flex; align-items: center; gap: 14px; height: 32px; padding: 0 12px; border-radius: 9px; background: #eaeae5; font-size: 14px; font-weight: 600; } .step i { font-style: normal; color: #6b6b67; }
+
+/* 说明区和外框。组件样式来自现有应用（app、board、panel），这里只写画板自己的和这次新增的。 */
+.stage { box-sizing: border-box; width: 100%; height: 100%; padding: 32px 36px; background: #e4e4df; color: #0f0f0f; font: 400 16px/24px var(--font-sans); }
+.cols { display: flex; gap: 40px; align-items: flex-start; } .cols > .c { flex: none; }
+.cap { padding-bottom: 16px; } .cap h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font: 650 22px/30px var(--font-sans); } .cap p { margin: 0; color: #3d3d3a; }
+.tagx { flex: none; padding: 2px 10px; border-radius: 7px; background: #0f0f0f; color: #fff; font: 600 14px/22px var(--font-sans); } .tagx.off { background: #c9c9c3; color: #33332f; }
+.frame { position: relative; display: flex; overflow: hidden; border-radius: 12px; background: var(--color-bg); box-shadow: 0 0 0 .5px rgb(0 0 0 / .25), 0 14px 40px rgb(0 0 0 / .16); }
+.frame > * { flex: 1; min-width: 0; }
+.frame .insp { border-left: 0; height: 100%; }
+.cur { position: absolute; z-index: 60; flex: none !important; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .35)); }
+.tbl { width: 100%; border-collapse: collapse; font: 400 15px/23px var(--font-sans); background: #fffffc; border-radius: 12px; overflow: hidden; }
+.tbl th, .tbl td { padding: 12px 16px; border-top: 1px solid #dcdcd6; text-align: left; vertical-align: top; } .tbl tr:first-child th { border-top: 0; background: #f1f1ec; font-weight: 600; } .tbl td:first-child { font-weight: 600; white-space: nowrap; }
+.big { margin: 0 0 14px; font: 650 24px/32px var(--font-sans); }
+/* 截下来的样式丢了这一条边。 */
+.spin { border: 2px solid var(--color-separator); border-top-color: var(--color-ink-3); }
+.ic.settled { color: var(--color-ink-3); } .bd-row .ic.settled { display: grid; place-items: center; }
+
+/* 已经定下的：任务最多占六成，中间能拖 */
+.rp-sec.tasks { max-height: 60%; flex: none; } .rp-sec.talks { position: relative; flex: 1; max-height: none; min-height: 0; }
+.rp-sec.talks::before { content: ''; position: absolute; top: -2px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--color-separator); }
+.ptab > button { cursor: default; }
+
+/* 新增：点了“结束”以后，这一行原地变样 */
+.rp-row.look-ended b { font-weight: 400; color: var(--color-ink-3); } .rp-row.look-ended .ic { color: var(--color-ink-3); }
+.btn.back { background: none; box-shadow: inset 0 0 0 1px var(--color-border-strong); color: var(--color-ink); }
+.rp-end .btn { min-width: 48px; justify-content: center; }
+.rp-more { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 14px 0 40px; border: 0; border-top: .5px solid var(--color-separator); background: none; font: 400 12px/18px var(--font-sans); } .rp .rp-more { color: var(--color-ink-2); } .rp-more .grow { flex: 1; }
+
+/* 新增：任务板上已完成的卡片，右边一个小按钮 */
+.bd-card.slim.we { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; } .bd-card.slim.we .bd-card-open { flex: 1; min-width: 0; } .bd-card.slim.we .btn { flex: none; min-width: 48px; justify-content: center; }
+.bd-card.slim small { white-space: nowrap; overflow: hidden; } .bd-card.slim small svg { flex: none; }
+.bd-card.slim.we small span { overflow: hidden; text-overflow: ellipsis; }
+.bd-card.slim.ended { background: none; } .bd-card.slim.ended b { font-weight: 400; color: var(--color-ink-3); }
+.bd-card.slim.two .bd-acts { margin-top: 10px; }
+.bd-say { margin: 8px 0 0; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.bd-over { display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 10px 10px 10px 14px; border-radius: 10px; background: var(--color-fill); font: 400 13px/20px var(--font-sans); color: var(--color-ink); } .bd-over .grow { flex: 1; } .bd-over small { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); } .bd-over .btn { flex: none; }
+.bd-detail { width: 100%; } .bd-rowbtn { display: flex; align-items: center; } .bd-rowbtn .bd-row { flex: 1; min-width: 0; } .bd-rowbtn > .btn { flex: none; margin-right: 10px; }
+.frame .bd-side { border-right: 0; } .bd-rows, .bd-scroll, .bd-cols { overflow: hidden !important; }
+.crop .bd-col { padding: 12px 20px 20px; } .crop h2 { margin: 0; padding: 8px 0; font: 600 13px/18px var(--font-sans); } .crop h2 small { margin-left: 4px; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); } .crop h2 em { margin-left: 8px; font: 400 12px/16px var(--font-sans); color: var(--color-ink-3); }
+
+/* 左侧栏 */
+.frame .side { border-right: 0; height: 100%; padding-top: 14px; } .ctx-menu.menu { position: absolute; } .item.at { background: var(--color-fill); } .side .btn.sm { height: 22px; padding: 0 8px; align-self: center; }
+.scrim { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: rgb(0 0 0 / .18); } .scrim .dialog { width: 320px; }
+
+/* 手机 */
+.pfr { width: 390px; } .ph { width: 100%; }
+.ph .cd.slim { position: relative; } .ph .cd.slim.we { flex-direction: row; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; } .ph .cd.slim.we .w { flex: 1; min-width: 0; } .ph .cd.slim .ln > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph .sb { flex: none; min-width: 60px; height: 36px; padding: 0 14px; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 20px; font-weight: 600; text-align: center; } .ph .cd.slim .sb { background: #e3e3dd; } .ph .sb.back, .ph .cd.slim .sb.back { background: none; box-shadow: inset 0 0 0 1px var(--bs, #858581); }
+.ph .cd.slim.ended { background: none; box-shadow: inset 0 0 0 1px var(--sep); } .ph .cd.slim.ended b { font-weight: 400; color: var(--t3); }
+.ph .tt { margin: 2px 0 10px; font-size: 23px; line-height: 32px; font-weight: 700; } .ph .fr { margin: 0; font-size: 13px; line-height: 19px; color: var(--t3); } .ph .tx { margin: 0 0 12px; font-size: 15px; line-height: 23px; }
+.ph .stp { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 14px; border-radius: 14px; background: var(--fill); font-size: 15px; line-height: 22px; color: var(--t3); } .ph .stp div { display: flex; gap: 10px; align-items: flex-start; } .ph .stp svg, .ph .stp i { margin-top: 3px; } .ph .stp i { width: 16px; flex: none; } .ph .stp .on { color: var(--t); }
+.ph .fb { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--t2); }
+.ph .pac { display: flex; gap: 8px; } .ph .pac button { min-height: 44px; padding: 0 16px; border-radius: 15px; background: var(--fill); font-size: 16px; line-height: 22px; font-weight: 600; } .ph .pac .p { background: var(--cta); color: var(--ctat); }
+.ph .note2 { margin: 8px 0 0; font-size: 13px; line-height: 19px; color: var(--t3); }
+.ph .over { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 14px; background: var(--fill); font-size: 15px; line-height: 22px; } .ph .over .w { flex: 1; } .ph .over small { display: block; font-size: 13px; line-height: 19px; color: var(--t2); } .ph .over .sb { background: none; box-shadow: inset 0 0 0 1px #858581; }
+.ph .rw .sb { align-self: center; }
+.pveil { position: absolute; inset: 0; background: rgb(0 0 0 / .4); } .pshee { position: absolute; right: 0; bottom: 0; left: 0; padding: 16px 20px 30px; border-radius: 26px 26px 0 0; background: var(--surface); } .pshee h3 { margin: 0; padding: 4px 0; font-size: 20px; line-height: 28px; font-weight: 700; } .pshee .it { display: flex; align-items: center; gap: 14px; min-height: 54px; font-size: 17px; line-height: 24px; font-weight: 500; } .pshee .it small { display: block; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--t3); } .pshee .it.dg { color: #c41b31; }
+.pshee p { margin: 0; padding: 4px 0 14px; font-size: 15px; line-height: 22px; color: var(--t2); } .pshee .two { display: flex; gap: 8px; } .pshee .two button { flex: 1; min-height: 48px; border-radius: 15px; background: var(--fill); font-size: 16px; font-weight: 600; text-align: center; } .pshee .two .p { background: var(--cta); color: var(--ctat); }
+/* 手机上的“任务和单独聊”，尺寸照 feat/quote-task */
+.ph .pt-r .rq2 { display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin: 0 -4px 0 -6px; padding: 0; border-radius: 12px; background: none; color: var(--t3); }
+.ph .pt-r .en2 { display: flex; flex: none; justify-content: flex-end; width: 72px; } .ph .pt-r .en2.go { color: var(--t3); } .ph .pt-r .en2 .back { background: none; box-shadow: inset 0 0 0 1px #858581; }
+.rp-ps { padding-right: 4px; padding-left: 4px; } .ph .pt-r.fin b { font-weight: 400; color: var(--t2); } .ph .pt-r.end b { font-weight: 400; color: var(--t3); } .ph .pt-r .m { color: var(--t3); } .psheet .pt-r small.two { white-space: normal; }
+.pt-d.mo { padding-left: 44px; } .pt-d .w { flex: 1; }
+.hometop { display: flex; align-items: center; height: 56px; }
+.side .item .time { font: 400 11px/18px var(--font-sans); color: var(--color-ink-3); }
+.item.at .btn.sm { background: var(--color-surface); }
+.bd-card.slim small span { display: block; margin: 0; font: 400 12px/18px var(--font-sans); color: inherit; }
+.bd-card.slim .btn.secondary { background: #dededa; }
+.ph .pg .aw { box-shadow: none; }
+
+/* 这块画板新加的：离线设备的事灰着；其余都抄现有界面。 */
+.bd-cols.four { grid-template-columns: repeat(4, minmax(240px, 1fr)); }
+.bd-rows, .bd-scroll, .bd-cols, .bd-side { overflow: hidden !important; }
+.bd-card.off, .bd-card.slim.off { background: none; box-shadow: none; }
+.bd-card.off .bd-card-open b { font-weight: 500; color: var(--color-ink-2); }
+.bd-card.off .bd-card-open span, .bd-card.off .bd-slim { color: var(--color-ink-3); }
+.bd-row.off b { font-weight: 400; color: var(--color-ink-2); }
+.dv { display: inline-flex; align-items: center; gap: 5px; }
+.hol { display: block; width: 11px; height: 11px; box-sizing: border-box; border: 1.5px solid var(--color-border-strong); border-radius: 50%; }
+.bd-row .hol, .bd-row .bd-dash { margin: 0 auto; }
+.bd-slim .hol { flex: none; }
+.nd.hollow { flex: none; }
+.bd-head p.nt2 { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; color: var(--color-ink-2); }
+.bd-card .why { margin: 8px 0 0; font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.bd-card .why.bad { color: var(--color-error); }
+.bd-offbar { display: flex; flex-direction: column; gap: 2px; margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: var(--color-fill); }
+.bd-offbar b { display: flex; align-items: center; gap: 7px; font: 600 13px/20px var(--font-sans); } .bd-offbar span { font: 400 12px/18px var(--font-sans); color: var(--color-ink-2); }
+.bd-ask input:disabled { color: var(--color-ink-3); } .bd-ask .box.no { background: var(--color-fill); box-shadow: none; border-color: transparent; }
+.bd-away { flex: none; margin: 0 28px; padding: 10px 0 12px; border-top: .5px solid var(--color-separator); }
+.bd-away > .h { display: flex; align-items: center; gap: 8px; font: 600 13px/20px var(--font-sans); } .bd-away > .h small { font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.bd-away .g { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 10px; } .bd-away .bd-card { margin: 0; }
+.bd-longoff { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; background: none; text-align: left; color: var(--color-ink-2); font: 400 13px/18px var(--font-sans); } .bd-longoff .nd { margin: 0 5px; } .bd-longoff .grow { flex: 1; min-width: 0; } .bd-longoff small { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.cols > .c { box-sizing: border-box; } .cap { min-height: 88px; } .cap p { font-size: 15px; line-height: 23px; }
+.pad { padding: 20px; box-sizing: border-box; } .pad .bd-card { margin: 0; }
+.chat1 { display: flex; flex-direction: column; gap: 12px; padding: 20px; box-sizing: border-box; } .chat1 .me { align-self: flex-end; max-width: 85%; margin: 0; } .chat1 .say p { margin: 0; font: 400 14px/22px var(--font-sans); }
+.grid3 { display: grid; grid-template-columns: repeat(3, 400px); gap: 32px 40px; } .grid3 .cap { min-height: 82px; } .grid3 .frame { height: 214px; }
+.crop1 { padding: 8px 20px 20px; } .crop1 h2 { margin: 0; padding: 10px 0 8px; font: 600 13px/18px var(--font-sans); } .crop1 h2 small { margin-left: 4px; font-weight: 400; font-size: 12px; color: var(--color-ink-3); }
+.bd-side.solo { padding-top: 18px; border-right: 0; height: 100%; box-sizing: border-box; }
+/* 手机 */
+.ph .cd.off, .ph .cd.slim.off { background: none; box-shadow: inset 0 0 0 1px var(--sep); } .ph .cd.off b { font-weight: 500; color: var(--t2); } .ph .cd.off p, .ph .cd.off .ln { color: var(--t3); }
+.ph .hol { width: 13px; height: 13px; border-color: var(--bs); } .ph .rw.off b { font-weight: 400; color: var(--t2); }
+.ph .nt .hol, .ph .sub .hol { display: inline-block; width: 8px; height: 8px; margin-right: 5px; vertical-align: 0; }
+.ph .sub.n { margin-top: 4px; color: var(--t2); } .ph .cd .why { margin: 0; font-size: 14px; line-height: 21px; color: var(--t2); } .ph .cd .why.bad { color: #c41b31; }
+.ph .offbar { display: flex; flex-direction: column; gap: 3px; margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: var(--fill); } .ph .offbar b { font-size: 16px; line-height: 23px; font-weight: 600; } .ph .offbar span { font-size: 14px; line-height: 21px; color: var(--t2); }
+.ph .long { display: flex; align-items: center; gap: 12px; min-height: 60px; margin-top: 12px; padding: 8px 0; border-top: 1px solid var(--sep); } .ph .long .w { flex: 1; } .ph .long b { display: block; font-size: 15px; line-height: 21px; font-weight: 500; color: var(--t2); } .ph .long small { display: block; font-size: 13px; line-height: 19px; color: var(--t3); }
+.ph .askb { position: absolute; right: 16px; bottom: 26px; left: 16px; min-height: 48px; padding: 13px 18px; border-radius: 24px; background: var(--fill); font-size: 15px; line-height: 22px; color: var(--t3); }
+.ph .part { margin: 12px 0 2px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--t2); }
+.ph .bub { align-self: flex-end; max-width: 82%; padding: 10px 16px; border-radius: 20px; background: var(--fill); font-size: 16px; line-height: 24px; } .ph .ans { font-size: 16px; line-height: 25px; } .ph .talk { display: flex; flex-direction: column; gap: 16px; padding: 12px 20px; }
+.bd-ask .box.no input::placeholder { color: var(--color-ink-3); opacity: 1; }
+
+html, body { width: 1440px; height: 860px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1440px; height: 860px"><div class="win lights" style="--side:264px;width:1440px;height:860px"><aside class="side"><div class="drag"><button class="side-fold" aria-label="收起侧栏"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"></path></svg></button></div><div class="side-top"><button class="side-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg>新建<kbd>⌘N</kbd></button><button class="side-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0"></path></svg>搜索任务<kbd>⌘K</kbd></button><button class="side-btn on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h2v2H3zM9 6h12M3 11h2v2H3zM9 12h12M3 17h2v2H3zM9 18h12"></path></svg>任务板<span class="cnt">2</span></button></div><div class="lhead">任务<button class="disp"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 16 4 4 4-4M7 20V4M21 8l-4-4-4 4M17 4v16"></path></svg>按项目 · 最近活动</button></div><nav class="side-list" style="overflow:hidden"><section><div class="sec top"><span class="name">总管</span></div><div class="boss"><div class="boss-row"><button class="item with-face"><span class="face c-ink" style="width:28px;height:28px;font-size:13px">北</span><div style="min-width:0"><div class="t">小北<small>工作</small></div><span class="s">2 件等你，2 件在做</span></div></button><button class="boss-fold open" aria-label="收起"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div><div class="boss-under"><button class="item"><span class="ic"><i class="aw"></i></span><div style="min-width:0"><div class="t">付款页改版</div></div><span class="time">20 分</span></button><button class="item"><span class="ic"><i class="aw"></i></span><div style="min-width:0"><div class="t">修好登录页偶尔白屏</div></div><span class="time">8 分</span></button><button class="item"><span class="ic"><span class="spin"></span></span><div style="min-width:0"><div class="t">首页打开得更快一点</div></div><span class="time">刚刚</span></button><button class="item off"><span class="ic"><i class="hol"></i></span><div style="min-width:0"><div class="t">文章列表按标签筛选</div></div><span class="time">离线</span></button></div></div><div class="boss"><div class="boss-row"><button class="item with-face"><span class="face c-green" style="width:28px;height:28px;font-size:13px">满</span><div style="min-width:0"><div class="t">阿满<small>个人</small></div><span class="s">没有在做的</span></div></button><button class="boss-fold" aria-label="展开"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div></div></section></nav></aside><main class="main board cards"><div class="bd-cards"><div class="bd-top"><div class="bd-tabs" role="tablist"><button role="tab" aria-selected="true">小北<i>2</i></button><button role="tab" aria-selected="false">阿满</button><button role="tab" aria-selected="false">全部<i>2</i></button></div><div class="bd-head"><div class="grow"><h1>小北有 2 件事等你</h1><p>同时 2 / 4 件在做，1 件已完成，今天结束了 2 件</p><p class="nt2"><i class="nd hollow"></i><span>「书房电脑」离线，灰的 4 件是 14:05 看到的样子。其中 1 件当时在等你，没算进这 2 件</span></p></div><button class="hbtn icon" aria-label="加一件事"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button><div class="bd-view"><button aria-label="列表" aria-checked="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg></button><button aria-label="卡片" aria-checked="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 12h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM4 16h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"></path></svg></button></div></div></div><div class="bd-cols four"><section><h2>等你 <small>2</small></h2><article class="bd-card"><button class="bd-card-open"><b>付款页改版</b><span>打开付款页走一遍，看两步能不能付完。</span></button><div class="bd-acts"><button class="btn primary">没问题</button><button class="btn secondary">还有问题</button></div><footer>web-app<span class="grow"></span>20 分钟前</footer></article><article class="bd-card"><button class="bd-card-open"><b>修好登录页偶尔白屏</b><span>有一步要你批准，8 分钟前</span></button><div class="bd-acts"><button class="btn primary">去看看</button></div><footer>客厅电脑 · web-app<span class="grow"></span>8 分钟前</footer></article><article class="bd-card off"><button class="bd-card-open"><b>会员等级怎么分</b><span>离线前：做好了，等你看</span></button><footer><span class="dv"><i class="nd hollow"></i>书房电脑离线</span><span class="grow"></span>14:05 看到的</footer></article></section><section><h2>正在做 <small>2 / 4</small></h2><article class="bd-card"><button class="bd-card-open"><b>首页打开得更快一点</b><span>正在压缩首页大图，还差两张</span></button><footer>web-app<span class="grow"></span>刚刚</footer></article><article class="bd-card"><button class="bd-card-open"><b>订单导出加上日期筛选</b><span>正在写导出的部分</span></button><footer>客厅电脑 · web-app<span class="grow"></span>5 分钟前</footer></article><article class="bd-card off"><button class="bd-card-open"><b>文章列表按标签筛选</b><span>离线前：正在检查手机版</span></button><footer><span class="dv"><i class="nd hollow"></i>书房电脑离线</span><span class="grow"></span>14:05 看到的</footer></article></section><section><h2>已完成 <small>1</small><em>能试了会到「等你」</em></h2><article class="bd-card slim fin2"><button class="bd-card-open"><b>整理这个月的更新说明</b></button><div class="bd-slim"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.5 9l-5.7 6-3.3-3.2"></path></svg>还不能用，检查完叫你</div><button class="btn sm secondary">结束</button></article><article class="bd-card off"><button class="bd-card-open"><b>图片断网后接着传</b><span>离线前：做完了，还没检查</span></button><footer><span class="dv"><i class="nd hollow"></i>书房电脑离线</span><span class="grow"></span>14:05 看到的</footer></article></section><section><h2>接下来 <small>1</small></h2><article class="bd-card"><button class="bd-card-open"><b>帮助页加上目录</b><span>现在要一直往下翻才找得到</span></button><div class="bd-acts"><button class="btn primary">开始做</button><button class="btn secondary">暂时不做</button></div><footer>web-app<span class="grow"></span>昨天</footer></article><article class="bd-card off"><button class="bd-card-open"><b>旧文章换成新排版</b><span>离线前：还没人做</span></button><footer><span class="dv"><i class="nd hollow"></i>书房电脑离线</span><span class="grow"></span>14:05 看到的</footer></article></section></div><button class="bd-done"><span class="ic done"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><b>已结束</b><span class="grow">付款失败时自动重试　标题统一</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div></main></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

@@ -34,7 +34,9 @@ export function useLastSeen(p: {
   called(task: string): string | undefined;
   unchecked(task: string): boolean | undefined;
   dispatch: Dispatch<Action>;
-  // Drops the projects of devices that left the account.
+  // What else is known of devices, by their id.
+  boards: Record<string, unknown>;
+  // Drops the projects and boards of devices that left the account.
   forget(devices: string[]): void;
 }): {
   names: Record<string, string>;
@@ -86,9 +88,15 @@ export function useLastSeen(p: {
   }, [keeper]);
 
   // The list of devices can be short right after the start, so rift-server is asked before anything is forgotten.
+  const { boards } = p;
   const missing = useMemo(
-    () => (devices ? unlisted(tasks, listed, devices).sort().join(',') : ''),
-    [devices, tasks, listed],
+    () =>
+      devices
+        ? unlisted(tasks, { ...listed, ...boards }, devices)
+            .sort()
+            .join(',')
+        : '',
+    [devices, tasks, listed, boards],
   );
   useEffect(() => {
     if (!client || !serverOnline || !missing) return;
