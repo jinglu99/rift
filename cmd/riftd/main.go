@@ -674,6 +674,7 @@ func up(v variant.Variant, args []string) error {
 		Online:       wake.Online,
 		WorktreeRoot: filepath.Join(home, v.FilesDir, "worktrees"),
 		GroupRoot:    filepath.Join(home, v.FilesDir, "projects"),
+		Home:         home,
 		Shared: func(uid string) ([]string, bool) {
 			t, ok := trust()
 			sh, shared := t.Shares[uid]
@@ -826,6 +827,7 @@ func up(v variant.Variant, args []string) error {
 			Cleans:          true,
 			CutNotes:        true,
 			Steers:          true,
+			MakesProjects:   true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
 			Workdirs:        wd.All(),

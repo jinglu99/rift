@@ -130,6 +130,52 @@ test('any agent makes a boss when asked to, once the user agreed', async () => {
   });
 });
 
+test('a boss makes a project with one click and has work done in it at once', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await begin(page);
+  const made = path.join(
+    path.dirname(rig.workdir),
+    'Rift/projects/reading-notes',
+  );
+  const ask = (folder: string) =>
+    say(
+      page,
+      `[[rifts [["create_project",{"name":"读书笔记","folder":"${folder}"}],["start_task",{"text":"做网页","title":"记书名的网页","project":"读书笔记","branch":"rift/page"}]]]]`,
+    );
+
+  // A no with a word on it changes nothing on the disk.
+  await ask('book-notes');
+  const card = page.getByRole('region', { name: '权限确认' });
+  await expect(card).toContainText('要新建这个项目吗？');
+  await expect(card).toContainText('~/Rift/projects/book-notes');
+  await page.getByLabel('消息', { exact: true }).fill('叫 reading-notes');
+  await card.getByRole('button', { name: '再改改' }).click();
+  await expect(card).toHaveCount(0);
+  expect(fs.existsSync(path.dirname(made))).toBe(false);
+
+  await ask('reading-notes');
+  await expect(card).toContainText('~/Rift/projects/reading-notes');
+  await expect(card).toContainText('归谁管小北');
+  await expect(card).toContainText('GitHub不传');
+  await card.getByRole('button', { name: /^建好它/ }).click();
+  await expect(
+    page.getByText('已新建项目「读书笔记」，归小北管'),
+  ).toBeVisible();
+  expect(fs.existsSync(path.join(made, 'README.md'))).toBe(true);
+  // The list knows the project by its name, although it was not there when the list was read.
+  await expect(
+    taskGroup(page, '读书笔记').locator('.item').first(),
+  ).toContainText('记书名的网页', { timeout: 20_000 });
+
+  // There already: it says so instead of asking for a yes.
+  fs.mkdirSync(path.join(path.dirname(made), 'taken'));
+  await say(page, '[[rift create_project {"name":"taken"}]]');
+  await expect(page.getByText('已被拒绝')).toBeVisible({ timeout: 20_000 });
+  await expect(card).toHaveCount(0);
+});
+
 test('what is pasted for a boss reaches it as it does a new agent', async () => {
   const rig = await launch();
   close = rig.close;

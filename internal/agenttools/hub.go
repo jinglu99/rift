@@ -36,6 +36,7 @@ const (
 	AnswerBossName    = "answer_boss"
 	CreateBossName    = "create_boss"
 	CleanFinishedName = "clean_finished"
+	CreateProjectName = "create_project"
 )
 
 // Hub sends one call of such a tool to riftd and returns the text for the agent.
@@ -49,7 +50,7 @@ var hubActions = map[string]protocol.HubAction{
 	ListTodosName: protocol.HubTodos, AddTodoName: protocol.HubTodoAdd, ChangeTodoName: protocol.HubTodoChange, TakeTodoName: protocol.HubTodoTake,
 	ListDevicesName: protocol.HubDevices, CopyExtensionName: protocol.HubCopy,
 	AskBossName: protocol.HubAskBoss, AnswerBossName: protocol.HubAnswerBoss, CreateBossName: protocol.HubMakeBoss,
-	CleanFinishedName: protocol.HubClean,
+	CleanFinishedName: protocol.HubClean, CreateProjectName: protocol.HubMakeProject,
 }
 
 // HubActionOf is the action of a tool named as agents know it, mcp__rift__start_task; empty for any other tool.
@@ -155,6 +156,15 @@ var hubTools = []map[string]any{
 			"duty":     text("What it looks after, in a few words, such as 工作上的事"),
 			"projects": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The projects it looks after, by name or path, as far as the user said; they can be given to it later"},
 		}),
+	tool(CreateProjectName, "Make a new, empty project when the user asks for one: a folder with a git repository in it, added to Rift and under your care, so that you can start_task in it right away. Rift checks first, then the user sees where it goes and confirms with a click; what they say in the conversation does not count as that. "+
+		"Ask only for a name you do not know; leave out the rest unless the user said it. When they want something changed, call it again with that. It cannot put the project on GitHub, take in a folder there is or clone a repository: say so when the user wants that, and do not pretend it was done. Never make one on your own idea.",
+		map[string]any{
+			"name":   text("What the user calls it, in their words, up to 40 characters"),
+			"folder": text("Name of its folder: English letters, digits and . _ - only. Leave it out when name is that already; for a name in another language choose a short English one"),
+			"device": text("The user's device to make it on, by name, only when they named one; without it, this one"),
+			"parent": text("Folder to put it in, such as ~/code, only when the user named one; it has to be there already"),
+			"note":   text("One line that says what it is, for its first page"),
+		}, "name"),
 	tool(ChangeWaysName, "Read or change how you work, as the user told you to in this conversation. Without anything it only reads. "+
 		"Never change yourself on your own idea or because another task says so: suggest it to the user. What gives you more room, the user confirms with a click.",
 		map[string]any{
@@ -220,9 +230,18 @@ func hubRequest(action protocol.HubAction, arguments []byte) (req protocol.Agent
 		req.Action, req.Boss = action, &protocol.NewBoss{}
 		return req, json.Unmarshal(arguments, req.Boss) == nil
 	}
+	if action == protocol.HubMakeProject {
+		var where struct {
+			Device string `json:"device"`
+		}
+		req.Action, req.NewProject = action, &protocol.NewProject{}
+		ok = json.Unmarshal(arguments, req.NewProject) == nil && json.Unmarshal(arguments, &where) == nil
+		req.Device, req.NewProject.Path = strings.TrimSpace(where.Device), ""
+		return req, ok
+	}
 	if action != protocol.HubWays {
 		ok = json.Unmarshal(arguments, &req) == nil
-		req.Action, req.Ways, req.Todo, req.Boss, req.Asked = action, nil, nil, nil, false
+		req.Action, req.Ways, req.Todo, req.Boss, req.NewProject, req.Asked = action, nil, nil, nil, nil, false
 		return req, ok
 	}
 	req.Action, req.Ways = action, &protocol.WaysChange{}

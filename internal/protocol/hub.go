@@ -121,6 +121,8 @@ const (
 	HubAnswerBoss HubAction = "answer_boss"
 	// HubMakeBoss makes a boss the user asked for, or without a name lists those there are.
 	HubMakeBoss HubAction = "make_boss"
+	// HubMakeProject makes a new project for a boss to look after (decision 0260).
+	HubMakeProject HubAction = "make_project"
 	// HubClean looks at what a boss's tasks are done with, and cleans up what loses nothing.
 	HubClean HubAction = "clean"
 )
@@ -170,6 +172,8 @@ type AgentHubRequest struct {
 	Ways *WaysChange `json:"ways,omitempty"`
 	// Boss is the one to make.
 	Boss *NewBoss `json:"boss,omitempty"`
+	// NewProject is the project to make, on Device if that is given.
+	NewProject *NewProject `json:"new_project,omitempty"`
 	// Clean cleans up, all that may go or only TaskIDs; without it nothing changes. Asked means the user's own words led
 	// to it: riftd says so, never the agent.
 	Clean   bool     `json:"clean,omitempty"`
@@ -182,6 +186,30 @@ type NewBoss struct {
 	Name     string   `json:"name,omitempty"`
 	Duty     string   `json:"duty,omitempty"`
 	Projects []string `json:"projects,omitempty"`
+}
+
+// NewProject is an empty repository a boss makes for the user.
+type NewProject struct {
+	Name string `json:"name,omitempty"`
+	// Folder is what its folder is called when Name will not do, and Parent where that goes when not to the usual place.
+	Folder string `json:"folder,omitempty"`
+	Parent string `json:"parent,omitempty"`
+	// Note says in a line what it is.
+	Note string `json:"note,omitempty"`
+	// Path is where the user agreed to have it: riftd says so, never the agent.
+	Path string `json:"path,omitempty"`
+}
+
+// ProjectPlan is where riftd would make a project: what the user agrees to.
+type ProjectPlan struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+	// Place is Path as the user reads it, from their home.
+	Place    string `json:"place"`
+	DeviceID string `json:"device_id,omitempty"`
+	Device   string `json:"device"`
+	// Boss is who will look after it.
+	Boss string `json:"boss"`
 }
 
 // AgentHubResponse is what the agent reads.
@@ -243,6 +271,9 @@ type HubAnswer struct {
 	Tools *DeviceTools `json:"tools,omitempty"`
 	// Images is how many of the request's images were taken along; a Rift from before takes none and does not say so.
 	Images int `json:"images,omitempty"`
+	// Project is the project that would be made, or was. Taken says which one here already goes by its name.
+	Project *ProjectPlan `json:"project,omitempty"`
+	Taken   string       `json:"taken,omitempty"`
 }
 
 // HubReport is word on work done for a task of another device (POST /v1/hub/reports), sent until it is taken.

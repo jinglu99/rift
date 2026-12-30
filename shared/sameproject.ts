@@ -48,6 +48,19 @@ export function placesOf(
   return [...out.values()];
 }
 
+// unlisted are the folders tasks run in that their device, asked before, did not list as projects: it may have got one
+// since, as when a boss made it. By device.
+export function unlistedDirs(
+  tasks: DeviceTask[],
+  projects: Record<string, ListedProject[] | undefined>,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const p of placesOf(tasks, projects))
+    if (!p.project && projects[p.device])
+      out.set(p.device, [...(out.get(p.device) ?? []), p.path]);
+  return out;
+}
+
 const nameOf = (p: Place) => p.project?.name ?? dirName(p.path);
 
 // sameProjects says for each place, by placeKey, which group it is in: the one the user put it with, else its git
