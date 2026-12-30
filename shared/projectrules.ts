@@ -5,8 +5,8 @@ import type { AgentInfo, ProjectRules, RuleFile } from './types';
 // becomes of something typed while a file changes.
 
 export const RULES_MAX = 256 * 1024;
-// Antigravity leaves out what comes after this much of a file.
-export const AGY_READS = 24 * 1024;
+// Antigravity leaves out the lines that go beyond this much of a file.
+export const AGY_READS = 24_000;
 // The first Claude Code that reads AGENTS.md where there is no CLAUDE.md.
 const CLAUDE_READS = [2, 1, 277];
 

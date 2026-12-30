@@ -195,9 +195,9 @@ describe('what is said of a file', () => {
 
   it('warns of what an agent does not read, by bytes', () => {
     expect(byteLength('a中é😀')).toBe(10);
-    expect(lengthSays('AGENTS.md', '中'.repeat(8192))).toBe('');
-    expect(lengthSays('AGENTS.md', '中'.repeat(8193))).toContain('前 24 KB');
-    expect(lengthSays('CLAUDE.md', '中'.repeat(8193))).toBe('');
+    expect(lengthSays('AGENTS.md', '中'.repeat(8000))).toBe('');
+    expect(lengthSays('AGENTS.md', '中'.repeat(8001))).toContain('前 24 KB');
+    expect(lengthSays('CLAUDE.md', '中'.repeat(8001))).toBe('');
     expect(lengthSays('CLAUDE.md', 'x'.repeat(256 * 1024 + 1))).toContain(
       '存不下',
     );

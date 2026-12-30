@@ -18,7 +18,7 @@
 | `CLAUDE.md` 是指向 `AGENTS.md` 的链接 | 读得到 | 读得到 |
 
 - 前五种 Claude Code 的结果，除了空文件那种，都用真实的 riftd 建任务对过一遍，0.1.8 和现在各一次。
-- Antigravity 不读 `CLAUDE.md`：只有它时什么也读不到。它每一轮都重新读 `AGENTS.md`，超过 24 KB 的部分读不到。
+- Antigravity 不读 `CLAUDE.md`：只有它时什么也读不到。它每一轮都重新读 `AGENTS.md`，只读前 24,000 字节，超过的按整行截掉。
 - 不单独开工作目录的任务直接在项目组文件夹里跑，`@AGENTS.md` 读得到。
 
 ## 2. 功能点
