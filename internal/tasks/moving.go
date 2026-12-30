@@ -158,8 +158,7 @@ func (m *Manager) hasMoved(ctx context.Context, t protocol.Todo, task, title str
 
 // settleMoves finds out what became of the things nobody has heard of since they were given to another device.
 func (m *Manager) settleMoves(ctx context.Context) {
-	// Before it knows which device this is, riftd sees no others: that says nothing of who has left the account.
-	if m.opt.Peers == nil || m.self() == "" || m.opt.Peers.Unlisted() || m.closing.Load() {
+	if m.opt.Peers == nil || m.opt.Peers.Unlisted() || m.closing.Load() {
 		return
 	}
 	list, err := m.opt.Store.OpenTodos(ctx)
@@ -184,6 +183,7 @@ func (m *Manager) settleMove(ctx context.Context, t protocol.Todo) error {
 	name, self := "「"+m.deviceName(mv.DeviceID)+"」", m.self()
 	peers := m.opt.Peers.List()
 	i := slices.IndexFunc(peers, func(d protocol.Device) bool { return d.Info.DeviceID == mv.DeviceID })
+	// Before it knows which device this is, riftd sees no others: that says nothing of who has left the account.
 	if i >= 0 && !peers[i].Online || i < 0 && (self == "" || self != m.self() || m.opt.Peers.Unlisted()) {
 		return nil
 	}
