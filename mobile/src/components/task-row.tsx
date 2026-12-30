@@ -65,11 +65,12 @@ export const TaskRow = memo(function TaskRow({
   const note =
     ask ?? (running || failed || wait ? '' : rowNote(task, me, offline));
   const meta = [
+    // First, as the end may have no room.
+    waits,
     row.project,
     row.device !== undefined ? deviceName(row.device) : '',
     offline ? '离线' : '',
     note,
-    waits,
   ]
     .filter(Boolean)
     .join('，');

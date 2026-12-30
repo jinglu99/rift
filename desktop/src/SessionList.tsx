@@ -177,22 +177,30 @@ export function RowNotes({
       </span>,
     ]);
   if (sub)
-    // How long it waits comes first: what is behind may have no room.
-    parts[wait && note === undefined ? 'unshift' : 'push']([
+    parts.push([
       'sub',
       <span className={t.status === 'error' ? 'er' : undefined}>{sub}</span>,
     ]);
   if (c.deleting.has(t.key)) parts = [['sub', '正在删除…']];
   if (parts.length === 0) return null;
-  return (
+  const line = (list: [string, ReactNode][]) => (
     <span className="s">
-      {parts.map(([key, part], i) => (
+      {list.map(([key, part], i) => (
         <span key={key} className="sp">
           {i > 0 && <span className="sep"> · </span>}
           {part}
         </span>
       ))}
     </span>
+  );
+  // How long it waits would have no room behind where it is.
+  return wait && note === undefined && parts.length > 1 ? (
+    <>
+      {line(parts.slice(-1))}
+      {line(parts.slice(0, -1))}
+    </>
+  ) : (
+    line(parts)
   );
 }
 

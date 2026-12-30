@@ -55,6 +55,12 @@ const t = (id: string, over: Partial<Task> = {}, device = ''): DeviceTask => ({
   device,
   key: device ? `${device}/${id}` : id,
 });
+// How long is kept together, which is of no matter here.
+const draw = (node: ReactNode) =>
+  renderToStaticMarkup(node).replace(
+    /<span class="(?:held|what)">(.*?)<\/span>/g,
+    '$1',
+  );
 const online = (d: string) => d !== 'away';
 const none = () => {};
 
@@ -160,13 +166,25 @@ const CLOCK = 'M12 6v6l4 2';
 
 describe('a row in the sidebar', () => {
   const row = (task: DeviceTask, note?: string) =>
-    renderToStaticMarkup(
+    draw(
       <SessionRow
         row={{ task, offline: !online(task.device), time: task.updated_at }}
         note={note}
         c={context()}
       />,
     );
+
+  it('never shows a part of the number', () => {
+    const task = t('x', { waits: checks });
+    expect(
+      renderToStaticMarkup(
+        <SessionRow
+          row={{ task, offline: false, time: ago(60) }}
+          c={context()}
+        />,
+      ),
+    ).toContain('<span class="held">已 12 分钟</span>');
+  });
 
   it('has a clock instead of the ring, and says what for', () => {
     for (const waits of [checks, behind]) {
@@ -191,15 +209,17 @@ describe('a row in the sidebar', () => {
     expect(html).not.toContain(CLOCK);
   });
 
-  it('says it before where it is, which may have no room', () => {
+  it('says it on a line of its own above where it is', () => {
     const task = t('x', { waits: checks });
-    const html = renderToStaticMarkup(
+    const html = draw(
       <SessionRow
         row={{ task, offline: false, time: ago(60), device: '', boss: '小北' }}
         c={context()}
       />,
     );
+    expect(html).toContain('在等检查，已 12 分钟</span></span></span>');
     expect(html.indexOf('在等检查')).toBeLessThan(html.indexOf('devtag'));
+    expect(html.match(/class="s"/g)).toHaveLength(2);
   });
 
   it('says what is more urgent', () => {
@@ -255,7 +275,7 @@ describe('the work of a boss', () => {
 
   it('says in the sidebar on which device it waits', () => {
     const { boss, work } = see([t('x', { waits: checks }, 'box')]);
-    const html = renderToStaticMarkup(
+    const html = draw(
       <Bosses
         bosses={[{ ...boss, shown: work }]}
         c={context()}
@@ -335,7 +355,7 @@ describe('the work of a boss', () => {
 
   it('shows all that in the page beside the conversation', () => {
     const { boss, work } = see([t('x', { waits: checks }), t('z')]);
-    const html = renderToStaticMarkup(
+    const html = draw(
       <OtherTasks.Provider
         value={{
           find: () => undefined,
@@ -409,7 +429,7 @@ describe('the board', () => {
         {children}
       </OtherTasks.Provider>
     );
-    return renderToStaticMarkup(
+    return draw(
       wrap(
         <BoardPage
           boards={all}
@@ -463,7 +483,7 @@ describe('the board', () => {
         board('list', [t('x', { waits: checks })], [thing('x', { card: c })]),
       );
     expect(says(card)).toContain(
-      '<small title="大图都压好了">在等检查，已 12 分钟</small>',
+      '<small title="大图都压好了" class="all">在等检查，已 12 分钟</small>',
     );
     expect(says(card)).toContain(CLOCK);
     expect(says(card)).not.toContain('class="spin"');
@@ -500,7 +520,7 @@ describe('the page of a task', () => {
   const steps = (events: Event[], wait?: TaskWait) => {
     const items = conversation(events);
     const turns = turnTimes(events);
-    return renderToStaticMarkup(
+    return draw(
       <StepWait.Provider value={wait}>
         <Blocks
           items={items}
@@ -524,7 +544,7 @@ describe('the page of a task', () => {
 
   it('says at the step what it waits for, with nothing that turns', () => {
     const html = steps(running(), checks);
-    expect(html.replace(/<[^>]*>/g, '')).toContain('在等检查，已 12 分钟');
+    expect(html).toContain('在等检查，已 12 分钟');
     expect(html).toContain('sdot waits');
     expect(html).not.toContain('sdot live');
     expect(html).not.toContain('class="spin"');
@@ -574,7 +594,7 @@ describe('the page of a task', () => {
       },
     }) as never;
   const bar = (n: number, wait?: TaskWait, open = false) =>
-    renderToStaticMarkup(
+    draw(
       <BackgroundBarView
         entries={Array.from({ length: n }, (_, i) => entry(`${i}`))}
         wait={wait}
@@ -604,7 +624,7 @@ describe('the page of a task', () => {
 
   it('says when what is queued gets there, and still lets it in at once', () => {
     const queue = (wait?: TaskWait, paused = false) =>
-      renderToStaticMarkup(
+      draw(
         <QueueList
           queue={{
             items: [{ id: 'q', text: '也压一下', created_at: ago(5) }],

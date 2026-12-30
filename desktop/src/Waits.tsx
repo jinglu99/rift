@@ -1,12 +1,6 @@
 import { createContext, useEffect, useState } from 'react';
 import type { TaskWait } from '../../shared/types';
-import {
-  howLong,
-  tillNext,
-  waited,
-  whatFor,
-  whenSent,
-} from '../../shared/waits';
+import { howLong, tillNext, whatFor, whenSent } from '../../shared/waits';
 import { Icon } from './Icon';
 
 // useTime is the time, told anew after as long as next says.
@@ -32,7 +26,14 @@ const aSecond = () => 1_000;
 
 // Waited says what a task waits for and for how long. These words alone are drawn anew each minute, not what they are in.
 export function Waited({ wait }: { wait: TaskWait }) {
-  return <>{waited(wait, useTime(wait, tillNext))}</>;
+  const now = useTime(wait, tillNext);
+  return (
+    <>
+      {whatFor(wait)}，
+      {/* All of it or nothing: cut off, 14 would read as 1. */}
+      <span className="held">{howLong(wait, now)}</span>
+    </>
+  );
 }
 
 // WhenSent says when what is queued gets to the agent.

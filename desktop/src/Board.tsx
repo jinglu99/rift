@@ -445,7 +445,9 @@ export function BoardPage(props: {
           <b>{t.title}</b>
           <small
             title={says ? t.card?.doing : undefined}
-            className={lined ? `all${lined.bad ? ' bad' : ''}` : undefined}
+            className={
+              lined ? `all${lined.bad ? ' bad' : ''}` : says ? 'all' : undefined
+            }
           >
             {says ? (
               <>

@@ -109,7 +109,7 @@ describe('the task list', () => {
       await begin('/', [
         job('t1', checks({ background }), { ...own, ...more }),
       ]);
-      expect(screen.getByText(`w，${said}`)).toBeOnTheScreen();
+      expect(screen.getByText(`${said}，w`)).toBeOnTheScreen();
       expect(screen.queryByText(/后台运行中/)).toBeNull();
       expect(turning()).toBe(0);
     },

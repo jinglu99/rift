@@ -550,6 +550,9 @@ button.sec:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.item .s:has(.held) {
+  white-space: normal;
+}
 .item .s .er {
   color: var(--color-error);
 }
@@ -1550,6 +1553,9 @@ button.sec:hover {
   .run.waits .what {
     display: none;
   }
+}
+span.held.held {
+  display: inline-block;
 }
 .run.background {
   color: var(--color-auto);

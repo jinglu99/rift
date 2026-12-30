@@ -297,9 +297,10 @@ function NowCard(props: {
   const background = onlyBackground(task) && !row.offline;
   const wait = waitNow(task, () => !row.offline);
   const place = [
+    useWaited(wait),
     row.project,
     row.device === undefined ? '' : deviceName(row.device),
-    useWaited(wait) || (background ? rowNote(task, me, row.offline) : ''),
+    background && !wait ? rowNote(task, me, row.offline) : '',
   ]
     .filter(Boolean)
     .join('，');
