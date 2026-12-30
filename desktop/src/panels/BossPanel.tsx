@@ -19,6 +19,7 @@ import { Icon } from '../Icon';
 import { Menu } from '../Menu';
 import { UnreadCount } from '../SessionList';
 import { type TaskAction, taskMenu } from '../taskmenu';
+import { useSplit } from './BossSplit';
 import './bosspanel.css';
 
 // What the page beside the conversation of a boss shows and can do.
@@ -83,12 +84,14 @@ export function BossPanel(props: {
     x: number;
     y: number;
   } | null>(null);
+  const split = useSplit(boss.talks.length);
   const tasks = panelTasks(work);
   const talks = panelTalks(boss, {
     online,
     unseen: side.unseen,
     now: side.now,
     on,
+    fits: split.fits,
   });
   const go = (t: DeviceTask, at?: 'asked') => {
     props.onLeave();
@@ -171,20 +174,27 @@ export function BossPanel(props: {
       </>
     );
   return (
-    <div className="rp">
-      <section className="rp-sec tasks" aria-label="任务">
+    <div className={`rp${split.how}`} ref={split.page}>
+      <section
+        className="rp-sec tasks"
+        aria-label="任务"
+        style={{ height: split.tasks }}
+      >
         <header>
           <h3>任务</h3>
           <small>{tasks.note}</small>
         </header>
-        {tasks.open.length + tasks.finished.length + tasks.done.length === 0 ? (
-          <p className="rp-none">
-            没有派出去的事。
-            <br />
-            告诉{boss.name}要做什么，派出去的会列在这里。
-          </p>
-        ) : (
-          <div className="rp-list">
+        <div className="rp-list">
+          {/* As high as all of it, whatever of it is in sight. */}
+          <div ref={split.list}>
+            {tasks.open.length + tasks.finished.length + tasks.done.length ===
+              0 && (
+              <p className="rp-none">
+                没有派出去的事。
+                <br />
+                告诉{boss.name}要做什么，派出去的会列在这里。
+              </p>
+            )}
             {tasks.open.map(row)}
             {folded(
               'finished',
@@ -201,8 +211,9 @@ export function BossPanel(props: {
               setAllDone,
             )}
           </div>
-        )}
+        </div>
       </section>
+      {split.handle}
       <section className="rp-sec talks" aria-label="单独聊">
         <header>
           <h3>单独聊</h3>

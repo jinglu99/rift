@@ -4,6 +4,7 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden auto;
 }
 .rp button {
   text-align: left;
@@ -22,6 +23,54 @@
 .rp-sec.talks {
   max-height: 50%;
   border-top: 0.5px solid var(--color-separator);
+}
+/* Each scrolls by itself, and the line between them moves (decision 0269). */
+.rp.split > .rp-sec {
+  min-height: 0;
+  max-height: none;
+}
+.rp.split > .tasks {
+  flex: none;
+}
+.rp.split > .talks {
+  flex: 1 1 0;
+  border-top: 0;
+}
+/* No room for some of both. */
+.rp.whole > .rp-sec {
+  flex: none;
+  max-height: none;
+}
+.rp-split {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 0;
+  border-top: 0.5px solid var(--color-separator);
+  outline: none;
+  cursor: row-resize;
+  touch-action: none;
+}
+/* Where it can be taken hold of. */
+.rp-split::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0 -3px;
+}
+.rp-split::after {
+  content: '';
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: transparent;
+  transition: background 0.12s;
+}
+.rp-split:hover::after {
+  background: var(--color-border-strong);
+}
+.rp-split.on::after,
+.rp-split:focus-visible::after {
+  background: var(--color-ink-3);
 }
 .rp-sec > header {
   display: flex;

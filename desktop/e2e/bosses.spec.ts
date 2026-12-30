@@ -467,6 +467,69 @@ test('the page beside a boss says what waits, and does what the user clicks', as
   await expect.poll(head).toEqual({ past: false, scrolls: false, cut: false });
 });
 
+test('the line between the work and the talks of a boss moves, stays there, and goes back', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box } = rig;
+  await loginWeb(page);
+  await begin(page);
+  for (let i = 0; i < 9; i++) {
+    const { data } = await riftdCall(
+      box.socket,
+      'POST',
+      '/v1/categories/work/chats',
+    );
+    await riftdCall(
+      box.socket,
+      'POST',
+      `/v1/tasks/${(data as Task).id}/messages`,
+      { text: `聊第 ${i} 件`, client_msg_id: `talk ${i}` },
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 800 });
+  const beside = page.getByRole('complementary', { name: '右侧栏' });
+  const work = beside.getByRole('region', { name: '任务', exact: true });
+  const talks = beside.locator('.rp-talk');
+  const line = beside.getByRole('separator', {
+    name: '调整任务和单独聊的高度',
+  });
+  const high = async () => Math.round((await work.boundingBox())!.height);
+  // There is little work: all of the talks are right below it.
+  await expect(talks).toHaveCount(9, { timeout: 20_000 });
+  const usual = await high();
+
+  const drag = async (by: number) => {
+    const at = (await line.boundingBox())!;
+    const x = at.x + at.width / 2;
+    await page.mouse.move(x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(x, at.y + by / 2);
+    await page.mouse.move(x, at.y + by);
+    await page.mouse.up();
+  };
+  await drag(200);
+  await expect.poll(high).toBe(usual + 200);
+  // As far down as it goes, two talks stay in sight and the others are behind a line.
+  await drag(700);
+  await expect(talks).toHaveCount(2);
+  await expect(beside.getByRole('button', { name: '更早的 7 段' })).toHaveCount(
+    1,
+  );
+  const low = await high();
+
+  await reloadToTasks(page);
+  await taskGroup(page, '总管')
+    .getByRole('button', { name: /^小北/ })
+    .click();
+  await expect.poll(high).toBe(low);
+  await line.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(high).toBe(low - 24);
+  await line.dblclick();
+  await expect.poll(high).toBe(usual);
+  await expect(talks).toHaveCount(9);
+});
+
 test('in a browser as narrow as a phone the head has the name and every button', async () => {
   const rig = await launchWeb();
   close = rig.close;

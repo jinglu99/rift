@@ -144,9 +144,59 @@ export function panelTasks(w: BossWork): {
   };
 }
 
-// How many talks show, and for how long after the last word in them.
+// How the page is divided between the work and the talks (decision 0269), in the units of the screen.
+export type SplitSizes = {
+  // What there is for both, and what all of the work would take.
+  room: number;
+  tasks: number;
+  // The least of the work that stays in sight.
+  least: number;
+  // How many talks there are, how high each is, and the line that leads to older ones.
+  talks: number;
+  talk: number;
+  more: number;
+  // What is around the talks: their head, and what is kept free below them.
+  frame: number;
+};
+export type Split = {
+  // How high the part with the work is, and how low and high it may be made.
+  tasks: number;
+  min: number;
+  max: number;
+  // How many talks there is room for.
+  fits: number;
+};
+
+const TASKS_SHARE = 0.6;
+const LEAST_TALKS = 2;
+
+// splitPanel divides the page; at is the share of the work the user chose, if any. It is null where there is no room for
+// some of both: then the page scrolls as a whole.
+export function splitPanel(
+  s: SplitSizes,
+  at: number | null = null,
+): Split | null {
+  const sure = Math.min(s.talks, LEAST_TALKS);
+  const min = Math.min(s.least, s.tasks);
+  const max = s.room - s.frame - sure * s.talk;
+  if (max < min) return null;
+  // What the talks do not need goes to the work, and the other way round.
+  const spare = s.room - s.frame - s.talks * s.talk;
+  const want =
+    at === null
+      ? Math.min(s.tasks, Math.max(s.room * TASKS_SHARE, spare))
+      : at * s.room;
+  const tasks = Math.round(Math.max(min, Math.min(want, max)));
+  const left = s.room - s.frame - tasks;
+  const fits =
+    s.talks * s.talk <= left
+      ? s.talks
+      : Math.max(sure, Math.floor((left - s.more) / s.talk));
+  return { tasks, min, max, fits };
+}
+
+// How many talks show where it is not known how many there is room for.
 const TALKS = 5;
-const KEEP = 7 * 24 * 60 * 60 * 1000;
 
 export type TalkRow = {
   task: DeviceTask;
@@ -155,8 +205,8 @@ export type TalkRow = {
   time: string;
 };
 
-// panelTalks are the talks with a boss: those that wait for the user first, and those of long ago behind a line. What is
-// new, goes on or is on screen is never behind it.
+// panelTalks are the talks with a boss: those that wait for the user first, and those there is no room for behind a line.
+// What is new, goes on or is on screen is never behind it.
 export function panelTalks(
   b: Boss,
   p: {
@@ -165,6 +215,8 @@ export function panelTalks(
     now: Date;
     // The key of the conversation on screen.
     on?: string;
+    // How many there is room for.
+    fits?: number;
   },
 ): { first: TalkRow[]; rest: TalkRow[]; note: string } {
   const asks = new Set(b.asking);
@@ -191,12 +243,8 @@ export function panelTalks(
   const all = [...waiting, ...rows.filter((r) => r.look !== 'asks')];
   const stays = (r: TalkRow) =>
     r.task.key === p.on || ['asks', 'goes', 'new'].includes(r.look);
-  let room = TALKS - all.filter(stays).length;
-  const first = all.filter(
-    (r) =>
-      stays(r) ||
-      (p.now.getTime() - Date.parse(at(r.task)) < KEEP && room-- > 0),
-  );
+  let room = (p.fits ?? TALKS) - all.filter(stays).length;
+  const first = all.filter((r) => stays(r) || room-- > 0);
   return {
     first,
     rest: all.filter((r) => !first.includes(r)),
