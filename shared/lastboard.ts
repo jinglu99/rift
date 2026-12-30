@@ -148,7 +148,7 @@ type Stored = {
 // keptOf is what is stored of a thing: field by field, so that nothing new is stored without a thought. What the boss
 // wrote for the agent and what was said in conversations stay on the device.
 function keptOf(t: Todo): Todo {
-  const { queue: q, settled: s, added_by: by, card } = t;
+  const { queue: q, settled: s, added_by: by, card, moving: m, place: at } = t;
   const note = ownNote(t);
   const kept: Todo = {
     id: t.id,
@@ -183,6 +183,21 @@ function keptOf(t: Todo): Todo {
       doing: card.doing,
       next: card.next,
       blocked: card.blocked,
+    },
+    moving: m && {
+      device_id: m.device_id,
+      task_id: m.task_id,
+      at: m.at,
+      unsure: m.unsure,
+      device: m.device,
+    },
+    place: at && {
+      name: at.name,
+      device_id: at.device_id,
+      path: at.path,
+      group: { mode: at.group.mode },
+      on: at.on,
+      away: at.away,
     },
     queue: q && {
       at: q.at,
