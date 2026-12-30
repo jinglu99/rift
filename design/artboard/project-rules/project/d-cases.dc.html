@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>保存以后、被别人改过、只有 CLAUDE.md，和不能改的时候</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/rift.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="sheet" style="width:1280px;height:990px"><div class="cols">
+<section><h2>保存以后</h2><p class="say">写明什么时候算数。</p><div class="grp rl-card"><div class="rl-file"><b>AGENTS.md</b><span class="meta">刚刚改过</span><span class="rl-who">Claude Code 和 Antigravity 都会读</span></div><textarea class="inp mono" rows="5" aria-label="内容" placeholder="" spellcheck="false">- 用中文回复，说人话，少用术语。
+- 每个改过的仓库都跑一遍 npm test。
+- 价格一律用“分”存。
+</textarea><div class="rl-foot"><button class="btn primary" disabled>保存</button><span class="rl-ok"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg>已保存，新开的任务会用上</span></div></div></section>
+<section><h2>只有 CLAUDE.md</h2><p class="say">就编辑它，不另外新建文件。</p><div class="grp rl-card"><div class="rl-file"><b>CLAUDE.md</b><span class="meta">3 行，11 月 3 日改过</span><span class="rl-who">只有 Claude Code 读，Antigravity 读不到</span></div><textarea class="inp mono" rows="5" aria-label="内容" placeholder="" spellcheck="false">- 用中文回复，说人话，少用术语。
+- 每个改过的仓库都跑一遍 npm test。
+- 价格一律用“分”存。
+</textarea><div class="rl-foot"><button class="btn primary" disabled>保存</button><span class="meta">想让两种都读到，把文件名改成 AGENTS.md</span></div></div></section>
+<section><h2>打开以后，文件被任务或别的程序改过</h2><p class="say">不覆盖，先停下。你写的还在框里。</p><div class="grp rl-card"><div class="rl-file"><b>AGENTS.md</b><span class="meta"></span><span class="rl-who">Claude Code 和 Antigravity 都会读</span></div><div class="pv-banner" style="align-items:center;margin-bottom:12px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 16v-4M12 8h.01"></path></svg><div style="flex:1"><b>没有保存。</b>你打开以后，这份文件被改过。</div><button class="btn secondary">重新读取</button></div><textarea class="inp mono" rows="5" aria-label="内容" placeholder="" spellcheck="false">- 用中文回复，说人话，少用术语。
+- 每个改过的仓库都跑一遍 npm test。
+- 价格一律用“分”存。
+</textarea><div class="rl-foot"><button class="btn primary" disabled>保存</button><span class="meta">重新读取后才能保存，你写的不会丢</span></div></div></section>
+<section><h2>点了“重新读取”</h2><p class="say">上面是文件现在的内容，下面留着你写的，自己挑着加进去。</p><div class="grp rl-card"><div class="rl-file"><b>AGENTS.md</b><span class="meta">2 分钟前改过</span><span class="rl-who">Claude Code 和 Antigravity 都会读</span></div><textarea class="inp mono" rows="4" aria-label="内容" placeholder="" spellcheck="false">- 用中文回复，说人话，少用术语。
+- 每个改过的仓库都跑一遍 npm test。
+- 图片放进 web/public，不要用外链。
+</textarea><div class="pfield" style="margin-top:10px"><div class="row"><span class="pl" style="flex:1">你刚才写的，还没保存</span><button class="mm-link" style="font-size:12px">复制</button><button class="mm-link" style="font-size:12px">不要了</button></div><div class="inp mono" style="flex:none;height:auto;padding:8px 10px;white-space:pre-wrap;background:var(--color-code)">- 用中文回复，说人话，少用术语。
+- 每个改过的仓库都跑一遍 npm test。
+- 价格一律用“分”存。</div></div><div class="rl-foot"><button class="btn primary" disabled>保存</button><span class="meta">没有改动</span></div></div></section>
+</div>
+<div class="strip"><h2>只写一句话的情况</h2><dl>
+<dt>还没有规范</dt><dd>项目组页面那一行写“还没有”，按钮是“写规范”。</dd>
+<dt>CLAUDE.md 里引用了 AGENTS.md，也有自己的内容</dt><dd>分开显示，CLAUDE.md 上写：“单独开了工作目录的任务里，Claude Code 只读得到这份，读不到引用的 AGENTS.md。”</dd>
+<dt>CLAUDE.md 只写了 @AGENTS.md</dt><dd>不显示 CLAUDE.md，也不改它，只编辑 AGENTS.md。</dd>
+<dt>文件太长，或者不是文字</dt><dd>不显示内容，写明“超过 256 KB”或“不是文字文件”，请到那台电脑上改。</dd>
+<dt>设备离线，或那台的 Rift 是旧版</dt><dd>离线时和现在一样，看不到它的项目；旧版没有编辑，写“这台设备的 Rift 版本太旧，更新后才能改”。</dd>
+</dl></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":990}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

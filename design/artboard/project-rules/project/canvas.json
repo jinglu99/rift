@@ -1,0 +1,66 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-31T00:00:00Z"
+  },
+  "title": "项目组的规范：在设置里直接写",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "d-entry.dc.html": {
+      "x": 0,
+      "y": 240,
+      "w": 1280,
+      "h": 880,
+      "title": "入口：设置 → 项目 → 点开项目组，“规范”在仓库上面"
+    },
+    "Main.dc.html": {
+      "x": 1360,
+      "y": 240,
+      "w": 1280,
+      "h": 880,
+      "title": "还没有规范：直接写，保存时新建 AGENTS.md"
+    },
+    "d-both.dc.html": {
+      "x": 2720,
+      "y": 240,
+      "w": 1280,
+      "h": 880,
+      "title": "AGENTS.md 和 CLAUDE.md 内容不同：分开显示、分开保存，写明各给谁读"
+    },
+    "d-cases.dc.html": {
+      "x": 4080,
+      "y": 240,
+      "w": 1280,
+      "h": 990,
+      "title": "保存以后、被别人改过、只有 CLAUDE.md，和不能改的时候"
+    },
+    "p-view.dc.html": {
+      "x": 5440,
+      "y": 240,
+      "w": 390,
+      "h": 844,
+      "title": "手机：只看不改"
+    }
+  },
+  "order": [
+    "d-entry.dc.html",
+    "Main.dc.html",
+    "d-both.dc.html",
+    "d-cases.dc.html",
+    "p-view.dc.html"
+  ],
+  "notes": {
+    "t1": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "项目组的规范 · 第 1 轮",
+      "maxW": 1840
+    }
+  },
+  "designSystems": []
+}
