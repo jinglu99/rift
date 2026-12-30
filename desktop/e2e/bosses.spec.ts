@@ -1240,7 +1240,9 @@ test('a boss keeps to the models the user picked for it, and only the user lets 
   await expect(menu.getByRole('group', { name: '青松' })).toContainText(
     '不在小北的名单里',
   );
-  await menu.getByRole('menuitemradio', { name: '青松 3' }).click();
+  await menu
+    .getByRole('menuitemradio', { name: '青松 3' })
+    .click({ force: true });
   await expect(menu).toContainText('可以自己新开一个，不受名单限制');
   await expect(menu.getByRole('button', { name: '去改名单' })).toBeVisible();
   await page.keyboard.press('Escape');

@@ -55,6 +55,25 @@ export function ModelMenuBody(
   const engineNotes = new Map(
     (exec ? engines(exec) : []).map((e) => [e.kind, e]),
   );
+  // outOf says why nothing of an agent can be had, when it is all for the same reason.
+  const outOf = (agent: AgentKind) => {
+    const said = menuGroups(
+      agent,
+      place,
+      props.prefs.find((p) => p.agent === agent),
+      current,
+    ).map(
+      (g) =>
+        props.check?.({
+          agent,
+          host: g.host,
+          provider_id: g.provider_id,
+          model: g.models[0]?.id ?? '',
+          effort: '',
+        }).short,
+    );
+    return said.every((x) => x && x === said[0]) ? said[0] : undefined;
+  };
   const refusal = state.pending ? props.check?.(state.pending) : undefined;
   return (
     <div className="am-cols">
@@ -72,7 +91,11 @@ export function ModelMenuBody(
             >
               <span className="mi-label">
                 {agentName[a]}
-                {e && !e.enabled && <span className="mi-hint">{e.note}</span>}
+                {e && !e.enabled ? (
+                  <span className="mi-hint">{e.note}</span>
+                ) : (
+                  outOf(a) && <span className="mi-hint">{outOf(a)}</span>
+                )}
               </span>
               {current?.agent === a && <Icon name="check" size={14} />}
             </button>
@@ -161,7 +184,10 @@ export function ModelMenuBody(
           );
         })}
         {state.pending && props.onNewTask && (
-          <div className="am-pending">
+          <div
+            className="am-pending"
+            ref={(e) => e?.scrollIntoView?.({ block: 'nearest' })}
+          >
             <span className="mi-hint">{refusal?.note}</span>
             {refusal?.category && props.onLimit && (
               <button

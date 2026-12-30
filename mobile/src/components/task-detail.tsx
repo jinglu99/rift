@@ -37,6 +37,7 @@ import {
   turnTimes,
 } from '@shared/turns';
 import type {
+  Category,
   AttachmentRef,
   Event,
   MemoryNote,
@@ -141,6 +142,7 @@ export function TaskDetail(props: {
     projects,
     order,
     categories,
+    putCategories,
     deviceName,
     deviceOnline,
     history,
@@ -156,6 +158,20 @@ export function TaskDetail(props: {
   const key = taskKey(device, id);
   const task = state.tasks[key];
   const bosses = useBosses();
+  // It may be held to a limit on models (decision 0268), which can change on any device and comes with no notice; a task
+  // it stops changes its status.
+  const limited = !!task?.kept_by?.length;
+  const status = task?.status;
+  useEffect(() => {
+    if (!limited) return;
+    const read = () =>
+      void askDevice<Category[]>(routes.categories(device)).then(
+        (r) => r.ok && putCategories(device, r.data),
+      );
+    read();
+    const t = setInterval(read, 10_000);
+    return () => clearInterval(t);
+  }, [limited, device, status, askDevice, putCategories]);
   const project =
     task && bossy(task)
       ? bossFor(bosses, task)?.title || '总管'

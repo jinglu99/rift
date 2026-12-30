@@ -445,12 +445,10 @@ export function choiceGroups(p: {
   return out;
 }
 
-export const choiceLabel = (groups: ChoiceGroup[], value: string): string => {
-  for (const g of groups)
-    for (const o of g.options)
-      if (o.value === value) return `${o.label} · ${g.title}`;
-  return '';
-};
+// choiceFrom is where a choice is from, as said beside what else there is to say of it; '' without one.
+export const choiceFrom = (groups: ChoiceGroup[], value: string): string =>
+  groups.find((g) => value && g.options.some((o) => o.value === value))
+    ?.title ?? '';
 
 // crosses is whether the boss has to begin a new conversation to go on with another choice.
 export const crosses = (boss: Task, to: ModelChoice): boolean =>

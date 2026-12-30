@@ -646,6 +646,7 @@ export function App(props: { onAppearance: () => void }) {
     order,
     deviceOnline,
     now,
+    open: selected ? state.tasks[selected] : undefined,
   });
   // How much waits is the same below the boss, beside its conversation and on the phone (decision 0228).
   const works = useMemo(

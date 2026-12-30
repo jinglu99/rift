@@ -11,6 +11,7 @@ import {
 import { routes } from '@shared/routes';
 import {
   type ChoiceGroup,
+  choiceFrom,
   choiceGroups,
   choiceOf,
   choiceValue,
@@ -114,6 +115,9 @@ export function BossModelsPage() {
     </SettingPage>
   );
 }
+
+const from = (groups: ChoiceGroup[], value: string, more: string) =>
+  [choiceFrom(groups, value), more].filter(Boolean).join(' · ');
 
 const options = (groups: ChoiceGroup[]): Option<string>[] =>
   groups.flatMap((g) => [{ heading: g.title }, ...g.options]);
@@ -228,7 +232,7 @@ function Models(props: {
         {boss ? (
           <Pick
             label={`${name}自己用`}
-            note={say.own}
+            note={from(groups(['claude-code']), choiceValue(now), say.own)}
             value={choiceValue(now)}
             options={options(groups(['claude-code']))}
             disabled={!home?.online}
@@ -243,7 +247,11 @@ function Models(props: {
         )}
         <Pick
           label="派出去默认用"
-          note={on ? say.worker : say.anyWorker}
+          note={from(
+            groups(['claude-code', 'agy'], c.worker_model as typeof now),
+            choiceValue(c.worker_model),
+            on ? say.worker : say.anyWorker,
+          )}
           value={choiceValue(c.worker_model)}
           options={[
             { value: '', label: say.same(name) },

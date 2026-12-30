@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { type OwnDevice, standing, withDevice } from '../../shared/bosspage';
 import {
   type ChoiceGroup,
+  choiceFrom,
   choiceGroups,
   choiceOf,
   choiceValue,
@@ -185,7 +186,7 @@ export function BossModels(props: {
                     {r.note}
                   </div>
                 </div>
-                <span title={r.fixed || undefined}>
+                <span className="src-on" title={r.fixed || undefined}>
                   <Switch
                     label={`${name}能用${r.name}`}
                     checked={r.on}
@@ -206,7 +207,11 @@ export function BossModels(props: {
         <div className="grp">
           <SettingRow
             label={`${name}自己用`}
-            desc={boss ? say.own : say.notStarted(name)}
+            desc={
+              boss
+                ? from(groups(claude, home), choiceValue(now), say.own)
+                : say.notStarted(name)
+            }
           >
             {boss && (
               <Choices
@@ -220,7 +225,11 @@ export function BossModels(props: {
           </SettingRow>
           <SettingRow
             label="派出去默认用"
-            desc={on ? say.worker : say.anyWorker}
+            desc={from(
+              groups(all, home, c.worker_model as typeof now),
+              choiceValue(c.worker_model),
+              on ? say.worker : say.anyWorker,
+            )}
           >
             <Choices
               label="派出去默认用哪个模型"
@@ -281,6 +290,9 @@ export function BossModels(props: {
     </>
   );
 }
+
+const from = (groups: ChoiceGroup[], value: string, more: string) =>
+  [choiceFrom(groups, value), more].filter(Boolean).join(' · ');
 
 function Widen(props: {
   category: Category;

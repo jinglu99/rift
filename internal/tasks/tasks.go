@@ -2131,7 +2131,7 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 	outcome, why := m.decide(t, ev.Tool, ev.Input)
 	if req, ok := agenttools.HubRequestOf(ev.Tool, ev.Input); ok && outcome == policy.Ask {
 		if err := m.carries(ctx, t.t.ID, t.kin, req); err != nil {
-			ev.LimitOf, ev.Text = offLimits(err), carryNote(err)
+			ev.LimitOf, ev.Text = offLimits(err), m.carryNote(ctx, err, req.TaskID)
 		}
 	}
 	if req, ok := agenttools.HubRequestOf(ev.Tool, ev.Input); ok && req.Action == protocol.HubMakeProject && outcome == policy.Ask {

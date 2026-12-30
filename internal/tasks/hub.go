@@ -732,7 +732,7 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 			if me.bossy() {
 				m.noteOffLimits(ctx, from.ID, err)
 			}
-			return "", err
+			return "", notGiven(err)
 		}
 		as.Agent, as.ProviderID, as.Model, as.Effort = pick.Agent, pick.ProviderID, pick.Model, pick.Effort
 		req.Agent, req.Model = pick.Agent, pick.Model
@@ -822,7 +822,7 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 					// The boss the project belongs to may have a limit of its own.
 					m.noteOffLimits(ctx, from.ID, err)
 				}
-				return "", err
+				return "", notGiven(err)
 			}
 			return handedText(child, "") + unchecked, nil
 		case here || m.opt.Peers == nil || len(m.opt.Peers.List()) == 0 && !m.opt.Peers.Unlisted():

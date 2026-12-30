@@ -210,8 +210,15 @@ func carryKey(req protocol.AgentHubRequest) string {
 }
 
 // carryNote tells the user what their yes to such a call means.
-func carryNote(err error) string {
-	return err.Error() + "。同意后，这段话会发过去，你这次说的话和发的图也会一起带上。"
+func (m *Manager) carryNote(ctx context.Context, err error, id string) string {
+	const also = "你这次说的话和发的图也会一起带上。"
+	t, terr := m.opt.Store.Task(ctx, id)
+	if _, here := m.kinship(id); !here || terr != nil {
+		return err.Error() + "。同意后，这段话会发过去，" + also
+	}
+	// What is not in the limit is said by its name: that is where the words go.
+	name := m.sourceName(protocol.SourceOf(t.Agent, t.ProviderID))
+	return "「" + t.Title + "」用的是" + name + "，" + strings.TrimPrefix(err.Error(), name) + "。同意后，这段话会发给" + name + "，" + also
 }
 
 // aModel is one that Claude Code takes without having it on its list: a full name, or one of its own short ones.
@@ -391,6 +398,14 @@ func (m *Manager) boardModel(ctx context.Context, c protocol.Category, project s
 		}
 	}
 	return protocol.ModelChoice{Agent: c.Ways.Worker}
+}
+
+// notGiven tells the agent what to make of it when a model outside its limit was asked for.
+func notGiven(err error) error {
+	if offLimits(err) == "" {
+		return err
+	}
+	return &OffLimitsError{Category: offLimits(err), msg: err.Error() + "，没有派出，什么都没发给它。你改不了名单：可以换一个你能用的模型派，或者告诉用户，由他在“设置 → 总管”里打开，或者自己新开一个任务"}
 }
 
 // noteOffLimits shows the user in the conversation of a boss that its limit kept something from being given away.

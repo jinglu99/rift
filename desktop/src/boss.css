@@ -952,6 +952,9 @@
   font-weight: 500;
   color: var(--color-ink-2);
 }
+.src-on {
+  display: flex;
+}
 .src-sel {
   max-width: 280px;
   text-overflow: ellipsis;
