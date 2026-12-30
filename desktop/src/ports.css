@@ -1,0 +1,257 @@
+/* The ports of other devices open here (decision 0264): the button beside 设置, and its list. */
+.foot-two {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.foot-two .foot-row {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.pf-in {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.pf-in:hover,
+.pf-in.on {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.pf-n {
+  color: var(--color-ink-3);
+}
+.pf-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-left: 2px;
+  font-weight: 600;
+}
+.pf-who,
+.pf-gh {
+  color: color-mix(in srgb, var(--color-attention) 72%, var(--color-ink));
+}
+/* The narrowest sidebar has no room for the icon beside both numbers. */
+@container (max-width: 205px) {
+  .pf-in > svg {
+    display: none;
+  }
+}
+
+.pf-at {
+  position: absolute;
+  z-index: 15;
+  bottom: 12px;
+  left: 12px;
+}
+.pf-at.above {
+  bottom: 50px;
+}
+.pf {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 110px);
+  overflow: hidden;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 12px;
+  outline: none;
+  background: var(--color-surface);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.14);
+}
+.pf-h {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 10px 10px 16px;
+}
+.pf-h h3 {
+  margin: 0;
+  font: 600 15px/20px var(--font-sans);
+}
+.pf-h p {
+  margin: 2px 0 0;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pf-h .btn {
+  flex: none;
+  margin-top: -4px;
+}
+.pf-w {
+  flex: 1;
+  min-width: 0;
+}
+.pf-l {
+  min-height: 0;
+  overflow-y: auto;
+}
+.pf-d {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px 2px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.pf-d b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-off {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--color-fill);
+  font: 500 11px/18px var(--font-sans);
+}
+.pf-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 10px 8px 16px;
+}
+.pf-row .btn {
+  flex: none;
+}
+.pf-row .btn:disabled {
+  opacity: 0.5;
+}
+.pf-a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  overflow: hidden;
+  font: 500 14px/20px var(--font-sans);
+  white-space: nowrap;
+}
+.pf-a svg {
+  color: var(--color-ink-3);
+}
+.pf-a .mono {
+  font: 500 13px/20px var(--font-mono);
+}
+.pf-row.off .pf-a,
+.pf-row.off .mono {
+  font-weight: 400;
+  color: var(--color-ink-3);
+}
+.pf-t {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink-2);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-t:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+.pf-s {
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+}
+.pf-s .nd {
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.pf-s.bad {
+  color: var(--color-error);
+}
+.pf-pad {
+  padding: 0 16px 6px;
+}
+.pf-b {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.pf-b .btn {
+  margin-right: 4px;
+}
+.pf-e {
+  padding: 14px 16px 16px;
+}
+.pf-e b {
+  font: 500 14px/20px var(--font-sans);
+}
+.pf-e p {
+  margin: 4px 0 0;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.pf-full {
+  flex: none;
+  margin: 0 12px 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(
+    in srgb,
+    var(--color-attention) 12%,
+    var(--color-surface)
+  );
+  font: 400 13px/19px var(--font-sans);
+}
+.pf-full b {
+  margin-right: 8px;
+  font-weight: 600;
+}
+.pf-g {
+  flex: none;
+  max-height: 40%;
+  margin-top: 8px;
+  padding: 8px 0 6px;
+  overflow-y: auto;
+  border-top: 0.5px solid var(--color-separator);
+  background: color-mix(
+    in srgb,
+    var(--color-attention) 8%,
+    var(--color-surface)
+  );
+}
+.pf-g.none {
+  display: flex;
+  gap: 8px;
+  margin-top: 0;
+  padding: 10px 16px;
+  background: transparent;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pf-g.none svg {
+  margin-top: 2px;
+}
+.pf-gh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 2px;
+  font: 400 13px/20px var(--font-sans);
+}
+.pf-gh b {
+  font-weight: 600;
+}

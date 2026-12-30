@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"rift/internal/protocol"
 )
 
 func portOf(t *testing.T, a net.Addr) int {
@@ -57,6 +59,10 @@ func serveHost(t *testing.T, h *Host, real func(int) int) Dial {
 }
 
 func same(p int) int { return p }
+
+func ask(device string, port int) protocol.OpenPortRequest {
+	return protocol.OpenPortRequest{DeviceID: device, Port: port}
+}
 
 func freePort(t *testing.T) int {
 	t.Helper()
@@ -115,7 +121,7 @@ func TestOpensThePageOnTheSamePort(t *testing.T) {
 			dial := serveHost(t, NewHost(nil), func(int) int { return svc })
 			m := NewMapper()
 			t.Cleanup(m.CloseAll)
-			pm, err := m.Open(t.Context(), dial, "box", want)
+			pm, err := m.Open(t.Context(), dial, ask("box", want))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -165,7 +171,7 @@ func TestTakenPortMovesToAnother(t *testing.T) {
 			m := NewMapper()
 			defer m.CloseAll()
 			taken := portOf(t, ln.Addr())
-			pm, err := m.Open(t.Context(), dial, "box", taken)
+			pm, err := m.Open(t.Context(), dial, ask("box", taken))
 			if err != nil || pm.LocalPort == taken || pm.Port != taken {
 				t.Fatalf("map = %+v %v, want another port than %d", pm, err, taken)
 			}
@@ -186,7 +192,7 @@ func TestOpenTwiceIsOneAndCloseFreesThePort(t *testing.T) {
 	ids := make([]string, 4)
 	for i := range ids {
 		wg.Go(func() {
-			pm, err := m.Open(t.Context(), dial, "box", port)
+			pm, err := m.Open(t.Context(), dial, ask("box", port))
 			if err != nil {
 				t.Error(err)
 			}
@@ -208,11 +214,11 @@ func TestOpenSaysWhyNot(t *testing.T) {
 	dial := serveHost(t, NewHost(func(p int) bool { return p == 17443 }), same)
 	m := NewMapper()
 	defer m.CloseAll()
-	if _, err := m.Open(t.Context(), dial, "box", freePort(t)); err == nil {
+	if _, err := m.Open(t.Context(), dial, ask("box", freePort(t))); err == nil {
 		t.Fatal("opened a port with nothing behind it")
 	}
 	for _, p := range []int{0, -1, 65536} {
-		if _, err := m.Open(t.Context(), dial, "box", p); !errors.Is(err, ErrPort) {
+		if _, err := m.Open(t.Context(), dial, ask("box", p)); !errors.Is(err, ErrPort) {
 			t.Fatalf("port %d: %v", p, err)
 		}
 	}
@@ -267,11 +273,11 @@ func TestLimits(t *testing.T) {
 	defer m.CloseAll()
 	dial := serveHost(t, NewHost(nil), func(int) int { return svc })
 	for i := range maxMaps {
-		if _, err := m.Open(t.Context(), dial, fmt.Sprint("d", i), svc); err != nil {
+		if _, err := m.Open(t.Context(), dial, ask(fmt.Sprint("d", i), svc)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := m.Open(t.Context(), dial, "last", svc); !errors.Is(err, ErrTooMany) {
+	if _, err := m.Open(t.Context(), dial, ask("last", svc)); !errors.Is(err, ErrTooMany) {
 		t.Fatalf("map %d: %v", maxMaps+1, err)
 	}
 }
@@ -285,11 +291,11 @@ func TestIdlePortClosesAndABusyOneStays(t *testing.T) {
 	open := make(chan int, 8)
 	m.Changed = func() { open <- len(m.List()) }
 	port := freePort(t)
-	pm, err := m.Open(t.Context(), dial, "box", port)
+	pm, err := m.Open(t.Context(), dial, ask("box", port))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Open(t.Context(), dial, "box", port); err != nil {
+	if _, err := m.Open(t.Context(), dial, ask("box", port)); err != nil {
 		t.Fatal(err)
 	}
 	// Known by the time Open returned, and only once: the phone has to keep running before its browser takes over.
@@ -311,6 +317,98 @@ func TestIdlePortClosesAndABusyOneStays(t *testing.T) {
 	}
 }
 
+// The list says whether a port is in use, when it closes and why the latest connection failed.
+func TestListSaysHowEachPortIsDoing(t *testing.T) {
+	entered, leave := make(chan struct{}), make(chan struct{})
+	svc := site(t, "127.0.0.1", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.(http.Flusher).Flush()
+		entered <- struct{}{}
+		<-leave
+	}))
+	down := errors.New("这个端口没有服务在运行")
+	var mu sync.Mutex
+	var fail error
+	set := func(err error) { mu.Lock(); defer mu.Unlock(); fail = err }
+	real := serveHost(t, NewHost(nil), func(int) int { return svc })
+	dial := func(ctx context.Context, d string, p int) (*websocket.Conn, error) {
+		mu.Lock()
+		err := fail
+		mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		return real(ctx, d, p)
+	}
+	m := NewMapper()
+	defer m.CloseAll()
+	req := protocol.OpenPortRequest{DeviceID: "box", Port: freePort(t), TaskID: "t1", HTTPS: true}
+	pm, err := m.Open(t.Context(), dial, req)
+	if err != nil || pm.TaskID != "t1" || !pm.HTTPS {
+		t.Fatalf("map = %+v %v", pm, err)
+	}
+	now := func() protocol.PortMap {
+		list := m.List()
+		if len(list) != 1 {
+			t.Fatalf("list = %+v", list)
+		}
+		return list[0]
+	}
+	left := func(p protocol.PortMap) time.Duration {
+		at, err := time.Parse(time.RFC3339, p.ClosesAt)
+		if err != nil {
+			t.Fatalf("closes_at = %q", p.ClosesAt)
+		}
+		return time.Until(at)
+	}
+	if d := left(now()); d < defaultIdle-time.Minute || d > defaultIdle {
+		t.Fatalf("closes in %v", d)
+	}
+
+	done := make(chan struct{})
+	go func() { defer close(done); _, _ = fetch(pm.LocalPort, "/") }()
+	<-entered
+	if p := now(); p.Connected != 1 || p.ClosesAt != "" {
+		t.Fatalf("while a page is open = %+v", p)
+	}
+	close(leave)
+	<-done
+	eventually(t, "nobody is connected", func() bool { return now().Connected == 0 })
+	if d := left(now()); d < defaultIdle-time.Minute {
+		t.Fatalf("closes in %v after the page was left", d)
+	}
+
+	// The service stopped: a visit says so in the list, and so does asking for the port again.
+	for _, visit := range []func(){
+		func() { _, _ = fetch(pm.LocalPort, "/") },
+		func() {
+			if _, err := m.Open(t.Context(), dial, req); !errors.Is(err, down) {
+				t.Fatalf("open = %v", err)
+			}
+		},
+	} {
+		set(down)
+		visit()
+		eventually(t, "the list says why", func() bool { return now().Error == down.Error() })
+		// Back again, asked for by another task; one that names none does not take the name away.
+		set(nil)
+		for _, task := range []string{"t2", ""} {
+			req.TaskID = task
+			if _, err := m.Open(t.Context(), dial, req); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if p := now(); p.Error != "" || p.TaskID != "t2" || p.ID != pm.ID {
+			t.Fatalf("after it came back = %+v", p)
+		}
+	}
+	// What the network says is not for the list.
+	set(unreachable{errors.New("dial tcp 100.64.0.1: refused")})
+	_, _ = m.Open(t.Context(), dial, req)
+	if p := now(); p.Error != cannotReach {
+		t.Fatalf("error = %q", p.Error)
+	}
+}
+
 // Whoever turns this off or logs out ends what is already open, on either side.
 func TestCloseAllEndsLiveConnections(t *testing.T) {
 	entered := make(chan struct{}, 2)
@@ -325,7 +423,7 @@ func TestCloseAllEndsLiveConnections(t *testing.T) {
 			dial := serveHost(t, h, func(int) int { return svc })
 			m := NewMapper()
 			defer m.CloseAll()
-			pm, err := m.Open(t.Context(), dial, "box", freePort(t))
+			pm, err := m.Open(t.Context(), dial, ask("box", freePort(t)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -362,7 +460,7 @@ func TestCloseAllDuringOpen(t *testing.T) {
 	_, err := m.Open(t.Context(), func(ctx context.Context, d string, p int) (*websocket.Conn, error) {
 		m.CloseAll()
 		return real(ctx, d, p)
-	}, "box", svc)
+	}, ask("box", svc))
 	if !errors.Is(err, ErrClosed) || len(m.List()) != 0 {
 		t.Fatalf("err %v, list %v", err, m.List())
 	}
@@ -396,7 +494,7 @@ func TestHalfClosed(t *testing.T) {
 	m := NewMapper()
 	m.timing.halfClosed = 300 * time.Millisecond
 	defer m.CloseAll()
-	pm, err := m.Open(t.Context(), dial, "box", freePort(t))
+	pm, err := m.Open(t.Context(), dial, ask("box", freePort(t)))
 	if err != nil {
 		t.Fatal(err)
 	}

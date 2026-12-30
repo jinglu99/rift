@@ -36,6 +36,10 @@
 .bmsg {
   margin: 6px 10px 0;
 }
+.bports {
+  display: flex;
+  margin-top: 8px;
+}
 .bview {
   flex: 1;
   min-height: 0;

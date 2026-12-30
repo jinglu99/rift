@@ -1,5 +1,5 @@
 import type { WebviewTag } from 'electron';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import { isWeb } from '../platform';
 import { partitionFor } from '../webview';
@@ -7,6 +7,7 @@ import { browserKey, browserUrl, loadAddress, saveAddress } from './browser';
 import { isLocalUrl, portOf } from '../../../shared/localpage';
 import { OpenedPages } from '../PortGrants';
 import { PreviewPanel } from './PreviewPanel';
+import { ShowPorts } from '../ports';
 import { openHere, shownUrl } from './remotepage';
 import type { PortMap } from '../../../shared/types';
 import './browser.css';
@@ -53,7 +54,11 @@ function Browser({ device, deviceName, taskId, visit, onVisited }: Props) {
   // Only the latest address asked for may open: reaching another device takes a moment.
   const asked = useRef(0);
   const [invalid, setInvalid] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{
+    error: string;
+    full?: boolean;
+  } | null>(null);
+  const showPorts = useContext(ShowPorts);
   const [loading, setLoading] = useState(false);
   const [nav, setNav] = useState({ back: false, forward: false });
   const view = useRef<WebviewTag | null>(null);
@@ -95,13 +100,16 @@ function Browser({ device, deviceName, taskId, visit, onVisited }: Props) {
     };
     const onFail = (e: Electron.DidFailLoadEvent) => {
       if (!e.isMainFrame || e.errorCode === ABORTED) return;
-      setFailed(e.errorDescription || `错误 ${e.errorCode}`);
+      setFailed({ error: e.errorDescription || `错误 ${e.errorCode}` });
       const url = shownUrl(device, e.validatedURL, maps.current.values());
       const at = asked.current;
       // The mapping only drops the connection; the device knows why.
-      void openHere(window.rift.openPort, device, url ?? e.validatedURL).then(
-        (o) => !o.ok && at === asked.current && setFailed(o.error),
-      );
+      void openHere(
+        window.rift.openPort,
+        device,
+        url ?? e.validatedURL,
+        taskId,
+      ).then((o) => !o.ok && at === asked.current && setFailed(o));
     };
     wv.addEventListener('dom-ready', sync);
     wv.addEventListener('did-navigate', onNavigate);
@@ -117,16 +125,16 @@ function Browser({ device, deviceName, taskId, visit, onVisited }: Props) {
       wv.removeEventListener('did-stop-loading', onStop);
       wv.removeEventListener('did-fail-load', onFail);
     };
-  }, [mounted, key, device]);
+  }, [mounted, key, device, taskId]);
 
   const show = async (url: string, again: boolean) => {
     const at = ++asked.current;
     setConnecting(device !== '');
-    const o = await openHere(window.rift.openPort, device, url);
+    const o = await openHere(window.rift.openPort, device, url, taskId);
     if (at !== asked.current) return;
     setConnecting(false);
     if (!o.ok) {
-      setFailed(o.error);
+      setFailed(o);
       return;
     }
     if (o.map) maps.current.set(o.map.local_port, o.map);
@@ -257,8 +265,8 @@ function Browser({ device, deviceName, taskId, visit, onVisited }: Props) {
           disabled={!current}
           onClick={() => {
             if (!current) return;
-            void openHere(window.rift.openPort, device, current).then((o) =>
-              o.ok ? window.rift.openExternal(o.url) : setFailed(o.error),
+            void openHere(window.rift.openPort, device, current, taskId).then(
+              (o) => (o.ok ? window.rift.openExternal(o.url) : setFailed(o)),
             );
           }}
         >
@@ -288,7 +296,12 @@ function Browser({ device, deviceName, taskId, visit, onVisited }: Props) {
       )}
       {failed && (
         <div className="perr bmsg" role="alert">
-          打不开这个网页：{failed}
+          打不开这个网页：{failed.error}
+          {failed.full && showPorts && (
+            <button className="btn secondary sm bports" onClick={showPorts}>
+              查看端口转发
+            </button>
+          )}
         </div>
       )}
       {mounted ? (

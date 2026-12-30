@@ -123,6 +123,13 @@ func TestPortMapsOnlyHere(t *testing.T) {
 	if rec := post(svc, `{"device_id":"box","port":3000}`); rec.Code != http.StatusNotFound {
 		t.Fatalf("from another device = %d", rec.Code)
 	}
+	for _, c := range [][2]string{{"GET", "/v1/port-maps"}, {"DELETE", "/v1/port-maps/abc"}} {
+		rec := httptest.NewRecorder()
+		asCaller(auth.Principal{Owner: true}, Handler(infoOnly, svc)).ServeHTTP(rec, httptest.NewRequest(c[0], c[1], nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s from another device = %d", c[0], rec.Code)
+		}
+	}
 }
 
 func TestPortsOpenedToPeople(t *testing.T) {

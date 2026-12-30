@@ -359,6 +359,23 @@ describe('routes', () => {
       },
     ],
     [
+      'and says whose page it is when that is known',
+      routes.openPort('n/1', 3000, { task: 't 1', https: true }),
+      {
+        method: 'POST',
+        path: '/v1/port-maps',
+        body: { device_id: 'n/1', port: 3000, task_id: 't 1', https: true },
+      },
+    ],
+    [
+      'the ports open here',
+      [routes.portMaps(), routes.closePort('a/b')],
+      [
+        { method: 'GET', path: '/v1/port-maps' },
+        { method: 'DELETE', path: '/v1/port-maps/a%2Fb' },
+      ],
+    ],
+    [
       'read-only folders of another device',
       routes.readDirs('n/1'),
       { method: 'GET', path: '/v1/devices/n%2F1/v1/read-dirs' },

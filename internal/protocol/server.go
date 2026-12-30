@@ -139,6 +139,9 @@ type ProxyTestResult struct {
 type OpenPortRequest struct {
 	DeviceID string `json:"device_id"`
 	Port     int    `json:"port"`
+	// TaskID is the task there whose page this is, HTTPS whether the page is; both only say so in the list.
+	TaskID string `json:"task_id,omitempty"`
+	HTTPS  bool   `json:"https,omitempty"`
 }
 
 // PortGrant lets someone the device is shared with open the pages on one of its ports (decision 0169).
@@ -187,4 +190,11 @@ type PortMap struct {
 	DeviceID  string `json:"device_id"`
 	Port      int    `json:"port"`
 	LocalPort int    `json:"local_port"`
+	TaskID    string `json:"task_id,omitempty"`
+	HTTPS     bool   `json:"https,omitempty"`
+	// Connected is how many connections are open now. With none the port closes at ClosesAt; an older riftd tells neither.
+	Connected int    `json:"connected,omitempty"`
+	ClosesAt  string `json:"closes_at,omitempty"`
+	// Error is why the latest connection did not come about.
+	Error string `json:"error,omitempty"`
 }

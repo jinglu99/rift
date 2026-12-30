@@ -35,6 +35,7 @@ import {
   viewMenu,
 } from './listview';
 import { Menu } from './Menu';
+import { PortsButton } from './PortsPanel';
 import { Recent } from './Recent';
 import { isWeb } from './platform';
 import { isMuted, newIn, projectMenu } from '../../shared/projectmenu';
@@ -99,6 +100,8 @@ export function Sidebar(props: {
   onOlder: () => void;
   settingsOpen: boolean;
   onSettings: () => void;
+  // The ports of other devices open here, and the pages opened to others.
+  ports: { count: number; shared: number; open: boolean; toggle: () => void };
   // The buttons in the row of the window's own.
   nav: ReactNode;
   now: Date;
@@ -534,13 +537,16 @@ export function Sidebar(props: {
             <span className="foot-count tnum">{archivedCount}</span>
           </button>
         )}
-        <button
-          className={`foot-row${props.settingsOpen ? ' on' : ''}`}
-          onClick={props.onSettings}
-        >
-          <Icon name="settings" />
-          设置
-        </button>
+        <div className="foot-two">
+          <button
+            className={`foot-row${props.settingsOpen ? ' on' : ''}`}
+            onClick={props.onSettings}
+          >
+            <Icon name="settings" />
+            设置
+          </button>
+          <PortsButton {...props.ports} />
+        </div>
       </div>
     </aside>
   );

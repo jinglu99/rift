@@ -60,6 +60,7 @@ class Pages(private val ctx: Context) : PagesListener {
         .setSmallIcon(R.drawable.rift_notify)
         .setContentTitle("正在打开其他设备的网页")
         .setContentText(shown)
+        .setContentIntent(Watch.open(ctx, "devices/ports"))
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .setVisibility(Notification.VISIBILITY_SECRET)

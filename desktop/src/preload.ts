@@ -57,8 +57,10 @@ const rift: Rift = {
   },
   appVersion: () => ipcRenderer.invoke('rift:app-version'),
   openExternal: (url) => ipcRenderer.invoke('rift:open-external', url),
-  openPort: (device, port) =>
-    ipcRenderer.invoke('riftd:open-port', device, port),
+  openPort: (device, port, page) =>
+    ipcRenderer.invoke('riftd:open-port', device, port, page),
+  portMaps: () => ipcRenderer.invoke('riftd:port-maps'),
+  closePort: (id) => ipcRenderer.invoke('riftd:close-port', id),
   portGrants: (device) => ipcRenderer.invoke('riftd:port-grants', device),
   putPortGrant: (device, req) =>
     ipcRenderer.invoke('riftd:put-port-grant', device, req),

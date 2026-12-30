@@ -46,7 +46,7 @@ object Watch {
   fun setInBackground(ctx: Context, on: Boolean) = kept(ctx).edit().putBoolean("background", on).apply()
   fun inBackground(ctx: Context) = kept(ctx).getBoolean("background", false)
 
-  private fun open(ctx: Context, path: String): PendingIntent {
+  fun open(ctx: Context, path: String): PendingIntent {
     val uri = Uri.parse("${kept(ctx).getString("scheme", "rift")}://$path")
     val intent = Intent(Intent.ACTION_VIEW, uri).setPackage(ctx.packageName)
     return PendingIntent.getActivity(ctx, path.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE)

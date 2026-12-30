@@ -44,6 +44,9 @@ export type DeleteOptions = {
   stopBackground?: boolean;
 };
 
+// What the page behind a port is, for the list of the ports open here.
+export type PortPage = { task?: string; https?: boolean };
+
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type Route = { method: Method; path: string; body?: unknown };
 
@@ -141,8 +144,15 @@ export const routes = {
   },
   devices: () => r('GET', '/v1/devices'),
   // Always asked of this device: it is the one that listens (decision 0167).
-  openPort: (device: unknown, port: unknown) =>
-    r('POST', '/v1/port-maps', { device_id: s(device), port: Number(port) }),
+  openPort: (device: unknown, port: unknown, page?: PortPage) =>
+    r('POST', '/v1/port-maps', {
+      device_id: s(device),
+      port: Number(port),
+      ...(page?.task ? { task_id: s(page.task) } : {}),
+      ...(page?.https ? { https: true } : {}),
+    }),
+  portMaps: () => r('GET', '/v1/port-maps'),
+  closePort: (id: unknown) => r('DELETE', `/v1/port-maps/${enc(id)}`),
   portGrants: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/port-grants')),
   putPortGrant: (device: unknown, req: PutPortGrantRequest) =>
