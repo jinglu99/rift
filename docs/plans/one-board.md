@@ -1,7 +1,7 @@
 # 几台设备的任务板当一块用
 
 > 更新：2026-12-30
-> 状态：负责人 2026-12-30 看图后定（“按推荐”，第 12 节三件都按推荐）；第 1、3 步已写，见决策 [0278](../decisions/0278-a-thing-moves-whole.md)、[0280](../decisions/0280-a-boss-notes-for-any-device.md)；第 2 步另有任务在做
+> 状态：负责人 2026-12-30 看图后定（“按推荐”，第 12 节三件都按推荐）；第 1、3、4 步已写，见决策 [0278](../decisions/0278-a-thing-moves-whole.md)、[0280](../decisions/0280-a-boss-notes-for-any-device.md)、[0281](../decisions/0281-the-thing-goes-with-the-user.md)；第 2 步另有任务在做
 > 来源：负责人 2026-12-30“设备信息 项目 记忆 任务这些等等 应该是多设备共享且都能看到的”；排查清单里的第二批（本机分支 `docs/shared-across-devices` 的 `docs/research/shared-across-devices.md` 第 1、4、5、6 项）
 > 界面稿：`design/artboard/one-board/`
 > 沿用决策 0130、0206、0207、0213、0221、0229、0253、0256、0262；第 13 批里的 0268、0270（后台）、0272；还没合并的 0270（界面）、0271、0273
@@ -141,7 +141,8 @@
 | `Info.refers_todos`、`HubCall.ref`、`TodoRef.device_id` | 认得别的设备上的事；由哪台上的哪件接着做 |
 | `Todo.moving`、`Todo.came` | 正在交给哪台、从什么时候起；是哪一次搬来的 |
 | `Todo.place` | 项目不在这台时，是哪个项目：仓库地址和子目录，或者哪台设备的哪个路径，另带显示用的名字 |
-| `CreateTaskRequest.todo_device_id` | 用户选了另一台开始时，这件事在哪台（第 4 步） |
+| `Info.hands_todos` | 任务板上的事能交给别的设备 |
+| `CreateTaskRequest.todo_device_id`、`todo_task_id` | 用户选了另一台开始时，这件事在哪台、是哪一次交的 |
 
 - 设备之间的请求，0.1.6 至 0.1.8 都会忽略不认识的字段 [代码]。所以对旧版不能直接发，要先看 `moves_todos`，否则会悄悄丢掉。
 - **旧 App 看新设备**：`place` 的事没有项目名，点“开始做”会让用户自己选；正在搬的显示在“接下来”，点了会被设备拒绝并写原因。
