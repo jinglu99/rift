@@ -234,6 +234,9 @@
   font-style: normal;
   color: var(--color-ink-3);
 }
+.ev-ds .nd {
+  flex: none;
+}
 .ev-ds .nd.wait {
   width: 7px;
   height: 7px;
@@ -415,11 +418,16 @@
   margin: 0 0 14px;
 }
 .mm-banner {
+  flex-wrap: wrap;
   align-items: center;
   margin: 0 0 16px;
 }
+/* A long button goes below the words rather than squeeze them. */
 .mm-banner > div {
-  flex: 1;
+  flex: 1 1 180px;
+}
+.mm-banner > .btn {
+  margin-left: auto;
 }
 .mm-picks {
   border-radius: 12px;
@@ -599,8 +607,21 @@
   color: var(--color-error);
 }
 /* On which devices a project's memories are. */
-.mm-place {
+.pv-mrow.mm-place {
+  height: auto;
+  min-height: 40px;
+  padding-block: 8px;
   cursor: default;
+}
+/* Why it is so goes below the name where there is no room beside it. */
+.mm-who {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .mm-place .nd {
   flex: none;
@@ -620,15 +641,8 @@
 .mm-place .dim {
   color: var(--color-ink-3);
 }
-.mm-place > span:nth-of-type(1),
 .mm-place .pv-tag {
   flex: none;
-}
-.mm-place .pv-mdn {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .mm-place .mm-link {
   flex: none;

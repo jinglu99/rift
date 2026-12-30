@@ -421,8 +421,10 @@ function PlaceLine(props: {
   return (
     <div role="group" aria-label={r.name} className="pv-mrow ev-pick mm-place">
       <i className={`nd ${r.dot}`} />
-      <span className={r.dot === 'none' ? 'dim' : ''}>{r.name}</span>
-      <span className="pv-mdn">{r.why}</span>
+      <span className="mm-who">
+        <span className={r.dot === 'none' ? 'dim' : ''}>{r.name}</span>
+        <span className="pv-mdn">{r.why}</span>
+      </span>
       <span className="pv-tag">{r.state}</span>
       {r.act && props.onAct && (
         <button
