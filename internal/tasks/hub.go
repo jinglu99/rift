@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -893,6 +894,15 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	}
 	if req.TodoID == "" && !req.OffBoard && (me.bossy() || me.device != "" && req.Title != "") {
 		return child, m.boardWork(ctx, from, me, child, dir, req.Title)
+	}
+	if name := strings.TrimSpace(req.Title); req.TodoID == "" && name != "" && written(protocol.TodoChange{Title: &name}) == nil {
+		// With nothing on the board, the user knows it by this alone.
+		named, err := m.SetTitle(ctx, child.ID, name)
+		if err != nil {
+			log.Printf("task %s: call it what its boss does: %v", child.ID, err)
+			return child, nil
+		}
+		return named, nil
 	}
 	return child, nil
 }
