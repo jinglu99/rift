@@ -364,7 +364,7 @@ function Card(props: {
       >
         <Text style={[styles.rowTitle, { color: c.text }]}>{t.title}</Text>
         <View style={styles.slimNote}>
-          <Mark t={t} />
+          <View style={[styles.ring, { borderColor: c.borderStrong }]} />
           <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
             {moving.now}
           </Text>
@@ -726,6 +726,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   slimNote: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ring: { width: 12, height: 12, borderWidth: 1.5, borderRadius: 6 },
   aside: { fontSize: 13, fontWeight: '400' },
   plain: { fontWeight: '400' },
   cardTitle: { fontSize: 16, lineHeight: 23, fontWeight: '600' },

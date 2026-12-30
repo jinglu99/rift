@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -600,4 +601,31 @@ func TestWhoAddedItGoesAlong(t *testing.T) {
 	if got, _ := l.stored("box", x.ID); got.AddedBy != nil {
 		t.Errorf("%+v", got.AddedBy)
 	}
+}
+
+// Just started, desk does not know yet which device it is, and so sees no others: nothing follows from that.
+func TestNobodyInSightIsNotGone(t *testing.T) {
+	l := movers(t)
+	desk := l.devs["desk"]
+	x := desk.weighty(t)
+	task := l.onItsWay(x)
+	l.arrives(x.ID, task)
+	var known atomic.Bool
+	self := desk.opt.SelfDeviceID
+	desk.opt.SelfDeviceID = func() string {
+		if !known.Load() {
+			return ""
+		}
+		return self()
+	}
+	l.set(l.gone, "box", true)
+	l.restart("desk")
+	still(t, "it was taken back", func() bool { got, there := l.stored("desk", x.ID); return there && got.Moving != nil })
+	l.set(l.gone, "box", false)
+	known.Store(true)
+	eventuallyTrue(t, "it is on box alone", func() bool {
+		_, here := l.stored("desk", x.ID)
+		_, there := l.stored("box", x.ID)
+		return !here && there
+	})
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
@@ -157,7 +158,8 @@ func (m *Manager) hasMoved(ctx context.Context, t protocol.Todo, task, title str
 
 // settleMoves finds out what became of the things nobody has heard of since they were given to another device.
 func (m *Manager) settleMoves(ctx context.Context) {
-	if m.opt.Peers == nil || m.opt.Peers.Unlisted() || m.closing.Load() {
+	// Before it knows which device this is, riftd sees no others: that says nothing of who has left the account.
+	if m.opt.Peers == nil || m.self() == "" || m.opt.Peers.Unlisted() || m.closing.Load() {
 		return
 	}
 	list, err := m.opt.Store.OpenTodos(ctx)
@@ -179,10 +181,10 @@ func (m *Manager) settleMoves(ctx context.Context) {
 
 func (m *Manager) settleMove(ctx context.Context, t protocol.Todo) error {
 	mv := *t.Moving
-	name := "「" + m.deviceName(mv.DeviceID) + "」"
+	name, self := "「"+m.deviceName(mv.DeviceID)+"」", m.self()
 	peers := m.opt.Peers.List()
 	i := slices.IndexFunc(peers, func(d protocol.Device) bool { return d.Info.DeviceID == mv.DeviceID })
-	if i >= 0 && !peers[i].Online {
+	if i >= 0 && !peers[i].Online || i < 0 && (self == "" || self != m.self() || m.opt.Peers.Unlisted()) {
 		return nil
 	}
 	// Word from the task that does it says as much, even once that device has cleaned it up.
@@ -202,7 +204,7 @@ func (m *Manager) settleMove(ctx context.Context, t protocol.Todo) error {
 		switch {
 		case err != nil:
 			// It is asked again.
-			return nil
+			return fmt.Errorf("ask %s: %w", mv.DeviceID, err)
 		case ans.Handover != nil:
 			came, title = *ans.Handover, orElse(ans.Title, title)
 		case !ans.Found:
