@@ -351,6 +351,8 @@ func TestAThingGoesToAnotherDeviceWhole(t *testing.T) {
 			eventually(t, "it leaves", func() bool { here, ok := on(a.desk, x.ID); return !ok || here.Moving != nil })
 			a.box.kill()
 			a.box.start()
+		} else {
+			eventually(t, "it arrives", func() bool { _, ok := on(a.box, x.ID); return ok })
 		}
 		one := func() bool {
 			here, h := on(a.desk, x.ID)
