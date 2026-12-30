@@ -2,9 +2,11 @@ package tasks
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"rift/internal/protocol"
 )
@@ -156,6 +158,38 @@ func TestWhatIsForAProjectOfAnotherBoss(t *testing.T) {
 	if _, ok := l.called("desk", "首页换头图"); !ok {
 		t.Error("the user does not see it any more")
 	}
+	// Nor does the user have the wrong boss do it.
+	_, err = desk.m.StartTodo(context.Background(), x.ID, 0)
+	refused(t, "its boss lives nowhere", err, "它的总管也不在这里")
+	if n := len(l.children("box", "desk")); n != 0 {
+		t.Errorf("%d tasks", n)
+	}
+}
+
+// What the user set apart is that one place, also when this device has the same repository.
+func TestWhatIsSetApartIsDoneThere(t *testing.T) {
+	ctx := context.Background()
+	l, junction, _ := recorders(t)
+	desk, box := l.devs["desk"], l.devs["box"]
+	if _, err := box.m.UpdateProject(ctx, protocol.UpdateProjectRequest{Path: junction, Group: &protocol.ProjectGroup{Mode: protocol.GroupAlone}}); err != nil {
+		t.Fatal(err)
+	}
+	desk.m.Seen(ctx)
+	eventuallyTrue(t, "desk knows that", func() bool {
+		far, _ := desk.m.farSpots(kin{owner: true, role: protocol.RoleBoss, category: "work"})
+		return slices.ContainsFunc(far, func(p spot) bool { return p.Path == junction && p.Group.Mode == protocol.GroupAlone })
+	})
+	if _, err := l.notes(protocol.TodoChange{Title: ptr("首页换头图"), Project: ptr(junction)}); err != nil {
+		t.Fatal(err)
+	}
+	l.project("desk", "junction", junctionRepo, "work")
+	x, _ := l.called("desk", "首页换头图")
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: x.ID, Text: "换掉头图"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, there := l.stored("box", x.ID); !there || got.Project != junction {
+		t.Errorf("on box: %v %+v", there, got)
+	}
 }
 
 // What is on another board already is not put down again, and what could not be looked at is said.
@@ -224,6 +258,16 @@ func TestDoneInsteadOnAnotherDevice(t *testing.T) {
 		t.Errorf("both on box: %+v", got.ReplaceAsk)
 	}
 
+	// What is over itself stands in for nothing, wherever it is.
+	gone, dropped := box.next(t, box.app, "付款页换字体", protocol.TodoChange{}), protocol.TodoDropped
+	if _, err := box.m.ChangeTodo(context.Background(), gone.ID, protocol.TodoChange{State: &dropped, Note: ptr("不要")}); err != nil {
+		t.Fatal(err)
+	}
+	for _, by := range []string{gone.ID, own.ID} {
+		_, err := replace(here.ID, by)
+		refused(t, "one that is over", err, "还算数")
+	}
+
 	// What cannot be found is not taken for gone, and an older Rift is said to be one.
 	left := desk.next(t, desk.app, "注册页加提示", protocol.TodoChange{})
 	l.set(l.off, "box", true)
@@ -253,5 +297,35 @@ func TestDoneInsteadTellsNothingOfOthers(t *testing.T) {
 	refused(t, "another boss's", err, "没有找到")
 	if strings.Contains(err.Error(), "妈妈") {
 		t.Errorf("told: %v", err)
+	}
+	by := func(id string) *protocol.TodoChange { return &protocol.TodoChange{ReplacedBy: &id} }
+	theirs := desk.next(t, desk.blog, "写今天的", protocol.TodoChange{})
+	_, err = l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: theirs.ID, Todo: by(mine.ID)})
+	refused(t, "another boss's here", err, "没有")
+
+	// Box looks for itself, whatever a device says it found.
+	ctx := context.Background()
+	open := box.next(t, box.app, "登录按钮错位", protocol.TodoChange{})
+	send := func(role protocol.TaskRole, id, title string) error {
+		_, err := peerOf{l, "desk"}.Call(ctx, "d_box", protocol.HubCall{ID: "call_" + randHex(6),
+			Caller:  protocol.HubCaller{TaskID: desk.boss.ID, Title: "x", Agent: protocol.AgentClaudeCode, Mode: protocol.PermissionAuto, Role: role, CategoryID: "work"},
+			Request: protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: id, Todo: by(mine.ID)},
+			Ref:     &protocol.TodoRef{ID: mine.ID, Title: title, DeviceID: "d_desk"}})
+		return err
+	}
+	refused(t, "another boss's there", send(protocol.RoleBoss, secret.ID, "x"), "没有")
+	if err := send("", open.ID, "x"); !isUserError(err) {
+		t.Errorf("from one who is no boss: %v", err)
+	}
+	for _, id := range []string{secret.ID, open.ID} {
+		if got := box.at(t, id); got.ReplaceAsk != nil || got.State != protocol.TodoNext {
+			t.Errorf("%+v", got)
+		}
+	}
+	if err := send(protocol.RoleBoss, open.ID, strings.Repeat("长", 3*todoTitle)); err != nil {
+		t.Fatal(err)
+	}
+	if got := box.at(t, open.ID); got.ReplaceAsk == nil || utf8.RuneCountInString(got.ReplaceAsk.Title) > todoTitle+1 {
+		t.Errorf("%+v", got.ReplaceAsk)
 	}
 }
