@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>不放、移走、换总管、后来加仓库地址</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root { --color-bg: #f9f9f6; --color-surface: #fffffc; --color-fill: #eaeae6; --color-separator: #ccccc8; --color-border-strong: #858581; --color-ink: #0f0f0f; --color-ink-2: #4d4d4a; --color-ink-3: #686864; --color-attention: #ea6b17; --color-done: #2aae5b; --font-sans: -apple-system, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif; }
+body {margin:0;color:var(--color-ink);font-family:var(--font-sans);-webkit-font-smoothing:antialiased}
+* {box-sizing:border-box}
+button, input {font-family:inherit}
+.nd { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--color-done); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; font: 600 13px/18px var(--font-sans); white-space: nowrap; }
+.btn.secondary { background: var(--color-fill); color: var(--color-ink); }
+.gh-note { margin-top: 8px; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.pv-mbox { overflow: hidden; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-bg); }
+.pv-mrow { position: relative; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; font: 400 13px/18px var(--font-sans); cursor: pointer; }
+.pv-mrow + .pv-mrow { border-top: 0.5px solid color-mix(in srgb, var(--color-separator) 55%, transparent); }
+.pv-mdn { font: 400 12px/16px var(--font-sans); color: var(--color-ink-3); }
+.pv-tag { margin-left: auto; font: 400 11px/16px var(--font-sans); color: var(--color-ink-3); white-space: nowrap; }
+.pv-banner { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 8px; background: color-mix( in srgb, var(--color-attention) 9%, var(--color-surface) ); font: 400 12.5px/18px var(--font-sans); color: var(--color-ink-2); }
+.pv-banner > svg { flex: none; margin-top: 1px; color: var(--color-attention); }
+.pv-mrow.ev-pick { height: 40px; padding: 0 12px; }
+.mm-banner { align-items: center; margin: 0 0 16px; }
+.mm-banner > div { flex: 1; }
+.mm-picks { border-radius: 12px; background: var(--color-surface); }
+.mm-picks + .mm-banner { margin-top: 10px; }
+.mm-link { padding: 0 4px; border: 0; background: transparent; font: inherit; font-weight: 500; color: var(--color-ink-2); text-decoration: underline; text-decoration-color: var(--color-separator); text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
+.pv-mrow .pv-mdn {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-mrow .mm-link {font-size:12px}
+.pv-mrow .nd {flex:none}
+.ev-pick .nd.wait {width:7px;height:7px;border:1.5px solid var(--color-border-strong);background:transparent}
+.ev-pick .nd.warn {background:var(--color-attention)}
+.ev-pick .nd.none {background:transparent}
+.pv-mrow .dim {color:var(--color-ink-3)}
+.sheet {padding:28px 32px;background:var(--color-bg)}
+.sheet h2 {margin:0 0 4px;font:600 15px/22px var(--font-sans)}
+.sheet .say {margin:0 0 10px;font:400 13px/20px var(--font-sans);color:var(--color-ink-2)}
+.sheet section {margin-bottom:28px}
+.cols {display:grid;grid-template-columns:1fr 1fr;gap:4px 40px}
+table {width:100%;border-collapse:collapse;font:400 14px/22px var(--font-sans);background:var(--color-surface)}
+th, td {padding:12px 14px;border:.5px solid var(--color-separator);text-align:left;vertical-align:top}
+th {font-weight:600;background:var(--color-fill)}
+td small {display:block;font-size:12px;line-height:18px;color:var(--color-ink-3)}
+</style>
+</helmet>
+<div class="sheet" style="width:1280px;height:750px"><div class="cols">
+<section><h2>归总管管的项目</h2><p class="say">有这个项目还不够，总管也要能用那台。</p><div class="pv-mbox mm-picks"><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd "></i><span>书房电脑（本机）</span><span class="pv-mdn">有这个项目</span><span class="pv-tag">34 条</span><button class="mm-link">不放这台</button></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd wait"></i><span>公司电脑</span><span class="pv-mdn">有这个项目</span><span class="pv-tag">离线，上线后送达</span><button class="mm-link">不放这台</button></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd "></i><span>小服务器</span><span class="pv-mdn">有这个项目</span><span class="pv-tag">已同步</span><button class="mm-link">不放这台</button></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd none"></i><span class="dim">客厅 Mac</span><span class="pv-mdn">「小北」不能用这台，不传</span><span class="pv-tag"></span></div></div></section>
+<section><h2>看不到的时候</h2><p class="say">没看到不说成没有。</p><div class="pv-mbox mm-picks"><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd "></i><span>书房电脑（本机）</span><span class="pv-mdn">有这个项目</span><span class="pv-tag">4 条</span></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd none"></i><span class="dim">公司电脑</span><span class="pv-mdn">离线，还不知道那台有没有这个项目</span><span class="pv-tag"></span></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd none"></i><span class="dim">小服务器</span><span class="pv-mdn">归哪位总管，两边还没对上，先不传</span><span class="pv-tag"></span></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd warn"></i><span>旧笔记本</span><span class="pv-mdn">需要更新 Rift，更新前不传</span><span class="pv-tag"></span></div></div></section>
+<section><h2>那台后来移走了项目，或者总管不再能用它</h2><p class="say">不再收到新的和改动。已有的先留着，不会自动删；你删掉的，那台连上后也会删掉。</p><div class="pv-mbox mm-picks"><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd "></i><span>书房电脑（本机）</span><span class="pv-mdn">有这个项目</span><span class="pv-tag">34 条</span><button class="mm-link">不放这台</button></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd warn"></i><span>小服务器</span><span class="pv-mdn">已移走这个项目，不再更新，以前的还在</span><span class="pv-tag"></span><button class="mm-link">删掉那台的</button></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd warn"></i><span>客厅 Mac</span><span class="pv-mdn">「小北」不能再用这台，不再更新，以前的还在</span><span class="pv-tag"></span><button class="mm-link">删掉那台的</button></div></div></section>
+<section><h2>换了总管，能放的设备变多了</h2><p class="say">以前记的内容是按更严的范围记的，多出来的设备要你点一下。</p><div class="pv-mbox mm-picks"><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd "></i><span>书房电脑（本机）</span><span class="pv-mdn">有这个项目</span><span class="pv-tag">34 条</span><button class="mm-link">不放这台</button></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd "></i><span>小服务器</span><span class="pv-mdn">有这个项目</span><span class="pv-tag">已同步</span><button class="mm-link">不放这台</button></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd warn"></i><span>客厅 Mac</span><span class="pv-mdn">有这个项目，换总管后才能放</span><span class="pv-tag">等你同意</span><button class="mm-link">放到这台</button></div></div><div class="pv-banner mm-banner" style="margin:12px 0 0"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 16v-4M12 8h.01"></path></svg><div>这个项目从「小北」改归「阿橙」，客厅 Mac 也能放了。以前记的 34 条还没有送过去。</div><button class="btn secondary">送到客厅 Mac</button></div></section>
+<section><h2>总管住在小服务器，那台没有这个项目</h2><p class="say">在那台看这个项目：只有总管自己记的，记下后送给有项目的设备。</p><div class="pv-mbox mm-picks"><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd wait"></i><span>小服务器（本机）</span><span class="pv-mdn">没有这个项目，只有在这台上记的</span><span class="pv-tag">2 条</span></div><div class="pv-mrow ev-pick" style="cursor:default"><i class="nd "></i><span>书房电脑</span><span class="pv-mdn">有这个项目</span><span class="pv-tag">已送到</span></div></div><div class="gh-note">这台没有这个项目，看不到其他设备上记的。要看全部，请选书房电脑。</div></section>
+<section><h2>文件夹后来加了仓库地址</h2><p class="say">照旧先问。没点之前，这台上的 Agent 也能接着用这些。</p><div class="pv-banner mm-banner" style="margin:12px 0 0"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 16v-4M12 8h.01"></path></svg><div>这 2 条是读书笔记配上仓库地址之前记的，现在只在这台设备上。放进项目后，会和有这个项目的设备共用。</div><button class="btn secondary">放进项目</button></div></section>
+</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":750}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

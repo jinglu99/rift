@@ -1860,8 +1860,8 @@
       "x": 0,
       "y": 22104,
       "w": 1280,
-      "h": 860,
-      "title": "列表：偏好和各个项目",
+      "h": 880,
+      "title": "列表：偏好、总管、各个项目，写明在哪几台、为什么",
       "page": "settings"
     },
     "mm-empty.dc.html": {
@@ -1876,8 +1876,8 @@
       "x": 2720,
       "y": 22104,
       "w": 1280,
-      "h": 860,
-      "title": "一个项目：设备和记忆",
+      "h": 880,
+      "title": "一个项目：每台放不放、为什么，标题一样的提示合并",
       "page": "settings"
     },
     "mm-memory.dc.html": {
@@ -1973,7 +1973,7 @@
       "y": 8597,
       "w": 390,
       "h": 844,
-      "title": "手机端：选一台设备后看列表",
+      "title": "手机端：选一台设备后看列表，同样分成三组",
       "page": "mobile"
     },
     "mm-phone-project.dc.html": {
@@ -1981,7 +1981,7 @@
       "y": 8597,
       "w": 390,
       "h": 844,
-      "title": "手机端：一个项目",
+      "title": "手机端：一个项目，下面写明在哪几台上",
       "page": "mobile"
     },
     "mm-phone-memory.dc.html": {
@@ -3695,6 +3695,30 @@
       "h": 880,
       "title": "任务和单独聊",
       "page": "mobile"
+    },
+    "mm-plan.dc.html": {
+      "x": 5440,
+      "y": 22104,
+      "w": 1280,
+      "h": 880,
+      "title": "更新后先停着：看过每个项目会放到哪几台，点了才开始",
+      "page": "settings"
+    },
+    "mm-cases.dc.html": {
+      "x": 5440,
+      "y": 23084,
+      "w": 1280,
+      "h": 750,
+      "title": "不放、移走、换总管、后来加仓库地址",
+      "page": "settings"
+    },
+    "mm-phone-plan.dc.html": {
+      "x": 1880,
+      "y": 8597,
+      "w": 390,
+      "h": 844,
+      "title": "手机端：清单只看，到电脑上点开始",
+      "page": "mobile"
     }
   },
   "order": [
@@ -4155,7 +4179,10 @@
     "queue-p-board.dc.html",
     "queue-p-chat.dc.html",
     "end-p-cards.dc.html",
-    "end-p-panel.dc.html"
+    "end-p-panel.dc.html",
+    "mm-plan.dc.html",
+    "mm-cases.dc.html",
+    "mm-phone-plan.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -4682,9 +4709,9 @@
       "kind": "section",
       "x": -40,
       "y": 22064,
-      "w": 5440,
+      "w": 6800,
       "h": 1860,
-      "name": "记忆（决策 0185）",
+      "name": "记忆（决策 0185、0277）",
       "page": "settings"
     },
     "mm-desktop": {
@@ -4700,9 +4727,9 @@
       "kind": "section",
       "x": -40,
       "y": 8557,
-      "w": 1880,
+      "w": 2350,
       "h": 924,
-      "name": "记忆（决策 0185）",
+      "name": "记忆（决策 0185、0277）",
       "page": "mobile"
     },
     "ev-plain": {
