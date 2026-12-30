@@ -6,6 +6,7 @@ import { deviceHref } from '@/rift/routes';
 // The pages one of the settings leads to, by what they belong to in the list.
 export const under: Record<string, string> = {
   project: 'projects',
+  'project-rules': 'projects',
   provider: 'providers',
   proxy: 'providers',
   'memory-in': 'memory',
@@ -14,6 +15,13 @@ export const under: Record<string, string> = {
 
 export function projectHref(device: string, path: string): Href {
   return { pathname: '/settings/project', params: { device, path } } as Href;
+}
+
+export function rulesHref(device: string, path: string): Href {
+  return {
+    pathname: '/settings/project-rules',
+    params: { device, path },
+  } as Href;
 }
 
 export function settingsHref(at: SettingsAt): Href {

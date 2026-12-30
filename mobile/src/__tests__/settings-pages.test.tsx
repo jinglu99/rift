@@ -7,6 +7,7 @@ import type {
   Memory,
   MemoryScopeView,
   Project,
+  ProjectRules,
   ProvidersView,
   ProviderView,
   Share,
@@ -424,6 +425,92 @@ describe('projects', () => {
     await open('/settings/project?device=nC&path=%2Fx');
     expect(screen.getByText(/设备离线/)).toBeOnTheScreen();
     expect(screen.queryByText('保存')).toBeNull();
+  });
+});
+
+describe('the rules of a project group', () => {
+  const url = '/settings/project-rules?device=nA&path=%2Fcode%2Fteam';
+  const newer = own('nA', 'mbp', {
+    info: { ...mbp.info, edits_rules: true },
+  });
+  const team = project('/code/team', { multi_repo: true, repos: [] });
+  const rules = (over: Partial<ProjectRules> = {}): ProjectRules => ({
+    path: '/code/team',
+    agents: { name: 'AGENTS.md', state: 'ready', text: '# 规范\n一\n' },
+    claude: { name: 'CLAUDE.md', state: 'missing' },
+    ...over,
+  });
+  const show = (
+    device: Device,
+    to: string,
+    r: ProjectRules | RiftError = rules(),
+  ) =>
+    openApp({
+      devices: [device],
+      url: to,
+      prep: (f) => {
+        f.client.projects.mockResolvedValue([team]);
+        f.reply('GET', at('nA', '/projects'), [team]);
+        f.reply('GET', at('nA', '/project-rules?path=%2Fcode%2Fteam'), r);
+      },
+    });
+
+  it('are found on its page and can only be read', async () => {
+    const f = await show(
+      newer,
+      '/settings/project?device=nA&path=%2Fcode%2Fteam',
+    );
+    expect(screen.getByText('AGENTS.md 2 行')).toBeOnTheScreen();
+    await button('规范');
+    expect(screen).toHavePathname('/settings/project-rules');
+    expect(screen.getByText('# 规范\n一')).toBeOnTheScreen();
+    expect(
+      screen.getByText(/Claude Code 和 Antigravity 都会读/),
+    ).toBeOnTheScreen();
+    expect(screen.getByText(/要改请到电脑上/)).toBeOnTheScreen();
+    expect(screen.queryByText('保存')).toBeNull();
+    expect(
+      f.client.run.mock.calls.filter(([r]) => r.method !== 'GET'),
+    ).toHaveLength(0);
+  });
+
+  it('say who reads each when there are two', async () => {
+    await show(
+      newer,
+      url,
+      rules({ claude: { name: 'CLAUDE.md', state: 'ready', text: '# Mine' } }),
+    );
+    expect(screen.getByText(/只有 Antigravity 读/)).toBeOnTheScreen();
+    expect(screen.getByText(/只有 Claude Code 读/)).toBeOnTheScreen();
+    expect(screen.getByText('# Mine')).toBeOnTheScreen();
+  });
+
+  it('say why there is nothing to see', async () => {
+    await show(
+      newer,
+      url,
+      rules({
+        agents: {
+          name: 'AGENTS.md',
+          state: 'blocked',
+          problem: 'AGENTS.md 是符号链接',
+        },
+      }),
+    );
+    expect(screen.getByText('AGENTS.md 是符号链接。')).toBeOnTheScreen();
+  });
+
+  it('are not asked for on a device that does not know them', async () => {
+    const f = await show(mbp, url);
+    expect(screen.getByText(/版本太旧/)).toBeOnTheScreen();
+    expect(
+      f.client.run.mock.calls.filter(([r]) => r.path.includes('project-rules')),
+    ).toHaveLength(0);
+  });
+
+  it('wait for a device that is away', async () => {
+    await show({ ...newer, online: false }, url);
+    expect(screen.getByText(/设备离线/)).toBeOnTheScreen();
   });
 });
 

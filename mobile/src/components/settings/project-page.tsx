@@ -25,6 +25,7 @@ import {
 import { ProjectEnv } from '@/components/settings/agent-env';
 import { Confirm } from '@/components/settings/confirm';
 import { MenuSheet } from '@/components/settings/menu-sheet';
+import { RulesEntry } from '@/components/settings/rules-page';
 import { TextButton } from '@/components/text-button';
 import { copy, toast } from '@/components/toast';
 import { goBack } from '@/layout/go';
@@ -279,6 +280,7 @@ function Form(props: {
       />
       {project.multi_repo && (
         <>
+          <RulesEntry project={project} device={device} />
           <Repos
             project={project}
             device={device}

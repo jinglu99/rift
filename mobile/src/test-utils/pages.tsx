@@ -18,6 +18,7 @@ import BossesScreen from '@/app/(main)/settings/bosses';
 import GeneralScreen from '@/app/(main)/settings/general';
 import SettingsScreen from '@/app/(main)/settings/index';
 import ProjectScreen from '@/app/(main)/settings/project';
+import ProjectRulesScreen from '@/app/(main)/settings/project-rules';
 import BossModelsScreen from '@/app/(main)/settings/boss-models';
 import ProjectsScreen from '@/app/(main)/settings/projects';
 import MemoryScreen from '@/app/(main)/settings/memory';
@@ -57,6 +58,7 @@ const pages = {
   '(main)/settings/boss-models': BossModelsScreen,
   '(main)/settings/general': GeneralScreen,
   '(main)/settings/project': ProjectScreen,
+  '(main)/settings/project-rules': ProjectRulesScreen,
   '(main)/settings/projects': ProjectsScreen,
   '(main)/settings/memory': MemoryScreen,
   '(main)/settings/memory-in': MemoryInsideScreen,
