@@ -173,6 +173,13 @@ func TestANewRulesFileDoesNotReplaceOne(t *testing.T) {
 	if got := readFile(t, filepath.Join(dir, "CLAUDE.md")); got != "用户的" {
 		t.Fatalf("CLAUDE.md = %q", got)
 	}
+	// Nor does a changed one replace what it was not read as.
+	if err := putRules(root, "CLAUDE.md", []byte("新"), rulesNow{found: true, data: []byte("旧"), mode: 0o600}); !refusedAs(err, protocol.ErrorRulesChanged) {
+		t.Fatalf("put over a change = %v", err)
+	}
+	if got := readFile(t, filepath.Join(dir, "CLAUDE.md")); got != "用户的" {
+		t.Fatalf("CLAUDE.md = %q", got)
+	}
 	onlyFiles(t, dir, "CLAUDE.md")
 }
 

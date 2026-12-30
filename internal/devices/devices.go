@@ -162,6 +162,9 @@ func forwardable(method, path string) bool {
 	case path == "/v1/capabilities":
 		// What that device has; the peer lets only its owner through (decision 0208).
 		return method == http.MethodGet
+	case path == "/v1/project-rules":
+		// The rules of its project groups; the peer lets only its owner through (decision 0283).
+		return method == http.MethodGet || method == http.MethodPut
 	case path == "/v1/project-marks":
 		// What the user set for projects on all devices; the peer lets only its owner through (decision 0272).
 		return method == http.MethodGet || method == http.MethodPut
