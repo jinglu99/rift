@@ -41,11 +41,17 @@ export function rewindTargets(events: Event[], complete = true): Set<string> {
   const out = new Set<string>();
   // A partial window may begin in the middle of a turn: its first message is not known to open one.
   let open = !complete;
+  // Another agent has none of what was before it, so nothing leads back across a switch (decision 0267).
+  let crossing = false;
   for (const e of events) {
     if (e.parent_tool_use_id) continue;
-    if (e.type === 'user_message') {
-      if (!open) out.add(String(e.seq));
+    if (e.switched) {
+      out.clear();
+      crossing = true;
+    } else if (e.type === 'user_message') {
+      if (!open && !crossing) out.add(String(e.seq));
       open = true;
+      crossing = false;
     } else if (turnEnded(e)) open = false;
   }
   return out;

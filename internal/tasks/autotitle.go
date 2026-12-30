@@ -107,6 +107,10 @@ func (m *Manager) retitle(ctx context.Context, t *task, sess agent.Session, titl
 // pushedTitle takes a title the agent found by itself, while the task still goes by its first message: agy says its
 // first one again when it resumes a conversation. Caller holds t.mu.
 func (m *Manager) pushedTitle(ctx context.Context, t *task, title string) error {
+	// One that goes on for another agent names what it was told of the conversation, not the conversation.
+	if switches, err := m.opt.Store.Switches(ctx, t.t.ID); err != nil || len(switches) > 0 {
+		return err
+	}
 	talk, err := m.opt.Store.Talk(ctx, t.t.ID)
 	if err != nil {
 		return err

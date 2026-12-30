@@ -61,6 +61,7 @@ import type {
   PermissionDecisionRequest,
   PermissionMode,
   ProbeProviderRequest,
+  SetTaskAgentRequest,
   Project,
   ProviderDeviceRoute,
   ProxyTestRequest,
@@ -934,6 +935,11 @@ app.whenReady().then(() => {
       archived: boolean,
       deleteWorktree?: boolean,
     ) => call(routes.setArchived(device, id, archived, deleteWorktree)),
+  );
+  ipcMain.handle(
+    'riftd:set-agent',
+    (_e, device: string, id: string, req: SetTaskAgentRequest) =>
+      call(routes.setAgent(device, id, req)),
   );
   ipcMain.handle(
     'riftd:set-provider',

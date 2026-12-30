@@ -60,6 +60,13 @@ func (s *Store) CreateFork(ctx context.Context, t protocol.Task, f Fork) (protoc
 			}
 			ev.Attachments[i].ID = id
 		}
+		for i, a := range ev.Handover {
+			id, ok := f.Attachments[a.ID]
+			if !ok {
+				return protocol.Task{}, fmt.Errorf("fork: handover %s has no copy", a.ID)
+			}
+			ev.Handover[i].ID = id
+		}
 		for old, id := range f.Attachments {
 			ev.Text = strings.ReplaceAll(ev.Text, protocol.AttachmentURLPrefix+old, protocol.AttachmentURLPrefix+id)
 		}
@@ -159,4 +166,41 @@ func (s *Store) ClearPendingFork(ctx context.Context, id string) error {
 		return fmt.Errorf("clear pending fork: %w", err)
 	}
 	return nil
+}
+
+// SwitchAgent has another agent go on with task t, whose row already names it, and records ev, the notice that says so,
+// both or neither. What the last agent was to begin from and how much context it used are forgotten.
+func (s *Store) SwitchAgent(ctx context.Context, t protocol.Task, ev protocol.Event) (protocol.Task, protocol.Event, error) {
+	fail := func(err error) (protocol.Task, protocol.Event, error) {
+		return protocol.Task{}, protocol.Event{}, fmt.Errorf("switch agent: %w", err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fail(err)
+	}
+	defer tx.Rollback()
+	ev.TaskID, ev.TS = t.ID, s.stamp()
+	err = tx.QueryRowContext(ctx, `UPDATE tasks SET agent=?, provider_id=?, model=?, effort=?, agent_session_id=?, fork_session_id='', fork_at='',
+		context_tokens=0, context_max_tokens=0, last_seq=last_seq+1, updated_at=? WHERE id=? RETURNING last_seq`,
+		t.Agent, t.ProviderID, t.Model, t.Effort, t.AgentSessionID, ev.TS, t.ID).Scan(&ev.Seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fail(ErrNotFound)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	if err := insertEvent(ctx, tx, ev); err != nil {
+		return fail(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fail(err)
+	}
+	saved, err := s.Task(ctx, t.ID)
+	return saved, ev, err
+}
+
+// Switches are the notices of a task from where on another agent goes on with it, oldest first.
+func (s *Store) Switches(ctx context.Context, taskID string) ([]protocol.Event, error) {
+	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>?
+		AND json_extract(data, '$.type') = 'notice' AND json_extract(data, '$.switched') IS NOT NULL ORDER BY seq LIMIT ?`, taskID, 0, 0)
 }

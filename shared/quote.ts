@@ -1,3 +1,4 @@
+import { type Speaker, speakerAt } from './agentswitch';
 import { attachmentUrlPrefix, type AskedWords } from './types';
 import type { Block } from './state';
 import type { TurnEnd } from './turns';
@@ -354,13 +355,18 @@ export type Line = { quote: Quote; key: string };
 // read gives the words of a message of the user without the marks it is kept with.
 export function quoteOf(
   b: Block,
-  agent: string,
+  agent: Speaker,
   read: (text: string) => string,
 ): Quote | null {
   const seq = Number(b.key);
   if (b.kind === 'say')
     return b.text.trim()
-      ? { by: agent, seq, ...pictures(b.text), text: b.text.trim() }
+      ? {
+          by: speakerAt(agent, seq),
+          seq,
+          ...pictures(b.text),
+          text: b.text.trim(),
+        }
       : null;
   if (b.kind === 'answer' || (b.kind === 'user' && b.from)) {
     const from = b.kind === 'answer' ? b.from : b.from![0];
@@ -391,7 +397,7 @@ export function quotable(
   ends: Map<string, TurnEnd>,
   times: Map<string, string>,
   complete: boolean,
-  agent: string,
+  agent: Speaker,
   read: (text: string) => string,
 ): Line[] {
   const replies = turnReplies(items, ends, complete);
@@ -408,8 +414,8 @@ export function quotable(
   return out;
 }
 
-export const replyQuote = (r: Reply, agent: string): Quote => ({
-  by: agent,
+export const replyQuote = (r: Reply, agent: Speaker): Quote => ({
+  by: speakerAt(agent, r.seq),
   seq: r.seq,
   ...pictures(r.text),
   text: r.text,

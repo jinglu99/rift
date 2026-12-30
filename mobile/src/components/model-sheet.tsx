@@ -1,10 +1,9 @@
+import type { Way } from '@shared/agentswitch';
 import {
-  type Availability,
   effortLabel,
   efforts,
   menuGroups,
   type ModelPick,
-  pickLabel,
   type PickPlace,
   takesEffort,
 } from '@shared/agentpick';
@@ -15,6 +14,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
+import { AskSwitch, type SwitchAct } from '@/components/switched';
 import {
   Choice,
   Segments,
@@ -43,23 +43,32 @@ export function ModelSheet(props: {
   place: PickPlace;
   prefs: AgentPrefs[];
   current: ModelPick | null;
-  // Refuses what a task that has begun cannot be switched to.
-  check?(p: ModelPick): Availability;
+  // What choosing a model comes to for the task there is; without it any is taken.
+  way?(p: ModelPick): Way;
+  // The agent to show first, when it is not the one there is.
+  first?: AgentKind;
+  // The one agent there is to choose from, and why.
+  only?: { agent: AgentKind; note: string };
   error?: string;
   busy?: boolean;
   onPick(p: ModelPick): void;
   onEffort(e: Effort | ''): void;
-  // For what was refused.
+  // Beside what is not simply taken.
   onNewTask?(p: ModelPick): void;
+  // Leads to what keeps the task from being switched.
+  onAct?(act: SwitchAct, agent: AgentKind): void;
   onClose(): void;
 }) {
   const c = usePalette();
   const { place, current } = props;
   const [agent, setAgent] = useState<AgentKind>(
-    current?.agent ?? 'claude-code',
+    props.first ?? current?.agent ?? 'claude-code',
   );
   const [folds, setFolds] = useState<Record<string, boolean>>({});
-  const [refused, setRefused] = useState<ModelPick | null>(null);
+  // chosen is what is not simply taken and waits for the user's word.
+  const [chosen, setChosen] = useState<ModelPick | null>(null);
+  const way =
+    chosen && !same(current, chosen) ? props.way?.(chosen) : undefined;
   const groups = menuGroups(
     agent,
     place,
@@ -67,29 +76,47 @@ export function ModelSheet(props: {
     current,
   );
   return (
-    <Sheet label="模型" title="用什么来做" onClose={props.onClose}>
-      <Segments
-        label="Agent"
-        options={agents}
-        value={agent}
-        onPick={(a) => {
-          setAgent(a);
-          setRefused(null);
-        }}
-      />
+    <Sheet
+      label="模型"
+      title="用什么来做"
+      onClose={props.onClose}
+      foot={
+        way &&
+        way.go !== 'now' && (
+          <AskSwitch
+            way={way}
+            busy={props.busy}
+            onGo={() => props.onPick(chosen!)}
+            onNewTask={props.onNewTask && (() => props.onNewTask!(chosen!))}
+            onAct={props.onAct && ((act) => props.onAct!(act, agent))}
+          />
+        )
+      }
+    >
+      {!props.only && (
+        <Segments
+          label="Agent"
+          options={agents}
+          value={agent}
+          onPick={(a) => {
+            setAgent(a);
+            setChosen(null);
+          }}
+        />
+      )}
       {groups.map((g) => {
         const open = folds[g.key] ?? !g.collapsed;
         // Said before anything is tapped, as most of the list may be so.
-        const apart = g.models.every(
-          (m) =>
-            props.check?.({
-              agent,
-              host: g.host,
-              provider_id: g.provider_id,
-              model: m.id,
-              effort: '',
-            }).ok === false,
-        );
+        const apart = g.models.every((m) => {
+          const w = props.way?.({
+            agent,
+            host: g.host,
+            provider_id: g.provider_id,
+            model: m.id,
+            effort: '',
+          });
+          return w?.go === 'no' && !w.act;
+        });
         return (
           <View key={g.key} accessibilityLabel={g.title}>
             <Pressable
@@ -129,47 +156,43 @@ export function ModelSheet(props: {
                   model: m.id,
                   effort: current && takesEffort(agent) ? current.effort : '',
                 };
-                const no = props.check?.(p);
+                const w = props.way?.(p);
                 return (
-                  <View key={m.id}>
-                    <Choice
-                      label={m.label}
-                      on={same(current, p)}
-                      disabled={!g.usable.ok || props.busy}
-                      onPress={() =>
-                        no && !no.ok ? setRefused(p) : props.onPick(p)
-                      }
-                    />
-                    {no && !no.ok && same(refused, p) && (
-                      <View style={styles.refused}>
-                        <Text style={[styles.note, { color: c.textSecondary }]}>
-                          {no.note}
-                        </Text>
-                        {props.onNewTask && (
-                          <Button
-                            label={`用「${pickLabel(p, place)}」新开任务`}
-                            onPress={() => props.onNewTask!(p)}
-                          />
-                        )}
-                      </View>
-                    )}
-                  </View>
+                  <Choice
+                    key={m.id}
+                    label={m.label}
+                    on={chosen ? same(chosen, p) : same(current, p)}
+                    disabled={!g.usable.ok || props.busy}
+                    onPress={() =>
+                      w && w.go !== 'now' && !same(current, p)
+                        ? setChosen(p)
+                        : (setChosen(null), props.onPick(p))
+                    }
+                  />
                 );
               })}
           </View>
         );
       })}
-      {current && takesEffort(current.agent) && agent === current.agent && (
-        <>
-          <SheetHeading>推理强度</SheetHeading>
-          <Segments
-            label="推理强度"
-            options={levels}
-            value={current.effort}
-            disabled={props.busy}
-            onPick={props.onEffort}
-          />
-        </>
+      {current &&
+        takesEffort(current.agent) &&
+        agent === current.agent &&
+        !way && (
+          <>
+            <SheetHeading>推理强度</SheetHeading>
+            <Segments
+              label="推理强度"
+              options={levels}
+              value={current.effort}
+              disabled={props.busy}
+              onPick={props.onEffort}
+            />
+          </>
+        )}
+      {props.only && (
+        <Text style={[styles.note, { color: c.textSecondary }]}>
+          {props.only.note}
+        </Text>
       )}
       <SheetError>{props.error ?? ''}</SheetError>
       <Button label="好了" onPress={props.onClose} style={styles.done} />
@@ -186,6 +209,5 @@ const styles = StyleSheet.create({
   },
   title: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   note: { fontSize: 13, lineHeight: 18 },
-  refused: { gap: space.sm, paddingBottom: space.sm },
   done: { marginTop: space.md },
 });

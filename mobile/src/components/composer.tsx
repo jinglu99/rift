@@ -11,7 +11,7 @@ import {
 } from '@shared/workquote';
 import type { Boss } from '@shared/bosses';
 import type { DeviceTask } from '@shared/state';
-import type { AttachmentRef, SendMode } from '@shared/types';
+import type { AgentKind, AttachmentRef, SendMode } from '@shared/types';
 import { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
@@ -69,6 +69,7 @@ type Props = {
     attachments?: string[],
   ): Promise<string | null>;
   onInterrupt(): Promise<string | null>;
+  summoned?: { n: number; agent: AgentKind };
 };
 
 // What the buttons do: during a turn an empty box stops it and text is queued or steered in;
@@ -92,6 +93,7 @@ export function Composer({
   hint,
   onSend,
   onInterrupt,
+  summoned,
 }: Props) {
   const c = usePalette();
   const sized = useSized();
@@ -283,6 +285,8 @@ export function Composer({
               writeOn();
             })
           }
+          summoned={summoned}
+          onInterrupt={() => void run(onInterrupt)}
           takeDraft={() => {
             setText('');
             setPastes([]);

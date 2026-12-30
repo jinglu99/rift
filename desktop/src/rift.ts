@@ -50,6 +50,7 @@ import type {
   PortGrants,
   PortMap,
   ProbeProviderRequest,
+  SetTaskAgentRequest,
   Project,
   ProviderDeviceRoute,
   ProviderModelsResponse,
@@ -504,6 +505,12 @@ export type Rift = {
     deleteWorktree?: boolean,
   ): Promise<Reply<Task>>;
   // What deleting a worktree task's worktree would lose.
+  // Has another agent go on with a task.
+  setAgent(
+    device: string,
+    id: string,
+    req: SetTaskAgentRequest,
+  ): Promise<Reply<Task>>;
   // Switches a task to a model of another provider, also while it runs.
   setProvider(
     device: string,

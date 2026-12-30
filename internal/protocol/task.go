@@ -289,6 +289,11 @@ type Event struct {
 	// Asked is which words of the user led to the work of the tasks that a report, or what a boss says, is about; on asked
 	// events, to the work just given away. It is for the user to see, and riftd alone writes it.
 	Asked []AskedFor `json:"asked,omitempty"`
+	// Switched is set on the notice from where on another agent goes on with the conversation (decision 0267).
+	Switched *AgentSwitch `json:"switched,omitempty"`
+	// Handover is set on the first user_message after that: what the agent was told of the conversation so far, and the
+	// whole of it.
+	Handover []AttachmentRef `json:"handover,omitempty"`
 	// Question is set on answer events.
 	Question string `json:"question,omitempty"`
 	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what
@@ -536,6 +541,14 @@ type SetModelRequest struct {
 type SetTaskProviderRequest struct {
 	ProviderID string `json:"provider_id"`
 	Model      string `json:"model"`
+}
+
+// SetTaskAgentRequest has another agent go on with a task (PUT /v1/tasks/{id}/agent).
+type SetTaskAgentRequest struct {
+	Agent      AgentKind `json:"agent"`
+	ProviderID string    `json:"provider_id,omitempty"`
+	Model      string    `json:"model,omitempty"`
+	Effort     Effort    `json:"effort,omitempty"`
 }
 
 // SetEffortRequest changes a task's reasoning effort; empty goes back to the agent's default.

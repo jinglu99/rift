@@ -493,6 +493,7 @@ export function createWebRift(d: WebDeps): Rift {
       call(routes.setEffort(device, id, effort)),
     setArchived: (device, id, archived, deleteWorktree) =>
       call(routes.setArchived(device, id, archived, deleteWorktree)),
+    setAgent: (device, id, req) => call(routes.setAgent(device, id, req)),
     setProvider: (device, id, provider, model) =>
       call(routes.setProvider(device, id, provider, model)),
     taskGit: (device, id) => call(routes.taskGit(device, id)),

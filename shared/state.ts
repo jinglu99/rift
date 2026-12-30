@@ -1,3 +1,4 @@
+import { type Switched, switchesIn } from './agentswitch';
 import { asksForEnvVar, listEnvTool, requestEnvTool } from './envvars';
 import { askTool, enterPlanTool, planTool } from './ask';
 import {
@@ -324,6 +325,8 @@ export type FeedItem =
   | { kind: 'error'; key: string; text: string }
   // from is the conversation it speaks of, when it leads to one.
   | { kind: 'note'; key: string; text: string; from?: MessageFrom }
+  // From here on another agent goes on (decision 0267).
+  | ({ kind: 'switched' } & Switched)
   // What the agent changed in its memory; undone once the user took it back.
   | { kind: 'memory'; key: string; note: MemoryNote; undone: boolean }
   // Why the task goes on with the memory of Claude Code itself.
@@ -339,6 +342,16 @@ const noteItem = (e: Event): Extract<FeedItem, { kind: 'note' }> => ({
   text: e.text ?? '',
   ...(e.from?.length ? { from: e.from[0] } : {}),
 });
+
+// noticeItem is a notice as the conversation shows it; a switch that came to nothing is not shown.
+function noticeItem(
+  e: Event,
+  switches: Switched[],
+): Extract<FeedItem, { kind: 'note' | 'switched' }> | null {
+  if (!e.switched) return noteItem(e);
+  const s = switches.find((x) => x.key === String(e.seq));
+  return s ? { kind: 'switched', ...s } : null;
+}
 
 const answerItem = (
   e: Event,
@@ -392,6 +405,7 @@ function noteMemory(items: { kind: string }[], e: Event) {
 // provisional reply that the final assistant_text replaces, so replay and live look the same.
 export function feed(events: Event[]): FeedItem[] {
   const items: FeedItem[] = [];
+  const switches = switchesIn(events);
   const tools = new Map<string, Extract<FeedItem, { kind: 'tool' }>>();
   const toolOfRequest = new Map<string, string>();
   let live: Extract<FeedItem, { kind: 'say' }> | null = null;
@@ -486,9 +500,11 @@ export function feed(events: Event[]): FeedItem[] {
       case 'answer':
         if (e.from?.length) items.push(answerItem(e, e.from[0]));
         break;
-      case 'notice':
-        items.push(noteItem(e));
+      case 'notice': {
+        const item = noticeItem(e, switches);
+        if (item) items.push(item);
         break;
+      }
       case 'memory_saved':
         noteMemory(items, e);
         break;
@@ -685,6 +701,7 @@ export function conversation(events: Event[]): Block[] {
     think: ThinkBlock | null;
   };
   const main: Box = { items: [], live: null, think: null };
+  const switches = switchesIn(events);
   const boxes = new Map<string, Box>();
   const calls = new Map<string, Step | AgentCard>();
   const runs = new Map<string, Run>();
@@ -943,9 +960,11 @@ export function conversation(events: Event[]): Block[] {
       case 'answer':
         if (e.from?.length) main.items.push(answerItem(e, e.from[0]));
         break;
-      case 'notice':
-        main.items.push(noteItem(e));
+      case 'notice': {
+        const item = noticeItem(e, switches);
+        if (item) main.items.push(item);
         break;
+      }
       case 'memory_saved':
         noteMemory(main.items, e);
         break;
