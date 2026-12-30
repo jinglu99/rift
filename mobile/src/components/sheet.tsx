@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,10 +22,13 @@ export function Sheet(props: {
   // Said at its top; label alone only names it for screen readers.
   title?: string;
   onClose(): void;
+  // Stays in sight below what scrolls.
+  foot?: ReactNode;
   children: ReactNode;
 }) {
   const c = usePalette();
   const split = useSplit();
+  const { height } = useWindowDimensions();
   // Above the system's own bar, which on Android lies over the app.
   const bottom = Math.max(useSafeAreaInsets().bottom, space.lg);
   return (
@@ -58,7 +62,7 @@ export function Sheet(props: {
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               styles.in,
-              { paddingBottom: split ? space.lg : bottom },
+              { paddingBottom: split || props.foot ? space.lg : bottom },
             ]}
           >
             {!!props.title && (
@@ -71,6 +75,18 @@ export function Sheet(props: {
             )}
             {props.children}
           </ScrollView>
+          {!!props.foot && (
+            <ScrollView
+              bounces={false}
+              style={[styles.foot, { maxHeight: height * 0.6 }]}
+              contentContainerStyle={{
+                paddingHorizontal: 20,
+                paddingBottom: split ? space.lg : bottom,
+              }}
+            >
+              {props.foot}
+            </ScrollView>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -297,6 +313,7 @@ const styles = StyleSheet.create({
   },
   card: { width: 420, maxHeight: '84%', borderRadius: radius.sheet },
   in: { paddingHorizontal: 20, paddingTop: space.lg },
+  foot: { flexGrow: 0, flexShrink: 0 },
   title: {
     fontSize: 20,
     lineHeight: 28,

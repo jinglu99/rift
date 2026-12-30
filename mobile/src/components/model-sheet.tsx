@@ -76,7 +76,23 @@ export function ModelSheet(props: {
     current,
   );
   return (
-    <Sheet label="模型" title="用什么来做" onClose={props.onClose}>
+    <Sheet
+      label="模型"
+      title="用什么来做"
+      onClose={props.onClose}
+      foot={
+        way &&
+        way.go !== 'now' && (
+          <AskSwitch
+            way={way}
+            busy={props.busy}
+            onGo={() => props.onPick(chosen!)}
+            onNewTask={props.onNewTask && (() => props.onNewTask!(chosen!))}
+            onAct={props.onAct && ((act) => props.onAct!(act, agent))}
+          />
+        )
+      }
+    >
       {!props.only && (
         <Segments
           label="Agent"
@@ -173,15 +189,6 @@ export function ModelSheet(props: {
             />
           </>
         )}
-      {way && way.go !== 'now' && (
-        <AskSwitch
-          way={way}
-          busy={props.busy}
-          onGo={() => props.onPick(chosen!)}
-          onNewTask={props.onNewTask && (() => props.onNewTask!(chosen!))}
-          onAct={props.onAct && ((act) => props.onAct!(act, agent))}
-        />
-      )}
       {props.only && (
         <Text style={[styles.note, { color: c.textSecondary }]}>
           {props.only.note}
