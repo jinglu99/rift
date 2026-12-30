@@ -43,7 +43,7 @@ func takers(devs []protocol.Device) (can []protocol.Device, old []string) {
 		if d.Info.MovesTodos {
 			can = append(can, d)
 		} else {
-			old = append(old, "「"+d.Info.Name+"」上的 Rift 是旧版，接不全这件事：说明、是不是用户加的、批准过什么都会丢。请用户更新那台设备，或者换一台做")
+			old = append(old, "「"+d.Info.Name+"」上的 Rift 是旧版，接不全这件事，没有交过去。更新那台设备上的 Rift，或者换一台做")
 		}
 	}
 	return can, old
@@ -248,7 +248,7 @@ func (m *Manager) settleMove(ctx context.Context, t protocol.Todo) error {
 // tellMove tells whoever gave t away what became of it, and wakes them.
 func (m *Manager) tellMove(ctx context.Context, t protocol.Todo, text string) {
 	home, id := m.inCharge(t.Moving.From)
-	from := protocol.MessageFrom{TaskID: t.ID, Title: t.Title, Kind: protocol.MessageFailed}
+	from := protocol.MessageFrom{TaskID: t.ID, Title: t.Title, Kind: protocol.MessageStopped}
 	if home != "" {
 		if err := m.opt.Store.PassOn(ctx, "moved_"+t.ID+"_"+t.Moving.TaskID, home, id, from, text); err != nil {
 			log.Printf("tell the boss on %s of %s: %v", home, t.ID, err)

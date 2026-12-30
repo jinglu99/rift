@@ -559,3 +559,45 @@ func TestFetchedAfterDeskLooked(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// What a boss added is still its own on the other device; what does not say who added it is taken for the user's.
+func TestWhoAddedItGoesAlong(t *testing.T) {
+	ctx := context.Background()
+	l := movers(t)
+	desk, box := l.devs["desk"], l.devs["box"]
+	desk.must(t, desk.boss.ID, protocol.AgentHubRequest{Action: protocol.HubTodoAdd, Todo: &protocol.TodoChange{Title: ptr("查一遍文档"), Text: ptr("只查登录"), Project: ptr("app")}})
+	list, err := desk.m.Todos(ctx, "查一遍文档", 5)
+	if err != nil || len(list.Todos) != 1 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	id := list.Todos[0].ID
+	if _, err := l.moves(id); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := l.stored("box", id)
+	if got.AddedBy == nil || got.AddedBy.TaskID != desk.boss.ID || got.AddedBy.DeviceID != "d_desk" || got.Text != "只查登录" {
+		t.Errorf("%+v", got.AddedBy)
+	}
+	box.wait(t, got.TaskID, protocol.TaskIdle)
+	other := box.next(t, box.app, "登录页重做", protocol.TodoChange{})
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: id, Todo: &protocol.TodoChange{ReplacedBy: &other.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := l.stored("box", id); got.State != protocol.TodoDropped {
+		t.Errorf("the boss cannot end its own: %+v", got)
+	}
+
+	x := desk.next(t, desk.app, "首页换个颜色", protocol.TodoChange{})
+	if _, err := desk.opt.Store.ChangeTodo(ctx, x.ID, 0, func(t *protocol.Todo) error {
+		t.AddedBy = &protocol.MessageFrom{Title: "谁"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.moves(x.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := l.stored("box", x.ID); got.AddedBy != nil {
+		t.Errorf("%+v", got.AddedBy)
+	}
+}

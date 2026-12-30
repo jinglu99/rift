@@ -536,6 +536,10 @@
   font: 400 12px/18px var(--font-sans);
   color: var(--color-ink-3);
 }
+.bd-card.slim .bd-card-open span {
+  margin-top: 6px;
+  font: 400 12px/18px var(--font-sans);
+}
 .bd-card.slim time {
   margin-left: auto;
   white-space: nowrap;
