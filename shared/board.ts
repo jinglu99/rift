@@ -2,6 +2,7 @@ import type { DeviceCategories } from './bosses';
 import { cutWhy, notDone } from './cutoff';
 import { relativeTime } from './format';
 import { isLined, lineNote, lineOrder, lineText } from './line';
+import { ownNote, takenTag, takenWhy, TAKE_BACK } from './settled';
 import { dirName } from './state';
 import type {
   Category,
@@ -178,6 +179,20 @@ export const columns: Record<Place, string> = {
   done: '已结束',
 };
 
+// cardText is what a card says below the title: for what is to be agreed to or tried, that comes first.
+export function cardText(t: Thing, now: Date): string {
+  switch (placeOf(t) === 'you' ? waitOf(t) : undefined) {
+    case 'major':
+      return t.major ?? '';
+    case 'test':
+      return t.ready && t.ready !== lookAndSay
+        ? `${waitText(t)}：${t.ready}`
+        : waitText(t);
+    default:
+      return noteOf(t, now);
+  }
+}
+
 // Next to the name of a column that is easily taken for another.
 export const columnNote: Partial<Record<Place, string>> = {
   finished: '能试了会到「等你」',
@@ -339,6 +354,7 @@ export function partsOf(t: Thing): [string, string][] {
   const place = placeOf(t);
   const wait = place === 'you' ? waitOf(t) : undefined;
   const end = place === 'done' ? endOf(t) : undefined;
+  const note = t.state === 'later' ? ownNote(t) : t.note;
   const all: [string, string | undefined][] = [
     ['为什么要做', t.why],
     ['要你决定，是因为', wait === 'major' ? t.major : undefined],
@@ -349,7 +365,7 @@ export function partsOf(t: Thing): [string, string][] {
     ['为什么换', wait === 'replaced' ? t.replace_ask?.why : undefined],
     ['怎么看', t.ready],
     ['结果', place === 'finished' ? undefined : t.result],
-    end && end.how !== 'done' ? [end.tag, end.text] : ['备注', t.note],
+    end && end.how !== 'done' ? [end.tag, end.text] : ['备注', note],
   ];
   return all.filter((p): p is [string, string] => !!p[1]);
 }
@@ -373,6 +389,7 @@ export function endOf(t: Thing): End {
     };
   if (t.state === 'dropped')
     return { how: 'dropped', tag: '不做了', text: t.note || t.text || '' };
+  if (t.settled) return { how: 'done', tag: takenTag, text: takenWhy(t) };
   return { how: 'done', tag: '', text: t.result || t.text || '' };
 }
 
@@ -386,7 +403,9 @@ const dayName = (day: string) => {
 export const waitsFor = {
   major: '要你同意才开始',
   ask: '有一步要你批准',
-  test: '做好了，你看一下',
+  // look is for what nobody has written how to try.
+  look: '做好了，你看一下',
+  test: '做好了，要你亲手试',
   stopped: '停下了',
   remind: '到了你说的日子',
   replaced: '有别的事接着做，问你能不能结束',
@@ -408,12 +427,17 @@ export function haltText(h: TodoHalt | undefined): string {
   }
 }
 
+// What riftd writes for how to try something when nobody else did.
+const lookAndSay = '看一下它的结论，没问题就点“没问题”';
+
 // waitText is what a thing waits for, in a few words.
 export function waitText(t: Todo): string {
   const wait = waitOf(t);
   if (wait === 'stopped') return haltText(t.halt);
   if (wait === 'replaced')
     return `「${t.replace_ask?.title}」接着做了，这件可以结束吗？`;
+  if (wait === 'test' && (t.ready ?? lookAndSay) === lookAndSay)
+    return waitsFor.look;
   return waitsFor[wait];
 }
 
@@ -536,7 +560,7 @@ export function actsOf(t: Thing): {
     case 'later':
       return {
         main: [
-          { act: 'next', label: '拿出来做' },
+          { act: 'next', label: t.settled ? TAKE_BACK : '拿出来做' },
           { act: 'later', label: '改日期或原因' },
         ],
         more: [drop, remove],
@@ -548,7 +572,12 @@ export function actsOf(t: Thing): {
           more: [...open, remove],
         };
       return {
-        main: [{ act: 'back', label: '还有问题' }],
+        main: [
+          ...(t.settled
+            ? [{ act: 'next' as const, label: TAKE_BACK }]
+            : []),
+          { act: 'back', label: '还有问题' },
+        ],
         more: [...open, remove],
       };
   }

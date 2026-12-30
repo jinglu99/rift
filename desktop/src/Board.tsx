@@ -14,6 +14,7 @@ import {
   type BoardAct,
   type BoardChoice,
   awayToEnd,
+  cardText,
   type Boards,
   changeFor,
   columnNote,
@@ -58,6 +59,7 @@ import {
   lineSum,
   offBoard,
 } from '../../shared/line';
+import { backNote } from '../../shared/settled';
 import { type ListedProject, projectLabels } from '../../shared/projects';
 import type {
   Category,
@@ -81,6 +83,7 @@ import {
 } from './Line';
 import { Markdown } from './Markdown';
 import { Menu } from './Menu';
+import { TakenPart } from './Took';
 
 const VIEW = 'rift.board.view';
 const TAB = 'rift.board.tab';
@@ -804,12 +807,7 @@ function Card(props: {
   const { t, now } = props;
   const place = placeOf(t);
   const wait = place === 'you' ? waitOf(t) : undefined;
-  const says =
-    wait === 'major'
-      ? t.major
-      : wait === 'test' && t.ready
-        ? t.ready
-        : noteOf(t, now);
+  const says = cardText(t, now);
   const bad = wait === 'stopped' && t.halt?.why === 'error';
   if (place === 'finished') return <FinishedCard {...props} />;
   return (
@@ -921,6 +919,7 @@ function ThingDetail(props: {
               <Markdown text={t.text} />
             </div>
           )}
+          <TakenPart t={t} now={props.now} />
           {partsOf(t).map(([name, said]) => (
             <div key={name} className="bd-part">
               <b>{name}</b>
@@ -963,7 +962,14 @@ function ThingDetail(props: {
               )}
             </div>
           )}
-          <Acts list={main} onAct={props.onAct}>
+          <Acts
+            list={
+              t.settled
+                ? [...main, ...more.filter((c) => c.act === 'open')]
+                : main
+            }
+            onAct={props.onAct}
+          >
             {near.map((a, i) => (
               <button
                 key={a.act}
@@ -994,6 +1000,7 @@ function ThingDetail(props: {
               <Icon name="more" />
             </button>
           </Acts>
+          {t.settled && <p className="bd-say">{backNote(t)}</p>}
           {place === 'finished' && (
             <p className="bd-say">
               {props.online ? `${endedText.before}。` : awayToEnd('done')}
@@ -1084,11 +1091,13 @@ function ThingDetail(props: {
                 onPick: () => void waits.act(a.act),
               })),
             { label: '改标题和说明', onPick: props.onEdit },
-            ...more.map((c) => ({
-              label: c.label,
-              danger: c.act === 'delete',
-              onPick: () => props.onAct(c.act),
-            })),
+            ...more
+              .filter((c) => !t.settled || c.act !== 'open')
+              .map((c) => ({
+                label: c.label,
+                danger: c.act === 'delete',
+                onPick: () => props.onAct(c.act),
+              })),
           ]}
           onClose={() => setMenu(null)}
         />

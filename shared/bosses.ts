@@ -39,7 +39,7 @@ export type Boss = {
 const atWork = (t: DeviceTask) => t.status === 'running' || onlyBackground(t);
 
 // How long what is over stays below its boss; it is in its project as well.
-const STAYS = 24 * 60 * 60 * 1000;
+export const STAYS = 24 * 60 * 60 * 1000;
 
 // bossesOf lists the bosses there are, in the order of the categories; of one there are several only until the user has
 // picked which to keep.

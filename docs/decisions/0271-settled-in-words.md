@@ -1,6 +1,6 @@
 # 0271 用户在对话里定了的，总管按他的话收走，不用再点“没问题”；是不是他说的由 Rift 核对
 
-> 日期：2026-12-30 ｜ 状态：生效（第 1 步的后台；“看过自动收”和界面还没做） ｜ 级别：重要（负责人 2026-12-30 看图后定两点，其余照稿子）｜ 来源：负责人“我现在不明白 为啥需要我点没问题”；方案：[less-to-confirm.md](../plans/less-to-confirm.md)，界面稿 `design/artboard/less-to-confirm/`；修改 [0229](0229-finished-and-over.md) 第 3、4、5、11 条、[0206](0206-board-of-things-to-do.md) 第 4、5 条，补充 [0222](0222-clean-finished-tasks.md)，沿用 [0257](0257-what-the-user-asked-for.md)
+> 日期：2026-12-30 ｜ 状态：生效（第 1 步的后台和界面；“看过自动收”还没做） ｜ 级别：重要（负责人 2026-12-30 看图后定两点，其余照稿子）｜ 来源：负责人“我现在不明白 为啥需要我点没问题”；方案：[less-to-confirm.md](../plans/less-to-confirm.md)，界面稿 `design/artboard/less-to-confirm/`；修改 [0229](0229-finished-and-over.md) 第 3、4、5、11 条、[0206](0206-board-of-things-to-do.md) 第 4、5 条，补充 [0222](0222-clean-finished-tasks.md)，沿用 [0257](0257-what-the-user-asked-for.md)
 
 ## 背景
 
@@ -27,6 +27,14 @@
 8. **手写的画板也算只给人看的**：`design/<类型>/<编号>/project/` 里、有 `canvas.json` 的。原来只认工具在这台电脑上留的记录。
 9. **只有结论的，看过 10 分钟后自动收**（负责人定）：下一步做，`settled.by` 为 `seen`。
 
+## 界面（第 1 步，2026-12-30）
+
+1. **对话里那一块**放在这一轮的话下面、时间上面，同一轮的合成一块。每件写按哪句话、放到哪，有“看原话”和“拿回来”。能不能拿回来只看任务板上那件现在的 `settled`：用户在别处拿回来过，这里就写“拿回来了，在「等你」”，没有按钮；离线的写“连上后才能拿回来”。
+2. **“等你”写明要做什么**：写了怎么试的是“做好了，要你亲手试”，没人写怎么试的仍是“做好了，你看一下”。卡片上先写这一句，再写怎么试。
+3. **“刚结束”**里收走的写那句话，右边是“拿回来”，不放引用按钮；按收走的时间留一天，不管任务多久没动过。
+4. **“已结束”**右边标“替你收的”；点开写怎么结束的、原话、什么时候在哪说的。「暂时不做」里按话放下的一样，主按钮从“拿出来做”改成“拿回来”。
+5. `words.untried` 只给设备核对用，界面不显示。
+
 ## 原因与取舍
 
 - 总管只管指出是哪句、什么意思，不能证明用户说过：只信它，它记错或编一句就能结束一件事。
@@ -48,4 +56,4 @@
 
 ## 影响
 
-`internal/protocol/settle.go`、`internal/store/settle.go`、`internal/tasks/{settle,settlewords}.go`（新）；`internal/tasks` 的 `todos`、`hub`、`far`、`clean`、`cleanfolder`、`onlyread`，`internal/agenttools/hub.go`、`internal/boss/guide.go`、`cmd/riftd`、`shared/types.ts`。
+`internal/protocol/settle.go`、`internal/store/settle.go`、`internal/tasks/{settle,settlewords}.go`（新）；`internal/tasks` 的 `todos`、`hub`、`far`、`clean`、`cleanfolder`、`onlyread`，`internal/agenttools/hub.go`、`internal/boss/guide.go`、`cmd/riftd`、`shared/types.ts`。界面：`shared/settled.ts`（规则和文案）、`board`、`bosswork`、`bosspanel`、`state`、`turns`，`desktop/src/Took.tsx`，`mobile/src/components/took.tsx`。

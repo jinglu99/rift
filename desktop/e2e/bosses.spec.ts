@@ -438,7 +438,7 @@ test('the page beside a boss says what waits, and does what the user clicks', as
     page,
     `[[rift change_todo {"todo_id":"${id}","ready":"登录一次"}]]`,
   );
-  await expect(beside).toContainText('做好了，你看一下');
+  await expect(beside).toContainText('做好了，要你亲手试');
   await expect(note).toHaveText('1 件等你');
   await beside.getByRole('button', { name: /^没问题：/ }).click();
   await expect(note).toHaveText('没有在做的事');

@@ -175,6 +175,7 @@ import { MentionMenu, useMention } from './MentionMenu';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { type TaskAction, taskMenu } from './taskmenu';
 import { TitleEditor } from './TitleEditor';
+import { Took } from './Took';
 import { newId } from './uuid';
 import { useTaskGit, Workplace } from './Workplace';
 import { ForkDialog } from './ForkDialog';
@@ -1232,6 +1233,19 @@ function BlockView({
     case 'handed':
       return (
         <Handed key={b.key} ids={b.ids} lined={b.lined} device={device ?? ''} />
+      );
+    case 'settled':
+      return (
+        <Took
+          key={b.key}
+          notes={b.notes}
+          device={device ?? ''}
+          taskId={taskId ?? ''}
+          onOpen={
+            quoting &&
+            ((q) => quoting.open(q, Number(b.key.replace(/^settled:/, ''))))
+          }
+        />
       );
     case 'say':
       if (boss)

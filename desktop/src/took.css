@@ -1,0 +1,103 @@
+/* What was taken off the board by the user's words, in the conversation and on the page of a thing. */
+.took {
+  margin: 4px 0 14px;
+  padding: 10px 14px 6px;
+  border-radius: 10px;
+  background: var(--color-code);
+}
+.took header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.took header .ic {
+  flex: none;
+}
+.took header b {
+  font: 600 14px/20px var(--font-sans);
+}
+.took .tkr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 8px 24px;
+}
+.took .tkr + .tkr {
+  border-top: 0.5px solid var(--color-separator);
+}
+.took .grow {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.took .tkr b,
+.tkr-b {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: 500 14px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.tkr-b:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.took small,
+.tk-q small {
+  display: block;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.took small.bad {
+  color: var(--color-error);
+}
+.took em {
+  flex: none;
+  max-width: 45%;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.took .btn {
+  flex: none;
+}
+.words {
+  margin-left: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 400 12px/18px var(--font-sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.took .words,
+.tk-q .words {
+  color: var(--color-ink-2);
+}
+.took .words:hover,
+.tk-q .words:hover {
+  color: var(--color-ink);
+}
+.tk-q {
+  margin: 6px 0 8px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--color-border-strong);
+}
+.tk-q p,
+.tk-by {
+  margin: 0;
+  font: 400 14px/22px var(--font-sans);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+@media (max-width: 860px) {
+  .took .tkr {
+    flex-wrap: wrap;
+    padding-left: 0;
+  }
+  .took .grow {
+    flex-basis: 60%;
+  }
+}

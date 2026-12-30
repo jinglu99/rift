@@ -150,7 +150,10 @@ import type {
   PermissionDecisionResponse,
   PortMap,
   Project,
+  SettledNote,
+  TodoWords,
 } from '../../shared/types';
+import { takenNow } from '../../shared/settled';
 
 function useNow(ms: number): Date {
   const [now, setNow] = useState(() => new Date());
@@ -642,13 +645,16 @@ export function App(props: { onAppearance: () => void }) {
   const unchecked = useMemo(() => uncheckedTasks(boards), [boards]);
   const thingsBy = useMemo(() => taskPlaces(boards), [boards]);
   // settle ends something: what is there to be looked at is fine, or the check is not waited for. Or it takes that back.
-  const settle = async (t: Thing, act: EndAct) => {
-    const req = changeFor(t, act);
-    if (!req) return null;
-    const r = await window.rift.changeTodo(t.device, t.id, req);
-    if (r.ok) putTodo(t.device, r.data, t);
-    return r.ok ? null : r.error;
-  };
+  const settle = useCallback(
+    async (t: Thing, act: EndAct) => {
+      const req = changeFor(t, act);
+      if (!req) return null;
+      const r = await window.rift.changeTodo(t.device, t.id, req);
+      if (r.ok) putTodo(t.device, r.data, t);
+      return r.ok ? null : r.error;
+    },
+    [putTodo],
+  );
   const setupThing = (t: Thing) => {
     setDraft({
       device: t.device,
@@ -732,6 +738,21 @@ export function App(props: { onAppearance: () => void }) {
           [...works.values()].flatMap((w) => w.hands ?? []),
         ),
       openThing: panelsFor === null ? openThing : undefined,
+      taken: (n: SettledNote, device: string) =>
+        takenNow(n, { boards, device, online: deviceOnline }),
+      takeBack: (t: Thing) => settle(t, 'next'),
+      toWords: (w: TodoWords, device: string) => {
+        const chat = taskOf(state.tasks, w.device_id || device, w.chat_id);
+        if (!chat) return `${missing('那段对话', w.chat_id, look)}。`;
+        if (!deviceOnline(chat.device))
+          return `那段对话在「${deviceName(chat.device)}」上，它现在离线。`;
+        setLeft(undefined);
+        setSelected(chat.key);
+        setBoard(false);
+        setSettings(null);
+        lookAt(w.seq);
+        return '';
+      },
       online: deviceOnline,
       open: (key: string, at?: 'asked') => {
         // A window of panels stays with its own conversation.
@@ -753,6 +774,8 @@ export function App(props: { onAppearance: () => void }) {
       openThing,
       panelsFor,
       lookAt,
+      settle,
+      look,
     ],
   );
   // A device that is gone from the list takes the filter with it.

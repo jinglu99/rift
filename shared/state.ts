@@ -27,6 +27,7 @@ import type {
   PermissionDecisionResponse,
   QueuedMessage,
   ResolveReason,
+  SettledNote,
   StepStatus,
   Task,
   TaskStatus,
@@ -629,6 +630,14 @@ export type HandedBlock = {
 };
 export type LinedUp = { title: string; task?: string };
 
+// SettledBlock is what a boss took off the board in a turn by the user's words, below what it says about that; its key
+// ends with the event that ended the turn.
+export type SettledBlock = {
+  kind: 'settled';
+  key: string;
+  notes: SettledNote[];
+};
+
 export type Block =
   | Exclude<FeedItem, { kind: 'tool' }>
   | RewoundBlock
@@ -636,7 +645,8 @@ export type Block =
   | StepGroup
   | AgentCard
   | InitBlock
-  | HandedBlock;
+  | HandedBlock
+  | SettledBlock;
 
 // initPending: the task's first message is still waiting for its init script.
 export function initPending(events: Event[]): boolean {
@@ -708,11 +718,19 @@ export function conversation(events: Event[]): Block[] {
   let turns = 0;
   let handed: string[] = [];
   const lined = new Map<string, LinedUp>();
+  let taken: SettledNote[] = [];
   const endThink = (b: Box) => {
     if (b.think) b.think.streaming = false;
     b.think = null;
   };
   const endTurn = (e: Event) => {
+    if (taken.length)
+      main.items.push({
+        kind: 'settled',
+        key: `settled:${e.seq}`,
+        notes: taken,
+      });
+    taken = [];
     if (handed.length)
       main.items.push({
         kind: 'handed',
@@ -981,6 +999,9 @@ export function conversation(events: Event[]): Block[] {
         break;
       case 'memory_saved':
         noteMemory(main.items, e);
+        break;
+      case 'settled':
+        if (e.settled) taken.push(e.settled);
         break;
       case 'legacy_memory':
         main.items.push({ kind: 'legacy', key: key(e), text: e.text ?? '' });
