@@ -103,7 +103,7 @@ func (m *Manager) waitForYes(ctx context.Context, from protocol.Task, me kin, sa
 		// The device that asks knows the project by another path.
 		req.Project = dir
 	}
-	kept := protocol.KeptStart{Caller: callerOf(from, me, m.categoryOf(me), said), Request: req}
+	kept := protocol.KeptStart{Caller: m.callerOf(from, me, m.categoryOf(me), said), Request: req}
 	kept.Caller.Mode = mode
 	now, err := m.opt.Store.ChangeTodo(ctx, todo.ID, 0, func(t *protocol.Todo) error {
 		if waitsForYes(*t) {

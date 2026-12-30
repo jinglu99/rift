@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"rift/internal/auth"
+	"rift/internal/protocol"
 	"rift/internal/tasks"
 )
 
@@ -54,6 +55,10 @@ func (s Services) agentCalls(next http.Handler) http.Handler {
 			writeError(w, http.StatusForbidden, "这个操作只能由用户自己来做")
 			return
 		}
+		if err := s.reachesModel(r, p.AgentTask, device, path); err != nil {
+			writeError(w, http.StatusForbidden, err.Error())
+			return
+		}
 		err := s.Tasks.AgentCalls(r.Context(), p.AgentTask, call)
 		var denied *tasks.APIDeniedError
 		switch {
@@ -67,6 +72,37 @@ func (s Services) agentCalls(next http.Handler) http.Handler {
 			writeError(w, http.StatusInternalServerError, "没能请用户批准，请稍后再试")
 		}
 	})
+}
+
+// reachesModel says why a call may not go on that would have a model outside the limit of the agent's boss hear of
+// something, before the user is even asked (decision 0268).
+func (s Services) reachesModel(r *http.Request, by, device, path string) error {
+	part := strings.Split(strings.Trim(path, "/"), "/")
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || len(part) != 2 && len(part) < 4 || part[1] != "tasks" {
+		return nil
+	}
+	head, err := io.ReadAll(io.LimitReader(r.Body, maxAgentCall))
+	if err != nil {
+		return err
+	}
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), r.Body), r.Body}
+	var body struct {
+		Agent      protocol.AgentKind `json:"agent"`
+		ProviderID string             `json:"provider_id"`
+	}
+	_ = json.NewDecoder(bytes.NewReader(head)).Decode(&body)
+	target := ""
+	if len(part) > 3 {
+		// Archiving, renaming and the like say nothing to a model.
+		if !slices.Contains([]string{"messages", "side-questions", "provider", "agent", "continue", "queue", "fork"}, part[3]) {
+			return nil
+		}
+		target = part[2]
+	}
+	return s.Tasks.AgentMay(r.Context(), by, target, body.Agent, body.ProviderID)
 }
 
 // onDevice splits the path of a request passed on to another device; device is "" for one about this device.

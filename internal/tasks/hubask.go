@@ -31,6 +31,9 @@ func (m *Manager) hubAsk(ctx context.Context, from protocol.Task, me kin, req pr
 	if _, err := m.ownersTask(ctx, me, req.TaskID); err != nil {
 		return "", err
 	}
+	if err := m.mayAskOf(ctx, me, req); err != nil {
+		return "", err
+	}
 	answer, free, who, err := m.answerer(ctx, req.TaskID, q)
 	if err != nil {
 		return "", err
@@ -46,6 +49,18 @@ func (m *Manager) hubAsk(ctx context.Context, from protocol.Task, me kin, req pr
 		m.answered(from.ID, who, q, text, err)
 	})
 	return "已转给「" + who.Title + "」，它的回答会直接显示给用户，不用你转述。现在可以结束这一轮。", nil
+}
+
+// mayAskOf says why a question may not go to a task whose model the one that asks may not use.
+func (m *Manager) mayAskOf(ctx context.Context, me kin, req protocol.AgentHubRequest) error {
+	t, err := m.opt.Store.Task(ctx, req.TaskID)
+	if err != nil {
+		return err
+	}
+	if err := m.beyondLimit(me, t.Agent, t.ProviderID); err != nil && !req.Shown {
+		return &UserError{err.Error() + "，没有问。要先给用户看原文，用户同意了才能问"}
+	}
+	return nil
 }
 
 // askCopy starts a copy of t's conversation that may only look, to answer q and be dropped. Caller holds t.mu, and t has

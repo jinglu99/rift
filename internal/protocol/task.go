@@ -289,6 +289,10 @@ type Event struct {
 	// Asked is which words of the user led to the work of the tasks that a report, or what a boss says, is about; on asked
 	// events, to the work just given away. It is for the user to see, and riftd alone writes it.
 	Asked []AskedFor `json:"asked,omitempty"`
+	// LimitOf is the boss, by its category, whose limit on models (decision 0268) an event is about: a notice of what was
+	// not given away, an error that ended a turn, or a request to write to a task outside it, whose Text then says what a
+	// yes means.
+	LimitOf string `json:"limit_of,omitempty"`
 	// Question is set on answer events.
 	Question string `json:"question,omitempty"`
 	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what

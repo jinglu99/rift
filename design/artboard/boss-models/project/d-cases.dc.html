@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>电脑 · 其他要说清楚的情况</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/consent.css">
+<link rel="stylesheet" href="./css/tasks.css">
+<link rel="stylesheet" href="./css/quote.css">
+<link rel="stylesheet" href="./css/new.css">
+<link rel="stylesheet" href="./css/switch.css">
+<link rel="stylesheet" href="./css/models.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1180px; height: 490px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1180px; height: 490px"><div class="stage"><div class="grid2">
+<div class="case"><h5>有设备的 Rift 太旧，不认识名单</h5><p>打开名单时就问，不悄悄放过去。</p><div class="dialog"><div class="dialog-title">“开发机”的 Rift 太旧，管不住</div><div class="dialog-body">它不认识模型名单。更新之前，先不让它做小北的事，免得内容发到名单外。你自己在那台上开的 web-app 任务，这期间也会停用。</div><div class="dialog-acts"><button class="btn secondary">先不设名单</button><button class="btn primary">先停用开发机</button></div></div></div>
+<div class="case"><h5>你自己开的任务，小北要带话过去</h5><p>那个任务用什么由你定，但小北的话会跟着发过去，所以先给你看。</p><div class="ask2"><h3>把这段话带给「试试新的首页文案」？</h3><div class="q2">商品页的语气已经定了：短句，不用感叹号。首页请跟它保持一致。</div><div class="w2">那个任务用的是青松，不在小北的名单里。同意后，这段话会发给青松。</div><div class="acts"><button class="btn primary">带过去</button><button class="btn secondary">不带</button></div></div></div>
+<div class="case"><h5>名单里一个能用的都没有</h5><p>写明每一家为什么用不了，不自动换到名单外。</p><div class="errline "><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M12 8v4M12 16h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z"></path></svg><span>小北现在没有能用的模型<small>Claude Code：额度用完，18:00 恢复。海棠云：办公 Mac 上没有密钥</small></span><button class="btn secondary">去看看</button></div></div>
+<div class="case"><h5>这台连不上名单里的供应商</h5><p>先自动派给连得上的那台；没有这样的设备才停下来说明。</p><div class="toolrow" style="margin:0;padding:12px 14px;border-radius:12px;background:var(--color-surface)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M20 6 9 17l-5-5"></path></svg><span>已派给“办公 Mac”：开发机连不上海棠云</span></div></div>
+</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":490}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

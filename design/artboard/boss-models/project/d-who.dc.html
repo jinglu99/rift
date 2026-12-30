@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>谁受名单管，谁不受</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/consent.css">
+<link rel="stylesheet" href="./css/tasks.css">
+<link rel="stylesheet" href="./css/quote.css">
+<link rel="stylesheet" href="./css/new.css">
+<link rel="stylesheet" href="./css/switch.css">
+<link rel="stylesheet" href="./css/models.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1180px; height: 530px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1180px; height: 530px"><div class="stage"><h2 class="big">名单管谁</h2><table class="who2"><thead><tr><th>情况</th><th>受不受限</th><th>说明</th></tr></thead><tbody><tr><td>小北自己的对话</td><td><span class="yes">按名单</span></td><td>包括它在后台做的小事，例如压缩太长的对话</td></tr><tr><td>和小北单独聊</td><td><span class="yes">按名单</span></td><td>虽然是你点开的，但仍是在跟小北说话，也能派活</td></tr><tr><td>小北派出去的任务，和它们再找的帮手</td><td><span class="yes">按名单</span></td><td>派到别的设备也一样；起标题等小事也在同一家做</td></tr><tr><td>任务板上按小北的做法开始的</td><td><span class="yes">按名单</span></td><td>“空闲时自己找活干”和你点“开始”的都算</td></tr><tr><td>你打开小北派的任务，自己换模型</td><td><span class="yes">按名单</span></td><td>名单外的选不了；要用就改名单，或者自己新开</td></tr><tr><td>你自己新开的任务和对话</td><td><span class="free">不限</span></td><td>全部能选，和现在一样，项目归小北管也不限</td></tr><tr><td>从小北派的任务里“新开”或“分叉”出来的</td><td><span class="free">不限</span></td><td>是你亲手开的，算你自己的</td></tr><tr><td>小北要给你自己开的任务带话</td><td><span class="askme">先问你</span></td><td>那个任务用着名单外的模型时，先给你看原文</td></tr></tbody></table></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":530}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

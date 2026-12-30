@@ -83,7 +83,7 @@ var hubTools = []map[string]any{
 			"agent":     map[string]any{"type": "string", "enum": agentNames, "description": "claude-code is Claude Code, agy is Antigravity; without it, the usual one"},
 			"device":    text("Only when it has to be a certain device, by name; without it, this one if it can do the work, otherwise another of the user's devices that can"),
 			"needs":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "What it cannot do without, as list_devices writes it, such as mcp:docs, skill:release-check, command:docker or system:macos; it then goes to a device that has all of it"},
-			"model":     text("Only when the user asked for a certain model"),
+			"model":     text("Only when the user asked for a certain model: its name as your list of models has it. A name nobody knows, or one the user has not allowed you, begins nothing"),
 			"todo_id":   text("The thing on the board it is to do, as list_todos shows it"),
 			"title":     text("What is to be done, as the board shows it to the user: one plain sentence about the result, without names of files or commands"),
 			"off_board": map[string]any{"type": "boolean", "description": "True for work that is no thing of its own for the user, such as merging, checking or looking something up"},
@@ -241,7 +241,7 @@ func hubRequest(action protocol.HubAction, arguments []byte) (req protocol.Agent
 	}
 	if action != protocol.HubWays {
 		ok = json.Unmarshal(arguments, &req) == nil
-		req.Action, req.Ways, req.Todo, req.Boss, req.NewProject, req.Asked = action, nil, nil, nil, nil, false
+		req.Action, req.Ways, req.Todo, req.Boss, req.NewProject, req.Asked, req.Shown = action, nil, nil, nil, nil, false, false
 		return req, ok
 	}
 	req.Action, req.Ways = action, &protocol.WaysChange{}

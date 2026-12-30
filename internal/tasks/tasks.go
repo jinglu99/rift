@@ -134,6 +134,8 @@ type Options struct {
 	// providers are unavailable (logged out).
 	// env is the environment the task's agent starts with.
 	Provider func(ctx context.Context, taskID, providerID string, env []string) (ProviderRoute, error)
+	// Providers are all model providers of the account, also those only other devices can use; nil when there are none.
+	Providers func(ctx context.Context) ([]protocol.ProviderConfig, error)
 	// Extensions supplies the skills and MCP servers local tasks load; nil leaves the agents' own setup alone.
 	Extensions Extensions
 	// EnvVars are the variables the owner's tasks may use by name; nil offers none.
@@ -157,7 +159,9 @@ type ProviderRoute struct {
 	// Protocols are the ones the provider speaks; empty means Anthropic Messages only.
 	Protocols   []protocol.ModelProtocol
 	ViaDeviceID string
-	Env         []string
+	// Host is the server of the provider.
+	Host string
+	Env  []string
 	// Switch makes a model of a provider the running task's from its next model request on; the agent does not notice
 	// that the provider is another one (decision 0137).
 	Switch func(providerID, model string)
@@ -972,6 +976,11 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 		return protocol.Task{}, err
 	}
 	providerID := strings.TrimSpace(req.ProviderID)
+	begun := works
+	begun.owner, begun.role, begun.parent, begun.parentDevice, begun.parentRole = by.UserID == "", born.role, born.parent, born.device, born.giver
+	if err := m.beyondLimit(begun, req.Agent, providerID); err != nil {
+		return protocol.Task{}, err
+	}
 	if providerID != "" {
 		// A provider task always runs its agent here (decision 0107): the model requests are what travels.
 		if agentDevice != "" {
@@ -1372,7 +1381,11 @@ func (m *Manager) routedSpec(ctx context.Context, t *task, resume bool) (agent.S
 	if err != nil {
 		return spec, nothing, err
 	}
-	if err := m.beyond(t.kin, "", route.ViaDeviceID); err != nil {
+	err = m.beyond(t.kin, "", route.ViaDeviceID)
+	if err == nil {
+		err = m.beyondLimitAt(t.kin, protocol.SourceOf(t.t.Agent, t.t.ProviderID), route.Host)
+	}
+	if err != nil {
 		if route.Release != nil {
 			route.Release()
 		}
@@ -1416,7 +1429,7 @@ func active(t *task) bool {
 func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef, from ...protocol.MessageFrom) error {
 	// Checked for a process that is still up, too: the rule may have changed since it started.
 	if err := m.stays(t); err != nil {
-		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error(), LimitOf: offLimits(err)})
 		_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
 		return err
 	}
@@ -1426,7 +1439,7 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 			return err
 		}
 		why := notStarted(t, err)
-		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: why})
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: why, LimitOf: offLimits(err)})
 		_ = m.setStatus(ctx, t, protocol.TaskError, why)
 		return &UserError{why}
 	}
@@ -1470,7 +1483,8 @@ func (m *Manager) RelayFailed(ctx context.Context, id, why string) error {
 	if t.interrupting {
 		return nil
 	}
-	t.interrupting, t.interruptWhy, t.routeLost = true, why, true
+	// What the user took away is not a way that was lost: nothing is to go on by itself.
+	t.interrupting, t.interruptWhy, t.routeLost = true, why, m.beyondLimit(t.kin, t.t.Agent, t.t.ProviderID) == nil
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}
@@ -2108,6 +2122,11 @@ func (m *Manager) wouldDo(t *task, input map[string]any, cmd, prefix string) boo
 
 func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
 	outcome, why := m.decide(t, ev.Tool, ev.Input)
+	if req, ok := agenttools.HubRequestOf(ev.Tool, ev.Input); ok && outcome == policy.Ask {
+		if err := m.carries(ctx, t.t.ID, t.kin, req); err != nil {
+			ev.LimitOf, ev.Text = offLimits(err), carryNote(err)
+		}
+	}
 	if req, ok := agenttools.HubRequestOf(ev.Tool, ev.Input); ok && req.Action == protocol.HubMakeProject && outcome == policy.Ask {
 		m.lookFirst(t, sess, ev, req)
 		return nil
@@ -2626,6 +2645,9 @@ func (m *Manager) SetProvider(ctx context.Context, id, providerID, model string)
 		return protocol.Task{}, &UserError{"用登录账号的任务不能换到模型供应商，请新开任务"}
 	case was.AgentDeviceID != "":
 		return protocol.Task{}, &UserError{"这个任务用的是旧的借用方式，请新建一个任务"}
+	}
+	if err := m.beyondLimit(t.kin, was.Agent, providerID); err != nil {
+		return protocol.Task{}, err
 	}
 	if err := m.providerUsable(ctx, Creator{UserID: was.CreatedBy}, was.Agent, providerID, m.categoryOf(t.kin)); err != nil {
 		return protocol.Task{}, err

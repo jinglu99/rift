@@ -199,9 +199,12 @@ func (m *Manager) outside(category, agentDevice, via string) error {
 	return nil
 }
 
-// stays is outside for task t as it is now.
+// stays says why task t may not go on as it is now: where it is, or what model it uses.
 func (m *Manager) stays(t *task) error {
-	return m.beyond(t.kin, t.t.AgentDeviceID, "")
+	if err := m.beyond(t.kin, t.t.AgentDeviceID, ""); err != nil {
+		return err
+	}
+	return m.beyondLimit(t.kin, t.t.Agent, t.t.ProviderID)
 }
 
 // MayRelay says why the model requests of a task may not go through device now; the rule may have changed since its

@@ -104,6 +104,10 @@ type Category struct {
 	Clean *AutoClean `json:"clean,omitempty"`
 	// CleanMore is what is cleaned beyond the usual; missing from a riftd that knows no such rules.
 	CleanMore *CleanMore `json:"clean_more,omitempty"`
+	// Models is which models its work may use, and WorkerModel what it is given to when nobody said which; without an
+	// agent that is what the boss uses itself (decision 0268). Missing from a riftd that knows no such limit.
+	Models      *ModelLimit  `json:"models,omitempty"`
+	WorkerModel *ModelChoice `json:"worker_model,omitempty"`
 	// Clash means two devices changed those at the same time and the stricter is in force until the user has looked.
 	Clash bool `json:"clash,omitempty"`
 }
@@ -153,6 +157,9 @@ type BossRule struct {
 	Clean *CleanRule `json:"clean,omitempty"`
 	// CleanMore is missing until the user once changed it.
 	CleanMore *CleanMoreRule `json:"clean_more,omitempty"`
+	// Models and WorkerModel are missing until the user once set them.
+	Models      *ModelLimitRule  `json:"models,omitempty"`
+	WorkerModel *WorkerModelRule `json:"worker_model,omitempty"`
 }
 
 // ReachMode is what happens before a boss writes to another.
@@ -170,6 +177,8 @@ const (
 type BossReach struct {
 	Mode    ReachMode `json:"mode"`
 	Devices []string  `json:"devices"`
+	// Models are the ones the other could use then; missing from before there were limits.
+	Models *ModelLimit `json:"models,omitempty"`
 }
 
 // ReachRule is what the user's devices tell each other of that; the one with the higher N counts.
@@ -219,6 +228,10 @@ type CategoryChange struct {
 	Clean *CleanChange `json:"clean,omitempty"`
 	// CleanMore changes what is cleaned beyond the usual.
 	CleanMore *CleanMoreChange `json:"clean_more,omitempty"`
+	// Models replaces the limit there is; a source without a host is allowed for the server it has now. WorkerModel
+	// replaces what work is given to.
+	Models      *ModelLimit  `json:"models,omitempty"`
+	WorkerModel *ModelChoice `json:"worker_model,omitempty"`
 }
 
 // StartBossRequest opens the conversation of a category's boss (POST /v1/categories/{id}/boss). Fresh has a new one

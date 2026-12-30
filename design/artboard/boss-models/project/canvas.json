@@ -1,0 +1,183 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-30T03:55:46.205Z"
+  },
+  "title": "总管能用哪些模型",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 240,
+      "w": 1480,
+      "h": 840,
+      "title": "电脑 · 在总管设置里选：选法一、选法二"
+    },
+    "d-none.dc.html": {
+      "x": 1560,
+      "y": 240,
+      "w": 760,
+      "h": 310,
+      "title": "电脑 · 没限制时（默认，和现在一样）"
+    },
+    "d-menu.dc.html": {
+      "x": 0,
+      "y": 1440,
+      "w": 1240,
+      "h": 900,
+      "title": "电脑 · 在小北派的任务里选模型：显示法一、显示法二"
+    },
+    "d-blocked.dc.html": {
+      "x": 1320,
+      "y": 1440,
+      "w": 700,
+      "h": 600,
+      "title": "电脑 · 派活被名单拦住时"
+    },
+    "d-widen.dc.html": {
+      "x": 2100,
+      "y": 1440,
+      "w": 620,
+      "h": 430,
+      "title": "电脑 · 放宽时的确认"
+    },
+    "d-stopped.dc.html": {
+      "x": 2800,
+      "y": 1440,
+      "w": 700,
+      "h": 480,
+      "title": "电脑 · 正在用的模型被移出名单"
+    },
+    "d-who.dc.html": {
+      "x": 0,
+      "y": 2700,
+      "w": 1180,
+      "h": 530,
+      "title": "谁受名单管，谁不受"
+    },
+    "d-cases.dc.html": {
+      "x": 1260,
+      "y": 2700,
+      "w": 1180,
+      "h": 490,
+      "title": "电脑 · 其他要说清楚的情况"
+    },
+    "p-set.dc.html": {
+      "x": 0,
+      "y": 3590,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 在总管设置里选",
+      "radius": 28
+    },
+    "p-none.dc.html": {
+      "x": 470,
+      "y": 3590,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 没限制时（默认）",
+      "radius": 28
+    },
+    "p-models.dc.html": {
+      "x": 940,
+      "y": 3590,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 细到某几个模型",
+      "radius": 28
+    },
+    "p-menu.dc.html": {
+      "x": 1410,
+      "y": 3590,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 在小北派的任务里选模型",
+      "radius": 28
+    },
+    "p-blocked.dc.html": {
+      "x": 1880,
+      "y": 3590,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 派活被名单拦住时",
+      "radius": 28
+    },
+    "p-widen.dc.html": {
+      "x": 2350,
+      "y": 3590,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 放宽时的确认",
+      "radius": 28
+    },
+    "p-stopped.dc.html": {
+      "x": 2820,
+      "y": 3590,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 正在用的模型被移出名单",
+      "radius": 28
+    },
+    "p-carry.dc.html": {
+      "x": 3290,
+      "y": 3590,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 给你自己开的任务带话",
+      "radius": 28
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "d-none.dc.html",
+    "d-menu.dc.html",
+    "d-blocked.dc.html",
+    "d-widen.dc.html",
+    "d-stopped.dc.html",
+    "d-who.dc.html",
+    "d-cases.dc.html",
+    "p-set.dc.html",
+    "p-none.dc.html",
+    "p-models.dc.html",
+    "p-menu.dc.html",
+    "p-blocked.dc.html",
+    "p-widen.dc.html",
+    "p-stopped.dc.html",
+    "p-carry.dc.html"
+  ],
+  "notes": {
+    "n-set": {
+      "x": 0,
+      "y": 0,
+      "text": "在总管设置里选",
+      "kind": "title1",
+      "maxW": 1840
+    },
+    "n-talk": {
+      "x": 0,
+      "y": 1200,
+      "text": "对话里会看到什么",
+      "kind": "title1",
+      "maxW": 1840
+    },
+    "n-rule": {
+      "x": 0,
+      "y": 2460,
+      "text": "管谁，和其他情况",
+      "kind": "title1",
+      "maxW": 1840
+    },
+    "n-phone": {
+      "x": 0,
+      "y": 3350,
+      "text": "手机",
+      "kind": "title1",
+      "maxW": 1840
+    }
+  },
+  "designSystems": []
+}

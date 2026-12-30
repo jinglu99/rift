@@ -10,6 +10,14 @@ const RoleBoss TaskRole = "boss"
 // comes back to it (decision 0213).
 const RoleBossChat TaskRole = "boss_chat"
 
+// GivenByUser and GivenByBoard are only ever a task's ParentRole: work from another device for a task the user began
+// themselves, and work begun from the board in the way of a boss, with or without one there. No limit of a boss holds for
+// the former; the latter is held to it (decision 0268).
+const (
+	GivenByUser  TaskRole = "user"
+	GivenByBoard TaskRole = "board"
+)
+
 // Bossy is whether it is a boss speaking, in either of these.
 func (r TaskRole) Bossy() bool { return r == RoleBoss || r == RoleBossChat }
 
@@ -192,6 +200,9 @@ type AgentHubRequest struct {
 	Clean   bool     `json:"clean,omitempty"`
 	TaskIDs []string `json:"task_ids,omitempty"`
 	Asked   bool     `json:"asked,omitempty"`
+	// Shown means that the user has read these very words and let them go to a model outside the boss's limit: riftd says
+	// so, never the agent.
+	Shown bool `json:"shown,omitempty"`
 }
 
 // NewBoss is a boss an agent makes for the user: what it is called, what it looks after in a line, and which projects.
@@ -243,6 +254,8 @@ type HubCaller struct {
 	Mode       PermissionMode `json:"mode"`
 	// Said is what the user said that led to this, when it was the user.
 	Said string `json:"said,omitempty"`
+	// Users means that no boss had it do this: the user began it, or the task it helps. Left out by a Rift that cannot tell.
+	Users bool `json:"users,omitempty"`
 }
 
 // HubPlace is a project as another device can tell it: by its repository, or else by its name.

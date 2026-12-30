@@ -711,7 +711,15 @@ func up(v variant.Variant, args []string) error {
 		},
 		Provider: func(ctx context.Context, taskID, id string, env []string) (tasks.ProviderRoute, error) {
 			l, err := provSvc.Launch(ctx, taskID, id, withSettings(protocol.AgentClaudeCode, env))
-			return tasks.ProviderRoute{Protocols: l.Provider.Protocols, ViaDeviceID: l.ViaDeviceID, Env: l.Env, Switch: l.Switch, Release: l.Release}, err
+			return tasks.ProviderRoute{Protocols: l.Provider.Protocols, Host: protocol.HostOf(l.Provider.BaseURL), ViaDeviceID: l.ViaDeviceID, Env: l.Env, Switch: l.Switch, Release: l.Release}, err
+		},
+		Providers: func(ctx context.Context) ([]protocol.ProviderConfig, error) {
+			v, err := provSvc.List(ctx)
+			var out []protocol.ProviderConfig
+			for _, p := range v.Providers {
+				out = append(out, p.Provider)
+			}
+			return out, err
 		},
 		RemoteAgent: func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error) {
 			rm := sess.cur.Load()
@@ -737,7 +745,7 @@ func up(v variant.Variant, args []string) error {
 	}
 	defer tm.Close()
 	bosses.Changed = func() { tm.BossesChanged(ctx) }
-	provSvc.MayRelay, memSvc.May = tm.MayRelay, tm.MayRemember
+	provSvc.MayRelay, provSvc.MayAsk, memSvc.May = tm.MayRelay, tm.MayAsk, tm.MayRemember
 	// The loopback entry ends a task's process when its model requests can no longer go the way they started.
 	provSvc.EndTask = func(taskID, why string) {
 		if err := tm.RelayFailed(context.Background(), taskID, why); err != nil && !errors.Is(err, tasks.ErrNotRunning) {
@@ -834,6 +842,7 @@ func up(v variant.Variant, args []string) error {
 			Cleans:          true,
 			CutNotes:        true,
 			Steers:          true,
+			ModelLimits:     true,
 			TellsAskers:     true,
 			TellsProjects:   true,
 			MakesProjects:   true,

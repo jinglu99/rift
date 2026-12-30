@@ -187,6 +187,9 @@ func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.S
 	if err := checkEffort(protocol.AgentClaudeCode, effort); err != nil {
 		return protocol.Task{}, err
 	}
+	if err := m.beyondLimit(kin{owner: true, role: protocol.RoleBoss, category: category}, protocol.AgentClaudeCode, providerID); err != nil {
+		return protocol.Task{}, &UserError{err.Error() + "，给" + c.Ways.Name + "选一个名单里的模型"}
+	}
 	if providerID != "" {
 		if model == "" {
 			return protocol.Task{}, &UserError{"请选择一个供应商的模型"}
@@ -333,6 +336,7 @@ func (m *Manager) BossesChanged(ctx context.Context) {
 		return
 	}
 	m.replaced(ctx)
+	m.keepToLimits(ctx)
 	for _, id := range m.bossesHere() {
 		k, _ := m.kinship(id)
 		if c, ok := m.opt.Bosses.Get(k.category); ok && c.BossTaskID == id {
@@ -454,9 +458,9 @@ func (m *Manager) guide(t *task) string {
 		return ""
 	}
 	if t.kin.role == protocol.RoleBossChat {
-		return boss.ChatGuide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID))
+		return boss.ChatGuide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID)) + m.modelsText(c)
 	}
-	return boss.Guide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID))
+	return boss.Guide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID)) + m.modelsText(c)
 }
 
 // modeOf is what t may do without asking. A boss has no mode of its own: its commands go by what the user lets the tasks
@@ -709,9 +713,19 @@ func (m *Manager) UpdateCategory(ctx context.Context, id string, ch protocol.Cat
 	if err := m.fits(id, ch); err != nil {
 		return protocol.Category{}, err
 	}
+	if err := m.limitFits(ctx, id, ch); err != nil {
+		return protocol.Category{}, err
+	}
+	if ch.Models != nil {
+		l := m.withHosts(ctx, *ch.Models)
+		ch.Models = &l
+	}
 	c, err := m.opt.Bosses.Update(id, ch)
 	if err != nil {
 		return c, err
+	}
+	if ch.Models != nil {
+		m.keepToLimits(context.WithoutCancel(ctx))
 	}
 	if ch.Name != nil || ch.Off != nil || ch.Ways != nil && ch.Ways.Name != nil {
 		m.newPeers()
@@ -723,9 +737,14 @@ func (m *Manager) UndoCategory(ctx context.Context, id string) (protocol.Categor
 	if m.opt.Bosses == nil {
 		return protocol.Category{}, errNoBosses
 	}
+	was, _ := m.opt.Bosses.Get(id)
 	c, err := m.opt.Bosses.Undo(id)
 	if err != nil {
 		return c, err
+	}
+	if err := m.limitFits(ctx, id, protocol.CategoryChange{Devices: &c.Devices}); err != nil {
+		_, back := m.opt.Bosses.Update(id, protocol.CategoryChange{Devices: &was.Devices})
+		return c, errors.Join(err, back)
 	}
 	return m.whole(c), m.newWays(ctx, c)
 }
