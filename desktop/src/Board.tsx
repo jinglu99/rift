@@ -14,6 +14,7 @@ import {
   type BoardAct,
   type BoardChoice,
   awayToEnd,
+  cardText,
   type Boards,
   changeFor,
   columnNote,
@@ -60,6 +61,7 @@ import {
   lineSum,
   offBoard,
 } from '../../shared/line';
+import { backNote, readLong } from '../../shared/settled';
 import { type ListedProject, projectLabels } from '../../shared/projects';
 import type {
   Category,
@@ -83,6 +85,7 @@ import {
 } from './Line';
 import { Markdown } from './Markdown';
 import { Menu } from './Menu';
+import { LongRead, TakenPart } from './Took';
 
 const VIEW = 'rift.board.view';
 const TAB = 'rift.board.tab';
@@ -369,6 +372,42 @@ export function BoardPage(props: {
       )}
     </>
   );
+  const long = readLong(cols.you, props.online);
+  const row = (t: Thing) => {
+    const lined = placeOf(t) === 'lined' && lineSays(t, line);
+    return (
+      <button
+        key={t.key}
+        className={`bd-row${t.key === current?.key ? ' on' : ''}`}
+        onClick={() => setPicked(t.key)}
+      >
+        <Mark t={t} />
+        <span>
+          <b>{t.title}</b>
+          {lined ? (
+            <small className={`all${lined.bad ? ' bad' : ''}`}>
+              {lined.text}
+            </small>
+          ) : (
+            <small>{noteOf(t, now)}</small>
+          )}
+        </span>
+      </button>
+    );
+  };
+  const card = (t: Thing) => (
+    <Card
+      key={t.key}
+      t={t}
+      on={t.key === picked}
+      kind={at === ALL ? kindOf(t, categories) : ''}
+      now={now}
+      online={props.online(t.device)}
+      onOpen={() => setPicked(t.key)}
+      onAct={(a) => act(t, a)}
+      onEnd={(a) => end(t, a)}
+    />
+  );
   const doneLine = cols.done.length > 0 && (
     <button
       className="bd-done"
@@ -453,27 +492,10 @@ export function BoardPage(props: {
                           )}
                         </h2>
                       )}
-                      {cols[c].map((t) => (
-                        <button
-                          key={t.key}
-                          className={`bd-row${t.key === current?.key ? ' on' : ''}`}
-                          onClick={() => setPicked(t.key)}
-                        >
-                          <Mark t={t} />
-                          <span>
-                            <b>{t.title}</b>
-                            {c === 'lined' ? (
-                              <small
-                                className={`all${lineSays(t, line).bad ? ' bad' : ''}`}
-                              >
-                                {lineSays(t, line).text}
-                              </small>
-                            ) : (
-                              <small>{noteOf(t, now)}</small>
-                            )}
-                          </span>
-                        </button>
-                      ))}
+                      {cols[c].filter((t) => !long.includes(t)).map(row)}
+                      {c === 'you' && (
+                        <LongRead list={long}>{long.map(row)}</LongRead>
+                      )}
                       {more.map((x) => (
                         <button
                           key={x.task_id}
@@ -516,29 +538,24 @@ export function BoardPage(props: {
                       {columns[c]} <small>{headOf(c).count}</small>
                       {headOf(c).note && <em>{headOf(c).note}</em>}
                     </h2>
-                    {cols[c].map((t) =>
-                      c === 'lined' ? (
-                        <LinedCard
-                          key={t.key}
-                          t={t}
-                          line={line}
-                          on={t.key === picked}
-                          onOpen={() => setPicked(t.key)}
-                        />
-                      ) : (
-                        <Card
-                          key={t.key}
-                          t={t}
-                          on={t.key === picked}
-                          kind={at === ALL ? kindOf(t, categories) : ''}
-                          now={now}
-                          online={props.online(t.device)}
-                          onOpen={() => setPicked(t.key)}
-                          onAct={(a) => act(t, a)}
-                          onEnd={(a) => end(t, a)}
-                        />
-                      ),
+                    {c === 'you' && (
+                      <LongRead list={long}>{long.map(card)}</LongRead>
                     )}
+                    {cols[c]
+                      .filter((t) => !long.includes(t))
+                      .map((t) =>
+                        c === 'lined' ? (
+                          <LinedCard
+                            key={t.key}
+                            t={t}
+                            line={line}
+                            on={t.key === picked}
+                            onOpen={() => setPicked(t.key)}
+                          />
+                        ) : (
+                          card(t)
+                        ),
+                      )}
                     {c === 'now' &&
                       extra.map((x) => (
                         <ExtraCard
@@ -806,12 +823,7 @@ function Card(props: {
   const { t, now } = props;
   const place = placeOf(t);
   const wait = place === 'you' ? waitOf(t) : undefined;
-  const says =
-    wait === 'major'
-      ? t.major
-      : wait === 'test' && t.ready
-        ? t.ready
-        : noteOf(t, now);
+  const says = cardText(t, now);
   const bad = wait === 'stopped' && t.halt?.why === 'error';
   const moving = movingText(t);
   if (moving)
@@ -937,6 +949,7 @@ function ThingDetail(props: {
               <Markdown text={t.text} />
             </div>
           )}
+          <TakenPart t={t} now={props.now} />
           {partsOf(t).map(([name, said]) => (
             <div key={name} className="bd-part">
               <b>{name}</b>
@@ -980,7 +993,14 @@ function ThingDetail(props: {
             </div>
           )}
           {!t.moving && (
-            <Acts list={main} onAct={props.onAct}>
+            <Acts
+              list={
+                t.settled
+                  ? [...main, ...more.filter((c) => c.act === 'open')]
+                  : main
+              }
+              onAct={props.onAct}
+            >
               {near.map((a, i) => (
                 <button
                   key={a.act}
@@ -1012,6 +1032,7 @@ function ThingDetail(props: {
               </button>
             </Acts>
           )}
+          {t.settled && <p className="bd-say">{backNote(t)}</p>}
           {place === 'finished' && (
             <p className="bd-say">
               {props.online ? `${endedText.before}。` : awayToEnd('done')}
@@ -1102,11 +1123,13 @@ function ThingDetail(props: {
                 onPick: () => void waits.act(a.act),
               })),
             { label: '改标题和说明', onPick: props.onEdit },
-            ...more.map((c) => ({
-              label: c.label,
-              danger: c.act === 'delete',
-              onPick: () => props.onAct(c.act),
-            })),
+            ...more
+              .filter((c) => !t.settled || c.act !== 'open')
+              .map((c) => ({
+                label: c.label,
+                danger: c.act === 'delete',
+                onPick: () => props.onAct(c.act),
+              })),
           ]}
           onClose={() => setMenu(null)}
         />

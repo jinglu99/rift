@@ -180,7 +180,22 @@ func TestATaskTakesWhatAnotherDeviceKeeps(t *testing.T) {
 	_, err = take(theirs.ID)
 	refused(t, "another boss's", err, "没有")
 
+	junction := l.project("desk", "junction", junctionRepo, "work")
+	apart := desk.next(t, junction, "换头图", protocol.TodoChange{})
+	_, err = take(apart.ID)
+	refused(t, "for a project that is not here", err, "不在这台设备上，要由那台做")
+
 	x := desk.next(t, desk.app, "首页换个颜色", protocol.TodoChange{Text: ptr("深一点")})
+	l.set(l.old, "desk", true)
+	l.set(l.hub, "desk", true)
+	_, err = take(x.ID)
+	refused(t, "an older one", err, "旧版，拿不过来")
+	l.set(l.old, "desk", false)
+	for _, id := range []string{apart.ID, x.ID} {
+		if got, there := l.stored("desk", id); !there || got.Moving != nil {
+			t.Errorf("%v %+v", there, got)
+		}
+	}
 	out, err := take(x.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -265,6 +280,10 @@ func TestWhatAnotherDeviceKeepsWaitsInLine(t *testing.T) {
 	desk.hands(t, 1)
 	desk.give(t, "首页加速", goesOn)
 	x := box.next(t, junction, "首页换头图", protocol.TodoChange{Text: ptr("换成秋天的")})
+	// The user took it back once: that only they end it goes along.
+	if _, err := box.opt.Store.ChangeTodo(ctx, x.ID, 0, func(t *protocol.Todo) error { t.Kept = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
 	give := protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: x.ID, Text: "换掉头图"}
 	out, err := l.boss("desk", give)
 	if err != nil {
@@ -272,7 +291,7 @@ func TestWhatAnotherDeviceKeepsWaitsInLine(t *testing.T) {
 	}
 	mentions(t, out, "已排队", x.ID)
 	got, here := l.stored("desk", x.ID)
-	if !here || !lined(got) || got.Text != "换成秋天的" || got.AddedBy != nil || got.Place == nil || got.Place.Name != "junction" {
+	if !here || !lined(got) || !got.Kept || got.Text != "换成秋天的" || got.AddedBy != nil || got.Place == nil || got.Place.Name != "junction" {
 		t.Errorf("desk has %v %+v", here, got)
 	}
 	eventuallyTrue(t, "box lets go of it", func() bool { _, still := l.stored("box", x.ID); return !still })

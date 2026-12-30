@@ -1,0 +1,17 @@
+/* 这块画板新加的：两块各自滚动，中间能拖动 */
+.rp.fix .rp-sec { min-height: 0; max-height: none; }
+.rp.fix .rp-sec.tasks { flex: 0 0 auto; }
+.rp.fix .rp-sec.talks { flex: 1 1 0; border-top: 0; }
+.rp-split { position: relative; z-index: 2; flex: none; height: 0; border-top: .5px solid var(--color-separator); cursor: row-resize; }
+.rp-split::after { content: ''; position: absolute; top: -1px; right: 0; left: 0; height: 2px; background: transparent; }
+.rp-split.hot::after { background: var(--color-border-strong); }
+.rp-split.drag::after { background: var(--color-ink-3); }
+.ptr { position: absolute; z-index: 5; width: 26px; height: 26px; margin: -13px 0 0 -13px; }
+.tip { position: absolute; z-index: 5; padding: 4px 9px; border-radius: 7px; background: #0f0f0f; color: #fff; font: 500 12px/18px var(--font-sans); white-space: nowrap; }
+.rp-talk .n { min-width: 18px; padding: 0 5px; border-radius: 9px; background: #3565b5; color: #fff; font: 600 11px/18px var(--font-sans); text-align: center; }
+/* 手机 */
+.psheet.two { display: flex; flex-direction: column; padding-bottom: 0; }
+.psheet.two .up { flex: none; overflow: hidden; } .psheet.two .down { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.psheet.one { overflow: hidden; }
+.pbar { position: absolute; right: 0; bottom: 0; left: 0; display: flex; align-items: center; gap: 10px; min-height: 84px; padding: 0 20px 26px; border-top: 1px solid var(--sep); background: var(--surface); font-size: 17px; font-weight: 700; } .pbar small { flex: 1; font-weight: 400; } .pbar .un { width: 8px; height: 8px; border-radius: 50%; background: #3565b5; }
+.ph .pn { flex: none; min-width: 20px; padding: 0 6px; border-radius: 10px; background: #3565b5; color: #fff; font: 600 12px/20px var(--font-sans); text-align: center; }

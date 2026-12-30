@@ -267,7 +267,7 @@ func (m *Manager) takeFrom(ctx context.Context, from protocol.Task, me kin, id s
 			return &UserError{"这件事在「" + d.Info.Name + "」上，它的项目「" + place.Name + "」不在这台设备上，要由那台做"}
 		}
 	}
-	return m.takeThing(ctx, from, me, d, id, func(t *protocol.Todo) { t.Project, t.TaskID = dir, from.ID })
+	return m.takeThing(ctx, from, me, d, id, func(t *protocol.Todo) { t.Project, t.TaskID, t.Kept = dir, from.ID, false })
 }
 
 // bringHome puts something another device keeps on the board of the boss, free as it was. dir is its project here, if any.

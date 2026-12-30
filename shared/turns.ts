@@ -74,7 +74,8 @@ export function turnEnds(
   let last: string | undefined;
   for (const t of ended) {
     while (i < items.length) {
-      const n = Number(items[i].key);
+      // What was taken off the board in a turn goes above when that ended, unlike what was given away.
+      const n = Number(items[i].key.replace(/^settled:/, ''));
       if (Number.isNaN(n)) {
         i++;
         continue;

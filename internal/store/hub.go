@@ -203,7 +203,8 @@ func (s *Store) SetCard(ctx context.Context, id string, c protocol.TaskCard) (pr
 	if err != nil {
 		return c, fmt.Errorf("encode card: %w", err)
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO task_cards (task_id, data) VALUES (?,?) ON CONFLICT (task_id) DO UPDATE SET data=excluded.data`, id, string(data)); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO task_cards (task_id, data) VALUES (?,?) ON CONFLICT (task_id) DO UPDATE SET data=
+		CASE WHEN json_extract(data, '$.shown') IS NULL THEN excluded.data ELSE json_set(excluded.data, '$.shown', json(json_extract(data, '$.shown'))) END`, id, string(data)); err != nil {
 		return c, fmt.Errorf("store card: %w", err)
 	}
 	return c, nil

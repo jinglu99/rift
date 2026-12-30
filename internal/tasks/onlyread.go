@@ -159,6 +159,12 @@ func forPeople(root, rel string) bool {
 	if paperKinds[path.Ext(name)] && (len(parts) == 1 || slices.ContainsFunc(parts[:len(parts)-1], func(p string) bool { return paperPlaces[strings.ToLower(p)] })) {
 		return true
 	}
+	// A drawing written by hand has the same parts, but none of the notes the tool keeps on this computer.
+	if len(parts) > 4 && parts[0] == "design" && parts[3] == "project" {
+		if f, err := os.Lstat(filepath.Join(root, "design", parts[1], parts[2], "project", "canvas.json")); err == nil && f.Mode().IsRegular() {
+			return true
+		}
+	}
 	for d := path.Dir(rel); d != "." && d != "/"; d = path.Dir(d) {
 		// It is on this computer only: git does not keep it.
 		if f, err := os.Lstat(filepath.Join(root, filepath.FromSlash(d), ".artifact.json")); err == nil && f.Mode().IsRegular() {

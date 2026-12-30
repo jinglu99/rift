@@ -499,9 +499,12 @@ func (m *Manager) fetchThing(ctx context.Context, me kin, h protocol.TodoHandove
 	t.Moving, t.Queue, t.Ask, t.ReplacedBy, t.Card, t.Clash, t.Halt = nil, nil, nil, nil, nil, nil, nil
 	t.Column, t.Shows, t.Wait, t.LastTaskID, t.DoneAt = "", "", "", "", ""
 	// It has to be free, and agreed to when it is major.
+	kept := t.Kept
 	if err := takeable(&t, false); err != nil {
 		return t, nil, err
 	}
+	// Until something is at it again only the user ends what they took back.
+	t.Kept = kept && h.Ask == protocol.HandoverTake
 	t.Approved = t.Approved && t.Major != ""
 	if t.CategoryID != me.category {
 		t.CategoryID = ""

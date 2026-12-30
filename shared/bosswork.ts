@@ -9,7 +9,7 @@ import {
   waitOf,
   waitText,
 } from './board';
-import type { Boss } from './bosses';
+import { type Boss, STAYS } from './bosses';
 import { type Ended, isEnded } from './ended';
 import { isCut } from './cutoff';
 import { type Hands, handsOf, lineOrder, stopsOf } from './line';
@@ -77,6 +77,7 @@ export function bossWork(
   boards: Boards,
   online: (device: string) => boolean,
   ended: Ended = {},
+  now = new Date(),
 ): BossWork {
   const places = taskPlaces(boards);
   const thingOf = (t: DeviceTask) => places.get(t.id);
@@ -120,6 +121,14 @@ export function bossWork(
     const thing = thingOf(t);
     return !!thing && isEnded(ended, thing);
   };
+  // What was taken away for the user of late, which they are to see and may take back.
+  const wasTaken = (t: DeviceTask) => {
+    const thing = thingOf(t);
+    return (
+      !!thing?.settled &&
+      now.getTime() - Date.parse(thing.done_at || thing.updated_at) < STAYS
+    );
+  };
 
   const later = (x: DeviceTask, y: DeviceTask) => at(y) - at(x);
   const yours = all
@@ -132,7 +141,10 @@ export function bossWork(
   const finished = all.filter(isFinished).sort(later);
   // What the user has just ended is below its boss, however long ago its task was at it.
   const others = all.filter(
-    (t) => (shown.has(t) || wasEnded(t)) && !isYours(t) && !isFinished(t),
+    (t) =>
+      (shown.has(t) || wasEnded(t) || wasTaken(t)) &&
+      !isYours(t) &&
+      !isFinished(t),
   );
   const going = others.filter((t) => online(t.device) && goes(t));
   const away = others.filter((t) => !online(t.device) && t.status !== 'idle');

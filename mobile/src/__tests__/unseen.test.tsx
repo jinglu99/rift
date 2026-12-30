@@ -551,3 +551,59 @@ it('goes along again when nothing was missed in the background', async () => {
   expect(screen.queryByTestId('target')).toBeNull();
   expect(screen.queryByText('回到最新')).toBeNull();
 });
+
+describe('what was on screen as a whole', () => {
+  const said = (f: Fake) =>
+    f.client.setSeen.mock.calls
+      .map(([, , req]) => req.shown)
+      .filter((shown) => !!shown)
+      .flat();
+  const place = async (text: string, y: number, height: number) =>
+    fireEvent(screen.getByText(text), 'layout', {
+      nativeEvent: { layout: { x: 0, y, width: 390, height } },
+    });
+  const show = async (events: Event[], over: Partial<Task>) => {
+    const f = await open(events, over);
+    await fireEvent(feed(), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } },
+    });
+    await fireEvent(feed(), 'contentSizeChange', 390, 3000);
+    return f;
+  };
+
+  it('is told of what a boss gave away, once each reply was', async () => {
+    const events = talk();
+    const f = await show(events, { parent_task_id: 'b1' });
+    await place('答二', 900, 400);
+    await place('答三', 1300, 1000);
+    await found(900);
+    // In sight are 820 to 1420: all of one reply, and how the next begins.
+    await fireEvent.scroll(feed(), moved(820, 3000));
+    await wait(1_100);
+    expect(said(f)).toEqual([events[2].seq]);
+    await fireEvent.scroll(feed(), moved(1750, 3000));
+    await wait(1_100);
+    expect(said(f)).toEqual([events[2].seq, events[3].seq]);
+    await wait(5_000);
+    expect(said(f)).toHaveLength(2);
+  });
+
+  it('is not told while the app is in the background, or of any other task', async () => {
+    app = fakeAppState();
+    const events = talk();
+    const f = await show(events, { parent_task_id: 'b1' });
+    await app.set('background');
+    await place('答二', 900, 400);
+    await found(900);
+    await fireEvent.scroll(feed(), moved(820, 3000));
+    await wait(5_000);
+    expect(said(f)).toEqual([]);
+
+    const own = await show(talk(), {});
+    await place('答二', 900, 400);
+    await found(900);
+    await fireEvent.scroll(feed(), moved(820, 3000));
+    await wait(5_000);
+    expect(said(own)).toEqual([]);
+  });
+});

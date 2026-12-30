@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -365,6 +366,9 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	case protocol.HubTodoChange:
 		if req.Todo != nil && req.Todo.ReplacedBy != nil {
 			return m.replaceAnywhere(ctx, from, me, said, req)
+		}
+		if req.Todo != nil && req.Todo.Said != nil {
+			return m.hubSettle(ctx, from, me, req)
 		}
 		if _, err := m.opt.Store.Todo(ctx, req.TodoID); errors.Is(err, store.ErrNoTodo) && m.opt.Peers != nil {
 			return m.farDo(ctx, from, me, said, req.TodoID, req)
@@ -970,6 +974,15 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	}
 	if req.TodoID == "" && !req.OffBoard && (me.bossy() || me.device != "" && req.Title != "") {
 		return child, m.boardWork(ctx, from, me, child, dir, req.Title)
+	}
+	if name := strings.TrimSpace(req.Title); req.TodoID == "" && name != "" && written(protocol.TodoChange{Title: &name}) == nil {
+		// With nothing on the board, the user knows it by this alone.
+		named, err := m.SetTitle(ctx, child.ID, name)
+		if err != nil {
+			log.Printf("task %s: call it what its boss does: %v", child.ID, err)
+			return child, nil
+		}
+		return named, nil
 	}
 	return child, nil
 }

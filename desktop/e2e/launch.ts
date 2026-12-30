@@ -227,6 +227,8 @@ export const admin = { login: 'jinglu', password: 'correct horse' };
 const fastHash = { RIFT_TEST_PASSWORD_ITERATIONS: '1000' };
 // Shares and removals reach other devices within a second instead of a minute.
 const trustRefresh = '--trust-refresh=500ms';
+// What was read goes from the board after seconds instead of ten minutes.
+const readWait = '--read-wait=3s';
 
 // A rift-server with a fake Tailscale API and a fake tailnet shared by every device in the test.
 export type Network = {
@@ -343,7 +345,7 @@ async function startNetwork(
       const start = () =>
         startDevice(
           home,
-          ['--fake-tailnet', tailnet, '--name', name, trustRefresh],
+          ['--fake-tailnet', tailnet, '--name', name, trustRefresh, readWait],
           procs,
         );
       const d: AddedDevice = {
@@ -402,6 +404,7 @@ export async function launch({
         '--name',
         'desk',
         trustRefresh,
+        readWait,
         ...riftdArgs,
       ],
       procs,

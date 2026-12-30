@@ -66,6 +66,8 @@ type Info struct {
 	RefersTodos bool `json:"refers_todos,omitempty"`
 	// HandsTodos means that others can have what is on its board for the asking (decision 0281).
 	HandsTodos bool `json:"hands_todos,omitempty"`
+	// Settles means that a boss on another device can take away what it keeps by the user's words (decision 0271).
+	Settles bool `json:"settles,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

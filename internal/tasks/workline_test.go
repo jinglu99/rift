@@ -318,6 +318,33 @@ func TestTheUserChangesTheOrder(t *testing.T) {
 	}
 }
 
+// What takes a place and is on no board goes by the title its boss gave it, not by how what it is told begins.
+func TestWorkOffTheBoardGoesByTheTitleOfTheBoss(t *testing.T) {
+	b := newLine(t, 1)
+	off := func(r *protocol.AgentHubRequest) { r.OffBoard = true }
+	shown := func() string {
+		h := b.atHand(t)
+		if len(h.Busy) != 1 {
+			return ""
+		}
+		return h.Busy[0].Title
+	}
+	b.give(t, "合并这一批", goesOn, off)
+	if got := shown(); got != "合并这一批" {
+		t.Fatalf("begun at once it is called %q", got)
+	}
+	first := b.workers(t)[0].ID
+	b.give(t, "检查安装包", goesOn, off)
+	b.waitStreaming(t, first)
+	if err := b.m.Interrupt(context.Background(), first); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "what waited begins under its title", func() bool { return shown() == "检查安装包" })
+	if renamed, err := b.opt.Store.Renamed(context.Background(), first); err != nil || !renamed {
+		t.Errorf("its agent may call it something else: %v %v", renamed, err)
+	}
+}
+
 func TestTheUserWaitsForNoRoom(t *testing.T) {
 	b := newLine(t, 1)
 	b.give(t, "首页加速", goesOn)

@@ -7,6 +7,9 @@ import (
 	"rift/internal/protocol"
 )
 
+// mostShown is how many replies a client may say at once that the user has seen.
+const mostShown = 100
+
 // SetSeen records what the task's creator has looked at, for all their clients. It only moves forward, and never past
 // how the task is now: a mark that comes late or from a clock that is ahead must not hide what is new (decision 0191).
 func (m *Manager) SetSeen(ctx context.Context, id string, req protocol.SetSeenRequest) (protocol.Task, error) {
@@ -39,6 +42,15 @@ func (m *Manager) SetSeen(ctx context.Context, id string, req protocol.SetSeenRe
 		if saved, err = m.opt.Store.SetRead(ctx, id, read); err != nil {
 			return protocol.Task{}, err
 		}
+	}
+	if len(req.Shown) > 0 {
+		if len(req.Shown) > mostShown {
+			return protocol.Task{}, &UserError{"一次说得太多"}
+		}
+		if err := m.opt.Store.AddShown(ctx, id, req.Shown); err != nil {
+			return protocol.Task{}, err
+		}
+		m.readSoon()
 	}
 	if saved.SeenAt != t.t.SeenAt || saved.OpenedAt != t.t.OpenedAt || saved.ReadTo != t.t.ReadTo {
 		m.stored(t, saved)
