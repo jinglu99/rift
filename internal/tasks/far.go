@@ -537,6 +537,10 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 	case protocol.HubTodos:
 		ans.Text, err = m.hubTodosHere(ctx, me, req)
 	case protocol.HubTodoChange:
+		if c.Words != nil {
+			ans.Title, err = m.settleHere(ctx, from, me, req.TodoID, req.Todo, *c.Words)
+			return ans, err
+		}
 		ans.Text, err = m.hubTodoChange(ctx, from, me, req.TodoID, req.Todo)
 	case protocol.HubDevices:
 		tools := m.tools(ctx)
@@ -641,7 +645,7 @@ func (m *Manager) hasHere(ctx context.Context, me kin, id string) protocol.HubAn
 		return protocol.HubAnswer{Found: true, Title: t.Title}
 	}
 	if t, err := m.visibleTodo(ctx, me, id); err == nil {
-		return protocol.HubAnswer{Found: true, Title: t.Title}
+		return protocol.HubAnswer{Found: true, Title: m.thingOf(ctx, t).title, TaskID: t.TaskID}
 	}
 	return protocol.HubAnswer{}
 }

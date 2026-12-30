@@ -60,7 +60,7 @@ func (p peerOf) List() []protocol.Device {
 	}
 	for _, n := range []string{"desk", "box", "rack"} {
 		if n != p.me && p.l.devs[n] != nil && !p.l.gone[n] {
-			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n], TellsAskers: !p.l.old[n], TellsProjects: !p.l.old[n], MakesProjects: !p.l.old[n], Queues: !p.l.old[n]}})
+			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n], TellsAskers: !p.l.old[n], TellsProjects: !p.l.old[n], MakesProjects: !p.l.old[n], Queues: !p.l.old[n], Settles: !p.l.old[n]}})
 		}
 	}
 	return out

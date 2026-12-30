@@ -537,8 +537,8 @@ func (s *Store) events(ctx context.Context, query, taskID string, since int64, l
 	return out, err
 }
 
-func (s *Store) eachEvent(ctx context.Context, query, taskID string, since int64, limit int, f func(protocol.Event)) error {
-	rows, err := s.db.QueryContext(ctx, query, taskID, since, limit)
+func (s *Store) eachEvent(ctx context.Context, query, taskID string, since int64, limit int, f func(protocol.Event), more ...any) error {
+	rows, err := s.db.QueryContext(ctx, query, append([]any{taskID, since, limit}, more...)...)
 	if err != nil {
 		return fmt.Errorf("list events: %w", err)
 	}

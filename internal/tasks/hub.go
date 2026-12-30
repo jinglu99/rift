@@ -340,6 +340,9 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 			return m.farDo(ctx, from, me, said, req.TaskID, req)
 		}
 	case protocol.HubTodoChange:
+		if req.Todo != nil && req.Todo.Said != nil {
+			return m.hubSettle(ctx, from, me, req)
+		}
 		if _, err := m.opt.Store.Todo(ctx, req.TodoID); errors.Is(err, store.ErrNoTodo) && m.opt.Peers != nil {
 			return m.farDo(ctx, from, me, said, req.TodoID, req)
 		}

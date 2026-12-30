@@ -122,10 +122,11 @@ var hubTools = []map[string]any{
 	tool(ChangeTodoName, "Change something on the board: say more about it, say how the user can try what was done (ready), or that it is over. Only the user approves what is major, takes up what they put aside, or decides that something is not to be done. "+todoWords,
 		todoProps(map[string]any{
 			"todo_id":     text("Its id, such as todo_1a2b"),
-			"state":       map[string]any{"type": "string", "enum": []string{string(protocol.TodoNext), string(protocol.TodoLater), string(protocol.TodoDone)}, "description": "next puts back what you were doing, later puts aside what an agent added, done says that nothing is left to do; the user still has a look before it is over"},
+			"state":       map[string]any{"type": "string", "enum": []string{string(protocol.TodoNext), string(protocol.TodoLater), string(protocol.TodoDone)}, "description": "next puts back what you were doing, later puts aside what an agent added, done says that nothing is left to do; the user still has a look before it is over, unless said has their own words"},
 			"ready":       text("How the user can try or look at it, step by step, for someone who does not read code; it then waits for them. For work given by a boss only the boss writes it, once it is checked and the user can really try it"),
 			"result":      text("What came of it, as the user notices it"),
 			"major":       text("Why the user has to agree first, when you find that it is major after all"),
+			"said":        text("Only for a boss: the user's own words in this conversation that settle this one thing, copied letter for letter, so that they need not click as well. With state done they are content with it (and, where code changed, have tried it), with later they do not want it now. Rift looks them up: only what the user typed after you told them of the result counts, and no question, no yes with a but, and nothing that may be about another thing. When it is refused, ask the user in one sentence"),
 			"replaced_by": text("Only for a boss: the id of the thing that is done instead of this one, which then is over; say why in note. What the user added or put aside ends only when they agree, which Rift asks them on the board"),
 		}), "todo_id"),
 	tool(TakeTodoName, "Do something from the board yourself: it is then yours, and no other task takes it. Fails when somebody was faster.", map[string]any{"todo_id": text("Its id, such as todo_1a2b")}, "todo_id"),
