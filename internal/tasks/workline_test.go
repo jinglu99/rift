@@ -812,7 +812,8 @@ func TestWhatIsKnownToHaveBegunIsNotMadeAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventuallyTrue(t, "box is asked, and has no such task", func() bool { return strings.Contains(desk.at(t, id).Queue.Stuck, "还没说开始了没有") })
-	if err := desk.opt.Store.PutAway(ctx, store.Away{TaskID: task, ParentID: desk.boss.ID, DeviceID: "d_box", Title: "会员年付"}); err != nil {
+	if err := desk.m.TakeReport(ctx, "d_box", protocol.HubReport{ID: "r_1", ParentTaskID: desk.boss.ID, Text: "写好了",
+		From: protocol.MessageFrom{TaskID: task, Title: "会员年付", Kind: protocol.MessageDone}}); err != nil {
 		t.Fatal(err)
 	}
 	eventuallyTrue(t, "it is no longer in line", func() bool {

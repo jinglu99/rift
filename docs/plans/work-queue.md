@@ -139,7 +139,7 @@
 | 没能开始的原因 | `queue.stuck`，直接显示 |
 | 取消了排队的 | `queue.off`，放在「接下来」；完整要求在 `queue.start.request.text`，排着的也一样 |
 | 调先后、取消、放回 | `routes.moveTodo(device, id, {version, move})`，`move` 是 `first`、`up`、`down`、`off`、`on`；回答是改好的那件 |
-| 现在就做 | 原来的 `routes.startTodo`；会变成几件用 `busy.length + 1` |
+| 现在就做 | 原来的 `routes.startTodo`；会变成几件用 `busy.length + 1`。另一台设备可能已经开始时，它先去核对，问不到就报错，直接显示报错的文字；核对出已经在做，回答里 `state` 是 `doing`，没有 `task_id` |
 | 停下的卡片 | `hands[].stops[]`：`why` 是 `spent`（`agent`、`until`、`resets`）、`failing`（`tasks`）、`user` |
 | 「接着开始」、先停着 | `routes.setQueue(device, category, true / false)`，`device` 是总管住的那台；设置里的开关读 `Category.queue_off` |
 | 对话里“在排队” | 工具的回答以“已排队：todo_…”开头，和“已派出：t_…”并列；按编号到任务板上找现在怎样 |
@@ -191,11 +191,12 @@
 - 总管搬家后不自动接手：上限只有它住的那台数得清。先停下，告诉新的总管重新派，等第 2 步能管别的设备上的事再自动接手。
 - `start_task` 的 `task_id`（让原来的任务接着做）这一轮没做，只拦住重复派。
 - “有新版等着装时先不开新的”没做：正在等用户批准的任务也算忙，会让排队一直停着，和“有空位就开工”冲突。
-- 告诉总管没能开始，每件只叫醒一次；之后原因变了，看任务板。
+- 告诉总管没能开始，每件只叫醒一次；之后原因变了，看任务板。只有“不确定派成了没有”会再叫一次，因为 Rift 不会再替它核对。
+- 正在核对另一台设备时变成重大的，要求仍留在 `queue` 里；用户批准后回到队里，先核对再开。
+- 用户任务板上已有的事，总管带着 `todo_id` 又写了 `off_board`，仍然留在任务板上。
 
 ## 13. 没核实的
 
-- **测试一条都没跑过**，只编译、跑过 `go vet` 和 `gofmt`。TypeScript 那几处没有跑类型检查，这台设备没装 node。
-- **额度用完的真实报错**：没有真的触发过。说法取自这台设备上装的程序里的文字：Claude Code 2.1.348 有 “You've hit your limit”“You've hit your usage limit”“You're out of extra usage”“You're out of usage credits”和 “resets”；Antigravity 有 “You've reached your quota limit. Resets %s.”“You have exhausted your quota on this model.”“Your AI credits balance is too low to continue.”。从 Rift 收到时是不是原样、带不带恢复时间，要等真的用完一次才知道。Claude Code 另有 `rate_limit_event` 消息，带恢复时间，格式没核实，没有用。
+- **额度用完的真实报错**：没有真的触发过。说法取自程序里的文字，2026-12-30 又对过 Claude Code 2.1.336 自己的清单和 Antigravity 1.6.6 的更新说明，补上了“You've reached your … limit”“Your org is out of usage”“prepaid balance is insufficient”。Claude Code 2.1.348 有 “You've hit your limit”“You've hit your usage limit”“You're out of extra usage”“You're out of usage credits”和 “resets”；Antigravity 有 “You've reached your quota limit. Resets %s.”“You have exhausted your quota on this model.”“Your AI credits balance is too low to continue.”。从 Rift 收到时是不是原样、带不带恢复时间，要等真的用完一次才知道。Claude Code 另有 `rate_limit_event` 消息，带恢复时间，格式没核实，没有用。供应商自己的限额报错见过真的（“API Error: Request rejected (429) · …已达到 … 使用上限…”），各家写法不同，不认，靠“连着 2 件”停下。
 - 图是照现有样式画的静态图，只在 Firefox 里看过；没跑 Open Artifacts 的检查，这台设备没有。
 - end-button-out 的图在另一台设备上，没看到原图，「结束」按钮按记录画。右侧栏里排队的几件先不带引用按钮：引用现在按任务认，还没开始的没有任务。
