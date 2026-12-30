@@ -92,7 +92,7 @@ func TestTheUserSeesWhereAProjectGoesBeforeItIsMade(t *testing.T) {
 		t.Fatalf("no plan on %+v", ev)
 	}
 	want.Device = ev.NewProject.Device
-	if *ev.NewProject != want || ev.Auto || ev.Input["path"] != want.Place {
+	if *ev.NewProject != want || ev.Auto || ev.Input["path"] != "新建项目「读书笔记」，放在「"+want.Device+"」的 "+want.Place+"，归小北管" {
 		t.Errorf("shown %+v, input %v", *ev.NewProject, ev.Input)
 	}
 	gone(t, dir)
@@ -121,6 +121,20 @@ func TestTheUserSeesWhereAProjectGoesBeforeItIsMade(t *testing.T) {
 	b.wait(t, b.boss.ID, protocol.TaskIdle)
 	if _, err := b.call(b.boss.ID, newOne(protocol.NewProject{Name: "读书笔记", Folder: "reading-notes"})); !isUserError(err) {
 		t.Errorf("made on an old yes: %v", err)
+	}
+	gone(t, dir)
+
+	// Nor one whose agent is gone before it could call.
+	b.consents(t, b.boss.ID, newOne(notes))
+	b.send(t, b.boss.ID, "[[crash]]")
+	eventuallyTrue(t, "the agent is gone", func() bool {
+		x, err := b.m.Task(ctx, b.boss.ID)
+		return err == nil && x.Status != protocol.TaskRunning && x.Status != protocol.TaskIdle
+	})
+	b.send(t, b.boss.ID, "在吗")
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
+	if _, err := b.call(b.boss.ID, newOne(notes)); !isUserError(err) {
+		t.Errorf("made on a yes to an agent that is gone: %v", err)
 	}
 	gone(t, dir)
 

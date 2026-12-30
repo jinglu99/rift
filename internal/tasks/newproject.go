@@ -297,9 +297,9 @@ func (m *Manager) lookFirst(t *task, sess agent.Session, ev protocol.Event, req 
 		} else {
 			ev.NewProject = &plan
 			t.pending[ev.RequestID] = pendingReq{tool: ev.Tool, input: ev.Input, plan: &plan}
-			// A client from before knows nothing of the plan and shows this.
+			// A client from before knows nothing of the plan; of what the tool is given it shows path alone.
 			ev.Input = maps.Clone(ev.Input)
-			ev.Input["device"], ev.Input["path"] = plan.Device, plan.Place
+			ev.Input["path"] = "新建项目「" + plan.Name + "」，放在「" + plan.Device + "」的 " + plan.Place + "，归" + plan.Boss + "管"
 			if err = m.emit(ctx, t, ev); err == nil {
 				err = m.setStatus(ctx, t, protocol.TaskWaiting, "")
 			}

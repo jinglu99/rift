@@ -98,6 +98,8 @@ func (t *task) dropPending() {
 		}
 	}
 	t.pending = map[string]pendingReq{}
+	// What the user agreed to have made was for that process to make.
+	t.projectOK, t.looking = nil, nil
 }
 
 // expireAll settles the open requests of a process that is gone. Caller holds t.mu.
