@@ -26,6 +26,7 @@ export type Look =
 
 export type PanelRow = {
   task: DeviceTask;
+  name: string;
   look: Look;
   text: string;
   bad?: boolean;
@@ -33,7 +34,7 @@ export type PanelRow = {
   act?: { does: 'settle' | 'goOn' | 'open'; label: string };
 };
 
-type About = {
+export type About = {
   boss: Boss;
   online: (device: string) => boolean;
   deviceName: (device: string) => string;
@@ -62,6 +63,7 @@ export function panelRow(r: BossRow, p: About): PanelRow {
   const place = [!here && `在「${name}」上`, talk && `「${talk.title}」里派的`];
   const says = (look: Look, text: string, more: Partial<PanelRow> = {}) => ({
     task,
+    name: r.name,
     look,
     text: [...place, text].filter(Boolean).join(' · '),
     ...more,
@@ -69,6 +71,7 @@ export function panelRow(r: BossRow, p: About): PanelRow {
   if (!p.online(task.device) && task.status !== 'idle')
     return {
       task,
+      name: r.name,
       look: 'away',
       text: `在「${name}」上，离线了，连上后自动更新`,
     };

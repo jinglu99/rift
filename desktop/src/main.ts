@@ -1117,13 +1117,20 @@ app.whenReady().then(() => {
   ipcMain.handle('rift:panels-close', (_e, key: unknown) =>
     panelWindows.close(String(key)),
   );
-  ipcMain.handle('rift:panels-open-task', (_e, key: unknown) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-    mainWindow.webContents.send('rift:open-task', String(key));
-  });
+  ipcMain.handle(
+    'rift:panels-open-task',
+    (_e, key: unknown, quote: unknown) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      mainWindow.webContents.send(
+        'rift:open-task',
+        String(key),
+        quote === undefined ? undefined : String(quote),
+      );
+    },
+  );
   ipcMain.handle('rift:panels-list', () => panelWindows.keys());
   ipcMain.handle('rift:panels-ready', (_e, key: unknown) =>
     panelWindows.ready(String(key)),

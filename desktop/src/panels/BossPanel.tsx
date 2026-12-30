@@ -36,6 +36,16 @@ export type BossSide = {
   // Each resolves with why it was not done, or null.
   settle: (t: Thing) => Promise<string | null>;
   goOn: (t: DeviceTask) => Promise<string | null>;
+  // The devices that are away, by name: what is on them may not be here.
+  away: string[];
+};
+
+// Quoting is what the button that has a message be about a task needs (decision 0262).
+export type WorkQuoting = {
+  has: (t: DeviceTask) => boolean;
+  toggle: (r: BossRow) => void;
+  // Why none can be quoted now, or ''.
+  why: string;
 };
 
 // bossCall is what the button that opens the page says while it is closed.
@@ -58,10 +68,11 @@ export function BossPanel(props: {
   // Why no other talk can begin now, or ''.
   blocked: string;
   onTalkAside: () => void;
+  quoting: WorkQuoting;
   // Called when the user goes to another conversation from here.
   onLeave: () => void;
 }) {
-  const { side, on } = props;
+  const { side, on, quoting } = props;
   const { boss, work } = side;
   const { deviceName, doing, online, open } = useContext(OtherTasks);
   const [allFinished, setAllFinished] = useState(false);
@@ -103,6 +114,9 @@ export function BossPanel(props: {
             ? side.settle(r.thing)
             : side.goOn(r.task)
         }
+        quoted={quoting.has(r.task)}
+        noQuote={quoting.why}
+        onQuote={() => quoting.toggle(r)}
       />
     );
   };
@@ -149,7 +163,7 @@ export function BossPanel(props: {
           <LookIcon look={look} />
           <span className="grow">
             <i>{label}</i>
-            {!open && rows.map((r) => r.task.title).join('、')}
+            {!open && rows.map((r) => r.name).join('、')}
           </span>
           <Chevron open={open} />
         </button>
@@ -252,8 +266,11 @@ function WorkRow(props: {
   row: PanelRow;
   onOpen: () => void;
   act: () => Promise<string | null>;
+  quoted: boolean;
+  noQuote: string;
+  onQuote: () => void;
 }) {
-  const { task: t, look, text, bad, act } = props.row;
+  const { task: t, name, look, text, bad, act } = props.row;
   // It stays off once it was done, until what comes of it is here.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -272,10 +289,10 @@ function WorkRow(props: {
   const line = error || text;
   return (
     <div className={`rp-row look-${look}`}>
-      <button className="rp-open" title={t.title} onClick={props.onOpen}>
+      <button className="rp-open" title={name} onClick={props.onOpen}>
         <LookIcon look={look} />
         <span className="grow">
-          <b>{t.title}</b>
+          <b>{name}</b>
           <small
             className={bad || error ? 'bad' : undefined}
             role={error ? 'alert' : undefined}
@@ -284,23 +301,46 @@ function WorkRow(props: {
             {line}
           </small>
         </span>
-        {!act && <Icon name="chevron" />}
       </button>
-      {act && (
-        <button
-          className="btn sm secondary"
-          aria-label={`${act.label}：${t.title}`}
-          disabled={busy}
-          onClick={act.does === 'open' ? props.onOpen : () => void run()}
-        >
-          {act.label}
-        </button>
-      )}
+      <button
+        className="rp-q"
+        aria-label={`引用：${name}`}
+        aria-pressed={props.quoted}
+        title={
+          props.noQuote ||
+          (props.quoted ? '取消引用' : '引用，在这段对话里说这件事')
+        }
+        disabled={!!props.noQuote}
+        onClick={props.onQuote}
+      >
+        <Icon name="quote" />
+      </button>
+      <span className="rp-end">
+        {act ? (
+          <button
+            className="btn sm secondary"
+            aria-label={`${act.label}：${name}`}
+            disabled={busy}
+            onClick={act.does === 'open' ? props.onOpen : () => void run()}
+          >
+            {act.label}
+          </button>
+        ) : (
+          <button
+            className="rp-go"
+            tabIndex={-1}
+            aria-hidden
+            onClick={props.onOpen}
+          >
+            <Icon name="chevron" />
+          </button>
+        )}
+      </span>
     </div>
   );
 }
 
-function LookIcon({ look }: { look: Look }) {
+export function LookIcon({ look }: { look: Look }) {
   switch (look) {
     case 'asks':
       return (

@@ -344,7 +344,12 @@ describe('the line about what was given away', () => {
 });
 
 describe('BossPanel', () => {
-  const draw = (tasks: DeviceTask[], blocked = '', boards: Boards = {}) => {
+  const draw = (
+    tasks: DeviceTask[],
+    blocked = '',
+    boards: Boards = {},
+    noQuote = '',
+  ) => {
     const { b, w } = see(tasks, boards);
     return renderToStaticMarkup(
       <OtherTasks.Provider
@@ -367,7 +372,9 @@ describe('BossPanel', () => {
             onAct: () => {},
             settle: async () => null,
             goOn: async () => null,
+            away: [],
           }}
+          quoting={{ has: (t) => t.id === 'x', toggle: () => {}, why: noQuote }}
           on="talk"
           blocked={blocked}
           onTalkAside={() => {}}
@@ -388,6 +395,32 @@ describe('BossPanel', () => {
     const out = draw([t('d1'), t('d2', { hours: 2 }), talk('talk')]);
     expect(out).toContain('<i>刚结束 2 件</i>d1、d2');
     expect(out).toMatch(/aria-current="true"[^>]*>.*talk/);
+  });
+
+  it('goes by the names on the board, in the rows as well as in the lines', () => {
+    const out = draw([t('x')], '', ready('x', { title: '付款页改版' }));
+    expect(out).toContain('<b>付款页改版</b>');
+    expect(out).toContain('aria-label="没问题：付款页改版"');
+    const done = draw(
+      [t('x')],
+      '',
+      ready('x', { title: '付款页改版', column: 'done', state: 'done' }),
+    );
+    expect(done).toContain('<i>刚结束 1 件</i>付款页改版');
+  });
+
+  it('has a button for each task to quote it, but none for a talk', () => {
+    const tasks = [
+      t('x', { status: 'running' }),
+      t('y', { status: 'error' }),
+      talk('talk'),
+    ];
+    const out = draw(tasks);
+    expect(out).toMatch(/aria-label="引用：x" aria-pressed="true"/);
+    expect(out).toMatch(/aria-label="引用：y" aria-pressed="false"/);
+    expect(out).not.toContain('引用：talk');
+    const off = draw(tasks, '', {}, '设备离线');
+    expect(off).toMatch(/title="设备离线" disabled=""/);
   });
 
   it('shows no branch, and cannot begin a talk while the device is away', () => {

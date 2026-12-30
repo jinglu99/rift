@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { launchWeb, loginWeb, riftdCall } from './launch';
+import { launchWeb, loginWeb, openSettings, riftdCall } from './launch';
 import type { Event, Task } from '../../shared/types';
 
 let close: (() => Promise<void>) | undefined;
@@ -264,4 +264,116 @@ test('a message goes once however often it is sent, and is kept when it could no
   await input.press('Enter');
   await expect(page.locator('.me', { hasText: '等你上线' })).toHaveCount(1);
   await expect(input).toHaveValue('');
+});
+
+// begin has 小北 look after the project and give two things away, and tells their ids by their names on the board.
+async function withWork(page: Page, socket: string) {
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '展开没有总管的项目' }).click();
+  await page.getByRole('button', { name: 'proj归小北' }).click();
+  await page.getByRole('button', { name: '让小北开始工作' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  const box = page.getByLabel('消息', { exact: true });
+  const ids: Record<string, string> = {};
+  for (const [text, title] of [
+    ['排查 pay SSR', '付款页改版'],
+    ['压缩 hero 图', '首页打开得更快一点'],
+  ]) {
+    await box.fill(
+      `[[rift start_task {"text":"${text}","project":"proj","title":"${title}"}]]`,
+    );
+    await box.press('Enter');
+    await expect(
+      page.getByRole('button', { name: `「${title}」这一轮做完了` }),
+    ).toBeVisible({ timeout: 20_000 });
+    const { data } = await riftdCall(socket, 'GET', '/v1/tasks');
+    ids[title] = (data as Task[]).find((t) => t.title === text)!.id;
+  }
+  await expect(page.getByRole('button', { name: '中断' })).toHaveCount(0);
+  return { box, ids };
+}
+
+test('has a message to a boss be about a task picked beside it, and leads there', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await page.setViewportSize({ width: 1440, height: 860 });
+  const { box, ids } = await withWork(page, rig.box.socket);
+  const beside = page.getByRole('complementary', { name: '右侧栏' });
+  const strip = page.locator('.composer').getByRole('list', { name: '引用' });
+  for (const line of [/^\d 件已完成/, /^刚结束 \d 件/]) {
+    const fold = beside.getByRole('button', { name: line });
+    if (await fold.count()) await fold.click();
+  }
+  const pay = beside.getByRole('button', { name: '引用：付款页改版' });
+  const home = beside.getByRole('button', { name: '引用：首页打开得更快一点' });
+
+  // What was typed stays, and the user goes on typing; a second click takes it back.
+  await box.fill('先上这件');
+  await pay.click();
+  await expect(strip).toContainText('任务「付款页改版」');
+  await expect(strip).not.toContainText('rift-task');
+  await expect(pay).toHaveAttribute('aria-pressed', 'true');
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('先上这件');
+  await pay.click();
+  await expect(strip).toHaveCount(0);
+  await pay.click();
+  await home.click();
+  await expect(strip.getByRole('listitem')).toHaveCount(2);
+  await shot(page, '10-work-beside');
+
+  // It is still there when the page comes back.
+  await page
+    .locator('.side-list .item', { hasText: '排查 pay SSR' })
+    .first()
+    .click();
+  await page.locator('.boss-row .item').first().click();
+  await expect(strip.getByRole('listitem')).toHaveCount(2);
+  await strip.getByRole('button', { name: '取消引用' }).nth(1).click();
+  await expect(home).toHaveAttribute('aria-pressed', 'false');
+  await box.press('Enter');
+
+  // The agent is told which it is.
+  const answer = page.locator('.say', { hasText: '收到：先上这件' });
+  await expect(answer).toContainText('kind="work"');
+  await expect(answer).toContainText('付款页改版');
+  const events = (await riftdCall(rig.box.socket, 'GET', '/v1/tasks'))
+    .data as Task[];
+  const boss = events.find((t) => t.role === 'boss')!;
+  const said = (
+    (await riftdCall(rig.box.socket, 'GET', `/v1/tasks/${boss.id}/events`))
+      .data as Event[]
+  ).findLast((e) => e.type === 'assistant_text');
+  expect(said?.text).toContain(`rift-task:${ids['付款页改版']}`);
+  expect(said?.text).not.toContain(' task="');
+
+  // From the message it leads to the task, and back.
+  const sent = page.locator('.me', { hasText: '先上这件' });
+  await shot(page, '11-work-sent');
+  await sent.getByRole('button', { name: /任务「付款页改版」/ }).click();
+  await expect(page.locator('.head .title')).toHaveText('排查 pay SSR');
+  await page.getByRole('button', { name: /^回到小北的对话/ }).click();
+  await expect(sent).toBeVisible();
+
+  // Where the page lies over the conversation, it makes way.
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.getByRole('button', { name: /^右侧栏/ }).click();
+  for (const line of [/^\d 件已完成/, /^刚结束 \d 件/]) {
+    const fold = beside.getByRole('button', { name: line });
+    if (await fold.count()) await fold.click();
+  }
+  await home.click();
+  await expect(beside).toHaveCount(0);
+  await expect(strip).toContainText('任务「首页打开得更快一点」');
+  await expect(box).toBeFocused();
+
+  // Once it is deleted, what was kept of it shows.
+  await riftdCall(rig.box.socket, 'DELETE', `/v1/tasks/${ids['付款页改版']}`);
+  await expect(page.locator('.side-list')).not.toContainText('排查 pay SSR');
+  await sent.getByRole('button', { name: /任务「付款页改版」/ }).click();
+  const kept = page.getByRole('dialog', { name: '引用的内容' });
+  await expect(kept).toContainText('这个任务已经删除');
+  await expect(kept).not.toContainText('rift-task');
 });

@@ -287,7 +287,7 @@ test('the page beside a boss says what waits, and does what the user clicks', as
   await expect(note).toHaveText('1 件已完成，等检查');
   await expect(
     beside.getByRole('button', { name: /^1 件已完成/ }),
-  ).toContainText('login.go');
+  ).toContainText('修好登录');
   const { todos } = (await call('GET', '/v1/todos')).data as TodoList;
   const { id, task_id } = todos.find((t) => t.title.includes('修好登录'))!;
   const tell = (text: string) =>

@@ -1,5 +1,7 @@
 import type { Category, CutOff, Task, Todo } from '@shared/types';
+import { splitMessage } from '@shared/pasted';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
+import { StyleSheet } from 'react-native';
 
 import { RiftError } from '@/rift/client';
 import { dev, task } from '@/test-utils/fixtures';
@@ -56,14 +58,14 @@ describe('the panel of a boss', () => {
     await press('任务和单独聊，1 件等你');
     expect(part('任务').getByText('1 件等你，1 件在做')).toBeOnTheScreen();
     f.client.run.mockRejectedValueOnce(new RiftError(409, '它刚改过'));
-    await press('没问题：任务 t1');
+    await press('没问题：登录不再掉线');
     expect(screen.getByRole('alert')).toHaveTextContent('它刚改过');
 
     const done = { ...ready, version: 3, state: 'done', column: 'done' };
     f.reply('PATCH', `${TODOS}/l`, done);
     f.reply('PUT', `${TODOS}/l`, done);
     f.reply('GET', `${TODOS}?q=&ended=1`, { todos: [done] });
-    await press('没问题：任务 t1');
+    await press('没问题：登录不再掉线');
     expect(part('任务').getByText('1 件在做')).toBeOnTheScreen();
     expect(
       screen.getByRole('button', { name: '刚结束 1 件' }),
@@ -197,5 +199,113 @@ describe('the panel of a boss', () => {
     await press('任务和单独聊');
     expect(part('任务').getByText(/^没有派出去的事/)).toBeOnTheScreen();
     expect(part('单独聊').getByText(/就在这里另开一段/)).toBeOnTheScreen();
+  });
+
+  const strip = () => screen.queryByLabelText('要发送的引用');
+  const quotes = (f: Awaited<ReturnType<typeof begin>>) => {
+    const [, id, req] = f.client.send.mock.lastCall as unknown as [
+      string,
+      string,
+      { text: string },
+    ];
+    return { id, ...splitMessage(req.text) };
+  };
+
+  it('has a message be about a task, keeps what was typed, and takes it back on a second tap', async () => {
+    const f = await begin([job('t1', 'idle'), job('t2', 'running')], [ready]);
+    const box = screen.getByLabelText('消息');
+    await fireEvent.changeText(box, '提示再明显一点');
+    await open();
+    await press('引用：登录不再掉线');
+    // The list is gone, and the message goes on.
+    expect(screen.queryByLabelText('单独聊')).toBeNull();
+    expect(within(strip()!).getByText('任务「登录不再掉线」')).toBeTruthy();
+    expect(within(strip()!).getByText('等你看')).toBeTruthy();
+    expect(box.props.value).toBe('提示再明显一点');
+
+    await open();
+    const it = screen.getByRole('button', { name: '引用：登录不再掉线' });
+    expect(it).toBeSelected();
+    await fireEvent.press(it);
+    expect(strip()).toBeNull();
+    await fireEvent.press(it);
+    await press('发送');
+    expect(quotes(f)).toMatchObject({
+      id: 'b1',
+      text: '提示再明显一点',
+      quotes: [
+        {
+          kind: 'work',
+          task: 't1',
+          chat: '登录不再掉线',
+          text: '[登录不再掉线](rift-task:t1)\n等用户看',
+        },
+      ],
+    });
+    expect(strip()).toBeNull();
+  });
+
+  it('takes no more than three, and says so where the message is written', async () => {
+    await begin([1, 2, 3, 4].map((i) => job(`t${i}`, 'running')));
+    for (const i of [1, 2, 3, 4]) {
+      await open();
+      await press(`引用：任务 t${i}`);
+    }
+    expect(screen.getByText(/最多引用 3 条/)).toBeOnTheScreen();
+    expect(within(strip()!).queryByText('任务「任务 t4」')).toBeNull();
+  });
+
+  it('says how it stands when the message goes, not when it was picked', async () => {
+    const f = await begin([job('t1', 'running')]);
+    await open();
+    await press('引用：任务 t1');
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: job('t1', 'error') }),
+    );
+    await fireEvent.changeText(screen.getByLabelText('消息'), '怎么了');
+    await press('发送');
+    expect(quotes(f).quotes?.[0].text).toContain('出错了');
+  });
+
+  it('quotes no talk, and nothing while the device of the boss is away', async () => {
+    const f = await begin([job('t1', 'running'), talk('c1')]);
+    await open();
+    expect(screen.queryByRole('button', { name: '引用：任务 c1' })).toBeNull();
+    await f.setDevices([
+      dev('nA', 'mbp', false),
+      dev('nOff', '客厅电脑', false),
+    ]);
+    expect(
+      screen.getByRole('button', { name: '引用：任务 t1' }),
+    ).toBeDisabled();
+  });
+
+  const about = (id: string) => ({
+    task_id: 'b1',
+    seq: 1,
+    ts: '2026-12-30T06:00:00Z',
+    type: 'user_message' as const,
+    text: `先上\n\n<quoted_message by="任务板" at="2026-12-30T14:00+08:00" chat="付款页改版" kind="work" note="n" task="${id}">\n[付款页改版](rift-task:${id})\n等用户看\n少了两步\n</quoted_message>`,
+  });
+  it('leads from a message to the task it is about, or shows what was kept of it', async () => {
+    const f = await begin([job('t1', 'idle')]);
+    await act(async () =>
+      f.emit('nA', { kind: 'event', event: about('gone') }),
+    );
+    const card = () => screen.getByLabelText(/^引用，任务「付款页改版」/);
+    expect(screen.getByText('等你看 · 少了两步')).toBeOnTheScreen();
+    expect(screen.queryByText(/rift-task/)).toBeNull();
+    // Under each other they would grow as high as the conversation on Android.
+    expect(StyleSheet.flatten(card().props.style).flexGrow).toBeUndefined();
+    await fireEvent.press(card());
+    expect(screen.getByText(/^这个任务已经删除/)).toBeOnTheScreen();
+    await press('关闭弹窗');
+    await act(async () =>
+      f.emit('nA', { kind: 'event', event: { ...about('t1'), seq: 2 } }),
+    );
+    await fireEvent.press(
+      screen.getAllByLabelText(/^引用，任务「付款页改版」/)[1],
+    );
+    expect(screen).toHavePathname('/task/nA/t1');
   });
 });

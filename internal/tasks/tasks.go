@@ -1637,6 +1637,9 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 		t.said, t.sent = text, refs
 	}
 	told := protocol.QuotesForAgent(text)
+	if len(from) > 0 {
+		told = protocol.NoQuotes(text)
+	}
 	if c := t.t.CutOff; c != nil {
 		evs, err := m.opt.Store.Events(ctx, t.t.ID, 0, 0)
 		if err != nil {

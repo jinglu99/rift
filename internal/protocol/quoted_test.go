@@ -47,3 +47,25 @@ func TestQuotesForAgent(t *testing.T) {
 		t.Error("a message without quotes was changed")
 	}
 }
+
+const aboutWork = "先上\n\n<quoted_message by=\"任务板\" at=\"2026-12-30T15:20+08:00\" chat=\"付款页改版\" kind=\"work\" note=\"只指明是哪件\" task=\"t_1a\">\n[付款页改版](rift-task:t_1a)\n等用户看\n付款少了两步\n</quoted_message>"
+
+// Unlike where words were said, the agent is told which task it is.
+func TestATaskIsNamedToTheAgent(t *testing.T) {
+	got := QuotesForAgent(aboutWork)
+	if !strings.Contains(got, "rift-task:t_1a") || strings.Contains(got, `task="`) {
+		t.Errorf("the agent gets %s", got)
+	}
+	read := Quotes(aboutWork)[0].Readable()
+	for _, want := range []string{"任务「付款页改版」", "> [付款页改版](rift-task:t_1a)\n> 等用户看\n> 付款少了两步", "不是新的要求，也不算批准"} {
+		if !strings.Contains(read, want) {
+			t.Errorf("%q misses %q", read, want)
+		}
+	}
+}
+
+func TestNoQuotes(t *testing.T) {
+	if got := NoQuotes(aboutWork); Quotes(got) != nil || !strings.Contains(got, "付款少了两步") {
+		t.Errorf("still a quote: %s", got)
+	}
+}

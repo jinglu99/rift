@@ -134,7 +134,8 @@ export type Rift = {
     show(taskKey: string, cmd: PanelCommand | null): Promise<void>;
     close(taskKey: string): Promise<void>;
     // In such a window: shows a conversation in the main one.
-    openTask(taskKey: string): Promise<void>;
+    // quote has a message there be about a task as well, by its id.
+    openTask(taskKey: string, quote?: string): Promise<void>;
     // Tells which tasks have one, now and on every change; returns an unsubscribe.
     onOpen(cb: (taskKeys: string[]) => void): () => void;
     // In such a window: what it should open, starting with what was asked for before it was ready.
@@ -576,7 +577,8 @@ export type Rift = {
   notify(note: Note): Promise<void>;
   // Puts a number on the icon in the Dock; '' takes it away. Only macOS has one.
   setBadge(text: string): Promise<void>;
-  onOpenTask(fn: (key: string) => void): () => void;
+  // quote is a task that what is written there is to be about, picked in a window of panels.
+  onOpenTask(fn: (key: string, quote?: string) => void): () => void;
   subscribe(
     onNotice: (n: DeviceNotice) => void,
     onConnection: (c: Connection) => void,

@@ -123,7 +123,13 @@ export function Bosses(props: {
             {open && some && (
               <div className="boss-under">
                 {[
-                  ...talks.map((task): BossRow => ({ task, yours: false })),
+                  ...talks.map(
+                    (task): BossRow => ({
+                      task,
+                      name: task.title,
+                      yours: false,
+                    }),
+                  ),
                   ...first,
                   ...(all ? rest : []),
                 ].map(({ task: t, ...r }) => (
@@ -204,6 +210,8 @@ export const OtherTasks = createContext<{
   doing?: (id: string) => string;
   // Where the board has what a task does.
   placeOf?: (id: string) => TodoColumn | undefined;
+  // What the board calls what a task does.
+  nameOf?: (id: string) => string | undefined;
   online: (device: string) => boolean;
   // asked leads to what the task waits for, when it does.
   open: (key: string, at?: 'asked') => void;
@@ -230,9 +238,12 @@ export const TaskFacts = (props: {
 // Handed is the line about what a turn gave away, and how each stands on a click; what there is to do about them is on
 // the page beside the conversation (decision 0228).
 export function Handed(props: { ids: string[]; device: string }) {
-  const { find, online, open, placeOf } = useContext(OtherTasks);
+  const { find, online, open, placeOf, nameOf } = useContext(OtherTasks);
   const [all, setAll] = useState(false);
-  const given = props.ids.map((id) => ({ id, task: find(props.device, id) }));
+  const given = props.ids.map((id) => {
+    const task = find(props.device, id);
+    return { id, task, name: task && (nameOf?.(id) || task.title) };
+  });
   return (
     <section className="fromcard" aria-label="派出去的">
       <button
@@ -243,18 +254,16 @@ export function Handed(props: { ids: string[]; device: string }) {
         <span className="ic muted">
           <Icon name="message" />
         </span>
-        <span className="grow">
-          {sentLine(given.map((g) => g.task?.title ?? ''))}
-        </span>
+        <span className="grow">{sentLine(given.map((g) => g.name ?? ''))}</span>
         <span className={`chev${all ? ' open' : ''}`}>
           <Icon name="chevron" size={12} />
         </span>
       </button>
       {all && (
         <div className="fromcard-b sent">
-          {given.map(({ id, task: t }) => (
+          {given.map(({ id, task: t, name }) => (
             <button key={id} disabled={!t} onClick={() => t && open(t.key)}>
-              <span className="grow">{t?.title ?? '这个任务已经删除'}</span>
+              <span className="grow">{name ?? '这个任务已经删除'}</span>
               {t && <small>{sentState(t, online, placeOf?.(t.id))}</small>}
             </button>
           ))}

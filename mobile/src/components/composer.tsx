@@ -1,16 +1,25 @@
 import { MAX_ATTACHMENTS } from '@shared/attachments';
 import { joinMessage, messageProblem } from '@shared/pasted';
 import { wholeProblem } from '@shared/wholechat';
-import { filesOf, type Quote, quoteFrom } from '@shared/quote';
+import { filesOf, type Quote, quoteFrom, quoteText } from '@shared/quote';
+import { workNow } from '@shared/workquote';
+import type { Boss } from '@shared/bosses';
 import type { DeviceTask } from '@shared/state';
 import type { AttachmentRef, SendMode } from '@shared/types';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  type TextInputInstance,
+  View,
+} from 'react-native';
 
 import { Button } from '@/components/button';
 import { Dock, DockError } from '@/components/dock';
 import { CommandList } from '@/components/command-list';
-import { DraftStrip } from '@/components/draft-strip';
+import { after, DraftStrip } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
 import { EnterSends } from '@/components/input-view';
 import { drafting, PastedStrip } from '@/components/pasted';
@@ -21,6 +30,7 @@ import { useKept } from '@/rift/kept';
 import { useAttachments } from '@/rift/use-attachments';
 import { useCommands } from '@/rift/use-commands';
 import { useQuotes } from '@/rift/use-quoting';
+import { useWork } from '@/rift/use-work';
 import { useSeal } from '@/rift/use-seal';
 import { radius, space } from '@/theme/tokens';
 import { useSized } from '@/theme/look';
@@ -31,6 +41,10 @@ type Props = {
   task: DeviceTask;
   // A message that was gone back on, by its count: its files are to go with the next one again.
   restore?: { n: number; refs: AttachmentRef[] };
+  // The boss it is for, whose work the message can be about.
+  boss?: Boss;
+  // Something was put in from elsewhere, by its count: the user goes on writing.
+  attend?: number;
   // The agent is working, so a message becomes an interjection and the stop button shows.
   active: boolean;
   // Why nothing can be sent right now; replaces the placeholder and locks the input.
@@ -61,6 +75,8 @@ export function composerMode(
 export function Composer({
   task,
   restore,
+  boss,
+  attend = 0,
   active,
   blocked,
   firstPending = false,
@@ -73,7 +89,17 @@ export function Composer({
   const [text, setText] = useKept(`draft:${task.key}`, () => '');
   const [pastes, setPastes] = useKept<string[]>(`pastes:${task.key}`, () => []);
   const quoting = useQuotes(task.key);
-  const { upToNow, seal } = useSeal(task);
+  const its = useWork(boss);
+  const { upToNow, seal } = useSeal(task, (q) =>
+    workNow(q, its?.work, its?.facts),
+  );
+  const input = useRef<TextInputInstance>(null);
+  const attended = useRef(attend);
+  useEffect(() => {
+    if (attended.current === attend) return;
+    attended.current = attend;
+    after(() => input.current?.focus());
+  }, [attend]);
   const draft = drafting({ text, pastes }, (to) => {
     setText(to.text);
     setPastes(to.pastes);
@@ -198,6 +224,7 @@ export function Composer({
         }
       >
         <TextInput
+          ref={input}
           accessibilityLabel="消息"
           editable={!blocked}
           multiline
@@ -220,7 +247,7 @@ export function Composer({
             quoting.set([]);
             // Another conversation has not what is quoted to look back at, so it goes along as text.
             const quoted = quoting.quotes.map(
-              (q) => `${quoteFrom(q)}：\n${q.raw ?? q.text}`,
+              (q) => `${quoteFrom(q)}：\n${q.raw ?? quoteText(q)}`,
             );
             return { text, pastes: [...quoted, ...pastes] };
           }}

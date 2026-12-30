@@ -17,6 +17,10 @@ export const FIRST = 3;
 
 export type BossRow = {
   task: DeviceTask;
+  // What it is called: as on the board, or like its conversation when it is not there.
+  name: string;
+  // What the board has about it.
+  about?: Thing;
   // It waits for the user.
   yours: boolean;
   // What to say of it where its own state does not tell.
@@ -40,6 +44,8 @@ export type BossWork = {
   rest: BossRow[];
   // How much of what is not here the board has among what is over.
   older: number;
+  // Those of them whose conversation is still here, the latest first.
+  past: BossRow[];
   // The same by whether it is over, for where there is room for all: what waits for the user, goes on, is stuck on a
   // device that is away or was stopped; then what is finished, and at last what is over.
   open: BossRow[];
@@ -115,6 +121,8 @@ export function bossWork(
     const yours = isYours(t);
     return {
       task: t,
+      name: thing?.title || t.title,
+      ...(thing ? { about: thing } : {}),
       yours,
       // Its own state says of the others what they ask.
       ...(yours && thing && ['idle', 'interrupted'].includes(t.status)
@@ -135,6 +143,7 @@ export function bossWork(
   };
   const listed = [...yours, ...open, ...finished, ...over].sort(later);
   const rest = listed.slice(FIRST);
+  const past = b.work.filter((t) => !listed.includes(t)).sort(later);
   return {
     // The boss itself may ask as well, which is no row below it.
     waiting: b.waiting - asks.size + yours.length,
@@ -143,11 +152,10 @@ export function bossWork(
     first: listed.slice(0, FIRST).map(row),
     rest: rest.map(row),
     // A board that is not here in full may have the rest.
-    older: b.work.filter(
-      (t) =>
-        !listed.includes(t) &&
-        (placed(t) === 'done' || !!boards[t.device]?.more_done),
+    older: past.filter(
+      (t) => placed(t) === 'done' || !!boards[t.device]?.more_done,
     ).length,
+    past: past.map(row),
     open: [...yours, ...open].map(row),
     unchecked: finished.map(row),
     done: over.map(row),
