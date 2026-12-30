@@ -103,7 +103,7 @@ func (b *bossed) atHand(t *testing.T) protocol.BossHands {
 	return protocol.BossHands{}
 }
 
-func (b *bossed) notices(t *testing.T, words string) int {
+func (b *bossed) noticed(t *testing.T, words string) int {
 	t.Helper()
 	n := 0
 	for _, ev := range find(b.events(t, b.boss.ID), protocol.EventNotice) {
@@ -139,7 +139,7 @@ func TestWhatFindsNoRoomBeginsByItself(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	still(t, "both began at once", func() bool { return b.worker(t, "换短信服务商").ID == "" })
-	eventuallyTrue(t, "the conversation says so", func() bool { return b.notices(t, "「会员年付」排到了，已经开始") == 1 })
+	eventuallyTrue(t, "the conversation says so", func() bool { return b.noticed(t, "「会员年付」排到了，已经开始") == 1 })
 	if evs := b.told(t, b.boss.ID); slices.ContainsFunc(evs, func(ev protocol.Event) bool {
 		return strings.Contains(ev.Text, "排到了") && ev.From[0].TaskID == task.ID
 	}) {
@@ -228,7 +228,7 @@ func TestTakenOutByTheUser(t *testing.T) {
 	if _, err := b.m.MoveTodo(context.Background(), id, protocol.MoveTodoRequest{Move: protocol.QueueOff}); err != nil {
 		t.Fatal(err)
 	}
-	if b.notices(t, "你取消了「会员年付」的排队") != 1 {
+	if b.noticed(t, "你取消了「会员年付」的排队") != 1 {
 		t.Error("its conversation does not say so")
 	}
 	x := b.at(t, id)

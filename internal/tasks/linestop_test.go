@@ -50,7 +50,7 @@ func TestTheLineStandsStillWithNothingLeft(t *testing.T) {
 	b.stop(t, "首页加速")
 	x := b.begins(t, "会员年付")
 	b.wait(t, x.ID, protocol.TaskError)
-	eventuallyTrue(t, "it says why it stands still", func() bool { return b.notices(t, "Claude 的额度用完了") == 1 })
+	eventuallyTrue(t, "it says why it stands still", func() bool { return b.noticed(t, "Claude 的额度用完了") == 1 })
 	h := b.atHand(t)
 	if len(h.Stops) != 1 || h.Stops[0].Why != protocol.StopSpent || h.Stops[0].Agent != protocol.AgentClaudeCode || h.Stops[0].Resets != "3pm (Asia/Shanghai)" || h.Waiting != 1 {
 		t.Fatalf("%+v", h)
@@ -76,7 +76,7 @@ func TestTheLineStandsStillWhenAllBreaksDown(t *testing.T) {
 	b.give(t, "客服入口", "[[broken 连不上]]")
 	last := b.give(t, "换短信服务商", goesOn)
 	b.stop(t, "首页加速")
-	eventuallyTrue(t, "it says why it stands still", func() bool { return b.notices(t, "连着 2 件一开始就出错") == 1 })
+	eventuallyTrue(t, "it says why it stands still", func() bool { return b.noticed(t, "连着 2 件一开始就出错") == 1 })
 	h := b.atHand(t)
 	if len(h.Stops) != 1 || h.Stops[0].Why != protocol.StopFailing || len(h.Stops[0].Tasks) != 2 || h.Stops[0].Tasks[0].Title != "会员年付" {
 		t.Fatalf("%+v", h)
