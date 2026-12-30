@@ -62,19 +62,20 @@ func (m *Manager) markKey(path string, all map[string]protocol.Project) (string,
 	}
 }
 
-// meetRepos has the repositories nobody asked for yet read at the same time.
-func (m *Manager) meetRepos(projects []protocol.Project) {
+// meetRepos has the repositories nobody asked for yet read at the same time. A project just added may be about to get
+// its repository: once done is called, whoever asks next is not told that it has none, but has it read again.
+func (m *Manager) meetRepos(projects []protocol.Project) (done func()) {
 	m.repoMu.Lock()
 	unread := slices.DeleteFunc(slices.Clone(projects), func(p protocol.Project) bool { return m.repoCache[p.Path] != nil })
 	m.repoMu.Unlock()
-	if len(unread) == 0 {
-		return
+	if len(unread) > 0 {
+		m.addRepos(unread)
 	}
-	m.addRepos(unread)
-	for _, p := range unread {
-		if p.Repo == "" {
-			// One just added may be about to get its repository: whoever asks next is not to be told of this answer.
-			m.forgetRepo(p.Path)
+	return func() {
+		for _, p := range unread {
+			if p.Repo == "" {
+				m.forgetRepo(p.Path)
+			}
 		}
 	}
 }
@@ -119,7 +120,7 @@ func (m *Manager) FollowProjects() {
 	m.followMu.Lock()
 	defer m.followMu.Unlock()
 	projects := m.opt.Workdirs.Projects()
-	m.meetRepos(projects)
+	defer m.meetRepos(projects)()
 	keys := m.markKeys(projects)
 	copies := map[string]int{}
 	for _, key := range keys {
