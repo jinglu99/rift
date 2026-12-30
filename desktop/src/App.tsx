@@ -21,6 +21,8 @@ import { BootPage, useTick } from './Boot';
 import { boot } from './startup';
 import { prefsList, useAgentPrefs } from './agentprefs';
 import { NewTask } from './NewTask';
+import { usePorts } from './ports';
+import { PortsPanel } from './PortsPanel';
 import { SettingsView } from './SettingsView';
 import { type SettingsAt, firstSettings } from '../../shared/settingsnav';
 import { Sidebar } from './Sidebar';
@@ -141,6 +143,7 @@ import type {
   LocalAccount,
   LocalSettings,
   PermissionDecisionResponse,
+  PortMap,
   Project,
 } from '../../shared/types';
 
@@ -236,6 +239,8 @@ export function App(props: { onAppearance: () => void }) {
   }>({});
   // The board shows instead of a task or the new-task page.
   const [board, setBoard] = useState(false);
+  const [portsOpen, setPortsOpen] = useState(false);
+  const showPorts = useCallback(() => setPortsOpen(true), []);
   // Counts how often the board was opened at what is over; 0 is at its beginning.
   const [boardEnded, setBoardEnded] = useState(0);
   // The boss whose finished tasks the user is cleaning up, by its category.
@@ -971,6 +976,42 @@ export function App(props: { onAppearance: () => void }) {
     now: tick,
   });
   const inSettings = settings !== null;
+  // The settings take the place of the sidebar, and with it of what opens from there.
+  useEffect(() => {
+    if (inSettings) setPortsOpen(false);
+  }, [inSettings]);
+  const ports = usePorts({
+    // A window of panels shows only the list, once it is asked for.
+    on: online && (panelsFor === null || portsOpen),
+    open: portsOpen,
+    devices,
+  });
+  const portTask = (m: PortMap) =>
+    m.task_id ? state.tasks[taskKey(m.device_id, m.task_id)] : undefined;
+  const portsPanel = portsOpen && !inSettings && (
+    <PortsPanel
+      maps={ports.maps}
+      opened={ports.opened}
+      devices={devices}
+      // The app's own time is up to a minute old, and minutes are counted here.
+      now={new Date()}
+      titleOf={(m) => portTask(m)?.title}
+      onTask={(m) => {
+        const t = portTask(m);
+        if (!t) return;
+        setPortsOpen(false);
+        otherTasks.open(t.key);
+      }}
+      onDevice={(device) => {
+        setPortsOpen(false);
+        openSettings({ cat: 'devices', device });
+      }}
+      onLoad={ports.load}
+      onLoadOpened={ports.loadOpened}
+      onClose={() => setPortsOpen(false)}
+      above={panelsFor === null && !side.folded}
+    />
+  );
   const onNew = !inSettings && !board && !task && !deleted;
   const prefs = useAgentPrefs(account?.account?.user_id ?? '');
   const reloadPrefs = prefs.reload;
@@ -1033,6 +1074,12 @@ export function App(props: { onAppearance: () => void }) {
         setBoard(true);
         setBoardEnded((n) => n + 1);
         setSettings(null);
+      }}
+      ports={{
+        count: ports.maps.length,
+        shared: ports.opened.reduce((n, o) => n + o.grants.length, 0),
+        open: portsOpen,
+        toggle: () => setPortsOpen((o) => !o),
       }}
       settingsOpen={false}
       onSettings={() => openSettings()}
@@ -1212,7 +1259,11 @@ export function App(props: { onAppearance: () => void }) {
     return (
       <DiffViews.Provider value={diffViews}>
         <SendKeys.Provider value={sendKey}>
-          <TaskFacts others={otherTasks} unchecked={unchecked}>
+          <TaskFacts
+            others={otherTasks}
+            unchecked={unchecked}
+            showPorts={showPorts}
+          >
             <div className={`win panelwin${isWeb() ? '' : ' lights'}`}>
               {taskView ?? (
                 <main className="main">
@@ -1223,6 +1274,7 @@ export function App(props: { onAppearance: () => void }) {
                 </main>
               )}
               {actions.dialog}
+              {portsPanel}
               {notice && (
                 <div className="toast" role="alert">
                   {notice}
@@ -1237,7 +1289,11 @@ export function App(props: { onAppearance: () => void }) {
   return (
     <DiffViews.Provider value={diffViews}>
       <SendKeys.Provider value={sendKey}>
-        <TaskFacts others={otherTasks} unchecked={unchecked}>
+        <TaskFacts
+          others={otherTasks}
+          unchecked={unchecked}
+          showPorts={showPorts}
+        >
           <div
             className={`win${inSettings ? ' set' : side.folded ? ' folded' : ''}${isWeb() ? '' : ' lights'}`}
             style={
@@ -1326,6 +1382,7 @@ export function App(props: { onAppearance: () => void }) {
               <>
                 {sidebar}
                 <SidebarHandle state={side} onChange={changeSide} />
+                {portsPanel}
               </>
             )}
             {board && !inSettings && (

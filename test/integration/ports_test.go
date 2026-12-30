@@ -50,7 +50,7 @@ func TestOpenAnotherDevicesPageOverRelay(t *testing.T) {
 	defer page.Close()
 	port := page.Listener.Addr().(*net.TCPAddr).Port
 
-	open := protocol.OpenPortRequest{DeviceID: info.DeviceID, Port: port}
+	open := protocol.OpenPortRequest{DeviceID: info.DeviceID, Port: port, TaskID: "t1"}
 	var pm protocol.PortMap
 	if code := a.do("POST", "/v1/port-maps", open, &pm); code != 200 {
 		t.Fatalf("open = %d", code)
@@ -86,9 +86,22 @@ func TestOpenAnotherDevicesPageOverRelay(t *testing.T) {
 		t.Fatalf("mapping a mapped port = %d %s", code, msg)
 	}
 
+	// listed is the one port in desk's list, as the panel beside the settings shows it.
+	listed := func() protocol.PortMap {
+		t.Helper()
+		var list []protocol.PortMap
+		if code := a.do("GET", "/v1/port-maps", nil, &list); code != 200 || len(list) != 1 {
+			t.Fatalf("list = %d %+v", code, list)
+		}
+		return list[0]
+	}
+	eventually(t, "nobody is connected", func() bool { m := listed(); return m.Connected == 0 && m.ClosesAt != "" })
 	held := make(chan error, 1)
 	go func() { _, err := get("/hold"); held <- err }()
 	<-entered
+	if m := listed(); m.ID != pm.ID || m.TaskID != "t1" || m.Connected != 1 || m.ClosesAt != "" {
+		t.Fatalf("while the page is open = %+v", m)
+	}
 	off := false
 	if code := a.do("PUT", "/v1/devices/"+info.DeviceID+"/v1/device-settings", protocol.DeviceSettings{RemotePorts: &off}, nil); code != 200 {
 		t.Fatalf("turn off = %d", code)
@@ -106,6 +119,58 @@ func TestOpenAnotherDevicesPageOverRelay(t *testing.T) {
 	}
 	if code := a.do("POST", "/v1/port-maps", open, nil); code != 502 {
 		t.Fatalf("open after it was turned off = %d", code)
+	}
+	if m := listed(); m.Error != "这台设备不允许从其他设备打开本机网页" {
+		t.Fatalf("the list says %q", m.Error)
+	}
+	on := true
+	if code := a.do("PUT", "/v1/devices/"+info.DeviceID+"/v1/device-settings", protocol.DeviceSettings{RemotePorts: &on}, nil); code != 200 {
+		t.Fatalf("turn on again = %d", code)
+	}
+	if got, err := get("/"); err != nil || got != "hello from box" || listed().Error != "" {
+		t.Fatalf("page after it was turned on again = %q %v, the list says %q", got, err, listed().Error)
+	}
+	if code := a.do("DELETE", "/v1/port-maps/"+pm.ID, nil, nil); code != 204 {
+		t.Fatalf("close = %d", code)
+	}
+	if got, err := get("/"); err == nil {
+		t.Fatalf("page after its port was closed = %q", got)
+	}
+	if code := a.do("POST", "/v1/port-maps", open, &pm); code != 200 {
+		t.Fatalf("open again = %d", code)
+	}
+
+	// One asked for by its number need not be a page: whatever speaks TCP goes through as it is.
+	db, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	go func() {
+		for {
+			c, err := db.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); _, _ = io.Copy(c, c) }()
+		}
+	}()
+	var byHand protocol.PortMap
+	if code := a.do("POST", "/v1/port-maps", protocol.OpenPortRequest{DeviceID: info.DeviceID, Port: db.Addr().(*net.TCPAddr).Port, Manual: true}, &byHand); code != 200 || !byHand.Manual {
+		t.Fatalf("by its number = %d %+v", code, byHand)
+	}
+	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", byHand.LocalPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	answer := make([]byte, 4)
+	if _, err := conn.Write([]byte("PING")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(conn, answer); err != nil || string(answer) != "PING" {
+		t.Fatalf("answer = %q %v", answer, err)
 	}
 
 	if code := a.do("POST", "/v1/logout", nil, nil); code != 200 {

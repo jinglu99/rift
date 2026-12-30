@@ -48,7 +48,7 @@ func DialVia(rt http.RoundTripper) Dial {
 			return ws, nil
 		}
 		if resp == nil || resp.StatusCode == http.StatusSwitchingProtocols {
-			return nil, fmt.Errorf("连不上这台设备：%w", err)
+			return nil, unreachable{err}
 		}
 		var e protocol.ErrorResponse
 		if resp.Body != nil {
@@ -91,14 +91,33 @@ type mapping struct {
 	mu     sync.Mutex
 	active int
 	timer  *time.Timer
+	// closes is when timer runs out; it only means something while active is 0.
+	closes time.Time
+}
+
+// unreachable keeps what the network said out of the list, where only the first half helps.
+type unreachable struct{ err error }
+
+const cannotReach = "连不上这台设备"
+
+func (e unreachable) Error() string { return cannotReach + "：" + e.err.Error() }
+func (e unreachable) Unwrap() error { return e.err }
+
+func inShort(err error) string {
+	if errors.As(err, new(unreachable)) {
+		return cannotReach
+	}
+	return err.Error()
 }
 
 func NewMapper() *Mapper {
 	return &Mapper{idle: defaultIdle, timing: defaultTiming, maps: map[string]*mapping{}}
 }
 
-// Open makes port of deviceID reachable here, on the same port when that is free; one already open is returned as it is.
-func (m *Mapper) Open(ctx context.Context, dial Dial, deviceID string, port int) (protocol.PortMap, error) {
+// Open makes a port of another device reachable here, on the same port when that is free; one already open keeps its
+// place and only learns which task asked last.
+func (m *Mapper) Open(ctx context.Context, dial Dial, req protocol.OpenPortRequest) (protocol.PortMap, error) {
+	deviceID, port := req.DeviceID, req.Port
 	if port < 1 || port > 65535 {
 		return protocol.PortMap{}, ErrPort
 	}
@@ -113,11 +132,16 @@ func (m *Mapper) Open(ctx context.Context, dial Dial, deviceID string, port int)
 	defer cancel()
 	ws, err := dial(ctx, deviceID, port)
 	if err != nil {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if x := m.find(deviceID, port); x != nil {
+			x.tried(err)
+		}
 		return protocol.PortMap{}, err
 	}
 	_ = ws.CloseNow()
 
-	pm, fresh, err := m.add(gen, dial, deviceID, port)
+	pm, fresh, err := m.add(gen, dial, req)
 	if fresh {
 		m.changed()
 	}
@@ -130,36 +154,45 @@ func (m *Mapper) changed() {
 	}
 }
 
+// find is the mapping of a port, nil without one; the caller holds m.mu.
+func (m *Mapper) find(deviceID string, port int) *mapping {
+	for _, x := range m.maps {
+		if x.info.DeviceID == deviceID && x.info.Port == port {
+			return x
+		}
+	}
+	return nil
+}
+
 // add begins listening for a port the device answered for; fresh is false for one already open.
-func (m *Mapper) add(gen int, dial Dial, deviceID string, port int) (pm protocol.PortMap, fresh bool, err error) {
+func (m *Mapper) add(gen int, dial Dial, req protocol.OpenPortRequest) (pm protocol.PortMap, fresh bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.gen != gen {
 		return pm, false, ErrClosed
 	}
-	for _, x := range m.maps {
-		if x.info.DeviceID == deviceID && x.info.Port == port {
-			x.touch()
-			return x.info, false, nil
-		}
+	if x := m.find(req.DeviceID, req.Port); x != nil {
+		x.again(req)
+		return x.view(), false, nil
 	}
 	if len(m.maps) >= maxMaps {
 		return pm, false, ErrTooMany
 	}
-	lns, local, err := listen(port)
+	lns, local, err := listen(req.Port)
 	if err != nil {
 		return pm, false, fmt.Errorf("在本机打开端口失败：%w", err)
 	}
 	id := make([]byte, 8)
 	_, _ = rand.Read(id)
-	x := &mapping{m: m, dial: dial, lns: lns, info: protocol.PortMap{ID: hex.EncodeToString(id), DeviceID: deviceID, Port: port, LocalPort: local}}
+	x := &mapping{m: m, dial: dial, lns: lns, info: protocol.PortMap{ID: hex.EncodeToString(id),
+		DeviceID: req.DeviceID, Port: req.Port, LocalPort: local, TaskID: req.TaskID, HTTPS: req.HTTPS, Manual: req.Manual}}
 	x.ctx, x.cancel = context.WithCancel(context.Background())
-	x.timer = time.AfterFunc(m.idle, x.expire)
+	x.timer, x.closes = time.AfterFunc(m.idle, x.expire), time.Now().Add(m.idle)
 	m.maps[x.info.ID] = x
 	for _, ln := range lns {
 		go x.accept(ln)
 	}
-	return x.info, true, nil
+	return x.view(), true, nil
 }
 
 // List is the open ports, in a steady order.
@@ -168,7 +201,7 @@ func (m *Mapper) List() []protocol.PortMap {
 	defer m.mu.Unlock()
 	out := make([]protocol.PortMap, 0, len(m.maps))
 	for _, x := range m.maps {
-		out = append(out, x.info)
+		out = append(out, x.view())
 	}
 	slices.SortFunc(out, func(a, b protocol.PortMap) int {
 		if c := strings.Compare(a.DeviceID, b.DeviceID); c != 0 {
@@ -226,12 +259,47 @@ func (x *mapping) stop() {
 	}
 }
 
-func (x *mapping) touch() {
+// again is for a port asked for once more, having answered just now.
+func (x *mapping) again(req protocol.OpenPortRequest) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	if x.active == 0 {
-		x.timer.Reset(x.m.idle)
+	x.info.Error = ""
+	// A port asked for by its number says nothing of what is there.
+	if !req.Manual {
+		x.info.HTTPS = req.HTTPS
+		if req.TaskID != "" {
+			x.info.TaskID = req.TaskID
+		}
 	}
+	if x.active == 0 {
+		x.wait()
+	}
+}
+
+// wait begins the time without a connection anew; the caller holds x.mu.
+func (x *mapping) wait() {
+	x.timer.Reset(x.m.idle)
+	x.closes = time.Now().Add(x.m.idle)
+}
+
+// tried keeps how the latest connection went.
+func (x *mapping) tried(err error) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.info.Error = ""
+	if err != nil {
+		x.info.Error = inShort(err)
+	}
+}
+
+func (x *mapping) view() protocol.PortMap {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	pm := x.info
+	if pm.Connected = x.active; x.active == 0 {
+		pm.ClosesAt = x.closes.UTC().Format(time.RFC3339)
+	}
+	return pm
 }
 
 func (x *mapping) expire() {
@@ -268,12 +336,13 @@ func (x *mapping) carry(c net.Conn) {
 		x.mu.Lock()
 		defer x.mu.Unlock()
 		if x.active--; x.active == 0 && x.ctx.Err() == nil {
-			x.timer.Reset(x.m.idle)
+			x.wait()
 		}
 	}()
 	ctx, cancel := context.WithTimeout(x.ctx, openTimeout)
 	ws, err := x.dial(ctx, x.info.DeviceID, x.info.Port)
 	cancel()
+	x.tried(err)
 	if err != nil {
 		return
 	}

@@ -76,7 +76,12 @@ describe('openHere', () => {
     expect(
       await openHere(openPort, 'box', 'http://localhost:3000/x'),
     ).toMatchObject({ ok: true, url: 'http://localhost:41000/x' });
-    expect(openPort).toHaveBeenCalledWith('box', 3000);
+    expect(openPort).toHaveBeenCalledWith('box', 3000, { https: false });
+    await openHere(openPort, 'box', 'https://localhost:3000/x', 't1');
+    expect(openPort).toHaveBeenLastCalledWith('box', 3000, {
+      task: 't1',
+      https: true,
+    });
   });
 
   it('passes on why it cannot be opened', async () => {
@@ -89,6 +94,17 @@ describe('openHere', () => {
       ok: false,
       error: '这个端口没有服务在运行',
     });
+  });
+
+  it('tells when there is no more room, which the user can make', async () => {
+    const openPort = async () => ({
+      ok: false as const,
+      status: 429,
+      error: '打开的网页太多，最多 16 个，请先关掉几个',
+    });
+    expect(
+      await openHere(openPort, 'box', 'http://localhost:3000'),
+    ).toMatchObject({ ok: false, full: true });
   });
 });
 

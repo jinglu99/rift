@@ -5,7 +5,7 @@ import type {
 import type { Reply } from './riftd';
 import type { DeviceNotice } from './hub';
 import type { Connection } from './stream';
-import type { DeleteOptions } from '../../shared/routes';
+import type { DeleteOptions, PortPage } from '../../shared/routes';
 import type { PanelCommand } from './panels/command';
 import type { ServiceState } from './service';
 import type { AppUpdate } from './updater';
@@ -147,7 +147,14 @@ export type Rift = {
   // Opens an http or https address in the default browser; other addresses are ignored.
   openExternal(url: string): Promise<void>;
   // Makes a port of another device reachable on this computer (decision 0167).
-  openPort(device: string, port: number): Promise<Reply<PortMap>>;
+  openPort(
+    device: string,
+    port: number,
+    page?: PortPage,
+  ): Promise<Reply<PortMap>>;
+  // The ports of other devices reachable on this computer now.
+  portMaps(): Promise<Reply<PortMap[]>>;
+  closePort(id: string): Promise<Reply<unknown>>;
   // Pages of a device opened to people it is shared with (decision 0169).
   portGrants(device: string): Promise<Reply<PortGrants>>;
   putPortGrant(

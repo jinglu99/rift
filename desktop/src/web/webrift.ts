@@ -218,6 +218,8 @@ export function createWebRift(d: WebDeps): Rift {
     },
     // A browser cannot listen on a port.
     openPort: () => call(null),
+    portMaps: () => call(null),
+    closePort: () => call(null),
     portGrants: (device) => call(device ? routes.portGrants(device) : null),
     putPortGrant: (device, req) =>
       call(device ? routes.putPortGrant(device, req) : null),

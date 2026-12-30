@@ -1,0 +1,206 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-30T12:00:00Z"
+  },
+  "title": "查看端口转发的地方",
+  "launch": {
+    "view": "canvas",
+    "page": "main"
+  },
+  "pages": [
+    {
+      "id": "main",
+      "name": "1 推荐的样子"
+    },
+    {
+      "id": "entry",
+      "name": "2 入口放哪"
+    },
+    {
+      "id": "shape",
+      "name": "3 点开后怎么展示"
+    },
+    {
+      "id": "states",
+      "name": "4 各种情况"
+    },
+    {
+      "id": "phone",
+      "name": "5 手机、iPad、网页版"
+    },
+    {
+      "id": "add",
+      "name": "6 手动新加"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1240,
+      "h": 820,
+      "title": "电脑 · 点开「端口转发」：三条在转发，一个网页开放给了别人",
+      "page": "main"
+    },
+    "p-list.dc.html": {
+      "x": 1320,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 端口转发",
+      "page": "main"
+    },
+    "entry.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 960,
+      "title": "入口放哪：三种放法",
+      "page": "entry"
+    },
+    "folded.dc.html": {
+      "x": 1260,
+      "y": 0,
+      "w": 900,
+      "h": 720,
+      "title": "左侧栏收起、窗口很窄：入口跟着收起，报错里的按钮能直接点开",
+      "page": "entry"
+    },
+    "shape.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1850,
+      "h": 620,
+      "title": "点开后怎么展示：三种样子",
+      "page": "shape"
+    },
+    "states.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1480,
+      "h": 1080,
+      "title": "电脑 · 各种情况",
+      "page": "states"
+    },
+    "confirm.dc.html": {
+      "x": 1560,
+      "y": 0,
+      "w": 1240,
+      "h": 820,
+      "title": "电脑 · 全部关掉才问一次；都没连着时直接关，不问",
+      "page": "states"
+    },
+    "p-devices.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 入口在「设备」页最上面（首页右上角，设置的旁边）",
+      "page": "phone"
+    },
+    "p-notice.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 300,
+      "title": "安卓 · 常驻通知：点它就到这一页（现在点了没反应）",
+      "page": "phone"
+    },
+    "p-empty.dc.html": {
+      "x": 1010,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 空的",
+      "page": "phone"
+    },
+    "p-trouble.dc.html": {
+      "x": 1480,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 一台离线，一个服务停了",
+      "page": "phone"
+    },
+    "p-confirm.dc.html": {
+      "x": 1950,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 全部关掉时问一次",
+      "page": "phone"
+    },
+    "p-ipad.dc.html": {
+      "x": 2420,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "iPad、iPhone · 不走端口转发，只说明原因，加上「别人能看到的」",
+      "page": "phone"
+    },
+    "web.dc.html": {
+      "x": 470,
+      "y": 440,
+      "w": 460,
+      "h": 400,
+      "title": "网页版 · 入口位置一样，内容和 iPad 一样",
+      "page": "phone"
+    },
+    "add.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1000,
+      "h": 680,
+      "title": "电脑 · 点「新加」填两样，加好后列在它那台设备下面",
+      "page": "add"
+    },
+    "p-add.dc.html": {
+      "x": 1080,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "安卓 · 点右上角的加号",
+      "page": "add"
+    },
+    "p-added.dc.html": {
+      "x": 1550,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "安卓 · 加好了：手动加的点一下是复制地址",
+      "page": "add"
+    },
+    "add-errors.dc.html": {
+      "x": 0,
+      "y": 964,
+      "w": 1480,
+      "h": 720,
+      "title": "电脑 · 加不上时原因写在输入框下面，填的内容留着；下面一排是另外三种情况",
+      "page": "add"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "p-list.dc.html",
+    "entry.dc.html",
+    "folded.dc.html",
+    "shape.dc.html",
+    "states.dc.html",
+    "confirm.dc.html",
+    "p-devices.dc.html",
+    "p-notice.dc.html",
+    "p-empty.dc.html",
+    "p-trouble.dc.html",
+    "p-confirm.dc.html",
+    "p-ipad.dc.html",
+    "web.dc.html",
+    "add.dc.html",
+    "p-add.dc.html",
+    "p-added.dc.html",
+    "add-errors.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}

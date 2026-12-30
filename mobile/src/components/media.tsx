@@ -81,7 +81,7 @@ export function TaskMedia(props: {
       attachment: (aid) => client?.attachment(device, id, aid),
       openImage: (name, source) => setViewed({ kind: 'image', name, source }),
       openPath: onOpenPath,
-      openUrl: (url) => void openPage(client, device, url),
+      openUrl: (url) => void openPage(client, device, url, id),
     }),
     [workdir, loaders, gen, client, device, id, onOpenPath],
   );

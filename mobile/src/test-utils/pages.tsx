@@ -6,6 +6,7 @@ import MainLayout from '@/app/(main)/_layout';
 import ArchivedScreen from '@/app/(main)/archived';
 import DeviceScreen from '@/app/(main)/devices/[id]';
 import DevicesScreen from '@/app/(main)/devices/index';
+import PortsScreen from '@/app/(main)/devices/ports';
 import HomeScreen from '@/app/(main)/index';
 import BoardScreen from '@/app/(main)/board';
 import SearchScreen from '@/app/(main)/search';
@@ -46,6 +47,7 @@ const pages = {
   '(main)/search': SearchScreen,
   '(main)/devices/index': DevicesScreen,
   '(main)/devices/[id]': DeviceScreen,
+  '(main)/devices/ports': PortsScreen,
   '(main)/settings/index': SettingsScreen,
   '(main)/settings/account': AccountScreen,
   '(main)/settings/agents': AgentsScreen,

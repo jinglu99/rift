@@ -152,7 +152,7 @@ func MountPortMaps(mux *http.ServeMux, m *portmap.Mapper, reach func() PortReach
 			writeError(w, http.StatusBadGateway, dev.Error)
 			return
 		}
-		pm, err := m.Open(r.Context(), to.Dial, req.DeviceID, req.Port)
+		pm, err := m.Open(r.Context(), to.Dial, req)
 		switch {
 		case errors.Is(err, portmap.ErrPort):
 			writeError(w, http.StatusBadRequest, err.Error())

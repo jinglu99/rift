@@ -2179,6 +2179,11 @@ export type ProxyTestResult = {
 export type OpenPortRequest = {
   device_id: string;
   port: number;
+  // The task there whose page this is, and whether the page is https; both only say so in the list.
+  task_id?: string;
+  https?: boolean;
+  // Asked for by its number rather than by opening a page.
+  manual?: boolean;
 };
 
 // A port opened to someone the device is shared with (decision 0169).
@@ -2225,6 +2230,14 @@ export type PortMap = {
   port: number;
   // Differs from port when that was taken here.
   local_port: number;
+  task_id?: string;
+  https?: boolean;
+  manual?: boolean;
+  // How many connections are open now. With none the port closes at closes_at; an older riftd tells neither.
+  connected?: number;
+  closes_at?: string;
+  // Why the latest connection did not come about.
+  error?: string;
 };
 
 // Accounts (internal/protocol/account.go, accounts-and-devices.md).

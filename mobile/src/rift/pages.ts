@@ -43,10 +43,12 @@ function told(): Promise<boolean> {
 
 // openPage opens an address a task on device gave in the phone's browser. One served by that device is reached through
 // this phone's node, which goes on running behind the browser (decision 0167), or through the server (decision 0168).
+// task is the one that gave it, when that is known.
 export async function openPage(
   client: RiftClient | null,
   device: string,
   url: string,
+  task?: string,
 ): Promise<void> {
   if (!client || !isLocalUrl(url)) return browse(url);
   try {
@@ -64,7 +66,12 @@ export async function openPage(
       await browse(account.server_url?.replace(/\/+$/, '') + page.path);
       return;
     }
-    const map = await client.run<PortMap>(routes.openPort(device, portOf(url)));
+    const map = await client.run<PortMap>(
+      routes.openPort(device, portOf(url), {
+        task,
+        https: new URL(url).protocol === 'https:',
+      }),
+    );
     if (map.local_port !== map.port)
       toast(`手机的 ${map.port} 端口被占用，改用 ${map.local_port}`);
     await browse(hereUrl(url, map));

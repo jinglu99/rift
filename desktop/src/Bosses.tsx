@@ -19,6 +19,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
+import { ShowPorts } from './ports';
 import {
   DeviceTag,
   type RowContext,
@@ -216,15 +217,19 @@ export const OtherTasks = createContext<{
   open: () => {},
 });
 
-// TaskFacts gives a window what its lists and conversations say about tasks other than their own.
+// TaskFacts gives a window what its lists and conversations say about tasks other than their own, and the way to the
+// list of ports.
 export const TaskFacts = (props: {
   others: ContextType<typeof OtherTasks>;
   unchecked: ReadonlySet<string>;
+  showPorts: () => void;
   children: ReactNode;
 }) => (
   <OtherTasks.Provider value={props.others}>
     <Unchecked.Provider value={props.unchecked}>
-      {props.children}
+      <ShowPorts.Provider value={props.showPorts}>
+        {props.children}
+      </ShowPorts.Provider>
     </Unchecked.Provider>
   </OtherTasks.Provider>
 );

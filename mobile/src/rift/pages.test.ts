@@ -50,6 +50,18 @@ it("opens another device's page in the browser once its port is reachable here",
   expect(mockToast).not.toHaveBeenCalled();
 });
 
+it('says which task it is a page of, and that it is https', async () => {
+  on('android');
+  const c = client(map(3000));
+  await openPage(c.client, 'box', 'https://localhost:3000/', 't1');
+  expect(c.run.mock.calls[0][0].body).toEqual({
+    device_id: 'box',
+    port: 3000,
+    task_id: 't1',
+    https: true,
+  });
+});
+
 it('says so when it had to take another port', async () => {
   on('android');
   await openPage(client(map(41000)).client, 'box', 'http://0.0.0.0:3000/');

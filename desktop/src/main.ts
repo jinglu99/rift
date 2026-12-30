@@ -36,7 +36,12 @@ import { guardGuest, hardenWebview } from './webview';
 import { StreamHub } from './hub';
 import { panelHash } from './panels/command';
 import { PanelWindows } from './panelwindows';
-import { type DeleteOptions, type Route, routes } from '../../shared/routes';
+import {
+  type DeleteOptions,
+  type PortPage,
+  type Route,
+  routes,
+} from '../../shared/routes';
 import { hideOnClose } from './closing';
 import { checkNote, electronNotifier, type Notifier } from './notifier';
 import { fileNotifier } from './filenotifier';
@@ -334,8 +339,14 @@ app.whenReady().then(() => {
     },
   );
   ipcMain.handle('riftd:devices', () => call(routes.devices()));
-  ipcMain.handle('riftd:open-port', (_e, device: unknown, port: unknown) =>
-    call(routes.openPort(device, port)),
+  ipcMain.handle(
+    'riftd:open-port',
+    (_e, device: unknown, port: unknown, page?: PortPage) =>
+      call(routes.openPort(device, port, page)),
+  );
+  ipcMain.handle('riftd:port-maps', () => call(routes.portMaps()));
+  ipcMain.handle('riftd:close-port', (_e, id: unknown) =>
+    call(routes.closePort(id)),
   );
   ipcMain.handle('riftd:port-grants', (_e, device: unknown) =>
     call(routes.portGrants(device)),

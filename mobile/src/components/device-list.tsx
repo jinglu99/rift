@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icon';
 import { OfflineBanner } from '@/components/offline-banner';
+import { PortsEntry } from '@/components/ports-page';
 import { OtherDevices } from '@/components/settings/other-devices';
 import { goBack, open } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
@@ -95,6 +96,7 @@ export function DeviceList() {
       <PageHead title="设备" back={{ go: goBack }} />
       <ScrollView contentContainerStyle={styles.body}>
         <OfflineBanner />
+        <PortsEntry />
         <Text style={[styles.meta, styles.sum, { color: c.textTertiary }]}>
           {devices === null
             ? error

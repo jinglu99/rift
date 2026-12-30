@@ -1749,9 +1749,10 @@ export function TaskView(props: {
         // On the web the panel opens it in a tab, having said who can see it.
         else if (!external || isWeb()) inPanel();
         else
-          void openHere(window.rift.openPort, task.device, url).then((r) =>
-            // The panel says why it cannot be opened.
-            r.ok ? window.rift.openExternal(r.url) : inPanel(),
+          void openHere(window.rift.openPort, task.device, url, task.id).then(
+            (r) =>
+              // The panel says why it cannot be opened.
+              r.ok ? window.rift.openExternal(r.url) : inPanel(),
           );
       },
     }),
