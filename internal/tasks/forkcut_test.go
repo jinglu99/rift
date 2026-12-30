@@ -111,7 +111,7 @@ func inOrder(t *testing.T, got string, want ...string) {
 // The first turn was cut off by a restart: its message is in the conversation already, with all that came before.
 func TestACopyGoesOnAfterItsFirstTurnWasCutOff(t *testing.T) {
 	eachCopy(t, func(t *testing.T, b *bossed, id, know string) {
-		b.send(t, id, "没答完的 [[slow 8000]]")
+		b.send(t, id, "[[slow 8000]]")
 		eventuallyTrue(t, "the message is written down", func() bool {
 			_, err := os.Stat(b.transcript(t, id))
 			return err == nil
@@ -125,7 +125,7 @@ func TestACopyGoesOnAfterItsFirstTurnWasCutOff(t *testing.T) {
 			t.Fatal(err)
 		}
 		b.wait(t, id, protocol.TaskIdle)
-		if told := b.ask(t, id, "[[recall]]"); !strings.Contains(told, "继续") || strings.Contains(told, "没答完的") {
+		if told := b.ask(t, id, "[[recall]]"); !strings.Contains(told, "继续") || strings.Contains(told, "[[slow") {
 			t.Errorf("it is told %q", told)
 		}
 		b.remembers(t, id, know)
@@ -140,7 +140,7 @@ func TestACopyGoesOnAfterItsFirstTurnWasCutOff(t *testing.T) {
 // What riftd up to 0.1.8 left of such a conversation: messages it could not hand over, and the first one in it.
 func TestACopyThatBrokeIsToldWhatItMissed(t *testing.T) {
 	eachCopy(t, func(t *testing.T, b *bossed, id, know string) {
-		b.send(t, id, "没答完的 [[slow 8000]]")
+		b.send(t, id, "[[slow 8000]]")
 		eventuallyTrue(t, "the message is written down", func() bool {
 			_, err := os.Stat(b.transcript(t, id))
 			return err == nil
@@ -151,7 +151,7 @@ func TestACopyThatBrokeIsToldWhatItMissed(t *testing.T) {
 		b.ask(t, id, "现在呢")
 		told := b.ask(t, id, "[[recall]]")
 		inOrder(t, told, "还没有收到过", "在吗", "下面是这次的消息", "现在呢")
-		if strings.Contains(told, "没答完的") {
+		if strings.Contains(told, "[[slow") {
 			t.Errorf("it is told again what it knows: %q", told)
 		}
 		b.remembers(t, id, know)

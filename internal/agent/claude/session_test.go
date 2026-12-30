@@ -277,8 +277,7 @@ func TestResumeAndArgs(t *testing.T) {
 
 func TestResumeUnknownSessionFails(t *testing.T) {
 	s := start(t, t.TempDir(), agent.SessionSpec{SessionID: "missing", Resume: true})
-	evs := until(t, s, protocol.EventError)
-	if !strings.Contains(evs[len(evs)-1].Text, "退出码 1") {
+	if evs := untilClosed(t, s, 10*time.Second); !saysLost(evs) {
 		t.Fatalf("%+v", evs)
 	}
 }
