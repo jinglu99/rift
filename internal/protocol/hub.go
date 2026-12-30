@@ -265,6 +265,9 @@ type HubCall struct {
 	// Place is the project Request is about, for a device where it goes by another name.
 	Place   *HubPlace       `json:"place,omitempty"`
 	Request AgentHubRequest `json:"request"`
+	// Words are those Request names as what the user said, as found by the device that calls. It never takes them from an
+	// agent.
+	Words *TodoWords `json:"words,omitempty"`
 	// FromDeviceID and ExtensionID say what a copy is to be made of.
 	FromDeviceID string `json:"from_device_id,omitempty"`
 	ExtensionID  string `json:"extension_id,omitempty"`
@@ -273,7 +276,8 @@ type HubCall struct {
 // HubAnswer is what came of a HubCall.
 type HubAnswer struct {
 	Text string `json:"text,omitempty"`
-	// Found answers Find; TaskID is the task that was started. Title is that of either.
+	// Found answers Find; TaskID is the task that was started, or that does the thing that was found. Title is that of
+	// either.
 	Found  bool   `json:"found,omitempty"`
 	TaskID string `json:"task_id,omitempty"`
 	Title  string `json:"title,omitempty"`

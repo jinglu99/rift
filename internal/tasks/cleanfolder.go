@@ -25,6 +25,8 @@ import (
 type held struct {
 	// loses would be gone for good, or cannot be told apart from that; unmerged stays on a branch or in a stash.
 	loses, unmerged []string
+	// apart is what of both is, or may be, work that the main branch lacks: with some, the user cannot have it all.
+	apart []string
 	// onBranch means that some of unmerged is on its own branch. matched says where in the main branch the same changes
 	// are, for what only that shows to be merged.
 	onBranch bool
@@ -78,6 +80,7 @@ func (m *Manager) lookInto(ctx context.Context, t protocol.Task, match bool) hel
 			return out
 		}
 		all.loses, all.unmerged = append(all.loses, in(p.loses)...), append(all.unmerged, in(p.unmerged)...)
+		all.apart = append(all.apart, in(p.apart)...)
 		all.onBranch, all.matched = all.onBranch || p.onBranch, append(all.matched, in(p.matched)...)
 		all.moved, all.tips, all.mark = all.moved || p.moved, append(all.tips, p.tips...), all.mark+p.mark
 	}
@@ -99,6 +102,7 @@ func lookRepo(ctx context.Context, src, dir, branch, want string, match bool) (h
 			raw = append(raw, err.Error())
 		}
 		h.loses = append(h.loses, "查不清有没有会丢的："+why)
+		h.apart = append(h.apart, "查不清合没合好："+why)
 	}
 	defer func() {
 		sum := sha256.Sum256([]byte(strings.Join(slices.Concat(raw, h.loses, h.unmerged, h.matched, []string{at.Head, at.Commit}), "\x00")))
@@ -146,6 +150,7 @@ func lookRepo(ctx context.Context, src, dir, branch, want string, match bool) (h
 			}
 			h.onBranch = true
 			h.unmerged = append(h.unmerged, fmt.Sprintf("%d 个提交还没合进主线：%s", n, titles(at.Commit, n)))
+			h.apart = append(h.apart, h.unmerged[len(h.unmerged)-1])
 		default:
 			at.Drop = true
 		}
@@ -173,6 +178,7 @@ func lookRepo(ctx context.Context, src, dir, branch, want string, match bool) (h
 		if err != nil {
 			unsure("读不了它现在的提交", err)
 		} else if n > 0 {
+			h.apart = append(h.apart, fmt.Sprintf("还有 %d 个提交没合进主线", n))
 			if in, err := look(ctx, src, "for-each-ref", "--count=1", "--contains", at.Head, "refs/heads", "refs/remotes", "refs/tags"); err == nil && in != "" {
 				h.unmerged = append(h.unmerged, fmt.Sprintf("另一个分支 %s 上有 %d 个提交还没合进主线", orElse(on, "（不详）"), n))
 			} else {
@@ -187,9 +193,11 @@ func lookRepo(ctx context.Context, src, dir, branch, want string, match bool) (h
 	}
 	if len(changed) > 0 {
 		h.loses = append(h.loses, fmt.Sprintf("没提交的改动 %d 个文件：%s", len(changed), some(changed)))
+		h.apart = append(h.apart, h.loses[len(h.loses)-1])
 	}
 	if len(fresh) > 0 {
 		h.loses = append(h.loses, fmt.Sprintf("没提交的新文件 %d 个：%s", len(fresh), some(fresh)))
+		h.apart = append(h.apart, h.loses[len(h.loses)-1])
 	}
 	keep, err := ignoredWorthKeeping(ctx, src, dir)
 	if err != nil {

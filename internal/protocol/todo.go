@@ -95,6 +95,10 @@ type Todo struct {
 	// not end by itself: the user is asked.
 	ReplacedBy *TodoRef `json:"replaced_by,omitempty"`
 	ReplaceAsk *TodoRef `json:"replace_ask,omitempty"`
+	// Settled is set while it is over, or put aside, without the user's own click. Kept means that they took it back from
+	// that: until its task is at it again only they end it.
+	Settled *TodoSettled `json:"settled,omitempty"`
+	Kept    bool         `json:"kept,omitempty"`
 	// Note is why it was put aside or dropped, RemindAt the day to ask about it again, as 2026-12-31.
 	Note      string `json:"note,omitempty"`
 	RemindAt  string `json:"remind_at,omitempty"`
@@ -196,6 +200,8 @@ type TodoChange struct {
 	// ReplacedBy is the id of what is done instead. From the user it goes with State dropped, or is empty to keep the
 	// thing a boss would have ended.
 	ReplacedBy *string `json:"replaced_by,omitempty"`
+	// Said is only for a boss: the user's own words that end the thing or put it aside, for riftd to find.
+	Said *string `json:"said,omitempty"`
 }
 
 // TodoText is what the user writes about a thing: what is still wrong with it (POST /v1/todos/{id}/back), or a question

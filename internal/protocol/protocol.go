@@ -51,6 +51,8 @@ type Info struct {
 	TellsProjects bool `json:"tells_projects,omitempty"`
 	// MakesProjects means that a boss can have a new project made on it (decision 0261).
 	MakesProjects bool `json:"makes_projects,omitempty"`
+	// Settles means that a boss on another device can take away what it keeps by the user's words (decision 0271).
+	Settles bool `json:"settles,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

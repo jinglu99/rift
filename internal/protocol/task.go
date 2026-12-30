@@ -196,6 +196,8 @@ const (
 	// EventAsked notes, in the conversation of a boss, which words of the user led to the work it just gave away
 	// (Asked). Clients do not show it (decision 0257).
 	EventAsked EventType = "asked"
+	// EventSettled says, in the conversation of a boss, what it just took from the board by the user's words (Settled).
+	EventSettled EventType = "settled"
 )
 
 // StepStatus is how an agent task ended.
@@ -289,6 +291,8 @@ type Event struct {
 	// Asked is which words of the user led to the work of the tasks that a report, or what a boss says, is about; on asked
 	// events, to the work just given away. It is for the user to see, and riftd alone writes it.
 	Asked []AskedFor `json:"asked,omitempty"`
+	// Settled is set on settled events.
+	Settled *SettledNote `json:"settled,omitempty"`
 	// Question is set on answer events.
 	Question string `json:"question,omitempty"`
 	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what

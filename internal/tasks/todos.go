@@ -82,6 +82,7 @@ func (m *Manager) loadBoard(ctx context.Context) error {
 
 func putBack(t *protocol.Todo) error {
 	t.State, t.TaskID, t.Ready, t.Result, t.Rested = protocol.TodoNext, "", "", "", false
+	t.Settled, t.Kept = nil, false
 	return nil
 }
 
@@ -368,11 +369,14 @@ func (m *Manager) ChangeTodo(ctx context.Context, id string, ch protocol.TodoCha
 			return nil
 		}
 		t.ReplacedBy = nil
+		settled := t.Settled
+		t.Settled = nil
 		switch *ch.State {
 		case protocol.TodoNext:
 			// What was begun goes on where it was: what was there to be looked at still is.
 			if _, there := m.kinship(t.TaskID); there && t.State != protocol.TodoDoing {
 				t.State = protocol.TodoDoing
+				takenBack(t, settled)
 				return nil
 			}
 			return putBack(t)
@@ -439,6 +443,7 @@ func (m *Manager) TodoBack(ctx context.Context, id, text string) (protocol.Todo,
 	t, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(t *protocol.Todo) error {
 		if there {
 			t.State, t.Ready, t.Result, t.Rested, t.ReplacedBy, t.ReplaceAsk = protocol.TodoDoing, "", "", false, nil, nil
+			t.Settled, t.Kept = nil, false
 			return nil
 		}
 		t.Text = strings.TrimSpace(t.Text + "\n\n还有问题：" + text)
@@ -521,6 +526,7 @@ func takeable(t *protocol.Todo, byUser bool) error {
 		return &UserError{"这件事是重大的，要等用户批准：" + t.Major}
 	}
 	t.State, t.Ready, t.Result, t.TaskID, t.Rested, t.ReplaceAsk = protocol.TodoDoing, "", "", "", false, nil
+	t.Settled, t.Kept = nil, false
 	return nil
 }
 
@@ -536,7 +542,7 @@ func (m *Manager) todoMoves(ctx context.Context, t *task) {
 	}
 	// It is at it again.
 	now, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {
-		x.Ready, x.Result, x.Rested = "", "", false
+		x.Ready, x.Result, x.Rested, x.Kept = "", "", false, false
 		return nil
 	})
 	if err != nil {
@@ -849,6 +855,12 @@ func todoText1(t protocol.Todo) string {
 	case t.State == protocol.TodoDropped:
 		b.WriteString("；" + userDropped)
 	}
+	if t.Settled != nil && t.Settled.Words != nil {
+		fmt.Fprintf(&b, "；按用户说的“%s”收走的", t.Settled.Words.Text)
+	}
+	if t.Kept {
+		b.WriteString("；用户拿回来的，只有他自己能结束，不要再收")
+	}
 	if t.Wait == protocol.WaitMajor && t.Ask != nil && t.Ask.Start != nil {
 		b.WriteString("，完整要求已经留着，批准后就按它开工")
 	}
@@ -1070,7 +1082,7 @@ func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin,
 			case !added:
 				return &UserError{"用户加的事只有用户能放下"}
 			case t.State != protocol.TodoNext:
-				return &UserError{"已经在做的事，要放下先问用户"}
+				return &UserError{"已经在做的事，要放下先问用户。他已经说过先不做的，把原话抄进 said"}
 			case t.Note == "":
 				return &UserError{"放进暂时不做要在 note 里写原因"}
 			}
@@ -1088,7 +1100,7 @@ func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin,
 				return nil
 			}
 			t.Ready = orElse(t.Ready, lookAndSay)
-			said = "已放到“等你”，用户点“没问题”才算结束。"
+			said = "已放到“等你”。用户点“没问题”才算结束；他在对话里已经说可以的，把原话抄进 said 收走。"
 			return nil
 		}
 		return &UserError{"不做一件事要由用户定，你可以建议他"}

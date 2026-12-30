@@ -46,7 +46,8 @@ export type EventType =
   | 'notice'
   | 'memory_saved'
   | 'legacy_memory'
-  | 'asked';
+  | 'asked'
+  | 'settled';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
@@ -649,6 +650,8 @@ export type Info = {
   tells_projects?: boolean;
   // A boss can have a new project made on it (decision 0261).
   makes_projects?: boolean;
+  // A boss on another device can take away what it keeps by the user's words (decision 0271).
+  settles?: boolean;
   hub?: boolean;
 };
 
@@ -1352,6 +1355,9 @@ export type Todo = {
   // What is done instead of one that was dropped, and what a boss asks the user to have done instead of this one.
   replaced_by?: TodoRef;
   replace_ask?: TodoRef;
+  // Set while it is over, or put aside, without the user's own click; kept once they took it back from that.
+  settled?: TodoSettled;
+  kept?: boolean;
   // Why it was put aside or dropped, and the day to ask about it again.
   note?: string;
   remind_at?: string;
@@ -1371,6 +1377,38 @@ export type Todo = {
   clash?: TodoClash[];
   // Where a boss asked for the user's yes; missing once that is over.
   ask?: TodoAsk;
+};
+
+// Words of the user in a conversation with a boss, found there by riftd: text is the part that counts, message all they
+// wrote then. device_id is set when the conversation is on another device than the one that keeps the thing.
+export type TodoWords = {
+  text: string;
+  message?: string;
+  seq: number;
+  ts: string;
+  chat_id: string;
+  chat?: string;
+  device_id?: string;
+};
+
+// How a thing was taken away without the user's own click: by what they said to a boss, or once they had read it.
+export type TodoSettled = {
+  by: 'said' | 'seen';
+  boss?: string;
+  words?: TodoWords;
+  // As it was before, for when the user takes it back.
+  ready?: string;
+  note?: string;
+};
+
+// What a boss just took away in this conversation; how the thing is now, the board tells. device_id is set when another
+// device keeps it.
+export type SettledNote = {
+  id: string;
+  device_id?: string;
+  title: string;
+  state: 'done' | 'later';
+  words: TodoWords;
 };
 
 // How a boss brought something major to the user: its card shows in that conversation too (decision 0221).
@@ -1530,6 +1568,8 @@ export type Event = {
   // Which words of the user led to the work a report, or what a boss says, is about; on asked events, to the work it just
   // gave away.
   asked?: AskedFor[];
+  // On settled events.
+  settled?: SettledNote;
   // On answer events.
   question?: string;
   // On the status event of a turn that was cut off.
