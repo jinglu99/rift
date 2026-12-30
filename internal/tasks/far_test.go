@@ -162,6 +162,10 @@ func newLan(t *testing.T, names ...string) *lan {
 		l.mu.Lock()
 		l.devs[n] = b
 		l.mu.Unlock()
+	}
+	// The first last, whose boss most tests talk to: once it hears of a change it begins anew, and looks for its
+	// conversation in the home set by then.
+	for _, n := range slices.Backward(names) {
 		l.restart(n)
 	}
 	return l

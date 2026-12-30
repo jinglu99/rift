@@ -117,7 +117,7 @@ func TestADeviceThatIsOffIsNotSaidToHaveNothing(t *testing.T) {
 	if line, _ := lineOf(l.guide("desk", boss), "- junction"); !strings.Contains(line, "离线") {
 		t.Errorf("not said to be what was known last: %q", line)
 	}
-	if out, err = l.boss("desk", ask); err != nil || !strings.Contains(out, "归你管，在「box」上") {
+	if out, err = l.boss("desk", ask); err != nil || !strings.Contains(out, "归你管，在「box」（离线") {
 		t.Errorf("asked for its tasks: %q %v", out, err)
 	}
 	if out, err = l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubDevices}); err != nil || !strings.Contains(out, "junction") {
@@ -306,8 +306,8 @@ func TestOnlyWhatABossMayKnowIsTold(t *testing.T) {
 	_, err := box.m.HubCall(ctx, "d_desk", plain)
 	refused(t, "a task that is no boss", err, "只有总管")
 
-	l.limit("d_box")
-	_, err = box.m.HubCall(ctx, "d_desk", ask)
+	l.limit("d_desk", "d_box")
+	_, err = box.m.HubCall(ctx, "d_rack", ask)
 	refused(t, "a device that may not do its work", err, "不能接触")
 	l.limit("d_desk")
 	_, err = box.m.HubCall(ctx, "d_desk", ask)
