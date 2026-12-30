@@ -277,9 +277,9 @@ describe('quoting in the conversation', () => {
     });
     await open(turn('t1', quoted, '好'));
     await press('引用，来自「会员怎么收费」 · 小北：每月 18 元');
-    // Nobody said that it was deleted, and nobody has it.
+    // Nobody said that it was deleted.
     expect(
-      screen.getByText(/找不到原来的对话，可能已经删除/),
+      screen.getByText(/^这里看不到原来的对话：「.+」还没有回应。/),
     ).toBeOnTheScreen();
   });
 });

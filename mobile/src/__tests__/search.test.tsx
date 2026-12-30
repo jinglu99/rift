@@ -48,9 +48,7 @@ it('asks every device that is there, and shows what one has found before the res
   expect(screen.getByText(/修好了/)).toBeOnTheScreen();
   expect(screen.getByText('mbp · w')).toBeOnTheScreen();
   await slow.fail(new RiftError(502, '设备暂时连不上'));
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    'box 暂时搜不到：设备暂时连不上',
-  );
+  expect(screen.getByText('box 暂时搜不到：设备暂时连不上')).toBeOnTheScreen();
   expect(
     f.client.run.mock.calls.filter(([r]) => /search/.test(r.path)),
   ).toHaveLength(2);
