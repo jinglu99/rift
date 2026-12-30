@@ -58,7 +58,7 @@ func (m *Manager) hubClaim(from protocol.Task, me kin, text string) (string, err
 		return fmt.Sprintf("现在不行：「%s」（%s）%s开始在做：%s。\n它放开后 Rift 会叫你，不要自己反复查看。可以先做别的，没有别的就结束这一轮。",
 			c.title, c.holder, m.ago(c.since.UTC().Format(time.RFC3339Nano)), c.what), nil
 	}
-	return "占住了，现在只有你在做。做完用 release_shared 放开；你停下来时也会自动放开。", nil
+	return "占住了，这台设备上现在只有你在做。它只管这台设备上的任务：别的设备上有没有人在合并，先用 list_tasks 看一眼。做完用 release_shared 放开；你停下来时也会自动放开。", nil
 }
 
 func (m *Manager) hubRelease(ctx context.Context, id string) (string, error) {
@@ -115,7 +115,7 @@ func (m *Manager) tellFree(ctx context.Context, c *claim, waiter string) error {
 	}
 	// It has told whoever gave it the work that it waits; what comes of it now is news again.
 	if t.kin.parent != "" {
-		if err := m.opt.Store.SetOwed(ctx, waiter); err != nil {
+		if err := m.owes(ctx, t); err != nil {
 			return err
 		}
 	}

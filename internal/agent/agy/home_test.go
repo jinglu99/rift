@@ -35,6 +35,27 @@ func loggedInHome(t *testing.T) string {
 	return home
 }
 
+func TestProbeHome(t *testing.T) {
+	home, dir := loggedInHome(t), t.TempDir()
+	if err := probeHome(dir, home); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(filepath.Join(dir, "antigravity-cli", tokenFile)); err != nil || target != filepath.Join(home, ".gemini", "antigravity-cli", tokenFile) {
+		t.Fatalf("login = %q %v", target, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "antigravity-cli", "settings.json")); string(b) != `{"model":"m"}` {
+		t.Fatalf("settings %q", b)
+	}
+	// Signed in by the system's keyring there is no file, and agy is still asked.
+	dir = t.TempDir()
+	if err := probeHome(dir, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if ents, err := os.ReadDir(filepath.Join(dir, "antigravity-cli")); err != nil || len(ents) != 0 {
+		t.Fatalf("home without a login has %v %v", ents, err)
+	}
+}
+
 func TestPrepareHome(t *testing.T) {
 	home := loggedInHome(t)
 	skill := filepath.Join(t.TempDir(), "feishu")

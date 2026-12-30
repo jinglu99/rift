@@ -4,11 +4,13 @@ import { askTool, enterPlanTool, planTool } from './ask';
 import {
   askBossTool,
   betweenBosses,
+  createProjectTool,
   handedOut,
   hubDetail,
   hubToolAsks,
   hubToolLabel,
   isHubTool,
+  planText,
   startTaskTool,
 } from './hub';
 import { memoryToolLabel } from './memory';
@@ -1096,6 +1098,7 @@ const stepKinds: [(tool: string) => boolean, (n: number) => string][] = [
   [(t) => t === 'WebFetch' || t === 'WebSearch', (n) => `访问 ${n} 次网页`],
   [(t) => t === 'Skill', (n) => `使用 ${n} 个技能`],
   [(t) => t === startTaskTool, (n) => `派出 ${n} 件事`],
+  [(t) => t === createProjectTool, (n) => `新建项目 ${n} 次`],
   [isHubTool, (n) => `和其他任务沟通 ${n} 次`],
 ];
 
@@ -1391,8 +1394,9 @@ export function permissionTitle(
 export function answerInTask(ask: Event | undefined): string {
   if (ask?.tool === askTool) return '去回答';
   if (ask?.tool === planTool) return '去确认';
-  // What goes from one boss to another is to be read whole, with where it gets to.
+  // What goes from one boss to another is to be read whole, with where it gets to; so is what a new project is.
   return betweenBosses(ask?.tool) ||
+    ask?.tool === createProjectTool ||
     asksForEnvVar(ask) ||
     ask?.env_vars?.length ||
     ask?.env_saves?.length
@@ -1434,6 +1438,7 @@ export function requestDetail(ev: Event, workdir: string): string {
   const input = ev.input ?? {};
   if (ev.tool === 'Bash') return String(input.command ?? '');
   if (ev.tool === riftApiTool) return riftApiDetail(input);
+  if (ev.new_project) return planText(ev.new_project);
   if (ev.tool && isHubTool(ev.tool)) return hubDetail(ev.tool, input);
   const p = input.file_path ?? input.notebook_path ?? input.path;
   if (typeof p === 'string') return relative(p, workdir);

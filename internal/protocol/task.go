@@ -246,6 +246,8 @@ type Event struct {
 	EnvVars []EnvVarRef `json:"env_vars,omitempty"`
 	// EnvSaves is set on a request to run a command that saves a variable; HasValue means it replaces the value here.
 	EnvSaves []EnvVarRef `json:"env_saves,omitempty"`
+	// NewProject is what a permission_request would make, and where; the user agrees to just that.
+	NewProject *ProjectPlan `json:"new_project,omitempty"`
 	// Auto is set on a permission_request riftd settles itself: nobody is asked.
 	Auto bool `json:"auto,omitempty"`
 	// Answers is set on a permission_resolved that answered AskUserQuestion.
@@ -282,6 +284,8 @@ type Event struct {
 	Memory *MemoryNote `json:"memory,omitempty"`
 	// From is set on a user_message the user did not write: the tasks it comes from.
 	From []MessageFrom `json:"from,omitempty"`
+	// Askers is set on a user_message of work given away: who is to hear what comes of the turn (decision 0259).
+	Askers []Asker `json:"askers,omitempty"`
 	// Asked is which words of the user led to the work of the tasks that a report, or what a boss says, is about; on asked
 	// events, to the work just given away. It is for the user to see, and riftd alone writes it.
 	Asked []AskedFor `json:"asked,omitempty"`

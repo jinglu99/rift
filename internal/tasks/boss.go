@@ -225,6 +225,7 @@ func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.S
 		}
 	}
 	m.rested(snap.ID)
+	m.survey()
 	return snap, nil
 }
 
@@ -266,20 +267,36 @@ func (m *Manager) putAway(ctx context.Context, id string) error {
 
 // passOnReports gives what id has not been told yet to whoever is in charge instead of it.
 func (m *Manager) passOnReports(ctx context.Context, id string) error {
-	switch device, task := m.inCharge(id); {
-	case task == id:
-	case device == "":
-		if err := m.opt.Store.MoveReports(ctx, id, task); err != nil {
-			return err
-		}
-		m.rested(task)
-	default:
-		if err := m.opt.Store.MoveReportsAway(ctx, id, device, task); err != nil {
-			return err
-		}
-		m.pumps.Go(func() { m.sendOut(context.Background()) })
+	device, task := m.inCharge(id)
+	if task == id {
+		return nil
 	}
-	return nil
+	return m.passReports(ctx, id, device, task)
+}
+
+// passReports has another conversation told what id has not been told yet, but not what that heard as well.
+func (m *Manager) passReports(ctx context.Context, id, device, task string) error {
+	all, err := m.opt.Store.Reports(ctx, id)
+	if err != nil {
+		return err
+	}
+	var has []int64
+	for _, r := range all {
+		if device == "" && m.hasReport(ctx, task, r.From) {
+			has = append(has, r.Seq)
+		}
+	}
+	if err := m.opt.Store.StandIn(ctx, id, has, m.isTalk(id)); err != nil {
+		return err
+	}
+	if device == "" {
+		err = m.opt.Store.MoveReports(ctx, id, task)
+		m.rested(task)
+		return err
+	}
+	err = m.opt.Store.MoveReportsAway(ctx, id, device, task)
+	m.pumps.Go(func() { m.sendOut(context.Background()) })
+	return err
 }
 
 // aside leaves one line in the boss's own conversation on what came back to one beside it, and has the boss know of it
@@ -290,7 +307,7 @@ func (m *Manager) aside(ctx context.Context, chat string, from protocol.MessageF
 		return
 	}
 	device, id := m.theBoss(k.category, "")
-	if id == "" || device != "" {
+	if id == "" || device != "" || m.hasReport(ctx, id, from) {
 		return
 	}
 	c, err := m.Task(ctx, chat)
@@ -437,15 +454,9 @@ func (m *Manager) guide(t *task) string {
 		return ""
 	}
 	if t.kin.role == protocol.RoleBossChat {
-		return boss.ChatGuide(m.whole(c), m.otherBosses(c.ID))
+		return boss.ChatGuide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID))
 	}
-	var unsorted []string
-	for _, p := range m.opt.Workdirs.Projects() {
-		if m.categoryOfProject(p.Path) == "" {
-			unsorted = append(unsorted, p.Path)
-		}
-	}
-	return boss.Guide(m.whole(c), unsorted, m.otherBosses(c.ID))
+	return boss.Guide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID))
 }
 
 // modeOf is what t may do without asking. A boss has no mode of its own: its commands go by what the user lets the tasks
@@ -477,6 +488,9 @@ func (m *Manager) decideBoss(t *task, tool string, input map[string]any) (policy
 		}
 		if inByName(p, t.t.Workdir, roots) {
 			return policy.Deny, "这是个快捷方式，指向项目外面，看不到：" + p
+		}
+		if on := m.onAnother(t.kin, p); on != "" {
+			return policy.Deny, "这个项目归你管，但在「" + on + "」上，这台设备打不开。要看就派一个任务去看：" + p
 		}
 		return policy.Deny, "这里不归你管，看不到：" + p
 	}
@@ -524,11 +538,17 @@ func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.
 		return "", boss.ErrNotFound
 	}
 	if ch == nil || *ch == (protocol.WaysChange{}) {
-		return "你现在的做法：\n" + boss.Describe(m.whole(c)), nil
+		m.askProjects(ctx, c.ID, 0)
+		return "你现在的做法：\n" + boss.Describe(c, m.projectsKnown(c.ID)), nil
 	}
 	clean := m.cleanWays(*ch)
 	if clean.AddProject != "" && !slices.ContainsFunc(m.opt.Workdirs.Projects(), func(p protocol.Project) bool { return p.Path == clean.AddProject }) {
-		return "", &UserError{"没有这个项目：" + clean.AddProject}
+		m.askProjects(ctx, c.ID, 0)
+		text, found := m.whereabouts(kinOf(from), clean.AddProject)
+		if !found {
+			text = "这台设备上没有这个项目：" + clean.AddProject + "。" + text
+		}
+		return "", &UserError{text}
 	}
 	next, err := m.UpdateCategory(ctx, from.CategoryID, protocol.CategoryChange{Ways: &clean})
 	var bad *boss.ValidationError
@@ -542,7 +562,7 @@ func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.
 		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: next.Ways.Name + "的做法已修改：" + changed(clean)})
 		t.mu.Unlock()
 	}
-	return "已改好，从现在起这样做：\n" + boss.Describe(m.whole(next)), nil
+	return "已改好，从现在起这样做：\n" + boss.Describe(next, m.projectsKnown(next.ID)), nil
 }
 
 // hubMakeBoss makes a boss the user agreed to, on this device, with the model of the conversation they asked in.

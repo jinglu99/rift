@@ -80,32 +80,10 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 	if ownFolder {
 		keep = store.KeptDir{Path: snap.Workdir, Maker: maker}
 	}
-	var away, parent string
-	if t.kin.parent != "" {
-		away, parent = m.hears(t.kin)
-	}
-	gone := protocol.MessageFrom{TaskID: id, Title: m.boardTitle(ctx, snap), Kind: protocol.MessageGone}
-	if away != "" {
-		if _, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), away, parent, gone, "它没有交出结果。", false); err != nil {
-			log.Printf("task %s: tell whoever gave it its work: %v", id, err)
-		}
-		parent = ""
-		defer m.pumps.Go(func() { m.sendOut(context.Background()) })
-	} else if parent != "" {
-		if ok, err := m.opt.Store.Report(ctx, parent, gone, "它没有交出结果。", false); err != nil || !ok {
-			parent = ""
-		}
-	}
+	gone := m.reportGone(ctx, t, snap)
 	if t.kin.role == protocol.RoleBossChat && !t.kin.archived {
 		if home, main := m.theBoss(t.kin.category, ""); main != "" {
-			if home == "" {
-				err = m.opt.Store.MoveReports(ctx, id, main)
-				defer m.rested(main)
-			} else {
-				err = m.opt.Store.MoveReportsAway(ctx, id, home, main)
-				defer m.pumps.Go(func() { m.sendOut(context.Background()) })
-			}
-			if err != nil {
+			if err := m.passReports(ctx, id, home, main); err != nil {
 				log.Printf("task %s: pass on what it was not told yet: %v", id, err)
 			}
 		}
@@ -149,10 +127,33 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 		m.forgetFolder(ctx, snap.Workdir)
 	}
 	m.broadcast(Notice{Removed: &snap})
-	if parent != "" {
-		m.rested(parent)
+	for _, c := range gone {
+		m.rested(c.ParentID)
 	}
 	return resp, nil
+}
+
+// reportGone tells everyone who waits for what t is at that it was deleted, and returns what is for conversations here.
+func (m *Manager) reportGone(ctx context.Context, t *task, snap protocol.Task) []store.Copy {
+	if t.kin.parent == "" {
+		return nil
+	}
+	t.mu.Lock()
+	to, err := m.hearers(ctx, t, true)
+	t.mu.Unlock()
+	ok := false
+	var copies []store.Copy
+	if err == nil {
+		copies = copiesFor(to, "r_"+randHex(12), protocol.MessageFrom{TaskID: snap.ID, Title: m.boardTitle(ctx, snap), Kind: protocol.MessageGone}, "它没有交出结果。")
+		ok, err = m.opt.Store.Report(ctx, snap.ID, false, copies...)
+	}
+	if err != nil {
+		log.Printf("task %s: tell those who wait for it that it is gone: %v", snap.ID, err)
+	}
+	if !ok {
+		return nil
+	}
+	return m.sendAll(copies)
 }
 
 // deletable says why a task cannot be deleted now, if it cannot. Caller holds t.mu.

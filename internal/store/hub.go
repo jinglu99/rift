@@ -52,26 +52,17 @@ func (s *Store) Owed(ctx context.Context) ([]string, error) {
 	return s.strings(ctx, `SELECT task_id FROM hub_owed ORDER BY task_id`)
 }
 
-// Report settles what from.TaskID owes with a report for parent, or keeps it owed from now on when more is set. ok is
-// false, and nothing is written, when it owes none; a parent that is gone is told nothing.
-func (s *Store) Report(ctx context.Context, parent string, from protocol.MessageFrom, text string, more bool) (ok bool, err error) {
-	return s.report(ctx, from, more, func(tx *sql.Tx, sender string) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO hub_reports (parent_id, sender, text, created_at) SELECT id, ?, ?, ? FROM tasks WHERE id=?`,
-			sender, text, s.stamp(), parent)
-		return err
-	})
+// Copy is a report for one conversation, on another device when DeviceID is set: there it is kept under ID until that has
+// taken it.
+type Copy struct {
+	ID, DeviceID, ParentID string
+	From                   protocol.MessageFrom
+	Text                   string
 }
 
-// ReportAway is Report for a parent on another device: it is kept under id until that has taken it.
-func (s *Store) ReportAway(ctx context.Context, id, device, parent string, from protocol.MessageFrom, text string, more bool) (ok bool, err error) {
-	return s.report(ctx, from, more, func(tx *sql.Tx, sender string) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO hub_out (id, device_id, parent_id, sender, text, created_at) VALUES (?,?,?,?,?,?)`,
-			id, device, parent, sender, text, s.stamp())
-		return err
-	})
-}
-
-func (s *Store) report(ctx context.Context, from protocol.MessageFrom, more bool, write func(tx *sql.Tx, sender string) error) (ok bool, err error) {
+// Report settles what task id owes with a report for each of to, or keeps it owed from now on when more is set. ok is
+// false, and nothing is written, when it owes none; a conversation here that is gone is told nothing.
+func (s *Store) Report(ctx context.Context, id string, more bool, to ...Copy) (ok bool, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("report: %w", err)
@@ -79,9 +70,9 @@ func (s *Store) report(ctx context.Context, from protocol.MessageFrom, more bool
 	defer tx.Rollback()
 	var res sql.Result
 	if more {
-		res, err = tx.ExecContext(ctx, `UPDATE hub_owed SET since=? WHERE task_id=?`, s.stamp(), from.TaskID)
+		res, err = tx.ExecContext(ctx, `UPDATE hub_owed SET since=? WHERE task_id=?`, s.stamp(), id)
 	} else {
-		res, err = tx.ExecContext(ctx, `DELETE FROM hub_owed WHERE task_id=?`, from.TaskID)
+		res, err = tx.ExecContext(ctx, `DELETE FROM hub_owed WHERE task_id=?`, id)
 	}
 	if err != nil {
 		return false, fmt.Errorf("report: %w", err)
@@ -89,17 +80,56 @@ func (s *Store) report(ctx context.Context, from protocol.MessageFrom, more bool
 	if n, _ := res.RowsAffected(); n == 0 {
 		return false, nil
 	}
-	sender, err := json.Marshal(from)
-	if err != nil {
-		return false, fmt.Errorf("report: %w", err)
-	}
-	if err := write(tx, string(sender)); err != nil {
-		return false, fmt.Errorf("report: %w", err)
+	for _, c := range to {
+		sender, err := json.Marshal(c.From)
+		if err != nil {
+			return false, fmt.Errorf("report: %w", err)
+		}
+		if c.DeviceID == "" {
+			_, err = tx.ExecContext(ctx, `INSERT INTO hub_reports (parent_id, sender, text, created_at) SELECT id, ?, ?, ? FROM tasks WHERE id=?`,
+				string(sender), c.Text, s.stamp(), c.ParentID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO hub_out (id, device_id, parent_id, sender, text, created_at) VALUES (?,?,?,?,?,?)`,
+				c.ID, c.DeviceID, c.ParentID, string(sender), c.Text, s.stamp())
+		}
+		if err != nil {
+			return false, fmt.Errorf("report: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("report: %w", err)
 	}
 	return true, nil
+}
+
+// Has is whether a copy of the report called name has got to conversation id, told or waiting to be.
+func (s *Store) Has(ctx context.Context, id, name string) (bool, error) {
+	var has bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM hub_reports WHERE parent_id=?1 AND instr(sender, ?2))
+		OR EXISTS (SELECT 1 FROM queued_msgs WHERE task_id=?1 AND instr(sender, ?2))
+		OR EXISTS (SELECT 1 FROM events WHERE task_id=?1 AND instr(data, ?2) AND json_extract(data, '$.type') IN ('user_message', 'notice'))`,
+		id, `"report":"`+name+`"`).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("look for a report: %w", err)
+	}
+	return has, nil
+}
+
+// StandIn readies what waits to be told to from for another conversation that is told instead: what is a copy of one in
+// has goes, and with mark the rest says who had asked.
+func (s *Store) StandIn(ctx context.Context, from string, has []int64, mark bool) error {
+	for _, seq := range has {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM hub_reports WHERE seq=? AND parent_id=?`, seq, from); err != nil {
+			return fmt.Errorf("drop a report told already: %w", err)
+		}
+	}
+	if !mark {
+		return nil
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE hub_reports SET sender=json_set(sender, '$.asked_by', ?1) WHERE parent_id=?1 AND json_extract(sender, '$.asked_by') IS NULL`, from); err != nil {
+		return fmt.Errorf("note who had asked: %w", err)
+	}
+	return nil
 }
 
 // Reports lists what is waiting to be told to parent, oldest first.

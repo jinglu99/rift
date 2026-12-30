@@ -161,6 +161,8 @@ type remote struct {
 	// agents talks to other devices' /v1/remote-agent; no client timeout because polls are long-lived.
 	agents *http.Client
 	client *serverclient.Client
+	// listed is whether dir says which devices there are.
+	listed func() bool
 }
 
 // delegatedAgent reaches deviceID for a shared user through a rift-server delegation, failing unless the server vouches for it now.
@@ -193,6 +195,11 @@ func (s *sessionHolder) services() api.Joined {
 		return api.Joined{}
 	}
 	return api.Joined{Devices: rm.dir, Proxy: rm.proxy}
+}
+
+func (s *sessionHolder) listed() bool {
+	rm := s.cur.Load()
+	return rm != nil && rm.listed()
 }
 
 // ports is how port mappings reach other devices; empty while logged out.
@@ -674,13 +681,14 @@ func up(v variant.Variant, args []string) error {
 		Online:       wake.Online,
 		WorktreeRoot: filepath.Join(home, v.FilesDir, "worktrees"),
 		GroupRoot:    filepath.Join(home, v.FilesDir, "projects"),
+		Home:         home,
 		Shared: func(uid string) ([]string, bool) {
 			t, ok := trust()
 			sh, shared := t.Shares[uid]
 			return sh.Workdirs, ok && shared && !t.Disabled[uid]
 		},
 		SelfDeviceID: selfID,
-		Peers:        &hub.Peers{Self: selfID, Devices: provSvc.Devices, Dial: provSvc.Dial},
+		Peers:        &hub.Peers{Self: selfID, Devices: provSvc.Devices, Listed: sess.listed, Dial: provSvc.Dial},
 		Tools:        hubTools.List,
 		Terminals:    terms,
 		CopyExtension: func(ctx context.Context, device, id string) (string, error) {
@@ -826,6 +834,9 @@ func up(v variant.Variant, args []string) error {
 			Cleans:          true,
 			CutNotes:        true,
 			Steers:          true,
+			TellsAskers:     true,
+			TellsProjects:   true,
+			MakesProjects:   true,
 			SwitchesAgent:   true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
@@ -1087,6 +1098,7 @@ func serveRemote(ctx context.Context, s *account.Session, sess *sessionHolder, t
 			go svc.Tasks.Seen(ctx)
 		},
 	}
+	rm.listed = d.Listed
 	go d.Run(s.Ctx)
 	sess.cur.Store(rm)
 	return nil

@@ -8,6 +8,9 @@ import {
   byBoss,
 } from '../../shared/bosses';
 import {
+  agreeText,
+  createProjectTool,
+  declineText,
   fromBody,
   fromText,
   handedOut,
@@ -15,18 +18,22 @@ import {
   workerNote,
 } from '../../shared/hub';
 import { recentRows } from '../../shared/recent';
-import { placesOf } from '../../shared/sameproject';
+import { placesOf, unlistedDirs } from '../../shared/sameproject';
 import { sessionList } from '../../shared/sessionlist';
 import {
+  answerInTask,
   conversation,
   type DeviceTask,
   permissionTitle,
   requestDetail,
+  type Step,
+  stepsSummary,
   toolLabel,
 } from '../../shared/state';
 import { taskChoices } from '../../shared/taskmenu';
 import type { Category, Event, Task } from '../../shared/types';
 import { Answer, Aside, FromOthers, Handed, OtherTasks } from './Bosses';
+import { NewProjectPlan } from './NewProjectPlan';
 import { aTask } from './testtask';
 
 const now = new Date('2026-12-26T12:00:00Z');
@@ -422,6 +429,54 @@ describe('what other tasks bring into a conversation', () => {
       '（先撤回之前发的、它还没看到的消息）',
     );
   });
+
+  it('shows where a new project goes, which only its own card is agreed to on', () => {
+    const plan = {
+      name: '读书笔记',
+      path: '/Users/me/Rift/projects/reading-notes',
+      place: '~/Rift/projects/reading-notes',
+      device: '书房电脑',
+      boss: '小北',
+    };
+    const ask = ev({
+      type: 'permission_request',
+      tool: createProjectTool,
+      // What the agent wrote is not what is agreed to.
+      input: { name: '别的' },
+      new_project: plan,
+    });
+    expect(permissionTitle(createProjectTool)).toBe('要新建这个项目吗？');
+    expect(agreeText(createProjectTool)).toBe('建好它');
+    expect(declineText(createProjectTool)).toBe('再改改');
+    expect(answerInTask(ask)).toBe('去看看');
+    expect(stepsSummary([{ tool: createProjectTool } as Step])).toBe(
+      '新建项目 1 次',
+    );
+    const text = requestDetail(ask, '');
+    const drawn = renderToStaticMarkup(<NewProjectPlan plan={plan} />);
+    for (const s of [plan.name, plan.place, '书房电脑', '小北', '不传']) {
+      expect(text).toContain(s);
+      expect(drawn).toContain(s);
+    }
+    expect(text + drawn).not.toContain('别的（');
+    expect(drawn).not.toContain('/Users/me');
+  });
+
+  it('asks a device again about folders it did not list as projects', () => {
+    const tasks = [
+      t('t_1', { workdir: '/wt/x', worktree_of: '/new' }),
+      t('t_2', { workdir: '/app' }),
+      t('t_3', { workdir: '/far', on: 'd1' }),
+      t('t_4', { workdir: '/chats/1', chat: true }),
+    ];
+    const app = { path: '/app', name: 'app', default_name: true };
+    // d1 has not answered yet, which it is asked for anyway.
+    expect([...unlistedDirs(tasks, { '': [app] })]).toEqual([['', ['/new']]]);
+    expect([...unlistedDirs(tasks, { '': [app], d1: [] })]).toEqual([
+      ['', ['/new']],
+      ['d1', ['/far']],
+    ]);
+  });
 });
 
 describe('the pieces of a conversation', () => {
@@ -435,6 +490,7 @@ describe('the pieces of a conversation', () => {
       <OtherTasks.Provider
         value={{
           find,
+          missing: (id) => `看不到 ${id}`,
           deviceName: () => '开发机',
           doing: (id) => (id === 't_3' ? '正在跑第二遍' : ''),
           online: () => true,

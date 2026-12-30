@@ -130,6 +130,54 @@ test('any agent makes a boss when asked to, once the user agreed', async () => {
   });
 });
 
+test('a boss makes a project with one click and has work done in it at once', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  await begin(page);
+  const made = path.join(
+    path.dirname(rig.workdir),
+    'Rift/projects/reading-notes',
+  );
+  const ask = (folder: string) =>
+    say(
+      page,
+      `[[rifts [["create_project",{"name":"读书笔记","folder":"${folder}"}],["start_task",{"text":"做网页","title":"记书名的网页","project":"读书笔记","branch":"rift/page"}]]]]`,
+    );
+
+  // A no with a word on it changes nothing on the disk.
+  await ask('book-notes');
+  const card = page.getByRole('region', { name: '权限确认' });
+  await expect(card).toContainText('要新建这个项目吗？');
+  await expect(card).toContainText('~/Rift/projects/book-notes');
+  await page.getByLabel('消息', { exact: true }).fill('叫 reading-notes');
+  await card.getByRole('button', { name: '再改改' }).click();
+  await expect(card).toHaveCount(0);
+  expect(fs.existsSync(path.dirname(made))).toBe(false);
+
+  await ask('reading-notes');
+  await expect(card).toContainText('~/Rift/projects/reading-notes');
+  await expect(card).toContainText('归谁管小北');
+  await expect(card).toContainText('GitHub不传');
+  await card.getByRole('button', { name: /^建好它/ }).click();
+  await expect(
+    page.getByText('已新建项目「读书笔记」，归小北管'),
+  ).toBeVisible();
+  expect(fs.existsSync(path.join(made, 'README.md'))).toBe(true);
+  // The list knows the project by its name, although it was not there when the list was read.
+  await expect(
+    taskGroup(page, '读书笔记').locator('.item').first(),
+  ).toContainText('做网页', { timeout: 20_000 });
+
+  // There already: it says so instead of asking for a yes.
+  fs.mkdirSync(path.join(path.dirname(made), 'taken'));
+  await say(page, '[[rift create_project {"name":"taken"}]]');
+  await expect(page.getByText('已被拒绝').first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(card).toHaveCount(0);
+});
+
 test('what is pasted for a boss reaches it as it does a new agent', async () => {
   const rig = await launch();
   close = rig.close;
@@ -258,6 +306,62 @@ test('in the web app work given away in a talk comes back to that talk', async (
   await expect(whom.getByRole('radio', { name: /小北/ })).toBeChecked();
   await whom.getByRole('radio', { name: /新的 Agent/ }).click();
   await expect(page.getByLabel('要做的事')).toBeVisible();
+});
+
+test('in the web app a talk hears of what it asked of work given away before', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box } = rig;
+  const shot = async (name: string) => {
+    if (process.env.RIFT_SHOTS)
+      await page.screenshot({
+        path: path.join(process.env.RIFT_SHOTS, `${name}.png`),
+      });
+  };
+  await loginWeb(page);
+  await begin(page);
+  await say(
+    page,
+    '[[rift start_task {"text":"写一份方向建议","project":"proj","title":"方向建议"}]]',
+  );
+  const report = page.getByRole('button', { name: '「方向建议」这一轮做完了' });
+  await expect(report).toHaveCount(1, { timeout: 20_000 });
+  const all = await riftdCall(box.socket, 'GET', '/v1/tasks');
+  const job = (all.data as Task[]).find((t) => t.parent_task_id)!;
+  await shot('1-own');
+
+  // In a talk beside it the same task is asked for more: that comes back here, with what the user said here.
+  await page.getByRole('button', { name: '右侧栏' }).click();
+  await page.getByRole('button', { name: '另开一段' }).click();
+  await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
+  const words = `[[rift message_task {"task_id":"${job.id}","text":"补上和别家的对比"}]]`;
+  await say(page, words);
+  await expect(report).toHaveCount(1, { timeout: 20_000 });
+  await shot('2-talk');
+  await say(
+    page,
+    `补好了。\n\n## [补上了对比](rift-task:${job.id})\n和别家各有长短。`,
+  );
+  const asked = page
+    .getByRole('region', { name: '补上了对比' })
+    .or(page.locator('.say', { hasText: '和别家各有长短' }))
+    .getByTitle('看原来的消息')
+    .first();
+  await expect(asked).toContainText('rift message_task');
+  await asked.click();
+  await expect(page.locator('.me.msg-flash')).toContainText('补上和别家的对比');
+  await page.getByRole('button', { name: '回到刚才的位置' }).click();
+  await shot('3-talk-words');
+
+  // Its own conversation has one line on that, which leads there, and no second report.
+  await page.getByRole('button', { name: '回主对话' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  const line = page.locator('.aside');
+  await expect(line).toContainText('「方向建议」这一轮做完了，在单独聊的');
+  await expect(report).toHaveCount(1);
+  await shot('4-own-after');
+  await line.getByRole('button', { name: '过去看' }).click();
+  await expect(page.getByRole('button', { name: '回主对话' })).toBeVisible();
 });
 
 test('the page beside a boss says what waits, and does what the user clicks', async () => {

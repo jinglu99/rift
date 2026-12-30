@@ -108,6 +108,8 @@ type Options struct {
 	WorktreeRoot string
 	// GroupRoot is where new project groups go unless another folder is picked; empty means one must be (decision 0138).
 	GroupRoot string
+	// Home is the user's home folder, which new projects of a boss stay in; empty makes none.
+	Home string
 	// RemoteAgent returns an adapter hosting the agent on another device; nil disables cross-device agents.
 	// onBehalfOf is the shared user who created the task, for whom the agent device must see a delegation (decision 0072).
 	RemoteAgent func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error)
@@ -208,6 +210,12 @@ type Manager struct {
 	// outAgain asks whoever holds outMu to look for more before it is done.
 	outAgain atomic.Bool
 
+	// told is what other devices said of their projects, by category and device; toldMu is a leaf but for what Bosses
+	// locks. surveying is held while they are asked.
+	toldMu    sync.Mutex
+	told      map[string]map[string]saidThere
+	surveying sync.Mutex
+
 	repoCache   map[string]*projectRepo // by the project's path
 	repoTimeout time.Duration
 
@@ -241,6 +249,8 @@ type Manager struct {
 	takeMu sync.Mutex
 	// handMu is held while a task gives work away, over the count of how much it has given already.
 	handMu sync.Mutex
+	// makeMu is held while a new project is made.
+	makeMu sync.Mutex
 	// bossMu is held while a category gets its boss.
 	bossMu sync.Mutex
 	// cleans is what was cleaned up; nil without a DataDir.
@@ -263,6 +273,8 @@ type pendingReq struct {
 	readDir string
 	// answer gets the decision on a request riftd made itself (see AgentCalls); nil for one of the agent's.
 	answer chan apiAnswer
+	// plan is the new project it is about.
+	plan *protocol.ProjectPlan
 }
 
 type task struct {
@@ -280,8 +292,12 @@ type task struct {
 	silent, leftover bool
 	hush             *time.Timer
 	// told is set once the one that gave the task its work heard of the last turn.
-	told         bool
-	interrupting bool
+	told bool
+	// askers are those yet to hear what comes of what t is at, and askedLast those it was last at something for; known is
+	// set once they are recalled after a start of riftd.
+	askers, askedLast []protocol.Asker
+	askersKnown       bool
+	interrupting      bool
 	// interruptWhy explains an interrupt that did not come from the user.
 	interruptWhy string
 	trouble
@@ -322,6 +338,10 @@ type task struct {
 	kin kin
 	// hubOK is what the user approved about reaching other tasks; only in memory, like envOK.
 	hubOK map[string]bool
+	// projectOK are the new projects the user agreed to in this turn, and looking the requests riftd still looks into
+	// before it asks them.
+	projectOK map[string]*protocol.ProjectPlan
+	looking   map[string]bool
 	// wakes counts how often the task went on by itself since the user last wrote, and retries how often in a row it did
 	// so after a turn that failed.
 	wakes, retries int
@@ -347,6 +367,8 @@ type task struct {
 	overKnown bool
 	// stale has the agent start anew at the next message, to be told how it works now.
 	stale bool
+	// knew is which projects a boss's agent was told of when it began; see projectsKey.
+	knew string
 	// apiOK is set once the user let the agent call riftd's own interface for the rest of the task; only in memory too.
 	apiOK bool
 	// held is what was kept back of texts that come in pieces, and warned names the keys the user was told of; see veil.
@@ -454,7 +476,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
 		return nil, err
@@ -1236,6 +1258,8 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if err != nil {
 		return nil, nil, err
 	}
+	// Before the agent is told: what changes meanwhile is news to it.
+	knew := m.projectsKey(t.kin)
 	spec, release, err := m.spec(ctx, t, resume)
 	if err != nil {
 		return nil, nil, err
@@ -1262,7 +1286,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 		release()
 		return nil, nil, err
 	}
-	t.stale = false
+	t.stale, t.knew = false, knew
 	t.forking = from != ""
 	m.noteSkipped(ctx, t, spec.Extensions)
 	m.noteMemory(ctx, t, !resume)
@@ -1414,7 +1438,7 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 
 // rouse has t's agent there to be sent something, starting it when its process is gone. Caller holds t.mu.
 func (m *Manager) rouse(ctx context.Context, t *task) error {
-	if t.stale && t.sess != nil && !active(t) && !t.backgroundRunning() {
+	if t.sess != nil && !active(t) && !t.backgroundRunning() && (t.stale || m.projectsKey(t.kin) != t.knew) {
 		old := m.detach(t)
 		go old.Close()
 	}
@@ -1500,8 +1524,11 @@ func (m *Manager) advance(ctx context.Context, t *task) error {
 // Caller holds t.mu.
 func (m *Manager) deliverQueued(ctx context.Context, t *task, q protocol.QueuedMessage) error {
 	// What was owed for it may have been settled while it waited for the user, with word that the task was stopped.
-	if t.kin.parent != "" && slices.ContainsFunc(q.From, func(f protocol.MessageFrom) bool { return f.TaskID == t.kin.parent && f.Kind == protocol.MessageNote }) {
-		if err := m.opt.Store.SetOwed(ctx, t.t.ID); err != nil {
+	if by := t.askersIn(q.From); len(by) > 0 {
+		if err := m.reportFirst(ctx, t, by); err != nil {
+			return err
+		}
+		if err := m.owes(ctx, t); err != nil {
 			return err
 		}
 	}
@@ -1689,7 +1716,10 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 		ev.AgentMsgID = newUUID()
 	}
 	if ids := resultsIn(ev.From); len(ids) > 0 && t.kin.bossy() {
-		ev.Asked = m.askedFor(ctx, t, ids)
+		ev.Asked = m.askedFor(ctx, t, ids, ev.From...)
+	}
+	if err := m.takesOn(ctx, t, &ev); err != nil {
+		return err
 	}
 	if err := m.emit(ctx, t, ev); err != nil {
 		return err
@@ -1884,6 +1914,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 	case protocol.EventTitle:
 		return m.pushedTitle(ctx, t, ev.Text)
 	case protocol.EventPermissionResolved:
+		delete(t.looking, ev.RequestID)
 		if _, ok := t.pending[ev.RequestID]; !ok {
 			return nil
 		}
@@ -1929,6 +1960,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		}
 		// What was approved for a command that never got to saving must not serve a later one.
 		t.envSaveOK = nil
+		t.projectOK, t.looking = nil, nil
 		// The agent has written the fork's own conversation by now; later starts resume it.
 		if t.forking {
 			if err := m.opt.Store.ClearPendingFork(ctx, t.t.ID); err != nil {
@@ -2096,6 +2128,10 @@ func (m *Manager) wouldDo(t *task, input map[string]any, cmd, prefix string) boo
 
 func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
 	outcome, why := m.decide(t, ev.Tool, ev.Input)
+	if req, ok := agenttools.HubRequestOf(ev.Tool, ev.Input); ok && req.Action == protocol.HubMakeProject && outcome == policy.Ask {
+		m.lookFirst(t, sess, ev, req)
+		return nil
+	}
 	if p, ok := policy.ToolPath(ev.Tool, ev.Input); ok && outcome == policy.Ask && m.ownAgent(t) && p != "" && !m.toolAllows(t, ev.Tool, p) {
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(t.t.Workdir, p)
@@ -2124,16 +2160,24 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 			ev.EnvVars[0].Note = envvars.CleanNote(note)
 		}
 	}
-	ev.Auto = outcome != policy.Ask
-	if err := m.emit(ctx, t, ev); err != nil {
-		return err
-	}
 	if outcome == policy.Ask {
+		if err := m.emit(ctx, t, ev); err != nil {
+			return err
+		}
 		t.pending[ev.RequestID] = pendingReq{tool: ev.Tool, input: ev.Input, readDir: ev.SuggestedReadDir}
 		return m.setStatus(ctx, t, protocol.TaskWaiting, "")
 	}
+	return m.settleRequest(ctx, t, sess, ev, outcome != policy.Deny, why)
+}
+
+// settleRequest answers a request of the agent without asking the user. Caller holds t.mu.
+func (m *Manager) settleRequest(ctx context.Context, t *task, sess agent.Session, ev protocol.Event, allow bool, why string) error {
+	ev.Auto = true
+	if err := m.emit(ctx, t, ev); err != nil {
+		return err
+	}
 	d := protocol.DecisionAllow
-	if outcome == policy.Deny {
+	if !allow {
 		d = protocol.DecisionDeny
 	}
 	if err := sess.Respond(ctx, ev.RequestID, d, why, nil); err != nil {
@@ -2214,6 +2258,12 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 		names, _ := m.envUse(t, p.tool, p.input)
 		t.approveEnv(names)
 		m.approveHub(t, p.tool, p.input)
+		if req, ok := agenttools.HubRequestOf(p.tool, p.input); ok && p.plan != nil {
+			if t.projectOK == nil {
+				t.projectOK = map[string]*protocol.ProjectPlan{}
+			}
+			t.projectOK[hubKey(req)] = p.plan
+		}
 		t.approveSaves(m.envSets(t, p.tool, p.input))
 	}
 	if err := t.answer(ctx, rid, p, req.Decision, req.Message, updated); err != nil {
@@ -2294,6 +2344,12 @@ func (m *Manager) interrupt(ctx context.Context, id string, by store.Stop) error
 		if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventPermissionResolved, RequestID: rid, Decision: protocol.DecisionDeny, Reason: protocol.ResolvedByInterrupt}); err != nil {
 			return err
 		}
+	}
+	for rid := range t.looking {
+		if err := t.sess.Respond(ctx, rid, protocol.DecisionDeny, why, nil); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {
+			return err
+		}
+		delete(t.looking, rid)
 	}
 	if t.interrupting {
 		if by.ByTask == "" {
@@ -2730,6 +2786,7 @@ func (m *Manager) Purge(ctx context.Context) error {
 	if err := m.opt.Store.DeleteAll(ctx); err != nil {
 		return err
 	}
+	m.forgetTold()
 	if m.opt.DataDir != "" {
 		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "attachments"))
 		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "agent-tools"))

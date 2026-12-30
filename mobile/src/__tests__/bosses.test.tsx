@@ -524,6 +524,33 @@ describe('the conversation of a boss', () => {
     expect(screen.getByPlaceholderText('告诉小北要做什么')).toBeTruthy();
   });
 
+  it('does not take work it cannot see for deleted', async () => {
+    await begin({
+      url: '/task/nA/b1',
+      tasks: [boss()],
+      devices: [dev('nA', 'mbp', true), dev('nB', 'box', false)],
+      prep: (f) =>
+        f.history('nA', 'b1', [
+          ev(1, {
+            type: 'tool_call',
+            tool: 'mcp__rift__start_task',
+            tool_use_id: 'u1',
+            input: { text: '修好登录' },
+          }),
+          ev(2, {
+            type: 'tool_result',
+            tool_use_id: 'u1',
+            text: '已派出：t_7「修好登录」，在「box」上。',
+          }),
+          ev(3, { type: 'turn_done' }),
+        ]),
+    });
+    const given = within(screen.getByLabelText('派出去的'));
+    await fireEvent.press(given.getByRole('button', { name: /^派出去 1 件/ }));
+    expect(given.getByText('「box」现在离线，看不到这个任务')).toBeTruthy();
+    expect(given.queryByText(/已经删除/)).toBeNull();
+  });
+
   it('leads to a talk aside, and says when that cannot be', async () => {
     const f = await open([]);
     const another = async () => {

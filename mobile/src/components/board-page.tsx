@@ -27,6 +27,7 @@ import { relativeTime } from '@shared/format';
 import { projectLabels } from '@shared/projects';
 import { routes } from '@shared/routes';
 import type { Category, Todo, TodoList } from '@shared/types';
+import { boardNotes } from '@shared/outofsight';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
@@ -66,7 +67,14 @@ const openThing = (t: Thing) => router.push(thingHref(t.device, t.id));
 // BoardPage is all there is to do: what waits for the user first (decision 0206).
 export function BoardPage() {
   const c = usePalette();
-  const { boards, categories, deviceOnline, putCategories } = useTaskStore();
+  const {
+    boards,
+    boardsFailed,
+    categories,
+    deviceOnline,
+    devices,
+    putCategories,
+  } = useTaskStore();
   const ask = useAsk();
   const now = useNow();
   const all = useMemo(() => things(boards), [boards]);
@@ -83,7 +91,13 @@ export function BoardPage() {
   const { act, dialog, error } = useBoardActs();
   const keep = (t: Thing) => at === ALL || kindOf(t, categories) === at;
   const cols = columnsOf(all.filter(keep));
-  const head = headline(cols, at, now);
+  const notes = boardNotes({
+    devices: devices ?? [],
+    boards,
+    failed: boardsFailed,
+    unlisted: false,
+  });
+  const head = headline(cols, at, now, notes.length > 0);
   const autos = autosOf(
     categories,
     Object.keys(boards).filter(deviceOnline),
@@ -178,6 +192,11 @@ export function BoardPage() {
             {head.sub}
           </Text>
         )}
+        {notes.map((n) => (
+          <Text key={n} style={[styles.sub, { color: c.textTertiary }]}>
+            {n}
+          </Text>
+        ))}
         {(autos.on.length > 0 || (autos.able && cols.next.length > 0)) && (
           <View style={styles.auto}>
             <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
@@ -481,8 +500,16 @@ function History(props: {
   onBack(): void;
 }) {
   const c = usePalette();
-  const { boards, deviceOnline } = useTaskStore();
+  const { boards, deviceOnline, devices: all } = useTaskStore();
   const ask = useAsk();
+  const [failed, setFailed] = useState<Record<string, string>>({});
+  // Nothing is kept of what was over on a device that is off.
+  const notes = boardNotes({
+    devices: all ?? [],
+    boards: {},
+    failed,
+    unlisted: false,
+  });
   const [words, setWords] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const [list, setList] = useState<Thing[]>([]);
@@ -498,6 +525,14 @@ function History(props: {
         ids.map((d) => ask<TodoList>(routes.todos(d, words.trim(), limit))),
       );
       if (!live) return;
+      setFailed(
+        Object.fromEntries(
+          ids.flatMap((d, i) => {
+            const r = got[i];
+            return r.ok ? [] : [[d, r.error]];
+          }),
+        ),
+      );
       setMore(got.some((r) => r.ok && !!r.data.more_done));
       setList(
         columnsOf(
@@ -583,9 +618,14 @@ function History(props: {
         })}
         {shown.length === 0 && (
           <Text style={[styles.empty, { color: c.textTertiary }]}>
-            没有找到
+            {notes.length ? '看得到的设备上没有找到' : '没有找到'}
           </Text>
         )}
+        {notes.map((n) => (
+          <Text key={n} style={[styles.sub, { color: c.textTertiary }]}>
+            {n}
+          </Text>
+        ))}
         {more && (
           <TextButton
             label="更早的"

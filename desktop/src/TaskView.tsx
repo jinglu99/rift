@@ -100,6 +100,7 @@ import { Answered, Asks } from './Consent';
 import { useDraft } from './drafts';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
+import { NewProjectPlan } from './NewProjectPlan';
 import { AsksBelow, useAsksBelow } from './asksbelow';
 import { atBottom, useFollow } from './follow';
 import { jumpTarget } from '../../shared/search';
@@ -3037,7 +3038,9 @@ export function TaskView(props: {
                                   : ''}
                               </small>
                             </div>
-                            {inMarkdown(req.tool) ? (
+                            {req.new_project ? (
+                              <NewProjectPlan plan={req.new_project} />
+                            ) : inMarkdown(req.tool) ? (
                               <div className="perm-md md">
                                 <Markdown
                                   text={requestDetail(req, task.workdir)}
@@ -3196,11 +3199,13 @@ export function TaskView(props: {
                                 ? '想怎么改计划写在这里，再点「继续完善」'
                                 : card === 'enter'
                                   ? '不用计划时可以在这里补充说明'
-                                  : req
-                                    ? '拒绝时可以在这里说明原因'
-                                    : isBoss
-                                      ? bossHint(task, props.boss)
-                                      : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
+                                  : req?.new_project
+                                    ? '哪里要改写在这里，再点「再改改」'
+                                    : req
+                                      ? '拒绝时可以在这里说明原因'
+                                      : isBoss
+                                        ? bossHint(task, props.boss)
+                                        : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
                           }
                           aria-label="消息"
                           onChange={(e) => setText(e.target.value)}

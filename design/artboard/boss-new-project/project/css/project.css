@@ -1,0 +1,26 @@
+/* 这块画板新增的部分；其余沿用现有界面样式 */
+/* 确认卡片里的几行：左边是项目，右边是值 */
+.np { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 5px 12px; margin: 8px 0 0; font: 400 14px/22px var(--font-sans); }
+.np dt { color: var(--color-ink-3); } .np dd { margin: 0; min-width: 0; color: var(--color-ink); overflow-wrap: anywhere; }
+.np dd small { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); } .np dd small.path { font-family: var(--font-mono); }
+.np-note { margin: 10px 0 0; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.np-pub { margin: 10px 0 0; padding: 8px 12px 9px; border-radius: 8px; background: color-mix(in srgb, var(--color-attention) 12%, transparent); font: 400 13px/20px var(--font-sans); color: var(--color-ink); } .np-pub b { display: block; font-weight: 600; }
+.np-ed { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 8px 12px; margin: 10px 0 0; font: 400 13px/20px var(--font-sans); } .np-ed > span:not(.np-in) { color: var(--color-ink-3); }
+.np-in { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 32px; padding: 0 10px; border: .5px solid var(--color-border-strong); border-radius: 8px; background: var(--color-surface); color: var(--color-ink); font: 400 13px/18px var(--font-sans); } .np-in.mono { font: 400 12px/18px var(--font-mono); }
+.np-seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--color-fill); } .np-seg i { flex: 1; padding: 4px 0; border-radius: 6px; font-style: normal; text-align: center; color: var(--color-ink-2); } .np-seg i.on { background: var(--color-surface); color: var(--color-ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
+.madeline { display: flex; align-items: center; gap: 8px; font: 400 13px/20px var(--font-sans); color: var(--color-ink-2); } .madeline svg { color: var(--color-done); }
+.dockwrap { padding: 0 20px 20px; } .dockwrap .dock-perm, .dockwrap .box { margin: 0 auto; }
+.cap.s { min-height: 92px; } .hint { margin-top: 14px; font: 400 15px/23px var(--font-sans); color: #3d3d3a; }
+.sidebox { position: relative; width: 264px; height: 740px; } .sidebox .side { height: 100%; } .item.fresh, .sec-row.fresh .sec { box-shadow: inset 0 0 0 2px #19d2c1; border-radius: 9px; }
+.pickbox { position: relative; width: 430px; height: 740px; padding: 24px; background: var(--color-bg); box-sizing: border-box; } .pickbox .slash { position: absolute !important; left: 24px; bottom: 132px; width: 280px; } .pickbox .box { position: absolute; left: 24px; right: 24px; bottom: 24px; }
+/* 手机：确认卡片，尺寸照 mobile/src/components/dock.tsx */
+.pd { position: absolute; right: 12px; bottom: 12px; left: 12px; z-index: 4; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 26px; background: var(--surface); box-shadow: 0 1px 2px rgb(15 15 15 / .06), 0 -4px 32px rgb(15 15 15 / .09); }
+.pd-h { display: flex; align-items: center; gap: 12px; } .pd-h b { flex: 1; font-size: 16px; line-height: 22px; font-weight: 600; } .pd-h small { white-space: nowrap; }
+.pd-b { padding: 12px; border-radius: 12px; background: var(--bg); } .pd .np { margin: 0; grid-template-columns: 54px minmax(0, 1fr); gap: 7px 10px; font: 400 15px/22px inherit; font-family: inherit; } .pd .np dt { color: var(--t3); } .pd .np dd { color: var(--t); } .pd .np dd small { font: 400 13px/18px inherit; font-family: inherit; color: var(--t3); } .pd .np dd small.path { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.pd .np-note { margin: 0; font-size: 13px; line-height: 19px; font-family: inherit; color: var(--t3); } .pd .np-pub { margin: 0; padding: 10px 12px; border-radius: 12px; background: #fbe9dc; font: 400 14px/21px inherit; font-family: inherit; color: var(--t); }
+.pd .two { display: flex; gap: 8px; } .pd .two button { flex: 1; height: 48px; border-radius: 15px; background: var(--fill); font-size: 16px; font-weight: 600; } .pd .two .go { flex: 1.6; background: var(--cta); color: var(--ctat); }
+.pd .sm { display: flex; justify-content: flex-end; margin: -4px 4px -4px 0; font-size: 14px; line-height: 28px; font-weight: 500; color: var(--t2); }
+.pd .np-ed { margin: 0; font: 400 14px/20px inherit; font-family: inherit; } .pd .np-ed > span:not(.np-in) { color: var(--t3); } .pd .np-in { height: 44px; border: 0; border-radius: 12px; background: var(--bg); font: 400 15px/20px inherit; font-family: inherit; color: var(--t); } .pd .np-in.mono { font-family: ui-monospace, Menlo, monospace; font-size: 13px; } .pd .np-seg { height: 40px; border-radius: 12px; } .pd .np-seg i { padding: 8px 0; border-radius: 10px; }
+.po { display: flex; align-items: flex-start; gap: 12px; margin-top: 8px; padding: 11px 12px; border: 1px solid var(--bg); border-radius: 14px; background: var(--bg); } .po.on { border-color: var(--t); } .po i { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border: 1.5px solid #858581; border-radius: 50%; } .po.on i { border-color: var(--cta); background: var(--cta); color: #fff; } .po b { display: block; font-size: 15px; line-height: 22px; font-weight: 500; } .po small { display: block; }
+.ph .madeline { font-size: 14px; color: var(--t2); font-family: inherit; }
+.grp .nm.new { outline: 0; }

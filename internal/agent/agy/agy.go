@@ -66,7 +66,8 @@ func (a *Adapter) probe(ctx context.Context) protocol.AgentInfo {
 		return protocol.AgentInfo{Kind: a.Kind(), Installed: false}
 	}
 	info := protocol.AgentInfo{Kind: a.Kind(), Installed: true, Version: v}
-	pctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	// It takes 3 seconds on an idle machine, and running out of time reads as signed out.
+	pctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	if loggedIn, models := a.probeACP(pctx); loggedIn {
 		info.LoggedIn = true
@@ -75,12 +76,23 @@ func (a *Adapter) probe(ctx context.Context) protocol.AgentInfo {
 	return info
 }
 
+// probeACP opens a conversation, the only way agy says who is signed in and with which models, in a throwaway home: agy
+// keeps even an empty one for good (decision 0266).
 func (a *Adapter) probeACP(ctx context.Context) (bool, []protocol.ModelInfo) {
 	path, err := agent.LookPath(a.Bin)
 	if err != nil {
 		return false, nil
 	}
-	cmd := exec.CommandContext(ctx, path, "acp")
+	dir, err := os.MkdirTemp("", "rift-agy-")
+	if err != nil {
+		return false, nil
+	}
+	defer os.RemoveAll(dir)
+	home, _ := os.UserHomeDir()
+	if err := probeHome(dir, home); err != nil {
+		return false, nil
+	}
+	cmd := exec.CommandContext(ctx, path, "acp", "--gemini-dir", dir)
 	cmd.Dir = os.TempDir()
 	defer a.environ(cmd, nil)()
 	stdin, err := cmd.StdinPipe()

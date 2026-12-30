@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
 	"rift/internal/policy"
 	"rift/internal/protocol"
+	"rift/internal/store"
 )
 
 const (
@@ -39,10 +41,9 @@ func (m *Manager) settle(ctx context.Context, id string) {
 		return
 	}
 	done, err := m.finished(ctx, t)
-	var parent string
-	var word protocol.MessageFrom
+	var told []store.Copy
 	if err == nil && m.atRest(t) {
-		parent, word, err = m.report(ctx, t)
+		told, err = m.report(ctx, t, false)
 	}
 	if err == nil && done {
 		err = m.todoRests(ctx, t)
@@ -68,18 +69,8 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	if err != nil {
 		log.Printf("task %s: pass on what became of its work: %v", id, err)
 	}
-	if parent == "" {
-		return
-	}
-	m.aside(ctx, parent, word)
-	m.bringReported(m.cloneCtx, parent)
-	p, err := m.lock(parent)
-	if err != nil {
-		return
-	}
-	defer p.mu.Unlock()
-	if err := m.tell(ctx, p); err != nil {
-		log.Printf("task %s: tell it what became of its work: %v", parent, err)
+	for _, c := range told {
+		m.hearOf(ctx, c)
 	}
 }
 
@@ -103,35 +94,32 @@ func (m *Manager) finished(ctx context.Context, t *task) (bool, error) {
 	return true, nil
 }
 
-// report writes down what became of the work t was given and is finished with, and returns whom to tell. Caller holds
-// t.mu.
-func (m *Manager) report(ctx context.Context, t *task) (parent string, from protocol.MessageFrom, err error) {
+// report writes down what became of the work t was given and is finished with, for everyone who asked for it, and returns
+// what is for conversations here. With next it is about to be at something for others. Caller holds t.mu.
+func (m *Manager) report(ctx context.Context, t *task, next bool) ([]store.Copy, error) {
 	if t.kin.parent == "" {
-		return "", from, nil
+		return nil, nil
 	}
 	since, owed, err := m.opt.Store.OwesSince(ctx, t.t.ID)
 	if err != nil || !owed {
-		return "", from, err
+		return nil, err
 	}
-	from = protocol.MessageFrom{TaskID: t.t.ID, Title: m.boardTitle(ctx, t.t), Kind: protocol.MessageDone}
+	from := protocol.MessageFrom{TaskID: t.t.ID, Title: m.boardTitle(ctx, t.t), Kind: protocol.MessageDone}
 	talk, err := m.opt.Store.ReportTalk(ctx, t.t.ID)
 	if err != nil {
-		return "", from, err
+		return nil, err
 	}
 	text := reportText(talk, since)
-	more := false
-	if t.t.Status == protocol.TaskIdle && !t.paused {
-		q, err := m.opt.Store.Queue(ctx, t.t.ID)
-		if err != nil {
-			return "", from, err
-		}
-		more = len(q) > 0
+	q, err := m.opt.Store.Queue(ctx, t.t.ID)
+	if err != nil {
+		return nil, err
 	}
+	goesOn := next || t.t.Status == protocol.TaskIdle && !t.paused
 	from.Waits = t.backgroundRunning() && t.t.Status == protocol.TaskIdle
-	from.More = more || from.Waits
-	if text == "" && from.More {
+	more := goesOn && len(q) > 0 || from.Waits
+	if text == "" && (from.Waits || more && !next) {
 		// Nothing new to tell, and more is to come: it goes on owing.
-		return "", from, nil
+		return nil, nil
 	}
 	switch t.t.Status {
 	case protocol.TaskError:
@@ -141,21 +129,32 @@ func (m *Manager) report(ctx context.Context, t *task) (parent string, from prot
 	default:
 		text = orElse(text, "它没有写新的结论，用 read_task 看看它做了什么。")
 	}
-	device, to := m.hears(t.kin)
-	if device != "" {
-		ok, err := m.opt.Store.ReportAway(ctx, "r_"+randHex(12), device, to, from, clippedShowing(text, reportLen), from.More)
-		t.told = t.told || ok
-		if ok && err == nil {
-			m.pumps.Go(func() { m.sendOut(context.Background()) })
-		}
-		return "", from, err
+	to, err := m.hearers(ctx, t, !goesOn)
+	if err != nil {
+		return nil, err
 	}
-	ok, err := m.opt.Store.Report(ctx, to, from, clippedShowing(text, reportLen), from.More)
+	copies := copiesFor(to, "r_"+randHex(12), from, clippedShowing(text, reportLen))
+	for i, h := range to {
+		// What others have queued is not for this one to wait for.
+		copies[i].From.More = from.Waits || goesOn && slices.ContainsFunc(q, func(x protocol.QueuedMessage) bool {
+			by := t.askersIn(x.From)
+			return len(by) == 0 || slices.Contains(by, h.Asker)
+		})
+	}
+	ok, err := m.opt.Store.Report(ctx, t.t.ID, more, copies...)
+	if err != nil {
+		return nil, err
+	}
 	t.told = t.told || ok
-	if !ok || err != nil {
-		return "", from, err
+	if t.askers = nil; from.Waits {
+		for _, h := range to {
+			t.askers = append(t.askers, h.Asker)
+		}
 	}
-	return to, from, nil
+	if !ok {
+		return nil, nil
+	}
+	return m.sendAll(copies), nil
 }
 
 // boardTitle is what the board calls the work of t, which is how the user knows it, or else its own title.

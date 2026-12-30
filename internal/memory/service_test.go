@@ -132,6 +132,32 @@ func TestProjectsDoNotSeeEachOther(t *testing.T) {
 	a.refused(protocol.AgentMemoryRequest{Action: "drop"}, http.StatusBadRequest, "")
 }
 
+// What another project remembers, what was deleted and what only other devices have look the same from here, and none is
+// said to be gone.
+func TestWhatIsNotHereIsNotSaidToBeDeleted(t *testing.T) {
+	s := newService(t)
+	a, b := caller{t, s, projA}, caller{t, s, projB}
+	secret, gone := a.save(protocol.MemoryScopeProject, "甲的事", "只有甲项目"), b.save(protocol.MemoryScopeProject, "旧事", "x")
+	b.do(protocol.AgentMemoryRequest{Action: protocol.MemoryDelete, ID: gone.ID})
+	var said []string
+	for _, id := range []string{secret.ID, gone.ID, "m_elsewhere"} {
+		_, _, err := b.try(protocol.AgentMemoryRequest{Action: protocol.MemoryRead, ID: id})
+		if err == nil {
+			t.Fatalf("%s was read", id)
+		}
+		said = append(said, err.Error())
+	}
+	if said[0] != said[1] || said[1] != said[2] {
+		t.Errorf("they can be told apart: %q", said)
+	}
+	found, _ := b.do(protocol.AgentMemoryRequest{Action: protocol.MemorySearch, Query: "哪都没有"})
+	for _, text := range []string{said[0], found} {
+		if !strings.Contains(text, "这台设备上没有") || !strings.Contains(text, "别的设备") {
+			t.Errorf("it does not say that it looked only here: %q", text)
+		}
+	}
+}
+
 func TestSecretsAreRefused(t *testing.T) {
 	a := caller{t, newService(t), projA}
 	for _, req := range []protocol.AgentMemoryRequest{

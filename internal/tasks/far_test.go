@@ -29,6 +29,8 @@ type lan struct {
 	hub map[string]bool
 	// deaf are those no result gets through to.
 	deaf map[string]bool
+	// mute are those that are there but answer nothing, and unlisted those that have not heard of the others yet.
+	mute, unlisted map[string]bool
 	// slow holds up the first result on its way until it is closed; begun is closed once that is so.
 	slow, begun chan struct{}
 	// lose drops the answers to that many calls that were done.
@@ -53,12 +55,21 @@ func (p peerOf) List() []protocol.Device {
 	p.l.mu.Lock()
 	defer p.l.mu.Unlock()
 	var out []protocol.Device
+	if p.l.unlisted[p.me] {
+		return out
+	}
 	for _, n := range []string{"desk", "box", "rack"} {
 		if n != p.me && p.l.devs[n] != nil && !p.l.gone[n] {
-			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n]}})
+			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n], TellsAskers: !p.l.old[n], TellsProjects: !p.l.old[n], MakesProjects: !p.l.old[n]}})
 		}
 	}
 	return out
+}
+
+func (p peerOf) Unlisted() bool {
+	p.l.mu.Lock()
+	defer p.l.mu.Unlock()
+	return p.l.unlisted[p.me]
 }
 
 func (p peerOf) reach(device string, what any) (*Manager, error) {
@@ -70,24 +81,37 @@ func (p peerOf) reach(device string, what any) (*Manager, error) {
 	if p.l.off[n] || p.l.gone[n] {
 		return nil, errors.New("offline")
 	}
+	if p.l.mute[n] {
+		return nil, errors.New("no answer")
+	}
 	return p.l.devs[n].m, nil
 }
 
-func (p peerOf) Call(ctx context.Context, device string, c protocol.HubCall) (protocol.HubAnswer, error) {
+func (p peerOf) Call(ctx context.Context, device string, c protocol.HubCall) (ans protocol.HubAnswer, err error) {
 	m, err := p.reach(device, c)
 	if err != nil {
 		return protocol.HubAnswer{}, err
 	}
 	p.l.mu.Lock()
-	capped := p.l.capped[strings.TrimPrefix(device, "d_")]
+	capped, old := p.l.capped[strings.TrimPrefix(device, "d_")], p.l.old[strings.TrimPrefix(device, "d_")]
 	p.l.mu.Unlock()
+	if old && c.Request.Action == protocol.HubList {
+		// What releases up to 0.1.8 make of it.
+		c.Place = nil
+		defer func() {
+			var no *UserError
+			if errors.As(err, &no) && strings.Contains(no.Msg, "没有这个项目") {
+				err = &UserError{oldNoProject + c.Request.Project + "。现在没有归你管的项目，请用户说明哪些项目归你管"}
+			}
+		}()
+	}
 	if capped && c.Caller.Mode == protocol.PermissionAll {
 		c.Caller.Mode = protocol.PermissionAuto
 	}
-	ans, err := m.HubCall(ctx, "d_"+p.me, c)
+	ans, err = m.HubCall(ctx, "d_"+p.me, c)
 	p.l.mu.Lock()
 	defer p.l.mu.Unlock()
-	if p.l.lose > 0 && !c.Check && c.Find == "" {
+	if p.l.lose > 0 && !c.Check && c.Find == "" && c.Request.Action != protocol.HubTodos {
 		p.l.lose--
 		return protocol.HubAnswer{}, errors.New("cut off")
 	}
@@ -137,7 +161,7 @@ func (p peerOf) Image(ctx context.Context, device, task, id string) (string, []b
 
 func newLan(t *testing.T, names ...string) *lan {
 	t.Helper()
-	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, capped: map[string]bool{}, gone: map[string]bool{}, hub: map[string]bool{}, deaf: map[string]bool{}}
+	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, capped: map[string]bool{}, gone: map[string]bool{}, hub: map[string]bool{}, deaf: map[string]bool{}, mute: map[string]bool{}, unlisted: map[string]bool{}}
 	for _, n := range names {
 		b := newBossed(t)
 		// Nothing may still read what is set below.
@@ -152,6 +176,10 @@ func newLan(t *testing.T, names ...string) *lan {
 		l.mu.Lock()
 		l.devs[n] = b
 		l.mu.Unlock()
+	}
+	// The first last, whose boss most tests talk to: once it hears of a change it begins anew, and looks for its
+	// conversation in the home set by then.
+	for _, n := range slices.Backward(names) {
 		l.restart(n)
 	}
 	return l
@@ -240,11 +268,11 @@ func TestWorkGoesWhereItCanBeDone(t *testing.T) {
 	l := newLan(t, "desk", "box", "rack")
 	start := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "改首页", Project: "app", Title: "首页更清楚"}
 
-	// Here, as long as that works: nobody is even asked.
+	// Here, as long as that works: the others are only asked what waits for the user.
 	if out, err := l.boss("desk", start); err != nil || strings.Contains(out, "上，") {
 		t.Fatalf("%q %v", out, err)
 	}
-	if len(l.children("desk", "desk")) != 1 || len(l.calls) != 0 {
+	if len(l.children("desk", "desk")) != 1 || slices.ContainsFunc(l.calls, func(c string) bool { return !strings.Contains(c, `"action":"todos"`) }) {
 		t.Fatalf("it did not stay here; calls %v", l.calls)
 	}
 
@@ -694,6 +722,8 @@ func TestStopAskAndTheBoardReachOtherDevices(t *testing.T) {
 func TestADeviceThatLeft(t *testing.T) {
 	l := newLan(t, "desk", "box")
 	l.has("box", docs)
+	// The boss begins anew once there is no other device.
+	t.Setenv("HOME", l.devs["desk"].opt.DataDir)
 	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "[[slow 30000]]", Project: "app", Needs: []string{"mcp:docs"}}); err != nil {
 		t.Fatal(err)
 	}

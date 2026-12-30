@@ -1,3 +1,4 @@
+import { tasksAway } from '@shared/outofsight';
 import { viewLabel } from '@shared/sessionlist';
 import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
@@ -121,18 +122,26 @@ export function Waiting({ listing }: { listing: TaskListing }) {
 // NoTasks is said where there would be a list.
 export function NoTasks(props: { archived?: boolean; only?: string }) {
   const c = usePalette();
-  const { devices, order, deviceOnline } = useTaskStore();
+  const { devices, order, deviceOnline, state } = useTaskStore();
   if (devices === null) return null;
+  const away = tasksAway(devices, Object.values(state.tasks), props.only);
   if (!order.length && !props.archived) return <FirstDevice />;
+  const none = props.archived
+    ? '没有已归档的任务。'
+    : props.only !== undefined
+      ? !away.length && '这台设备上还没有任务。'
+      : order.some(deviceOnline)
+        ? '还没有任务。在下面写一句，让 Agent 开始做。'
+        : '没有在线的设备。电脑开机并运行 Rift 后，这里会列出它上面的任务。';
   return (
     <Text style={[styles.p, styles.none, { color: c.textTertiary }]}>
-      {props.archived
-        ? '没有已归档的任务。'
-        : props.only !== undefined
-          ? '这台设备上还没有任务。'
-          : order.some(deviceOnline)
-            ? '还没有任务。在下面写一句，让 Agent 开始做。'
-            : '没有在线的设备。电脑开机并运行 Rift 后，这里会列出它上面的任务。'}
+      {none &&
+      away.length > 0 &&
+      props.only === undefined &&
+      order.some(deviceOnline)
+        ? `看得到的设备上${none}`
+        : none}
+      {away.map((n) => `${none ? '\n' : ''}${n}。`)}
     </Text>
   );
 }

@@ -20,6 +20,7 @@ import { recentRows } from '../../shared/recent';
 import { isUnseen, type Seen, unreadOf } from '../../shared/seen';
 import type { DeviceTask } from '../../shared/state';
 import type { Device } from '../../shared/types';
+import { tasksAway } from '../../shared/outofsight';
 import { Bosses, type SideBoss } from './Bosses';
 import { UpdateBanner } from './AppUpdate';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -331,6 +332,8 @@ export function Sidebar(props: {
       list.sections.length +
       bosses.length ===
     0;
+  // The app keeps what it saw of a device that is off; a browser does not, and its tasks would go without a word.
+  const away = empty || isWeb() ? tasksAway(props.devices, tasks, only) : [];
   const menuTask =
     menu?.kind === 'task' ? tasks.find((t) => t.key === menu.key) : undefined;
   const menuProject =
@@ -420,11 +423,12 @@ export function Sidebar(props: {
       >
         {empty && (
           <div className="empty-hint">
+            {away.length > 0 && only === undefined && '看得到的设备上'}
             {archived
               ? '没有已归档的任务'
               : only === undefined
                 ? '还没有任务，新建的会排在这里'
-                : '这台设备上还没有任务'}
+                : away.length === 0 && '这台设备上还没有任务'}
           </div>
         )}
         <Waiting
@@ -451,6 +455,11 @@ export function Sidebar(props: {
           />
         )}
         {list.sections.map(section)}
+        {away.map((n) => (
+          <div key={n} className="empty-hint" role="note">
+            {n}
+          </div>
+        ))}
       </nav>
       {menu?.kind === 'view' && (
         <Menu

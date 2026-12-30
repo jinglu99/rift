@@ -65,6 +65,42 @@ func TestDetect(t *testing.T) {
 	}
 }
 
+// Asking who is signed in takes a conversation, and riftd asks all day: none may stay in the user's own agy.
+func TestDetectLeavesNoConversation(t *testing.T) {
+	home, tmp := loggedInHome(t), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("TMPDIR", tmp)
+	own := filepath.Join(home, ".gemini", "antigravity-cli")
+	before, err := os.ReadDir(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Adapter{Bin: fakeAgyBin}
+	check := func(loggedIn bool) {
+		t.Helper()
+		if got := a.Detect(context.Background()); got.LoggedIn != loggedIn || (len(got.Models) > 0) != loggedIn {
+			t.Fatalf("signed in %v: %+v", loggedIn, got)
+		}
+		after, err := os.ReadDir(own)
+		if err != nil || len(after) != len(before) {
+			t.Fatalf("the user's agy folder went from %v to %v (%v)", before, after, err)
+		}
+		if left := leftovers(t, tmp); len(left) != 0 {
+			t.Fatalf("left behind: %v", left)
+		}
+	}
+	check(true)
+	t.Setenv("FAKE_AGY_LOGGED_OUT", "1")
+	a.ForgetDetect()
+	check(false)
+	t.Setenv("FAKE_AGY_LOGGED_OUT", "")
+	a.ForgetDetect()
+	check(true)
+	if b, err := os.ReadFile(filepath.Join(own, tokenFile)); err != nil || string(b) != `{"token":"t"}` {
+		t.Fatalf("the user's login is now %q (%v)", b, err)
+	}
+}
+
 // On a processor agy cannot run on, every start is a crash the system spends a second recording.
 func TestDetectDoesNotRunUnsupported(t *testing.T) {
 	dir := t.TempDir()

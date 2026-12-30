@@ -3087,6 +3087,70 @@
       "h": 844,
       "title": "点引用，跳回你说这句话的地方",
       "page": "mobile"
+    },
+    "newproj-d-ask.dc.html": {
+      "x": 0,
+      "y": 39250,
+      "w": 1180,
+      "h": 820,
+      "title": "确认卡片：Rift 先算好放哪，你点了才建",
+      "page": "desktop"
+    },
+    "newproj-d-after.dc.html": {
+      "x": 1260,
+      "y": 39250,
+      "w": 1180,
+      "h": 820,
+      "title": "建好，并且已经派出第一件事",
+      "page": "desktop"
+    },
+    "newproj-d-list.dc.html": {
+      "x": 2520,
+      "y": 39250,
+      "w": 1280,
+      "h": 940,
+      "title": "新项目什么时候出现在哪里",
+      "page": "desktop"
+    },
+    "newproj-d-fail.dc.html": {
+      "x": 3880,
+      "y": 39250,
+      "w": 1180,
+      "h": 820,
+      "title": "没有建：文件夹已经有了",
+      "page": "desktop"
+    },
+    "newproj-p-ask.dc.html": {
+      "x": 0,
+      "y": 20483,
+      "w": 390,
+      "h": 844,
+      "title": "确认卡片",
+      "page": "mobile"
+    },
+    "newproj-p-after.dc.html": {
+      "x": 470,
+      "y": 20483,
+      "w": 390,
+      "h": 844,
+      "title": "建好以后总管怎么说",
+      "page": "mobile"
+    },
+    "newproj-p-home.dc.html": {
+      "x": 940,
+      "y": 20483,
+      "w": 390,
+      "h": 844,
+      "title": "首页：派出第一件事以后",
+      "page": "mobile"
+    },
+    "newproj-p-fail.dc.html": {
+      "x": 1410,
+      "y": 20483,
+      "w": 390,
+      "h": 844,
+      "title": "没有建：文件夹已经有了",
+      "page": "mobile"
     }
   },
   "order": [
@@ -3471,7 +3535,15 @@
     "asked-p-many.dc.html",
     "asked-p-long.dc.html",
     "asked-p-none.dc.html",
-    "asked-p-jump.dc.html"
+    "asked-p-jump.dc.html",
+    "newproj-d-ask.dc.html",
+    "newproj-d-after.dc.html",
+    "newproj-d-list.dc.html",
+    "newproj-d-fail.dc.html",
+    "newproj-p-ask.dc.html",
+    "newproj-p-after.dc.html",
+    "newproj-p-home.dc.html",
+    "newproj-p-fail.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -4298,6 +4370,24 @@
       "w": 2430,
       "h": 1150,
       "name": "总管汇报时，气泡最上面带上你派活时说的那句（决策 0257）",
+      "page": "mobile"
+    },
+    "newproj-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 39210,
+      "w": 5140,
+      "h": 1020,
+      "name": "让总管新建项目（决策 0261）",
+      "page": "desktop"
+    },
+    "newproj-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 20443,
+      "w": 1880,
+      "h": 924,
+      "name": "让总管新建项目（决策 0261）",
       "page": "mobile"
     }
   },

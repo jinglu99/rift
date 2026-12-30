@@ -18,6 +18,7 @@ import { splitMessage } from '@shared/pasted';
 import { type Quote, thingQuote } from '@shared/quote';
 import { agentCalled } from '@shared/quotepick';
 import { fileOf } from '@shared/wholechat';
+import { missing } from '@shared/outofsight';
 import { projectLabels } from '@shared/projects';
 import { fileGeneration } from '@shared/mdimage';
 import { routes } from '@shared/routes';
@@ -371,7 +372,7 @@ export function TaskDetail(props: {
     if (!there)
       return setQuoted({
         q,
-        why: '原来的对话已经删除，这里是引用时留下的内容。',
+        why: `${missing('原来的对话', q.task, { ...state, order, online: deviceOnline, deviceName })}。这里是引用时留下的内容。`,
       });
     if (!deviceOnline(there.device))
       return setQuoted({

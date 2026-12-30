@@ -146,9 +146,13 @@ export function SearchPage({ of }: { of?: string }) {
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={Line}
         ListEmptyComponent={
-          q && (busy || !missing.length) ? (
+          q && ask.length > 0 ? (
             <Text style={[styles.p, note]}>
-              {busy ? '正在搜索…' : '没有找到相关任务。'}
+              {busy
+                ? '正在搜索…'
+                : missing.length
+                  ? '能搜到的设备上没有找到相关任务。'
+                  : '没有找到相关任务。'}
             </Text>
           ) : undefined
         }

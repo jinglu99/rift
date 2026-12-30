@@ -35,20 +35,20 @@ func givenOver(card protocol.AgentCard, evs []protocol.Event) *handover {
 func TestALongConversationGoesAlongAsAnOutlineWithTheWholeOfItAtHand(t *testing.T) {
 	h := givenOver(protocol.AgentCard{OpensFiles: true}, longTalk(100))
 	text := h.brief("/data/h_1-完整原文.md")
-	has(t, text, "/data/h_1-完整原文.md", "只是目录", "- ask-0 ", "- ask-99 ", "没有列出", "## 最后的回答（Claude Code）\n\nanswer-99")
+	has(t, "the handover", text, "/data/h_1-完整原文.md", "只是目录", "- ask-0 ", "- ask-99 ", "没有列出", "## 最后的回答（Claude Code）\n\nanswer-99")
 	if n := utf8.RuneCountInString(text); n > protocol.DefaultHandoverChars+1000 {
 		t.Fatalf("%d characters", n)
 	}
 	whole := h.whole()
 	for i := range 100 {
-		has(t, whole, fmt.Sprintf("ask-%d %s", i, strings.Repeat("字", 200)), fmt.Sprintf("answer-%d", i))
+		has(t, "the handover", whole, fmt.Sprintf("ask-%d %s", i, strings.Repeat("字", 200)), fmt.Sprintf("answer-%d", i))
 	}
 }
 
 func TestAnAgentThatOpensNoFilesGetsWhatFits(t *testing.T) {
 	h := givenOver(protocol.AgentCard{HandoverChars: 3000}, longTalk(100))
 	text := h.brief("")
-	has(t, text, "更早的原文没有带来", "## 最近的原文", "用户：ask-99 "+strings.Repeat("字", 200))
+	has(t, "the handover", text, "更早的原文没有带来", "## 最近的原文", "用户：ask-99 "+strings.Repeat("字", 200))
 	lacks(t, text, "完整原文在", "用户：ask-3 ")
 	if n := utf8.RuneCountInString(text); n > 3000+1000 {
 		t.Fatalf("%d characters", n)
@@ -92,10 +92,10 @@ func TestTheHandoverTellsWhatWasDoneAndWhatWasNot(t *testing.T) {
 	h.paths["a_1"] = "/data/a_1-图.png"
 	h.rules = []string{"RULES.md"}
 	text := h.brief("/x")
-	has(t, text, "RULES.md 里，你不会自动读到", "[图片 图.png：/data/a_1-图.png]", "[文件 表.csv]", "## 改过的文件\n\n- src/a.go", "- go test ./... → 失败：FAIL x",
+	has(t, "the handover", text, "RULES.md 里，你不会自动读到", "[图片 图.png：/data/a_1-图.png]", "[文件 表.csv]", "## 改过的文件\n\n- src/a.go", "- go test ./... → 失败：FAIL x",
 		"## 列过、还没做完的\n\n- 还没做的", "另一个任务「总管的事」：说一下进展", "Claude Code：改了一半", "最后一轮还没有回答")
 	lacks(t, text, "b.go", "sub.go", "做过的", "收回的话")
-	has(t, h.whole(), "Claude Code 的步骤 Bash：go test ./...", "> 失败：FAIL x", "b.go")
+	has(t, "the handover", h.whole(), "Claude Code 的步骤 Bash：go test ./...", "> 失败：FAIL x", "b.go")
 	h.card.OpensFiles = false
 	lacks(t, h.brief(""), "/data/")
 }
@@ -109,7 +109,7 @@ func TestTheWholeTextStaysAFileThatOpens(t *testing.T) {
 	if len(whole) > maxHandBytes+4096 || !utf8.ValidString(whole) {
 		t.Fatalf("%d bytes, valid %v", len(whole), utf8.ValidString(whole))
 	}
-	has(t, whole, "没有写进来", "part-39-")
+	has(t, "the handover", whole, "没有写进来", "part-39-")
 	lacks(t, whole, "part-0-")
 	one := givenOver(protocol.AgentCard{}, []protocol.Event{said(1, true, strings.Repeat("字", maxHandBytes))}).whole()
 	if len(one) > maxHandBytes+4096 || !utf8.ValidString(one) {

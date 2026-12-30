@@ -691,6 +691,12 @@ export type Info = {
   cut_notes?: boolean;
   // A boss's message can be said into a turn on it, and taken back.
   steers?: boolean;
+  // A report from another device gets to the conversation it names (decision 0259).
+  tells_askers?: boolean;
+  // It tells a boss on another device which projects it has for it.
+  tells_projects?: boolean;
+  // A boss can have a new project made on it (decision 0261).
+  makes_projects?: boolean;
   // Another agent can go on with a task on it (decision 0267).
   switches_agent?: boolean;
   hub?: boolean;
@@ -831,6 +837,18 @@ export type MessageFrom = {
   waits?: boolean;
   // Set when the task will go on and report again.
   more?: boolean;
+  // On a note whose sender gets to hear what comes of it (decision 0259).
+  asks?: boolean;
+  // The same on each copy of a report that goes to several conversations.
+  report?: string;
+  // The conversation that had asked for what this tells of, when another stands in for it.
+  asked_by?: string;
+};
+
+// A conversation that is to hear what comes of a turn, and its device when that is another one than where this is read.
+export type Asker = {
+  task_id: string;
+  device_id?: string;
 };
 
 // Which words of the user led to the work of a task, or, until they approve it, to a thing on the board (decision 0257).
@@ -882,6 +900,7 @@ export type HubAction =
   | 'ask_boss'
   | 'answer_boss'
   | 'make_boss'
+  | 'make_project'
   | 'clean';
 
 // A call of a tool with which an agent sees and reaches other tasks.
@@ -917,6 +936,7 @@ export type AgentHubRequest = {
   ask_id?: string;
   cannot?: boolean;
   boss?: NewBoss;
+  new_project?: NewProject;
   // Clean up what may go, all of it or only these; asked is for riftd to say.
   clean?: boolean;
   task_ids?: string[];
@@ -928,6 +948,15 @@ export type NewBoss = {
   name?: string;
   duty?: string;
   projects?: string[];
+};
+
+// An empty repository a boss makes for the user; path is for riftd to say.
+export type NewProject = {
+  name?: string;
+  folder?: string;
+  parent?: string;
+  note?: string;
+  path?: string;
 };
 
 // What the user's devices ask of each other for the agent of a task (decision 0208).
@@ -955,6 +984,7 @@ export type HubCall = {
   caller: HubCaller;
   find?: string;
   check?: boolean;
+  projects?: boolean;
   place?: HubPlace;
   request: AgentHubRequest;
   from_device_id?: string;
@@ -972,6 +1002,23 @@ export type HubAnswer = {
   tools?: DeviceTools;
   // How many of the images sent along were taken; an older Rift takes none and does not say so.
   images?: number;
+  projects?: BossProject[];
+  // The project that would be made, or was; taken says which one here goes by its name already.
+  project?: ProjectPlan;
+  taken?: string;
+};
+
+export type ProjectHold = 'main' | 'also' | 'none';
+
+// A project as a device tells a boss of it, never with its scripts or variables.
+export type BossProject = {
+  path: string;
+  name: string;
+  hold: ProjectHold;
+  by_address?: boolean;
+  repo?: string;
+  repo_dir?: string;
+  group: ProjectGroup;
 };
 
 export type HubReport = {
@@ -979,6 +1026,8 @@ export type HubReport = {
   parent_task_id: string;
   from: MessageFrom;
   text: string;
+  // That of the work: its boss stands in for a parent_task_id that is gone.
+  category_id?: string;
 };
 
 export type ToolKind = 'skill' | 'mcp' | 'command' | 'system' | 'other';
@@ -1453,6 +1502,16 @@ export type TodoTalk = {
   at: string;
 };
 
+// Where riftd would make a project a boss was asked for; place is path as the user reads it.
+export type ProjectPlan = {
+  name: string;
+  path: string;
+  place: string;
+  device_id?: string;
+  device: string;
+  boss: string;
+};
+
 export type Event = {
   task_id: string;
   seq: number;
@@ -1472,6 +1531,8 @@ export type Event = {
   env_vars?: EnvVarRef[];
   // permission_request to run a command that saves variables; has_value means it replaces the value here.
   env_saves?: EnvVarRef[];
+  // permission_request to make a new project: where it goes, which is what the user agrees to (decision 0261).
+  new_project?: ProjectPlan;
   // permission_request riftd settles itself: nobody is asked.
   auto?: boolean;
   // permission_resolved of an answered AskUserQuestion.
@@ -1514,6 +1575,8 @@ export type Event = {
   memory?: MemoryNote;
   // user_message the user did not write: the tasks it comes from.
   from?: MessageFrom[];
+  // On a user_message of work given away: who is to hear what comes of the turn.
+  askers?: Asker[];
   // Which words of the user led to the work a report, or what a boss says, is about; on asked events, to the work it just
   // gave away.
   asked?: AskedFor[];

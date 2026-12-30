@@ -135,6 +135,9 @@ func (m *Manager) hubToolsOf(t *task) string {
 		if m.cleans != nil {
 			names = append(names, agenttools.CleanFinishedName)
 		}
+		if m.opt.Bosses != nil && m.opt.Home != "" && m.opt.GroupRoot != "" {
+			names = append(names, agenttools.CreateProjectName)
+		}
 	} else {
 		names = append(names, agenttools.ClaimSharedName, agenttools.ReleaseSharedName, agenttools.TakeTodoName)
 	}
@@ -178,6 +181,12 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 		if t.byOthers || req.Boss == nil || strings.TrimSpace(req.Boss.Name) == "" {
 			return policy.Allow
 		}
+	case protocol.HubMakeProject:
+		// Likewise, and what they agree to is the plan they saw. Without one the call itself says no.
+		if _, ok := t.projectOK[hubKey(req)]; ok || !isBoss || t.byOthers {
+			return policy.Allow
+		}
+		return policy.Ask
 	case protocol.HubStart:
 		if c, ok := m.bossOf(t.kin); isBoss && ok && c.Ways.Style == protocol.StyleClose {
 			break
@@ -236,6 +245,9 @@ func hubKey(req protocol.AgentHubRequest) string {
 	case protocol.HubMakeBoss:
 		b, _ := json.Marshal(req.Boss)
 		return string(req.Action) + " " + string(b)
+	case protocol.HubMakeProject:
+		b, _ := json.Marshal(req.NewProject)
+		return string(req.Action) + " " + req.Device + " " + string(b)
 	case protocol.HubCopy:
 		return string(req.Action) + " " + req.Extension + " " + req.Device
 	}
@@ -274,8 +286,15 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		t.mu.Unlock()
 		return "", ErrAgentToken
 	}
-	// Checked here too: whatever the agent's own settings let through must not get past the user.
-	if m.decideHub(t, req) != policy.Allow {
+	var plan *protocol.ProjectPlan
+	if req.Action == protocol.HubMakeProject {
+		if req.NewProject != nil {
+			req.NewProject.Path = ""
+		}
+		plan = t.projectOK[hubKey(req)]
+		delete(t.projectOK, hubKey(req))
+	} else if m.decideHub(t, req) != policy.Allow {
+		// Checked here too: whatever the agent's own settings let through must not get past the user.
 		t.mu.Unlock()
 		return "", &UserError{"这一步要先经用户批准"}
 	}
@@ -366,6 +385,8 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		return m.hubWays(ctx, from, req.Ways)
 	case protocol.HubMakeBoss:
 		return m.hubMakeBoss(ctx, from, byOthers, req.Boss)
+	case protocol.HubMakeProject:
+		return m.hubMakeProject(ctx, from, me, byOthers, plan, req)
 	case protocol.HubClean:
 		return m.hubClean(ctx, from, me, !byOthers, req)
 	case protocol.HubAskBoss:
@@ -395,10 +416,6 @@ func statusWord(t protocol.Task) string {
 
 func (m *Manager) hubList(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest) (string, error) {
 	here, err := m.hubListHere(ctx, from, me, req)
-	if req.Project != "" {
-		// On other devices it is known by its name.
-		req.Project = nameOf(req.Project)
-	}
 	var no *UserError
 	if err != nil && (m.opt.Peers == nil || !errors.As(err, &no)) {
 		return "", err
@@ -416,7 +433,7 @@ func (m *Manager) hubListHere(ctx context.Context, from protocol.Task, me kin, r
 	}
 	want := ""
 	if req.Project != "" {
-		if want, err = m.findProject(req.Project, m.reach(me)); err != nil {
+		if want, err = m.findMine(me, req.Project); err != nil {
 			return "", err
 		}
 	}
@@ -592,28 +609,36 @@ func (m *Manager) reach(me kin) []protocol.Project {
 
 // findProject finds one of the projects in list by its path or its name.
 func (m *Manager) findProject(want string, list []protocol.Project) (string, error) {
+	switch found := matching(want, list); len(found) {
+	case 1:
+		return found[0], nil
+	case 0:
+		var names []string
+		for _, p := range list {
+			names = append(names, p.Name+"（"+p.Path+"）")
+		}
+		return "", &UserError{"这台设备上没有这个项目，或者它不归你管：" + want + "。" + known(names)}
+	default:
+		return "", &UserError{"有几个项目都叫这个名字，请写路径：" + strings.Join(found, "、")}
+	}
+}
+
+// matching are the paths of those in list that want means: the one at that path, or else all of that name.
+func matching(want string, list []protocol.Project) (found []string) {
 	if filepath.IsAbs(want) {
 		if real, err := filepath.EvalSymlinks(want); err == nil {
 			want = real
 		}
 	}
-	var found, names []string
 	for _, p := range list {
 		if p.Path == want {
-			return p.Path, nil
+			return []string{p.Path}
 		}
 		if strings.EqualFold(p.Name, want) || strings.EqualFold(filepath.Base(p.Path), want) {
 			found = append(found, p.Path)
 		}
-		names = append(names, p.Name+"（"+p.Path+"）")
 	}
-	switch len(found) {
-	case 1:
-		return found[0], nil
-	case 0:
-		return "", &UserError{"没有这个项目，或者它不归你管：" + want + "。" + known(names)}
-	}
-	return "", &UserError{"有几个项目都叫这个名字，请写路径：" + strings.Join(found, "、")}
+	return found
 }
 
 // theirWords goes after the work a boss gives away: first what is to be done, by which the task is named.
@@ -641,9 +666,9 @@ func saidWith(msg string) string {
 
 func known(names []string) string {
 	if len(names) == 0 {
-		return "现在没有归你管的项目，请用户说明哪些项目归你管"
+		return "这台设备上没有归你管的项目"
 	}
-	return "现有：" + strings.Join(names, "、")
+	return "这台设备上有：" + strings.Join(names, "、")
 }
 
 func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (string, error) {
@@ -669,17 +694,23 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 	dir := m.projectOf(me.place)
 	var lost error
 	if req.Project != "" {
-		dir, lost = m.findProject(req.Project, m.reach(me))
+		dir, lost = m.findMine(me, req.Project)
 	}
 	if dir == "" && lost == nil && req.TodoID == "" {
 		var names []string
 		for _, p := range m.reach(me) {
 			names = append(names, p.Name)
 		}
-		return "", &UserError{"请用 project 说明在哪个项目里做。" + known(names)}
+		text, _ := m.whereabouts(me, "")
+		return "", &UserError{"请用 project 说明在哪个项目里做。" + known(names) + "。" + text}
 	}
+	unchecked := ""
 	if me.bossy() && req.TodoID == "" {
-		if err := m.notAround(ctx, me, req.Title); err != nil {
+		err := m.notAround(ctx, me, req)
+		if err == nil {
+			unchecked, err = m.notAroundElsewhere(ctx, from, me, req)
+		}
+		if err != nil {
 			return "", err
 		}
 	} else if me.bossy() && !agreed {
@@ -757,12 +788,12 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 			if err != nil {
 				return "", err
 			}
-			return handedText(child, ""), nil
-		case here || m.opt.Peers == nil || len(m.opt.Peers.List()) == 0:
+			return handedText(child, "") + unchecked, nil
+		case here || m.opt.Peers == nil || len(m.opt.Peers.List()) == 0 && !m.opt.Peers.Unlisted():
 			return "", &UserError{why}
 		}
 	}
-	place := protocol.HubPlace{Name: nameOf(req.Project)}
+	place := m.placeCalled(me, req.Project)
 	if lost == nil && dir != "" {
 		place = m.placeOf(dir)
 		if place.Repo == "" && req.Project != "" {
@@ -772,7 +803,11 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 	if req.Project == "" && place.Repo == "" {
 		place.Name = ""
 	}
-	return m.sendAway(ctx, from, me, said, place, mode, only, why, req)
+	out, err := m.sendAway(ctx, from, me, said, place, mode, only, why, req)
+	if err != nil {
+		return "", err
+	}
+	return out + unchecked, nil
 }
 
 // startHere makes the task that does what from gives away, in the project at dir.
@@ -918,13 +953,14 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 			err = &UserError{first + no.Msg}
 		}
 	}()
-	if m.gave(from.ID, me, o.kin) {
-		if err := m.opt.Store.SetOwed(ctx, o.t.ID); err != nil {
+	asks := m.gave(from.ID, me, o.kin)
+	if asks {
+		if err := m.owes(ctx, o); err != nil {
 			return "", false, err
 		}
 	}
 	body := fmt.Sprintf("【来自 Rift 里的任务「%s」（%s），不是用户直接说的】\n\n%s", from.Title, from.ID, quoted(said, text))
-	sender := protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}
+	sender := protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device, Asks: asks}
 	if req.Steer && me.bossy() && o.inTurn(who) {
 		answer, err = m.interject(ctx, o, sender, body, images...)
 		return answer, false, err

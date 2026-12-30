@@ -767,7 +767,6 @@ func (m *Manager) hubTodos(ctx context.Context, from protocol.Task, me kin, req 
 	if err != nil {
 		here = no.Msg
 	}
-	req.Project = nameOf(req.Project)
 	return m.elsewhere(ctx, from, me, req, here), nil
 }
 
@@ -775,7 +774,7 @@ func (m *Manager) hubTodosHere(ctx context.Context, me kin, req protocol.AgentHu
 	want := ""
 	if req.Project != "" {
 		var err error
-		if want, err = m.findProject(req.Project, m.reach(me)); err != nil {
+		if want, err = m.findMine(me, req.Project); err != nil {
 			return "", err
 		}
 	}
@@ -848,13 +847,13 @@ func todoText1(t protocol.Todo) string {
 	case t.ReplacedBy != nil:
 		fmt.Fprintf(&b, "；被 %s「%s」取代", t.ReplacedBy.ID, t.ReplacedBy.Title)
 	case t.State == protocol.TodoDropped:
-		b.WriteString("；用户说不做了")
+		b.WriteString("；" + userDropped)
 	}
 	if t.Wait == protocol.WaitMajor && t.Ask != nil && t.Ask.Start != nil {
 		b.WriteString("，完整要求已经留着，批准后就按它开工")
 	}
 	b.WriteString("\n")
-	for _, l := range []struct{ name, text string }{{"说明", t.Text}, {"为什么", t.Why}, {"重大，因为", t.Major}, {"备注", t.Note}, {"结果", t.Result}} {
+	for _, l := range []struct{ name, text string }{{"说明", t.Text}, {"为什么", t.Why}, {majorFor, t.Major}, {"备注", t.Note}, {"结果", t.Result}} {
 		if l.text != "" {
 			fmt.Fprintf(&b, "  %s：%s\n", l.name, clipped(strings.Join(strings.Fields(l.text), " "), 400))
 		}
@@ -875,7 +874,10 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 	project := m.projectOf(me.place)
 	if ch.Project != nil && *ch.Project != "" {
 		var err error
-		if project, err = m.findProject(*ch.Project, m.reach(me)); err != nil {
+		if project, err = m.findMine(me, *ch.Project); err != nil {
+			if _, found := m.whereabouts(me, *ch.Project); found {
+				return "", &UserError{err.Error() + "任务板各台设备各存各的，这里加不了别的设备上的事。现在要做的，直接用 start_task 派过去"}
+			}
 			return "", err
 		}
 	}

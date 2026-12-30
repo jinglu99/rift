@@ -1,0 +1,153 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-30T11:10:00Z"
+  },
+  "title": "让总管新建项目",
+  "launch": {
+    "view": "canvas",
+    "page": "ask"
+  },
+  "pages": [
+    {
+      "id": "ask",
+      "name": "1 确认卡片（已定）"
+    },
+    {
+      "id": "compare",
+      "name": "2 卡片上能不能直接改（已定做法一：只看）"
+    },
+    {
+      "id": "after",
+      "name": "3 建好以后"
+    },
+    {
+      "id": "fail",
+      "name": "4 没建成"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 820,
+      "title": "电脑 · 确认卡片，只建在本机（第一版）",
+      "page": "ask"
+    },
+    "p-ask.dc.html": {
+      "x": 1260,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 确认卡片，只建在本机（第一版）",
+      "page": "ask"
+    },
+    "d-github.dc.html": {
+      "x": 0,
+      "y": 964,
+      "w": 2020,
+      "h": 660,
+      "title": "电脑 · 同时建到 GitHub 时的三种卡片（第二步再做，第一版没有）",
+      "page": "ask"
+    },
+    "p-github.dc.html": {
+      "x": 2100,
+      "y": 964,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 同时建到 GitHub，私有（第二步再做，第一版没有）",
+      "page": "ask"
+    },
+    "p-public.dc.html": {
+      "x": 2570,
+      "y": 964,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 公开时多一块提醒（第二步再做，第一版没有）",
+      "page": "ask"
+    },
+    "c-desk.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1360,
+      "h": 730,
+      "title": "电脑 · 两种做法：只看，或者能直接改",
+      "page": "compare"
+    },
+    "c-phone.dc.html": {
+      "x": 1440,
+      "y": 0,
+      "w": 940,
+      "h": 1016,
+      "title": "手机 · 两种做法",
+      "page": "compare"
+    },
+    "d-after.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 820,
+      "title": "电脑 · 建好，并且已经派出第一件事",
+      "page": "after"
+    },
+    "p-after.dc.html": {
+      "x": 1260,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 总管怎么说",
+      "page": "after"
+    },
+    "p-home.dc.html": {
+      "x": 1730,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机首页 · 派出第一件事以后（小北展开着）",
+      "page": "after"
+    },
+    "d-list.dc.html": {
+      "x": 0,
+      "y": 964,
+      "w": 1280,
+      "h": 940,
+      "title": "电脑 · 新项目什么时候出现在哪里",
+      "page": "after"
+    },
+    "d-fail.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 820,
+      "title": "电脑 · 没有建：文件夹已经有了",
+      "page": "fail"
+    },
+    "p-fail.dc.html": {
+      "x": 1260,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 没有建：文件夹已经有了",
+      "page": "fail"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "p-ask.dc.html",
+    "d-github.dc.html",
+    "p-github.dc.html",
+    "p-public.dc.html",
+    "c-desk.dc.html",
+    "c-phone.dc.html",
+    "d-after.dc.html",
+    "p-after.dc.html",
+    "p-home.dc.html",
+    "d-list.dc.html",
+    "d-fail.dc.html",
+    "p-fail.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}

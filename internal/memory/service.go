@@ -367,7 +367,7 @@ func (s *Service) search(ctx context.Context, r Reach, query string) (string, er
 		}
 	}
 	if len(hits) == 0 {
-		return "没有找到相关的记忆", nil
+		return "这台设备上没有找到相关的记忆，别的设备上记的不一定在这里", nil
 	}
 	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(a.place, b.place) })
 	var b strings.Builder

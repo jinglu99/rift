@@ -186,15 +186,6 @@ func (e *env) turn(t *testing.T, id, text string) {
 	e.wait(t, id, protocol.TaskIdle)
 }
 
-func has(t *testing.T, text string, want ...string) {
-	t.Helper()
-	for _, w := range want {
-		if !strings.Contains(text, w) {
-			t.Fatalf("lacks %q:\n%s", w, text)
-		}
-	}
-}
-
 func lacks(t *testing.T, text string, not ...string) {
 	t.Helper()
 	for _, n := range not {
@@ -235,10 +226,10 @@ func TestAnyAgentGoesOnForAnyOther(t *testing.T) {
 				_, text := b.last(t)
 				if b == first {
 					// It knows how the conversation began.
-					has(t, text, "你离开这段对话以后", "made two.txt", "- two.txt")
+					has(t, "the handover", text, "你离开这段对话以后", "made two.txt", "- two.txt")
 					lacks(t, text, "one.txt")
 				} else {
-					has(t, text, "从现在起由你接着做", "用户：make one.txt", first.card.Name+"：made one.txt", "- one.txt")
+					has(t, "the handover", text, "从现在起由你接着做", "用户：make one.txt", first.card.Name+"：made one.txt", "- one.txt")
 				}
 				if !strings.HasSuffix(text, "make three.txt") {
 					t.Fatalf("the message is not at the end:\n%s", text)
@@ -247,7 +238,7 @@ func TestAnyAgentGoesOnForAnyOther(t *testing.T) {
 				e.to(t, id, a)
 				e.turn(t, id, "make four.txt")
 				spec, text := a.last(t)
-				has(t, text, "用户：make three.txt", b.card.Name+"：made three.txt", "- three.txt")
+				has(t, "the handover", text, "用户：make three.txt", b.card.Name+"：made three.txt", "- three.txt")
 				if a.card.Resumes {
 					if !spec.Resume || spec.SessionID != a.specs[len(a.specs)-2].SessionID {
 						t.Fatalf("did not go on with its own conversation: %+v", spec)
@@ -257,13 +248,13 @@ func TestAnyAgentGoesOnForAnyOther(t *testing.T) {
 					if spec.Resume {
 						t.Fatal("went on with a conversation it says it cannot")
 					}
-					has(t, text, "made one.txt")
+					has(t, "the handover", text, "made one.txt")
 				}
 
 				e.to(t, id, b)
 				e.turn(t, id, "make five.txt")
 				_, text = b.last(t)
-				has(t, text, "made four.txt")
+				has(t, "the handover", text, "made four.txt")
 				if b.card.Resumes {
 					lacks(t, text, "one.txt", "two.txt", "three.txt")
 				}
@@ -344,7 +335,7 @@ func TestSwitchedButNothingSaidSurvivesARestart(t *testing.T) {
 	if spec, text := as[1].last(t); spec.Resume {
 		t.Fatal("resumed a conversation that was never begun")
 	} else {
-		has(t, text, "made one.txt")
+		has(t, "the handover", text, "made one.txt")
 	}
 	e.to(t, id, as[0])
 	restart()
@@ -352,7 +343,7 @@ func TestSwitchedButNothingSaidSurvivesARestart(t *testing.T) {
 	if spec, text := as[0].last(t); !spec.Resume {
 		t.Fatal("did not go on with its own conversation")
 	} else {
-		has(t, text, "made two.txt")
+		has(t, "the handover", text, "made two.txt")
 		lacks(t, text, "made one.txt")
 	}
 	restart()
@@ -386,7 +377,7 @@ func TestAnAgentThatStoppedOnAnErrorCanBeReplaced(t *testing.T) {
 	e.to(t, id, as[1])
 	e.turn(t, id, "make two.txt")
 	_, text := as[1].last(t)
-	has(t, text, "made one.txt", "出错停下了：额度用完了")
+	has(t, "the handover", text, "made one.txt", "出错停下了：额度用完了")
 
 	// The one that goes on has nothing left either: it never said a word, so going back finds the first where it was.
 	e.to(t, id, as[2])
@@ -398,7 +389,7 @@ func TestAnAgentThatStoppedOnAnErrorCanBeReplaced(t *testing.T) {
 	if !spec.Resume {
 		t.Fatal("did not go on with its own conversation")
 	}
-	has(t, text, "用户：limit")
+	has(t, "the handover", text, "用户：limit")
 	lacks(t, text, "one.txt")
 }
 
@@ -415,7 +406,7 @@ func TestAnAgentThatEndsWithoutAWordIsToldAgain(t *testing.T) {
 	if spec.Resume || spec.SessionID == first {
 		t.Fatalf("spec = %+v", spec)
 	}
-	has(t, text, "made one.txt")
+	has(t, "the handover", text, "made one.txt")
 }
 
 func TestAnAgentWhoseOwnConversationIsGoneIsToldEverything(t *testing.T) {
@@ -431,7 +422,7 @@ func TestAnAgentWhoseOwnConversationIsGoneIsToldEverything(t *testing.T) {
 	if spec.Resume {
 		t.Fatal("resumed")
 	}
-	has(t, text, "从现在起由你接着做", "made one.txt", "made two.txt")
+	has(t, "the handover", text, "从现在起由你接着做", "made one.txt", "made two.txt")
 }
 
 func TestAMessageDoesNotGoWithoutTheHandover(t *testing.T) {
@@ -465,7 +456,7 @@ func TestAMessageDoesNotGoWithoutTheHandover(t *testing.T) {
 	}
 	e.wait(t, id, protocol.TaskIdle)
 	_, text := as[1].last(t)
-	has(t, text, "made one.txt")
+	has(t, "the handover", text, "made one.txt")
 }
 
 func TestWhenAnotherAgentCannotGoOn(t *testing.T) {
@@ -539,7 +530,7 @@ func TestWhatIsHeldInTheQueueGoesToTheNextAgent(t *testing.T) {
 	}
 	e.wait(t, id, protocol.TaskIdle)
 	_, text := as[1].last(t)
-	has(t, text, "made one.txt", "用户：hang")
+	has(t, "the handover", text, "made one.txt", "用户：hang")
 	if !strings.HasSuffix(text, "make two.txt") {
 		t.Fatalf("text = %s", text)
 	}
@@ -564,7 +555,7 @@ func TestACutOffTaskGoesOnWithAnotherAgent(t *testing.T) {
 	}
 	e.wait(t, id, protocol.TaskIdle)
 	_, text := as[1].last(t)
-	has(t, text, "made one.txt", "用户：hang", "继续")
+	has(t, "the handover", text, "made one.txt", "用户：hang", "继续")
 }
 
 func TestLeaveIsNotPassedOn(t *testing.T) {
@@ -632,7 +623,7 @@ func TestReadingTheHandoverAsksNobody(t *testing.T) {
 		t.Fatalf("files = %v, %v", files, err)
 	}
 	_, text := as[1].last(t)
-	has(t, text, files[0])
+	has(t, "the handover", text, files[0])
 	e.turn(t, id, "read "+files[0])
 	if evs := e.events(t, id); evs[len(evs)-3].Text != "answered allow" && !strings.Contains(fmt.Sprint(evs), "answered allow") {
 		t.Fatalf("events = %v", e.types(t, id))
@@ -662,7 +653,7 @@ func TestTheHandoverHasNoKeys(t *testing.T) {
 	e.to(t, id, as[1])
 	e.turn(t, id, "hello")
 	_, text := as[1].last(t)
-	has(t, text, "my key is ***")
+	has(t, "the handover", text, "my key is ***")
 	lacks(t, text, key)
 	files, _ := filepath.Glob(filepath.Join(e.opt.DataDir, "attachments", id, "*"))
 	for _, f := range files {
@@ -738,7 +729,7 @@ func TestForkAndRewindStayOnThisSideOfASwitch(t *testing.T) {
 	if spec.Resume || spec.SessionID == as[1].specs[0].SessionID {
 		t.Fatalf("spec = %+v", spec)
 	}
-	has(t, text, "made one.txt", "made two.txt", "made three.txt")
+	has(t, "the handover", text, "made one.txt", "made two.txt", "made three.txt")
 	// Once the source has another agent, a turn of the first is still found in the first's conversation.
 	e.to(t, id, as[1])
 	src, _ := e.m.Task(ctx, id)

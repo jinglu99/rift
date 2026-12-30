@@ -19,6 +19,7 @@
 //	                   asks to run a command first, and [[titlehang]] never answers
 //	[[thinkonly]]      sends one agent_thought_chunk and ends the turn without a reply
 //
+// session/new leaves an empty conversation in <gemini dir>/antigravity-cli/conversations, as the real one does.
 // After session/new it sends available_commands_update: compact, plan and every skill in <gemini dir>/config/skills.
 package main
 
@@ -128,6 +129,9 @@ func main() {
 			f.sid = fmt.Sprintf("agy-sess-%d", time.Now().UnixNano())
 			sid, model, mode := f.sid, f.model, f.mode
 			f.mu.Unlock()
+			conversations := filepath.Join(geminiDir(), "antigravity-cli", "conversations")
+			_ = os.MkdirAll(conversations, 0o700)
+			_ = os.WriteFile(filepath.Join(conversations, sid+".db"), nil, 0o600)
 			f.reply(m.ID, map[string]any{
 				"sessionId": sid,
 				"models": map[string]any{
@@ -475,20 +479,20 @@ func logLine(path, line string) {
 	}
 }
 
-// commands lists what agy would offer after "/": two built-ins and the skills in the gemini dir it was started with.
-func commands() []map[string]any {
-	gemini := ""
+func geminiDir() string {
 	for i, a := range os.Args {
 		if a == "--gemini-dir" && i+1 < len(os.Args) {
-			gemini = os.Args[i+1]
+			return os.Args[i+1]
 		}
 	}
-	if gemini == "" {
-		home, _ := os.UserHomeDir()
-		gemini = filepath.Join(home, ".gemini")
-	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".gemini")
+}
+
+// commands lists what agy would offer after "/": two built-ins and the skills in the gemini dir it was started with.
+func commands() []map[string]any {
 	out := []map[string]any{{"name": "compact", "description": "Compact the conversation now."}, {"name": "plan", "description": "Plan first."}}
-	ents, _ := os.ReadDir(filepath.Join(gemini, "config", "skills"))
+	ents, _ := os.ReadDir(filepath.Join(geminiDir(), "config", "skills"))
 	for _, e := range ents {
 		out = append(out, map[string]any{"name": e.Name(), "description": "skill " + e.Name()})
 	}

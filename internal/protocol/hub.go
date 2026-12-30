@@ -58,6 +58,19 @@ type MessageFrom struct {
 	Waits bool `json:"waits,omitempty"`
 	// More is set when the task will go on and report again.
 	More bool `json:"more,omitempty"`
+	// Asks is set on a MessageNote whose sender gets to hear what comes of it (decision 0259).
+	Asks bool `json:"asks,omitempty"`
+	// Report is the same on each copy of a report that goes to several conversations.
+	Report string `json:"report,omitempty"`
+	// AskedBy is the conversation that had asked for what this tells of, when another stands in for it.
+	AskedBy string `json:"asked_by,omitempty"`
+}
+
+// Asker is a conversation that is to hear what comes of a turn; DeviceID is set when it is on another device than where
+// this is read.
+type Asker struct {
+	TaskID   string `json:"task_id"`
+	DeviceID string `json:"device_id,omitempty"`
 }
 
 // AskedFor is which words of the user led to the work of a task. One given away only once the user approves is known by
@@ -121,6 +134,8 @@ const (
 	HubAnswerBoss HubAction = "answer_boss"
 	// HubMakeBoss makes a boss the user asked for, or without a name lists those there are.
 	HubMakeBoss HubAction = "make_boss"
+	// HubMakeProject makes a new project for a boss to look after (decision 0261).
+	HubMakeProject HubAction = "make_project"
 	// HubClean looks at what a boss's tasks are done with, and cleans up what loses nothing.
 	HubClean HubAction = "clean"
 )
@@ -170,6 +185,8 @@ type AgentHubRequest struct {
 	Ways *WaysChange `json:"ways,omitempty"`
 	// Boss is the one to make.
 	Boss *NewBoss `json:"boss,omitempty"`
+	// NewProject is the project to make, on Device if that is given.
+	NewProject *NewProject `json:"new_project,omitempty"`
 	// Clean cleans up, all that may go or only TaskIDs; without it nothing changes. Asked means the user's own words led
 	// to it: riftd says so, never the agent.
 	Clean   bool     `json:"clean,omitempty"`
@@ -182,6 +199,30 @@ type NewBoss struct {
 	Name     string   `json:"name,omitempty"`
 	Duty     string   `json:"duty,omitempty"`
 	Projects []string `json:"projects,omitempty"`
+}
+
+// NewProject is an empty repository a boss makes for the user.
+type NewProject struct {
+	Name string `json:"name,omitempty"`
+	// Folder is what its folder is called when Name will not do, and Parent where that goes when not to the usual place.
+	Folder string `json:"folder,omitempty"`
+	Parent string `json:"parent,omitempty"`
+	// Note says in a line what it is.
+	Note string `json:"note,omitempty"`
+	// Path is where the user agreed to have it: riftd says so, never the agent.
+	Path string `json:"path,omitempty"`
+}
+
+// ProjectPlan is where riftd would make a project: what the user agrees to.
+type ProjectPlan struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+	// Place is Path as the user reads it, from their home.
+	Place    string `json:"place"`
+	DeviceID string `json:"device_id,omitempty"`
+	Device   string `json:"device"`
+	// Boss is who will look after it.
+	Boss string `json:"boss"`
 }
 
 // AgentHubResponse is what the agent reads.
@@ -217,8 +258,11 @@ type HubCall struct {
 	Caller HubCaller `json:"caller"`
 	// Find only asks whether the task or the thing on the board with this ID is there; Check only whether Request could
 	// be done there.
-	Find    string          `json:"find,omitempty"`
-	Check   bool            `json:"check,omitempty"`
+	Find  string `json:"find,omitempty"`
+	Check bool   `json:"check,omitempty"`
+	// Projects only asks a device whose Info says it tells them for its projects, as far as the calling boss may know.
+	Projects bool `json:"projects,omitempty"`
+	// Place is the project Request is about, for a device where it goes by another name.
 	Place   *HubPlace       `json:"place,omitempty"`
 	Request AgentHubRequest `json:"request"`
 	// FromDeviceID and ExtensionID say what a copy is to be made of.
@@ -243,6 +287,35 @@ type HubAnswer struct {
 	Tools *DeviceTools `json:"tools,omitempty"`
 	// Images is how many of the request's images were taken along; a Rift from before takes none and does not say so.
 	Images int `json:"images,omitempty"`
+	// Projects answers HubCall.Projects.
+	Projects []BossProject `json:"projects,omitempty"`
+	// Project is the project that would be made, or was. Taken says which one here already goes by its name.
+	Project *ProjectPlan `json:"project,omitempty"`
+	Taken   string       `json:"taken,omitempty"`
+}
+
+// ProjectHold is what a boss has to do with a project.
+type ProjectHold string
+
+const (
+	// HoldMain is that it belongs to the boss, HoldAlso that it belongs to another and this one looks after it as well,
+	// HoldNone that it has no boss.
+	HoldMain ProjectHold = "main"
+	HoldAlso ProjectHold = "also"
+	HoldNone ProjectHold = "none"
+)
+
+// BossProject is a project as a device tells a boss of it (decision 0260): never its scripts or variables.
+type BossProject struct {
+	Path string      `json:"path"`
+	Name string      `json:"name"`
+	Hold ProjectHold `json:"hold"`
+	// ByAddress means that it belongs to the boss only for the address of its repository.
+	ByAddress bool `json:"by_address,omitempty"`
+	// Repo, RepoDir and Group tell whether projects of two devices are one, as in Project.
+	Repo    string       `json:"repo,omitempty"`
+	RepoDir string       `json:"repo_dir,omitempty"`
+	Group   ProjectGroup `json:"group"`
 }
 
 // HubReport is word on work done for a task of another device (POST /v1/hub/reports), sent until it is taken.
@@ -251,6 +324,8 @@ type HubReport struct {
 	ParentTaskID string      `json:"parent_task_id"`
 	From         MessageFrom `json:"from"`
 	Text         string      `json:"text"`
+	// CategoryID is that of the work: its boss stands in for a ParentTaskID that is gone.
+	CategoryID string `json:"category_id,omitempty"`
 }
 
 // ToolKind is what a DeviceTool is.

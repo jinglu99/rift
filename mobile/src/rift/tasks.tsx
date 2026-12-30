@@ -11,7 +11,13 @@ import type { HistoryStatus } from '@shared/history';
 import { unlisted } from '@shared/lastseen';
 import type { ListedProject } from '@shared/projects';
 import { type DeleteOptions, type Route, routes } from '@shared/routes';
-import { placesOf, type SameProject, sameProjects } from '@shared/sameproject';
+import {
+  placeKey,
+  placesOf,
+  type SameProject,
+  sameProjects,
+  unlistedDirs,
+} from '@shared/sameproject';
 import { seenTeller } from '@shared/seen';
 import {
   asRecentHours,
@@ -42,6 +48,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
 } from 'react';
 
 import { type QueueOp, RiftError, type StepAction } from './client';
@@ -82,6 +89,8 @@ export type TaskStore = {
   putCategories(device: string, list: Category[]): void;
   // What there is to do, by device.
   boards: Boards;
+  // Why the last reading of a device's board came to nothing.
+  boardsFailed: Record<string, string>;
   putTodo(device: string, t: Todo): void;
   // How the task list is grouped and sorted, and which of its groups are folded, by key. A boss is there while it is
   // open, by openedBoss (decision 0237).
@@ -187,7 +196,11 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     devices,
     state.tasks,
   );
-  const { boards, putTodo } = useBoards(client, devices, state.boards);
+  const {
+    boards,
+    failed: boardsFailed,
+    putTodo,
+  } = useBoards(client, devices, state.boards);
   const account = useAccount();
   const me = account?.account?.user_id ?? '';
   const user = useUser();
@@ -243,6 +256,20 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       ),
     [state.tasks, projects, order],
   );
+  // Work in a folder its device did not list may be in a project made since; each folder is asked about once.
+  const askedAbout = useRef(new Set<string>());
+  useEffect(() => {
+    for (const [device, dirs] of unlistedDirs(
+      Object.values(state.tasks),
+      own,
+    )) {
+      const fresh = dirs
+        .map((d) => placeKey(device, d))
+        .filter((k) => !askedAbout.current.has(k));
+      for (const k of fresh) askedAbout.current.add(k);
+      if (fresh.length) reloadProjects(device);
+    }
+  }, [state.tasks, own, reloadProjects]);
   const [view, changeView] = useStored('rift.tasklist.view', asView);
   const [folded, changeFolded] = useStored('rift.tasklist.folded', asKeys);
   const [recentHours, changeRecentHours] = useStored(
@@ -303,6 +330,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       categories,
       putCategories,
       boards,
+      boardsFailed,
       putTodo,
       view,
       setView: (v) => changeView(() => v),
@@ -425,6 +453,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       categories,
       putCategories,
       boards,
+      boardsFailed,
       putTodo,
       view,
       changeView,
