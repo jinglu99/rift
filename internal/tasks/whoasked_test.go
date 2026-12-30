@@ -84,6 +84,10 @@ func (a *asking) given(t *testing.T, id, text string) {
 // results is all that conversation id was told, or waits to be told, of what became of work.
 func results(t *testing.T, h *hubEnv, id string) string {
 	t.Helper()
+	// A message leaves the queue only after its agent has it, so in between it is in both places.
+	if k, err := h.m.lock(id); err == nil {
+		defer k.mu.Unlock()
+	}
 	var b strings.Builder
 	for _, ev := range h.told(t, id) {
 		b.WriteString(ev.Text + "\n")
