@@ -42,9 +42,25 @@ func (m memoryRun) call(tool, input string) (answer string, evs []protocol.Event
 
 func newMemoryRun(t *testing.T, r *riftd) memoryRun {
 	t.Helper()
+	return memoryRunOf(t, r, "")
+}
+
+// memoryRunOf has the project be in the repository at remote before riftd hears of it: one it read without an address may
+// go without for half a minute.
+func memoryRunOf(t *testing.T, r *riftd, remote string) memoryRun {
+	t.Helper()
 	proj := filepath.Join(r.home(), "proj")
 	if err := os.Mkdir(proj, 0o700); err != nil {
 		t.Fatal(err)
+	}
+	if remote != "" {
+		for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", remote}} {
+			cmd := exec.Command("git", args...)
+			cmd.Dir = proj
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v %s", args, err, out)
+			}
+		}
 	}
 	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 200 {
 		t.Fatalf("add workdir = %d", code)
@@ -157,15 +173,7 @@ func TestAnotherAccountFindsNoMemories(t *testing.T) {
 // project is one repository checked out on r.
 func (a *envAccount) project(r *riftd) memoryRun {
 	a.t.Helper()
-	m := newMemoryRun(a.t, r)
-	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://example.com/acme/app.git"}} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = m.proj
-		if out, err := cmd.CombinedOutput(); err != nil {
-			a.t.Fatalf("git %v: %v %s", args, err, out)
-		}
-	}
-	return m
+	return memoryRunOf(a.t, r, "https://example.com/acme/app.git")
 }
 
 const appScope = "repo:example.com/acme/app#"
