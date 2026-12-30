@@ -91,6 +91,81 @@
   flex: none;
   margin-top: -4px;
 }
+.pf-new {
+  gap: 4px;
+}
+.pf-new.on {
+  background: var(--color-separator);
+}
+.pf-h .btn + .btn {
+  margin-left: -8px;
+}
+.pf-form {
+  flex: none;
+  margin: 0 12px 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-code);
+}
+.pf-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pf-line label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.pf-line .btn {
+  flex: none;
+  margin-left: auto;
+}
+.pf-line input,
+.pf-line select {
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.pf-line select {
+  max-width: 150px;
+}
+.pf-line input {
+  width: 72px;
+}
+.pf-line input.bad {
+  border-color: var(--color-error);
+}
+.pf-form > .pf-s,
+.pf-form > p {
+  margin: 8px 0 0;
+}
+.pf-form > p {
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.pf-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 500 12px/18px var(--font-sans);
+  color: var(--color-auto);
+}
+.bad > .pf-link {
+  margin-left: 10px;
+}
+.pf-row.new {
+  background: color-mix(in srgb, var(--color-auto) 8%, var(--color-surface));
+}
 .pf-w {
   flex: 1;
   min-width: 0;
@@ -166,7 +241,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pf-t:hover {
+button.pf-t:hover {
   color: var(--color-ink);
   text-decoration: underline;
 }

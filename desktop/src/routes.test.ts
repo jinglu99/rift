@@ -368,6 +368,15 @@ describe('routes', () => {
       },
     ],
     [
+      'or that it was asked for by its number',
+      routes.openPort('n/1', '5432', { manual: true }),
+      {
+        method: 'POST',
+        path: '/v1/port-maps',
+        body: { device_id: 'n/1', port: 5432, manual: true },
+      },
+    ],
+    [
       'the ports open here',
       [routes.portMaps(), routes.closePort('a/b')],
       [

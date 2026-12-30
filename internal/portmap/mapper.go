@@ -185,7 +185,7 @@ func (m *Mapper) add(gen int, dial Dial, req protocol.OpenPortRequest) (pm proto
 	id := make([]byte, 8)
 	_, _ = rand.Read(id)
 	x := &mapping{m: m, dial: dial, lns: lns, info: protocol.PortMap{ID: hex.EncodeToString(id),
-		DeviceID: req.DeviceID, Port: req.Port, LocalPort: local, TaskID: req.TaskID, HTTPS: req.HTTPS}}
+		DeviceID: req.DeviceID, Port: req.Port, LocalPort: local, TaskID: req.TaskID, HTTPS: req.HTTPS, Manual: req.Manual}}
 	x.ctx, x.cancel = context.WithCancel(context.Background())
 	x.timer, x.closes = time.AfterFunc(m.idle, x.expire), time.Now().Add(m.idle)
 	m.maps[x.info.ID] = x
@@ -263,10 +263,14 @@ func (x *mapping) stop() {
 func (x *mapping) again(req protocol.OpenPortRequest) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	if req.TaskID != "" {
-		x.info.TaskID = req.TaskID
+	x.info.Error = ""
+	// A port asked for by its number says nothing of what is there.
+	if !req.Manual {
+		x.info.HTTPS = req.HTTPS
+		if req.TaskID != "" {
+			x.info.TaskID = req.TaskID
+		}
 	}
-	x.info.HTTPS, x.info.Error = req.HTTPS, ""
 	if x.active == 0 {
 		x.wait()
 	}

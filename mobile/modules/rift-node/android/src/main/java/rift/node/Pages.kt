@@ -58,7 +58,7 @@ class Pages(private val ctx: Context) : PagesListener {
       val close = PendingIntent.getService(ctx, 0, intent(ctx).setAction(CLOSE), PendingIntent.FLAG_IMMUTABLE)
       return Notification.Builder(ctx, PAGES)
         .setSmallIcon(R.drawable.rift_notify)
-        .setContentTitle("正在打开其他设备的网页")
+        .setContentTitle("正在转发其他设备的端口")
         .setContentText(shown)
         .setContentIntent(Watch.open(ctx, "devices/ports"))
         .setOngoing(true)

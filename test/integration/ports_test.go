@@ -140,6 +140,39 @@ func TestOpenAnotherDevicesPageOverRelay(t *testing.T) {
 		t.Fatalf("open again = %d", code)
 	}
 
+	// One asked for by its number need not be a page: whatever speaks TCP goes through as it is.
+	db, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	go func() {
+		for {
+			c, err := db.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); _, _ = io.Copy(c, c) }()
+		}
+	}()
+	var byHand protocol.PortMap
+	if code := a.do("POST", "/v1/port-maps", protocol.OpenPortRequest{DeviceID: info.DeviceID, Port: db.Addr().(*net.TCPAddr).Port, Manual: true}, &byHand); code != 200 || !byHand.Manual {
+		t.Fatalf("by its number = %d %+v", code, byHand)
+	}
+	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", byHand.LocalPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	answer := make([]byte, 4)
+	if _, err := conn.Write([]byte("PING")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(conn, answer); err != nil || string(answer) != "PING" {
+		t.Fatalf("answer = %q %v", answer, err)
+	}
+
 	if code := a.do("POST", "/v1/logout", nil, nil); code != 200 {
 		t.Fatalf("logout = %d", code)
 	}

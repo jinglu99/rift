@@ -2119,6 +2119,8 @@ export type OpenPortRequest = {
   // The task there whose page this is, and whether the page is https; both only say so in the list.
   task_id?: string;
   https?: boolean;
+  // Asked for by its number rather than by opening a page.
+  manual?: boolean;
 };
 
 // A port opened to someone the device is shared with (decision 0169).
@@ -2167,6 +2169,7 @@ export type PortMap = {
   local_port: number;
   task_id?: string;
   https?: boolean;
+  manual?: boolean;
   // How many connections are open now. With none the port closes at closes_at; an older riftd tells neither.
   connected?: number;
   closes_at?: string;

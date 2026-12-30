@@ -960,6 +960,10 @@ export function App(props: { onAppearance: () => void }) {
         setPortsOpen(false);
         otherTasks.open(t.key);
       }}
+      onDevice={(device) => {
+        setPortsOpen(false);
+        openSettings({ cat: 'devices', device });
+      }}
       onLoad={ports.load}
       onLoadOpened={ports.loadOpened}
       onClose={() => setPortsOpen(false)}

@@ -142,6 +142,8 @@ type OpenPortRequest struct {
 	// TaskID is the task there whose page this is, HTTPS whether the page is; both only say so in the list.
 	TaskID string `json:"task_id,omitempty"`
 	HTTPS  bool   `json:"https,omitempty"`
+	// Manual is for one the user asked for by its number rather than by opening a page.
+	Manual bool `json:"manual,omitempty"`
 }
 
 // PortGrant lets someone the device is shared with open the pages on one of its ports (decision 0169).
@@ -192,6 +194,7 @@ type PortMap struct {
 	LocalPort int    `json:"local_port"`
 	TaskID    string `json:"task_id,omitempty"`
 	HTTPS     bool   `json:"https,omitempty"`
+	Manual    bool   `json:"manual,omitempty"`
 	// Connected is how many connections are open now. With none the port closes at ClosesAt; an older riftd tells neither.
 	Connected int    `json:"connected,omitempty"`
 	ClosesAt  string `json:"closes_at,omitempty"`

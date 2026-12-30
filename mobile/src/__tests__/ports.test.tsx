@@ -235,6 +235,7 @@ it('says so when the pages go through the server by choice', async () => {
 it('says so when there is no more room', async () => {
   await at(Array.from({ length: 16 }, (_, i) => map(3000 + i)));
   expect(screen.getByText(/^16 个，已经满了/)).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: '新加' })).toBeDisabled();
 });
 
 it('on an iPad or iPhone only explains, and asks for no ports', async () => {
@@ -242,9 +243,96 @@ it('on an iPad or iPhone only explains, and asks for no ports', async () => {
   const f = await at([map(5173)]);
   expect(screen.getByText('这台设备不用端口转发')).toBeOnTheScreen();
   expect(screen.queryByText('端口 5173')).toBeNull();
+  expect(screen.getByText(/这里不能手动新加/)).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: '新加' })).toBeNull();
   expect(
     f.client.run.mock.calls.filter(([r]) => r.path === '/v1/port-maps'),
   ).toEqual([]);
+});
+
+describe('asking for a port by its number', () => {
+  const type = (text: string) =>
+    fireEvent.changeText(screen.getByLabelText('端口'), text);
+  const body = (f: Awaited<ReturnType<typeof at>>) =>
+    f.client.run.mock.calls.filter(([r]) => r.method === 'POST').at(-1)?.[0]
+      .body;
+  // The port is not open yet: at's answer to the first request opens it.
+  const shut = async (m: PortMap, devices = [box, nas]) => {
+    const f = await at([m], { devices });
+    await press('关掉');
+    return f;
+  };
+
+  it('lists it without opening the browser, and copies an address for any program', async () => {
+    const copied = jest
+      .spyOn(Clipboard, 'setStringAsync')
+      .mockResolvedValue(true);
+    const f = await shut(map(5432, { manual: true, local_port: 40001 }));
+    await press('新加');
+    expect(screen.getByRole('button', { name: '转发' })).toBeDisabled();
+    await type('5432');
+    await press('转发');
+    expect(body(f)).toEqual({ device_id: 'box', port: 5432, manual: true });
+    expect(f.closed()).toEqual([]);
+    expect(opened).toEqual([]);
+    const row = port(5432);
+    expect(row.props.accessibilityLabel).toContain('手动加的');
+    await fireEvent.press(row);
+    expect(copied).toHaveBeenCalledWith('localhost:40001');
+    await fireEvent(row, 'longPress');
+    await act(async () => {});
+    expect(opened).toEqual(['http://localhost:40001/']);
+
+    // It is offered again once it is gone.
+    await press('关掉');
+    await press('新加');
+    await press('最近加过：客厅电脑 5432');
+    await press('转发');
+    expect(f.closed()).toEqual([]);
+  });
+
+  it('says why it cannot be, keeps what was typed and leads to the setting', async () => {
+    let why = '这台设备不允许从其他设备打开本机网页';
+    await at([], {
+      prep: (f) =>
+        f.reply('POST', '/v1/port-maps', () => {
+          throw new RiftError(502, why);
+        }),
+    });
+    await press('新加');
+    await type('99999');
+    await press('转发');
+    expect(screen.getByText('端口是 1 到 65535 之间的数字')).toBeOnTheScreen();
+    await type('5432');
+    await press('转发');
+    expect(screen.getByText(why)).toBeOnTheScreen();
+    expect(screen.getByLabelText('端口').props.value).toBe('5432');
+    expect(
+      screen.getByRole('button', { name: '去它的设置' }),
+    ).toBeOnTheScreen();
+    why = '这个端口没有服务在运行';
+    await press('转发');
+    expect(screen.getByText(why)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: '去它的设置' })).toBeNull();
+  });
+
+  it('marks the one that was open already', async () => {
+    await at([map(5173, { task_id: 't1' })]);
+    await press('新加');
+    await type('5173');
+    await press('转发');
+    expect(screen.getByText('已经在转发了，就是这一条')).toBeOnTheScreen();
+    expect(screen.queryByText(/手动加的/)).toBeNull();
+  });
+
+  it('cannot pick a device that is away', async () => {
+    await at([], { devices: [away, box] });
+    await press('新加');
+    expect(screen.getByRole('radio', { name: '客厅电脑' })).toBeChecked();
+    expect(
+      screen.getByRole('radio', { name: '家里服务器，离线' }),
+    ).toBeDisabled();
+  });
 });
 
 describe('the way there', () => {

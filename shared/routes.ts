@@ -45,7 +45,7 @@ export type DeleteOptions = {
 };
 
 // What the page behind a port is, for the list of the ports open here.
-export type PortPage = { task?: string; https?: boolean };
+export type PortPage = { task?: string; https?: boolean; manual?: boolean };
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type Route = { method: Method; path: string; body?: unknown };
@@ -150,6 +150,7 @@ export const routes = {
       port: Number(port),
       ...(page?.task ? { task_id: s(page.task) } : {}),
       ...(page?.https ? { https: true } : {}),
+      ...(page?.manual ? { manual: true } : {}),
     }),
   portMaps: () => r('GET', '/v1/port-maps'),
   closePort: (id: unknown) => r('DELETE', `/v1/port-maps/${enc(id)}`),

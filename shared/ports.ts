@@ -54,6 +54,20 @@ export function portGroups(
 export const portAddress = (m: PortMap): string =>
   `${m.https ? 'https' : 'http'}://localhost:${m.local_port}/`;
 
+// byHand is a port nobody knows the page of: the user asked for it by its number, and it is often no page at all.
+export const byHand = (m: PortMap): boolean => !!m.manual && !m.task_id;
+
+// copyText is what a program is told to connect to, or a browser to open.
+export const copyText = (m: PortMap): string =>
+  byHand(m) ? `localhost:${m.local_port}` : portAddress(m);
+
+// pageOf is what to say of the page when its port is asked for again.
+export const pageOf = (m: PortMap) => ({
+  task: m.task_id,
+  https: m.https,
+  manual: m.manual,
+});
+
 export const movedText = (m: PortMap, here: Here): string =>
   m.local_port === m.port
     ? ''
@@ -61,12 +75,12 @@ export const movedText = (m: PortMap, here: Here): string =>
 
 // stateText says whether a port is in use and when it closes; '' when an older riftd does not tell.
 export function stateText(m: PortMap, now: Date): string {
-  if (m.connected) return '有网页连着，不会自动关';
+  if (m.connected) return `有${byHand(m) ? '程序' : '网页'}连着，不会自动关`;
   if (!m.closes_at) return '';
   const minutes = Math.ceil((Date.parse(m.closes_at) - now.getTime()) / 60_000);
   return minutes > 0
-    ? `没有网页连着，${minutes} 分钟后自动关`
-    : '没有网页连着，马上自动关';
+    ? `现在没有连接，${minutes} 分钟后自动关`
+    : '现在没有连接，马上自动关';
 }
 
 export type CloseAll = {
@@ -89,7 +103,7 @@ export function closeAllAsk(
     ...new Set(
       used.map((m) => {
         const t = titleOf(m);
-        return t ? `「${t}」` : `端口 ${m.port} `;
+        return t ? `「${t}」的网页` : `端口 ${m.port} `;
       }),
     ),
   ];
@@ -99,7 +113,7 @@ export function closeAllAsk(
       : names.join('、');
   return {
     title: `关掉${here}上的 ${maps.length} 个转发？`,
-    body: `${who}的网页正连着，关掉后会断开。对方设备上的服务不受影响，要看时再点一次网址就行。`,
+    body: `${who}正连着，关掉后会断开。对方设备上的服务不受影响，要用时再打开就行。`,
     idle,
   };
 }
@@ -152,3 +166,71 @@ export const openedNone = (list: Opened[]): string =>
   list.some((o) => o.why)
     ? '在线的设备没有开放给别人的网页'
     : '没有开放给别人的网页';
+
+// What the device says when its owner turned this off (decision 0167).
+export const PORTS_OFF = '这台设备不允许从其他设备打开本机网页';
+
+// The ports the user asked for by number on this device, the latest first; only for filling the form in again.
+export type Added = { device: string; port: number };
+const ADDED = 'rift.ports.added';
+const KEPT = 8;
+
+type Kept = {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+};
+
+export function loadAdded(kept: Kept): Added[] {
+  try {
+    const list: unknown = JSON.parse(kept.getItem(ADDED) ?? '[]');
+    return Array.isArray(list)
+      ? list.filter(
+          (x): x is Added =>
+            typeof x?.device === 'string' && Number.isInteger(x?.port),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveAdded(kept: Kept, a: Added): void {
+  const rest = loadAdded(kept).filter(
+    (x) => x.device !== a.device || x.port !== a.port,
+  );
+  kept.setItem(ADDED, JSON.stringify([a, ...rest].slice(0, KEPT)));
+}
+
+// addable are the user's other computers and servers, a port of which can be asked for.
+export const addable = (devices: Device[]) =>
+  ownMachines(devices)
+    .filter((d) => !d.local)
+    .map((d) => ({
+      id: d.info.device_id,
+      name: d.info.name || d.info.device_id,
+      online: d.online,
+    }));
+
+// addFirst is the device the form starts with: the last one used, or else the first there is.
+export function addFirst(
+  added: Added[],
+  list: ReturnType<typeof addable>,
+): string {
+  const on = list.filter((d) => d.online);
+  const last = on.find((d) => d.id === added[0]?.device);
+  return (last ?? on[0])?.id ?? '';
+}
+
+// addAgain is the latest one that is not open now and could be.
+export const addAgain = (
+  added: Added[],
+  list: ReturnType<typeof addable>,
+  maps: PortMap[],
+): (Added & { name: string }) | undefined =>
+  added.flatMap((a) => {
+    const d = list.find((x) => x.id === a.device && x.online);
+    const open = maps.some(
+      (m) => m.device_id === a.device && m.port === a.port,
+    );
+    return d && !open ? [{ ...a, name: d.name }] : [];
+  })[0];

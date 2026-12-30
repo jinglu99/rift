@@ -1,29 +1,43 @@
 import {
+  addable,
+  addAgain,
+  addFirst,
+  byHand,
   type CloseAll,
   closeAllAsk,
+  copyText,
+  loadAdded,
   MAX_PORTS,
   movedText,
   openedNone,
+  pageOf,
   portAddress,
   portGroups,
+  PORTS_OFF,
+  saveAdded,
   stateText,
 } from '@shared/ports';
-import { untilText } from '@shared/portgrants';
+import { portError, untilText } from '@shared/portgrants';
 import { routes } from '@shared/routes';
 import { taskKey } from '@shared/state';
-import type { PortMap } from '@shared/types';
+import type { Device, PortMap } from '@shared/types';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
-import { Note, Problem, SettingPage } from '@/components/setting-page';
+import { IconButton } from '@/components/icon-button';
+import { Field, Note, Problem, SettingPage } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
+import { Choice, Sheet } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import { copy, toast } from '@/components/toast';
 import { open } from '@/layout/go';
 import { usePanes } from '@/layout/panes';
+import { local } from '@/rift/local';
 import { mayConnect, viaServer } from '@/rift/pages';
+import { deviceHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useAsk } from '@/rift/use-ask';
 import { useNow } from '@/rift/use-now';
@@ -100,6 +114,11 @@ export function PortsPage() {
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [asking, setAsking] = useState<CloseAll | null>(null);
   const [error, setError] = useState('');
+  const [adding, setAdding] = useState(false);
+  // The one just asked for by its number, and whether it was there before.
+  const [fresh, setFresh] = useState<{ key: string; old: boolean } | null>(
+    null,
+  );
   const maps = got.data ?? [];
   const titleOf = (m: PortMap) =>
     m.task_id ? state.tasks[taskKey(m.device_id, m.task_id)]?.title : undefined;
@@ -110,7 +129,7 @@ export function PortsPage() {
     setBusy(k);
     setFailed((f) => ({ ...f, [k]: '' }));
     const r = await ask<PortMap>(
-      routes.openPort(m.device_id, m.port, { task: m.task_id, https: m.https }),
+      routes.openPort(m.device_id, m.port, pageOf(m)),
     );
     setBusy('');
     if (r.ok) {
@@ -136,6 +155,15 @@ export function PortsPage() {
     await got.reload();
     return why ? `没能关掉：${why}` : null;
   };
+  const added = async (m: PortMap) => {
+    // One a page was opened with, or that stood in the list, was here before.
+    const old = !m.manual || maps.some((x) => x.id === m.id);
+    setFresh({ key: keyOf(m), old });
+    setClosed((x) => x.filter((y) => keyOf(y) !== keyOf(m)));
+    setFailed((f) => ({ ...f, [keyOf(m)]: '' }));
+    setAdding(false);
+    await got.reload();
+  };
   const say = (done: Promise<string | null>) =>
     void done.then((e) => setError(e ?? ''));
   const closeAll = () => {
@@ -153,27 +181,44 @@ export function PortsPage() {
     const moved = off ? '' : movedText(m, HERE);
     const use = off ? '已关掉' : stateText(m, now);
     const why = failed[k] || (off ? '' : m.error);
-    const dead = off || !online || busy === k;
+    const hand = !off && byHand(m);
+    const isNew = !off && fresh?.key === k;
+    const again = isNew && fresh.old ? '已经在转发了，就是这一条' : '';
+    // Its address can be copied whatever the device is doing.
+    const dead = off || (!hand && (!online || busy === k));
+    const show = () => {
+      if (online && busy !== k) void reach(m, true);
+    };
+    const put = () => void copy(copyText(m), '已复制地址');
     const words = [
       `端口 ${m.port}，localhost:${m.local_port}`,
       title && `任务：${title}`,
+      hand && '手动加的',
+      again,
       moved,
       why && `没连上：${why}`,
       use,
     ];
     return (
-      <View key={k} style={[styles.row, { borderBottomColor: c.separator }]}>
+      <View
+        key={k}
+        style={[
+          styles.row,
+          { borderBottomColor: c.separator },
+          isNew && { backgroundColor: c.fill },
+        ]}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={words.filter(Boolean).join('，')}
-          accessibilityHint={off ? undefined : '长按复制地址'}
+          accessibilityHint={
+            off ? undefined : hand ? '长按用浏览器打开' : '长按复制地址'
+          }
           accessibilityState={{ disabled: dead }}
           onPress={() => {
-            if (!dead) void reach(m, true);
+            if (!dead) (hand ? put : show)();
           }}
-          onLongPress={
-            off ? undefined : () => void copy(portAddress(m), '已复制地址')
-          }
+          onLongPress={off ? undefined : hand ? show : put}
           style={({ pressed }) => [
             styles.words,
             { opacity: pressed && !dead ? 0.5 : 1 },
@@ -196,6 +241,13 @@ export function PortsPage() {
               任务：{title}
             </Text>
           )}
+          {hand &&
+            text(
+              '手动加的，点一下复制地址，长按用浏览器打开',
+              styles.small,
+              c.textSecondary,
+            )}
+          {!!again && text(again, styles.small, c.textSecondary)}
           {!!moved && text(moved, styles.small, c.textTertiary)}
           {!!why && text(`没连上：${why}`, styles.small, c.textError)}
           {!!use && (
@@ -240,9 +292,22 @@ export function PortsPage() {
       title="端口转发"
       below
       right={
-        maps.length > 0 && (
-          <TextButton label="全部关掉" quiet onPress={closeAll} />
-        )
+        <>
+          {maps.length > 0 && (
+            <TextButton label="全部关掉" quiet onPress={closeAll} />
+          )}
+          {can && (
+            <IconButton
+              icon="plus"
+              label="新加"
+              disabled={maps.length >= MAX_PORTS}
+              onPress={() => {
+                setFresh(null);
+                setAdding(true);
+              }}
+            />
+          )}
+        </>
       }
     >
       {can && groups.length > 0 && (
@@ -270,6 +335,11 @@ export function PortsPage() {
             styles.p,
             c.textSecondary,
           )}
+          {text(
+            '这里不能手动新加，系统不让 App 在后台一直连着。请用电脑或安卓手机加。',
+            styles.p,
+            c.textSecondary,
+          )}
         </View>
       ) : (
         got.data &&
@@ -278,8 +348,8 @@ export function PortsPage() {
             {text('现在没有转发', styles.noneTitle, c.text)}
             {text(
               viaServer()
-                ? '你在“通用”里选了经服务端打开网页，所以网页不会列在这里。'
-                : '点开别的设备上的 localhost 网址时，会自动接到这台手机上，列在这里。',
+                ? '你在“通用”里选了经服务端打开网页，所以网页不会列在这里。点右上角的加号，可以自己选设备和端口。'
+                : '点开别的设备上的 localhost 网址时，会自动接到这台手机上，列在这里。也可以点右上角的加号，自己选设备和端口。',
               styles.p,
               c.textSecondary,
             )}
@@ -316,6 +386,14 @@ export function PortsPage() {
         </View>
       ))}
       <OpenedToOthers opened={opened} now={now} onLoad={reload} />
+      {adding && (
+        <AddPort
+          devices={devices ?? []}
+          maps={maps}
+          onAdded={added}
+          onClose={() => setAdding(false)}
+        />
+      )}
       {asking && (
         <Confirm
           title={asking.title}
@@ -337,6 +415,104 @@ export function PortsPage() {
         </Confirm>
       )}
     </SettingPage>
+  );
+}
+
+// AddPort asks for a port of another device by its number. What is there is often no page, and may have no password.
+function AddPort(props: {
+  devices: Device[];
+  maps: PortMap[];
+  onAdded(m: PortMap): Promise<void>;
+  onClose(): void;
+}) {
+  const c = usePalette();
+  const ask = useAsk();
+  const list = addable(props.devices);
+  const [past] = useState(() => loadAdded(local));
+  const [picked, setPicked] = useState('');
+  const [port, setPort] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const device = picked || addFirst(past, list);
+  const again = addAgain(past, list, props.maps);
+  const add = async () => {
+    const bad = portError(port);
+    if (bad) return setError(bad);
+    setBusy(true);
+    setError('');
+    const r = await ask<PortMap>(
+      routes.openPort(device, port, { manual: true }),
+    );
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    saveAdded(local, { device, port: Number(port) });
+    await props.onAdded(r.data);
+  };
+  const p = [styles.small, { color: c.textTertiary }];
+  return (
+    <Sheet label="新加一个转发" title="新加一个转发" onClose={props.onClose}>
+      {list.length === 0 ? (
+        <Text style={p}>
+          还没有电脑或服务器。装好 Rift 并登录后，就能转发它的端口。
+        </Text>
+      ) : (
+        <>
+          {list.map((d) => (
+            <Choice
+              key={d.id}
+              label={d.name}
+              sub={d.online ? undefined : '离线'}
+              on={d.id === device}
+              disabled={!d.online}
+              onPress={() => {
+                setPicked(d.id);
+                setError('');
+              }}
+            />
+          ))}
+          <Field
+            label="端口"
+            value={port}
+            keyboardType="number-pad"
+            onChangeText={(t) => {
+              setPort(t);
+              setError('');
+            }}
+          />
+          <Problem>{error}</Problem>
+          {error === PORTS_OFF && (
+            <TextButton
+              label="去它的设置"
+              onPress={() => {
+                props.onClose();
+                router.push(deviceHref(device));
+              }}
+            />
+          )}
+          {again && (
+            <TextButton
+              label={`最近加过：${again.name} ${again.port}`}
+              quiet
+              onPress={() => {
+                setPicked(again.device);
+                setPort(String(again.port));
+                setError('');
+              }}
+            />
+          )}
+          <Text style={[p, styles.warn]}>
+            手机上的其他 App 也能连上它。没设密码的，用完记得关。
+          </Text>
+          <Button
+            label="转发"
+            primary
+            busy={busy}
+            disabled={!device || !port}
+            onPress={() => void add()}
+          />
+        </>
+      )}
+    </Sheet>
   );
 }
 
@@ -445,6 +621,7 @@ const styles = StyleSheet.create({
   task: { fontSize: 14, lineHeight: 20 },
   small: { flexShrink: 1, fontSize: 13, lineHeight: 19 },
   dot: { width: 6, height: 6, borderRadius: radius.pill },
+  warn: { paddingVertical: space.md },
   full: { fontSize: 15, lineHeight: 21, paddingVertical: space.sm },
   none: { paddingTop: space.lg, paddingBottom: space.xl, gap: 6 },
   noneTitle: { fontSize: 17, lineHeight: 24, fontWeight: '600' },

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
 import http from 'node:http';
-import type net from 'node:net';
+import net from 'node:net';
 import path from 'node:path';
 import type { Device, PortMap } from '../../shared/types';
 import {
@@ -132,7 +132,7 @@ test('the ports of other devices are listed beside the settings, closed there an
   await expect(row(quiet.port)).toContainText(
     `这台电脑的 ${quiet.port} 被占用，换成了 ${moved}`,
   );
-  await expect(row(quiet.port)).toContainText('没有网页连着，30 分钟后自动关');
+  await expect(row(quiet.port)).toContainText('现在没有连接，30 分钟后自动关');
   await expect(row(quiet.port)).not.toContainText('任务：');
   await shot(page, 'two');
 
@@ -218,6 +218,95 @@ test('with no more room the browser panel leads to the list, also with the sideb
   await expect(browser.getByRole('alert')).toHaveCount(0);
 });
 
+test('a port asked for by its number carries any program, and says why when it cannot', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  const box = await r.network!.addDevice('box');
+  const db = net.createServer((c) => c.on('error', () => {}).pipe(c));
+  await new Promise<void>((ok) => db.listen(0, '127.0.0.1', ok));
+  const port = (db.address() as net.AddressInfo).port;
+  const ends: net.Socket[] = [];
+  try {
+    await expect.poll(() => deviceId(page, 'box').catch(() => '')).toBeTruthy();
+    await button(page).click();
+    await panel(page).getByRole('button', { name: '新加' }).click();
+    const form = panel(page).getByRole('form', { name: '新加一个转发' });
+    await expect(form.getByLabel('设备')).toContainText('box', {
+      timeout: 20_000,
+    });
+    const typed = form.getByLabel('端口');
+    const why = form.getByRole('alert');
+    for (const [text, says] of [
+      ['99999', '端口是 1 到 65535 之间的数字'],
+      ['1', '这个端口没有服务在运行'],
+    ]) {
+      await typed.fill(text);
+      await typed.press('Enter');
+      await expect(why).toContainText(says);
+      await expect(typed).toHaveValue(text);
+    }
+    const allow = (on: boolean) =>
+      riftdCall(box.socket, 'PUT', '/v1/device-settings', { remote_ports: on });
+    await allow(false);
+    await typed.fill(String(port));
+    await typed.press('Enter');
+    await expect(why).toContainText('不允许从其他设备打开本机网页');
+    await expect(why.getByRole('button', { name: '去它的设置' })).toBeVisible();
+    await shot(page, 'refused');
+    await allow(true);
+    await form.getByRole('button', { name: '转发' }).click();
+    await expect(form).toHaveCount(0);
+
+    const row = panel(page).getByRole('listitem');
+    await expect(row).toContainText('手动加的');
+    await expect(row).toContainText('30 分钟后自动关');
+    const local = Number(
+      /localhost:(\d+)/.exec((await row.textContent()) ?? '')![1],
+    );
+    expect(local).not.toBe(port);
+    await row.getByRole('button', { name: /^复制/ }).click();
+    await expect(row).toContainText('已复制');
+    await shot(page, 'added');
+
+    // A program that stays connected keeps it in use for as long as it does.
+    const c = net.connect(local, '127.0.0.1');
+    ends.push(c);
+    const heard = new Promise<string>((ok) =>
+      c.once('data', (d) => ok(String(d))),
+    );
+    c.write('PING');
+    expect(await heard).toBe('PING');
+    await expect(row).toContainText('有程序连着，不会自动关');
+    await panel(page).getByRole('button', { name: '全部关掉' }).click();
+    const ask = page.getByRole('alertdialog');
+    await expect(ask).toContainText(`端口 ${port} 正连着`);
+    await ask.getByRole('button', { name: '取消' }).click();
+    c.destroy();
+    await expect(row).toContainText('现在没有连接');
+
+    // Asked for once more it is the same one.
+    await panel(page).getByRole('button', { name: '新加' }).click();
+    await typed.fill(String(port));
+    await typed.press('Enter');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('已经在转发了，就是这一条');
+    await row.getByRole('button', { name: /^关掉/ }).click();
+    await panel(page).getByRole('button', { name: '新加' }).click();
+    await form.getByRole('button', { name: `box ${port}` }).click();
+    await expect(typed).toHaveValue(String(port));
+    // Escape puts away the form first, then the list.
+    await page.keyboard.press('Escape');
+    await expect(form).toHaveCount(0);
+    await expect(panel(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toHaveCount(0);
+  } finally {
+    ends.forEach((c) => c.destroy());
+    await new Promise((ok) => db.close(ok));
+  }
+});
+
 test('what any of the devices opened to others stands in the list and is taken back there', async () => {
   const r = await launch();
   rig = r;
@@ -287,6 +376,7 @@ test('the web app has no ports of its own and says how it opens pages', async ()
   await button(page).click();
   await expect(panel(page)).toContainText('网页版不用端口转发');
   await expect(panel(page)).toContainText('服务端能看到网页内容');
+  await expect(panel(page)).toContainText('网页版不能手动新加');
   await expect(panel(page)).toContainText('没有开放给别人的网页');
   await expect(panel(page).getByRole('button')).toHaveCount(0);
   await shot(page, 'web');

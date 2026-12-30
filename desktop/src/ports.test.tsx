@@ -1,17 +1,23 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
+  addable,
+  addAgain,
+  addFirst,
   closeAllAsk,
+  copyText,
+  loadAdded,
   movedText,
   openedBy,
   openedNone,
   openers,
   portAddress,
   portGroups,
+  saveAdded,
   stateText,
 } from '../../shared/ports';
 import type { Device, PortMap } from '../../shared/types';
-import { OpenedToOthers, PortsButton, PortsPanel } from './PortsPanel';
+import { AddPort, OpenedToOthers, PortsButton, PortsPanel } from './PortsPanel';
 
 const now = new Date('2026-12-30T12:00:00Z');
 const at = (minutes: number) =>
@@ -73,7 +79,7 @@ describe('the ports open here', () => {
 
   it('say whether they are used, when they close and where they are', () => {
     expect(stateText(used(1), now)).toBe('有网页连着，不会自动关');
-    expect(stateText(map(1), now)).toBe('没有网页连着，22 分钟后自动关');
+    expect(stateText(map(1), now)).toBe('现在没有连接，22 分钟后自动关');
     expect(stateText(map(1, { closes_at: at(-1) }), now)).toContain('马上');
     // An older riftd tells neither: nothing is made up.
     expect(stateText(map(1, { closes_at: undefined }), now)).toBe('');
@@ -101,7 +107,7 @@ describe('the ports open here', () => {
       title,
       '这台手机',
     )!;
-    expect(many.body).toContain('等 4 个的网页');
+    expect(many.body).toContain('「商品页」的网页、端口 1 等 4 个正连着');
     expect(many.idle).toEqual([]);
     // One that does not tell may be in use.
     expect(
@@ -187,6 +193,7 @@ describe('the panel', () => {
         now={now}
         titleOf={(m) => (m.task_id ? '商品页加上评论' : undefined)}
         onTask={() => {}}
+        onDevice={() => {}}
         onLoad={none}
         onLoadOpened={none}
         onClose={() => {}}
@@ -227,9 +234,109 @@ describe('the panel', () => {
     expect(off(html, '关掉 5173')).toBe(false);
   });
 
+  it('has the address to copy first for one asked for by its number', () => {
+    const html = panel([map(5432, { manual: true })]);
+    expect(html).toContain('手动加的');
+    expect(html).toContain('>复制地址<');
+    expect(html).toContain('aria-label="在浏览器打开 5432"');
+    expect(html).not.toContain('aria-label="打开 5432"');
+    // Once a task's page is there it is that.
+    expect(panel([map(5432, { manual: true, task_id: 't1' })])).toContain(
+      'aria-label="打开 5432"',
+    );
+  });
+
   it('says so when there is no more room', () => {
     const full = Array.from({ length: 16 }, (_, i) => map(3000 + i));
     expect(panel(full)).toContain('16 个，已经满了');
+    expect(panel(full)).toMatch(/<button[^>]*disabled[^>]*>.*?新加/);
+  });
+});
+
+describe('asking for a port by its number', () => {
+  const kept = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+    };
+  };
+  const list = addable([
+    dev('me', '书房电脑', { local: true }),
+    dev('nas', '家里服务器', { kind: 'server' }),
+    dev('box', '客厅电脑'),
+    dev('off', '旧笔记本', { online: false }),
+    dev('ph', '手机', { kind: 'phone' }),
+    dev('lin', 'mac', { mine: false }),
+  ]);
+
+  it('is for the own other computers and servers, starting with the last one used', () => {
+    expect(list.map((d) => d.id).sort()).toEqual(['box', 'nas', 'off']);
+    const k = kept();
+    expect(['box', 'nas']).toContain(addFirst(loadAdded(k), list));
+    saveAdded(k, { device: 'nas', port: 6379 });
+    saveAdded(k, { device: 'box', port: 5432 });
+    expect(addFirst(loadAdded(k), list)).toBe('box');
+    saveAdded(k, { device: 'off', port: 1 });
+    // Away, so not that one.
+    expect(addFirst(loadAdded(k), list)).not.toBe('off');
+    expect(addFirst([], [])).toBe('');
+  });
+
+  it('offers the latest one that is not open now', () => {
+    const k = kept();
+    expect(addAgain(loadAdded(k), list, [])).toBeUndefined();
+    saveAdded(k, { device: 'nas', port: 6379 });
+    saveAdded(k, { device: 'box', port: 5432 });
+    saveAdded(k, { device: 'off', port: 1 });
+    expect(addAgain(loadAdded(k), list, [])).toMatchObject({ port: 5432 });
+    expect(addAgain(loadAdded(k), list, [map(5432)])).toEqual({
+      device: 'nas',
+      name: '家里服务器',
+      port: 6379,
+    });
+    for (let i = 1; i < 30; i++) saveAdded(k, { device: 'box', port: i });
+    saveAdded(k, { device: 'box', port: 29 });
+    expect(loadAdded(k)).toHaveLength(8);
+    k.setItem('rift.ports.added', '{"a":1}');
+    expect(loadAdded(k)).toEqual([]);
+    k.setItem('rift.ports.added', 'x');
+    expect(loadAdded(k)).toEqual([]);
+  });
+
+  it('gives a program the address without http, and speaks of programs', () => {
+    const m = map(5432, { manual: true, local_port: 52901 });
+    expect(copyText(m)).toBe('localhost:52901');
+    expect(copyText({ ...m, task_id: 't1' })).toBe('http://localhost:52901/');
+    expect(stateText({ ...m, connected: 1 }, now)).toBe(
+      '有程序连着，不会自动关',
+    );
+  });
+
+  it('cannot pick a device that is away, and says what to do without any', () => {
+    const form = (devices: Device[]) => {
+      const had = globalThis.window;
+      Object.assign(globalThis, { window: { localStorage: kept() } });
+      try {
+        return renderToStaticMarkup(
+          <AddPort
+            devices={devices}
+            maps={[]}
+            onAdded={none}
+            onDevice={() => {}}
+          />,
+        );
+      } finally {
+        Object.assign(globalThis, { window: had });
+      }
+    };
+    const html = form([
+      dev('box', '客厅电脑'),
+      dev('off', '旧笔记本', { online: false }),
+    ]);
+    expect(html).toMatch(/<option[^>]*disabled=""[^>]*>旧笔记本（离线）/);
+    expect(html).toContain('没设密码的，用完记得关');
+    expect(form([])).toContain('还没有其他电脑或服务器');
   });
 });
 

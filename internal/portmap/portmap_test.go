@@ -409,6 +409,67 @@ func TestListSaysHowEachPortIsDoing(t *testing.T) {
 	}
 }
 
+// A port asked for by its number is often no page: a program that stays connected and says nothing keeps it open, and
+// asking for one already open changes nothing of what it is.
+func TestPortAskedForByItsNumber(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); _, _ = io.Copy(c, c) }()
+		}
+	}()
+	db := portOf(t, ln.Addr())
+	dial := serveHost(t, NewHost(nil), func(int) int { return db })
+	m := NewMapper()
+	m.idle = 200 * time.Millisecond
+	defer m.CloseAll()
+	req := protocol.OpenPortRequest{DeviceID: "box", Port: freePort(t), Manual: true}
+	pm, err := m.Open(t.Context(), dial, req)
+	if err != nil || !pm.Manual || pm.TaskID != "" {
+		t.Fatalf("map = %+v %v", pm, err)
+	}
+	c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", pm.LocalPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	said := func(text string) {
+		t.Helper()
+		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+		b := make([]byte, len(text))
+		if _, err := c.Write([]byte(text)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.ReadFull(c, b); err != nil || string(b) != text {
+			t.Fatalf("answer = %q %v", b, err)
+		}
+	}
+	said("select 1")
+	time.Sleep(5 * m.idle)
+	if list := m.List(); len(list) != 1 || list[0].Connected != 1 || list[0].ClosesAt != "" {
+		t.Fatalf("while a quiet program is connected = %+v", list)
+	}
+	said("select 2")
+
+	// A task's page there gives it a name, which asking by number does not take away again.
+	page := protocol.OpenPortRequest{DeviceID: "box", Port: req.Port, TaskID: "t1", HTTPS: true}
+	for _, r := range []protocol.OpenPortRequest{page, req} {
+		if got, err := m.Open(t.Context(), dial, r); err != nil || got.ID != pm.ID || got.TaskID != "t1" || !got.HTTPS || !got.Manual {
+			t.Fatalf("asked for again = %+v %v", got, err)
+		}
+	}
+	c.Close()
+	eventually(t, "it closes once the program has left", func() bool { return !m.Owns(pm.LocalPort) })
+}
+
 // Whoever turns this off or logs out ends what is already open, on either side.
 func TestCloseAllEndsLiveConnections(t *testing.T) {
 	entered := make(chan struct{}, 2)
