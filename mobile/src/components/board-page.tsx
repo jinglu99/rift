@@ -308,7 +308,8 @@ export function BoardPage() {
           </Text>
         ))}
         <StopCards line={line} onLook={openHand} />
-        {(autos.on.length > 0 || (autos.able && cols.next.length > 0)) && (
+        {(autos.on.length > 0 ||
+          (autos.able && counted(cols.next).length > 0)) && (
           <View style={styles.auto}>
             <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
               {autos.text || '可以让设备空闲时自己做“接下来”里普通的事'}

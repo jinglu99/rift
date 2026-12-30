@@ -397,7 +397,7 @@ export function BoardPage(props: {
         </div>
       ) : (
         autos.able &&
-        cols.next.length > 0 && (
+        counted(cols.next).length > 0 && (
           <div className="bd-auto">
             <span>可以让设备空闲时自己做“接下来”里普通的事</span>
             <button onClick={props.onSettings}>去打开</button>
