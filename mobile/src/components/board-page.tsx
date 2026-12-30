@@ -44,6 +44,7 @@ import { endedSince, inPlace } from '@shared/ended';
 import { relativeTime } from '@shared/format';
 import { columnHead, handsIn, lineSum, offBoard } from '@shared/line';
 import { projectLabels } from '@shared/projects';
+import { readLong } from '@shared/settled';
 import { routes } from '@shared/routes';
 import type { Category, Todo, TodoList } from '@shared/types';
 import { boardNotes } from '@shared/outofsight';
@@ -77,6 +78,7 @@ import { Pick } from '@/components/settings/pick';
 import { SheetSwitch } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { TextButton } from '@/components/text-button';
+import { LongRead } from '@/components/took';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { thingHref } from '@/rift/routes';
@@ -163,11 +165,7 @@ export function BoardPage() {
       name: deviceName,
     });
   const says = (t: Thing, note: string) =>
-    t.off
-      ? offRow(t, deviceName)
-      : [whereIs(t) && `在「${whereIs(t)}」上`, note]
-          .filter(Boolean)
-          .join('，');
+    [whereIs(t) && `在「${whereIs(t)}」上`, note].filter(Boolean).join('，');
   const autos = autosOf(
     categories,
     Object.keys(boards).filter(deviceOnline),
@@ -186,6 +184,40 @@ export function BoardPage() {
   };
   if (history)
     return <History keep={keep} now={now} onBack={() => setHistory(false)} />;
+  const long = readLong(cols.you, deviceOnline);
+  const show = (t: Thing) => {
+    const col = placeOf(t);
+    const cards = view === 'cards' && col !== 'later';
+    if (t.off && !t.ended)
+      return cards ? (
+        <OffCard key={t.key} t={t} now={now} />
+      ) : (
+        <Row key={t.key} t={t} note={offRow(t, deviceName)} />
+      );
+    if (col === 'lined')
+      return cards ? (
+        <LinedCard key={t.key} t={t} line={line} />
+      ) : (
+        <Row
+          key={t.key}
+          t={t}
+          note={says(t, lineSays(t).text)}
+          bad={lineSays(t).bad}
+        />
+      );
+    return cards ? (
+      <Card
+        key={t.key}
+        t={t}
+        kind={at === ALL ? kindOf(t, categories) : ''}
+        where={whereIs(t)}
+        now={now}
+        onAct={(a) => act(t, a)}
+      />
+    ) : (
+      <Row key={t.key} t={t} note={says(t, noteOf(t, now))} />
+    );
+  };
   return (
     <Page>
       <PageHead
@@ -330,32 +362,9 @@ export function BoardPage() {
                     )}
                   </Text>
                 )}
-                {cols[col].map((t) =>
-                  t.off && !t.ended && view === 'cards' && col !== 'later' ? (
-                    <OffCard key={t.key} t={t} now={now} />
-                  ) : col === 'lined' && !t.off ? (
-                    view === 'cards' ? (
-                      <LinedCard key={t.key} t={t} line={line} />
-                    ) : (
-                      <Row
-                        key={t.key}
-                        t={t}
-                        note={says(t, lineSays(t).text)}
-                        bad={lineSays(t).bad}
-                      />
-                    )
-                  ) : view === 'cards' && col !== 'later' ? (
-                    <Card
-                      key={t.key}
-                      t={t}
-                      kind={at === ALL ? kindOf(t, categories) : ''}
-                      where={whereIs(t)}
-                      now={now}
-                      onAct={(a) => act(t, a)}
-                    />
-                  ) : (
-                    <Row key={t.key} t={t} note={says(t, noteOf(t, now))} />
-                  ),
+                {cols[col].filter((t) => !long.includes(t)).map(show)}
+                {col === 'you' && (
+                  <LongRead list={long}>{long.map(show)}</LongRead>
                 )}
                 {more.map((x) =>
                   view === 'cards' ? (

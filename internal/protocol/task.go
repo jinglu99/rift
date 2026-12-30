@@ -585,6 +585,9 @@ type SetSeenRequest struct {
 	SeenAt   string `json:"seen_at,omitempty"`
 	OpenedAt string `json:"opened_at,omitempty"`
 	ReadTo   string `json:"read_to,omitempty"`
+	// Shown are the replies all of which has been on their screen, by the event each ended with. It says more than the
+	// others, which also move on when they only want nothing marked as new any more (decision 0271).
+	Shown []int64 `json:"shown,omitempty"`
 }
 
 // ArchiveTaskRequest is the optional body of POST /v1/tasks/{id}/archive. A chat is archived only with

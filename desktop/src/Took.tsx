@@ -1,9 +1,12 @@
 import './took.css';
-import { useContext, useState } from 'react';
+import { type ReactNode, useContext, useState } from 'react';
 import type { Thing } from '../../shared/board';
 import type { Quote } from '../../shared/quote';
 import {
+  longHead,
   notTakenBack,
+  SWEEP,
+  sweepAll,
   TAKE_BACK,
   takenHead,
   takenHow,
@@ -96,6 +99,48 @@ function TookRow(props: {
           {TAKE_BACK}
         </button>
       )}
+    </div>
+  );
+}
+
+// LongRead is what the user read before Rift took such things away by itself, in one line: children are the rows of it, for
+// them to see which those are before they have all of it go.
+export function LongRead(props: { list: Thing[]; children: ReactNode }) {
+  const { list } = props;
+  const { change } = useContext(OtherTasks);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (list.length === 0) return null;
+  const sweep = async () => {
+    if (busy || !change) return;
+    setBusy(true);
+    setError(await sweepAll(list, change));
+    setBusy(false);
+  };
+  return (
+    <div className="lread">
+      <div className="lread-h">
+        <button aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className={`chev${open ? ' open' : ''}`}>
+            <Icon name="chevron" size={12} />
+          </span>
+          <span className="grow">{longHead(list.length)}</span>
+        </button>
+        <button
+          className="btn sm secondary"
+          disabled={busy}
+          onClick={() => void sweep()}
+        >
+          {SWEEP}
+        </button>
+      </div>
+      {error && (
+        <p className="bad" role="alert">
+          {error}
+        </p>
+      )}
+      {open && props.children}
     </div>
   );
 }

@@ -17,6 +17,9 @@ import { bossWork } from '../../shared/bosswork';
 import {
   backNote,
   ownNote,
+  readLong,
+  sweepAll,
+  sweepOf,
   takenHow,
   takenNow,
   takenWhy,
@@ -119,6 +122,63 @@ describe('what a thing asks of the user', () => {
   });
 });
 
+describe('what is only there to be read', () => {
+  const read = (over: Partial<Todo> = {}) =>
+    icon({
+      state: 'doing',
+      column: 'you',
+      shows: 'you',
+      wait: 'test',
+      settled: undefined,
+      done_at: undefined,
+      ready: '看一下它的结论，没问题就点“没问题”',
+      ...over,
+    });
+
+  it('says that it goes by itself, or what there is to decide', () => {
+    const goes = read({ decide: '', read: 'goes' });
+    expect(noteOf(goes, now)).toContain('有结论了，看过就自动收走');
+    expect(partsOf(goes)).toContainEqual([
+      '怎么看',
+      '看一下它的结论就行。看过 10 分钟后自动收走，不用点。',
+    ]);
+    const pick = read({ decide: '三张里用哪张' });
+    expect(cardText(pick, now)).toBe('要你定：三张里用哪张');
+    expect(partsOf(pick).slice(0, -1)).toEqual([['要你定', '三张里用哪张']]);
+    expect(labels(pick)[0]).toBe('去看看,没问题');
+    // Nobody can look at a task that is gone.
+    expect(labels(read({ decide: '用哪张', task_id: undefined }))[0]).toBe(
+      '没问题,还有问题',
+    );
+    // Its boss has yet to say, or riftd found something in it after all.
+    expect(waitText(read({ unsaid: true }))).toBe('做好了，你看一下');
+    expect(waitText(read({ decide: '' }))).toBe('做好了，你看一下');
+  });
+
+  it('has what was read long ago in one list, as far as it can go now', () => {
+    const long = read({ read: 'long' });
+    const list = [long, read({ read: 'goes' }), read(), icon()];
+    expect(readLong(list, () => true)).toEqual([long]);
+    expect(readLong(list, () => false)).toEqual([]);
+    expect(sweepOf(long)).toEqual({ version: 4, state: 'done', read: true });
+  });
+
+  it('has all of that go, and says of what did not', async () => {
+    const list = ['a', 'b', 'c'].map((id) => ({ ...read(), id }));
+    const asked: string[] = [];
+    const change = (why: Record<string, string>) => async (t: Thing) => {
+      asked.push(t.id);
+      return why[t.id] ?? null;
+    };
+    expect(await sweepAll(list, change({}))).toBe('');
+    expect(await sweepAll(list, change({ b: '它刚变过' }))).toBe(
+      '有 1 件没收走：它刚变过',
+    );
+    // One that did not go keeps none of the others.
+    expect(asked.join('')).toBe('abcabc');
+  });
+});
+
 describe('what was taken away for the user', () => {
   it('is marked among what is over, with the words it went by', () => {
     expect(endOf(icon())).toEqual({
@@ -173,8 +233,11 @@ describe('what was taken away for the user', () => {
     expect(takenHow(aside(), now)!.name).toBe('怎么放下的');
     expect(takenHow(icon(seen), now)).toEqual({
       name: '怎么结束的',
-      text: '只有结论，没有要你定的，你看过后自动收走的。',
+      text: '只有结论，没有要你定的。你看过 10 分钟后自动收走的，你没有亲手点过。',
     });
+    const swept = icon({ settled: { by: 'swept' } });
+    expect(takenWhy(swept)).toBe('你早看过，一起收走的');
+    expect(takenHow(swept, now)!.text).toContain('和别的一起收走的');
     expect(takenHow(icon({ settled: undefined }), now)).toBeUndefined();
   });
 
@@ -375,6 +438,57 @@ describe('beside the conversation', () => {
     category_id: 'work',
     parent_task_id: '',
   });
+  const waiting = (over: Partial<Todo>) => {
+    const [b] = bossesOf({
+      tasks: [boss, t('t')],
+      categories: {},
+      order: [''],
+      online: () => true,
+      now,
+    });
+    const todo = icon({
+      state: 'doing',
+      column: 'you',
+      shows: 'you',
+      wait: 'test',
+      settled: undefined,
+      done_at: undefined,
+      ...over,
+    });
+    const w = bossWork(b, { '': { todos: [todo] } }, () => true, {}, now);
+    const { open, long, note } = panelTasks(w);
+    const act = [...open, ...long].map(
+      (r) =>
+        panelRow(r, {
+          boss: b,
+          online: () => true,
+          deviceName: () => '',
+          doing: () => '',
+          now,
+        }).act?.label,
+    );
+    return [open.length, long.length, note, act[0]];
+  };
+
+  it('has each kind that waits with what there is to do about it', () => {
+    expect(waiting({ ready: '付一次款' })).toEqual([
+      1,
+      0,
+      '1 件等你',
+      '没问题',
+    ]);
+    expect(waiting({ decide: '用哪张' })).toEqual([1, 0, '1 件等你', '去看看']);
+    // It needs no click, but is still there to be read.
+    expect(waiting({ decide: '', read: 'goes' })).toEqual([
+      1,
+      0,
+      '1 件等你',
+      undefined,
+    ]);
+    // In one line, and still counted.
+    expect(waiting({ read: 'long' })).toEqual([0, 1, '1 件等你', '没问题']);
+  });
+
   const rows = (todo: Todo, online = true) => {
     const [b] = bossesOf({
       tasks: [boss, t('t')],

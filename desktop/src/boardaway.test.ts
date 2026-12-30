@@ -26,6 +26,7 @@ import {
 } from '../../shared/board';
 import { inPlace } from '../../shared/ended';
 import { columnHead } from '../../shared/line';
+import { readLong, takenHow } from '../../shared/settled';
 import { boardNotes } from '../../shared/outofsight';
 import type { Category, Device, Todo } from '../../shared/types';
 
@@ -57,6 +58,11 @@ const ids = (l: Thing[]) => l.map((t) => t.id);
 describe('a thing of a device that is away', () => {
   it.each<[string, Partial<Todo>, string]>([
     ['is to be tried', test_, '做好了，等你看'],
+    [
+      'is to be decided',
+      { ...test_, decide: '要不要收费' },
+      '要你定：要不要收费',
+    ],
     ['asks a yes', { column: 'you', wait: 'major' }, '要你同意才开始'],
     [
       'asks something',
@@ -112,6 +118,21 @@ describe('a thing of a device that is away', () => {
       offBar(thing({ ...doing, shows: 'finished' }), name, now).until,
     ).toBe('连上后才能点「结束」');
     expect(askAway(thing(), name)).toBe('「书房电脑」连上后才能接着聊');
+  });
+
+  it('says that the words it went by are to be had later', () => {
+    const t = { ...thing(), settled: { by: 'said' as const, boss: '小北' } };
+    expect(takenHow(t, now)?.text).toBe(
+      '小北按你说的话收走的，原话要等那台设备连上才看得到。',
+    );
+  });
+
+  it('is not swept away with what was read long ago', () => {
+    const read = (o: Off | null) => ({
+      ...thing({ ...test_, read: 'long' }, o),
+    });
+    expect(readLong([read(null)], () => true)).toHaveLength(1);
+    expect(readLong([read({ at, back: true })], () => true)).toEqual([]);
   });
 
   // What was seen then may have changed since.

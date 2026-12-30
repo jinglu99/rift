@@ -33,7 +33,7 @@ function how(t: Thing): string {
     case 'you':
       switch (waitOf(t)) {
         case 'test':
-          return '做好了，等你看';
+          return t.decide ? `要你定：${t.decide}` : '做好了，等你看';
         case 'stopped':
           return haltText(t.halt);
         case 'replaced':

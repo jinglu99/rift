@@ -8,7 +8,7 @@ import {
 } from './board';
 import { clockTime } from './format';
 import { askedQuote, type Quote } from './quote';
-import type { SettledNote, Todo, TodoWords } from './types';
+import type { SettledNote, Todo, TodoChange, TodoWords } from './types';
 
 // What was taken off the board without a click of the user: by what they said to a boss, or once they had read it. It is
 // always said, and they can take it back (decision 0271).
@@ -22,6 +22,7 @@ export function takenWhy(t: Todo): string {
   const s = t.settled;
   if (!s) return '';
   if (s.by === 'seen') return '你看过，自动收走';
+  if (s.by === 'swept') return '你早看过，一起收走的';
   return s.words ? `你说“${s.words.text}”` : takenTag;
 }
 
@@ -61,7 +62,14 @@ export function takenHow(
       name,
       text: `${s.boss || '总管'}按你说的话收走的，原话要等那台设备连上才看得到。`,
     };
-  if (!w) return { name, text: '只有结论，没有要你定的，你看过后自动收走的。' };
+  if (!w)
+    return {
+      name,
+      text:
+        s.by === 'swept'
+          ? '只有结论，你早看过，和别的一起收走的。'
+          : '只有结论，没有要你定的。你看过 10 分钟后自动收走的，你没有亲手点过。',
+    };
   const chat = w.chat || s.boss || '总管';
   const at = clockTime(w.ts, now);
   return {
@@ -139,6 +147,36 @@ export function takenNow(
         : `现在在「${columns[place]}」`,
     back: false,
   };
+}
+
+// What the user read before Rift took such things away by itself: in one line, to go together once they say so.
+export const readLong = (
+  list: Thing[],
+  online: (device: string) => boolean,
+): Thing[] =>
+  list.filter(
+    (t) =>
+      t.read === 'long' && placeOf(t) === 'you' && online(t.device) && !t.off,
+  );
+export const longHead = (n: number): string => `有 ${n} 件早看过的结论`;
+export const SWEEP = '一起收走';
+export const sweepOf = (t: Thing): TodoChange => ({
+  version: t.version,
+  state: 'done',
+  read: true,
+});
+
+// sweepAll has all of them go, one after another, and says why some did not, or ''.
+export async function sweepAll(
+  list: Thing[],
+  change: (t: Thing, req: TodoChange) => Promise<string | null>,
+): Promise<string> {
+  const whys: string[] = [];
+  for (const t of list) {
+    const why = await change(t, sweepOf(t));
+    if (why) whys.push(why);
+  }
+  return whys.length ? `有 ${whys.length} 件没收走：${whys[0]}` : '';
 }
 
 export const takenHead = (n: number): string => `按你说的收走 ${n} 件`;

@@ -473,6 +473,10 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 	if c.Find != "" {
 		return m.hasHere(ctx, me, c.Find), nil
 	}
+	if len(c.Read) > 0 {
+		heard, err := m.heardFor(ctx, device, w.CategoryID, c.Read)
+		return protocol.HubAnswer{Read: heard}, err
+	}
 	if c.Projects {
 		if !me.bossy() || w.CategoryID == "" {
 			return none, &UserError{"只有总管能查这台设备上归它管的项目"}

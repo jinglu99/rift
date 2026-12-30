@@ -279,6 +279,9 @@ type HubCall struct {
 	Check bool   `json:"check,omitempty"`
 	// Projects only asks a device whose Info says it tells them for its projects, as far as the calling boss may know.
 	Projects bool `json:"projects,omitempty"`
+	// Read only asks a device whose Info says that it settles how the user heard what came of these tasks, which its boss
+	// gave the device that calls.
+	Read []string `json:"read,omitempty"`
 	// Place is the project Request is about, for a device where it goes by another name.
 	Place   *HubPlace       `json:"place,omitempty"`
 	Request AgentHubRequest `json:"request"`
@@ -310,6 +313,8 @@ type HubAnswer struct {
 	Images int `json:"images,omitempty"`
 	// Projects answers HubCall.Projects.
 	Projects []BossProject `json:"projects,omitempty"`
+	// Read answers HubCall.Read, without those nobody there knows anything of.
+	Read []ReadOf `json:"read,omitempty"`
 	// Project is the project that would be made, or was. Taken says which one here already goes by its name.
 	Project *ProjectPlan `json:"project,omitempty"`
 	Taken   string       `json:"taken,omitempty"`

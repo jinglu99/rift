@@ -210,6 +210,8 @@ export function useUnseen(p: {
     found,
     place,
     noteRead,
+    // The page is the one before the user, at the place where they start.
+    looking: looking && placed,
     // Not known yet where it starts; nothing is to show before, which would only jump.
     unplaced: looking && !placed && !p.failed,
     searching: visit.current.state === 'looking' && !p.failed,

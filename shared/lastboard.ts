@@ -143,6 +143,7 @@ function keptOf(t: Todo): Todo {
     task_id: t.task_id,
     ready: t.ready,
     result: t.result,
+    decide: t.decide,
     replace_ask: t.replace_ask,
     settled: s && { by: s.by, boss: s.boss },
     note:

@@ -1,6 +1,6 @@
 # 0271 用户在对话里定了的，总管按他的话收走，不用再点“没问题”；是不是他说的由 Rift 核对
 
-> 日期：2026-12-30 ｜ 状态：生效（第 1 步的后台和界面；“看过自动收”还没做） ｜ 级别：重要（负责人 2026-12-30 看图后定两点，其余照稿子）｜ 来源：负责人“我现在不明白 为啥需要我点没问题”；方案：[less-to-confirm.md](../plans/less-to-confirm.md)，界面稿 `design/artboard/less-to-confirm/`；修改 [0229](0229-finished-and-over.md) 第 3、4、5、11 条、[0206](0206-board-of-things-to-do.md) 第 4、5 条，补充 [0222](0222-clean-finished-tasks.md)，沿用 [0257](0257-what-the-user-asked-for.md)
+> 日期：2026-12-30 ｜ 状态：生效（第 1、2 步都写完；第 3 步“同一件接着写”没做） ｜ 级别：重要（负责人 2026-12-30 看图后定两点，其余照稿子）｜ 来源：负责人“我现在不明白 为啥需要我点没问题”；方案：[less-to-confirm.md](../plans/less-to-confirm.md)，界面稿 `design/artboard/less-to-confirm/`；修改 [0229](0229-finished-and-over.md) 第 3、4、5、11 条、[0206](0206-board-of-things-to-do.md) 第 4、5 条，补充 [0222](0222-clean-finished-tasks.md)，沿用 [0257](0257-what-the-user-asked-for.md)
 
 ## 背景
 
@@ -25,7 +25,15 @@
 6. **不算用户亲手点过**：自动清理照“等你点”的规则，默认不清（0241）。只改任务板，不删文件、不合并、不批准。
 7. **等用户点头的事**（派活排队的“等用户看过再开始”）：按用户的话收走的算，看过自动收走的不算，用 `Todo.UserAgreed` 判断。
 8. **手写的画板也算只给人看的**：`design/<类型>/<编号>/project/` 里、有 `canvas.json` 的。原来只认工具在这台电脑上留的记录。
-9. **只有结论的，看过 10 分钟后自动收**（负责人定）：下一步做，`settled.by` 为 `seen`。
+9. **只有结论的，看过 10 分钟后自动收**（负责人定），`settled.by` 为 `seen`。
+   - **哪些**：总管用 `change_todo` 的 `decide` 写明没有要用户定的（写空的）；没写就当作有。Rift 自己再查：没改代码、任务的结论和总管的话里都没在问用户、不重大、没写怎么试、没出错没停没卡住、没有话排着队、没被用户拿回来过。哪一样查不清都不收。
+   - **看过**：总管说这件事的那一整条，开头和结尾都在屏幕上露出来过；或者打开做它的任务，最后那段话整个露出来过。窗口不在眼前、上面盖着弹窗的不算。总管一次说几件的，要整条看完，而且里面提到了这一件。看到标题、收到通知、点「全部看过」、只是打开过，都不算。
+   - 所以由界面报告“哪几条整个露出来过”（`SetSeenRequest.shown`），不用已读时间：那个点一下「全部看过」就会往前走。
+   - **又说话了**：在总管的主对话、单独聊里写了什么，或者在任务板上问了这件事，10 分钟重新算；写给总管的，还要等它回完、用户看过回复、回复里没有新的问题。
+   - **只有保管这件事的设备能收**，所以不会收两次。总管住在别的设备上时，每次都去问那台“看过没有、又说话没有”（`HubCall.read`）；离线、没回应、是旧版的都不收。
+   - 看过的记录存在设备上，重启不丢；10 分钟只在内存里算，重启重新算。
+   - 收走时不往对话里加话，拿回来就和收之前一样，重新做过一轮之前不再自动收。
+10. **更新前就看过的，不自动收**：列成一行“有 3 件早看过的结论”，点开能看是哪几件，用户点“一起收走”才收，`settled.by` 为 `swept`。只列没改代码、不重大、没有问题等回答的。同样不算用户同意，也能拿回来。
 
 ## 界面（第 1 步，2026-12-30）
 
@@ -34,6 +42,7 @@
 3. **“刚结束”**里收走的写那句话，右边是“拿回来”，不放引用按钮；按收走的时间留一天，不管任务多久没动过。
 4. **“已结束”**右边标“替你收的”；点开写怎么结束的、原话、什么时候在哪说的。「暂时不做」里按话放下的一样，主按钮从“拿出来做”改成“拿回来”。
 5. `words.untried` 只给设备核对用，界面不显示。
+6. **要用户定的**写成“要你定：三张里用哪张”，按钮是“去看看”；会自动收的写“有结论了，看过就自动收走”，不放按钮，打开那件仍能点“没问题”。
 
 ## 原因与取舍
 
@@ -45,6 +54,7 @@
 
 - `protocol.Version` 和数据库不变，都是可选字段；`Info.settles` 表示这台能收。
 - 事情保管在旧版设备上：不收，告诉总管请用户点。总管住的设备是旧版：和以前一样。
+- 旧版 App 不会报告“露出来过”，在它上面看过的不自动收，留在「等你」。
 - 旧版 App：结束的在「已结束」，点“还有问题”能接着做；放下的，原因里写着那句话。看不到对话里那一块。
 - 退回旧版：已经收走的当成用户点过；没合并、没提交的仍不会被清。
 
@@ -52,8 +62,10 @@
 
 - 合没合并只看那台设备上已有的记录，别的设备合的要先取一次最新。
 - 事情在别的设备上时，“说完以后又做过没有”比的是两台设备的时间。
+- “有没有在问用户”也用固定的词，问号和“你定、你选、告诉我”这类都算在问，拿不准的不收。总管顺口反问一句，那件就会一直等到用户回话。
+- 手机上比一屏还长的回复，要从开头看到结尾才算。
 - 总管换了对话或设备以后，以前那段对话里说的不算，要用户再说一句或点一下。
 
 ## 影响
 
-`internal/protocol/settle.go`、`internal/store/settle.go`、`internal/tasks/{settle,settlewords}.go`（新）；`internal/tasks` 的 `todos`、`hub`、`far`、`clean`、`cleanfolder`、`onlyread`，`internal/agenttools/hub.go`、`internal/boss/guide.go`、`cmd/riftd`、`shared/types.ts`。界面：`shared/settled.ts`（规则和文案）、`board`、`bosswork`、`bosspanel`、`state`、`turns`，`desktop/src/Took.tsx`，`mobile/src/components/took.tsx`。
+`internal/protocol/settle.go`、`internal/store/settle.go`、`internal/tasks/{settle,settlewords,takeread}.go`（新）；`internal/tasks` 的 `todos`、`hub`、`far`、`clean`、`cleanfolder`、`onlyread`，`internal/agenttools/hub.go`、`internal/boss/guide.go`、`cmd/riftd`、`shared/types.ts`。界面：`shared/settled.ts`（规则和文案）、`board`、`bosswork`、`bosspanel`、`state`、`turns`，`desktop/src/{Took.tsx,useshown.ts}`，`mobile/src/components/{took.tsx,use-shown.ts}`；`shared/shown.ts` 算哪条整个露出来过。露出来过的存在 `task_cards` 那行里（字段 `shown`），数据库结构不变。

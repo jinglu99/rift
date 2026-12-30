@@ -22,7 +22,12 @@ import { fromBody, fromText, isAssignment, itsTurn } from '../../shared/hub';
 import { rowNote } from '../../shared/sessionlist';
 import type { DeviceTask, LinedUp } from '../../shared/state';
 import type { TakenNow } from '../../shared/settled';
-import type { MessageFrom, SettledNote, TodoWords } from '../../shared/types';
+import type {
+  MessageFrom,
+  SettledNote,
+  TodoChange,
+  TodoWords,
+} from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { Icon } from './Icon';
@@ -231,6 +236,7 @@ export const OtherTasks = createContext<{
   // resolves with why it could not be, or null.
   taken?: (n: SettledNote, device: string) => TakenNow;
   takeBack?: (t: Thing) => Promise<string | null>;
+  change?: (t: Thing, req: TodoChange) => Promise<string | null>;
   // toWords leads to where the user said that, for a thing that device keeps, or says why it cannot.
   toWords?: (w: TodoWords, device: string) => string;
   online: (device: string) => boolean;

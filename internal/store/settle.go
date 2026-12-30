@@ -2,6 +2,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
 
 	"rift/internal/protocol"
 )
@@ -29,4 +34,58 @@ func (s *Store) QueueBefore(ctx context.Context, taskID string, seq int64) ([]pr
 		return nil, err
 	}
 	return evs[0].Queue, nil
+}
+
+// mostShown is how many replies of a task are kept as shown: what is older is over by then.
+const mostShown = 200
+
+// AddShown notes that the replies which ended with the events seqs were on the user's screen as a whole. It is kept with
+// the card of the task, which every Rift that can open this database has a place for.
+func (s *Store) AddShown(ctx context.Context, id string, seqs []int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("note what was shown: %w", err)
+	}
+	defer tx.Rollback()
+	was, err := shownOf(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	now := slices.Compact(slices.Sorted(slices.Values(append(was, seqs...))))
+	if len(now) == len(was) {
+		return nil
+	}
+	data, err := json.Marshal(now[max(0, len(now)-mostShown):])
+	if err != nil {
+		return fmt.Errorf("encode what was shown: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO task_cards (task_id, data) VALUES (?1, json_set('{}', '$.shown', json(?2)))
+		ON CONFLICT (task_id) DO UPDATE SET data=json_set(data, '$.shown', json(?2))`, id, string(data)); err != nil {
+		return fmt.Errorf("note what was shown: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("note what was shown: %w", err)
+	}
+	return nil
+}
+
+// Shown are the replies of a task that were on the user's screen as a whole.
+func (s *Store) Shown(ctx context.Context, id string) ([]int64, error) { return shownOf(ctx, s.db, id) }
+
+func shownOf(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, id string) ([]int64, error) {
+	var data sql.NullString
+	err := q.QueryRowContext(ctx, `SELECT json_extract(data, '$.shown') FROM task_cards WHERE task_id=?`, id).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !data.Valid {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read what was shown: %w", err)
+	}
+	var out []int64
+	if err := json.Unmarshal([]byte(data.String), &out); err != nil {
+		return nil, fmt.Errorf("decode what was shown: %w", err)
+	}
+	return out, nil
 }

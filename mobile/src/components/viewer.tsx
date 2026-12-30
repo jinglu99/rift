@@ -26,6 +26,7 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LINE } from '@/components/dock';
+import { useCovers } from '@/components/sheet';
 import { IconButton } from '@/components/icon-button';
 import { Spinner } from '@/components/spinner';
 import { Markdown } from '@/markdown/markdown';
@@ -57,6 +58,7 @@ export function Viewer({
   children?: ReactNode;
 }) {
   const c = usePalette();
+  useCovers();
   return (
     <Modal
       animationType="fade"

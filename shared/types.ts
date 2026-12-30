@@ -1015,6 +1015,8 @@ export type HubCall = {
   find?: string;
   check?: boolean;
   projects?: boolean;
+  // Tasks to say of how the user heard what came of them.
+  read?: string[];
   place?: HubPlace;
   request: AgentHubRequest;
   // What the user said that request goes by, as the calling device found it.
@@ -1035,6 +1037,7 @@ export type HubAnswer = {
   // How many of the images sent along were taken; an older Rift takes none and does not say so.
   images?: number;
   projects?: BossProject[];
+  read?: ReadOf[];
   // The project that would be made, or was; taken says which one here goes by its name already.
   project?: ProjectPlan;
   taken?: string;
@@ -1520,6 +1523,9 @@ export type Todo = {
   result?: string;
   // Its task is through with it, until that is at it again.
   rested?: boolean;
+  // What the user has to decide about it, as its boss says, empty for nothing; unsaid while the boss has yet to say so.
+  decide?: string;
+  unsaid?: boolean;
   // What is done instead of one that was dropped, and what a boss asks the user to have done instead of this one.
   replaced_by?: TodoRef;
   replace_ask?: TodoRef;
@@ -1539,6 +1545,8 @@ export type Todo = {
   wait?: TodoWait;
   // The column for clients that know all of them; missing from a riftd that knows fewer.
   shows?: TodoColumn;
+  // With wait 'test', when it is only there to be read.
+  read?: TodoRead;
   // With wait 'stopped', when it is known.
   halt?: TodoHalt;
   card?: TaskCard;
@@ -1632,7 +1640,21 @@ export type TodoWords = {
   untried?: string;
 };
 
-export type SettledBy = 'said' | 'seen';
+export type SettledBy = 'said' | 'seen' | 'swept';
+
+// What becomes of a thing that waits for the user and is only there to be read: it goes by itself a while after they have
+// read it, or, when they read it before Rift did so, with all others like it once they say so.
+export type TodoRead = 'goes' | 'long';
+
+// Only between devices: how the user heard what came of a task.
+export type ReadOf = {
+  task_id: string;
+  shown?: boolean;
+  long?: boolean;
+  asks?: boolean;
+  busy?: boolean;
+  mark: string;
+};
 
 // How a thing was taken away without the user's own click: by what they said to a boss, or once they had read it.
 export type TodoSettled = {
@@ -1716,6 +1738,10 @@ export type TodoChange = {
   replaced_by?: string;
   // Only from a boss: the user's own words that end the thing or put it aside.
   said?: string;
+  // Only from a boss: what the user has to decide, empty for nothing at all.
+  decide?: string;
+  // Only from the user, with state 'done': one that is 'long' read goes with the others like it.
+  read?: boolean;
 };
 
 export type TodoText = {
@@ -2154,6 +2180,8 @@ export type SetSeenRequest = {
   seen_at?: string;
   opened_at?: string;
   read_to?: string;
+  // The replies all of which has been on their screen, by the event each ended with.
+  shown?: number[];
 };
 
 // Optional body of POST /v1/tasks/{id}/archive; riftd archives a chat only with delete_chat_folder.

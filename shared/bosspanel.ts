@@ -16,7 +16,7 @@ import type { Boss } from './bosses';
 import { bossy } from './bosses';
 import type { BossRow, BossWork } from './bosswork';
 import { share } from './line';
-import { awayToTakeBack, TAKE_BACK, takenWhy } from './settled';
+import { awayToTakeBack, readLong, TAKE_BACK, takenWhy } from './settled';
 import { cutWhy, isCut, notDone, waitingForNet } from './cutoff';
 import { ago } from './devices';
 import type { Ended } from './ended';
@@ -103,10 +103,18 @@ export function panelRow(r: BossRow, p: About): PanelRow {
       look: 'away',
       text: `在「${name}」上，离线了，连上后自动更新`,
     };
-  if (r.thing)
-    return says('asks', r.ask ?? '', {
-      act: { does: 'settle', label: '没问题' },
-    });
+  if (r.thing) {
+    const { decide, read } = r.thing;
+    return says(
+      'asks',
+      r.ask ?? '',
+      decide
+        ? { act: { does: 'open', label: '去看看' } }
+        : read === 'goes'
+          ? {}
+          : { act: { does: 'settle', label: '没问题' } },
+    );
+  }
   if (r.stage === 'finished' || r.ended) {
     const act: EndAct = r.ended ? 'next' : 'done';
     const look = r.ended ? 'ended' : 'finished';
@@ -186,8 +194,11 @@ const FINISHED = 3;
 export function panelTasks(
   w: BossWork,
   here: Ended = {},
+  online: (device: string) => boolean = () => true,
 ): {
   open: BossRow[];
+  // What of that the user has read long ago, which shows in one line (readLong).
+  long: BossRow[];
   finished: BossRow[];
   // Those of what is finished there is a line for.
   more: BossRow[];
@@ -196,12 +207,15 @@ export function panelTasks(
   lined: Thing[];
   note: string;
 } {
-  const open = w.open.filter((r) => !bossy(r.task));
+  const all = w.open.filter((r) => !bossy(r.task));
+  const isLong = (r: BossRow) =>
+    !!r.thing && readLong([r.thing], online).length > 0;
+  const open = all.filter((r) => !isLong(r));
   const stays = (r: BossRow) => !!r.ended && !!here[r.about?.key ?? ''];
   const finished = [...w.unchecked, ...w.done.filter(stays)].sort(
     (x, y) => Date.parse(at(y.task)) - Date.parse(at(x.task)),
   );
-  const yours = open.filter((r) => r.yours).length;
+  const yours = all.filter((r) => r.yours).length;
   const { hands, lined } = w;
   const waits = counted(lined).length;
   const going =
@@ -210,6 +224,7 @@ export function panelTasks(
       : w.running && `${w.running} 件在做`;
   return {
     open,
+    long: all.filter(isLong),
     finished: finished.slice(0, FINISHED),
     more: finished.slice(FINISHED),
     done: w.done.filter((r) => !bossy(r.task) && !stays(r)),

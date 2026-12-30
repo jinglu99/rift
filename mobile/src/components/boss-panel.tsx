@@ -53,6 +53,7 @@ import { RightClick } from '@/components/input-view';
 import { Sheet, type SheetRoom } from '@/components/sheet';
 import { Spinner } from '@/components/spinner';
 import { useTaskMenu } from '@/components/task-menu';
+import { LongRead } from '@/components/took';
 import { UnreadCount } from '@/components/unread-count';
 import { UnseenDot } from '@/components/unseen-dot';
 import { taskHref, thingHref } from '@/rift/routes';
@@ -167,7 +168,7 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
   const [allTalks, setAllTalks] = useState(false);
   // What had ended before is with what is over.
   const [before] = useState(ended);
-  const tasks = panelTasks(work, endedSince(ended, before));
+  const tasks = panelTasks(work, endedSince(ended, before), store.deviceOnline);
   const line: Line = {
     lined: tasks.lined,
     hands: work.hands ? [work.hands] : [],
@@ -289,12 +290,16 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
         }}
       />
       {tasks.open.length +
+        tasks.long.length +
         tasks.lined.length +
         tasks.finished.length +
         tasks.done.length ===
         0 &&
         none(`没有派出去的事。告诉${boss.name}要做什么，派出去的会列在这里。`)}
       {tasks.open.map(row)}
+      <LongRead list={tasks.long.flatMap((r) => r.thing ?? [])}>
+        {tasks.long.map(row)}
+      </LongRead>
       {tasks.lined.map((t) => (
         <LinedRow
           key={t.key}

@@ -76,7 +76,7 @@ import {
   lineSum,
   offBoard,
 } from '../../shared/line';
-import { backNote } from '../../shared/settled';
+import { backNote, readLong } from '../../shared/settled';
 import { type ListedProject, projectLabels } from '../../shared/projects';
 import type {
   Category,
@@ -100,7 +100,7 @@ import {
 } from './Line';
 import { Markdown } from './Markdown';
 import { Menu } from './Menu';
-import { TakenPart } from './Took';
+import { LongRead, TakenPart } from './Took';
 
 const VIEW = 'rift.board.view';
 const TAB = 'rift.board.tab';
@@ -411,6 +411,69 @@ export function BoardPage(props: {
       )}
     </>
   );
+  const long = readLong(cols.you, props.online);
+  const row = (t: Thing) => {
+    const lined = !t.off && placeOf(t) === 'lined' && lineSays(t, line);
+    const where = whereIs(t);
+    return (
+      <button
+        key={t.key}
+        className={`bd-row${t.key === current?.key ? ' on' : ''}${t.off ? ' off' : ''}`}
+        onClick={() => setPicked(t.key)}
+      >
+        <Mark t={t} />
+        <span>
+          <b>{t.title}</b>
+          <small
+            className={lined ? `all${lined.bad ? ' bad' : ''}` : undefined}
+          >
+            {t.off
+              ? t.off.long
+                ? wasText(t)
+                : offRow(t, name)
+              : [
+                  where && `在「${where}」上`,
+                  lined ? lined.text : noteOf(t, now),
+                ]
+                  .filter(Boolean)
+                  .join('，')}
+          </small>
+        </span>
+      </button>
+    );
+  };
+  const card = (t: Thing) =>
+    t.off && !t.ended ? (
+      <OffCard
+        key={t.key}
+        t={t}
+        on={t.key === picked}
+        name={name}
+        now={now}
+        onOpen={() => setPicked(t.key)}
+      />
+    ) : placeOf(t) === 'lined' ? (
+      <LinedCard
+        key={t.key}
+        t={t}
+        line={line}
+        on={t.key === picked}
+        onOpen={() => setPicked(t.key)}
+      />
+    ) : (
+      <Card
+        key={t.key}
+        t={t}
+        on={t.key === picked}
+        kind={at === ALL ? kindOf(t, categories) : ''}
+        where={whereIs(t)}
+        now={now}
+        online={reachable(t, props.online)}
+        onOpen={() => setPicked(t.key)}
+        onAct={(a) => act(t, a)}
+        onEnd={(a) => end(t, a)}
+      />
+    );
   const doneLine = cols.done.length > 0 && (
     <button
       className="bd-done"
@@ -456,27 +519,6 @@ export function BoardPage(props: {
     />
   );
 
-  const row = (t: Thing, says = '', bad = false, all = false) => (
-    <button
-      key={t.key}
-      className={`bd-row${t.key === current?.key ? ' on' : ''}${t.off ? ' off' : ''}`}
-      onClick={() => setPicked(t.key)}
-    >
-      <Mark t={t} />
-      <span>
-        <b>{t.title}</b>
-        <small className={`${all ? 'all' : ''}${bad ? ' bad' : ''}`}>
-          {t.off
-            ? t.off.long
-              ? wasText(t)
-              : offRow(t, name)
-            : [whereIs(t) && `在「${whereIs(t)}」上`, says || noteOf(t, now)]
-                .filter(Boolean)
-                .join('，')}
-        </small>
-      </span>
-    </button>
-  );
   const longLines = longs.map((l) => (
     <LongLine
       key={l.device}
@@ -490,7 +532,7 @@ export function BoardPage(props: {
         })
       }
     >
-      {l.things.map((t) => row(t))}
+      {l.things.map(row)}
     </LongLine>
   ));
   const side = lost ? (
@@ -541,11 +583,10 @@ export function BoardPage(props: {
                           )}
                         </h2>
                       )}
-                      {cols[c].map((t) => {
-                        if (c !== 'lined' || t.off) return row(t);
-                        const { text, bad } = lineSays(t, line);
-                        return row(t, text, bad, true);
-                      })}
+                      {cols[c].filter((t) => !long.includes(t)).map(row)}
+                      {c === 'you' && (
+                        <LongRead list={long}>{long.map(row)}</LongRead>
+                      )}
                       {more.map((x) => (
                         <button
                           key={x.task_id}
@@ -589,39 +630,10 @@ export function BoardPage(props: {
                       {columns[c]} <small>{headOf(c).count}</small>
                       {headOf(c).note && <em>{headOf(c).note}</em>}
                     </h2>
-                    {cols[c].map((t) =>
-                      t.off && !t.ended ? (
-                        <OffCard
-                          key={t.key}
-                          t={t}
-                          on={t.key === picked}
-                          name={name}
-                          now={now}
-                          onOpen={() => setPicked(t.key)}
-                        />
-                      ) : c === 'lined' ? (
-                        <LinedCard
-                          key={t.key}
-                          t={t}
-                          line={line}
-                          on={t.key === picked}
-                          onOpen={() => setPicked(t.key)}
-                        />
-                      ) : (
-                        <Card
-                          key={t.key}
-                          t={t}
-                          on={t.key === picked}
-                          kind={at === ALL ? kindOf(t, categories) : ''}
-                          where={whereIs(t)}
-                          now={now}
-                          online={reachable(t, props.online)}
-                          onOpen={() => setPicked(t.key)}
-                          onAct={(a) => act(t, a)}
-                          onEnd={(a) => end(t, a)}
-                        />
-                      ),
+                    {c === 'you' && (
+                      <LongRead list={long}>{long.map(card)}</LongRead>
                     )}
+                    {cols[c].filter((t) => !long.includes(t)).map(card)}
                     {c === 'now' &&
                       extra.map((x) => (
                         <ExtraCard
@@ -635,7 +647,7 @@ export function BoardPage(props: {
                         <h2 className="bd-later">
                           {columns.later} <small>{headOf('later').count}</small>
                         </h2>
-                        {cols.later.map((t) => row(t))}
+                        {cols.later.map(row)}
                       </>
                     )}
                   </section>
