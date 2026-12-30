@@ -39,6 +39,8 @@ export function boardNotes(p: {
   for (const d of ownMachines(p.devices)) {
     if (d.local) continue;
     const id = d.info.device_id;
+    // How it was then is on the board, which says so (boardaway.ts).
+    if (!d.online && p.boards[id]?.off) continue;
     const why = d.online ? p.failed[id] : whyAway(d);
     if (why) out.push({ name: nameOf(d), why, kept: !!p.boards[id] });
   }

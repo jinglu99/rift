@@ -57,6 +57,11 @@ export function takenHow(
   if (!s) return undefined;
   const name = t.state === 'later' ? '怎么放下的' : '怎么结束的';
   const w = s.words;
+  if (!w && s.by === 'said')
+    return {
+      name,
+      text: `${s.boss || '总管'}按你说的话收走的，原话要等那台设备连上才看得到。`,
+    };
   if (!w)
     return {
       name,
@@ -129,7 +134,7 @@ export function takenNow(
   }
   const by = thing.settled?.words;
   if (by?.seq === n.words.seq && by.chat_id === n.words.chat_id)
-    return p.online(thing.device)
+    return p.online(thing.device) && !thing.off
       ? { note: n, thing, state: to, back: true }
       : { note: n, thing, state: `${to}，${awayToTakeBack}`, back: false };
   const place = placeOf(thing);
@@ -150,7 +155,8 @@ export const readLong = (
   online: (device: string) => boolean,
 ): Thing[] =>
   list.filter(
-    (t) => t.read === 'long' && placeOf(t) === 'you' && online(t.device),
+    (t) =>
+      t.read === 'long' && placeOf(t) === 'you' && online(t.device) && !t.off,
   );
 export const longHead = (n: number): string => `有 ${n} 件早看过的结论`;
 export const SWEEP = '一起收走';

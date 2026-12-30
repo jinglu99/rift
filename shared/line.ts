@@ -1,6 +1,7 @@
 import {
   ALL,
   type Boards,
+  counted,
   type Place,
   placeOf,
   taskPlaces,
@@ -122,12 +123,16 @@ export function columnHead(
   // What is next begins by itself in some other way.
   autos = false,
 ): { count: string; note?: string } {
-  const count = `${cols[place].length}`;
+  const n = counted(cols[place]).length;
+  // Nobody knows how many there are on devices that are away.
+  const count = n || !cols[place].length ? `${n}` : '';
   if (place === 'now' && all.length) {
     all = inUse(all);
-    // Such as what a task the user made by themselves is at, or one on a device that is away.
+    // Such as what a task the user made by themselves is at.
     const busy = new Set(all.flatMap((h) => h.busy.map((x) => x.task_id)));
-    const free = cols.now.filter((t) => t.task_id && !busy.has(t.task_id));
+    const free = counted(cols.now).filter(
+      (t) => t.task_id && !busy.has(t.task_id),
+    );
     const [one] = all;
     const note = [
       all.length > 1
@@ -146,10 +151,11 @@ export function columnHead(
     };
   }
   if (place === 'lined') {
-    const lines = all.filter((h) => cols.lined.some(ofHands(h)));
+    const lined = counted(cols.lined);
+    const lines = all.filter((h) => lined.some(ofHands(h)));
     if (!lines.length) return { count };
     if (
-      cols.lined.every((t) =>
+      lined.every((t) =>
         held(
           lines.find((h) => ofHands(h)(t)),
           t,

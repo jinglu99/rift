@@ -5,6 +5,7 @@ import {
   notEnded,
   type Thing,
 } from '@shared/board';
+import { reachable } from '@shared/boardaway';
 import type { Boss } from '@shared/bosses';
 import {
   bossPanelName,
@@ -463,7 +464,7 @@ function Fold(props: {
 function LinedRow(props: { t: Thing; line: Line; onOpen(): void }) {
   const c = usePalette();
   const { t, line } = props;
-  const online = useTaskStore().deviceOnline(t.device);
+  const online = reachable(t, useTaskStore().deviceOnline);
   const { act, busy, dialog, says, ...last } = useLine(t);
   const { text, bad } = useSays(line.hands)(t);
   const error = online && last.error;

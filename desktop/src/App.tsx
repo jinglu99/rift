@@ -98,6 +98,7 @@ import {
   doingNow,
   type EndAct,
   GO_ON,
+  kindOf,
   notEnded,
   placeOf,
   startPrompt,
@@ -106,6 +107,7 @@ import {
   thingKey,
   things,
   uncheckedTasks,
+  waitingIn,
 } from '../../shared/board';
 import { BOARD_AT, BoardPage } from './Board';
 import { DraftsHere } from './drafts';
@@ -133,7 +135,7 @@ import {
   missing,
   UNLISTED,
 } from '../../shared/outofsight';
-import { bossFor, bossy } from '../../shared/bosses';
+import { bossFor, bossy, type DeviceCategories } from '../../shared/bosses';
 import { ownDevices } from '../../shared/bosspage';
 import { needsYou } from '../../shared/sessionlist';
 import { agentHosts, taskAgentHost } from '../../shared/agentchoice';
@@ -141,7 +143,7 @@ import type { ModelPick } from '../../shared/agentpick';
 import { CHAT } from '../../shared/chat';
 import type { Spot } from '../../shared/spot';
 import { forEachTask } from '../../shared/bulk';
-import { deviceOrder } from '../../shared/devices';
+import { deviceOrder, noneThere, ownMachines } from '../../shared/devices';
 import type {
   AccessibleDevice,
   Device,
@@ -546,6 +548,22 @@ export function App(props: { onAppearance: () => void }) {
     viewing ? state.events[viewing] : undefined,
     read,
   );
+  // Which categories there are is only known further down.
+  const categoriesNow = useRef<DeviceCategories>({});
+  const {
+    boards,
+    failed: boardsFailed,
+    ended,
+    names: boardNames,
+    put: putTodo,
+    forget: forgetBoards,
+  } = useBoards({
+    connected: online,
+    devices,
+    moved: state.boards,
+    user,
+    kind: (t) => kindOf(t, categoriesNow.current),
+  });
   const lastNames = useLastSeen({
     user,
     tasks: state.tasks,
@@ -566,9 +584,9 @@ export function App(props: { onAppearance: () => void }) {
       device
         ? (devices.find((d) => d.info.device_id === device)?.info.name ??
           lastNames[device] ??
-          device)
+          (boardNames[device] || device))
         : '本机',
-    [devices, lastNames],
+    [devices, lastNames, boardNames],
   );
   // As last heard: while riftd does not answer, a banner says so and the list must not jump around for a short break.
   const deviceOnline = useCallback(
@@ -631,20 +649,8 @@ export function App(props: { onAppearance: () => void }) {
       if (fresh.length) void loadProjects(device);
     }
   }, [tasks, projects, loadProjects]);
-  const {
-    boards,
-    failed: boardsFailed,
-    ended,
-    put: putTodo,
-  } = useBoards({
-    connected: online,
-    devices,
-    moved: state.boards,
-  });
-  const boardWaiting = useMemo(
-    () => things(boards).filter((t) => placeOf(t) === 'you').length,
-    [boards],
-  );
+  const machines = useMemo(() => ownMachines(devices), [devices]);
+  const boardWaiting = useMemo(() => waitingIn(things(boards)), [boards]);
   const unchecked = useMemo(() => uncheckedTasks(boards), [boards]);
   const thingsBy = useMemo(() => taskPlaces(boards), [boards]);
   // settle ends something: what is there to be looked at is fine, or the check is not waited for. Or it takes that back.
@@ -689,6 +695,7 @@ export function App(props: { onAppearance: () => void }) {
     now,
     open: selected ? state.tasks[selected] : undefined,
   });
+  categoriesNow.current = categories;
   // How much waits is the same below the boss, beside its conversation and on the phone (decision 0228).
   const works = useMemo(
     () =>
@@ -805,7 +812,7 @@ export function App(props: { onAppearance: () => void }) {
   const cutOffServer =
     !!account?.logged_in && !serverOnline && devices.every((d) => d.local);
   useEffect(() => {
-    const ids = unlisted(state.tasks, listed, devices);
+    const ids = unlisted(state.tasks, { ...listed, ...boards }, devices);
     if (!serverOnline || ids.length === 0) return;
     let live = true;
     void window.rift
@@ -821,6 +828,7 @@ export function App(props: { onAppearance: () => void }) {
           );
         setProjects(others);
         setLastProjects(others);
+        forgetBoards(left);
       });
     return () => {
       live = false;
@@ -1505,6 +1513,9 @@ export function App(props: { onAppearance: () => void }) {
                 boards={boards}
                 justEnded={ended}
                 online={deviceOnline}
+                self={!isWeb()}
+                computers={machines.length}
+                allAway={isWeb() && noneThere(machines)}
                 categories={categories}
                 devices={Object.keys(boards).filter(deviceOnline)}
                 deviceName={deviceName}

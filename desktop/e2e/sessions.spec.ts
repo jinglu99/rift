@@ -486,10 +486,10 @@ test('the tasks of a device that goes offline stay in the list, also after a res
   );
   await page.keyboard.press('Escape');
 
-  // And the board, which knows nothing of it since the restart.
+  // And the board, which had nothing of it when it was last there.
   await page.getByRole('button', { name: /^任务板/ }).click();
   await expect(page.getByRole('note')).toHaveText(
-    '看不到「box」上的事：现在离线',
+    /^「box」离线，.+ 看到时这里没有它的事$/,
   );
   await expect(page.getByRole('main')).toContainText('看得到的设备上还没有事');
 

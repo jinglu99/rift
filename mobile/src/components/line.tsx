@@ -1,4 +1,5 @@
 import type { Thing } from '@shared/board';
+import { reachable } from '@shared/boardaway';
 import {
   type Extra,
   type Hands,
@@ -46,7 +47,7 @@ export function useLine(t: Thing | undefined) {
   const at = useRef(false);
   const act = async (a: LineAct) => {
     setError('');
-    if (!t || at.current) return;
+    if (!t || t.off || at.current) return;
     if (a === 'later') return open(t, 'later');
     at.current = true;
     setBusy(a);
@@ -73,7 +74,7 @@ export function useLine(t: Thing | undefined) {
 export function useSays(hands: Hands[]) {
   const { deviceName, deviceOnline } = useTaskStore();
   return (t: Thing): { text: string; bad: boolean } =>
-    deviceOnline(t.device)
+    reachable(t, deviceOnline)
       ? { text: waitsAs(t, hands), bad: !!t.queue?.stuck }
       : { text: lineAway(deviceName(t.device)), bad: false };
 }
@@ -172,7 +173,7 @@ function Slim(props: {
 // LinedCard is something in the line among the cards.
 export function LinedCard({ t, line }: { t: Thing; line: Line }) {
   const c = usePalette();
-  const online = useTaskStore().deviceOnline(t.device);
+  const online = reachable(t, useTaskStore().deviceOnline);
   const { act, busy, dialog, says, ...last } = useLine(t);
   const { text, bad } = useSays(line.hands)(t);
   // Why it could not be changed is old news once its device is away.
@@ -234,7 +235,7 @@ export function LineSteps(props: { t: Thing; line: Line; says: string }) {
   const { t, line } = props;
   const now = useNow();
   const { deviceName, deviceOnline } = useTaskStore();
-  const online = deviceOnline(t.device);
+  const online = reachable(t, deviceOnline);
   const s = lineSteps(t, line.lined, line.hands, now);
   const dash = <View style={[styles.dash, { borderColor: c.borderStrong }]} />;
   const step = (mark: ReactNode, text: string, color: string) => (

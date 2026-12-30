@@ -20,6 +20,7 @@ import {
   columnNote,
   columns,
   columnsOf,
+  counted,
   doneDay,
   type EndAct,
   endActOf,
@@ -50,6 +51,22 @@ import {
   waitOf,
 } from '../../shared/board';
 import type { DeviceCategories } from '../../shared/bosses';
+import {
+  askAway,
+  awayHead,
+  awayNotes,
+  type LongAway,
+  longAway,
+  offBar,
+  offPlace,
+  offRow,
+  reachable,
+  seenAt,
+  talkAway,
+  wasText,
+  wentAway,
+  whereOf,
+} from '../../shared/boardaway';
 import { type Ended, endedSince, inPlace, isEnded } from '../../shared/ended';
 import { relativeTime } from '../../shared/format';
 import {
@@ -117,6 +134,10 @@ export function BoardPage(props: {
   // What the user ended unchecked since the app began.
   justEnded: Ended;
   online: (device: string) => boolean;
+  // Whether this computer is one of those with a board, how many there are, and whether none of them is there.
+  self: boolean;
+  computers: number;
+  allAway: boolean;
   categories: DeviceCategories;
   // The devices a thing can be put on, that are online.
   devices: string[];
@@ -169,29 +190,42 @@ export function BoardPage(props: {
   // What takes a place and is no thing on the board.
   const extra = offBoard(hands, boards, props.deviceName);
   const line: Line = {
-    lined: cols.lined,
+    lined: counted(cols.lined),
     hands,
     online: props.online,
     deviceName: props.deviceName,
     onTodo: props.onTodo,
     now,
   };
-  const head = headline(
-    columnsOf(shown),
-    at,
-    now,
-    notes.length > 0,
-    lineSum(hands),
-  );
-  const first =
-    cols.you[0] ??
-    cols.now[0] ??
-    cols.finished[0] ??
-    cols.lined[0] ??
-    cols.next[0];
+  const { deviceName: name } = props;
+  const greys = props.allAway ? [] : awayNotes({ boards, shown, name, now });
+  const head = props.allAway
+    ? awayHead({ boards, shown, known: true })
+    : headline(
+        columnsOf(shown),
+        at,
+        now,
+        notes.length + greys.length > 0,
+        lineSum(hands),
+      );
+  const longs = longAway(shown, name, now);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const whereIs = (t: Thing) => whereOf(t.device, { ...props, name });
+  const inOrder = (
+    ['you', 'now', 'finished', 'lined', 'next'] as const
+  ).flatMap((c) => cols[c]);
+  const first = inOrder.find((t) => !t.off) ?? inOrder[0];
+  const byKey = (key?: string | null) => thingAt(all, key);
+  // On the web nothing is kept of a device that went, not even of what is on screen.
+  const from = picked?.includes('/')
+    ? picked.slice(0, picked.lastIndexOf('/'))
+    : '';
+  const lost = !!picked && !byKey(picked) && !props.online(from) ? from : '';
   const current =
-    thingAt(all, picked) ??
-    (view === 'list' ? thingAt(all, first?.key) : undefined);
+    byKey(picked) ?? (view === 'list' && !lost ? byKey(first?.key) : undefined);
+  // What the user is about to confirm was asked while the device was there.
+  const goneSince = (t: Thing) =>
+    byKey(t.key)?.off || !props.online(t.device) ? wentAway : '';
 
   const autos = autosOf(categories, props.devices, at);
   // How many were begun today changes with the board.
@@ -253,6 +287,7 @@ export function BoardPage(props: {
     setError(took(t.device, r));
   };
   const act = (t: Thing, a: BoardAct) => {
+    if (t.off) return;
     setError('');
     const req = changeFor(t, a);
     if (req) return void change(t, req);
@@ -329,6 +364,12 @@ export function BoardPage(props: {
         <div className="grow">
           <h1>{head.title}</h1>
           {head.sub && <p>{head.sub}</p>}
+          {greys.map((n) => (
+            <p key={n} role="note" className="bd-off">
+              <i className="nd hollow" />
+              <span>{n}</span>
+            </p>
+          ))}
           {notes.map((n) => (
             <p key={n} role="note">
               {n}
@@ -347,7 +388,7 @@ export function BoardPage(props: {
       </div>
       <StopCards
         hands={hands}
-        lined={cols.lined}
+        lined={line.lined}
         now={now}
         onOpenTask={openHand}
       />
@@ -358,7 +399,7 @@ export function BoardPage(props: {
         </div>
       ) : (
         autos.able &&
-        cols.next.length > 0 && (
+        counted(cols.next).length > 0 && (
           <div className="bd-auto">
             <span>可以让设备空闲时自己做“接下来”里普通的事</span>
             <button onClick={props.onSettings}>去打开</button>
@@ -374,40 +415,67 @@ export function BoardPage(props: {
   );
   const long = readLong(cols.you, props.online);
   const row = (t: Thing) => {
-    const lined = placeOf(t) === 'lined' && lineSays(t, line);
+    const lined = !t.off && placeOf(t) === 'lined' && lineSays(t, line);
+    const where = whereIs(t);
     return (
       <button
         key={t.key}
-        className={`bd-row${t.key === current?.key ? ' on' : ''}`}
+        className={`bd-row${t.key === current?.key ? ' on' : ''}${t.off ? ' off' : ''}`}
         onClick={() => setPicked(t.key)}
       >
         <Mark t={t} />
         <span>
           <b>{t.title}</b>
-          {lined ? (
-            <small className={`all${lined.bad ? ' bad' : ''}`}>
-              {lined.text}
-            </small>
-          ) : (
-            <small>{noteOf(t, now)}</small>
-          )}
+          <small
+            className={lined ? `all${lined.bad ? ' bad' : ''}` : undefined}
+          >
+            {t.off
+              ? t.off.long
+                ? wasText(t)
+                : offRow(t, name)
+              : [
+                  where && `在「${where}」上`,
+                  lined ? lined.text : noteOf(t, now),
+                ]
+                  .filter(Boolean)
+                  .join('，')}
+          </small>
         </span>
       </button>
     );
   };
-  const card = (t: Thing) => (
-    <Card
-      key={t.key}
-      t={t}
-      on={t.key === picked}
-      kind={at === ALL ? kindOf(t, categories) : ''}
-      now={now}
-      online={props.online(t.device)}
-      onOpen={() => setPicked(t.key)}
-      onAct={(a) => act(t, a)}
-      onEnd={(a) => end(t, a)}
-    />
-  );
+  const card = (t: Thing) =>
+    t.off && !t.ended ? (
+      <OffCard
+        key={t.key}
+        t={t}
+        on={t.key === picked}
+        name={name}
+        now={now}
+        onOpen={() => setPicked(t.key)}
+      />
+    ) : placeOf(t) === 'lined' ? (
+      <LinedCard
+        key={t.key}
+        t={t}
+        line={line}
+        on={t.key === picked}
+        onOpen={() => setPicked(t.key)}
+      />
+    ) : (
+      <Card
+        key={t.key}
+        t={t}
+        on={t.key === picked}
+        kind={at === ALL ? kindOf(t, categories) : ''}
+        where={whereIs(t)}
+        now={now}
+        online={reachable(t, props.online)}
+        onOpen={() => setPicked(t.key)}
+        onAct={(a) => act(t, a)}
+        onEnd={(a) => end(t, a)}
+      />
+    );
   const doneLine = cols.done.length > 0 && (
     <button
       className="bd-done"
@@ -434,12 +502,13 @@ export function BoardPage(props: {
       key={current.key}
       thing={current}
       deviceName={
-        props.devices.length > 1 ? props.deviceName(current.device) : ''
+        props.devices.length > 1 || current.off ? name(current.device) : ''
       }
+      name={name}
       moved={props.moved[current.device] ?? 0}
       now={now}
       line={line}
-      online={props.online(current.device)}
+      online={reachable(current, props.online)}
       ended={isEnded(props.justEnded, current)}
       onAct={(a) => act(current, a)}
       onEnd={(a) =>
@@ -450,6 +519,43 @@ export function BoardPage(props: {
       onOpenTask={(id) => props.onOpenTask(current.device, id)}
       onClose={view === 'cards' ? () => setPicked(null) : undefined}
     />
+  );
+
+  const longLines = longs.map((l) => (
+    <LongLine
+      key={l.device}
+      l={l}
+      open={opened.has(l.device)}
+      onFlip={() =>
+        setOpened((o) => {
+          const next = new Set(o);
+          if (!next.delete(l.device)) next.add(l.device);
+          return next;
+        })
+      }
+    >
+      {l.things.map(row)}
+    </LongLine>
+  ));
+  const side = lost ? (
+    <section className="bd-detail">
+      {view === 'cards' && (
+        <button
+          className="hbtn icon plain bd-close"
+          aria-label="关上"
+          onClick={() => setPicked(null)}
+        >
+          <Icon name="close" />
+        </button>
+      )}
+      <div className="bd-in">
+        <p className="bd-lost" role="status">
+          「{name(lost)}」离线了，连上后才能看这件事
+        </p>
+      </div>
+    </section>
+  ) : (
+    detail
   );
 
   return (
@@ -515,7 +621,8 @@ export function BoardPage(props: {
                   )
                 );
               })}
-              {shown.length === 0 && (
+              {longLines}
+              {shown.length === 0 && !props.allAway && (
                 <p className="bd-none">
                   想到什么要做的，点上面的加号记下来。Agent
                   发现该做的事，也会加到这里。
@@ -524,7 +631,7 @@ export function BoardPage(props: {
             </div>
             {doneLine}
           </nav>
-          <div className="bd-main">{detail}</div>
+          <div className="bd-main">{side}</div>
         </div>
       ) : (
         <div className="bd-cards">
@@ -541,21 +648,7 @@ export function BoardPage(props: {
                     {c === 'you' && (
                       <LongRead list={long}>{long.map(card)}</LongRead>
                     )}
-                    {cols[c]
-                      .filter((t) => !long.includes(t))
-                      .map((t) =>
-                        c === 'lined' ? (
-                          <LinedCard
-                            key={t.key}
-                            t={t}
-                            line={line}
-                            on={t.key === picked}
-                            onOpen={() => setPicked(t.key)}
-                          />
-                        ) : (
-                          card(t)
-                        ),
-                      )}
+                    {cols[c].filter((t) => !long.includes(t)).map(card)}
                     {c === 'now' &&
                       extra.map((x) => (
                         <ExtraCard
@@ -567,21 +660,9 @@ export function BoardPage(props: {
                     {c === 'next' && cols.later.length > 0 && (
                       <>
                         <h2 className="bd-later">
-                          {columns.later} <small>{cols.later.length}</small>
+                          {columns.later} <small>{headOf('later').count}</small>
                         </h2>
-                        {cols.later.map((t) => (
-                          <button
-                            key={t.key}
-                            className="bd-row"
-                            onClick={() => setPicked(t.key)}
-                          >
-                            <Mark t={t} />
-                            <span>
-                              <b>{t.title}</b>
-                              <small>{noteOf(t, now)}</small>
-                            </span>
-                          </button>
-                        ))}
+                        {cols.later.map(row)}
                       </>
                     )}
                   </section>
@@ -589,8 +670,9 @@ export function BoardPage(props: {
               </div>
             ))}
           </div>
+          {longs.length > 0 && <div className="bd-longs">{longLines}</div>}
           {doneLine}
-          {detail && <div className="bd-drawer">{detail}</div>}
+          {side && <div className="bd-drawer">{side}</div>}
         </div>
       )}
       {adding && (
@@ -619,6 +701,8 @@ export function BoardPage(props: {
           projects={props.projects}
           onCancel={() => setAsking(null)}
           onSave={async (device, req) => {
+            const gone = goneSince(asking.thing);
+            if (gone) return gone;
             const r = await window.rift.changeTodo(device, asking.thing.id, {
               ...req,
               version: asking.thing.version,
@@ -636,6 +720,8 @@ export function BoardPage(props: {
           onCancel={() => setAsking(null)}
           onDone={async (text, day) => {
             const { thing: t, act: a } = asking;
+            const gone = goneSince(t);
+            if (gone) return gone;
             if (a === 'delete') {
               const r = await window.rift.deleteTodo(t.device, t.id);
               if (r.ok) setAsking(null);
@@ -690,7 +776,69 @@ const endIcons = {
   replaced: 'forward',
 } as const;
 
+// LongLine is a device that was not there for a week, with its things behind it.
+function LongLine(props: {
+  l: LongAway;
+  open: boolean;
+  onFlip: () => void;
+  children: ReactNode;
+}) {
+  const { l, open } = props;
+  return (
+    <section aria-label={l.title}>
+      <button
+        className="bd-longoff"
+        aria-expanded={open}
+        onClick={props.onFlip}
+      >
+        <i className="nd hollow" />
+        <span className="grow">
+          {l.title}
+          <small>{l.note}</small>
+        </span>
+        <span className={`chev${open ? ' open' : ''}`}>
+          <Icon name="chevron" size={14} />
+        </span>
+      </button>
+      {open && props.children}
+    </section>
+  );
+}
+
+// OffCard is how something was when its device was last there (decision 0279).
+function OffCard(props: {
+  t: Thing;
+  on: boolean;
+  name: (device: string) => string;
+  now: Date;
+  onOpen: () => void;
+}) {
+  const { t } = props;
+  return (
+    <article className={`bd-card off${props.on ? ' on' : ''}`}>
+      <button className="bd-card-open" onClick={props.onOpen}>
+        <b>{t.title}</b>
+        <span>{wasText(t)}</span>
+      </button>
+      <footer>
+        <span className="dv">
+          <i className="nd hollow" />
+          {offPlace(t, props.name)}
+        </span>
+        <span className="grow" />
+        {t.off && <time>{seenAt(t.off, props.now)} 看到的</time>}
+      </footer>
+    </article>
+  );
+}
+
 function Mark({ t }: { t: Thing }) {
+  if (t.off && !t.ended)
+    return (
+      <span className="ic">
+        <i className="bd-hol" />
+      </span>
+    );
   switch (placeOf(t)) {
     case 'you':
       return (
@@ -814,6 +962,7 @@ function Card(props: {
   t: Thing;
   on: boolean;
   kind: string;
+  where: string;
   now: Date;
   online: boolean;
   onOpen: () => void;
@@ -848,9 +997,10 @@ function Card(props: {
       </button>
       {place !== 'now' && <Acts list={actsOf(t).main} onAct={props.onAct} />}
       <footer>
-        {[props.kind, originOf(t)].filter(Boolean).join(' · ')}
-        <span className="grow" />
-        {relativeTime(t.updated_at, now)}
+        <span className="grow">
+          {[props.where, props.kind, originOf(t)].filter(Boolean).join(' · ')}
+        </span>
+        <time>{relativeTime(t.updated_at, now)}</time>
       </footer>
     </article>
   );
@@ -881,6 +1031,7 @@ function Acts(props: {
 function ThingDetail(props: {
   thing: Thing;
   deviceName: string;
+  name: (device: string) => string;
   moved: number;
   now: Date;
   line: Line;
@@ -911,7 +1062,7 @@ function ThingDetail(props: {
   }, [talk]);
   const thinking = talk.length > 0 && !talk[talk.length - 1].answer;
   const ask = async (q: string) => {
-    if (!q.trim() || thinking) return;
+    if (!q.trim() || thinking || t.off) return;
     const r = await window.rift.askTodo(device, id, q.trim());
     setError(r.ok ? '' : r.error);
     if (!r.ok) return;
@@ -927,6 +1078,7 @@ function ThingDetail(props: {
       : [];
   const [begin] = inLine;
   const near = inLine.filter((a) => ['start', 'first', 'off'].includes(a.act));
+  const bar = t.off && offBar(t, props.name, props.now);
   return (
     <section className="bd-detail" aria-label={t.title}>
       {props.onClose && (
@@ -992,51 +1144,62 @@ function ThingDetail(props: {
               )}
             </div>
           )}
-          {!t.moving && (
-            <Acts
-              list={
-                t.settled
-                  ? [...main, ...more.filter((c) => c.act === 'open')]
-                  : main
-              }
-              onAct={props.onAct}
-            >
-              {near.map((a, i) => (
-                <button
-                  key={a.act}
-                  className={`btn ${i === 0 ? 'primary' : 'secondary'}`}
-                  disabled={waits.busy}
-                  onClick={() => void waits.act(a.act)}
-                >
-                  {a.label}
-                </button>
-              ))}
-              {place === 'finished' && props.online && (
-                <EndButton
-                  act="done"
-                  name={t.title}
-                  onEnd={props.onEnd}
-                  onError={setNotDone}
-                />
-              )}
-              <button
-                className="hbtn icon plain"
-                aria-label="更多"
-                aria-haspopup="menu"
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setMenu({ x: r.left, y: r.bottom + 4 });
-                }}
-              >
-                <Icon name="more" />
-              </button>
-            </Acts>
+          {bar && !props.ended && (
+            <div className="bd-offbar" role="note">
+              <b>
+                <i className="nd hollow" />
+                {bar.title}，{bar.until}
+              </b>
+              <span>{bar.text}</span>
+            </div>
           )}
-          {t.settled && <p className="bd-say">{backNote(t)}</p>}
-          {place === 'finished' && (
-            <p className="bd-say">
-              {props.online ? `${endedText.before}。` : awayToEnd('done')}
-            </p>
+          {!bar && !t.moving && (
+            <>
+              <Acts
+                list={
+                  t.settled
+                    ? [...main, ...more.filter((c) => c.act === 'open')]
+                    : main
+                }
+                onAct={props.onAct}
+              >
+                {near.map((a, i) => (
+                  <button
+                    key={a.act}
+                    className={`btn ${i === 0 ? 'primary' : 'secondary'}`}
+                    disabled={waits.busy}
+                    onClick={() => void waits.act(a.act)}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+                {place === 'finished' && props.online && (
+                  <EndButton
+                    act="done"
+                    name={t.title}
+                    onEnd={props.onEnd}
+                    onError={setNotDone}
+                  />
+                )}
+                <button
+                  className="hbtn icon plain"
+                  aria-label="更多"
+                  aria-haspopup="menu"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setMenu({ x: r.left, y: r.bottom + 4 });
+                  }}
+                >
+                  <Icon name="more" />
+                </button>
+              </Acts>
+              {t.settled && <p className="bd-say">{backNote(t)}</p>}
+              {place === 'finished' && (
+                <p className="bd-say">
+                  {props.online ? `${endedText.before}。` : awayToEnd('done')}
+                </p>
+              )}
+            </>
           )}
           {begin && (
             <p
@@ -1081,18 +1244,21 @@ function ThingDetail(props: {
             {error}
           </div>
         )}
-        <div className="bd-quick">
-          {quickAsks(t).map((q) => (
-            <button key={q} disabled={thinking} onClick={() => void ask(q)}>
-              {q}
-            </button>
-          ))}
-        </div>
-        <div className="box">
+        {!t.off && (
+          <div className="bd-quick">
+            {quickAsks(t).map((q) => (
+              <button key={q} disabled={thinking} onClick={() => void ask(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className={`box${t.off ? ' no' : ''}`}>
           <input
             aria-label="接着聊这件事"
-            placeholder="接着聊这件事"
-            value={text}
+            placeholder={t.off ? askAway(t, props.name) : '接着聊这件事'}
+            disabled={!!t.off}
+            value={t.off ? '' : text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing)
@@ -1102,15 +1268,19 @@ function ThingDetail(props: {
           <button
             className="send"
             aria-label="问"
-            disabled={!text.trim() || thinking}
+            disabled={!text.trim() || thinking || !!t.off}
             onClick={() => void ask(text)}
           >
             <Icon name="up" size={16} />
           </button>
         </div>
-        <p>只是聊，不会开始做，也不改文件</p>
+        {t.off ? (
+          talk.length === 0 && <p>{talkAway}</p>
+        ) : (
+          <p>只是聊，不会开始做，也不改文件</p>
+        )}
       </div>
-      {menu && (
+      {menu && !t.off && (
         <Menu
           x={menu.x}
           y={menu.y}
@@ -1186,7 +1356,7 @@ function Progress({ t }: { t: Thing }) {
       ))}
       {doing && (
         <li className="on">
-          <span className="spin" />
+          {t.off ? <i className="bd-hol" /> : <span className="spin" />}
           {doing}
         </li>
       )}

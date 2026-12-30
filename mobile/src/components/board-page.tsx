@@ -7,6 +7,7 @@ import {
   columnNote,
   columns,
   columnsOf,
+  counted,
   doneDay,
   endActOf,
   endActs,
@@ -27,6 +28,19 @@ import {
   autosOf,
   waitOf,
 } from '@shared/board';
+import {
+  awayHead,
+  awayNotes,
+  type LongAway,
+  longAway,
+  offPlace,
+  offRow,
+  reachable,
+  seenAt,
+  wasText,
+  whereOf,
+} from '@shared/boardaway';
+import { noneThere, ownMachines } from '@shared/devices';
 import { endedSince, inPlace } from '@shared/ended';
 import { relativeTime } from '@shared/format';
 import { columnHead, handsIn, lineSum, offBoard } from '@shared/line';
@@ -123,16 +137,36 @@ export function BoardPage() {
   const hands = handsIn({ boards, categories, online: deviceOnline, tab: at });
   // What takes a place and is no thing on the board.
   const extra = offBoard(hands, boards, deviceName);
-  const line: Line = { lined: cols.lined, hands };
+  const line: Line = { lined: counted(cols.lined), hands };
   const lineSays = useSays(hands);
   const openHand = useOpenHand();
-  const head = headline(
-    columnsOf(shown),
-    at,
-    now,
-    notes.length > 0,
-    lineSum(hands),
-  );
+  const machines = ownMachines(devices ?? []);
+  // Until the devices are known, what is kept is all there is.
+  const allAway = devices
+    ? noneThere(machines)
+    : Object.keys(boards).length > 0;
+  const greys = allAway
+    ? []
+    : awayNotes({ boards, shown, name: deviceName, now });
+  const head = allAway
+    ? awayHead({ boards, shown, known: !!devices })
+    : headline(
+        columnsOf(shown),
+        at,
+        now,
+        notes.length + greys.length > 0,
+        lineSum(hands),
+      );
+  const longs = longAway(shown, deviceName, now);
+  // The phone is none of the computers, so each is named once there are two.
+  const whereIs = (t: Thing) =>
+    whereOf(t.device, {
+      self: false,
+      computers: machines.length,
+      name: deviceName,
+    });
+  const says = (t: Thing, note: string) =>
+    [whereIs(t) && `在「${whereIs(t)}」上`, note].filter(Boolean).join('，');
   const autos = autosOf(
     categories,
     Object.keys(boards).filter(deviceOnline),
@@ -154,22 +188,35 @@ export function BoardPage() {
   const long = readLong(cols.you, deviceOnline);
   const show = (t: Thing) => {
     const col = placeOf(t);
+    const cards = view === 'cards' && col !== 'later';
+    if (t.off && !t.ended)
+      return cards ? (
+        <OffCard key={t.key} t={t} now={now} />
+      ) : (
+        <Row key={t.key} t={t} note={offRow(t, deviceName)} />
+      );
     if (col === 'lined')
-      return view === 'cards' ? (
+      return cards ? (
         <LinedCard key={t.key} t={t} line={line} />
       ) : (
-        <Row key={t.key} t={t} note={lineSays(t).text} bad={lineSays(t).bad} />
+        <Row
+          key={t.key}
+          t={t}
+          note={says(t, lineSays(t).text)}
+          bad={lineSays(t).bad}
+        />
       );
-    return view === 'cards' && col !== 'later' ? (
+    return cards ? (
       <Card
         key={t.key}
         t={t}
         kind={at === ALL ? kindOf(t, categories) : ''}
+        where={whereIs(t)}
         now={now}
         onAct={(a) => act(t, a)}
       />
     ) : (
-      <Row key={t.key} t={t} note={noteOf(t, now)} />
+      <Row key={t.key} t={t} note={says(t, noteOf(t, now))} />
     );
   };
   return (
@@ -248,13 +295,22 @@ export function BoardPage() {
             {head.sub}
           </Text>
         )}
+        {greys.map((n) => (
+          <View key={n} style={styles.grey}>
+            <Hollow top={6} />
+            <Text style={[styles.sub, styles.grow, { color: c.textSecondary }]}>
+              {n}
+            </Text>
+          </View>
+        ))}
         {notes.map((n) => (
           <Text key={n} style={[styles.sub, { color: c.textTertiary }]}>
             {n}
           </Text>
         ))}
         <StopCards line={line} onLook={openHand} />
-        {(autos.on.length > 0 || (autos.able && cols.next.length > 0)) && (
+        {(autos.on.length > 0 ||
+          (autos.able && counted(cols.next).length > 0)) && (
           <View style={styles.auto}>
             <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
               {autos.text || '可以让设备空闲时自己做“接下来”里普通的事'}
@@ -277,7 +333,7 @@ export function BoardPage() {
             {error}
           </Text>
         )}
-        {all.length === 0 && (
+        {all.length === 0 && !allAway && (
           <Text style={[styles.empty, { color: c.textTertiary }]}>
             想到什么要做的，点右上角的加号记下来。Agent
             发现该做的事，也会加到这里。
@@ -299,7 +355,7 @@ export function BoardPage() {
                     accessibilityRole="header"
                     style={[styles.heading, { color: c.textSecondary }]}
                   >
-                    {columns[col]} {count}
+                    {[columns[col], count].filter(Boolean).join(' ')}
                     {note && (
                       <Text style={[styles.aside, { color: c.textTertiary }]}>
                         {'  '}
@@ -328,6 +384,9 @@ export function BoardPage() {
             )
           );
         })}
+        {longs.map((l) => (
+          <LongRow key={l.device} l={l} />
+        ))}
         {cols.done.length > 0 && (
           <Pressable
             accessibilityRole="button"
@@ -358,6 +417,87 @@ export function BoardPage() {
       {dialog}
       {adding && <AddThing onClose={() => setAdding(false)} />}
     </Page>
+  );
+}
+
+// Hollow is the mark of a device that is away, beside the first line of what is said about it.
+function Hollow({ top = 0 }: { top?: number }) {
+  const c = usePalette();
+  return (
+    <View
+      style={[styles.hollow, { borderColor: c.borderStrong, marginTop: top }]}
+    />
+  );
+}
+
+// LongRow is a computer that was not there for a week, with its things behind it.
+function LongRow({ l }: { l: LongAway }) {
+  const c = usePalette();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={[styles.long, { borderTopColor: c.separator }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${l.title}，${l.note}`}
+        onPress={() => setOpen(!open)}
+        style={({ pressed }) => [
+          styles.longHead,
+          { opacity: pressed ? 0.6 : 1 },
+        ]}
+      >
+        <Hollow />
+        <View style={styles.grow}>
+          <Text style={[styles.longTitle, { color: c.textSecondary }]}>
+            {l.title}
+          </Text>
+          <Text style={[styles.note, { color: c.textTertiary }]}>{l.note}</Text>
+        </View>
+        <View style={open && styles.turned}>
+          <Icon name="chevron" size={18} color={c.textTertiary} />
+        </View>
+      </Pressable>
+      {open && l.things.map((t) => <Row key={t.key} t={t} note={wasText(t)} />)}
+    </View>
+  );
+}
+
+// OffCard is how something was when its computer was last there (decision 0279).
+function OffCard({ t, now }: { t: Thing; now: Date }) {
+  const c = usePalette();
+  const { deviceName } = useTaskStore();
+  const was = wasText(t);
+  const place = [
+    offPlace(t, deviceName),
+    t.off && `${seenAt(t.off, now)} 看到的`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[t.title, was, place].join('，')}
+      onPress={() => openThing(t)}
+      style={[styles.card, styles.off, { borderColor: c.separator }]}
+    >
+      <View>
+        <Text style={[styles.rowTitle, { color: c.textSecondary }]}>
+          {t.title}
+        </Text>
+        <Text
+          numberOfLines={3}
+          style={[styles.says, { color: c.textTertiary }]}
+        >
+          {was}
+        </Text>
+      </View>
+      <View style={styles.offFoot}>
+        <Hollow top={6} />
+        <Text style={[styles.note, styles.grow, { color: c.textTertiary }]}>
+          {place}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -400,8 +540,8 @@ function Row(
         <Text
           style={[
             styles.rowTitle,
-            quiet && styles.plain,
-            { color: quiet ? c.textSecondary : c.text },
+            (quiet || props.t?.off) && styles.plain,
+            { color: quiet || props.t?.off ? c.textSecondary : c.text },
           ]}
         >
           {title}
@@ -431,7 +571,7 @@ function Row(
 // takes less room.
 function FinishedCard({ t, now }: { t: Thing; now: Date }) {
   const c = usePalette();
-  const online = useTaskStore().deviceOnline(t.device);
+  const online = reachable(t, useTaskStore().deviceOnline);
   const { busy, error, run } = useEnding(t);
   const act = endActOf(t);
   const says =
@@ -503,6 +643,7 @@ function FinishedCard({ t, now }: { t: Thing; now: Date }) {
 function Card(props: {
   t: Thing;
   kind: string;
+  where: string;
   now: Date;
   onAct(a: BoardAct): void;
 }) {
@@ -565,7 +706,7 @@ function Card(props: {
       </Pressable>
       {place !== 'now' && <Acts t={t} onAct={props.onAct} />}
       <Text style={[styles.note, { color: c.textTertiary }]}>
-        {[props.kind, originOf(t), relativeTime(t.updated_at, now)]
+        {[props.where, props.kind, originOf(t), relativeTime(t.updated_at, now)]
           .filter(Boolean)
           .join(' · ')}
       </Text>
@@ -893,6 +1034,20 @@ const styles = StyleSheet.create({
   plain: { fontWeight: '400' },
   cardTitle: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
   says: { fontSize: 14, lineHeight: 21, marginTop: 2 },
+  off: { borderWidth: StyleSheet.hairlineWidth },
+  offFoot: { flexDirection: 'row', gap: 6 },
+  grey: { flexDirection: 'row', gap: 6, marginTop: 4 },
+  hollow: { width: 8, height: 8, borderWidth: 1, borderRadius: 4 },
+  long: { marginTop: space.md, borderTopWidth: StyleSheet.hairlineWidth },
+  longHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 60,
+    paddingVertical: space.sm,
+  },
+  longTitle: { fontSize: 15, lineHeight: 21, fontWeight: '500' },
+  turned: { transform: [{ rotate: '90deg' }] },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   act: { minHeight: 44, paddingHorizontal: space.lg },
   done: {

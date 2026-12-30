@@ -474,6 +474,38 @@ describe('something for a project another device has', () => {
   });
 });
 
+describe('something on its way to a device that is away', () => {
+  const at = ago(1);
+  const moving = {
+    device_id: 'd1',
+    task_id: 't_1',
+    at,
+    device: '客厅电脑',
+    unsure: true,
+  };
+  const here = todo({ moving });
+  const there = todo({ state: 'doing', column: 'now', came: 't_1' });
+
+  it('stays on the board, though the other one had it when it was last seen', () => {
+    const shown = things({
+      '': { todos: [here] },
+      d1: { todos: [there], off: { at } },
+    });
+    expect(shown.map((t) => t.device)).toEqual(['']);
+    expect(noteOf(shown[0], now)).toBe('正在交给「客厅电脑」，断开了');
+  });
+
+  it('is where it arrived once that is there again, also when this one is not', () => {
+    const boards = { '': { todos: [here] }, d1: { todos: [there] } };
+    expect(things(boards).map((t) => t.device)).toEqual(['d1']);
+    expect(
+      things({ ...boards, '': { todos: [here], off: { at } } }).map(
+        (t) => t.device,
+      ),
+    ).toEqual(['d1']);
+  });
+});
+
 describe('something the user begins on another device', () => {
   const info = (over: object) => ({ hands_todos: true, ...over }) as Info;
   const from = { id: '', name: '书房电脑', info: info({}) };

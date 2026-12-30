@@ -5,7 +5,13 @@ import {
   tooOld,
 } from '@shared/deletion';
 import { deviceOrder } from '@shared/devices';
-import { type Boards, placeOf, taskPlaces, type Thing } from '@shared/board';
+import {
+  type Boards,
+  kindOf,
+  placeOf,
+  taskPlaces,
+  type Thing,
+} from '@shared/board';
 import type { Ended } from '@shared/ended';
 import type { DeviceCategories } from '@shared/bosses';
 import type { HistoryStatus } from '@shared/history';
@@ -205,16 +211,32 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     devices,
     state.tasks,
   );
+  const user = useUser();
   const {
     boards,
     failed: boardsFailed,
     ended,
     putTodo,
-  } = useBoards(client, devices, state.boards);
+    names: boardNames,
+    forgetBoards,
+  } = useBoards({
+    client,
+    devices,
+    heard: polled,
+    moved: state.boards,
+    user,
+    kind: (t) => kindOf(t, categories),
+  });
   const account = useAccount();
   const me = account?.account?.user_id ?? '';
-  const user = useUser();
   const { seen, see, dismiss, changing } = useSeen(user);
+  const forgetAll = useCallback(
+    (left: string[]) => {
+      forget(left);
+      forgetBoards(left);
+    },
+    [forget, forgetBoards],
+  );
   const { names, listed } = useLastSeen({
     user,
     client,
@@ -229,14 +251,15 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       return thing && placeOf(thing) === 'finished';
     },
     dispatch,
-    forget,
+    boards,
+    forget: forgetAll,
   });
   const deviceName = useCallback(
     (id: string) =>
       devices?.find((d) => d.info.device_id === id)?.info.name ??
       names[id] ??
-      id,
-    [devices, names],
+      (boardNames[id] || id),
+    [devices, names, boardNames],
   );
   const deviceOnline = useCallback(
     (id: string) => !!devices?.some((d) => d.info.device_id === id && d.online),
