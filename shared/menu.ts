@@ -15,6 +15,8 @@ export type MenuItem = {
   checked?: boolean;
   // Opens another menu beside this one instead of doing something.
   sub?: MenuItem[];
+  // A line sets it apart from what is above it.
+  apart?: boolean;
 };
 
 export type MenuEntry = MenuItem | { heading: string } | { note: string };

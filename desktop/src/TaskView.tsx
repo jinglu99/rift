@@ -1253,7 +1253,9 @@ function BlockView({
         />
       );
     case 'handed':
-      return <Handed key={b.key} ids={b.ids} device={device ?? ''} />;
+      return (
+        <Handed key={b.key} ids={b.ids} lined={b.lined} device={device ?? ''} />
+      );
     case 'say':
       if (boss)
         return (
@@ -3520,6 +3522,7 @@ export function TaskView(props: {
             (props.bossSide ? (
               <BossPanel
                 side={props.bossSide}
+                onTodo={props.onTodo}
                 on={task.key}
                 blocked={disabled ? '设备离线' : ''}
                 onTalkAside={props.onTalkAside}

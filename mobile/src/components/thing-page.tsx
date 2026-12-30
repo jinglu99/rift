@@ -1,5 +1,10 @@
 import {
   actsOf,
+  ALL,
+  awayToEnd,
+  columnsOf,
+  endActs,
+  endedText,
   finishedText,
   noteOf,
   originOf,
@@ -11,6 +16,8 @@ import {
   thingKey,
   things,
 } from '@shared/board';
+import { isEnded } from '@shared/ended';
+import { askedBy, handsIn, lineActs } from '@shared/line';
 import { routes } from '@shared/routes';
 import type { Todo, TodoTalk } from '@shared/types';
 import { router } from 'expo-router';
@@ -33,9 +40,11 @@ import {
 } from 'react-native';
 
 import { Acts } from '@/components/board-page';
-import { useBoardActs } from '@/components/board-parts';
+import { EndedNote, useBoardActs, useEnding } from '@/components/board-parts';
+import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
+import { Asked, type Line, LineSteps, useLine } from '@/components/line';
 import { Field } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
 import { Sheet, SheetItem } from '@/components/sheet';
@@ -54,7 +63,8 @@ import { usePalette } from '@/theme/use-palette';
 export function ThingPage(props: { device: string; id: string }) {
   const { id } = props;
   const c = usePalette();
-  const { boards, deviceName, deviceOnline, order, state } = useTaskStore();
+  const { boards, categories, deviceName, deviceOnline, ended, order, state } =
+    useTaskStore();
   const now = useNow();
   const t = useMemo(
     () => thingAt(things(boards), thingKey(props.device, id)),
@@ -66,7 +76,17 @@ export function ThingPage(props: { device: string; id: string }) {
   const shown = t ?? last;
   // It may have gone to another one while it is open.
   const device = shown?.device ?? props.device;
+  const online = deviceOnline(device);
   const { act, dialog, error } = useBoardActs(goBack);
+  const ending = useEnding(shown);
+  const waits = useLine(shown);
+  const line = useMemo<Line>(
+    () => ({
+      lined: columnsOf(things(boards)).lined,
+      hands: handsIn({ boards, categories, online: deviceOnline, tab: ALL }),
+    }),
+    [boards, categories, deviceOnline],
+  );
   const ask = useAsk();
   const talk = useRead<TodoTalk[]>(routes.todoTalk(device, id));
   const { reload } = talk;
@@ -104,6 +124,10 @@ export function ThingPage(props: { device: string; id: string }) {
     );
   const place = placeOf(shown);
   const { more } = actsOf(shown);
+  const inLine =
+    place === 'lined' && online ? lineActs(shown, line.lined, line.hands) : [];
+  const [begin] = inLine;
+  const near = inLine.filter((a) => ['start', 'first', 'off'].includes(a.act));
   return (
     <Page>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
@@ -150,6 +174,11 @@ export function ThingPage(props: { device: string; id: string }) {
           {(place === 'now' || place === 'finished') && (
             <Progress t={shown} note={noteOf(shown, now)} />
           )}
+          {place === 'lined' ? (
+            <LineSteps t={shown} line={line} says={waits.says} />
+          ) : (
+            <Asked t={shown} who={askedBy(shown)} />
+          )}
           {place === 'finished' && !!shown.result && (
             <ForBoss text={shown.result} />
           )}
@@ -164,7 +193,58 @@ export function ThingPage(props: { device: string; id: string }) {
               </Text>
             </Pressable>
           ))}
-          <Acts t={shown} onAct={(a) => act(shown, a)} />
+          {isEnded(ended, shown) && (
+            <EndedNote
+              t={shown}
+              online={online}
+              busy={ending.busy}
+              onUndo={() => void ending.run('next')}
+            />
+          )}
+          <Acts t={shown} onAct={(a) => act(shown, a)}>
+            {near.map((a, i) => (
+              <Button
+                key={a.act}
+                label={a.label}
+                primary={i === 0}
+                disabled={waits.busy}
+                onPress={() => void waits.act(a.act)}
+                style={styles.end}
+              />
+            ))}
+            {place === 'finished' && online && (
+              <Button
+                label={endActs.done.label}
+                disabled={ending.busy}
+                onPress={() => void ending.run('done')}
+                style={styles.end}
+              />
+            )}
+          </Acts>
+          {place === 'finished' && (
+            <Text style={[styles.small, { color: c.textTertiary }]}>
+              {online ? `${endedText.before}。` : awayToEnd('done')}
+            </Text>
+          )}
+          {begin && (
+            <Text
+              accessibilityRole={waits.error ? 'alert' : undefined}
+              style={[
+                styles.small,
+                { color: waits.error ? c.textError : c.textTertiary },
+              ]}
+            >
+              {waits.error || `「${begin.label}」${begin.note}。`}
+            </Text>
+          )}
+          {ending.error !== '' && (
+            <Text
+              accessibilityRole="alert"
+              style={[styles.small, { color: c.textError }]}
+            >
+              {ending.error}
+            </Text>
+          )}
           {error !== '' && (
             <Text
               accessibilityRole="alert"
@@ -268,6 +348,18 @@ export function ThingPage(props: { device: string; id: string }) {
               setEditing(true);
             }}
           />
+          {inLine
+            .filter((a) => !near.includes(a))
+            .map((a) => (
+              <SheetItem
+                key={a.act}
+                label={a.label}
+                onPress={() => {
+                  setMenu(false);
+                  void waits.act(a.act);
+                }}
+              />
+            ))}
           {more.map((m) => (
             <SheetItem
               key={m.act}
@@ -283,6 +375,7 @@ export function ThingPage(props: { device: string; id: string }) {
       )}
       {editing && <EditThing t={shown} onClose={() => setEditing(false)} />}
       {dialog}
+      {waits.dialog}
     </Page>
   );
 }
@@ -394,6 +487,7 @@ function ForBoss({ text }: { text: string }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  end: { minHeight: 44 },
   pad: { padding: 20 },
   body: {
     width: '100%',

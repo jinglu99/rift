@@ -1,8 +1,11 @@
 package claude
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"rift/internal/agent"
@@ -59,5 +62,37 @@ func TestHasRecord(t *testing.T) {
 	}
 	if _, err := (&Adapter{}).HasRecord(agent.SessionSpec{SessionID: id, BaseEnv: []string{"CLAUDE_CONFIG_DIR=" + broken}}); err == nil {
 		t.Error("a folder that cannot be read says that there is none")
+	}
+}
+
+func TestReadRecord(t *testing.T) {
+	const id = "11111111-2222-4333-8444-555555555555"
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude", "projects", "-some-where")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	shell := `{"type":"mode","mode":"normal","sessionId":"` + id + `"}` + "\n"
+	for _, c := range []struct {
+		name, file string
+		some       bool
+		held       []string
+	}{
+		{"only the id is taken", shell, false, nil},
+		{"with messages", shell + `{"type":"file-history-snapshot","messageId":"m0"}
+{"parentUuid":"m1","type":"user","message":{"content":"` + strings.Repeat("x", 3<<20) + `"},"uuid":"m2"}
+{"type":"queue-operation","content":"said later"}
+{"type":"attachment","uuid":"m3","attachment":{"source_uuid":"m4"}}`, true, []string{"m2", "m4"}},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(c.file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		held, some, err := (&Adapter{}).ReadRecord(agent.SessionSpec{SessionID: id, BaseEnv: []string{"HOME=" + home}}, "", "m0", "m1", "m2", "m4", "m5")
+		if err != nil || some != c.some || !slices.Equal(slices.Sorted(maps.Keys(held)), c.held) {
+			t.Errorf("%s: %v %v %v", c.name, held, some, err)
+		}
+	}
+	if held, some, err := (&Adapter{}).ReadRecord(agent.SessionSpec{SessionID: "another", BaseEnv: []string{"HOME=" + home}}, "m2"); err != nil || some || len(held) > 0 {
+		t.Errorf("one that is not there: %v %v %v", held, some, err)
 	}
 }

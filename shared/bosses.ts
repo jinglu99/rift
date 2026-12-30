@@ -164,12 +164,15 @@ export const bossFor = (
 };
 
 // bossNote is the line below a boss's name.
-export function bossNote(b: Boss & { finished?: number }): string {
+export function bossNote(
+  b: Boss & { finished?: number; stopped?: boolean; lined?: unknown[] },
+): string {
   const parts = [
     b.waiting && `${b.waiting} 件等你`,
-    b.running && `${b.running} 件在做`,
+    b.stopped ? '排队停下了' : b.running && `${b.running} 件在做`,
   ].filter(Boolean);
   if (parts.length) return parts.join('，');
+  if (b.lined?.length) return `${b.lined.length} 件在排队`;
   if (b.finished) return `${b.finished} 件已完成，等检查`;
   return b.task.status === 'running' ? '正在安排' : '没有在做的事';
 }

@@ -20,6 +20,9 @@ import kotlin.concurrent.thread
 private const val LINK = "link"
 private const val TASKS = "tasks"
 
+// As AboutLine in internal/mobilenode.
+private const val LINE = "line"
+
 // The one node of the process, shared by the screens and the service that outlives them.
 object SharedNode {
   private var node: Node? = null
@@ -63,7 +66,7 @@ object Watch {
   fun start(ctx: Context) {
     channels(ctx)
     SharedNode.get(ctx).watch(object : Listener {
-      override fun onChange(device: String, task: String, title: String, body: String) {
+      override fun onChange(device: String, task: String, about: String, title: String, body: String) {
         // It opens at what the task asks of the user, if anything (taskHref).
         val path = "task/${Uri.encode(device)}/${Uri.encode(task)}?at=asked"
         val n = Notification.Builder(ctx, TASKS)
@@ -73,12 +76,15 @@ object Watch {
           .setAutoCancel(true)
           .setContentIntent(open(ctx, path))
           .build()
-        manager(ctx).notify("$device/$task", 0, n)
+        manager(ctx).notify(tag("$device/$task", about), 0, n)
       }
     })
   }
 
-  fun dismiss(ctx: Context, key: String) = manager(ctx).cancel(key, 0)
+  // What a task is told of twice for different reasons stands side by side.
+  private fun tag(key: String, about: String) = if (about.isEmpty()) key else "$key#$about"
+
+  fun dismiss(ctx: Context, key: String) = listOf("", LINE).forEach { manager(ctx).cancel(tag(key, it), 0) }
 
   // Off the lock screen: only the notification itself can say so, the system drops it from a channel (decision 0258).
   fun standing(ctx: Context): Notification = quiet(ctx)

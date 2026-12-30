@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type Boards, inTurn, withTodo } from '../../shared/board';
+import { type Boards, inTurn, type Thing, withTodo } from '../../shared/board';
 import { tooOld } from '../../shared/deletion';
 import { ownMachines } from '../../shared/devices';
+import { type Ended, withEnded } from '../../shared/ended';
 import type { Device, Todo } from '../../shared/types';
 import { isWeb } from './platform';
 
 // useBoards keeps the boards of the user's own devices. One is read when its device comes online and whenever riftd says
-// that it changed; put takes in what a device answered to a change. failed says why the last reading of one came to nothing.
+// that it changed; put takes in what a device answered to a change of a thing that was so. failed says why the last reading
+// of one came to nothing, and ended is what the user ended unchecked since the app began.
 export function useBoards(p: {
   connected: boolean;
   devices: Device[];
@@ -15,11 +17,13 @@ export function useBoards(p: {
 }): {
   boards: Boards;
   failed: Record<string, string>;
-  put: (device: string, t: Todo) => void;
+  ended: Ended;
+  put: (device: string, t: Todo, was?: Thing) => void;
 } {
   const { connected, devices, moved } = p;
   const [boards, setBoards] = useState<Boards>({});
   const [failed, setFailed] = useState<Record<string, string>>({});
+  const [ended, setEnded] = useState<Ended>({});
   const asked = useRef<Record<string, number>>({});
   const [ask] = useState(inTurn);
   const read = useCallback(
@@ -36,7 +40,8 @@ export function useBoards(p: {
     [ask],
   );
   const put = useCallback(
-    (device: string, t: Todo) => {
+    (device: string, t: Todo, was?: Thing) => {
+      if (was) setEnded((e) => withEnded(e, was, t));
       setBoards((b) => ({ ...b, [device]: withTodo(b[device], t) }));
       // What was asked before may not know of it yet.
       void read(device);
@@ -56,5 +61,5 @@ export function useBoards(p: {
     }
     asked.current = now;
   }, [connected, devices, moved, read]);
-  return { boards, failed, put };
+  return { boards, failed, ended, put };
 }

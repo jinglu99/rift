@@ -14,7 +14,8 @@ export function checkNote(v: unknown): Note | null {
   const title = clip(o.title, 200);
   const body = clip(o.body, 300);
   if (!key || !title || !body) return null;
-  return { key, title, body };
+  const tag = clip(o.tag, 310);
+  return { key, title, body, ...(tag ? { tag } : {}) };
 }
 
 type Shown = { on(event: 'click', fn: () => void): void; show(): void };

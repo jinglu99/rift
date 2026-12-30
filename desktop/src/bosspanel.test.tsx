@@ -9,8 +9,10 @@ import {
   panelTasks,
   sentLine,
   sentState,
+  splitPanel,
 } from '../../shared/bosspanel';
 import { bossWork } from '../../shared/bosswork';
+import type { Ended } from '../../shared/ended';
 import type { DeviceTask } from '../../shared/state';
 import type { CutOff, Event, Task, Todo } from '../../shared/types';
 import { OtherTasks } from './Bosses';
@@ -119,7 +121,7 @@ describe('the work in the page', () => {
     ]);
   });
 
-  it('has what the user stopped go on from here, and what is finished without a way to use it', () => {
+  it('has what the user stopped go on from here, and what is finished with a way to end it', () => {
     const stopped = ready('s', {
       wait: 'stopped',
       halt: { why: 'user' },
@@ -146,8 +148,87 @@ describe('the work in the page', () => {
       name: 'x',
       look: 'finished',
       text: '还不能用，检查完叫你',
+      act: { does: 'end', label: '结束' },
     });
     expect(bossNote({ ...b, ...w })).toBe('1 件已完成，等检查');
+  });
+
+  describe('what is finished', () => {
+    const many = (n: number, over: Over = {}) =>
+      Array.from({ length: n }, (_, i) =>
+        t(`f${i}`, { hours: i + 1, ...over }),
+      );
+    // The board of what those tasks do; those of over were ended by the user.
+    const board = (n: number, over: string[] = []): Boards => ({
+      '': {
+        todos: Array.from({ length: n }, (_, i) => ({
+          id: `x${i}`,
+          title: `事 ${i}`,
+          task_id: `f${i}`,
+          version: 1,
+          ...(over.includes(`f${i}`)
+            ? { state: 'done', column: 'done', shows: 'done', done_at: ago(0) }
+            : { state: 'doing', column: 'now', shows: 'finished' }),
+        })) as Todo[],
+      },
+    });
+    const ended = (...n: number[]): Ended =>
+      Object.fromEntries(
+        n.map((i) => [`x${i}`, { was: {} as never, at: ago(0) }]),
+      );
+    const given = (tasks: DeviceTask[], boards: Boards, e: Ended = {}) => {
+      const { b } = see(tasks);
+      const w = bossWork(b, boards, online, e);
+      const of = (here: Ended) => {
+        const p = panelTasks(w, here);
+        return [p.finished, p.more, p.done].map((l) => l.map((r) => r.task.id));
+      };
+      const says = (here: Ended) =>
+        panelTasks(w, here).finished.map((r) => {
+          const p = panelRow(r, {
+            boss: b,
+            online,
+            deviceName: () => '客厅电脑',
+            doing: () => '',
+            now,
+          });
+          return [p.look, p.text, p.act?.label];
+        });
+      return { of, says };
+    };
+
+    it('shows the last three, and the rest behind a line', () => {
+      expect(given(many(5), board(5)).of({})).toEqual([
+        ['f0', 'f1', 'f2'],
+        ['f3', 'f4'],
+        [],
+      ]);
+      expect(given(many(3), board(3)).of({})[1]).toEqual([]);
+    });
+
+    it('does not move while the user ends one after the other', () => {
+      const e = ended(1);
+      const { of, says } = given(many(5), board(5, ['f1']), e);
+      expect(of(e)).toEqual([['f0', 'f1', 'f2'], ['f3', 'f4'], []]);
+      expect(says(e)[1]).toEqual([
+        'ended',
+        '已结束，没检查过，未必能用',
+        '撤回',
+      ]);
+      // They come back later.
+      expect(of({})).toEqual([['f0', 'f2', 'f3'], ['f4'], ['f1']]);
+    });
+
+    it('cannot be ended while its device is away, and says so', () => {
+      const away = given(many(1, { on: 'away' }), board(1));
+      expect(away.says({})).toEqual([
+        ['finished', '在「客厅电脑」上，离线了，连上后才能结束', undefined],
+      ]);
+      const there = given(many(1, { on: 'd1' }), board(1));
+      expect(there.says({})).toEqual([
+        ['finished', '在「客厅电脑」上 · 还不能用，检查完叫你', '结束'],
+      ]);
+    });
   });
 
   it('says where it is done and which talk it is from', () => {
@@ -247,13 +328,19 @@ describe('the work in the page', () => {
 });
 
 describe('the talks in the page', () => {
-  const talks = (list: DeviceTask[], on = '', news: string[] = []) => {
+  const talks = (
+    list: DeviceTask[],
+    on = '',
+    news: string[] = [],
+    fits?: number,
+  ) => {
     const { b } = see(list);
     const s = panelTalks(b, {
       online,
       unseen: (x) => news.includes(x.id),
       now,
       on,
+      fits,
     });
     return {
       first: s.first.map((r) => [r.task.id, r.look, r.time]),
@@ -263,15 +350,28 @@ describe('the talks in the page', () => {
   };
   const day = 24;
 
-  it('has at most five, and none that rested for a week', () => {
-    const many = [1, 2, 3, 4, 5, 6].map((i) => talk(`t${i}`, { hours: i }));
-    const s = talks([...many, talk('old', { hours: 8 * day })]);
-    expect(s.first.map(([id]) => id)).toEqual(['t1', 't2', 't3', 't4', 't5']);
-    expect(s.rest).toEqual(['t6', 'old']);
-    expect(talks([talk('old', { hours: 8 * day })])).toMatchObject({
-      first: [],
-      rest: ['old'],
-    });
+  it('has as many as there is room for, however old, or else five', () => {
+    const many = [
+      ...[1, 2, 3, 4, 5, 6].map((i) => talk(`t${i}`, { hours: i })),
+      talk('old', { hours: 8 * day }),
+    ];
+    const first = (fits?: number) =>
+      talks(many, '', [], fits).first.map(([id]) => id);
+    expect(first()).toEqual(['t1', 't2', 't3', 't4', 't5']);
+    expect(first(2)).toEqual(['t1', 't2']);
+    expect(first(7)).toEqual([...first(), 't6', 'old']);
+    expect(talks(many, '', [], 6).rest).toEqual(['old']);
+  });
+
+  it('keeps what is new in sight even where there is no room for it', () => {
+    const s = talks(
+      [1, 2, 3, 4].map((i) => talk(`t${i}`, { hours: i })),
+      '',
+      ['t2', 't3', 't4'],
+      2,
+    );
+    expect(s.first.map(([id]) => id)).toEqual(['t2', 't3', 't4']);
+    expect(s.rest).toEqual(['t1']);
   });
 
   it('never puts away what is new, goes on, asks or is on screen', () => {
@@ -305,6 +405,56 @@ describe('the talks in the page', () => {
     expect(
       panelCall(w, panelTalks(b, { online, unseen: () => false, now })),
     ).toBeNull();
+  });
+});
+
+describe('how the page is divided', () => {
+  const sizes = {
+    room: 750,
+    tasks: 1000,
+    least: 144,
+    talks: 9,
+    talk: 34,
+    more: 32,
+    frame: 48,
+  };
+  const divide = (over: Partial<typeof sizes> = {}, at?: number) => {
+    const s = splitPanel({ ...sizes, ...over }, at);
+    return s && [s.tasks, s.fits];
+  };
+
+  it.each([
+    // 750 − 450 − 48 leaves 252: six talks, and the line that leads to the others.
+    ['much of both: the work takes six tenths', {}, [450, 6]],
+    ['little work: the talks come right below it', { tasks: 200 }, [200, 9]],
+    ['few talks: the work has what they leave', { talks: 2 }, [634, 2]],
+    ['little of both', { tasks: 200, talks: 2 }, [200, 2]],
+    ['as many talks as just fit', { talks: 7 }, [464, 7]],
+    ['a low window: two talks stay', { room: 270 }, [154, 2]],
+    ['no room for some of both', { room: 259 }, null],
+    ['one task needs less room', { room: 259, tasks: 92 }, [92, 2]],
+    ['one talk needs less room', { room: 230, talks: 1 }, [148, 1]],
+  ])('%s', (_, over, want) => {
+    expect(divide(over)).toEqual(want);
+  });
+
+  it('is where the user put it, whatever there is to show', () => {
+    expect(divide({}, 0.4)).toEqual([300, 9]);
+    expect(divide({ tasks: 200 }, 0.4)).toEqual([300, 9]);
+    expect(divide({ talks: 2 }, 0.4)).toEqual([300, 2]);
+    // With the window, by its share.
+    expect(divide({ room: 1000 }, 0.4)).toEqual([400, 9]);
+  });
+
+  it('keeps two of each in sight', () => {
+    expect(divide({}, 0.01)).toEqual([144, 9]);
+    expect(divide({}, 0.99)).toEqual([634, 2]);
+    expect(divide({ room: 259 }, 0.5)).toBeNull();
+    expect(splitPanel(sizes)).toMatchObject({ min: 144, max: 634 });
+  });
+
+  it('takes work of which nothing is known yet for much', () => {
+    expect(divide({ tasks: Infinity })).toEqual([450, 6]);
   });
 });
 
@@ -372,6 +522,7 @@ describe('BossPanel', () => {
             asks: () => undefined,
             onAct: () => {},
             settle: async () => null,
+            ended: {},
             goOn: async () => null,
             away: [],
           }}
@@ -379,6 +530,7 @@ describe('BossPanel', () => {
           on="talk"
           blocked={blocked}
           onTalkAside={() => {}}
+          onTodo={() => {}}
           onLeave={() => {}}
         />
       </OtherTasks.Provider>,

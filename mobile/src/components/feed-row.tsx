@@ -435,7 +435,7 @@ function BlockRow({
         />
       );
     case 'handed':
-      return <Handed ids={b.ids} device={ctx.device ?? ''} />;
+      return <Handed ids={b.ids} lined={b.lined} device={ctx.device ?? ''} />;
     case 'say':
       if (ctx.boss)
         return (

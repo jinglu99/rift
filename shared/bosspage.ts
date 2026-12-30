@@ -43,6 +43,12 @@ export const ownDevices = (devices: Device[], here: string): OwnDevice[] =>
     d,
   }));
 
+// queueSwitch is the user's own switch for what waits for room (decision 0270).
+export const queueSwitch = {
+  label: '排着队的，有空位就开始',
+  desc: '已经派了、因为满了没开始的。夜里也照常，只是不打扰你',
+};
+
 const knows = (list: Category[] | undefined): boolean =>
   !!list?.some((c) => c.bosses);
 

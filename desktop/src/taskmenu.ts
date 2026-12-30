@@ -6,6 +6,8 @@ import type { MenuEntry } from './Menu';
 export type TaskAction = Exclude<Choice, 'rename'>;
 
 const icons: Record<Choice, IconName> = {
+  end: 'check',
+  unend: 'rewind',
   read: 'check',
   pin: 'pin',
   unpin: 'pin-off',
@@ -22,21 +24,23 @@ export function taskMenu(
     me: string;
     online: boolean;
     unread?: number;
+    // Whether what it did can be ended, or that be taken back.
+    ending?: 'end' | 'unend';
     // Missing where the title cannot be changed in place.
     onRename?: () => void;
     onAct: (a: TaskAction) => void;
   },
 ): MenuEntry[] {
-  const choices = taskChoices(t, p.me, p.online, p.unread).filter(
+  const choices = taskChoices(t, p.me, p.online, p.unread, p.ending).filter(
     (c) => p.onRename || c.act !== 'rename',
   );
   const items = choices.map(
-    ({ act, label, off }): MenuEntry => ({
+    ({ act, label, off, note }): MenuEntry => ({
       label,
       icon: icons[act],
       danger: act === 'delete',
       disabled: off !== undefined,
-      hint: p.online ? off : undefined,
+      hint: p.online ? (off ?? note) : undefined,
       onPick: () => (act === 'rename' ? p.onRename?.() : p.onAct(act)),
     }),
   );

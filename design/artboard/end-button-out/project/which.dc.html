@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>哪些要放出来</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/board.css">
+<link rel="stylesheet" href="./css/panel.css">
+<link rel="stylesheet" href="./css/new.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1000px; height: 450px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--zoom: 1; position: relative; width: 1000px; height: 450px"><div class="stage"><h2 class="big">只放出“已完成”的，别的不动</h2><table class="tbl"><tr><th>在哪一栏</th><th>这次</th><th>为什么</th></tr><tr><td>已完成</td><td>放出来</td><td>用户就是在这里找不到怎么结束</td></tr><tr><td>正在做</td><td>不放</td><td>点了只是从任务板划掉，任务还在跑。想让它停，用“暂时不做”或“不做了”</td></tr><tr><td>停下的</td><td>不放</td><td>已经有“接着做”和“放回接下来”，再加一个就挤了；还在“更多”里</td></tr><tr><td>接下来</td><td>不放</td><td>还没开始，要的是“开始做”或“不做了”；还在“更多”里</td></tr><tr><td>做好等你看的</td><td>不变</td><td>还是“没问题”：你试过了，可以</td></tr><tr><td>几件一起结束</td><td>先不做</td><td>行不会跳，连着点就行；一键全结束，容易带上还想要的</td></tr></table></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":450}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
