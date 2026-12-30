@@ -1,4 +1,5 @@
-import { ALL, placeOf, things } from '@shared/board';
+import { ALL, counted, placeOf, things, waitingIn } from '@shared/board';
+import { noneThere, ownMachines } from '@shared/devices';
 import { relativeTime } from '@shared/format';
 import { handsIn, offBoard } from '@shared/line';
 import { isMuted } from '@shared/projectmenu';
@@ -169,21 +170,24 @@ export function Overview(props: {
 // BoardEntry leads to the board, and says how much of it waits.
 export function BoardEntry() {
   const c = usePalette();
-  const { boards, categories, deviceName, deviceOnline } = useTaskStore();
+  const { boards, categories, deviceName, deviceOnline, devices } =
+    useTaskStore();
   const { split } = usePanes();
   const tight = useTight();
   const all = things(boards);
   const hands = handsIn({ boards, categories, online: deviceOnline, tab: ALL });
-  const waiting = all.filter((t) => placeOf(t) === 'you').length;
+  const waiting = waitingIn(all);
+  const sure = counted(all);
   // As many as the board itself lists.
   const going =
-    all.filter((t) => placeOf(t) === 'now').length +
+    sure.filter((t) => placeOf(t) === 'now').length +
     offBoard(hands, boards, deviceName).length;
-  const finished = all.filter((t) => placeOf(t) === 'finished').length;
+  const finished = sure.filter((t) => placeOf(t) === 'finished').length;
   const says = [
     waiting && `${waiting} 件等你`,
     going && `${going} 件在做`,
     !waiting && !going && finished && `${finished} 件已完成，等检查`,
+    noneThere(ownMachines(devices ?? [])) && '电脑都离线了',
   ].filter(Boolean);
   // Nothing has a board yet, or could.
   if (!Object.keys(boards).length) return null;

@@ -8,6 +8,7 @@ import {
   settledText,
   type Thing,
 } from '../../shared/board';
+import { reachable, wentAway } from '../../shared/boardaway';
 import type { Todo, TodoAnswer } from '../../shared/types';
 import { AskThing } from './Board';
 import { OtherTasks } from './Bosses';
@@ -47,7 +48,7 @@ export function Asks(props: {
             key={t.key}
             t={t}
             open={open}
-            online={props.online(t.device)}
+            online={reachable(t, props.online)}
             where={t.ask?.device_id ? props.deviceName(t.device) : ''}
             onFlip={() => setFlipped((f) => ({ ...f, [t.key]: !open }))}
             onTodo={props.onTodo}
@@ -221,6 +222,7 @@ function AskCard(props: {
           title={`不批准「${t.title}」？`}
           onCancel={() => setDeclining(false)}
           onDone={async (note, day) => {
+            if (!props.online) return wentAway;
             const r = await window.rift.changeTodo(t.device, t.id, {
               version: t.version,
               state: 'later',

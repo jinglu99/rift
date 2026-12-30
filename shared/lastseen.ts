@@ -116,9 +116,9 @@ const quietly = async <T>(fn: () => T): Promise<Awaited<T> | null> => {
   }
 };
 
-// Keeper stores what this client last saw, for the account that is logged in. Without a store it keeps nothing: the web
-// may be open on somebody else's computer (decision 0130).
-export class Keeper {
+// Kept stores what this client last saw, for the account that is logged in. Without a store it keeps nothing: the web may
+// be open on somebody else's computer (decision 0130).
+export class Kept<T> {
   // Whose list has been read back: storing before that would replace it with what is known so far.
   private user = '';
   private turn = 0;
@@ -126,10 +126,14 @@ export class Keeper {
   private stored: string | null = null;
   private timer?: ReturnType<typeof setTimeout>;
 
-  constructor(private readonly store: Store | null) {}
+  constructor(
+    private readonly store: Store | null,
+    private readonly key: string,
+    private readonly read: (raw: string | null, user: string) => T | null,
+  ) {}
 
-  // open reads back the list of user; '' is nobody, whose list is deleted.
-  async open(user: string): Promise<LastSeen | null> {
+  // open reads back the list of user; '' is nobody, whose list is deleted, as is another account's.
+  async open(user: string): Promise<T | null> {
     const turn = ++this.turn;
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -138,15 +142,18 @@ export class Keeper {
     const { store } = this;
     if (!store) return null;
     if (!user) {
-      await quietly(() => store.removeItem(LAST_SEEN_KEY));
+      await quietly(() => store.removeItem(this.key));
       return null;
     }
-    const raw = await quietly(() => store.getItem(LAST_SEEN_KEY));
+    const raw = await quietly(() => store.getItem(this.key));
+    if (turn !== this.turn) return null;
+    const seen = this.read(raw, user);
+    if (raw && !seen) await quietly(() => store.removeItem(this.key));
     if (turn !== this.turn) return null;
     this.user = user;
-    this.stored = raw;
+    this.stored = seen ? raw : null;
     if (this.text) this.changed(this.text);
-    return unpack(raw, user);
+    return seen;
   }
 
   // changed stores what text gives a moment later, when more may have changed.
@@ -167,6 +174,13 @@ export class Keeper {
     const raw = this.text?.(this.user) ?? '';
     if (raw === this.stored) return;
     this.stored = raw;
-    void quietly(() => this.store?.setItem(LAST_SEEN_KEY, raw));
+    void quietly(() => this.store?.setItem(this.key, raw));
+  }
+}
+
+// Keeper is that for the lists of tasks and projects.
+export class Keeper extends Kept<LastSeen> {
+  constructor(store: Store | null) {
+    super(store, LAST_SEEN_KEY, unpack);
   }
 }

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from 'react';
 import { type EndAct, notEnded, type Thing } from '../../../shared/board';
+import { reachable } from '../../../shared/boardaway';
 import type { Boss } from '../../../shared/bosses';
 import {
   type Look,
@@ -332,7 +333,7 @@ function LinedRow(props: { t: Thing; line: Line; onOpen?: () => void }) {
   const { t, line } = props;
   const { act, busy, dialog, says, ...last } = useLine(t, line.onTodo);
   const { text, bad } = lineSays(t, line);
-  const online = line.online(t.device);
+  const online = reachable(t, line.online);
   const error = online && last.error;
   return (
     <div className="rp-row look-lined">

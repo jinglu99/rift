@@ -56,8 +56,12 @@ export function takenHow(
   if (!s) return undefined;
   const name = t.state === 'later' ? '怎么放下的' : '怎么结束的';
   const w = s.words;
-  if (!w)
-    return { name, text: '只有结论，没有要你定的，你看过后自动收走的。' };
+  if (!w && s.by === 'said')
+    return {
+      name,
+      text: `${s.boss || '总管'}按你说的话收走的，原话要等那台设备连上才看得到。`,
+    };
+  if (!w) return { name, text: '只有结论，没有要你定的，你看过后自动收走的。' };
   const chat = w.chat || s.boss || '总管';
   const at = clockTime(w.ts, now);
   return {
@@ -82,8 +86,7 @@ export const backNote = (t: Todo): string =>
     : `「${TAKE_BACK}」放回「${columns.next}」。`;
 
 export const awayToTakeBack = `离线了，连上后才能${TAKE_BACK}`;
-export const notTakenBack = (why: string): string =>
-  `没能${TAKE_BACK}：${why}`;
+export const notTakenBack = (why: string): string => `没能${TAKE_BACK}：${why}`;
 
 export type TakenNow = {
   note: SettledNote;
@@ -123,7 +126,7 @@ export function takenNow(
   }
   const by = thing.settled?.words;
   if (by?.seq === n.words.seq && by.chat_id === n.words.chat_id)
-    return p.online(thing.device)
+    return p.online(thing.device) && !thing.off
       ? { note: n, thing, state: to, back: true }
       : { note: n, thing, state: `${to}，${awayToTakeBack}`, back: false };
   const place = placeOf(thing);

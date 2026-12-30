@@ -2,6 +2,7 @@ import { askTool, planTool } from './ask';
 import {
   awayToEnd,
   columns,
+  counted,
   type EndAct,
   endActs,
   endedText,
@@ -10,6 +11,7 @@ import {
   type Thing,
   unchecked,
 } from './board';
+import { offRow } from './boardaway';
 import type { Boss } from './bosses';
 import { bossy } from './bosses';
 import type { BossRow, BossWork } from './bosswork';
@@ -45,7 +47,10 @@ export type PanelRow = {
   text: string;
   bad?: boolean;
   // What the user can do about it from the list; what it asks is answered in its conversation.
-  act?: { does: 'settle' | 'goOn' | 'open' | 'end' | 'undo' | 'takeBack'; label: string };
+  act?: {
+    does: 'settle' | 'goOn' | 'open' | 'end' | 'undo' | 'takeBack';
+    label: string;
+  };
 };
 
 export type About = {
@@ -82,6 +87,15 @@ export function panelRow(r: BossRow, p: About): PanelRow {
     text: [...place, text].filter(Boolean).join(' · '),
     ...more,
   });
+  const { about } = r;
+  if (about?.off && ['you', 'now'].includes(placeOf(about)))
+    return {
+      task,
+      name: r.name,
+      look: 'away',
+      text: offRow(about, p.deviceName),
+    };
+  const there = p.online(task.device) && !about?.off;
   if (!p.online(task.device) && task.status !== 'idle')
     return {
       task,
@@ -96,7 +110,7 @@ export function panelRow(r: BossRow, p: About): PanelRow {
   if (r.stage === 'finished' || r.ended) {
     const act: EndAct = r.ended ? 'next' : 'done';
     const look = r.ended ? 'ended' : 'finished';
-    if (!p.online(task.device))
+    if (!there)
       return {
         task,
         name: r.name,
@@ -110,10 +124,14 @@ export function panelRow(r: BossRow, p: About): PanelRow {
   if (r.about?.settled && (r.stage === 'later' || r.stage === 'over')) {
     const later = r.stage === 'later' && '暂时不做';
     const why = takenWhy(r.about);
-    return p.online(task.device)
-      ? says(later ? 'still' : 'done', [why, later].filter(Boolean).join('，'), {
-          act: { does: 'takeBack', label: TAKE_BACK },
-        })
+    return there
+      ? says(
+          later ? 'still' : 'done',
+          [why, later].filter(Boolean).join('，'),
+          {
+            act: { does: 'takeBack', label: TAKE_BACK },
+          },
+        )
       : says(later ? 'still' : 'done', `${why}，${awayToTakeBack}`);
   }
   if (r.stage === 'later') return says('still', '暂时不做');
@@ -185,8 +203,9 @@ export function panelTasks(
   );
   const yours = open.filter((r) => r.yours).length;
   const { hands, lined } = w;
+  const waits = counted(lined).length;
   const going =
-    hands && (hands.busy.length || lined.length)
+    hands && (hands.busy.length || waits)
       ? `${share(hands)} 在做`
       : w.running && `${w.running} 件在做`;
   return {
@@ -196,11 +215,7 @@ export function panelTasks(
     done: w.done.filter((r) => !bossy(r.task) && !stays(r)),
     lined,
     note:
-      [
-        yours && `${yours} 件等你`,
-        going,
-        lined.length > 0 && `${lined.length} 件排队`,
-      ]
+      [yours && `${yours} 件等你`, going, waits > 0 && `${waits} 件排队`]
         .filter(Boolean)
         .join('，') || (w.finished ? `${w.finished} 件已完成，等检查` : ''),
   };

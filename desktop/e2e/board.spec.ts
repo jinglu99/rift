@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { launch, openSettings, taskGroup } from './launch';
+import {
+  launch,
+  launchWeb,
+  loginWeb,
+  openSettings,
+  reloadToTasks,
+  riftdCall,
+  taskGroup,
+} from './launch';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -175,4 +183,95 @@ test('a category is told to begin by itself, and paused from the board', async (
   await expect(board).not.toContainText('今天做了');
   await openSettings(page, '总管');
   await expect(on).not.toBeChecked();
+});
+
+// Decision 0279.
+test('what is on a computer that went away stays in its column, grey and with nothing to press, until that is back', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  const box = await rig.network!.addDevice('box');
+  const add = async (socket: string, title: string) =>
+    (await riftdCall(socket, 'POST', '/v1/todos', { title, major: '花钱' }))
+      .data as { id: string; version: number };
+  await add(rig.socket, '这台的事');
+  const there = await add(box.socket, '那台的事');
+  const toBoard = async () => {
+    await page.getByRole('button', { name: /^任务板/ }).click();
+    await board.getByRole('radio', { name: '卡片' }).click();
+  };
+  const board = page.getByRole('main', { name: '任务板' });
+  const you = board.getByRole('region', { name: '等你' });
+  const card = you.getByRole('article').filter({ hasText: '那台的事' });
+  await toBoard();
+  await expect(card).toContainText('box · 你加的', { timeout: 20_000 });
+  await expect(card.getByRole('button', { name: '同意' })).toBeVisible();
+  await expect(page.getByLabel('2 件等你')).toBeVisible();
+
+  await box.stop();
+  const grey = async () => {
+    await expect(card).toContainText('box离线', { timeout: 60_000 });
+    await expect(card).toContainText('离线前：要你同意才开始');
+    await expect(card.getByRole('button')).toHaveCount(1);
+    await expect(
+      board.getByRole('heading', { name: '有 1 件事等你' }),
+    ).toBeVisible();
+    await expect(page.getByLabel('1 件等你')).toBeVisible();
+    await expect(board.getByRole('note').first()).toContainText(
+      '其中 1 件当时在等你，没算进这 1 件',
+    );
+  };
+  await grey();
+
+  await reloadToTasks(page);
+  await toBoard();
+  await grey();
+  await card.getByRole('button').click();
+  const thing = board.getByRole('region', { name: '那台的事' });
+  await expect(thing).toContainText('「box」离线了，连上后才能点「同意」');
+  await expect(thing.getByRole('button', { name: '同意' })).toHaveCount(0);
+  await expect(thing.getByLabel('接着聊这件事')).toBeDisabled();
+  await thing.getByRole('button', { name: '关上' }).click();
+
+  // It is as it is there now, not as it was.
+  await box.restart();
+  await riftdCall(box.socket, 'PATCH', `/v1/todos/${there.id}`, {
+    version: there.version,
+    title: '那台的事改过了',
+  });
+  await expect(
+    you.getByRole('article').filter({ hasText: '那台的事改过了' }),
+  ).toBeVisible({ timeout: 60_000 });
+  await expect(you.getByRole('article')).toHaveCount(2);
+  await expect(board.getByText(/离线/)).toHaveCount(0);
+});
+
+test('the web keeps nothing of a computer that went away', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box } = rig;
+  await riftdCall(box.socket, 'POST', '/v1/todos', {
+    title: '只在那台上的事',
+    major: '花钱',
+  });
+  await loginWeb(page);
+  await page.getByRole('button', { name: /^任务板/ }).click();
+  const board = page.getByRole('main', { name: '任务板' });
+  await board.getByRole('button', { name: /^只在那台上的事/ }).click();
+  await expect(
+    board.getByRole('region', { name: '只在那台上的事' }),
+  ).toBeVisible();
+  await box.stop();
+  await expect(
+    board.getByRole('heading', { name: '电脑都离线了' }),
+  ).toBeVisible({ timeout: 90_000 });
+  await expect(board.getByRole('note')).toHaveText(
+    '看不到「box」上的事：现在离线',
+  );
+  await expect(board.getByRole('status')).toHaveText(
+    '「box」离线了，连上后才能看这件事',
+  );
+  await expect(page.getByText('只在那台上的事')).toHaveCount(0);
+  const stored = await page.evaluate(() => JSON.stringify(localStorage));
+  expect(stored).not.toContain('只在那台上的事');
 });

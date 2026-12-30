@@ -22,10 +22,19 @@ export type Thing = Todo & {
   key: string;
   // It is over, and shows as it was before for as long as the user stays (decision 0273).
   ended?: boolean;
+  // Its device is away: this is how it was, and nothing can be done about it. kind is whose it was then (decision 0279).
+  off?: Off;
+  kind?: string;
 };
 
+// When a board was last seen. back is that its device is there again and has yet to say how it is now, and long that it
+// was not there for a week.
+export type Off = { at: string; back?: boolean; long?: boolean };
+
+export type Board = TodoList & { off?: Off; kinds?: Record<string, string> };
+
 // By device; missing until it has answered, or when it is too old to have a board.
-export type Boards = Record<string, TodoList | undefined>;
+export type Boards = Record<string, Board | undefined>;
 
 // Where a thing is on the board. What waits in line has a place of its own: a client from before has it among what is next
 // (decision 0270).
@@ -69,16 +78,32 @@ export const uncheckedTasks = (boards: Boards): Set<string> =>
 export const doingNow = (boards: Boards, task: string): string =>
   things(boards).find((t) => t.task_id === task)?.card?.doing ?? '';
 
-export const things = (boards: Boards): Thing[] =>
-  Object.entries(boards).flatMap(([device, list]) =>
-    (list?.todos ?? []).map((t) => ({
-      ...t,
-      // Only for a client that knows of no line.
-      ...(t.queue && forOthers(t.text) ? { text: '' } : {}),
-      device,
-      key: thingKey(device, t.id),
-    })),
+// things is all that is on the boards. What went from one device to another is on both while one of them is away: the one
+// that is there knows, or else the one that was seen last.
+export function things(boards: Boards): Thing[] {
+  const all = Object.entries(boards).flatMap(([device, list]) =>
+    (list?.todos ?? []).map((t): Thing => {
+      const kind = list?.kinds?.[t.id];
+      return {
+        ...t,
+        // Only for a client that knows of no line.
+        ...(t.queue && forOthers(t.text) ? { text: '' } : {}),
+        device,
+        key: thingKey(device, t.id),
+        ...(list?.off ? { off: list.off } : {}),
+        ...(kind ? { kind } : {}),
+      };
+    }),
   );
+  if (!all.some((t) => t.off)) return all;
+  const last = new Map<string, Thing>();
+  for (const t of all) {
+    const was = last.get(t.id);
+    if (!was || (was.off && (!t.off || was.off.at < t.off.at)))
+      last.set(t.id, t);
+  }
+  return all.filter((t) => !t.off || last.get(t.id) === t);
+}
 
 // placeOf is the column a thing is in. A riftd from before has what is finished among what is being done.
 export function placeOf(t: Todo): Place {
@@ -91,6 +116,13 @@ export function placeOf(t: Todo): Place {
         : t.column;
   return place === 'next' && isLined(t) ? 'lined' : place;
 }
+
+// Of a device that is away nobody knows how much there is now, so its things are in no count (decision 0279).
+export const counted = (list: Thing[]): Thing[] => list.filter((t) => !t.off);
+
+// waitingIn is how much of it waits for the user, the same in every place that says so.
+export const waitingIn = (list: Thing[]): number =>
+  counted(list).filter((t) => placeOf(t) === 'you').length;
 
 // waitOf is what a thing in the column 'you' waits for.
 export const waitOf = (t: Todo): TodoWait | 'replaced' =>
@@ -112,8 +144,12 @@ export const ALL = '';
 // The board is sorted by what kind of business it is about. Each device has categories of its own; those that are called
 // the same are one here.
 export function kindOf(t: Thing, categories: DeviceCategories): string {
-  const c = categories[t.device]?.find((c) => c.id === t.category_id);
-  return c && !c.off ? c.ways.name : OTHERS;
+  const find = (list?: Category[]) => list?.find((c) => c.id === t.category_id);
+  const c = find(categories[t.device]);
+  if (c || !t.off) return c && !c.off ? c.ways.name : OTHERS;
+  // Its device cannot say so now, and the others have the same categories.
+  const same = Object.values(categories).map(find).find(Boolean);
+  return same && !same.off ? same.ways.name : (t.kind ?? OTHERS);
 }
 
 export type Autos = {
@@ -157,16 +193,15 @@ export function tabsOf(list: Thing[], categories: DeviceCategories): Tab[] {
     for (const { ways, off } of cats ?? [])
       if (!off && !names.includes(ways.name)) names.push(ways.name);
   names.push(OTHERS);
-  const count = (of: Thing[]) => of.filter((t) => placeOf(t) === 'you').length;
   const tabs = names
     .map((name) => ({
       name,
       of: list.filter((t) => kindOf(t, categories) === name),
     }))
     .filter((k) => k.of.length > 0)
-    .map(({ name, of }) => ({ name, label: name, waiting: count(of) }));
+    .map(({ name, of }) => ({ name, label: name, waiting: waitingIn(of) }));
   if (tabs.length < 2) return [];
-  return [...tabs, { name: ALL, label: '全部', waiting: count(list) }];
+  return [...tabs, { name: ALL, label: '全部', waiting: waitingIn(list) }];
 }
 
 export const columns: Record<Place, string> = {
@@ -216,13 +251,20 @@ export function columnsOf(list: Thing[]): Record<Place, Thing[]> {
   const out = Object.fromEntries(
     order.map((c) => [c, [] as Thing[]]),
   ) as Record<Place, Thing[]>;
-  for (const t of list) out[placeOf(t)].push(t);
+  for (const t of list) {
+    const place = placeOf(t);
+    // What was over there is asked of the device, and one away for long has a line of its own.
+    if (!t.off || (place !== 'done' && !t.off.long)) out[place].push(t);
+  }
   const at = (s?: string) => (s ? Date.parse(s) : 0);
   out.you.sort((a, b) => at(a.updated_at) - at(b.updated_at));
   out.now.sort((a, b) => at(b.updated_at) - at(a.updated_at));
   out.finished.sort((a, b) => at(b.updated_at) - at(a.updated_at));
   out.lined.sort(lineOrder);
   out.done.sort((a, b) => at(b.done_at) - at(a.done_at));
+  // Behind what something can be done about.
+  for (const c of order)
+    out[c].sort((a, b) => Number(!!a.off) - Number(!!b.off));
   return out;
 }
 
@@ -240,6 +282,9 @@ export function headline(
   line?: { going: string; stopped: boolean },
 ): { title: string; sub: string } {
   const of = tab === ALL ? '' : tab;
+  cols = Object.fromEntries(
+    order.map((c) => [c, counted(cols[c])]),
+  ) as typeof cols;
   const today = cols.done.filter((t) => sameDay(t.done_at ?? '', now)).length;
   const rest = [
     line ? line.going : cols.now.length && `${cols.now.length} 件正在做`,
@@ -573,9 +618,7 @@ export function actsOf(t: Thing): {
         };
       return {
         main: [
-          ...(t.settled
-            ? [{ act: 'next' as const, label: TAKE_BACK }]
-            : []),
+          ...(t.settled ? [{ act: 'next' as const, label: TAKE_BACK }] : []),
           { act: 'back', label: '还有问题' },
         ],
         more: [...open, remove],
@@ -585,6 +628,8 @@ export function actsOf(t: Thing): {
 
 // changeFor is the change an act makes by itself; the others need more from the user, or are no change.
 export function changeFor(t: Thing, act: BoardAct): TodoChange | undefined {
+  // What the user looks at may have changed since.
+  if (t.off) return undefined;
   const version = t.version;
   switch (act) {
     case 'approve':
