@@ -51,6 +51,9 @@ type Info struct {
 	TellsProjects bool `json:"tells_projects,omitempty"`
 	// MakesProjects means that a boss can have a new project made on it (decision 0261).
 	MakesProjects bool `json:"makes_projects,omitempty"`
+	// Queues means that it keeps what a boss gives away while there is no room, and makes a task under the id it is told
+	// (decision 0270).
+	Queues bool `json:"queues,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

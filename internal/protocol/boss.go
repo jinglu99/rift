@@ -48,6 +48,8 @@ type WaysChange struct {
 	DropWish     string `json:"drop_wish,omitempty"`
 	// AddProject has the boss look after a project, by its path: as well, when that belongs to another.
 	AddProject string `json:"add_project,omitempty"`
+	// Queue has what waits for room go on beginning by itself, or stand still (decision 0270).
+	Queue *bool `json:"queue,omitempty"`
 }
 
 // Avatar is how a boss looks: a picture, else a character or two or an emoji on a color. With none of them it is the last
@@ -104,6 +106,8 @@ type Category struct {
 	Clean *AutoClean `json:"clean,omitempty"`
 	// CleanMore is what is cleaned beyond the usual; missing from a riftd that knows no such rules.
 	CleanMore *CleanMore `json:"clean_more,omitempty"`
+	// QueueOff means the user has what waits for room not begin by itself (decision 0270).
+	QueueOff bool `json:"queue_off,omitempty"`
 	// Clash means two devices changed those at the same time and the stricter is in force until the user has looked.
 	Clash bool `json:"clash,omitempty"`
 }
@@ -153,6 +157,8 @@ type BossRule struct {
 	Clean *CleanRule `json:"clean,omitempty"`
 	// CleanMore is missing until the user once changed it.
 	CleanMore *CleanMoreRule `json:"clean_more,omitempty"`
+	// Queue is missing until the user once stopped the line.
+	Queue *QueueRule `json:"queue,omitempty"`
 }
 
 // ReachMode is what happens before a boss writes to another.

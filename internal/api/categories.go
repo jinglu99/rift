@@ -65,6 +65,13 @@ func (s Services) mountCategories(mux *http.ServeMux) {
 			categoryReply(w, t, err)
 		}
 	}))
+	mux.Handle("POST /v1/categories/{id}/queue", ownerGuard(categoriesOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetQueueRequest
+		if decode(w, r, &req) {
+			h, err := s.Tasks.SetQueue(r.Context(), r.PathValue("id"), req.On)
+			categoryReply(w, h, err)
+		}
+	}))
 	mux.Handle("POST /v1/categories/{id}/chats", ownerGuard(categoriesOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		t, err := s.Tasks.StartBossChat(r.Context(), r.PathValue("id"))
 		categoryReply(w, t, err)

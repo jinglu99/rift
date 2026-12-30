@@ -67,6 +67,9 @@ type kept struct {
 	CleanN int64 `json:"clean_n,omitempty"`
 	// MoreN counts the changes of CleanMore.
 	MoreN int64 `json:"more_n,omitempty"`
+	// QueueN counts the changes of QueueOff; Stopped is what else holds up the line of the boss on this device.
+	QueueN  int64                `json:"queue_n,omitempty"`
+	Stopped []protocol.QueueStop `json:"stopped,omitempty"`
 }
 
 // Store holds the categories in categories.json.
@@ -443,6 +446,7 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 	was := rule(next[i])
 	ways, avatar := c.Ways, c.Avatar
 	c.Ways, c.Avatar, c.Clean, c.CleanMore, c.BossTaskID, c.HomeDeviceID, c.Bosses = next[i].Ways, next[i].Avatar, next[i].Clean, next[i].CleanMore, "", "", nil
+	c.QueueOff = next[i].QueueOff
 	next[i].Category = c
 	if s.setWays(&next[i], ways) {
 		defer s.nudge()

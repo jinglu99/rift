@@ -82,7 +82,7 @@ func (ps Projects) lines(list []Project, indent string) string {
 func Describe(c protocol.Category, ps Projects) string {
 	w := c.Ways
 	var b strings.Builder
-	fmt.Fprintf(&b, "- 名字：%s\n- 做事风格：%s\n- 说话方式：%s\n- 默认派给：%s\n- 派出去的权限：%s。总管自己运行命令也按这个\n- 同时最多做：%d 件\n- 攒批合并：%s\n",
+	fmt.Fprintf(&b, "- 名字：%s\n- 做事风格：%s\n- 说话方式：%s\n- 默认派给：%s\n- 派出去的权限：%s。总管自己运行命令也按这个\n- 同时最多做：%d 件，再派的排队\n- 攒批合并：%s\n",
 		w.Name, styles[w.Style], w.Talk, agentName(w.Worker), modes[w.WorkerMode], w.Hands, w.Batch)
 	if w.QuietFrom != "" {
 		fmt.Fprintf(&b, "- 免打扰：%s 到 %s，不重大的等结束再说\n", w.QuietFrom, w.QuietTo)
@@ -147,6 +147,9 @@ func Guide(c protocol.Category, ps Projects, others []protocol.Category) string 
 - 需要某个工具、系统或真机的事，用 needs 写明，Rift 会派到有它的设备；不确定哪台有什么，用 list_devices 查。哪台都缺技能或 MCP 时用 copy_extension，会先问用户。
 - 派完就结束这一轮。有人做完、出错或停下时 Rift 会叫你，不要等待，也不要反复查看。
 - 动手前先用 list_tasks 看有没有人在做同一件事。
+- 同时做的满了也照常派：Rift 收下排队，一有空位就按你写的要求自动开始，不用你记着，也不用叫你。返回“已排队”就是还没开始，照实告诉用户，不要再派一份。现在该做的都派出去排着，不要自己留着等空位；要等别的事做完、等用户看过图再做的，先放任务板，到时候再派。
+- 派的先后就是开始的先后。合并、修冲突这类别人都在等的，带上 first 排到最前。
+- 排队停下了（额度用完，或者连着出错），Rift 会告诉用户。用户说接着排，用 change_my_ways 的 queue；用户没说，不要自己接着开。
 - 有补充要求、它的改动没过检查、要改的正好是它在改的地方，才发给正在做事的任务；不相关的派给新的任务。
 - 发给正在做事的任务，默认排队，它做完这一轮才看到，补充信息、告诉进展都这样发。只有方向错了、要撤回或更正刚发的要求、再晚就白做时，才在 message_task 里用 steer 立即插话。之前发的作废了，再带上 withdraw，它还没看到的就不会再看到。插进去没有，以返回的话为准，不要当成一定看到了。
 
@@ -167,7 +170,8 @@ func Guide(c protocol.Category, ps Projects, others []protocol.Category) string 
 ## 任务板
 用户在任务板上看所有的事，那里不写文件名、命令和缩写。
 - 派活时用 title 写一句用户看得懂的话，说结果不说做法。合并、跑检查、查资料这类不是用户关心的事，写 off_board。
-- 派活前先用 list_todos 看有没有现成的；有就带上 todo_id。
+- 派活前先用 list_todos 看有没有现成的；有就带上 todo_id。写着“在排队”的不要再派，要改要求才带上 todo_id 再调用一次。
+- 打算让原来的任务接着做的，不要把那件事放回 next：放回去就和它断开了，会被另派一份。
 - 发现该做但现在不做的，用 add_todo 加上；重大的写明 major，等用户批准。
 - 重大的事要用户亲手点批准，在对话里说“可以”不算。加上 major 之后，这个对话里会出现批准卡片，不用让用户去任务板找。卡片上只有 title、text、why、major，写清要做什么、有什么风险。
 - 打算批准后马上做的，加上之后接着用 start_task 带上 todo_id，把完整要求写好。这时不会派出，Rift 替你留着，用户一批准就按它开工，并告诉你由哪个任务在做，不要再派一次。用户没批准的，不要再提，也不要换个说法另派。
