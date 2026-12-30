@@ -308,7 +308,7 @@ func (m *Manager) heardThere(ctx context.Context, device, category string, rs []
 	if i < 0 || !devs[i].Online || !devs[i].Info.Settles {
 		return nil
 	}
-	c := protocol.HubCall{Caller: callerOf(rs[0].task, rs[0].kin, category, "")}
+	c := protocol.HubCall{Caller: m.callerOf(rs[0].task, rs[0].kin, category, "")}
 	for _, r := range rs {
 		c.Read = append(c.Read, r.task.ID)
 	}

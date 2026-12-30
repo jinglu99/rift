@@ -77,7 +77,7 @@ func (m *Manager) hubSettle(ctx context.Context, from protocol.Task, me kin, req
 	call := func(c protocol.HubCall) (protocol.HubAnswer, error) {
 		ctx, cancel := context.WithTimeout(ctx, doWait)
 		defer cancel()
-		c.Caller = callerOf(from, me, m.categoryOf(me), "")
+		c.Caller = m.callerOf(from, me, m.categoryOf(me), "")
 		return m.opt.Peers.Call(ctx, d.Info.DeviceID, c)
 	}
 	there, err := call(protocol.HubCall{Find: id})

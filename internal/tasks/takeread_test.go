@@ -559,7 +559,7 @@ func TestReadOfWorkOnAnotherDevice(t *testing.T) {
 
 	// Only what it was given may it ask about.
 	k, _ := b.m.kinship(there.x.TaskID)
-	call := protocol.HubCall{Caller: callerOf(protocol.Task{ID: there.x.TaskID, PermissionMode: protocol.PermissionAuto}, k, "work", ""), Read: []string{there.x.TaskID, "t_other"}}
+	call := protocol.HubCall{Caller: b.m.callerOf(protocol.Task{ID: there.x.TaskID, PermissionMode: protocol.PermissionAuto}, k, "work", ""), Read: []string{there.x.TaskID, "t_other"}}
 	if ans, err := a.m.HubCall(ctx, "d_box", call); err != nil || len(ans.Read) != 1 {
 		t.Errorf("%+v %v", ans, err)
 	}
