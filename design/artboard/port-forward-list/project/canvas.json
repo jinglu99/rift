@@ -31,8 +31,8 @@
       "name": "5 手机、iPad、网页版"
     },
     {
-      "id": "later",
-      "name": "6 以后再做"
+      "id": "add",
+      "name": "6 手动新加"
     }
   ],
   "boards": {
@@ -148,13 +148,37 @@
       "title": "网页版 · 入口位置一样，内容和 iPad 一样",
       "page": "phone"
     },
-    "later.dc.html": {
+    "add.dc.html": {
       "x": 0,
       "y": 0,
       "w": 1000,
-      "h": 420,
-      "title": "建议以后再做：手动新加一个转发",
-      "page": "later"
+      "h": 680,
+      "title": "电脑 · 点「新加」填两样，加好后列在它那台设备下面",
+      "page": "add"
+    },
+    "p-add.dc.html": {
+      "x": 1080,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "安卓 · 点右上角的加号",
+      "page": "add"
+    },
+    "p-added.dc.html": {
+      "x": 1550,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "安卓 · 加好了：手动加的点一下是复制地址",
+      "page": "add"
+    },
+    "add-errors.dc.html": {
+      "x": 0,
+      "y": 964,
+      "w": 1480,
+      "h": 720,
+      "title": "电脑 · 加不上时原因写在输入框下面，填的内容留着；下面一排是另外三种情况",
+      "page": "add"
     }
   },
   "order": [
@@ -172,7 +196,10 @@
     "p-confirm.dc.html",
     "p-ipad.dc.html",
     "web.dc.html",
-    "later.dc.html"
+    "add.dc.html",
+    "p-add.dc.html",
+    "p-added.dc.html",
+    "add-errors.dc.html"
   ],
   "notes": {},
   "designSystems": []
