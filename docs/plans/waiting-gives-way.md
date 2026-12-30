@@ -1,7 +1,7 @@
 # 等检查时也能收到消息，写明在等什么、等了多久
 
 > 更新：2026-12-30
-> 状态：后台和电脑、手机的界面都已写（决策 [0282](../decisions/0282-waiting-gives-way.md)）
+> 状态：后台和电脑、手机的界面都已写（决策 [0282](../decisions/0282-waiting-gives-way.md)）；负责人 2026-12-30 看过界面稿，说“可以”
 > 界面稿：`design/artboard/waiting-gives-way/`；接在 0.1.9（integrate/boss-batch-15）后面
 
 ## 1. 核实：转到后台以后会怎样
