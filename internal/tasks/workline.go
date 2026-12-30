@@ -97,6 +97,11 @@ func aheadOf(todos []protocol.Todo) map[string]int {
 	return out
 }
 
+// pending is whether another device was asked to make the task for t, and nobody knows yet whether it did.
+func pending(t protocol.Todo) bool {
+	return t.Queue != nil && t.Queue.DeviceID != "" && !t.Queue.Unsure
+}
+
 // leaveLine settles what is to become of what a boss wrote once t is no longer to begin by itself.
 func leaveLine(t *protocol.Todo) {
 	q := t.Queue
@@ -104,6 +109,8 @@ func leaveLine(t *protocol.Todo) {
 		return
 	}
 	switch {
+	case waitsForYes(*t) && pending(*t):
+		// Once the user agrees it is back in line, and that is found out first.
 	case waitsForYes(*t):
 		// It turned out to be major: it begins in these words once the user agrees.
 		s := q.Start
@@ -120,12 +127,6 @@ func leaveLine(t *protocol.Todo) {
 // ofBoss is whether a thing without a project here waits for the boss of a category.
 func ofBoss(t protocol.Todo, category string) bool {
 	return t.Project == "" && t.Queue != nil && category != "" && t.Queue.Start.Caller.CategoryID == category
-}
-
-// begun is something that began by itself, to see whether it breaks down at once.
-type begun struct {
-	category string
-	at       time.Time
 }
 
 // fillSoon has the line looked at. It takes no lock and never waits.
@@ -242,6 +243,9 @@ func (m *Manager) beginNext(ctx context.Context, c protocol.Category) (bool, err
 		if stopped(stops, m.sourceOf(from, c, t.Queue.Start.Request)) {
 			continue
 		}
+		m.lineMu.Lock()
+		m.tried[t.ID] = m.now()
+		m.lineMu.Unlock()
 		if err := m.beginLined(ctx, c, t, from, by, true); err != nil {
 			log.Printf("begin %s: %v", t.ID, err)
 		}
@@ -250,18 +254,13 @@ func (m *Manager) beginNext(ctx context.Context, c protocol.Category) (bool, err
 	return false, nil
 }
 
-// dueNow is whether to try t now, and notes that it was: what is stuck is tried again only after a while.
+// dueNow is whether to try t now: what could not begin is tried again only after a while, even when that could not be
+// noted.
 func (m *Manager) dueNow(t protocol.Todo) bool {
 	m.lineMu.Lock()
 	defer m.lineMu.Unlock()
-	if at, ok := m.tried[t.ID]; ok && (t.Queue.Stuck != "" || t.Queue.TaskID != "") && m.now().Sub(at) < m.opt.LineRetry {
-		return false
-	}
-	if t.Queue.Unsure {
-		return false
-	}
-	m.tried[t.ID] = m.now()
-	return true
+	at, ok := m.tried[t.ID]
+	return !t.Queue.Unsure && (!ok || m.now().Sub(at) >= m.opt.LineRetry)
 }
 
 // modelSource is whose model work goes to: an agent's own login, or a provider.
@@ -332,9 +331,14 @@ func (m *Manager) changeLined(ctx context.Context, id string, version int64, cha
 // beginLined begins t, whose turn it is, for from. Without auto the user has it begin at once, and hears themselves why it
 // cannot. Caller holds m.handMu.
 func (m *Manager) beginLined(ctx context.Context, c protocol.Category, t protocol.Todo, from protocol.Task, me kin, auto bool) error {
-	if t.Queue.DeviceID != "" && !t.Queue.Unsure {
+	if pending(t) {
 		if done, err := m.lookThere(ctx, c, t, from); done || err != nil {
 			return err
+		}
+	}
+	if auto {
+		if err := m.stillAtIt(ctx, t); err != nil {
+			return m.notBegun(ctx, t, from, err, auto)
 		}
 	}
 	id := "t_" + randHex(12)
@@ -355,13 +359,26 @@ func (m *Manager) beginLined(ctx context.Context, c protocol.Category, t protoco
 	}
 	req.Text += m.writtenAt(t.Queue.QueuedAt)
 	from.PermissionMode = boss.Stricter(cmp.Or(w.Mode, c.Ways.WorkerMode), c.Ways.WorkerMode)
+	if auto {
+		// Before it can break down.
+		m.setBegun(id)
+	}
 	out, err := m.giveAway(ctx, from, me, w.Said, req, inLine)
 	if err != nil {
+		m.lineMu.Lock()
+		delete(m.begun, id)
+		m.lineMu.Unlock()
 		return m.notBegun(ctx, t, from, err, auto)
 	}
 	task := id
-	if got := handed.FindStringSubmatch(out); got != nil {
-		task = got[1]
+	if got := handed.FindStringSubmatch(out); got != nil && got[1] != id {
+		// A Rift from before chose one of its own.
+		m.lineMu.Lock()
+		delete(m.begun, id)
+		m.lineMu.Unlock()
+		if task = got[1]; auto {
+			m.setBegun(task)
+		}
 	}
 	if req.OffBoard {
 		if err := m.opt.Store.DeleteTodo(ctx, t.ID); err != nil && !errors.Is(err, store.ErrNoTodo) {
@@ -370,8 +387,15 @@ func (m *Manager) beginLined(ctx context.Context, c protocol.Category, t protoco
 		t.State = protocol.TodoDropped
 		m.boardChanged(t)
 	}
-	m.didBegin(ctx, c, t, from.ID, task, auto)
+	m.didBegin(ctx, t, from.ID, task)
 	return nil
+}
+
+// setBegun notes that a task begins by itself now, to see whether it breaks down at once.
+func (m *Manager) setBegun(task string) {
+	m.lineMu.Lock()
+	defer m.lineMu.Unlock()
+	m.begun[task] = m.now()
 }
 
 // writtenAt goes after what was written a while ago.
@@ -384,12 +408,9 @@ func (m *Manager) writtenAt(stamp string) string {
 }
 
 // didBegin tells the conversation that gave t away that its turn came. Its agent is not woken for that.
-func (m *Manager) didBegin(ctx context.Context, c protocol.Category, t protocol.Todo, conv, task string, auto bool) {
+func (m *Manager) didBegin(ctx context.Context, t protocol.Todo, conv, task string) {
 	m.lineMu.Lock()
 	delete(m.tried, t.ID)
-	if auto {
-		m.begun[task] = begun{c.ID, m.now()}
-	}
 	m.lineMu.Unlock()
 	device := ""
 	if a, away, err := m.opt.Store.AwayTask(ctx, task); err == nil && away {
@@ -436,13 +457,14 @@ func (m *Manager) notBegun(ctx context.Context, t protocol.Todo, from protocol.T
 			return nil
 		}
 		// One that knows of no such ids cannot be asked about it later.
-		q.Unsure = !m.queuesThere(q.DeviceID)
+		q.Unsure = m.olderThere(q.DeviceID)
 		return nil
 	})
 	if err != nil {
 		return errors.Join(why, err)
 	}
-	if auto && !told && lined(now) {
+	// That nobody can tell is news even to one that heard of it: Rift does not look any more.
+	if auto && (!told || now.Queue.Unsure) && lined(now) {
 		m.tellStuck(ctx, now, from.ID)
 	}
 	return why
@@ -463,8 +485,9 @@ func (m *Manager) tellStuck(ctx context.Context, t protocol.Todo, conv string) {
 	m.rested(conv)
 }
 
-func (m *Manager) queuesThere(device string) bool {
-	return m.opt.Peers != nil && slices.ContainsFunc(m.opt.Peers.List(), func(d protocol.Device) bool { return d.Info.DeviceID == device && d.Info.Queues })
+// olderThere is whether device runs a Rift that makes no task under the id it is told. Of one that is off nothing is known.
+func (m *Manager) olderThere(device string) bool {
+	return slices.ContainsFunc(m.opt.Peers.List(), func(d protocol.Device) bool { return d.Info.DeviceID == device && d.Online && !d.Info.Queues })
 }
 
 // asksThere notes that device is about to be asked to make the task with id, so that a stop in between is not taken for a
@@ -502,10 +525,23 @@ func (m *Manager) lookThere(ctx context.Context, c protocol.Category, t protocol
 	if m.opt.Peers == nil {
 		return true, stuck("「" + name + "」现在连不上，还不知道开始了没有")
 	}
-	k, _ := m.kinship(from.ID)
-	cctx, cancel := context.WithTimeout(ctx, lookWait)
-	defer cancel()
-	ans, err := m.opt.Peers.Call(cctx, q.DeviceID, protocol.HubCall{Caller: callerOf(from, k, c.ID, ""), Find: q.TaskID})
+	// Word on it that came meanwhile says as much, even once that device has cleaned it up.
+	_, told, err := m.opt.Store.AwayTask(ctx, q.TaskID)
+	if err != nil {
+		return true, err
+	}
+	ans := protocol.HubAnswer{Found: told}
+	if !told {
+		if m.olderThere(q.DeviceID) {
+			// It chose an id of its own: nobody can tell.
+			unsure := &unsureError{&UserError{"「" + name + "」没有回应，还不知道开始了没有"}}
+			return true, m.notBegun(ctx, t, from, unsure, true)
+		}
+		k, _ := m.kinship(from.ID)
+		cctx, cancel := context.WithTimeout(ctx, lookWait)
+		defer cancel()
+		ans, err = m.opt.Peers.Call(cctx, q.DeviceID, protocol.HubCall{Caller: callerOf(from, k, c.ID, ""), Find: q.TaskID})
+	}
 	switch {
 	case err != nil:
 		return true, stuck("「" + name + "」没有回应，还不知道开始了没有，连上后会核对")
@@ -520,7 +556,7 @@ func (m *Manager) lookThere(ctx context.Context, c protocol.Category, t protocol
 		gone := t
 		gone.State = protocol.TodoDropped
 		m.boardChanged(gone)
-		m.didBegin(ctx, c, t, from.ID, q.TaskID, true)
+		m.didBegin(ctx, t, from.ID, q.TaskID)
 		return true, nil
 	case m.since(q.AskedAt) < callsKept:
 		// It may still be at it: checking out a large project takes a while.
@@ -542,14 +578,19 @@ func (m *Manager) leaveBehind(ctx context.Context, c protocol.Category, line []p
 			if !lined(*t) {
 				return &UserError{"它已经不在排队了"}
 			}
-			q.Off, q.Stuck = true, why
+			// Nobody looks any more whether another device made it.
+			q.Off, q.Stuck, q.Unsure = true, why, q.DeviceID != ""
 			return nil
 		})
 		if err != nil {
 			continue
 		}
 		from := protocol.MessageFrom{TaskID: now.ID, Title: now.Title, Kind: protocol.MessageFailed}
-		text := "它本来在「" + m.deviceName(m.self()) + "」上排队，你搬走以后不会自己开始了。还要做的话，用 start_task 带上 todo_id 重新派。原来的要求：\n\n" + now.Queue.Start.Request.Text
+		text := "它本来在「" + m.deviceName(m.self()) + "」上排队，你搬走以后不会自己开始了。"
+		if now.Queue.Unsure {
+			text += "「" + m.deviceName(now.Queue.DeviceID) + "」可能已经开始做了，先用 list_tasks 看看。"
+		}
+		text += "还要做的话，用 start_task 带上 todo_id 重新派。原来的要求：\n\n" + now.Queue.Start.Request.Text
 		if err := m.opt.Store.PassOn(ctx, "line_"+now.ID+"_"+fmt.Sprint(now.Version), device, id, from, clipped(text, reportLen)); err != nil {
 			log.Printf("tell the boss on %s of %s: %v", device, now.ID, err)
 		}
@@ -613,13 +654,8 @@ func (m *Manager) notInLine(ctx context.Context, me kin, req protocol.AgentHubRe
 
 // mayTakeUp says why a boss may not give t away now although nobody seems to be at it.
 func (m *Manager) mayTakeUp(ctx context.Context, t protocol.Todo, said string) error {
-	if q := t.Queue; q != nil {
-		switch {
-		case q.Off && q.Stuck == "" && said == "":
-			return &UserError{"用户取消了这件事的排队，用户说要做再派"}
-		case q.DeviceID != "" && !q.Unsure:
-			return &UserError{"「" + m.deviceName(q.DeviceID) + "」可能已经开始做这件事了，Rift 正在核对，先不要再派"}
-		}
+	if q := t.Queue; q != nil && q.Off && q.Stuck == "" && said == "" {
+		return &UserError{"用户取消了这件事的排队，用户说要做再派"}
 	}
 	return m.stillAtIt(ctx, t)
 }
@@ -660,7 +696,10 @@ func (m *Manager) lineUp(ctx context.Context, from protocol.Task, me kin, said, 
 		q.At = firstPlace(line) - 1
 	}
 	title, onBoard, first := req.Title, req.TodoID, req.First
-	req.First, req.TodoID = false, ""
+	req.First = false
+	thing := cmp.Or(onBoard, "todo_"+randHex(8))
+	// Should it turn out to be major, it begins for this very thing once the user agrees.
+	req.TodoID = thing
 	q.Start = protocol.KeptStart{Caller: callerOf(from, me, category, said), Request: req}
 	q.Start.Caller.Mode = mode
 	var now protocol.Todo
@@ -670,9 +709,12 @@ func (m *Manager) lineUp(ctx context.Context, from protocol.Task, me kin, said, 
 			if err := takeable(&free, false); err != nil {
 				return err
 			}
-			if old := t.Queue; old != nil && !old.Off && !first {
+			old := t.Queue
+			if old != nil && !old.Off && !first {
 				q.At = old.At
 			}
+			// What the user has on the board stays there.
+			q.Start.Request.OffBoard = old != nil && old.Start.Request.OffBoard
 			if t.Ask != nil {
 				t.Ask.Start = nil
 			}
@@ -683,7 +725,7 @@ func (m *Manager) lineUp(ctx context.Context, from protocol.Task, me kin, said, 
 			return "", todoErr(err)
 		}
 	} else {
-		t := protocol.Todo{ID: "todo_" + randHex(8), Project: dir, CategoryID: category, State: protocol.TodoNext, Queue: &q,
+		t := protocol.Todo{ID: thing, Project: dir, CategoryID: category, State: protocol.TodoNext, Queue: &q,
 			AddedBy: &protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote}}
 		if title = strings.TrimSpace(title); title == "" || written(protocol.TodoChange{Title: &title}) != nil {
 			title = taskTitle(req.Text, nil)
@@ -821,11 +863,11 @@ func (m *Manager) outOfLine(ctx context.Context, conv string, t protocol.Todo) {
 
 // startLined begins something in the line at once: the user said so, and waits for no room.
 func (m *Manager) startLined(ctx context.Context, t protocol.Todo) (protocol.Todo, error) {
-	if q := t.Queue; q.DeviceID != "" && !q.Unsure {
-		return protocol.Todo{}, &UserError{"「" + m.deviceName(q.DeviceID) + "」可能已经开始做这件事了，Rift 正在核对，先等一下"}
-	}
 	c, ok := m.opt.Bosses.Get(t.Queue.Start.Caller.CategoryID)
 	if _, _, here := m.bossHere(c); !ok || !here {
+		if err := takeable(&t, true); err != nil {
+			return protocol.Todo{}, err
+		}
 		// Its boss is elsewhere or gone: what it wrote is enough to begin with.
 		s := t.Queue.Start
 		s.Tried = false
@@ -860,6 +902,9 @@ func (m *Manager) startLined(ctx context.Context, t protocol.Todo) (protocol.Tod
 		// Another device has it on its board now, or it is no thing of its own.
 		now.State, now.Queue, now.Column = protocol.TodoDoing, nil, protocol.ColumnNow
 		return now, nil
+	}
+	if err == nil && pending(after) {
+		return protocol.Todo{}, &UserError{after.Queue.Stuck}
 	}
 	return m.oneShown(ctx, after, err)
 }

@@ -373,6 +373,11 @@ func TestAPlaceIsKeptForAMoment(t *testing.T) {
 	if h := b.atHand(t); len(h.Busy) != 1 || h.Asking != 1 {
 		t.Errorf("%+v", h)
 	}
+	// A task that is no boss is refused by both numbers together.
+	me, _ := b.m.kinship(b.boss.ID)
+	if h, err := b.m.handsOf(context.Background(), b.boss.ID, me); err != nil || len(h.busy)+h.waiting != 1 {
+		t.Errorf("counted twice: %+v %v", h, err)
+	}
 }
 
 // What was cut off long ago, or is no longer to be done, does not hold up the line for good.
@@ -416,7 +421,7 @@ func TestOneThatIsAtItAgainIsNotDoneTwice(t *testing.T) {
 	if got := b.at(t, id); got.TaskID != "" || got.LastTaskID != task.ID {
 		t.Fatalf("%+v", got)
 	}
-	b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: task.ID, Text: goesOn})
+	b.send(t, task.ID, goesOn)
 	b.wait(t, task.ID, protocol.TaskRunning)
 	_, err := b.call(b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: id, Text: "再做一遍"})
 	refused(t, "given to another", err, "又在做了")
@@ -520,14 +525,16 @@ func TestStoppedWhileItBegins(t *testing.T) {
 
 // What cannot begin says why, tells the boss once, and lets the others go on.
 func TestWhatCannotBeginLetsTheOthersPass(t *testing.T) {
-	b := newLine(t, 1, func(o *Options) { o.LineRetry = 50 * time.Millisecond })
+	b := newLine(t, 1, func(o *Options) { o.LineRetry, o.WorktreeRoot = 50*time.Millisecond, t.TempDir() })
+	gitIn(t, b.app, "init", "-q", "-b", "main")
+	gitIn(t, b.app, "commit", "-q", "--allow-empty", "-m", "one")
 	b.give(t, "首页加速", goesOn)
 	bad := b.give(t, "会员年付", goesOn, func(r *protocol.AgentHubRequest) { r.Branch, r.Base = "feat/pay", "origin/nowhere" })
 	b.give(t, "换短信服务商", goesOn)
 	b.stop(t, "首页加速")
 	b.begins(t, "换短信服务商")
 	got := b.at(t, bad)
-	if got.TaskID != "" || got.Queue == nil || got.Queue.Stuck == "" || got.Queue.TaskID != "" {
+	if got.TaskID != "" || got.Queue == nil || !strings.Contains(got.Queue.Stuck, "找不到分支") || got.Queue.TaskID != "" {
 		t.Fatalf("%+v %+v", got, got.Queue)
 	}
 	b.stop(t, "换短信服务商")
@@ -549,7 +556,7 @@ func TestWhatCannotBeginLetsTheOthersPass(t *testing.T) {
 
 // What another repository has got since is where the work starts from.
 func TestStartsFromTheLatest(t *testing.T) {
-	b := newLine(t, 1)
+	b := newLine(t, 1, func(o *Options) { o.WorktreeRoot = t.TempDir() })
 	far := filepath.Join(t.TempDir(), "far")
 	gitIn(t, b.app, "init", "-q", "-b", "main")
 	gitIn(t, b.app, "commit", "-q", "--allow-empty", "-m", "one")
@@ -657,6 +664,201 @@ func TestTheLineDoesNotGoOnWithoutItsBoss(t *testing.T) {
 	eventuallyTrue(t, "the new one hears of it", func() bool { return strings.Contains(l.told("box"), id) })
 	if x := desk.at(t, id); x.TaskID != "" {
 		t.Errorf("%+v", x)
+	}
+	// The user has it begin all the same: it is this very thing that begins.
+	got, err := desk.m.StartTodo(context.Background(), id, 0)
+	if err != nil || got.State != protocol.TodoDoing || got.TaskID == "" {
+		t.Errorf("%+v %v", got, err)
+	}
+}
+
+// What turns out to be major while it waits begins once the user agrees, for the same thing on the board.
+func TestTurnedMajorBeginsOnceAgreed(t *testing.T) {
+	b := newLine(t, 1)
+	b.give(t, "首页加速", goesOn)
+	id := b.give(t, "会员年付", goesOn)
+	b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: id, Todo: &protocol.TodoChange{Major: ptr("要花钱")}})
+	b.say(t, b.at(t, id), protocol.TodoChange{Approved: ptr(true)})
+	eventuallyTrue(t, "it begins", func() bool { return b.at(t, id).TaskID != "" })
+	if x := b.at(t, id); x.State != protocol.TodoDoing || x.Queue != nil {
+		t.Errorf("%+v", x)
+	}
+	still(t, "it was begun beside what is on the board", func() bool { return len(b.workers(t)) == 2 && len(b.doneBy(t, "会员年付")) == 1 })
+}
+
+// What the user has on the board stays there, whatever the boss says of the work for it.
+func TestWhatIsOnTheBoardStaysThere(t *testing.T) {
+	b := newLine(t, 1)
+	b.give(t, "首页加速", goesOn)
+	mine := b.next(t, b.app, "会员年付", protocol.TodoChange{})
+	if id := b.give(t, "", goesOn, func(r *protocol.AgentHubRequest) { r.TodoID, r.OffBoard = mine.ID, true }); id != mine.ID {
+		t.Fatalf("in line as %q", id)
+	}
+	b.stop(t, "首页加速")
+	b.begins(t, "会员年付")
+	if x := b.at(t, mine.ID); x.State != protocol.TodoDoing || x.TaskID == "" {
+		t.Errorf("%+v", x)
+	}
+	// Work that is no thing of its own stays that when the boss changes what is to be done.
+	merge := b.give(t, "合并这一批", goesOn, func(r *protocol.AgentHubRequest) { r.OffBoard = true })
+	b.give(t, "", "先合前两个", func(r *protocol.AgentHubRequest) { r.TodoID = merge })
+	if q := b.at(t, merge).Queue; !q.Start.Request.OffBoard || q.Start.Request.Text != "先合前两个" {
+		t.Errorf("%+v", q.Start.Request)
+	}
+}
+
+// The task that did it before is at it again when its turn comes.
+func TestItsTurnComesWhileAnotherIsAtItAgain(t *testing.T) {
+	b := newLine(t, 1)
+	b.give(t, "会员年付", "写会员页")
+	was := b.begins(t, "会员年付")
+	b.wait(t, was.ID, protocol.TaskIdle)
+	var id string
+	eventuallyTrue(t, "it is on the board", func() bool { id = b.m.doingTodo(was.ID); return id != "" })
+	b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: id, Todo: &protocol.TodoChange{State: ptr(protocol.TodoNext)}})
+	b.give(t, "首页加速", goesOn)
+	if got := b.give(t, "", "再做一遍", func(r *protocol.AgentHubRequest) { r.TodoID = id }); got != id {
+		t.Fatalf("in line as %q", got)
+	}
+	b.send(t, was.ID, goesOn)
+	b.wait(t, was.ID, protocol.TaskRunning)
+	b.hands(t, 3)
+	eventuallyTrue(t, "it says why not", func() bool { return strings.Contains(b.at(t, id).Queue.Stuck, "又在做了") })
+	if n := len(b.workers(t)); n != 2 {
+		t.Errorf("%d tasks", n)
+	}
+}
+
+// What could not begin is left for a while even when that could not be noted: riftd must not try it over and over.
+func TestTriedAgainOnlyAfterAWhile(t *testing.T) {
+	b := newLine(t, 1)
+	b.m.Close()
+	x := protocol.Todo{ID: "todo_00000003", Queue: &protocol.TodoQueue{}}
+	if !b.m.dueNow(x) {
+		t.Fatal("never tried, and not now")
+	}
+	now := time.Now()
+	b.m.tried[x.ID] = now
+	b.setNow(func() time.Time { return now.Add(lineRetry - time.Second) })
+	if b.m.dueNow(x) {
+		t.Error("again at once")
+	}
+	b.setNow(func() time.Time { return now.Add(lineRetry) })
+	if !b.m.dueNow(x) {
+		t.Error("never again")
+	}
+}
+
+// askedAndStopped has box asked for the task of something in desk's line, and desk stop before it heard an answer.
+func askedAndStopped(t *testing.T, l *lan, what string) (id, task string) {
+	t.Helper()
+	desk := l.devs["desk"]
+	desk.hands(t, 1)
+	desk.give(t, "首页加速", goesOn)
+	id, task = desk.give(t, what, goesOn), "t_0123456789abcdef01234567"
+	desk.waitStreaming(t, desk.worker(t, "首页加速").ID)
+	desk.m.Close()
+	if _, err := desk.opt.Store.ChangeTodo(context.Background(), id, 0, func(x *protocol.Todo) error {
+		q := *x.Queue
+		q.TaskID, q.DeviceID, q.AskedAt = task, "d_box", time.Now().UTC().Format(time.RFC3339Nano)
+		x.State, x.Queue = protocol.TodoDoing, &q
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return id, task
+}
+
+// While nobody knows whether another device has begun it, nobody else begins it.
+func TestNobodyElseTakesWhatMayHaveBegun(t *testing.T) {
+	ctx := context.Background()
+	l := one(t, "desk", "box")
+	desk := l.devs["desk"]
+	id, _ := askedAndStopped(t, l, "会员年付")
+	l.set(l.mute, "box", true)
+	l.restart("desk")
+	desk.workdir = desk.app
+	other := desk.create(t, protocol.PermissionAuto, "看看还有什么要做")
+	desk.wait(t, other.ID, protocol.TaskIdle)
+	_, err := desk.call(other.ID, protocol.AgentHubRequest{Action: protocol.HubTodoTake, TodoID: id})
+	refused(t, "taken by a task", err, "正在核对")
+	_, err = desk.call(desk.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: id, Text: "再派一次"})
+	refused(t, "given away again", err, "正在核对")
+	_, err = desk.m.CreateAs(ctx, Creator{}, protocol.CreateTaskRequest{Workdir: desk.app, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAuto, Prompt: "做会员年付", ClientMsgID: "own", TodoID: id})
+	refused(t, "a task of the user for it", err, "正在核对")
+	_, err = desk.m.StartTodo(ctx, id, 0)
+	refused(t, "begun by the user", err, "没有回应")
+	// It turns out to be major, and the user agrees: that changes nothing about it.
+	desk.must(t, desk.boss.ID, protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: id, Todo: &protocol.TodoChange{Major: ptr("要花钱")}})
+	desk.say(t, desk.at(t, id), protocol.TodoChange{Approved: ptr(true)})
+	if x := desk.at(t, id); !pending(x) || !lined(x) {
+		t.Errorf("%+v", x.Queue)
+	}
+	if n := len(desk.workers(t)); n != 1 {
+		t.Errorf("%d tasks", n)
+	}
+}
+
+// Its result comes before desk hears that it began, and box has cleaned the task up since.
+func TestWhatIsKnownToHaveBegunIsNotMadeAgain(t *testing.T) {
+	ctx := context.Background()
+	l := one(t, "desk", "box")
+	desk := l.devs["desk"]
+	id, task := askedAndStopped(t, l, "会员年付")
+	desk.opt.LineEvery, desk.opt.LineRetry = 50*time.Millisecond, 50*time.Millisecond
+	l.restart("desk")
+	x := desk.worker(t, "首页加速")
+	if _, err := desk.m.ContinueLater(ctx, x.ID, x.CutOff.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "box is asked, and has no such task", func() bool { return strings.Contains(desk.at(t, id).Queue.Stuck, "还没说开始了没有") })
+	if err := desk.opt.Store.PutAway(ctx, store.Away{TaskID: task, ParentID: desk.boss.ID, DeviceID: "d_box", Title: "会员年付"}); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "it is no longer in line", func() bool {
+		_, err := desk.opt.Store.Todo(ctx, id)
+		return err == store.ErrNoTodo
+	})
+	if n := len(l.children("box", "desk")); n != 0 {
+		t.Errorf("%d tasks on box", n)
+	}
+}
+
+// A device from before chose an id of its own: nobody can tell whether it began, so the boss is to look.
+func TestAnOlderDeviceCannotBeAsked(t *testing.T) {
+	l := one(t, "desk", "box")
+	desk := l.devs["desk"]
+	id, _ := askedAndStopped(t, l, "会员年付")
+	l.set(l.old, "box", true)
+	l.set(l.hub, "box", true)
+	l.restart("desk")
+	x := desk.worker(t, "首页加速")
+	if _, err := desk.m.ContinueLater(context.Background(), x.ID, x.CutOff.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "it is not known", func() bool { q := desk.at(t, id).Queue; return q != nil && q.Unsure && q.Stuck != "" })
+	eventuallyTrue(t, "the boss is to look", func() bool { return strings.Contains(l.told("desk"), "先用 list_tasks 看看") })
+	still(t, "it was made again", func() bool { return len(l.children("box", "desk")) == 0 && len(desk.workers(t)) == 1 })
+}
+
+// What the user took out of the line stays out for a boss that lives on another device as well.
+func TestTakenOutForABossElsewhere(t *testing.T) {
+	ctx := context.Background()
+	l := one(t, "desk", "box")
+	desk := l.devs["desk"]
+	desk.hands(t, 1)
+	desk.give(t, "首页加速", goesOn)
+	id := desk.give(t, "会员年付", goesOn)
+	if _, err := desk.m.MoveTodo(ctx, id, protocol.MoveTodoRequest{Move: protocol.QueueOff}); err != nil {
+		t.Fatal(err)
+	}
+	c := protocol.HubCall{ID: "call_1", Caller: protocol.HubCaller{TaskID: "t_far", Title: "总管", Role: protocol.RoleBoss, CategoryID: "work", Agent: protocol.AgentClaudeCode, Mode: protocol.PermissionAuto},
+		Request: protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: id, Text: "做会员年付"}}
+	_, err := desk.m.HubCall(ctx, "d_box", c)
+	refused(t, "on its own", err, "用户取消了")
+	c.ID, c.Caller.Said = "call_2", "会员年付还是做吧"
+	if _, err := desk.m.HubCall(ctx, "d_box", c); err != nil {
+		t.Errorf("in the user's words: %v", err)
 	}
 }
 

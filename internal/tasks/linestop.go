@@ -165,12 +165,12 @@ func (m *Manager) ended(ctx context.Context, category string, kind protocol.Agen
 		stop, broke = spent(kind, why, m.now())
 	}
 	m.lineMu.Lock()
-	b, ours := m.begun[task]
+	at, ours := m.begun[task]
 	delete(m.begun, task)
 	switch {
 	case broke, !ours, status == protocol.TaskInterrupted:
 		// An account with nothing left is a reason of its own; the user or a restart is none.
-	case status == protocol.TaskError && m.now().Sub(b.at) < quickFail:
+	case status == protocol.TaskError && m.now().Sub(at) < quickFail:
 		m.fails[category] = append(m.fails[category], protocol.HandTask{TaskID: task, Title: title})
 		if fails := m.fails[category]; len(fails) >= failsInRow {
 			stop, broke = protocol.QueueStop{Why: protocol.StopFailing, Tasks: fails}, true

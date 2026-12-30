@@ -15,7 +15,7 @@ import (
 // atHand is that for one boss, or for a task and its helpers.
 type atHand struct {
 	busy []protocol.HandTask
-	// asking are those that stopped half way for the user, waiting those of them that asked something.
+	// asking are those that stopped half way for the user, waiting those of them that asked something and are not in busy.
 	asking, waiting int
 }
 
@@ -54,15 +54,14 @@ func (m *Manager) handsOf(ctx context.Context, id string, me kin) (atHand, error
 			continue
 		}
 		asks := asksHalfway(t) && m.likelyGoesOn(ctx, t)
-		if t.Status == protocol.TaskWaiting {
-			h.waiting++
-		}
 		if asks {
 			h.asking++
 		}
 		// One that has only just asked may go on in a moment: until then it keeps its place.
 		if works(t) || asks && m.since(t.UpdatedAt) < m.opt.AskGrace {
 			h.busy = append(h.busy, protocol.HandTask{TaskID: t.ID, Title: m.boardTitle(ctx, t)})
+		} else if t.Status == protocol.TaskWaiting {
+			h.waiting++
 		}
 	}
 	away, err := m.opt.Store.AwayAtWork(ctx)

@@ -558,6 +558,8 @@ func takeable(t *protocol.Todo, byUser bool) error {
 		return &UserError{"已经有任务在做这件事了"}
 	case t.State == protocol.TodoDone || t.State == protocol.TodoDropped:
 		return &UserError{"这件事已经结束了"}
+	case pending(*t):
+		return &UserError{"另一台设备可能已经开始做这件事了，Rift 正在核对，先等一下，不要另外开始"}
 	case byUser:
 		// To begin it is to agree to it.
 		t.Approved = t.Major != ""

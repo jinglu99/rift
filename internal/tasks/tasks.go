@@ -261,7 +261,7 @@ type Manager struct {
 	lineCall chan struct{}
 	lineMu   sync.Mutex
 	tried    map[string]time.Time
-	begun    map[string]begun
+	begun    map[string]time.Time
 	fails    map[string][]protocol.HandTask
 	wentOff  map[string]time.Time
 	// there are the devices that were online last.
@@ -496,7 +496,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
 		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), board: board{doing: map[string]string{}},
-		lineCall: make(chan struct{}, 1), tried: map[string]time.Time{}, begun: map[string]begun{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, agentTemp: claudeTempDirs()}
+		lineCall: make(chan struct{}, 1), tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
 		return nil, err
@@ -925,9 +925,6 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	}
 	if by.UserID != "" {
 		return protocol.Task{}, ErrBoardOwnerOnly
-	}
-	if was, err := m.opt.Store.Todo(ctx, req.TodoID); err == nil && was.Queue != nil && was.Queue.DeviceID != "" && !was.Queue.Unsure {
-		return protocol.Task{}, &UserError{"「" + m.deviceName(was.Queue.DeviceID) + "」可能已经开始做这件事了，Rift 正在核对，先等一下"}
 	}
 	_, placed, err := m.holdTodo(ctx, req.TodoID, true)
 	if err != nil {

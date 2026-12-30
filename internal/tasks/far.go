@@ -570,6 +570,11 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		if perr != nil {
 			return ans, perr
 		}
+		if todo, terr := m.visibleTodo(ctx, me, req.TodoID); terr == nil && me.bossy() {
+			if err := m.mayTakeUp(ctx, todo, c.Caller.Said); err != nil {
+				return ans, err
+			}
+		}
 		if why := m.refusesFar(ctx, from, me, req); why != "" {
 			return ans, &UserError{why}
 		}
