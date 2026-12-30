@@ -293,7 +293,7 @@ func (m *Manager) lookFirst(t *task, sess agent.Session, ev protocol.Event, req 
 		}
 		delete(t.looking, ev.RequestID)
 		if err != nil {
-			err = m.settleRequest(ctx, t, sess, ev, false, inWords(err, "没能查清能不能新建，稍后再试"))
+			err = m.settleRequest(ctx, t, sess, ev, false, reason(err, "没能查清能不能新建，稍后再试"))
 		} else {
 			ev.NewProject = &plan
 			t.pending[ev.RequestID] = pendingReq{tool: ev.Tool, input: ev.Input, plan: &plan}
@@ -402,7 +402,7 @@ func (m *Manager) makeHere(ctx context.Context, category string, want protocol.N
 			return
 		}
 		log.Printf("make the project %s: %v", dir, err)
-		why := inWords(err, "没有写进磁盘")
+		why := reason(err, "没有写进磁盘")
 		if added {
 			if _, rerr := m.opt.Workdirs.Remove(dir); rerr != nil {
 				why += "。它还留在项目列表里，请用户到“设置 → 项目”里移除"

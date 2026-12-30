@@ -36,6 +36,15 @@ func inWords(err error, otherwise string) string {
 	return text
 }
 
+// reason is inWords for what Rift itself says, places and all: only what a program said is cut.
+func reason(err error, otherwise string) string {
+	var ue *UserError
+	if errors.As(err, &ue) {
+		return ue.Msg
+	}
+	return inWords(err, otherwise)
+}
+
 var agentNames = map[protocol.AgentKind]string{protocol.AgentClaudeCode: "Claude Code", protocol.AgentAntigravity: "Antigravity"}
 
 // notStarted is what the user reads when the agent of t did not start or take what it was sent. Caller holds t.mu or

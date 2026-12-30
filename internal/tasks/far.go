@@ -473,7 +473,7 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		}
 		plan, err := m.planHere(w.CategoryID, want)
 		if err != nil {
-			ans.Why = inWords(err, "没能查清能不能新建")
+			ans.Why = reason(err, "没能查清能不能新建")
 			return ans, nil
 		}
 		ans.Project = &plan

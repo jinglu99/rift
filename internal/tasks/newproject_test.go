@@ -542,3 +542,40 @@ func TestNoCardForWhatWasStopped(t *testing.T) {
 		}
 	}
 }
+
+// A reason that names a place is for the boss to pass on, not the words of a program that are cut off elsewhere.
+func TestWhyThereIsNoCardIsSaidInFull(t *testing.T) {
+	l := newHomes(t, "desk", "box")
+	desk, box := l.devs["desk"], l.devs["box"]
+	for _, b := range []*bossed{desk, box} {
+		if err := os.MkdirAll(filepath.Join(b.home(t), "Rift", "projects", "reading-notes"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		input string
+		want  []string
+	}{
+		{`{"name":"读书笔记","folder":"reading-notes"}`, []string{"~/Rift/projects/reading-notes", "没有动它"}},
+		{`{"name":"读书笔记","folder":"reading-notes","device":"box"}`, []string{"「box」", "~/Rift/projects/reading-notes", "没有动它"}},
+		{`{"name":"APP"}`, []string{"已经有归你管的项目叫「app」了，在 ", "请换个名字"}},
+		{`{"name":"notes","parent":"~/nope"}`, []string{"找不到这个文件夹：~/nope"}},
+	} {
+		desk.send(t, desk.boss.ID, "[[rift create_project "+c.input+"]]")
+		desk.wait(t, desk.boss.ID, protocol.TaskIdle)
+		evs, err := desk.opt.Store.Events(context.Background(), desk.boss.ID, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		no := find(evs, protocol.EventPermissionResolved)
+		if len(no) == 0 {
+			t.Fatalf("%s: nothing was turned down", c.input)
+		}
+		got := no[len(no)-1].Text
+		for _, w := range c.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: told %q, want %q", c.input, got, w)
+			}
+		}
+	}
+}
