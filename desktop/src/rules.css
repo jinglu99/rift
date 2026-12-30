@@ -1,0 +1,126 @@
+/* The rules of a project group, and the line on its page that leads to them. */
+.rl-row {
+  flex-wrap: wrap;
+}
+.rl-row .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rl-intro {
+  margin: 0 0 16px;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.rl-intro .btn {
+  margin-top: 10px;
+}
+.rl-card {
+  padding: 14px 16px;
+}
+.rl-card + .rl-card {
+  margin-top: 14px;
+}
+.rl-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin-bottom: 8px;
+}
+.rl-file b {
+  font: 600 14px/20px var(--font-mono);
+}
+.rl-who {
+  margin-left: auto;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.rl-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 200px;
+  height: min(46vh, 380px);
+  line-height: 20px;
+}
+.rl-card:has(+ .rl-card) .rl-text,
+.rl-card + .rl-card .rl-text {
+  height: min(26vh, 240px);
+  min-height: 140px;
+}
+.rl-banner {
+  align-items: center;
+  margin-bottom: 12px;
+}
+.rl-banner > div {
+  flex: 1;
+  min-width: 0;
+}
+.rl-banner b {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.rl-banner > svg {
+  margin-top: 0;
+}
+.rl-blocked {
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.rl-line {
+  margin-top: 8px;
+}
+.rl-kept {
+  margin-top: 10px;
+}
+.rl-kept .mm-link {
+  flex: none;
+  font-size: 12px;
+}
+.rl-kept pre {
+  flex: none;
+  height: auto;
+  max-height: 240px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rl-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+}
+.rl-foot .meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rl-foot .btn:disabled,
+.rl-banner .btn:disabled {
+  opacity: 0.45;
+}
+.rl-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.rl-ok svg {
+  flex: none;
+  color: var(--color-done);
+}
+.rl-notes {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 400 12px/19px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rl-notes li + li {
+  margin-top: 2px;
+}

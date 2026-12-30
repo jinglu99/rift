@@ -25,6 +25,7 @@ import type {
   OwnTool,
   SaveMemoryRequest,
   SaveProviderRequest,
+  SaveRulesRequest,
   SendMessageRequest,
   SetMemoryDevicesRequest,
   SetSeenRequest,
@@ -282,6 +283,16 @@ export const routes = {
     r('DELETE', devicePath(s(device), '/v1/project-repos'), {
       path: s(req?.path),
       name: s(req?.name),
+    }),
+  projectRules: (device: unknown, path: unknown) =>
+    r('GET', devicePath(s(device), `/v1/project-rules?path=${enc(path)}`)),
+  saveProjectRules: (device: unknown, req: SaveRulesRequest) =>
+    r('PUT', devicePath(s(device), '/v1/project-rules'), {
+      path: s(req?.path),
+      file: s(req?.file),
+      text: s(req?.text),
+      version: s(req?.version),
+      ...(req?.clear === true ? { clear: true } : {}),
     }),
   deviceAgentEnv: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/agent-env')),

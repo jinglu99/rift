@@ -31,7 +31,12 @@ export type AgentSetupAt = {
 // SettingsAt is where settings is open: a category and, for projects, devices and providers, an optional sub-page.
 export type SettingsAt =
   | { cat: SettingsCategory }
-  | { cat: 'projects'; project: { device: string; path: string } }
+  // rules opens the rules of a project group.
+  | {
+      cat: 'projects';
+      project: { device: string; path: string };
+      rules?: true;
+    }
   | { cat: 'devices'; device: string }
   // 'new' adds a provider; otherwise the provider ID to edit.
   | { cat: 'providers'; provider: string }

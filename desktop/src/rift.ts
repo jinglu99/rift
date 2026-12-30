@@ -62,12 +62,14 @@ import type {
   ProxyTestResult,
   PutPortGrantRequest,
   ReadDirs,
+  ProjectRules,
   RemoveRepoRequest,
   RewindOptions,
   RewindRequest,
   SaveEnvVarRequest,
   SaveMemoryRequest,
   SaveProviderRequest,
+  SaveRulesRequest,
   ScanExtensionsResponse,
   SendMessageRequest,
   SetMemoryDevicesRequest,
@@ -238,6 +240,12 @@ export type Rift = {
   addRepos(device: string, req: AddReposRequest): Promise<Reply<Project>>;
   // Stops or forgets one that is not downloaded.
   removeRepo(device: string, req: RemoveRepoRequest): Promise<Reply<Project>>;
+  // The rules at the top of a project group there (decision 0283).
+  projectRules(device: string, path: string): Promise<Reply<ProjectRules>>;
+  saveProjectRules(
+    device: string,
+    req: SaveRulesRequest,
+  ): Promise<Reply<ProjectRules>>;
   deviceAgentEnv(device: string): Promise<Reply<DeviceAgentEnv>>;
   setDeviceAgentEnv(
     device: string,

@@ -71,6 +71,7 @@ import type {
   SaveEnvVarRequest,
   SaveMemoryRequest,
   SaveProviderRequest,
+  SaveRulesRequest,
   SendMessageRequest,
   SetMemoryDevicesRequest,
   SetSeenRequest,
@@ -488,6 +489,14 @@ app.whenReady().then(() => {
     'riftd:remove-repo',
     (_e, device: string, req: RemoveRepoRequest) =>
       call(routes.removeRepo(device, req)),
+  );
+  ipcMain.handle('riftd:project-rules', (_e, device: string, path: string) =>
+    call(routes.projectRules(device, path)),
+  );
+  ipcMain.handle(
+    'riftd:save-project-rules',
+    (_e, device: string, req: SaveRulesRequest) =>
+      call(routes.saveProjectRules(device, req)),
   );
   ipcMain.handle('riftd:device-agent-env', (_e, device: string) =>
     call(routes.deviceAgentEnv(device)),

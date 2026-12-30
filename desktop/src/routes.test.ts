@@ -127,6 +127,55 @@ describe('routes', () => {
       },
     ],
     [
+      'the rules of a project group on another device',
+      routes.projectRules('n/1', '/srv/a b'),
+      {
+        method: 'GET',
+        path: '/v1/devices/n%2F1/v1/project-rules?path=%2Fsrv%2Fa%20b',
+      },
+    ],
+    [
+      'saving rules sends which content they replace, and nothing else that was passed along',
+      routes.saveProjectRules('', {
+        path: '/srv/dev',
+        file: 'AGENTS.md',
+        text: '# x\n',
+        version: 'v1',
+        extra: 1,
+      } as Parameters<typeof routes.saveProjectRules>[1]),
+      {
+        method: 'PUT',
+        path: '/v1/project-rules',
+        body: {
+          path: '/srv/dev',
+          file: 'AGENTS.md',
+          text: '# x\n',
+          version: 'v1',
+        },
+      },
+    ],
+    [
+      'emptying rules says so',
+      routes.saveProjectRules('', {
+        path: '/srv/dev',
+        file: 'CLAUDE.md',
+        text: '',
+        version: 'v1',
+        clear: true,
+      }),
+      {
+        method: 'PUT',
+        path: '/v1/project-rules',
+        body: {
+          path: '/srv/dev',
+          file: 'CLAUDE.md',
+          text: '',
+          version: 'v1',
+          clear: true,
+        },
+      },
+    ],
+    [
       'folders from the home of another device',
       routes.folders('n/1', ''),
       { method: 'GET', path: '/v1/devices/n%2F1/v1/folders' },

@@ -20,6 +20,7 @@ import { groupLabel } from '../../shared/groupworktree';
 import { NewGroupDialog } from './NewGroupDialog';
 import { groupSetting } from '../../shared/projectgroup';
 import { ProjectRepos, useDownloads } from './ProjectRepos';
+import { RulesRow } from './ProjectRules';
 import { ProjectIcon } from './ProjectIcon';
 import { hiddenKey } from '../../shared/hidden';
 
@@ -252,6 +253,9 @@ export function ProjectSettings(props: {
   nameOf: (device: string) => string;
   onProjects: (device: string) => Promise<Project[] | null>;
   onBack: () => void;
+  // Whether the device's riftd can read and write the rules of a project group.
+  editsRules: boolean;
+  onRules: () => void;
   onOpenDevice?: () => void;
 }) {
   const { project, device } = props;
@@ -413,6 +417,12 @@ export function ProjectSettings(props: {
           </div>
           {project.multi_repo && (
             <>
+              <RulesRow
+                project={project}
+                device={device}
+                edits={props.editsRules}
+                onOpen={props.onRules}
+              />
               <ProjectRepos
                 project={project}
                 device={device}

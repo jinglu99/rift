@@ -28,6 +28,7 @@ import { EnvVarPage, EnvVarsSection } from './EnvVars';
 import { Icon, type IconName } from './Icon';
 import { AppVersion } from './AppUpdate';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
+import { RulesPage } from './ProjectRules';
 import { memoryCrumb, MemorySettings } from './Memory';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
 import { EnvVarsSignIn, SignInSection } from './KeptSettings';
@@ -482,29 +483,49 @@ export function SettingsView(props: {
   let titleInPage = false;
   let page;
   if ('project' in at && project) {
+    const { device: on, path } = at.project;
+    const label =
+      projectLabels(props.projects[on] ?? []).get(path) ?? project.name;
+    const there = props.devices.find((d) => d.info.device_id === on);
+    const info = on ? there?.info : props.info;
     crumb = { label: '项目', to: { cat: 'projects' } };
-    title =
-      projectLabels(props.projects[at.project.device] ?? []).get(
-        project.path,
-      ) ?? project.name;
-    sub = deviceName(at.project.device);
-    page = (
-      <ProjectSettings
-        key={`${at.project.device}:${at.project.path}`}
-        project={project}
-        device={at.project.device}
-        deviceName={deviceName(at.project.device)}
-        listed={props.listed}
-        order={props.order}
-        self={props.self}
-        nameOf={props.deviceName}
-        onProjects={props.onProjects}
-        onBack={() => props.onGo({ cat: 'projects' })}
-        onOpenDevice={() =>
-          props.onGo({ cat: 'devices', device: at.project.device })
-        }
-      />
-    );
+    title = label;
+    sub = deviceName(on);
+    if (at.rules && project.multi_repo) {
+      crumb = { label, to: { cat: 'projects', project: at.project } };
+      title = '规范';
+      page = (
+        <RulesPage
+          key={`rules:${on}:${path}`}
+          project={project}
+          device={on}
+          online={!on || !!there?.online}
+          edits={!!info?.edits_rules}
+          agents={info?.agents ?? undefined}
+        />
+      );
+    } else
+      page = (
+        <ProjectSettings
+          key={`${at.project.device}:${at.project.path}`}
+          project={project}
+          device={at.project.device}
+          deviceName={deviceName(at.project.device)}
+          listed={props.listed}
+          order={props.order}
+          self={props.self}
+          nameOf={props.deviceName}
+          onProjects={props.onProjects}
+          onBack={() => props.onGo({ cat: 'projects' })}
+          editsRules={!!info?.edits_rules}
+          onRules={() =>
+            props.onGo({ cat: 'projects', project: at.project, rules: true })
+          }
+          onOpenDevice={() =>
+            props.onGo({ cat: 'devices', device: at.project.device })
+          }
+        />
+      );
   } else if ('provider' in at) {
     crumb = { label: '模型供应商', to: { cat: 'providers' }, sep: true };
     title =

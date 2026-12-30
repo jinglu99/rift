@@ -409,3 +409,115 @@ test('a project group is made from git addresses, and a new task gets a worktree
   await expect.poll(() => fs.existsSync(dir)).toBe(false);
   expect(fs.readFileSync(path.join(group, 'agent.md'), 'utf8')).toBe('规范\n');
 });
+
+test("a project group's rules are written in settings, never over what changed meanwhile", async () => {
+  const r = (rig = await launch());
+  const { page } = r;
+  const group = path.join(path.dirname(r.workdir), 'tea-shop');
+  for (const n of ['api', 'web'])
+    fs.mkdirSync(path.join(group, n, '.git'), { recursive: true });
+  const agents = path.join(group, 'AGENTS.md');
+  const claude = path.join(group, 'CLAUDE.md');
+  expect(
+    (await riftdCall(r.socket, 'POST', '/v1/workdirs', { path: group })).status,
+  ).toBe(200);
+  await openProject(page, 'tea-shop');
+  const row = page.getByRole('group', { name: '规范' });
+  await expect(row).toContainText('还没有');
+  await row.getByRole('button', { name: '写规范' }).click();
+
+  const rules = page.getByRole('region', { name: '项目组的规范' });
+  const field = rules.getByLabel('AGENTS.md 的内容');
+  const save = rules.getByRole('button', { name: /^保存/ });
+  await expect(save).toBeDisabled();
+  await field.fill('# 茶水间\n\n- 用中文回复\n');
+  await expect(rules.getByText(/会新建 .*tea-shop\/AGENTS\.md/)).toBeVisible();
+  await save.click();
+  await expect(rules.getByRole('status')).toContainText('已保存');
+  expect(fs.readFileSync(agents, 'utf8')).toBe('# 茶水间\n\n- 用中文回复\n');
+  expect(fs.existsSync(claude)).toBe(false);
+
+  // Someone else writes it while it is open here.
+  fs.writeFileSync(agents, '别人写的\n');
+  await field.fill('我写的\n');
+  await save.click();
+  await expect(rules.getByRole('alert')).toContainText('没有保存');
+  await expect(field).toHaveValue('我写的\n');
+  await expect(save).toBeDisabled();
+  expect(fs.readFileSync(agents, 'utf8')).toBe('别人写的\n');
+  await rules.getByRole('button', { name: '重新读取' }).click();
+  await expect(field).toHaveValue('别人写的\n');
+  const kept = rules.getByRole('group', { name: '你刚才写的，还没保存' });
+  await expect(kept).toContainText('我写的');
+
+  // It is still there after leaving the page, and so is what is being typed.
+  await field.fill('别人写的\n我也写\n');
+  await page.getByRole('button', { name: '返回tea-shop' }).click();
+  await expect(row).toContainText('有没保存的改动');
+  await row.getByRole('button', { name: '查看和修改' }).click();
+  await expect(field).toHaveValue('别人写的\n我也写\n');
+  await kept.getByRole('button', { name: '不要了' }).click();
+  await save.click();
+  await expect(rules.getByRole('status')).toContainText('已保存');
+  expect(fs.readFileSync(agents, 'utf8')).toBe('别人写的\n我也写\n');
+
+  await field.fill('');
+  await save.click();
+  await expect(rules.getByText(/会变成空的/)).toBeVisible();
+  expect(fs.readFileSync(agents, 'utf8')).toBe('别人写的\n我也写\n');
+  await rules.getByRole('button', { name: '取消' }).click();
+  await save.click();
+  await rules.getByRole('button', { name: '清空' }).click();
+  await expect(rules.getByRole('status')).toContainText('已保存');
+  expect(fs.readFileSync(agents, 'utf8')).toBe('');
+});
+
+test('two rules files are shown and saved apart, and one that is a link is left alone', async () => {
+  const r = (rig = await launch());
+  const { page } = r;
+  const group = path.join(path.dirname(r.workdir), 'tea-shop');
+  for (const n of ['api', 'web'])
+    fs.mkdirSync(path.join(group, n, '.git'), { recursive: true });
+  const agents = path.join(group, 'AGENTS.md');
+  const claude = path.join(group, 'CLAUDE.md');
+  fs.writeFileSync(agents, '给 Antigravity\n');
+  fs.writeFileSync(claude, 'For Claude\n');
+  await riftdCall(r.socket, 'POST', '/v1/workdirs', { path: group });
+  const open = async () => {
+    await openProject(page, 'tea-shop');
+    await page
+      .getByRole('group', { name: '规范' })
+      .getByRole('button', { name: '查看和修改' })
+      .click();
+  };
+  await open();
+  const rules = page.getByRole('region', { name: '项目组的规范' });
+  await expect(rules.getByRole('note')).toContainText('各读各的');
+  await expect(rules.getByRole('group', { name: 'AGENTS.md' })).toContainText(
+    '只有 Antigravity 读',
+  );
+  await rules.getByLabel('AGENTS.md 的内容').fill('没存的\n');
+  await rules.getByLabel('CLAUDE.md 的内容').fill('For Claude only\n');
+  await rules.getByRole('button', { name: '保存 CLAUDE.md' }).click();
+  await expect(rules.getByRole('status')).toContainText('已保存');
+  expect(fs.readFileSync(claude, 'utf8')).toBe('For Claude only\n');
+  expect(fs.readFileSync(agents, 'utf8')).toBe('给 Antigravity\n');
+  await expect(rules.getByLabel('AGENTS.md 的内容')).toHaveValue('没存的\n');
+
+  // What was typed for a file that cannot be written any more is still there to copy.
+  fs.rmSync(agents);
+  fs.symlinkSync(path.join(r.workdir, 'elsewhere.md'), agents);
+  await rules.getByRole('button', { name: '保存 AGENTS.md' }).click();
+  await expect(rules.getByRole('alert')).toContainText('符号链接');
+  await expect(rules.getByLabel('AGENTS.md 的内容')).toHaveValue('没存的\n');
+  await page.getByRole('button', { name: '返回tea-shop' }).click();
+  await page
+    .getByRole('group', { name: '规范' })
+    .getByRole('button', { name: '查看和修改' })
+    .click();
+  const linked = rules.getByRole('group', { name: 'AGENTS.md' });
+  await expect(linked).toContainText('是符号链接');
+  await expect(linked).toContainText('没存的');
+  await expect(rules.getByLabel('AGENTS.md 的内容')).toHaveCount(0);
+  expect(fs.existsSync(path.join(r.workdir, 'elsewhere.md'))).toBe(false);
+});
