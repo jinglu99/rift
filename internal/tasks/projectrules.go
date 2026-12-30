@@ -126,6 +126,9 @@ func (m *Manager) ProjectRules(_ context.Context, path string) (protocol.Project
 		return protocol.ProjectRules{}, err
 	}
 	defer r.Close()
+	// A file just being made has two names for a moment.
+	m.rulesMu.Lock()
+	defer m.rulesMu.Unlock()
 	return rulesIn(r, path)
 }
 

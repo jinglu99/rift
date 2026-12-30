@@ -222,7 +222,7 @@ type Manager struct {
 	cleanOnce       sync.Once
 
 	repoMu sync.Mutex
-	// rulesMu has one rules file of a project group written at a time.
+	// rulesMu has one at a time read or write the rules of project groups.
 	rulesMu sync.Mutex
 	// placedAll are the projects here with their repositories, as of placedAt.
 	placedMu  sync.Mutex
