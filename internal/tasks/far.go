@@ -89,6 +89,21 @@ func (m *Manager) askAll(ctx context.Context, devs []protocol.Device, c protocol
 	return out
 }
 
+// oldNoProject is how releases up to 0.1.8 begin to say that they have no such project; they go on to tell a boss that
+// none is its own, which goes for that device only.
+const (
+	oldNoProject = "没有这个项目，或者它不归你管："
+	noProject    = "那里没有这个项目，或者没把它归给同一个总管"
+)
+
+// noneThere is what a device said, without what an older one makes of having no such project.
+func noneThere(msg string) string {
+	if strings.HasPrefix(msg, oldNoProject) {
+		return noProject
+	}
+	return msg
+}
+
 // elsewhere adds to what is here what the other devices answer to the same question.
 func (m *Manager) elsewhere(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest, here string) string {
 	category := m.categoryOf(me)
@@ -96,16 +111,23 @@ func (m *Manager) elsewhere(ctx context.Context, from protocol.Task, me kin, req
 	if len(open)+len(closed) == 0 {
 		return here
 	}
+	c := protocol.HubCall{Caller: callerOf(from, me, category, "")}
+	if req.Project != "" {
+		// On other devices it may go by another name; one with an older Rift knows it only by that.
+		place := m.placeCalled(me, req.Project)
+		c.Place, req.Project = &place, place.Name
+	}
+	c.Request = req
 	var b strings.Builder
 	b.WriteString("# 这台设备\n" + strings.TrimSpace(here) + "\n")
-	for _, r := range m.askAll(ctx, open, protocol.HubCall{Caller: callerOf(from, me, category, ""), Request: req}) {
+	for _, r := range m.askAll(ctx, open, c) {
 		fmt.Fprintf(&b, "\n# 「%s」\n", r.from.Info.Name)
 		var no *UserError
 		switch {
 		case r.err == nil:
 			b.WriteString(strings.TrimSpace(r.Text) + "\n")
 		case errors.As(r.err, &no):
-			b.WriteString(no.Msg + "\n")
+			b.WriteString(noneThere(no.Msg) + "\n")
 		default:
 			b.WriteString("没有回应，看不到\n")
 		}
@@ -287,7 +309,7 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 		case r.err != nil:
 			whys = append(whys, "「"+r.from.Info.Name+"」没有回应")
 		case r.Why != "":
-			whys = append(whys, "「"+r.from.Info.Name+"」"+r.Why)
+			whys = append(whys, "「"+r.from.Info.Name+"」"+noneThere(r.Why))
 		case best == nil || r.Busy < best.Busy:
 			best = &all[i]
 		}
@@ -358,6 +380,13 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 			out, _, _ := keys.Replace([]byte(*s), true, stars)
 			*s = string(out)
 		}
+		for i, p := range ans.Projects {
+			for _, s := range []*string{&p.Path, &p.Name} {
+				out, _, _ := keys.Replace([]byte(*s), true, stars)
+				*s = string(out)
+			}
+			ans.Projects[i] = p
+		}
 	}()
 	var none protocol.HubAnswer
 	w := c.Caller
@@ -387,6 +416,12 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 	if c.Find != "" {
 		return m.hasHere(ctx, me, c.Find), nil
 	}
+	if c.Projects {
+		if !me.bossy() || w.CategoryID == "" {
+			return none, &UserError{"只有总管能查这台设备上归它管的项目"}
+		}
+		return protocol.HubAnswer{Projects: m.projectsHere(w.CategoryID, true)}, nil
+	}
 	if c.Check {
 		ans := none
 		var err error
@@ -415,6 +450,13 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 
 func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c protocol.HubCall) (ans protocol.HubAnswer, err error) {
 	req := c.Request
+	if req.Project != "" && c.Place != nil && (req.Action == protocol.HubList || req.Action == protocol.HubTodos) {
+		if dir, err := m.placeHere(me, *c.Place); err == nil {
+			req.Project = dir
+		} else if len(matching(req.Project, m.reach(me))) == 0 {
+			return ans, err
+		}
+	}
 	switch req.Action {
 	case protocol.HubList:
 		// The project is one of the other device's; what is not here has no tasks here.
@@ -543,7 +585,24 @@ func (m *Manager) onceOnly(key string, do func() (protocol.HubAnswer, error)) (p
 
 // hubDevices tells the agent what each device has.
 func (m *Manager) hubDevices(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest) string {
-	return m.elsewhere(ctx, from, me, req, m.describeHere(ctx, me, req.Query))
+	var wg sync.WaitGroup
+	if me.bossy() {
+		wg.Go(func() { m.askProjects(ctx, me.category, 0) })
+	}
+	text := m.elsewhere(ctx, from, me, req, m.describeHere(ctx, me, req.Query))
+	wg.Wait()
+	far, _ := m.farSpots(me)
+	for _, p := range far {
+		if p.old == "" {
+			continue
+		}
+		what := "归你管的项目"
+		if p.Hold == protocol.HoldNone {
+			what = "没有总管的项目"
+		}
+		text += fmt.Sprintf("「%s」上次看到有%s：%s（%s）\n", p.name, what, p.Name, p.old)
+	}
+	return text
 }
 
 // hubCopy gives a device a skill or an MCP server that another has, which the user has just approved.
@@ -673,6 +732,7 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 // Seen runs whenever this device saw the others anew: it sends what waits for them, and tells whoever gave work to one
 // that has left the account.
 func (m *Manager) Seen(ctx context.Context) {
+	m.survey()
 	m.sendOut(ctx)
 	if m.opt.Peers == nil || m.self() == "" {
 		return

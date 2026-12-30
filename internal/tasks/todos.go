@@ -767,7 +767,6 @@ func (m *Manager) hubTodos(ctx context.Context, from protocol.Task, me kin, req 
 	if err != nil {
 		here = no.Msg
 	}
-	req.Project = nameOf(req.Project)
 	return m.elsewhere(ctx, from, me, req, here), nil
 }
 
@@ -775,7 +774,7 @@ func (m *Manager) hubTodosHere(ctx context.Context, me kin, req protocol.AgentHu
 	want := ""
 	if req.Project != "" {
 		var err error
-		if want, err = m.findProject(req.Project, m.reach(me)); err != nil {
+		if want, err = m.findMine(me, req.Project); err != nil {
 			return "", err
 		}
 	}
@@ -875,7 +874,10 @@ func (m *Manager) hubTodoAdd(ctx context.Context, from protocol.Task, me kin, by
 	project := m.projectOf(me.place)
 	if ch.Project != nil && *ch.Project != "" {
 		var err error
-		if project, err = m.findProject(*ch.Project, m.reach(me)); err != nil {
+		if project, err = m.findMine(me, *ch.Project); err != nil {
+			if _, found := m.whereabouts(me, *ch.Project); found {
+				return "", &UserError{err.Error() + "任务板各台设备各存各的，这里加不了别的设备上的事。现在要做的，直接用 start_task 派过去"}
+			}
 			return "", err
 		}
 	}

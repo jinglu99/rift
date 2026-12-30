@@ -230,8 +230,11 @@ type HubCall struct {
 	Caller HubCaller `json:"caller"`
 	// Find only asks whether the task or the thing on the board with this ID is there; Check only whether Request could
 	// be done there.
-	Find    string          `json:"find,omitempty"`
-	Check   bool            `json:"check,omitempty"`
+	Find  string `json:"find,omitempty"`
+	Check bool   `json:"check,omitempty"`
+	// Projects only asks a device whose Info says it tells them for its projects, as far as the calling boss may know.
+	Projects bool `json:"projects,omitempty"`
+	// Place is the project Request is about, for a device where it goes by another name.
 	Place   *HubPlace       `json:"place,omitempty"`
 	Request AgentHubRequest `json:"request"`
 	// FromDeviceID and ExtensionID say what a copy is to be made of.
@@ -256,6 +259,32 @@ type HubAnswer struct {
 	Tools *DeviceTools `json:"tools,omitempty"`
 	// Images is how many of the request's images were taken along; a Rift from before takes none and does not say so.
 	Images int `json:"images,omitempty"`
+	// Projects answers HubCall.Projects.
+	Projects []BossProject `json:"projects,omitempty"`
+}
+
+// ProjectHold is what a boss has to do with a project.
+type ProjectHold string
+
+const (
+	// HoldMain is that it belongs to the boss, HoldAlso that it belongs to another and this one looks after it as well,
+	// HoldNone that it has no boss.
+	HoldMain ProjectHold = "main"
+	HoldAlso ProjectHold = "also"
+	HoldNone ProjectHold = "none"
+)
+
+// BossProject is a project as a device tells a boss of it (decision 0260): never its scripts or variables.
+type BossProject struct {
+	Path string      `json:"path"`
+	Name string      `json:"name"`
+	Hold ProjectHold `json:"hold"`
+	// ByAddress means that it belongs to the boss only for the address of its repository.
+	ByAddress bool `json:"by_address,omitempty"`
+	// Repo, RepoDir and Group tell whether projects of two devices are one, as in Project.
+	Repo    string       `json:"repo,omitempty"`
+	RepoDir string       `json:"repo_dir,omitempty"`
+	Group   ProjectGroup `json:"group"`
 }
 
 // HubReport is word on work done for a task of another device (POST /v1/hub/reports), sent until it is taken.

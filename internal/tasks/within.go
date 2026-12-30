@@ -235,7 +235,7 @@ func (m *Manager) MayRemember(scope, device string) bool {
 		}
 	}
 	if category == "" {
-		category = m.opt.Bosses.OfRepo(repo)
+		category = orElse(m.heldElsewhere(repo), m.opt.Bosses.OfRepo(repo))
 	}
 	in := m.devicesOf(category)
 	return len(in) == 0 || slices.Contains(in, device)

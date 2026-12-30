@@ -827,6 +827,7 @@ func up(v variant.Variant, args []string) error {
 			CutNotes:        true,
 			Steers:          true,
 			TellsAskers:     true,
+			TellsProjects:   true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
 			Workdirs:        wd.All(),

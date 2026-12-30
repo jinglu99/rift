@@ -47,6 +47,8 @@ type Info struct {
 	Steers bool `json:"steers,omitempty"`
 	// TellsAskers means that a report from another device gets to the conversation it names (decision 0259).
 	TellsAskers bool `json:"tells_askers,omitempty"`
+	// TellsProjects means that it tells a boss on another device which projects it has for it (decision 0260).
+	TellsProjects bool `json:"tells_projects,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

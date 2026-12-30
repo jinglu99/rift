@@ -108,6 +108,9 @@ func (m *Manager) placeHere(me kin, p protocol.HubPlace) (string, error) {
 		if p.Name == "" {
 			return "", &UserError{"没有这个项目"}
 		}
+		if len(matching(p.Name, mine)) == 0 {
+			return "", &UserError{noProject}
+		}
 		return m.findProject(p.Name, mine)
 	}
 	for _, x := range mine {
@@ -146,6 +149,17 @@ func (m *Manager) describeHere(ctx context.Context, me kin, query string) string
 		names = append(names, p.Name)
 	}
 	fmt.Fprintf(&b, "项目：%s\n", orElse(strings.Join(names, "、"), "没有"))
+	if me.bossy() && m.opt.Bosses != nil {
+		var free []string
+		for _, p := range m.projectsHere(category, me.device != "") {
+			if p.Hold == protocol.HoldNone {
+				free = append(free, p.Name)
+			}
+		}
+		if len(free) > 0 {
+			fmt.Fprintf(&b, "没有总管的项目：%s\n", strings.Join(free, "、"))
+		}
+	}
 	words := strings.Fields(strings.ToLower(query))
 	counts := map[protocol.ToolKind]int{}
 	shown := 0

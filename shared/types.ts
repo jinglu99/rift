@@ -645,6 +645,8 @@ export type Info = {
   steers?: boolean;
   // A report from another device gets to the conversation it names (decision 0259).
   tells_askers?: boolean;
+  // It tells a boss on another device which projects it has for it.
+  tells_projects?: boolean;
   hub?: boolean;
 };
 
@@ -919,6 +921,7 @@ export type HubCall = {
   caller: HubCaller;
   find?: string;
   check?: boolean;
+  projects?: boolean;
   place?: HubPlace;
   request: AgentHubRequest;
   from_device_id?: string;
@@ -936,6 +939,20 @@ export type HubAnswer = {
   tools?: DeviceTools;
   // How many of the images sent along were taken; an older Rift takes none and does not say so.
   images?: number;
+  projects?: BossProject[];
+};
+
+export type ProjectHold = 'main' | 'also' | 'none';
+
+// A project as a device tells a boss of it, never with its scripts or variables.
+export type BossProject = {
+  path: string;
+  name: string;
+  hold: ProjectHold;
+  by_address?: boolean;
+  repo?: string;
+  repo_dir?: string;
+  group: ProjectGroup;
 };
 
 export type HubReport = {

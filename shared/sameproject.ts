@@ -52,6 +52,7 @@ const nameOf = (p: Place) => p.project?.name ?? dirName(p.path);
 
 // sameProjects says for each place, by placeKey, which group it is in: the one the user put it with, else its git
 // repository, else its name. order is the order of the devices, self what this device is called among them.
+// riftd tells bosses of projects by the same rules (sameProjects in internal/tasks/across.go): change both.
 export function sameProjects(
   places: Place[],
   order: string[],

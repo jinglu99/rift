@@ -225,6 +225,7 @@ func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.S
 		}
 	}
 	m.rested(snap.ID)
+	m.survey()
 	return snap, nil
 }
 
@@ -453,15 +454,9 @@ func (m *Manager) guide(t *task) string {
 		return ""
 	}
 	if t.kin.role == protocol.RoleBossChat {
-		return boss.ChatGuide(m.whole(c), m.otherBosses(c.ID))
+		return boss.ChatGuide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID))
 	}
-	var unsorted []string
-	for _, p := range m.opt.Workdirs.Projects() {
-		if m.categoryOfProject(p.Path) == "" {
-			unsorted = append(unsorted, p.Path)
-		}
-	}
-	return boss.Guide(m.whole(c), unsorted, m.otherBosses(c.ID))
+	return boss.Guide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID))
 }
 
 // modeOf is what t may do without asking. A boss has no mode of its own: its commands go by what the user lets the tasks
@@ -493,6 +488,9 @@ func (m *Manager) decideBoss(t *task, tool string, input map[string]any) (policy
 		}
 		if inByName(p, t.t.Workdir, roots) {
 			return policy.Deny, "这是个快捷方式，指向项目外面，看不到：" + p
+		}
+		if on := m.onAnother(t.kin, p); on != "" {
+			return policy.Deny, "这个项目归你管，但在「" + on + "」上，这台设备打不开。要看就派一个任务去看：" + p
 		}
 		return policy.Deny, "这里不归你管，看不到：" + p
 	}
@@ -540,11 +538,17 @@ func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.
 		return "", boss.ErrNotFound
 	}
 	if ch == nil || *ch == (protocol.WaysChange{}) {
-		return "你现在的做法：\n" + boss.Describe(m.whole(c)), nil
+		m.askProjects(ctx, c.ID, 0)
+		return "你现在的做法：\n" + boss.Describe(c, m.projectsKnown(c.ID)), nil
 	}
 	clean := m.cleanWays(*ch)
 	if clean.AddProject != "" && !slices.ContainsFunc(m.opt.Workdirs.Projects(), func(p protocol.Project) bool { return p.Path == clean.AddProject }) {
-		return "", &UserError{"没有这个项目：" + clean.AddProject}
+		m.askProjects(ctx, c.ID, 0)
+		text, found := m.whereabouts(kinOf(from), clean.AddProject)
+		if !found {
+			text = "这台设备上没有这个项目：" + clean.AddProject + "。" + text
+		}
+		return "", &UserError{text}
 	}
 	next, err := m.UpdateCategory(ctx, from.CategoryID, protocol.CategoryChange{Ways: &clean})
 	var bad *boss.ValidationError
@@ -558,7 +562,7 @@ func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.
 		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: next.Ways.Name + "的做法已修改：" + changed(clean)})
 		t.mu.Unlock()
 	}
-	return "已改好，从现在起这样做：\n" + boss.Describe(m.whole(next)), nil
+	return "已改好，从现在起这样做：\n" + boss.Describe(next, m.projectsKnown(next.ID)), nil
 }
 
 // hubMakeBoss makes a boss the user agreed to, on this device, with the model of the conversation they asked in.
