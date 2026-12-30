@@ -25,14 +25,15 @@ func limitIn(t *testing.T, s *Store) protocol.ModelLimit {
 }
 
 func TestALimitIsKeptAndToldToOthers(t *testing.T) {
-	a, b := open(t), open(t)
+	ds := devices(t, 2)
+	a, b := ds[0], ds[1]
 	if _, err := a.Update("work", protocol.CategoryChange{Models: limitOf(true, "provider:p_1", "login:claude-code", "provider:p_1")}); err != nil {
 		t.Fatal(err)
 	}
 	if got := limitIn(t, a); !got.On || len(got.Sources) != 2 || got.Sources[0].Source != "login:claude-code" {
 		t.Fatalf("kept as %+v", got)
 	}
-	meet(t, a, b)
+	talk(t, a, b)
 	if written(limitIn(t, a)) != written(limitIn(t, b)) {
 		t.Errorf("the other has %+v", limitIn(t, b))
 	}
@@ -59,13 +60,14 @@ func TestTwoLimitsAtOnceAllowWhatBothDo(t *testing.T) {
 		{"two lists", limitOf(true, "login:claude-code", "provider:p_1"), limitOf(true, "login:claude-code", "provider:p_2"), limitOf(true, "login:claude-code")},
 		{"one without a limit", limitOf(false, "provider:p_2"), limitOf(true, "provider:p_1"), limitOf(true, "provider:p_1")},
 	} {
-		a, b := open(t), open(t)
+		ds := devices(t, 2)
+		a, b := ds[0], ds[1]
 		for s, l := range map[*Store]*protocol.ModelLimit{a: c.a, b: c.b} {
 			if _, err := s.Update("work", protocol.CategoryChange{Models: l}); err != nil {
 				t.Fatal(err)
 			}
 		}
-		meet(t, a, b)
+		talk(t, a, b)
 		for _, s := range []*Store{a, b} {
 			if got := limitIn(t, s); written(got) != written(*c.want) {
 				t.Errorf("%s: %+v", c.what, got)

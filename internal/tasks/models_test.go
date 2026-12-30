@@ -338,9 +338,11 @@ func TestWordsGoOutsideTheLimitOnlyOnceTheUserReadThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.wait(t, fine.ID, protocol.TaskIdle)
-	if _, err := r.call(r.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: fine.ID, Text: "补充一句"}); err != nil {
-		t.Errorf("to a task on a model it may use: %v", err)
-	}
+	r.lockBoss(t, func(x *task) {
+		if err := r.m.carries(context.Background(), x.t.ID, x.kin, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: fine.ID, Text: "补充一句"}); err != nil {
+			t.Errorf("to a task on a model it may use: %v", err)
+		}
+	})
 }
 
 func TestTakingAModelAwayStopsWhatUsesIt(t *testing.T) {
@@ -568,10 +570,21 @@ func TestTheLimitHoldsOnOtherDevices(t *testing.T) {
 	if got := l.children("box", "desk"); len(got) != 1 || got[0].ProviderID != "p_haitang" || got[0].Model != "haitang-fast" || rigs["box"].heard(haitang) != was+1 {
 		t.Errorf("box does %+v", got)
 	}
-	// To a task there that it did not give away nothing can be said without the user.
-	req := protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: ans.TaskID, Text: "补充"}
-	_, err = l.boss("desk", req)
-	refused(t, "a message to a task elsewhere", err, "先经用户批准")
+	// Nothing is said to a task there on a model outside the limit, whichever of the two sees it first.
+	if _, err := l.devs["box"].m.SetProvider(ctx, ans.TaskID, "p_pine", "pine-3"); err != nil {
+		t.Fatal(err)
+	}
+	told := len(l.devs["box"].userTexts(t, ans.TaskID))
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: ans.TaskID, Text: "补充"}); err == nil {
+		t.Error("a message went to a task elsewhere")
+	}
+	if _, err := l.devs["box"].m.HubCall(ctx, "d_desk", protocol.HubCall{ID: "call_m", Caller: protocol.HubCaller{TaskID: boss.ID, Title: "小北", Role: protocol.RoleBoss, CategoryID: "work",
+		Agent: protocol.AgentClaudeCode, Mode: protocol.PermissionAll}, Request: protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: ans.TaskID, Text: "补充"}}); err == nil || !strings.Contains(err.Error(), "先给用户看原文") {
+		t.Errorf("the other device lets it through: %v", err)
+	}
+	if now := len(l.devs["box"].userTexts(t, ans.TaskID)); now != told {
+		t.Errorf("it heard %d messages", now-told)
+	}
 }
 
 func TestADeviceThatKnowsNoLimitIsLeftOut(t *testing.T) {
