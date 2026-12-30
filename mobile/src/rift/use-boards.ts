@@ -7,24 +7,37 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RiftClient } from './client';
 
 // useBoards keeps the boards of the user's own devices. One is read when its device comes online and whenever that says
-// that it changed; moved counts up with each change. putTodo takes in what a device answered to a change.
+// that it changed; moved counts up with each change. putTodo takes in what a device answered to a change. failed says why
+// the last reading of one came to nothing.
 export function useBoards(
   client: RiftClient | null,
   devices: Device[] | null,
   moved: Record<string, number>,
-): { boards: Boards; putTodo: (device: string, t: Todo) => void } {
+): {
+  boards: Boards;
+  failed: Record<string, string>;
+  putTodo: (device: string, t: Todo) => void;
+} {
   const [boards, setBoards] = useState<Boards>({});
+  const [failed, setFailed] = useState<Record<string, string>>({});
   const asked = useRef<Record<string, number>>({});
   const [ask] = useState(inTurn);
   const read = useCallback(
     (device: string) => {
       const last = ask(device);
+      const came = (why: string) =>
+        setFailed((f) =>
+          (f[device] ?? '') === why ? f : { ...f, [device]: why },
+        );
       return client?.run<TodoList>(routes.todos(device)).then(
         (list) => {
-          if (last()) setBoards((b) => ({ ...b, [device]: list }));
+          if (!last()) return;
+          setBoards((b) => ({ ...b, [device]: list }));
+          came('');
         },
-        // An older riftd has none.
-        () => {},
+        (e: unknown) => {
+          if (last()) came(e instanceof Error ? e.message : String(e));
+        },
       );
     },
     [ask, client],
@@ -48,5 +61,5 @@ export function useBoards(
     }
     asked.current = now;
   }, [client, devices, moved, read]);
-  return { boards, putTodo };
+  return { boards, failed, putTodo };
 }

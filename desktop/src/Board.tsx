@@ -88,6 +88,8 @@ export function BoardPage(props: {
   // The devices a thing can be put on, that are online.
   devices: string[];
   deviceName: (device: string) => string;
+  // What cannot be seen of these boards; failed says why one could not be read just now, without it as last read.
+  notes: (boards: Boards, failed?: Record<string, string>) => string[];
   projects: Record<string, ListedProject[] | undefined>;
   // Counts up with each change of a device's board.
   moved: Record<string, number>;
@@ -123,7 +125,8 @@ export function BoardPage(props: {
     [all, at, categories],
   );
   const cols = useMemo(() => columnsOf(shown), [shown]);
-  const head = headline(cols, at, now);
+  const notes = props.notes(boards);
+  const head = headline(cols, at, now, notes.length > 0);
   const first = cols.you[0] ?? cols.now[0] ?? cols.finished[0] ?? cols.next[0];
   const current =
     all.find((t) => t.key === picked) ?? (view === 'list' ? first : undefined);
@@ -246,6 +249,11 @@ export function BoardPage(props: {
         <div className="grow">
           <h1>{head.title}</h1>
           {head.sub && <p>{head.sub}</p>}
+          {notes.map((n) => (
+            <p key={n} role="note">
+              {n}
+            </p>
+          ))}
         </div>
         <button
           className="hbtn icon"
@@ -315,6 +323,7 @@ export function BoardPage(props: {
       {history ? (
         <History
           devices={props.devices}
+          notes={props.notes}
           keep={(t) => at === ALL || kindOf(t, categories) === at}
           now={now}
           onBack={() => setHistory(false)}
@@ -1035,6 +1044,7 @@ const PAGE = 50;
 // History is all that is done, by day, and can be searched.
 function History(props: {
   devices: string[];
+  notes: (boards: Boards, failed?: Record<string, string>) => string[];
   keep: (t: Thing) => boolean;
   now: Date;
   onBack: () => void;
@@ -1046,9 +1056,12 @@ function History(props: {
   const [limit, setLimit] = useState(PAGE);
   const [list, setList] = useState<Thing[]>([]);
   const [more, setMore] = useState(false);
+  const [failed, setFailed] = useState<Record<string, string>>({});
   const [which, setWhich] = useState<EndFilter>('all');
   const shown = list.filter((t) => props.keep(t) && endsAs(t, which));
   const names = devices.join();
+  // Nothing is kept of what was over on a device that is off.
+  const notes = props.notes({}, failed);
   useEffect(() => {
     let live = true;
     const timer = setTimeout(async () => {
@@ -1062,6 +1075,14 @@ function History(props: {
           .map((d, i) => [d, got[i].ok ? got[i].data : undefined]),
       );
       onError(got.every((r) => !r.ok) ? '没能读到已结束的事' : '');
+      setFailed(
+        Object.fromEntries(
+          names.split(',').flatMap((d, i) => {
+            const r = got[i];
+            return r.ok ? [] : [[d, r.error]];
+          }),
+        ),
+      );
       setMore(got.some((r) => r.ok && !!r.data.more_done));
       setList(columnsOf(things(boards)).done);
     }, 200);
@@ -1119,7 +1140,16 @@ function History(props: {
           </div>
         );
       })}
-      {shown.length === 0 && <p className="bd-none">没有找到</p>}
+      {shown.length === 0 && (
+        <p className="bd-none">
+          {notes.length ? '看得到的设备上没有找到' : '没有找到'}
+        </p>
+      )}
+      {notes.map((n) => (
+        <p key={n} className="bd-none" role="note">
+          {n}
+        </p>
+      ))}
       {more && (
         <button className="rest" onClick={() => setLimit(limit + PAGE)}>
           更早的

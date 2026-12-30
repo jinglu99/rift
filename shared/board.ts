@@ -194,6 +194,8 @@ export function headline(
   cols: Record<TodoColumn, Thing[]>,
   tab: string,
   now: Date,
+  // Some devices cannot be seen: what is not here may be there.
+  partly = false,
 ): { title: string; sub: string } {
   const of = tab === ALL ? '' : tab;
   const today = cols.done.filter((t) => sameDay(t.done_at ?? '', now)).length;
@@ -211,7 +213,9 @@ export function headline(
         ? '没有要你处理的'
         : rest.length
           ? '现在没有在做的'
-          : '还没有事',
+          : partly
+            ? '看得到的设备上还没有事'
+            : '还没有事',
     sub: rest.join('，'),
   };
 }

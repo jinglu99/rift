@@ -435,6 +435,7 @@ describe('the pieces of a conversation', () => {
       <OtherTasks.Provider
         value={{
           find,
+          missing: (id) => `看不到 ${id}`,
           deviceName: () => '开发机',
           doing: (id) => (id === 't_3' ? '正在跑第二遍' : ''),
           online: () => true,

@@ -114,6 +114,12 @@ import { taskPlace } from '../../shared/chat';
 import type { Quote } from '../../shared/quote';
 import { type ListedProject, projectNamer } from '../../shared/projects';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
+import {
+  boardNotes,
+  type Look,
+  missing,
+  UNLISTED,
+} from '../../shared/outofsight';
 import { bossFor, bossy } from '../../shared/bosses';
 import { ownDevices } from '../../shared/bosspage';
 import { needsYou } from '../../shared/sessionlist';
@@ -580,7 +586,11 @@ export function App(props: { onAppearance: () => void }) {
     () => sameProjects(placesOf(tasks, listed), order, self),
     [tasks, listed, order, self],
   );
-  const { boards, put: putTodo } = useBoards({
+  const {
+    boards,
+    failed: boardsFailed,
+    put: putTodo,
+  } = useBoards({
     connected: online,
     devices,
     moved: state.boards,
@@ -640,9 +650,20 @@ export function App(props: { onAppearance: () => void }) {
       }),
     [living, works],
   );
+  const look = useMemo<Look>(
+    () => ({
+      gone: state.gone,
+      heard: state.heard,
+      order,
+      online: deviceOnline,
+      deviceName,
+    }),
+    [state.gone, state.heard, order, deviceOnline, deviceName],
+  );
   const otherTasks = useMemo(
     () => ({
       find: (device: string, id: string) => taskOf(state.tasks, device, id),
+      missing: (id: string) => missing('这个任务', id, look),
       deviceName,
       doing: (id: string) => doingNow(boards, id),
       placeOf: (id: string) => {
@@ -678,6 +699,9 @@ export function App(props: { onAppearance: () => void }) {
 
   // The device list can be short right after riftd starts, so rift-server is asked before anything is forgotten.
   const serverOnline = !!account?.server_online;
+  // Which other devices there are is only known once rift-server was reached.
+  const cutOffServer =
+    !!account?.logged_in && !serverOnline && devices.every((d) => d.local);
   useEffect(() => {
     const ids = unlisted(state.tasks, listed, devices);
     if (!serverOnline || ids.length === 0) return;
@@ -852,7 +876,8 @@ export function App(props: { onAppearance: () => void }) {
   const follow = (q: Quote, from: number, spot?: Spot): string => {
     if (!task || q.seq === undefined) return '';
     const there = q.task ? tasks.find((t) => t.id === q.task) : task;
-    if (!there) return '原来的对话已经删除，这里是引用时留下的内容。';
+    if (!there)
+      return `${missing('原来的对话', q.task ?? '', look)}。这里是引用时留下的内容。`;
     if (!deviceOnline(there.device))
       return `这段对话在「${deviceName(there.device)}」上，它现在离线。这里是引用时留下的内容。`;
     select(there.key, q.seq);
@@ -1295,6 +1320,14 @@ export function App(props: { onAppearance: () => void }) {
                 categories={categories}
                 devices={Object.keys(boards).filter(deviceOnline)}
                 deviceName={deviceName}
+                notes={(of, failed = boardsFailed) =>
+                  boardNotes({
+                    devices,
+                    boards: of,
+                    failed,
+                    unlisted: cutOffServer,
+                  })
+                }
                 projects={listed}
                 moved={state.boards}
                 onTodo={putTodo}
@@ -1387,6 +1420,7 @@ export function App(props: { onAppearance: () => void }) {
                 }))}
                 deviceName={deviceName}
                 projectName={projectNamer(listed)}
+                note={cutOffServer ? `${UNLISTED}任务` : undefined}
                 onClose={() => setSearch(null)}
                 onOpen={(key, seq) => {
                   setSearch(null);
