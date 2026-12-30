@@ -3831,6 +3831,22 @@
       "h": 844,
       "title": "清单只看，到电脑上点开始",
       "page": "mobile"
+    },
+    "one-d-where.dc.html": {
+      "x": 0,
+      "y": 51674,
+      "w": 1352,
+      "h": 570,
+      "title": "不在这台的事写明在哪台做",
+      "page": "desktop"
+    },
+    "one-d-cannot.dc.html": {
+      "x": 1432,
+      "y": 51674,
+      "w": 1352,
+      "h": 700,
+      "title": "做不了时怎么说",
+      "page": "desktop"
     }
   },
   "order": [
@@ -4308,7 +4324,9 @@
     "places-cases.dc.html",
     "places-phone-list-new.dc.html",
     "places-phone-project-new.dc.html",
-    "places-phone-plan.dc.html"
+    "places-phone-plan.dc.html",
+    "one-d-where.dc.html",
+    "one-d-cannot.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -5343,6 +5361,15 @@
       "h": 924,
       "name": "记忆自动共用（决策 0277）",
       "page": "mobile"
+    },
+    "one-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 51634,
+      "w": 2864,
+      "h": 780,
+      "name": "几台设备的任务板当一块用（决策 0278、0280、0281）",
+      "page": "desktop"
     }
   },
   "designSystems": []
