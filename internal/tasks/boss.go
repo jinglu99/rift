@@ -266,20 +266,36 @@ func (m *Manager) putAway(ctx context.Context, id string) error {
 
 // passOnReports gives what id has not been told yet to whoever is in charge instead of it.
 func (m *Manager) passOnReports(ctx context.Context, id string) error {
-	switch device, task := m.inCharge(id); {
-	case task == id:
-	case device == "":
-		if err := m.opt.Store.MoveReports(ctx, id, task); err != nil {
-			return err
-		}
-		m.rested(task)
-	default:
-		if err := m.opt.Store.MoveReportsAway(ctx, id, device, task); err != nil {
-			return err
-		}
-		m.pumps.Go(func() { m.sendOut(context.Background()) })
+	device, task := m.inCharge(id)
+	if task == id {
+		return nil
 	}
-	return nil
+	return m.passReports(ctx, id, device, task)
+}
+
+// passReports has another conversation told what id has not been told yet, but not what that heard as well.
+func (m *Manager) passReports(ctx context.Context, id, device, task string) error {
+	all, err := m.opt.Store.Reports(ctx, id)
+	if err != nil {
+		return err
+	}
+	var has []int64
+	for _, r := range all {
+		if device == "" && m.hasReport(ctx, task, r.From) {
+			has = append(has, r.Seq)
+		}
+	}
+	if err := m.opt.Store.StandIn(ctx, id, has, m.isTalk(id)); err != nil {
+		return err
+	}
+	if device == "" {
+		err = m.opt.Store.MoveReports(ctx, id, task)
+		m.rested(task)
+		return err
+	}
+	err = m.opt.Store.MoveReportsAway(ctx, id, device, task)
+	m.pumps.Go(func() { m.sendOut(context.Background()) })
+	return err
 }
 
 // aside leaves one line in the boss's own conversation on what came back to one beside it, and has the boss know of it
@@ -290,7 +306,7 @@ func (m *Manager) aside(ctx context.Context, chat string, from protocol.MessageF
 		return
 	}
 	device, id := m.theBoss(k.category, "")
-	if id == "" || device != "" {
+	if id == "" || device != "" || m.hasReport(ctx, id, from) {
 		return
 	}
 	c, err := m.Task(ctx, chat)

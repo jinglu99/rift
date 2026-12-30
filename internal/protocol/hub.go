@@ -58,6 +58,19 @@ type MessageFrom struct {
 	Waits bool `json:"waits,omitempty"`
 	// More is set when the task will go on and report again.
 	More bool `json:"more,omitempty"`
+	// Asks is set on a MessageNote whose sender gets to hear what comes of it (decision 0259).
+	Asks bool `json:"asks,omitempty"`
+	// Report is the same on each copy of a report that goes to several conversations.
+	Report string `json:"report,omitempty"`
+	// AskedBy is the conversation that had asked for what this tells of, when another stands in for it.
+	AskedBy string `json:"asked_by,omitempty"`
+}
+
+// Asker is a conversation that is to hear what comes of a turn; DeviceID is set when it is on another device than where
+// this is read.
+type Asker struct {
+	TaskID   string `json:"task_id"`
+	DeviceID string `json:"device_id,omitempty"`
 }
 
 // AskedFor is which words of the user led to the work of a task. One given away only once the user approves is known by
@@ -251,6 +264,8 @@ type HubReport struct {
 	ParentTaskID string      `json:"parent_task_id"`
 	From         MessageFrom `json:"from"`
 	Text         string      `json:"text"`
+	// CategoryID is that of the work: its boss stands in for a ParentTaskID that is gone.
+	CategoryID string `json:"category_id,omitempty"`
 }
 
 // ToolKind is what a DeviceTool is.
