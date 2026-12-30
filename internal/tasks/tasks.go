@@ -88,6 +88,9 @@ type Options struct {
 	InterruptGrace time.Duration
 	// StepTimeout is how long a stop, background or context usage request waits for the agent's answer.
 	StepTimeout time.Duration
+	// WaitShown is how long a task waits for a command before clients are told, and WaitLong before a message it has not
+	// seen goes in and the command on in the background (decision 0282); 0 means the usual.
+	WaitShown, WaitLong time.Duration
 	// InitScriptTimeout stops a project init script that runs longer than this.
 	InitScriptTimeout time.Duration
 	// EnvInitTimeout stops an agent startup environment script that runs longer than this.
@@ -442,6 +445,9 @@ type task struct {
 	deleting atomic.Bool
 	// inBackground is t.BackgroundRunning for the task list, which is read without mu.
 	inBackground atomic.Int32
+	// waits is t.Waits for the same.
+	waits atomic.Pointer[protocol.TaskWait]
+	letIn
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -454,6 +460,13 @@ type stepRun struct {
 	memory      bool // a memory tool, whose text is not kept
 	// viewed is the attachment it looks at.
 	viewed string
+	// waits is what its command waits for, empty for any other tool; only is whether that is all it does, and began since
+	// when it runs.
+	waits protocol.WaitKind
+	only  bool
+	began time.Time
+	// inner is set for what a sub-agent does.
+	inner bool
 }
 
 func (s *stepRun) finished() bool {
@@ -510,7 +523,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.AutoIdle == 0 {
 		opt.AutoIdle = autoIdle
 	}
-	for d, usual := range map[*time.Duration]time.Duration{&opt.LineEvery: lineEvery, &opt.LineRetry: lineRetry, &opt.AskGrace: askGrace, &opt.AwayGrace: awayGrace, &opt.ReadEvery: readEvery, &opt.ReadWait: readWait} {
+	for d, usual := range map[*time.Duration]time.Duration{&opt.LineEvery: lineEvery, &opt.LineRetry: lineRetry, &opt.AskGrace: askGrace, &opt.AwayGrace: awayGrace, &opt.ReadEvery: readEvery, &opt.ReadWait: readWait, &opt.WaitShown: waitShown, &opt.WaitLong: waitLong} {
 		if *d == 0 {
 			*d = usual
 		}
@@ -761,6 +774,7 @@ func (m *Manager) record(ctx context.Context, t *task, ev protocol.Event) error 
 	t.t.LastSeq, t.t.UpdatedAt = stored.Seq, stored.TS
 	t.t.ActiveAt = max(t.t.ActiveAt, stored.ActiveAt())
 	m.broadcast(Notice{Event: &stored})
+	m.minds(t, ev.Type)
 	if ev.Type == protocol.EventTaskStarted || ev.Type == protocol.EventTaskFinished {
 		m.countBackground(t)
 	}
@@ -826,7 +840,7 @@ func (m *Manager) saveTask(ctx context.Context, t *task) error {
 // stored takes over the row a change was written to and tells clients; what runs in the background is not in the row.
 // Caller holds t.mu.
 func (m *Manager) stored(t *task, saved protocol.Task) {
-	saved.BackgroundRunning = t.t.BackgroundRunning
+	saved.BackgroundRunning, saved.Waits = t.t.BackgroundRunning, t.t.Waits
 	t.t = saved
 	m.broadcast(Notice{Task: &saved})
 }
@@ -898,6 +912,7 @@ func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
 	list = slices.DeleteFunc(list, func(x protocol.Task) bool { return m.tasks[x.ID] == nil })
 	for i := range list {
 		list[i].BackgroundRunning = int(m.tasks[list[i].ID].inBackground.Load())
+		list[i].Waits = m.tasks[list[i].ID].waits.Load()
 		list[i].Hushed, list[i].LineStop = m.hushed(list[i]), m.lineStop(list[i])
 	}
 	return list, nil
@@ -1780,6 +1795,9 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	if note := t.unfinished(); note != "" && len(from) > 0 {
 		told = note + "\n\n" + told
 	}
+	if t.aside {
+		told += "\n\n" + goesOnBehind
+	}
 	return m.hand(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs, From: from}, told)
 }
 
@@ -1828,6 +1846,7 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 		return err
 	}
 	t.asked(ev, into)
+	t.unheard = t.unheard || into
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		if !into {
 			// As when the disk is full: the agent is told nothing, so nothing would ever end this turn.
@@ -1860,6 +1879,7 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 func (m *Manager) attach(t *task, sess agent.Session, release func()) {
 	pumped := make(chan struct{})
 	t.sess, t.pumped = sess, pumped
+	t.letIn = letIn{}
 	m.pumps.Go(func() {
 		defer close(pumped)
 		m.pump(t, sess, release)
@@ -1970,12 +1990,14 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 	case protocol.EventToolCall:
 		if ev.ToolUseID != "" {
 			t.step(ev.ToolUseID).viewed = m.viewed(ctx, t.t.ID, ev)
+			t.step(ev.ToolUseID).starts(ev)
 		}
 		return m.emit(ctx, t, ev)
 	case protocol.EventToolResult:
 		s := t.steps[ev.ToolUseID]
 		if s != nil {
 			s.resulted = true
+			t.seesNews(s)
 		}
 		if s != nil && s.viewed != "" && len(ev.Images) > 0 {
 			if rec, err := m.opt.Store.Attachment(ctx, s.viewed); err == nil {
@@ -1999,6 +2021,10 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		s := t.step(ev.ToolUseID)
 		s.agentTaskID = ev.AgentTaskID
 		s.background = s.background || ev.Background
+		if !ev.Background {
+			// Before that it may have waited for the user's leave.
+			s.began = time.Now()
+		}
 		return m.emit(ctx, t, ev)
 	case protocol.EventTaskFinished:
 		if ev.ToolUseID == "" {
@@ -2052,6 +2078,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		for _, s := range t.steps {
 			s.ended = true
 		}
+		t.unheard = false
 		// A command left in the background may still wait for an answer; without a turn there is nobody it could be asked for.
 		if err := m.expireAPI(ctx, t); err != nil {
 			return err
@@ -2528,6 +2555,11 @@ func (m *Manager) BackgroundStep(ctx context.Context, id, toolUseID string) erro
 		return err
 	}
 	defer t.mu.Unlock()
+	return m.isBehind(ctx, t, toolUseID)
+}
+
+// isBehind notes that a step was moved to the background. Caller holds t.mu.
+func (m *Manager) isBehind(ctx context.Context, t *task, toolUseID string) error {
 	run := t.step(toolUseID)
 	if run.background || run.notified {
 		return nil

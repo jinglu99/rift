@@ -118,6 +118,8 @@ type Task struct {
 	// BackgroundRunning is how many commands and sub-agents run in the background, also after a turn ended; Status
 	// does not follow it (decision 0162). It is not stored: they end with the agent's process.
 	BackgroundRunning int `json:"background_running,omitempty"`
+	// Waits is set while all the task does is wait for commands, for a minute and longer (decision 0282). It is not stored.
+	Waits *TaskWait `json:"waits,omitempty"`
 	// KeptBy are the bosses, by category, whose limit on models holds for it, whether they have one now or not; none for
 	// what the user began themselves (decision 0268).
 	KeptBy []string `json:"kept_by,omitempty"`
@@ -137,6 +139,29 @@ type Task struct {
 	// LineStop is what keeps what waits for this boss from beginning, for the user to be told; it is left out in the boss's
 	// quiet hours (decision 0270).
 	LineStop *QueueStop `json:"line_stop,omitempty"`
+}
+
+// WaitKind is what a task waits for; one a client does not know reads like WaitCommand.
+type WaitKind string
+
+const (
+	// WaitChecks are checks that run elsewhere, as on GitHub.
+	WaitChecks WaitKind = "checks"
+	WaitTests  WaitKind = "tests"
+	WaitBuild  WaitKind = "build"
+	// WaitCommand is any other command, and several that wait for different things.
+	WaitCommand WaitKind = "command"
+)
+
+// TaskWait is what a task waits for and since when.
+type TaskWait struct {
+	Kind  WaitKind `json:"kind"`
+	Since string   `json:"since"`
+	// Background is whether its turn is over: what is sent to it then is seen at once.
+	Background bool `json:"background,omitempty"`
+	// LetsIn is from when on a message that is queued goes in, with the command left to go on in the background; empty when
+	// it waits for the end of the turn.
+	LetsIn string `json:"lets_in,omitempty"`
 }
 
 // TaskRepo is one repository of a project group a task works in: its folder name, and the branch its worktree started from.

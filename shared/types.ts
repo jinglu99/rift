@@ -839,6 +839,19 @@ export type ContinueTaskRequest = {
   cut_off_id: string;
 };
 
+// What a task waits for; read one that is not known here like command.
+export type WaitKind = 'checks' | 'tests' | 'build' | 'command';
+
+// What a task waits for and since when. background: its turn is over, and what is sent to it is seen at once. lets_in is
+// from when on a queued message goes in, with the command left to go on in the background; without it the message waits
+// for the end of the turn.
+export type TaskWait = {
+  kind: WaitKind;
+  since: string;
+  background?: boolean;
+  lets_in?: string;
+};
+
 export type Task = {
   id: string;
   title: string;
@@ -890,6 +903,8 @@ export type Task = {
   // How many commands and sub-agents run in the background, also after a turn ended (decision 0162); riftd omits 0, and
   // riftd before it always does.
   background_running?: number;
+  // Set while all the task does is wait for commands, for a minute and longer (decision 0282).
+  waits?: TaskWait;
   // The bosses, by category, whose limit on models holds for it, whether they have one or not; none for what the user
   // began themselves (decision 0268).
   kept_by?: string[];

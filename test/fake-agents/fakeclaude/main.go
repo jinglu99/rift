@@ -60,7 +60,7 @@
 //	                    2.1.327 gives for a sub-agent running in the background and reports its conclusion with the
 //	                    note Claude puts in front of it. Flags: bg starts it in the background, fail ends it
 //	                    as failed, autobg moves a bash step to the background by itself after 200ms (like a command
-//	                    passing its timeout), nocontrol answers both control requests with Claude's "not supported" error
+//	                    passing its timeout), cmd=<command> at the end shows that command instead of sleep 30, nocontrol answers both control requests with Claude's "not supported" error
 //	                    (and get_task_output with "not available on this connection"). While it runs a bash step
 //	                    writes "第 N 行" every 100ms; get_task_output returns the last 8 KiB of it, also after it ended,
 //	                    and refuses agent steps and unknown ids the way Claude Code does. Whenever the set of
@@ -634,6 +634,10 @@ func (f *fake) backgroundChanged() {
 }
 
 func (f *fake) runLongTask(spec string) {
+	spec, command, _ := strings.Cut(spec, " cmd=")
+	if command == "" {
+		command = "sleep 30"
+	}
 	fields := strings.Fields(spec)
 	kind, ms := "bash", 3000
 	if len(fields) > 0 {
@@ -648,7 +652,7 @@ func (f *fake) runLongTask(spec string) {
 	}
 	id := f.nextToolID()
 	lt := &longTask{id: "task_" + id, toolUseID: id, agent: kind == "agent", began: time.Now(), refuse: flags["nocontrol"], background: flags["bg"], stop: make(chan struct{}), bg: make(chan struct{})}
-	tool, input, taskType := "Bash", map[string]any{"command": "sleep 30", "run_in_background": flags["bg"]}, "local_bash"
+	tool, input, taskType := "Bash", map[string]any{"command": command, "run_in_background": flags["bg"]}, "local_bash"
 	if kind == "agent" {
 		tool, input, taskType = "Agent", map[string]any{"description": "长时间检查", "prompt": "检查所有测试"}, "local_agent"
 	}
