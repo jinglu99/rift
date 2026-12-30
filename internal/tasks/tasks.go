@@ -23,6 +23,7 @@ import (
 	"rift/internal/agenttools"
 	"rift/internal/envvars"
 	"rift/internal/policy"
+	"rift/internal/projectmarks"
 	"rift/internal/protocol"
 	"rift/internal/store"
 	"rift/internal/wake"
@@ -59,13 +60,15 @@ type Notice struct {
 	Task    *protocol.Task
 	Event   *protocol.Event
 	Removed *protocol.Task
-	// Todos means that the board changed.
-	Todos bool
+	// Todos means that the board changed, Projects that what the user set for projects did.
+	Todos, Projects bool
 }
 
 type Options struct {
 	// Bosses keeps the categories and how their bosses work; nil leaves both out.
 	Bosses Bosses
+	// Marks is what the user set for projects on all of their devices; nil leaves each device its own.
+	Marks *projectmarks.Store
 	// Guard keeps every task from the files riftd has credentials in; nil keeps them from nothing.
 	Guard *policy.Guard
 	// Keys are the credentials riftd keeps, as value to what the user calls them: what an agent shows is recorded without
@@ -118,6 +121,10 @@ type Options struct {
 	// AutoEvery and AutoIdle are how often to look for something to begin by itself, and for how long nothing must have
 	// gone on; 0 means the usual.
 	AutoEvery, AutoIdle time.Duration
+	// LineEvery is how often to look whether something that waits for room can begin, besides whenever something changed,
+	// and LineRetry how often to try again what could not. AskGrace and AwayGrace are how long a task keeps its place while
+	// it waits for the user, or while its device is away (decision 0270).
+	LineEvery, LineRetry, AskGrace, AwayGrace time.Duration
 	// CleanEvery is how often to look for finished tasks to clean up; 0 means the usual. Terminals are what the user has
 	// open for tasks; nil means none.
 	CleanEvery time.Duration
@@ -134,6 +141,8 @@ type Options struct {
 	// providers are unavailable (logged out).
 	// env is the environment the task's agent starts with.
 	Provider func(ctx context.Context, taskID, providerID string, env []string) (ProviderRoute, error)
+	// Providers are all model providers of the account, also those only other devices can use; nil when there are none.
+	Providers func(ctx context.Context) ([]protocol.ProviderConfig, error)
 	// Extensions supplies the skills and MCP servers local tasks load; nil leaves the agents' own setup alone.
 	Extensions Extensions
 	// EnvVars are the variables the owner's tasks may use by name; nil offers none.
@@ -157,7 +166,9 @@ type ProviderRoute struct {
 	// Protocols are the ones the provider speaks; empty means Anthropic Messages only.
 	Protocols   []protocol.ModelProtocol
 	ViaDeviceID string
-	Env         []string
+	// Host is the server of the provider.
+	Host string
+	Env  []string
 	// Switch makes a model of a provider the running task's from its next model request on; the agent does not notice
 	// that the provider is another one (decision 0137).
 	Switch func(providerID, model string)
@@ -249,8 +260,23 @@ type Manager struct {
 	takeMu sync.Mutex
 	// handMu is held while a task gives work away, over the count of how much it has given already.
 	handMu sync.Mutex
+	// placeMu is held while the order of what waits for room changes; handMu may be held then.
+	placeMu sync.Mutex
+	// lineCall has the line looked at. lineMu is a leaf over what goes with it: when what could not begin was last tried,
+	// what began by itself and is still at its first turn, which of that broke down at once in a row, by category, and
+	// since when a device is away.
+	lineCall chan struct{}
+	lineMu   sync.Mutex
+	tried    map[string]time.Time
+	begun    map[string]time.Time
+	fails    map[string][]protocol.HandTask
+	wentOff  map[string]time.Time
+	// there are the devices that were online last.
+	there string
 	// makeMu is held while a new project is made.
 	makeMu sync.Mutex
+	// followMu is held while the projects here are brought together with what goes for all devices.
+	followMu sync.Mutex
 	// bossMu is held while a category gets its boss.
 	bossMu sync.Mutex
 	// cleans is what was cleaned up; nil without a DataDir.
@@ -290,6 +316,8 @@ type task struct {
 	pending map[string]pendingReq
 	always  []string
 	turnErr string
+	// kept are the bosses clients were last told have a limit that holds for it, if they have one.
+	kept []string
 	// silent is set from when a message is sent until the agent does something about it, and leftover once word of a
 	// step an earlier process left behind came first; hush then ends a turn nothing more comes of.
 	silent, leftover bool
@@ -365,6 +393,9 @@ type task struct {
 	asks     []protocol.AskedWords
 	given    bool
 	turnFrom int64
+	// over is what the agent has not been told yet since it goes on for another one; see takingOver for overKnown.
+	over      *takeover
+	overKnown bool
 	// stale has the agent start anew at the next message, to be told how it works now.
 	stale bool
 	// knew is which projects a boss's agent was told of when it began; see projectsKey.
@@ -456,6 +487,11 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.AutoIdle == 0 {
 		opt.AutoIdle = autoIdle
 	}
+	for d, usual := range map[*time.Duration]time.Duration{&opt.LineEvery: lineEvery, &opt.LineRetry: lineRetry, &opt.AskGrace: askGrace, &opt.AwayGrace: awayGrace} {
+		if *d == 0 {
+			*d = usual
+		}
+	}
 	if opt.CleanEvery == 0 {
 		opt.CleanEvery = cleanEvery
 	}
@@ -476,7 +512,8 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), board: board{doing: map[string]string{}}, agentTemp: claudeTempDirs()}
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), board: board{doing: map[string]string{}},
+		lineCall: make(chan struct{}, 1), tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
 		return nil, err
@@ -606,7 +643,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	m.cleanWG.Go(func() { m.autoLoop(m.opt.AutoEvery) })
 	m.cleanWG.Go(func() { m.cleanLoop(m.opt.CleanEvery) })
 	m.cleanWG.Go(m.watchSleep)
-	return m, m.catchUp(ctx)
+	err = m.catchUp(ctx)
+	m.cleanWG.Go(func() { m.lineLoop(m.opt.LineEvery) })
+	return m, err
 }
 
 // showPaused lets the user see that a queue is held, and have it go on: it may have been waiting without that being said.
@@ -662,7 +701,7 @@ func (m *Manager) Subscribe(buffer int) (<-chan Notice, func()) {
 func (m *Manager) broadcast(n Notice) {
 	if n.Task != nil {
 		t := *n.Task
-		t.Hushed = m.hushed(t)
+		t.Hushed, t.KeptBy = m.hushed(t), m.keptBy(kinOf(t))
 		n.Task = &t
 	}
 	m.subMu.Lock()
@@ -717,6 +756,7 @@ func (m *Manager) countBackground(t *task) {
 	t.inBackground.Store(int32(n))
 	snap := t.t
 	m.broadcast(Notice{Task: &snap})
+	m.fillSoon()
 }
 
 // setStatus persists the task and records the change in the log. Caller holds t.mu.
@@ -740,11 +780,13 @@ func (m *Manager) setState(ctx context.Context, t *task, s protocol.TaskStatus, 
 	}
 	if !active(t) {
 		m.rested(t.t.ID)
+		m.cameToRest(ctx, t)
 	}
 	if err := m.saveTask(ctx, t); err != nil {
 		return err
 	}
 	m.todoMoves(ctx, t)
+	m.fillSoon()
 	return nil
 }
 
@@ -821,6 +863,11 @@ func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		for i := range list {
+			list[i].KeptBy = m.keptBy(kinOf(list[i]))
+		}
+	}()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	// One that is only just being made, or is being deleted, is stored but cannot be asked for: clients hear of it by itself.
@@ -838,7 +885,9 @@ func (m *Manager) Task(ctx context.Context, id string) (protocol.Task, error) {
 		return protocol.Task{}, err
 	}
 	defer t.mu.Unlock()
-	return t.t, nil
+	got := t.t
+	got.KeptBy = m.keptBy(t.kin)
+	return got, nil
 }
 
 func (m *Manager) Events(ctx context.Context, id string, since int64, limit int) ([]protocol.Event, error) {
@@ -922,6 +971,8 @@ type lineage struct {
 	category string
 	// title is what it is about, when the prompt does not begin with it.
 	title string
+	// id is the one it is to have, when that was settled before.
+	id string
 }
 
 func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTaskRequest, born lineage) (protocol.Task, error) {
@@ -975,6 +1026,11 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 		return protocol.Task{}, err
 	}
 	providerID := strings.TrimSpace(req.ProviderID)
+	begun := works
+	begun.owner, begun.role, begun.parent, begun.parentDevice, begun.parentRole = by.UserID == "", born.role, born.parent, born.device, born.giver
+	if err := m.beyondLimitOn(begun, req.Agent, providerID, agentDevice); err != nil {
+		return protocol.Task{}, err
+	}
 	if providerID != "" {
 		// A provider task always runs its agent here (decision 0107): the model requests are what travels.
 		if agentDevice != "" {
@@ -1015,7 +1071,7 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 		return protocol.Task{}, errors.Join(err, m.opt.Store.ReleaseClientMsg(ctx, "", req.ClientMsgID))
 	}
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
-		ID: "t_" + randHex(12), Title: cmp.Or(title(born.title), taskTitle(prompt, staged)), Agent: req.Agent, Workdir: req.Workdir,
+		ID: cmp.Or(born.id, "t_"+randHex(12)), Title: cmp.Or(title(born.title), taskTitle(prompt, staged)), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice, ProviderID: providerID,
 		Effort: req.Effort, ParentTaskID: born.parent, ParentDeviceID: born.device, ParentRole: born.giver, Role: born.role, CategoryID: works.category,
@@ -1251,6 +1307,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if t.t.ProviderID != "" && t.t.AgentDeviceID != "" {
 		return nil, nil, errors.New("这个任务用的是旧的借用方式，请新建一个任务")
 	}
+	m.renewLogin(t)
 	if err := m.stays(t); err != nil {
 		return nil, nil, err
 	}
@@ -1383,7 +1440,11 @@ func (m *Manager) routedSpec(ctx context.Context, t *task, resume bool) (agent.S
 	if err != nil {
 		return spec, nothing, err
 	}
-	if err := m.beyond(t.kin, "", route.ViaDeviceID); err != nil {
+	err = m.beyond(t.kin, "", route.ViaDeviceID)
+	if err == nil {
+		err = m.beyondLimitAt(t.kin, protocol.SourceOf(t.t.Agent, t.t.ProviderID), route.Host)
+	}
+	if err != nil {
 		if route.Release != nil {
 			route.Release()
 		}
@@ -1427,7 +1488,7 @@ func active(t *task) bool {
 func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef, from ...protocol.MessageFrom) error {
 	// Checked for a process that is still up, too: the rule may have changed since it started.
 	if err := m.stays(t); err != nil {
-		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error(), LimitOf: offLimits(err)})
 		_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
 		return err
 	}
@@ -1437,7 +1498,7 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 			return err
 		}
 		why := notStarted(t, err)
-		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: why})
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: why, LimitOf: offLimits(err)})
 		_ = m.setStatus(ctx, t, protocol.TaskError, why)
 		return &UserError{why}
 	}
@@ -1459,7 +1520,7 @@ func (m *Manager) rouse(ctx context.Context, t *task) error {
 			return &ChatFolderError{err}
 		}
 	}
-	sess, release, err := m.start(ctx, t, t.started)
+	sess, release, err := m.launch(ctx, t)
 	if err != nil {
 		return err
 	}
@@ -1481,7 +1542,8 @@ func (m *Manager) RelayFailed(ctx context.Context, id, why string) error {
 	if t.interrupting {
 		return nil
 	}
-	t.interrupting, t.interruptWhy, t.routeLost = true, why, true
+	// What the user took away is not a way that was lost: nothing is to go on by itself.
+	t.interrupting, t.interruptWhy, t.routeLost = true, why, m.beyondOwn(t.kin, t.t) == nil
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}
@@ -1695,6 +1757,14 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 // hand starts a turn with ev, which the conversation shows, and text, which the agent gets. Caller holds t.mu; t.sess is
 // set.
 func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text string) error {
+	before, files, err := m.tellBefore(ctx, t)
+	if err != nil {
+		if t.sess != nil && !active(t) {
+			m.armIdle(t, t.sess)
+		}
+		return err
+	}
+	text, ev.Handover = before+text, files
 	if t.idle != nil {
 		t.idle.Stop()
 	}
@@ -1746,6 +1816,9 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 		if !errors.Is(err, agent.ErrClosed) {
 			return fmt.Errorf("send to agent: %w", err)
 		}
+	}
+	if t.over != nil {
+		t.over.told = true
 	}
 	first := !t.started || t.anew
 	t.started, t.anew, t.unsaid = true, false, nil
@@ -1861,6 +1934,9 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		return err
 	}
 	m.watch(t, ev)
+	if t.over != nil && t.over.told && spoke(ev) {
+		t.over = nil
+	}
 	switch ev.Type {
 	case protocol.EventToolCall:
 		if ev.ToolUseID != "" {
@@ -2033,6 +2109,9 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 	if t.t.CreatedBy != "" && !policy.Confined(tool) {
 		return policy.Deny, "分享给你的设备上不能运行命令或使用这个工具"
 	}
+	if m.readsHandover(t, tool, input) {
+		return policy.Allow, ""
+	}
 	if tool == policy.RequestEnv {
 		return m.decideRequestEnv(t, input)
 	}
@@ -2127,6 +2206,11 @@ func (m *Manager) wouldDo(t *task, input map[string]any, cmd, prefix string) boo
 
 func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
 	outcome, why := m.decide(t, ev.Tool, ev.Input)
+	if req, ok := agenttools.HubRequestOf(ev.Tool, ev.Input); ok && outcome == policy.Ask {
+		if err := m.carries(ctx, t.t.ID, t.kin, req); err != nil {
+			ev.LimitOf, ev.Text = offLimits(err), m.carryNote(ctx, err, req.TaskID)
+		}
+	}
 	if req, ok := agenttools.HubRequestOf(ev.Tool, ev.Input); ok && req.Action == protocol.HubMakeProject && outcome == policy.Ask {
 		m.lookFirst(t, sess, ev, req)
 		return nil
@@ -2646,6 +2730,9 @@ func (m *Manager) SetProvider(ctx context.Context, id, providerID, model string)
 	case was.AgentDeviceID != "":
 		return protocol.Task{}, &UserError{"这个任务用的是旧的借用方式，请新建一个任务"}
 	}
+	if err := m.beyondLimit(t.kin, was.Agent, providerID); err != nil {
+		return protocol.Task{}, err
+	}
 	if err := m.providerUsable(ctx, Creator{UserID: was.CreatedBy}, was.Agent, providerID, m.categoryOf(t.kin)); err != nil {
 		return protocol.Task{}, err
 	}
@@ -2773,6 +2860,9 @@ func (m *Manager) Close() {
 	m.closeSessions()
 	m.pumps.Wait()
 	m.cleanWG.Wait()
+	// What was just beginning by itself may have got its process meanwhile.
+	m.closeSessions()
+	m.pumps.Wait()
 	m.cloneWG.Wait()
 }
 

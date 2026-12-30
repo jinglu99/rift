@@ -436,3 +436,27 @@ func TestRelayTheTaskMayNotUse(t *testing.T) {
 		t.Errorf("another task: %d %s", status, body)
 	}
 }
+
+func TestAProviderTheTaskMayNotUseHearsNothing(t *testing.T) {
+	r := newEntryRig(t)
+	env, _ := r.token(t, "t_1")
+	base, key := envKey(env)
+	var asked []string
+	r.svc.MayAsk = func(taskID, providerID, host string) error {
+		asked = append(asked, taskID+" "+providerID+" "+host)
+		return errors.New("青松不在小北的名单里")
+	}
+	status, _, body := post(t, base+"/v1/messages", key, `{"model":"glm-4"}`, false)
+	if status != http.StatusForbidden || !strings.Contains(message(t, status, body), "不在小北的名单里") {
+		t.Errorf("answered %d %s", status, body)
+	}
+	r.peer.mu.Lock()
+	n := len(r.peer.seen)
+	r.peer.mu.Unlock()
+	if n != 0 || len(r.ended) != 1 {
+		t.Errorf("%d requests went out, ended %v", n, r.ended)
+	}
+	if len(asked) != 1 || !strings.HasPrefix(asked[0], "t_1 ") || strings.HasSuffix(asked[0], " ") {
+		t.Errorf("it was asked about %q", asked)
+	}
+}

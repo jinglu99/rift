@@ -80,7 +80,7 @@ describe('deleted tasks', () => {
     };
     const after = run([all], before);
     expect(after.tasks).toBe(before.tasks);
-    expect(after).toEqual({ ...before, boards: { d1: 1 } });
+    expect(after).toEqual({ ...before, boards: { d1: 1 }, marked: { d1: 0 } });
   });
 
   it('is back when the device lists it again', () => {

@@ -88,6 +88,11 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 			}
 		}
 	}
+	switches, err := m.opt.Store.Switches(ctx, id)
+	if err != nil {
+		m.undelete(t)
+		return none, err
+	}
 	if err := m.opt.Store.DeleteTask(ctx, id, keep); err != nil {
 		m.undelete(t)
 		return none, err
@@ -110,7 +115,7 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 	m.letGo(ctx, id)
 	m.todoLoses(id)
 	m.forgetEdits(id)
-	m.deleteFiles(ctx, snap)
+	m.deleteFiles(ctx, snap, switches)
 	var resp protocol.DeleteTaskResponse
 	if snap.Chat {
 		resp.ChatFolder = m.dropChatFolder(snap.Workdir, maker, inUse)
@@ -175,7 +180,7 @@ func (m *Manager) undelete(t *task) {
 
 // deleteFiles removes what riftd and the agent keep outside the database for a deleted task. Nothing here can fail the
 // deletion: these are riftd's own files, which no one else can reach.
-func (m *Manager) deleteFiles(ctx context.Context, t protocol.Task) {
+func (m *Manager) deleteFiles(ctx context.Context, t protocol.Task, switches []protocol.Event) {
 	report := func(err error) {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			log.Printf("task %s: deleted, but not all of its files: %v", t.ID, err)
@@ -185,8 +190,20 @@ func (m *Manager) deleteFiles(ctx context.Context, t protocol.Task) {
 		report(os.RemoveAll(filepath.Join(m.opt.DataDir, "attachments", t.ID)))
 		report(os.Remove(filepath.Join(m.opt.DataDir, "agent-tools", t.ID+".json")))
 	}
-	if d, ok := m.adapters[t.Agent].(agent.RecordDeleter); ok && m.ownAgentHome(t.AgentHome) {
-		report(d.DeleteRecord(ctx, t.AgentHome, t.AgentSessionID))
+	if !m.ownAgentHome(t.AgentHome) {
+		return
+	}
+	drop := func(kind protocol.AgentKind, session string) {
+		if d, ok := m.adapters[kind].(agent.RecordDeleter); ok {
+			report(d.DeleteRecord(ctx, t.AgentHome, session))
+		}
+	}
+	drop(t.Agent, t.AgentSessionID)
+	for _, ev := range switches {
+		// A fork's source keeps the conversations of its own agents.
+		if r := ev.Switched.From; ev.Seq > t.ForkedFromSeq && r.SessionID != t.AgentSessionID {
+			drop(r.Agent, r.SessionID)
+		}
 	}
 }
 

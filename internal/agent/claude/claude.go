@@ -42,8 +42,19 @@ func New() *Adapter { return &Adapter{Bin: "claude"} }
 
 func (a *Adapter) Kind() protocol.AgentKind { return protocol.AgentClaudeCode }
 
+// Card leaves AcrossSources out: whether a conversation begun with a login goes on with a provider is not tried yet.
+func (a *Adapter) Card() protocol.AgentCard {
+	return protocol.AgentCard{
+		Name: "Claude Code", Company: "Anthropic", Resumes: true, OpensFiles: true, RuleFiles: []string{"CLAUDE.md"},
+		Asks:      map[protocol.PermissionMode][]protocol.AgentAct{protocol.PermissionAsk: protocol.AllActs, protocol.PermissionAuto: protocol.AllActs},
+		KeepsKeys: true, Rewinds: true, Forks: true, Efforts: true,
+	}
+}
+
 // ForgetDetect drops the cached Detect answer, after an install or a sign-in changed what it would say.
 func (a *Adapter) ForgetDetect() { a.detect.Forget() }
+
+func (a *Adapter) RenewDetect(ctx context.Context) { a.detect.Renew(ctx, a.probe) }
 
 func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo { return a.detect.Get(ctx, a.probe) }
 

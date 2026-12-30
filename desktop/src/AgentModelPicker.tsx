@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { engines } from '../../shared/agentchoice';
+import { outside, type Way } from '../../shared/agentswitch';
 import {
-  type Availability,
   type ModelPick,
   type PickPlace,
   effortLabel,
@@ -14,6 +14,7 @@ import { agentName } from '../../shared/format';
 import type { AgentKind, AgentPrefs, Effort } from '../../shared/types';
 import { Icon } from './Icon';
 import { usePopover } from './PickMenu';
+import { AskSwitch } from './switched';
 
 const agents: AgentKind[] = ['claude-code', 'agy'];
 
@@ -21,20 +22,29 @@ type BodyProps = {
   place: PickPlace;
   prefs: AgentPrefs[];
   current: ModelPick | null;
-  // check refuses a model the caller cannot switch to (a running task); null allows any the quota allows.
-  check: ((p: ModelPick) => Availability) | null;
+  // way is what choosing a model comes to for the task there is; null takes any the quota allows.
+  way: ((p: ModelPick) => Way) | null;
+  // only is the one agent there is to choose from, and why.
+  only?: { agent: AgentKind; note: string };
   onPick: (p: ModelPick) => void;
   onEffort: (e: Effort | '') => void;
   onManage: (agent: AgentKind) => void;
-  // onNewTask is offered for a model check refused.
+  // onLimit leads to the limit of a boss that keeps the task from a model, by its category.
+  onLimit?: (category: string) => void;
+  // onNewTask is offered beside what is not simply taken.
   onNewTask?: (p: ModelPick) => void;
+  // onAct leads to what keeps the task from being switched.
+  onAct?: (
+    act: NonNullable<Extract<Way, { go: 'no' }>['act']>,
+    agent: AgentKind,
+  ) => void;
 };
 
 type BodyState = {
   agent: AgentKind;
   // open overrides a group's folding by its key.
   open: Record<string, boolean>;
-  // pending is a refused model the user clicked, waiting for "用它新开任务".
+  // pending is a model the user clicked that is not simply taken.
   pending: ModelPick | null;
 };
 
@@ -49,13 +59,35 @@ export function ModelMenuBody(
   const prefs = props.prefs.find((p) => p.agent === state.agent);
   const groups = menuGroups(state.agent, place, prefs, current);
   const exec = place.hosts[0];
+  const pending = state.pending &&
+    props.way && { pick: state.pending, way: props.way(state.pending) };
   const engineNotes = new Map(
     (exec ? engines(exec) : []).map((e) => [e.kind, e]),
   );
+  // outOf says why nothing of an agent can be had, when it is all for the same reason.
+  const outOf = (agent: AgentKind) => {
+    const said = menuGroups(
+      agent,
+      place,
+      props.prefs.find((p) => p.agent === agent),
+      current,
+    ).map((g) =>
+      outside(
+        props.way?.({
+          agent,
+          host: g.host,
+          provider_id: g.provider_id,
+          model: g.models[0]?.id ?? '',
+          effort: '',
+        }),
+      ),
+    );
+    return said.every((x) => x && x === said[0]) ? said[0] : undefined;
+  };
   return (
     <div className="am-cols">
       <div className="am-agents" role="group" aria-label="Agent">
-        {agents.map((a) => {
+        {(props.only ? [props.only.agent] : agents).map((a) => {
           const e = engineNotes.get(a);
           return (
             <button
@@ -68,7 +100,11 @@ export function ModelMenuBody(
             >
               <span className="mi-label">
                 {agentName[a]}
-                {e && !e.enabled && <span className="mi-hint">{e.note}</span>}
+                {e && !e.enabled ? (
+                  <span className="mi-hint">{e.note}</span>
+                ) : (
+                  outOf(a) && <span className="mi-hint">{outOf(a)}</span>
+                )}
               </span>
               {current?.agent === a && <Icon name="check" size={14} />}
             </button>
@@ -78,6 +114,17 @@ export function ModelMenuBody(
       <div className="am-models">
         {groups.map((g) => {
           const open = state.open[g.key] ?? !g.collapsed;
+          const off =
+            g.models[0] &&
+            outside(
+              props.way?.({
+                agent: state.agent,
+                host: g.host,
+                provider_id: g.provider_id,
+                model: g.models[0].id,
+                effort: '',
+              }),
+            );
           return (
             <div
               key={g.key}
@@ -99,8 +146,8 @@ export function ModelMenuBody(
                 <Icon name={open ? 'chevron-down' : 'chevron'} size={11} />
                 <span className="mi-label">
                   {g.title}
-                  {!g.usable.ok && (
-                    <span className="mi-hint">{g.usable.note}</span>
+                  {(!g.usable.ok || off) && (
+                    <span className="mi-hint">{off ?? g.usable.note}</span>
                   )}
                 </span>
               </button>
@@ -119,8 +166,12 @@ export function ModelMenuBody(
                     current.host === p.host &&
                     current.provider_id === p.provider_id &&
                     current.model === p.model;
-                  const refused = props.check?.(p);
-                  const blocked = refused && !refused.ok;
+                  const way = props.way?.(p);
+                  const blocked = way?.go === 'no';
+                  const asked =
+                    state.pending?.provider_id === p.provider_id &&
+                    state.pending.host === p.host &&
+                    state.pending.model === p.model;
                   return (
                     <button
                       key={m.id}
@@ -128,11 +179,11 @@ export function ModelMenuBody(
                       role="menuitemradio"
                       aria-checked={checked}
                       aria-disabled={blocked || undefined}
-                      className={`am-model${blocked ? ' off' : ''}`}
+                      className={`am-model${blocked ? ' off' : ''}${asked ? ' on' : ''}`}
                       disabled={!g.usable.ok}
-                      title={blocked ? refused.note : undefined}
+                      title={blocked ? way.title || way.note : undefined}
                       onClick={() =>
-                        blocked
+                        way && way.go !== 'now' && (!checked || outside(way))
                           ? setState({ ...state, pending: p })
                           : props.onPick(p)
                       }
@@ -147,47 +198,46 @@ export function ModelMenuBody(
             </div>
           );
         })}
-        {state.pending && props.onNewTask && (
-          <div className="am-pending">
-            <span className="mi-hint">{props.check?.(state.pending).note}</span>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => props.onNewTask!(state.pending!)}
-            >
-              用「{pickLabel(state.pending, place)}」新开任务
-            </button>
-          </div>
-        )}
       </div>
-      <div className="am-foot">
-        {current && takesEffort(current.agent) && (
-          <div className="am-effort" role="group" aria-label="推理强度">
-            <span className="mi-hint">推理强度</span>
-            {efforts.map((e) => (
-              <button
-                key={e}
-                type="button"
-                role="menuitemradio"
-                aria-checked={e === current.effort}
-                className={e === current.effort ? 'on' : ''}
-                onClick={() => props.onEffort(e)}
-              >
-                {effortLabel[e]}
-              </button>
-            ))}
-          </div>
-        )}
-        <button
-          type="button"
-          role="menuitem"
-          className="am-manage"
-          onClick={() => props.onManage(state.agent)}
-        >
-          <Icon name="settings" size={14} />
-          <span className="mi-label">管理 Agent 配置…</span>
-        </button>
-      </div>
+      {pending && pending.way.go !== 'now' ? (
+        <AskSwitch
+          way={pending.way}
+          onGo={() => props.onPick(pending.pick)}
+          onNewTask={props.onNewTask && (() => props.onNewTask!(pending.pick))}
+          onAct={props.onAct && ((act) => props.onAct!(act, state.agent))}
+          onLimit={props.onLimit}
+        />
+      ) : (
+        <div className="am-foot">
+          {props.only && <div className="mi-note">{props.only.note}</div>}
+          {current && takesEffort(current.agent) && (
+            <div className="am-effort" role="group" aria-label="推理强度">
+              <span className="mi-hint">推理强度</span>
+              {efforts.map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={e === current.effort}
+                  className={e === current.effort ? 'on' : ''}
+                  onClick={() => props.onEffort(e)}
+                >
+                  {effortLabel[e]}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            className="am-manage"
+            onClick={() => props.onManage(state.agent)}
+          >
+            <Icon name="settings" size={14} />
+            <span className="mi-label">管理 Agent 配置…</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -200,6 +250,8 @@ export function AgentModelPicker(
     title: string;
     disabled?: boolean;
     className?: string;
+    // summoned opens the menu at an agent, once for each new n.
+    summoned?: { n: number; agent: AgentKind };
   },
 ) {
   const { at, setAt, trigger, menu, toggle } = usePopover(460);
@@ -218,6 +270,18 @@ export function AgentModelPicker(
     toggle();
   };
   const close = () => setAt(null);
+  const { summoned } = props;
+  const came = useRef(summoned?.n);
+  const call = useRef(() => {});
+  call.current = () => {
+    setState({ agent: summoned!.agent, open: {}, pending: null });
+    if (!at) toggle();
+  };
+  useEffect(() => {
+    if (!summoned || came.current === summoned.n) return;
+    came.current = summoned.n;
+    call.current();
+  }, [summoned]);
   return (
     <>
       <button
@@ -258,6 +322,20 @@ export function AgentModelPicker(
               close();
               props.onManage(a);
             }}
+            onAct={
+              props.onAct &&
+              ((act, agent) => {
+                close();
+                props.onAct!(act, agent);
+              })
+            }
+            onLimit={
+              props.onLimit &&
+              ((category) => {
+                close();
+                props.onLimit!(category);
+              })
+            }
             onNewTask={
               props.onNewTask &&
               ((p) => {

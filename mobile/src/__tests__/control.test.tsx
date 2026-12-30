@@ -1,4 +1,4 @@
-import type { Event, ProvidersView, Task } from '@shared/types';
+import type { AgentCard, Event, ProvidersView, Task } from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 
 import { RiftError } from '@/rift/client';
@@ -46,14 +46,61 @@ const gateways: ProvidersView = {
   providers: [provider('p1', '网关一', 'm1'), provider('p2', '网关二', 'm2')],
 };
 
+const asks = {
+  ask: ['command', 'write', 'web'],
+  auto: ['command', 'write', 'web'],
+} as AgentCard['asks'];
+// A device whose agents can go on for each other (decision 0267).
+const newer = {
+  ...mbp,
+  info: {
+    ...mbp.info,
+    switches_agent: true,
+    agents: [
+      {
+        ...mbp.info.agents![0],
+        card: {
+          name: 'Claude Code',
+          company: 'Anthropic',
+          keeps_keys: true,
+          opens_files: true,
+          rewinds: true,
+          forks: true,
+          asks,
+        },
+      },
+      {
+        ...mbp.info.agents![1],
+        card: {
+          name: 'Antigravity',
+          company: 'Google',
+          keeps_keys: true,
+          opens_files: true,
+          asks: { ask: ['command', 'write'], auto: ['command', 'write'] },
+        } as AgentCard,
+      },
+    ],
+  },
+};
+const ev = (seq: number, over: Partial<Event>): Event =>
+  ({ task_id: 't1', seq, ts: '2026-12-30T04:05:06Z', ...over }) as Event;
+let device = mbp;
+afterEach(() => void (device = mbp));
+
 const open = async (over: Partial<Task> = {}, events: Event[] = []) => {
   const f = await openInW({
-    devices: [mbp],
+    devices: [device],
     url: '/task/nA/t1',
     prep: (f) => {
       f.client.providers.mockResolvedValue(gateways);
       f.history('nA', 't1', events);
-      f.client.run.mockResolvedValue({});
+      f.client.run.mockImplementation(({ path }) =>
+        Promise.resolve(
+          path.endsWith('/v1/categories')
+            ? [{ id: 'work', name: '工作', ways: { name: '小北' } }]
+            : {},
+        ),
+      );
     },
   });
   await act(async () =>
@@ -129,6 +176,106 @@ it('moves between model providers, and says what an old device lacks', async () 
   expect(screen.getByRole('alert')).toHaveTextContent(/版本太旧，更新后才能/);
 });
 
+it('has another agent go on once the user knows what that means', async () => {
+  device = newer;
+  const f = await open();
+  await settings('模型');
+  await pick('Antigravity');
+  await pick('pro');
+  expect(asked(f)).toEqual([]);
+  expect(screen.getByText('换成 Antigravity 接着做？')).toBeOnTheScreen();
+  expect(
+    screen.getByText('前面的对话会发给 Google，包括你贴过的内容'),
+  ).toBeOnTheScreen();
+  expect(screen.getByText('它联网搜索前不会先问你')).toBeOnTheScreen();
+  expect(screen.getByText('用 Antigravity 时不能回退和分叉')).toBeOnTheScreen();
+  await button('换过去');
+  expect(asked(f)).toEqual([['PUT', '/agent', { agent: 'agy', model: 'pro' }]]);
+  expect(screen.queryByText('用什么来做')).toBeNull();
+});
+
+it('says why another agent cannot go on now, and stops the one that is at it', async () => {
+  device = newer;
+  const f = await open({ status: 'running' });
+  await settings('模型');
+  await pick('Antigravity');
+  await pick('pro');
+  expect(screen.getByText('Claude Code 正在回答')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: '换过去' })).toBeNull();
+  await button('停下');
+  expect(f.client.interrupt).toHaveBeenCalledWith('nA', 't1');
+});
+
+it('offers another agent where the one there is broke down', async () => {
+  device = newer;
+  await open({ status: 'error', last_error: '额度用完了，18:00 恢复' }, [
+    ev(1, { type: 'user_message', text: '做' }),
+    ev(2, { type: 'error', text: '额度用完了，18:00 恢复' }),
+    ev(3, { type: 'status', status: 'error', text: '额度用完了，18:00 恢复' }),
+  ]);
+  expect(screen.getByText('Claude Code 出错停下了')).toBeOnTheScreen();
+  expect(screen.getAllByText(/额度用完了/)).toHaveLength(1);
+  await button('换个 Agent 接着做');
+  expect(screen.getByRole('radio', { name: 'pro' })).toBeOnTheScreen();
+});
+
+it('shows where another agent went on, who said what, and what it was told', async () => {
+  device = newer;
+  const rec = (agent: 'claude-code' | 'agy', name: string) => ({
+    agent,
+    name,
+    session_id: 's',
+  });
+  const file = (id: string, name: string) => ({
+    id,
+    name,
+    mime: 'text/markdown',
+    size: 9,
+    kind: 'file' as const,
+  });
+  const f = await open({ agent: 'agy', model: 'pro' }, [
+    ev(1, { type: 'user_message', text: '一' }),
+    ev(2, { type: 'assistant_text', text: '甲说' }),
+    ev(3, { type: 'turn_done' }),
+    ev(4, {
+      type: 'notice',
+      text: '从这里起由 Antigravity 接着做',
+      switched: {
+        from: rec('claude-code', 'Claude Code'),
+        to: rec('agy', 'Antigravity'),
+      },
+    }),
+    ev(5, {
+      type: 'user_message',
+      text: '二',
+      handover: [file('h_1', '交接内容.md'), file('h_2', '完整原文.md')],
+    }),
+    ev(6, { type: 'assistant_text', text: '乙说' }),
+    ev(7, { type: 'turn_done' }),
+  ]);
+  expect(screen.getByText('从这里起由 Antigravity 接着做')).toBeOnTheScreen();
+  expect(screen.getByText(/，Claude Code$/)).toBeOnTheScreen();
+  expect(screen.getByText(/，Antigravity$/)).toBeOnTheScreen();
+  f.client.readAttachment.mockResolvedValue({
+    mime: 'text/markdown',
+    bytes: new TextEncoder().encode('前面的事都在这里'),
+  });
+  await button('看交接内容');
+  await wait(0);
+  expect(screen.getByText('前面的事都在这里')).toBeOnTheScreen();
+  expect(
+    screen.getByRole('button', { name: '完整原文，含每一步' }),
+  ).toBeOnTheScreen();
+});
+
+it('has only the agent of a boss to choose from', async () => {
+  device = newer;
+  await open({ role: 'boss', category_id: 'work' });
+  await press(/^模型：/);
+  expect(screen.queryByRole('radio', { name: 'Antigravity' })).toBeNull();
+  expect(screen.getByText(/^总管目前只能用 Claude Code/)).toBeOnTheScreen();
+});
+
 it('starts a new task with what this one cannot be switched to, and with what was written', async () => {
   const f = await open();
   await fireEvent.changeText(screen.getByLabelText('消息'), '接着做');
@@ -143,7 +290,7 @@ it('starts a new task with what this one cannot be switched to, and with what wa
   expect(
     screen.getByText('登录的账号和模型供应商之间切换，要新开任务'),
   ).toBeOnTheScreen();
-  await button('用「Claude Code · m1 · 网关一」新开任务');
+  await button('另开任务');
   expect(screen).toHavePathname('/new');
   expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('接着做');
   expect(screen.getByLabelText('查看复制的文本，2000 字')).toBeOnTheScreen();

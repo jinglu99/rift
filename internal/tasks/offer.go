@@ -85,6 +85,9 @@ func (m *Manager) refuses(ctx context.Context, from protocol.Task, me kin, req p
 	if _, ok := m.adapters[agent]; !ok {
 		return "没有这个 Agent"
 	}
+	if err := m.beyondLimit(me, agent, provider); err != nil {
+		return err.Error()
+	}
 	if provider != "" {
 		if err := m.providerUsable(ctx, Creator{}, agent, provider, category); err != nil {
 			return err.Error()

@@ -11,15 +11,14 @@ import { MenuSheet } from '@/components/settings/menu-sheet';
 import { copy, toast } from '@/components/toast';
 import { openNew } from '@/layout/go';
 import { useBulk } from '@/rift/bulk';
-import { hiddenProjects, mutedProjects } from '@/rift/marks';
+import { hiddenProjects } from '@/rift/marks';
 import { searchHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 
 // ProjectMenu is what can be done with a project of the task list, on every device that has it.
 export function ProjectMenu(props: { section: Section; onClose(): void }) {
   const { section: s, onClose } = props;
-  const { state, me, deviceOnline, deviceName } = useTaskStore();
-  const muted = mutedProjects.useAll();
+  const { state, me, deviceOnline, deviceName, muted, mute } = useTaskStore();
   const bulk = useBulk();
   const [asking, setAsking] = useState(false);
   const tasks = Object.values(state.tasks);
@@ -63,7 +62,7 @@ export function ProjectMenu(props: { section: Section; onClose(): void }) {
         onShowInFinder: () => {},
         onCopy: (p) => void copy(p.path),
         onMute: (_, on) => {
-          mutedProjects.set(keys, on);
+          mute(places, on);
           toast(on ? '这个项目不再发通知' : '这个项目会发通知');
         },
         onArchiveAll: () => setAsking(true),

@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 
 	"rift/internal/protocol"
 	"rift/internal/store"
@@ -138,6 +140,9 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 	case end.AgentMsgID == "":
 		return protocol.Task{}, &UserError{"这一轮早于分叉功能，不能从这里分叉"}
 	}
+	if err := beforeSwitch(events, req.AtSeq); err != nil {
+		return protocol.Task{}, err
+	}
 	session, err := m.sessionAt(ctx, src, req.AtSeq)
 	if err != nil {
 		return protocol.Task{}, err
@@ -237,14 +242,18 @@ func (m *Manager) sessionAt(ctx context.Context, t protocol.Task, seq int64) (st
 		}
 		t = parent
 	}
-	return t.AgentSessionID, nil
+	switches, err := m.opt.Store.Switches(ctx, t.ID)
+	if err != nil {
+		return "", err
+	}
+	return sessionIn(t, switches, seq), nil
 }
 
 // copyAttachments gives the fork its own copy of every attachment of from the events use, returning old id → new id.
 func (m *Manager) copyAttachments(ctx context.Context, from, to string, events []protocol.Event) (map[string]string, error) {
 	ids := map[string]bool{}
 	for _, ev := range events {
-		for _, a := range ev.Attachments {
+		for _, a := range slices.Concat(ev.Attachments, ev.Handover) {
 			ids[a.ID] = true
 		}
 		for _, sub := range attachmentURL.FindAllStringSubmatch(ev.Text, -1) {
@@ -278,7 +287,8 @@ func (m *Manager) copyAttachments(ctx context.Context, from, to string, events [
 			_ = os.RemoveAll(dst)
 			return nil, fmt.Errorf("copy attachment %s: %w", id, err)
 		}
-		out[id] = "a_" + randHex(8)
+		// What riftd wrote for an agent keeps the mark of that.
+		out[id] = id[:strings.Index(id, "_")+1] + randHex(8)
 	}
 	return out, nil
 }

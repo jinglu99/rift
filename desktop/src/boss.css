@@ -943,3 +943,100 @@
     width: 44px;
   }
 }
+
+/* Which models a boss may use (decision 0268). */
+.gr.src.off .gr-l {
+  color: var(--color-ink-2);
+}
+.gr.src .gr-d b {
+  font-weight: 500;
+  color: var(--color-ink-2);
+}
+.src-on {
+  display: flex;
+}
+.src-sel {
+  max-width: 280px;
+  text-overflow: ellipsis;
+}
+.src-cannot {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-code);
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.src-cannot b {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.src-facts {
+  margin-top: 12px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 10px;
+}
+.src-facts > div {
+  display: flex;
+  gap: 12px;
+  padding: 8px 12px;
+  font: 400 13px/20px var(--font-sans);
+}
+.src-facts > div + div {
+  border-top: 0.5px solid var(--color-separator);
+}
+.src-facts span:first-child {
+  flex: none;
+  width: 64px;
+  color: var(--color-ink-3);
+}
+.src-facts span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.limit-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 12px;
+  background: var(--color-surface);
+  font: 400 13px/20px var(--font-sans);
+}
+.limit-line > svg {
+  flex: none;
+  color: var(--color-error);
+}
+.limit-line.warn > svg {
+  color: var(--color-attention);
+}
+.limit-line .w {
+  flex: 1 1 min(260px, calc(100% - 28px));
+  min-width: 0;
+}
+.limit-line small {
+  display: block;
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.limit-line .btn {
+  flex: none;
+}
+.limit-dock {
+  max-width: var(--chat-width, 720px);
+  margin: 0 auto 8px;
+}
+@media (max-width: 560px) {
+  .gr:has(> .src-sel) {
+    flex-wrap: wrap;
+  }
+  .gr:has(> .src-sel) .gr-l {
+    flex: 1 1 100%;
+  }
+  .gr > .src-sel {
+    max-width: 100%;
+    margin-left: 0;
+  }
+}

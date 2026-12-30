@@ -90,7 +90,7 @@ func (m *Manager) planProject(ctx context.Context, from protocol.Task, me kin, r
 	open, _ := m.reachable(category)
 	open = slices.DeleteFunc(open, func(d protocol.Device) bool { return !d.Info.MakesProjects })
 	req.NewProject, req.Device = &want, ""
-	for _, r := range m.askAll(ctx, open, protocol.HubCall{Caller: callerOf(from, me, category, ""), Check: true, Request: req}) {
+	for _, r := range m.askAll(ctx, open, protocol.HubCall{Caller: m.callerOf(from, me, category, ""), Check: true, Request: req}) {
 		target := !here && r.from.Info.DeviceID == to
 		switch {
 		case r.err != nil && target:
@@ -354,7 +354,7 @@ func (m *Manager) makeThere(ctx context.Context, from protocol.Task, me kin, cat
 	if err := m.canMakeOn(category, plan.DeviceID); err != nil {
 		return err
 	}
-	c := protocol.HubCall{ID: "call_" + randHex(12), Caller: callerOf(from, me, category, ""), Request: protocol.AgentHubRequest{Action: protocol.HubMakeProject, NewProject: &want}}
+	c := protocol.HubCall{ID: "call_" + randHex(12), Caller: m.callerOf(from, me, category, ""), Request: protocol.AgentHubRequest{Action: protocol.HubMakeProject, NewProject: &want}}
 	call := func() error {
 		ctx, cancel := context.WithTimeout(ctx, startWait)
 		defer cancel()

@@ -1,0 +1,153 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-30T11:45:00Z"
+  },
+  "title": "会话中途更换 Agent",
+  "launch": {
+    "view": "canvas",
+    "page": "where"
+  },
+  "pages": [
+    {
+      "id": "where",
+      "name": "1 在哪里换（两种放法）"
+    },
+    {
+      "id": "desk",
+      "name": "2 电脑：换完以后"
+    },
+    {
+      "id": "phone",
+      "name": "3 手机：一整套"
+    },
+    {
+      "id": "cant",
+      "name": "4 换不了时"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1240,
+      "h": 900,
+      "title": "电脑 · 在哪里换：放法一、放法二",
+      "page": "where"
+    },
+    "c-phone.dc.html": {
+      "x": 1320,
+      "y": 0,
+      "w": 920,
+      "h": 1048,
+      "title": "手机 · 在哪里换：放法一、放法二",
+      "page": "where"
+    },
+    "d-done.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1180,
+      "h": 820,
+      "title": "电脑 · 换完以后：一条线，每次回答写明是谁",
+      "page": "desk"
+    },
+    "d-mark.dc.html": {
+      "x": 0,
+      "y": 904,
+      "w": 1240,
+      "h": 620,
+      "title": "电脑 · 怎么标出换过：标法一、标法二",
+      "page": "desk"
+    },
+    "d-error.dc.html": {
+      "x": 1260,
+      "y": 0,
+      "w": 700,
+      "h": 560,
+      "title": "电脑 · 出错停下时：在出错的地方直接换",
+      "page": "desk"
+    },
+    "d-peek.dc.html": {
+      "x": 1320,
+      "y": 904,
+      "w": 640,
+      "h": 500,
+      "title": "电脑 · 点「看交接内容」",
+      "page": "desk"
+    },
+    "d-cant.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1040,
+      "h": 830,
+      "title": "电脑 · 换不了时怎么说",
+      "page": "cant"
+    },
+    "p-cant.dc.html": {
+      "x": 1120,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 正在回答时",
+      "page": "cant"
+    },
+    "p-boss.dc.html": {
+      "x": 1590,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 总管的对话里",
+      "page": "cant"
+    },
+    "p-ask.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 换之前",
+      "page": "phone"
+    },
+    "p-done.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 换完以后",
+      "page": "phone"
+    },
+    "p-error.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 出错停下时",
+      "page": "phone"
+    },
+    "p-peek.dc.html": {
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "手机 · 看交接内容",
+      "page": "phone"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "c-phone.dc.html",
+    "d-done.dc.html",
+    "d-mark.dc.html",
+    "d-error.dc.html",
+    "d-peek.dc.html",
+    "d-cant.dc.html",
+    "p-cant.dc.html",
+    "p-boss.dc.html",
+    "p-ask.dc.html",
+    "p-done.dc.html",
+    "p-error.dc.html",
+    "p-peek.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}

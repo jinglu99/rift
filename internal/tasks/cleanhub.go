@@ -54,7 +54,7 @@ func (m *Manager) hubClean(ctx context.Context, from protocol.Task, me kin, aske
 			continue
 		}
 		wg.Go(func() {
-			ans, err := m.opt.Peers.Call(ctx, d.Info.DeviceID, protocol.HubCall{ID: "call_" + randHex(12), Caller: callerOf(from, me, category, ""), Request: req})
+			ans, err := m.opt.Peers.Call(ctx, d.Info.DeviceID, protocol.HubCall{ID: "call_" + randHex(12), Caller: m.callerOf(from, me, category, ""), Request: req})
 			var no *UserError
 			switch {
 			case err == nil:

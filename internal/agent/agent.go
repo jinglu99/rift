@@ -116,6 +116,19 @@ type SkillDir struct {
 	Dir  string
 }
 
+// Carded is implemented by adapters that say what their agent can do and keeps to (decision 0267).
+type Carded interface {
+	Card() protocol.AgentCard
+}
+
+// CardOf is what a says of its agent: nothing, which is the careful answer to everything, when it says nothing.
+func CardOf(a Adapter) protocol.AgentCard {
+	if c, ok := a.(Carded); ok {
+		return c.Card()
+	}
+	return protocol.AgentCard{}
+}
+
 // PlanController is implemented by sessions that can enter and leave plan mode while running.
 type PlanController interface {
 	SetPlanMode(ctx context.Context, on bool) error
@@ -134,6 +147,11 @@ type EffortController interface {
 // DetectForgetter is implemented by adapters that cache Detect; an install or a sign-in calls it.
 type DetectForgetter interface {
 	ForgetDetect()
+}
+
+// DetectRenewer is implemented by adapters whose Detect may give an answer from before: with it the next is of now.
+type DetectRenewer interface {
+	RenewDetect(ctx context.Context)
 }
 
 // RecordDeleter is implemented by adapters whose agent keeps its conversations in the home riftd runs it with: once a

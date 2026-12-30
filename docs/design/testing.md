@@ -52,6 +52,7 @@
 - **多设备**：`TestTwoDevicesOverFakeTailnet` 覆盖同一账号两台设备登录、互相发现、经 A 转发在 B 上建任务和审批、事件流、tailnet 端口的令牌和来源检查、重复登录、B 下线与重新上线。`TestLoginCLI` / `TestLoginWhileRunning` 覆盖命令行和本地接口登录（登录码、错误密码、http 地址、并发登录、重启后保持、退出保留任务）；`TestSharedDevice` 覆盖邀请注册、分享设备、分享目录限制、主人看不到别人任务的事件、撤销后中断任务并拒绝访问。不在测试里连真实 tailnet。
 - **总管转发图片**（决策 0225）：`TestBossPassesAnImageOn`、`TestBossPassesOnAnImageOfAnotherDevice` 让假 Agent 交图、总管照抄，再像界面一样取图：同一台设备、另一台设备（取图前先关掉它）、第三台设备来看，以及原任务删除之后。离线、取不到、越权、其他总管、分享用户的情况在 `internal/tasks/forward_test.go`。`TestBossSeesImagesAndHandsThemOver` 让总管自己看图、再把用户发的图交给接手的任务，同一台和另一台设备各一遍，以假 Agent 收到的图片为准；越权、超量、旧版本在 `internal/tasks/handimages_test.go`。
 - **总管知道其他设备上的项目**（决策 0260）：`TestABossKnowsTheProjectsOfOtherDevices` 起三台设备，看总管的 Agent 实际拿到的说明：同一个仓库写成一个、中途加的项目、一台关掉再重启总管那台；仓库地址不进服务端和日志。离线、旧版、设备范围、别的总管的不泄露在 `internal/tasks/across_test.go`。
+- **名单外的模型什么都收不到**（决策 0268）：`internal/tasks/models_test.go` 数的是每家被启动了几个进程，不只看报错；总管、单独聊、派活、帮手、带话、代答、任务板、分叉、恢复、换供应商、做到一半收紧、跨设备各有一条；供应商入口的每个请求在 `internal/providers/entry_test.go`；规则和界面在 `desktop/src/sources.test.ts`、桌面端 e2e 和手机端总管测试。
 - **看不到的说看不到**（决策 0262）：`TestABossIsToldWhatItCannotSee` 起三台设备：任务板上的事派到指定的设备、另一台上等批准的事不会被开工、连不上服务端时重启后不说只有这一台。离线、没回应、旧版、别的总管的不泄露在 `internal/tasks/unseen_test.go`，界面的说法在 `desktop/src/outofsight.test.ts` 和手机端的任务板、搜索、引用、总管测试。
 - **CI 脚本**：`scripts/e2e-ci.sh`、`scripts/land.sh` 在临时仓库里用桩 `gh` 和桩 `ci-watch.sh` 跑（`TestE2ECIScript…` 覆盖基线检查和只在推送没触发 CI 时才手动触发；`TestLand…` 覆盖变基后推送、推送时被抢先重来，以及没通过 CI、有冲突、`dev` 上 CI 失败等停下的情况）；`scripts/ci-watch.sh` 用假的 GitHub CLI `test/fake-gh`（零依赖的 Go 程序，按提交和分支找 CI 运行、看一轮里各任务的状态；运行记录是测试写的一份 JSON，脚本运行中也能改，一轮可以停在“正在取消”：各任务已结束为取消，整轮还没有结论。脚本没有用到的调用和 jq 表达式一律报错，改脚本时要一起改它）。`TestCiWatchFindsTheRunThatAnswersForTheTip` 覆盖 CI 无论落在哪个提交上都能找到：最新提交改了代码、一次推送改了代码但最新提交只改文档、纯文档推送、只改 `design/` 的推送、文档压着文档、同一个提交在别的分支上跑过、最新提交自己那一轮优先；`TestCiWatchGivesUpWhenNoRunAnswers` 覆盖等不到时的报错，包括下面提交的那一轮被取消过时不再当成分支有新提交而绕圈；`TestCiWatchFollowsANewerPush` 覆盖等的那一轮被新推送取消后改等新的，包括 GitHub 已把各任务结束为取消、整轮还没标出取消的那一刻（脚本按同一份任务列表判断是否被取消和是否跑完，不会把这一刻当成失败）；`TestCiWatchExactWaitsForTheTipItself` 覆盖 `make e2e-ci` 只等快照自己的运行。
 
@@ -110,8 +111,10 @@
 - [ ] 总管汇报几件事（决策 0239）：用真实的 Claude Code，在很长的总管对话里让它一次汇报三件，标题里的编号都对、点得开；手机真机上引用图标和「任务」好点中，长按一个气泡只引用这一件
 - [ ] 登录的账号发给谁（决策 0265）：用真实的 Claude Code，在自己电脑的设置里填一个第三方地址，选模型的地方电脑和手机上都写出它；升级 Claude Code 后再看一次
 - [ ] 总管汇报带上用户的原话（决策 0257）：用真实的 Claude Code 派两件事，中途插一句话再派一件，汇报时三件引用的都对；手机真机上引用好点中，长的话两行放得下
+- [ ] 会话中途更换 Agent（决策 0267）：用真实的 Claude Code 和 agy，从每一个开始各换一次、再换回来，后一个知道前面定下的事、不重做；手机真机上看选中模型后底部那段说明和「看交接内容」
 - [ ] 总管新建项目（决策 0261）：用真实的 Claude Code 说“建个新项目叫……，先做……”，不多问、起的英文文件夹名合适、点一次就建好并派出去；说“也建到 GitHub”时直说还不能；文件夹已经有了时给出几个选择
 - [ ] 带上某一件任务（决策 0263）：安卓真机上用平时的中文输入法打 @ 再打拼音，列表不乱跳，选好字后能找到；点引号后键盘弹出来；引号和「没问题」不会点错。用真实的 Claude Code 引用一件问“这件怎么样了”，它直接去查那一件
+- [ ] 派活排队（决策 0270）：用真实的 Claude Code 把“同时最多做几件”调成 1，一次派三件：两件显示在排队，做完一件自动开始下一件，锁屏过夜也照常；中途重启 Rift，不丢也不重复。真的用完一次额度，看排队有没有停下、写的恢复时间对不对，把收到的原话记进 `linestop_test.go`；Antigravity 也看一次
 - [ ] 折叠屏：合上、展开各看一遍首页、对话、设置；没发出去的文字和附件还在
 - [ ] 平板：横竖屏各看一遍；接键盘时回车发送、⇧回车换行，鼠标右键出菜单
 - [ ] 同一台 Mac 上装着正式版和测试版，各登录一个服务端：任务、设备列表互不出现，升级或退出其中一个不影响另一个（决策 0156）

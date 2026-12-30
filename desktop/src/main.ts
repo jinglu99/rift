@@ -61,6 +61,7 @@ import type {
   PermissionDecisionRequest,
   PermissionMode,
   ProbeProviderRequest,
+  SetTaskAgentRequest,
   Project,
   ProviderDeviceRoute,
   ProxyTestRequest,
@@ -78,6 +79,7 @@ import type {
   UpdateProjectRequest,
   UpdateStatus,
   CategoryChange,
+  MuteProjectsRequest,
   CleanPick,
   StartBossRequest,
   TodoChange,
@@ -873,6 +875,10 @@ app.whenReady().then(() => {
     (_e, device: string, id: string, text: string) =>
       call(routes.askTodo(device, id, text)),
   );
+  ipcMain.handle('riftd:project-marks', () => call(routes.projectMarks('')));
+  ipcMain.handle('riftd:mute-projects', (_e, req: MuteProjectsRequest) =>
+    call(routes.muteProjects('', req)),
+  );
   ipcMain.handle('riftd:categories', (_e, device: string) =>
     call(routes.categories(device)),
   );
@@ -934,6 +940,11 @@ app.whenReady().then(() => {
       archived: boolean,
       deleteWorktree?: boolean,
     ) => call(routes.setArchived(device, id, archived, deleteWorktree)),
+  );
+  ipcMain.handle(
+    'riftd:set-agent',
+    (_e, device: string, id: string, req: SetTaskAgentRequest) =>
+      call(routes.setAgent(device, id, req)),
   );
   ipcMain.handle(
     'riftd:set-provider',

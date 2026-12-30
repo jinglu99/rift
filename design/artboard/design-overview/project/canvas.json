@@ -3359,6 +3359,198 @@
       "h": 1010,
       "title": "点引号之后，和“＋”里的入口",
       "page": "mobile"
+    },
+    "switch-d-ask.dc.html": {
+      "x": 0,
+      "y": 43860,
+      "w": 1040,
+      "h": 860,
+      "title": "选了另一个 Agent 的模型：换之前先说清楚",
+      "page": "desktop"
+    },
+    "switch-d-done.dc.html": {
+      "x": 1120,
+      "y": 43860,
+      "w": 1180,
+      "h": 820,
+      "title": "换完以后：一条线，每次回答写明是谁",
+      "page": "desktop"
+    },
+    "switch-d-error.dc.html": {
+      "x": 2380,
+      "y": 43860,
+      "w": 700,
+      "h": 560,
+      "title": "出错停下时：在出错的地方直接换",
+      "page": "desktop"
+    },
+    "switch-d-peek.dc.html": {
+      "x": 3160,
+      "y": 43860,
+      "w": 640,
+      "h": 500,
+      "title": "点「看交接内容」",
+      "page": "desktop"
+    },
+    "switch-d-cant.dc.html": {
+      "x": 3880,
+      "y": 43860,
+      "w": 1040,
+      "h": 830,
+      "title": "换不了时怎么说",
+      "page": "desktop"
+    },
+    "models-d-blocked.dc.html": {
+      "x": 0,
+      "y": 44920,
+      "w": 700,
+      "h": 600,
+      "title": "派活被名单拦住时",
+      "page": "desktop"
+    },
+    "models-d-stopped.dc.html": {
+      "x": 780,
+      "y": 44920,
+      "w": 700,
+      "h": 480,
+      "title": "正在用的模型被移出名单：写明换过去会发给谁",
+      "page": "desktop"
+    },
+    "models-d-set.dc.html": {
+      "x": 0,
+      "y": 30772,
+      "w": 760,
+      "h": 620,
+      "title": "只用选中的：一家一行，写明内容发给谁",
+      "page": "settings"
+    },
+    "models-d-none.dc.html": {
+      "x": 840,
+      "y": 30772,
+      "w": 760,
+      "h": 310,
+      "title": "没限制时（默认，和以前一样）",
+      "page": "settings"
+    },
+    "models-d-widen.dc.html": {
+      "x": 1680,
+      "y": 30772,
+      "w": 620,
+      "h": 430,
+      "title": "放宽时要亲手点一下",
+      "page": "settings"
+    },
+    "models-d-who.dc.html": {
+      "x": 2380,
+      "y": 30772,
+      "w": 1180,
+      "h": 530,
+      "title": "谁受名单管，谁不受",
+      "page": "settings"
+    },
+    "switch-p-ask.dc.html": {
+      "x": 0,
+      "y": 23781,
+      "w": 390,
+      "h": 844,
+      "title": "换之前",
+      "page": "mobile"
+    },
+    "switch-p-done.dc.html": {
+      "x": 470,
+      "y": 23781,
+      "w": 390,
+      "h": 844,
+      "title": "换完以后",
+      "page": "mobile"
+    },
+    "switch-p-error.dc.html": {
+      "x": 940,
+      "y": 23781,
+      "w": 390,
+      "h": 844,
+      "title": "出错停下时",
+      "page": "mobile"
+    },
+    "switch-p-peek.dc.html": {
+      "x": 1410,
+      "y": 23781,
+      "w": 390,
+      "h": 844,
+      "title": "看交接内容",
+      "page": "mobile"
+    },
+    "switch-p-cant.dc.html": {
+      "x": 1880,
+      "y": 23781,
+      "w": 390,
+      "h": 844,
+      "title": "正在回答时",
+      "page": "mobile"
+    },
+    "switch-p-boss.dc.html": {
+      "x": 2350,
+      "y": 23781,
+      "w": 390,
+      "h": 844,
+      "title": "总管的对话里",
+      "page": "mobile"
+    },
+    "models-p-set.dc.html": {
+      "x": 0,
+      "y": 24825,
+      "w": 390,
+      "h": 844,
+      "title": "只用选中的",
+      "page": "mobile"
+    },
+    "models-p-none.dc.html": {
+      "x": 470,
+      "y": 24825,
+      "w": 390,
+      "h": 844,
+      "title": "没限制时（默认）",
+      "page": "mobile"
+    },
+    "models-p-menu.dc.html": {
+      "x": 940,
+      "y": 24825,
+      "w": 390,
+      "h": 844,
+      "title": "在小北派的任务里选模型",
+      "page": "mobile"
+    },
+    "models-p-blocked.dc.html": {
+      "x": 1410,
+      "y": 24825,
+      "w": 390,
+      "h": 844,
+      "title": "派活被名单拦住时",
+      "page": "mobile"
+    },
+    "models-p-widen.dc.html": {
+      "x": 1880,
+      "y": 24825,
+      "w": 390,
+      "h": 844,
+      "title": "放宽时要亲手点一下",
+      "page": "mobile"
+    },
+    "models-p-stopped.dc.html": {
+      "x": 2350,
+      "y": 24825,
+      "w": 390,
+      "h": 844,
+      "title": "正在用的模型被移出名单",
+      "page": "mobile"
+    },
+    "models-p-carry.dc.html": {
+      "x": 2820,
+      "y": 24825,
+      "w": 390,
+      "h": 844,
+      "title": "给你自己开的任务带话，先看原文",
+      "page": "mobile"
     }
   },
   "order": [
@@ -3777,7 +3969,31 @@
     "ports-p-notice.dc.html",
     "work-p-at.dc.html",
     "work-p-after.dc.html",
-    "work-p-more.dc.html"
+    "work-p-more.dc.html",
+    "switch-d-ask.dc.html",
+    "switch-d-done.dc.html",
+    "switch-d-error.dc.html",
+    "switch-d-peek.dc.html",
+    "switch-d-cant.dc.html",
+    "models-d-blocked.dc.html",
+    "models-d-stopped.dc.html",
+    "models-d-set.dc.html",
+    "models-d-none.dc.html",
+    "models-d-widen.dc.html",
+    "models-d-who.dc.html",
+    "switch-p-ask.dc.html",
+    "switch-p-done.dc.html",
+    "switch-p-error.dc.html",
+    "switch-p-peek.dc.html",
+    "switch-p-cant.dc.html",
+    "switch-p-boss.dc.html",
+    "models-p-set.dc.html",
+    "models-p-none.dc.html",
+    "models-p-menu.dc.html",
+    "models-p-blocked.dc.html",
+    "models-p-widen.dc.html",
+    "models-p-stopped.dc.html",
+    "models-p-carry.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -4667,6 +4883,51 @@
       "w": 4230,
       "h": 1090,
       "name": "跟总管说话时带上某一件任务（决策 0263）",
+      "page": "mobile"
+    },
+    "switch-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 43820,
+      "w": 5000,
+      "h": 940,
+      "name": "会话中途换 Agent：在选模型的菜单里换，换之前写明对话会发给谁（决策 0267）",
+      "page": "desktop"
+    },
+    "models-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 44880,
+      "w": 1560,
+      "h": 680,
+      "name": "总管能用哪些模型：对话里会看到什么（决策 0268）",
+      "page": "desktop"
+    },
+    "models-s": {
+      "kind": "section",
+      "x": -40,
+      "y": 30732,
+      "w": 3640,
+      "h": 700,
+      "name": "总管能用哪些模型：设置（决策 0268）",
+      "page": "settings"
+    },
+    "switch-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 23741,
+      "w": 2820,
+      "h": 924,
+      "name": "会话中途换 Agent（决策 0267）",
+      "page": "mobile"
+    },
+    "models-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 24785,
+      "w": 3290,
+      "h": 924,
+      "name": "总管能用哪些模型（决策 0268）",
       "page": "mobile"
     }
   },

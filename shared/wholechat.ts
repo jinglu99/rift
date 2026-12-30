@@ -1,3 +1,4 @@
+import { type Speaker, speakers } from './agentswitch';
 import { clockTime } from './format';
 import {
   aboutChars,
@@ -42,7 +43,7 @@ export type Said = {
 export function talkOf(
   items: Block[],
   times: Map<string, string>,
-  agent: string,
+  agent: Speaker,
   read: (text: string) => string,
 ): Said[] {
   const out: Said[] = [];
@@ -55,7 +56,7 @@ export function talkOf(
     const text = picturesNamed(q.text);
     const pictures = q.images?.length ?? 0;
     const last = out[out.length - 1];
-    if (b.kind === 'say' && going) {
+    if (b.kind === 'say' && going && last.by === q.by) {
       last.text += `\n\n${text}`;
       last.pictures += pictures;
       last.seq = q.seq ?? last.seq;
@@ -185,7 +186,7 @@ export const talkIn = (events: Event[], agent: string): Said[] => {
   return talkOf(
     conversation(visible),
     new Map(visible.map((e) => [String(e.seq), e.ts])),
-    agent,
+    speakers(visible, agent),
     plainMessage,
   );
 };

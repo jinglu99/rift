@@ -150,7 +150,14 @@ func (m *Manager) pointOf(ctx context.Context, by Creator, t *task, seq int64) (
 	if err != nil {
 		return rewindPoint{}, err
 	}
-	return findRewindPoint(events, seq)
+	if err := beforeSwitch(events, seq); err != nil {
+		return rewindPoint{}, err
+	}
+	p, err := findRewindPoint(events, seq)
+	if err == nil && firstSinceSwitch(events, seq) {
+		p.convReason = "前面是另一个 Agent 做的，对话不能回退到换之前"
+	}
+	return p, err
 }
 
 // RewindOptions says whether task id can go back to its message at seq, and which files that would put back.

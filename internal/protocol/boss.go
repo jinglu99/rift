@@ -48,6 +48,8 @@ type WaysChange struct {
 	DropWish     string `json:"drop_wish,omitempty"`
 	// AddProject has the boss look after a project, by its path: as well, when that belongs to another.
 	AddProject string `json:"add_project,omitempty"`
+	// Queue has what waits for room go on beginning by itself, or stand still (decision 0270).
+	Queue *bool `json:"queue,omitempty"`
 }
 
 // Avatar is how a boss looks: a picture, else a character or two or an emoji on a color. With none of them it is the last
@@ -104,6 +106,12 @@ type Category struct {
 	Clean *AutoClean `json:"clean,omitempty"`
 	// CleanMore is what is cleaned beyond the usual; missing from a riftd that knows no such rules.
 	CleanMore *CleanMore `json:"clean_more,omitempty"`
+	// Models is which models its work may use, and WorkerModel what it is given to when nobody said which; without an
+	// agent that is what the boss uses itself (decision 0268). Missing from a riftd that knows no such limit.
+	Models      *ModelLimit  `json:"models,omitempty"`
+	WorkerModel *ModelChoice `json:"worker_model,omitempty"`
+	// QueueOff means the user has what waits for room not begin by itself (decision 0270).
+	QueueOff bool `json:"queue_off,omitempty"`
 	// Clash means two devices changed those at the same time and the stricter is in force until the user has looked.
 	Clash bool `json:"clash,omitempty"`
 }
@@ -153,6 +161,11 @@ type BossRule struct {
 	Clean *CleanRule `json:"clean,omitempty"`
 	// CleanMore is missing until the user once changed it.
 	CleanMore *CleanMoreRule `json:"clean_more,omitempty"`
+	// Models and WorkerModel are missing until the user once set them.
+	Models      *ModelLimitRule  `json:"models,omitempty"`
+	WorkerModel *WorkerModelRule `json:"worker_model,omitempty"`
+	// Queue is missing until the user once stopped the line.
+	Queue *QueueRule `json:"queue,omitempty"`
 }
 
 // ReachMode is what happens before a boss writes to another.
@@ -170,6 +183,8 @@ const (
 type BossReach struct {
 	Mode    ReachMode `json:"mode"`
 	Devices []string  `json:"devices"`
+	// Models are the ones the other could use then; missing from before there were limits.
+	Models *ModelLimit `json:"models,omitempty"`
 }
 
 // ReachRule is what the user's devices tell each other of that; the one with the higher N counts.
@@ -197,8 +212,11 @@ type CategoryChange struct {
 	Name     *string   `json:"name,omitempty"`
 	Projects *[]string `json:"projects,omitempty"`
 	// Also replaces what it looks after as well.
-	Also *[]string   `json:"also,omitempty"`
-	Ways *WaysChange `json:"ways,omitempty"`
+	Also *[]string `json:"also,omitempty"`
+	// ProjectsWere and AlsoWere are those two as the client read them: only what differs from them is changed.
+	ProjectsWere *[]string   `json:"projects_were,omitempty"`
+	AlsoWere     *[]string   `json:"also_were,omitempty"`
+	Ways         *WaysChange `json:"ways,omitempty"`
 	// Avatar replaces the one there is.
 	Avatar *Avatar `json:"avatar,omitempty"`
 	// Repos, Devices and Extensions replace what there is.
@@ -219,6 +237,10 @@ type CategoryChange struct {
 	Clean *CleanChange `json:"clean,omitempty"`
 	// CleanMore changes what is cleaned beyond the usual.
 	CleanMore *CleanMoreChange `json:"clean_more,omitempty"`
+	// Models replaces the limit there is; a source without a host is allowed for the server it has now. WorkerModel
+	// replaces what work is given to.
+	Models      *ModelLimit  `json:"models,omitempty"`
+	WorkerModel *ModelChoice `json:"worker_model,omitempty"`
 }
 
 // StartBossRequest opens the conversation of a category's boss (POST /v1/categories/{id}/boss). Fresh has a new one

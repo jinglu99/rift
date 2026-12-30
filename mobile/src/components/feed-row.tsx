@@ -1,3 +1,4 @@
+import type { Switched } from '@shared/agentswitch';
 import type { replyTurns } from '@shared/bossreply';
 import { clockTime, duration } from '@shared/format';
 import { memoryChangeText } from '@shared/memory';
@@ -54,11 +55,13 @@ import { BossFoot, BossReply, type Speaker } from '@/components/boss-reply';
 import { Answered } from '@/components/consent';
 import { Icon, type IconName } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
+import { NotGiven } from '@/components/limits';
 import { Attached } from '@/components/media';
 import type { Held } from '@/components/message-menu';
 import { PastedCards } from '@/components/pasted';
 import { QuoteButton, QuoteCards } from '@/components/quotes';
 import { Spinner } from '@/components/spinner';
+import { SwitchedLine } from '@/components/switched';
 import { Markdown } from '@/markdown/markdown';
 import type { StepAction } from '@/rift/client';
 import { radius, space } from '@/theme/tokens';
@@ -124,6 +127,14 @@ type Ctx = {
     toggle(seq: number): void;
   };
   fork?: { why?: string; go(seq: number): void };
+  // Names the agent that answered a turn, by the event that ended it, where more than one has; turns from before from
+  // cannot be forked.
+  who?(endSeq: number): string;
+  from?: number;
+  // Shows what an agent was told when it went on.
+  onHandover?(of: Switched): void;
+  // The error the task stopped at is shown elsewhere.
+  failed?: string;
   // The one who answers here, when it is a boss, and how its replies are laid out, by all of the conversation.
   boss?: Speaker & { replies: ReturnType<typeof replyTurns> };
   memory?: {
@@ -260,8 +271,9 @@ function TurnFoot({ end, ctx }: { end: TurnEnd; ctx: Ctx }) {
   const says = [
     clockTime(end.end, new Date()),
     end.ms === undefined ? '' : `用时 ${duration(end.ms)}`,
+    ctx.who?.(end.endSeq) ?? '',
   ].filter(Boolean);
-  const fork = ctx.fork && end.fork;
+  const fork = ctx.fork && end.endSeq > (ctx.from ?? 0) && end.fork;
   const gone = ctx.rewind?.hidden.has(end.endSeq);
   const { quoting } = ctx;
   const quotes = quoting?.has(end.endSeq);
@@ -452,7 +464,15 @@ function BlockRow({
           </Pressable>
         </RightClick>
       );
+    case 'switched':
+      return (
+        <SwitchedLine
+          of={b}
+          onHandover={ctx.onHandover && (() => ctx.onHandover!(b))}
+        />
+      );
     case 'error':
+      if (ctx.failed === b.key) return null;
       return (
         <Text
           accessibilityRole="alert"
@@ -511,6 +531,7 @@ function BlockRow({
         return <Answered answer={b.from.answer} device={ctx.device ?? ''} />;
       if (b.from)
         return <Aside text={b.text} from={b.from} device={ctx.device ?? ''} />;
+      if (b.limit) return <NotGiven text={b.text} category={b.limit} />;
       return (
         <Text style={[styles.note, { color: c.textTertiary }]}>{b.text}</Text>
       );

@@ -53,6 +53,9 @@ func (m *Manager) boardChanged(t protocol.Todo) {
 		m.board.doing[t.TaskID] = t.ID
 	}
 	m.boardMu.Unlock()
+	if t.Queue != nil {
+		m.fillSoon()
+	}
 	m.broadcast(Notice{Todos: true})
 }
 
@@ -66,7 +69,9 @@ func (m *Manager) loadBoard(ctx context.Context) error {
 		return err
 	}
 	for _, t := range list {
-		if t.State != protocol.TodoDoing {
+		if settled, err := m.settleLine(ctx, t); err != nil {
+			return err
+		} else if settled || t.State != protocol.TodoDoing {
 			continue
 		}
 		if _, ok := m.kinship(t.TaskID); ok {
@@ -81,6 +86,9 @@ func (m *Manager) loadBoard(ctx context.Context) error {
 }
 
 func putBack(t *protocol.Todo) error {
+	if t.TaskID != "" {
+		t.LastTaskID = t.TaskID
+	}
 	t.State, t.TaskID, t.Ready, t.Result, t.Rested = protocol.TodoNext, "", "", "", false
 	return nil
 }
@@ -89,6 +97,8 @@ func putBack(t *protocol.Todo) error {
 type doers struct {
 	tasks map[string]protocol.Task
 	stops map[string]store.Stop
+	// ahead is how many go before each of what waits for room.
+	ahead map[string]int
 }
 
 // halt says why the task that does something stands still, as far as that is known.
@@ -114,7 +124,9 @@ func (m *Manager) shown(ctx context.Context, t protocol.Todo, at doers) (protoco
 		t.CategoryID = task.CategoryID
 	}
 	// Kept is only what another boss than the one of the project added.
-	if t.CategoryID == "" || !m.looksAfter(t.CategoryID, t.Project) {
+	if ofBoss(t, t.CategoryID) {
+		// The project is on another device, where it is to be done.
+	} else if t.CategoryID == "" || !m.looksAfter(t.CategoryID, t.Project) {
 		t.CategoryID = m.categoryOfProject(t.Project)
 	}
 	if there {
@@ -141,6 +153,15 @@ func (m *Manager) shown(ctx context.Context, t protocol.Todo, at doers) (protoco
 	case protocol.TodoNext:
 		if t.Column = protocol.ColumnNext; t.Major != "" && !t.Approved {
 			you(protocol.WaitMajor)
+		}
+		if t.Queue != nil {
+			q := *t.Queue
+			q.Ahead = at.ahead[t.ID]
+			if t.Queue = &q; lined(t) && t.Text == "" && t.Why == "" {
+				if t.Text = inLineNote; q.Stuck != "" {
+					t.Text = stuckNote + q.Stuck
+				}
+			}
 		}
 	default:
 		t.Column = protocol.ColumnNow
@@ -187,7 +208,11 @@ func (m *Manager) doers(ctx context.Context) (doers, error) {
 	if err != nil {
 		return doers{}, err
 	}
-	out := doers{make(map[string]protocol.Task, len(all)), stops}
+	todos, err := m.opt.Store.OpenTodos(ctx)
+	if err != nil {
+		return doers{}, err
+	}
+	out := doers{make(map[string]protocol.Task, len(all)), stops, aheadOf(todos)}
 	for _, t := range all {
 		out.tasks[t.ID] = t
 	}
@@ -235,7 +260,8 @@ func (m *Manager) Board(ctx context.Context, words string, limit int, dropped bo
 			out.Todos = append(out.Todos, t)
 		}
 	}
-	return out, nil
+	out.Hands, err = m.bossHands(ctx, open)
+	return out, err
 }
 
 // Dropped lists what is not to be done, for the user to look through.
@@ -350,9 +376,22 @@ func (m *Manager) ChangeTodo(ctx context.Context, id string, ch protocol.TodoCha
 			return protocol.Todo{}, err
 		}
 	}
-	stop := ""
+	if ch.Text != nil && (strings.TrimSpace(*ch.Text) == inLineNote || strings.HasPrefix(strings.TrimSpace(*ch.Text), stuckNote)) {
+		// It only stood there.
+		ch.Text = nil
+	}
+	stop, left, lineOwner := "", false, ""
 	t, err := m.opt.Store.ChangeTodo(ctx, id, ch.Version, func(t *protocol.Todo) error {
+		if left = lined(*t); left {
+			was := t.Queue.Start.Caller.TaskID
+			defer func() {
+				if left = !lined(*t) && !waitsForYes(*t); left {
+					lineOwner = was
+				}
+			}()
+		}
 		defer m.answering(t)()
+		defer leaveLine(t)
 		fill(t, ch)
 		if ch.Project != nil {
 			t.Project = project
@@ -400,6 +439,9 @@ func (m *Manager) ChangeTodo(ctx context.Context, id string, ch protocol.TodoCha
 	}
 	m.answerSoon(t)
 	m.lookAgain(ctx, t)
+	if left {
+		m.outOfLine(ctx, lineOwner, t)
+	}
 	return m.oneShown(ctx, t, nil)
 }
 
@@ -411,6 +453,9 @@ func (m *Manager) DeleteTodo(ctx context.Context, id string) error {
 	}
 	if err := m.opt.Store.DeleteTodo(ctx, id); err != nil {
 		return err
+	}
+	if lined(t) {
+		m.outOfLine(ctx, t.Queue.Start.Caller.TaskID, t)
 	}
 	if ask := m.askOf(t); ask != nil && waitsForYes(t) && !m.closing.Load() {
 		gone := t
@@ -491,8 +536,11 @@ func (m *Manager) holdTodo(ctx context.Context, id string, byUser bool) (t proto
 		now, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(t *protocol.Todo) error {
 			if t.TaskID = task; task == "" {
 				t.State, t.Approved = was.State, was.Approved
-			} else if t.Ask != nil {
-				t.Ask.Start = nil
+			} else {
+				t.LastTaskID, t.Queue = "", nil
+				if t.Ask != nil {
+					t.Ask.Start = nil
+				}
 			}
 			return nil
 		})
@@ -512,6 +560,8 @@ func takeable(t *protocol.Todo, byUser bool) error {
 		return &UserError{"已经有任务在做这件事了"}
 	case t.State == protocol.TodoDone || t.State == protocol.TodoDropped:
 		return &UserError{"这件事已经结束了"}
+	case pending(*t):
+		return &UserError{"另一台设备可能已经开始做这件事了，Rift 正在核对，先等一下，不要另外开始"}
 	case byUser:
 		// To begin it is to agree to it.
 		t.Approved = t.Major != ""
@@ -629,6 +679,7 @@ func (m *Manager) todoLoses(task string) {
 	m.boardMu.Lock()
 	delete(m.board.doing, task)
 	m.boardMu.Unlock()
+	m.fillSoon()
 	m.broadcast(Notice{Todos: true})
 }
 
@@ -728,7 +779,7 @@ func (m *Manager) hubTodoReplace(ctx context.Context, from protocol.Task, me kin
 			said = "这件事要用户同意才能结束，已经在任务板上问用户。"
 			return nil
 		}
-		t.State, t.ReplacedBy, t.ReplaceAsk, t.Ready, t.Ask = protocol.TodoDropped, ref, nil, "", nil
+		t.State, t.ReplacedBy, t.ReplaceAsk, t.Ready, t.Ask, t.Queue = protocol.TodoDropped, ref, nil, "", nil, nil
 		said = "已放进“已结束”，写明由「" + by.Title + "」取代。用户能拿回来。"
 		return nil
 	})
@@ -752,7 +803,7 @@ func (m *Manager) atIt(id string) bool {
 // visibleTodo is the one with id, if the agent of a task of kind me may know of it.
 func (m *Manager) visibleTodo(ctx context.Context, me kin, id string) (protocol.Todo, error) {
 	t, err := m.opt.Store.Todo(ctx, id)
-	if errors.Is(err, store.ErrNoTodo) || err == nil && !m.looksAfter(m.categoryOf(me), t.Project) {
+	if errors.Is(err, store.ErrNoTodo) || err == nil && !m.looksAfter(m.categoryOf(me), t.Project) && !ofBoss(t, m.categoryOf(me)) {
 		return t, &UserError{"任务板上没有这件事"}
 	}
 	return t, err
@@ -784,13 +835,27 @@ func (m *Manager) hubTodosHere(ctx context.Context, me kin, req protocol.AgentHu
 	}
 	cat := m.categoryOf(me)
 	var b strings.Builder
+	for _, h := range list.Hands {
+		if h.CategoryID != cat || !me.bossy() {
+			continue
+		}
+		fmt.Fprintf(&b, "同时在做 %d / %d 件，排队 %d 件", len(h.Busy), h.Limit, h.Waiting)
+		if h.Asking > 0 {
+			fmt.Fprintf(&b, "；另有 %d 件做到一半在等用户", h.Asking)
+		}
+		for _, s := range h.Stops {
+			b.WriteString("；" + stopText(s))
+		}
+		b.WriteString("\n")
+	}
+	none := b.Len()
 	for _, col := range []struct {
 		is   protocol.TodoColumn
 		name string
 	}{{protocol.ColumnYou, "等用户"}, {protocol.ColumnNow, "正在做"}, {protocol.ColumnFinished, "已完成（任务做完了，还没检查，用户还不能用）"}, {protocol.ColumnNext, "接下来"}, {protocol.ColumnLater, "暂时不做"}, {protocol.ColumnDone, "最近结束的"}} {
 		first := true
 		for _, t := range list.Todos {
-			if t.Shows != col.is || !m.looksAfter(cat, t.Project) || want != "" && t.Project != want {
+			if t.Shows != col.is || !m.looksAfter(cat, t.Project) && !ofBoss(t, cat) || want != "" && t.Project != want {
 				continue
 			}
 			if first {
@@ -800,8 +865,8 @@ func (m *Manager) hubTodosHere(ctx context.Context, me kin, req protocol.AgentHu
 			b.WriteString(todoText1(t))
 		}
 	}
-	if b.Len() == 0 {
-		return "任务板上没有符合的事。", nil
+	if b.Len() == none {
+		return b.String() + "任务板上没有符合的事。", nil
 	}
 	return b.String() + "\n" + notOrders, nil
 }
@@ -851,6 +916,18 @@ func todoText1(t protocol.Todo) string {
 	}
 	if t.Wait == protocol.WaitMajor && t.Ask != nil && t.Ask.Start != nil {
 		b.WriteString("，完整要求已经留着，批准后就按它开工")
+	}
+	if q := t.Queue; q != nil && t.State == protocol.TodoNext {
+		switch {
+		case q.Off && q.Stuck == "":
+			b.WriteString("；用户取消了排队，要求还留着")
+		case q.Stuck != "":
+			fmt.Fprintf(&b, "；在排队，但没能开始：%s", q.Stuck)
+		case q.Ahead > 0:
+			fmt.Fprintf(&b, "；在排队，前面还有 %d 件，有空位自动开始", q.Ahead)
+		default:
+			b.WriteString("；在排队，有空位自动开始")
+		}
 	}
 	b.WriteString("\n")
 	for _, l := range []struct{ name, text string }{{"说明", t.Text}, {"为什么", t.Why}, {majorFor, t.Major}, {"备注", t.Note}, {"结果", t.Result}} {
@@ -963,7 +1040,7 @@ func (m *Manager) hubTodoTake(ctx context.Context, from protocol.Task, me kin, i
 		if err := takeable(t, false); err != nil {
 			return err
 		}
-		if t.TaskID = from.ID; t.Ask != nil {
+		if t.TaskID, t.LastTaskID, t.Queue = from.ID, "", nil; t.Ask != nil {
 			t.Ask.Start = nil
 		}
 		return nil
@@ -1030,6 +1107,7 @@ func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin,
 	}
 	said := "已改好。"
 	t, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(t *protocol.Todo) error {
+		defer leaveLine(t)
 		if ch.Major != nil && t.Major != "" && strings.TrimSpace(*ch.Major) == "" {
 			return &UserError{"重大的只有用户能改成普通的"}
 		}

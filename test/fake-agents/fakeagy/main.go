@@ -5,6 +5,7 @@
 //	[[bash <cmd>]]     emits tool_call run_command, sends session/request_permission (allow_once/reject_once)
 //	[[read <path>]]    emits tool_call read_file, sends session/request_permission
 //	[[slow]]           streams chunks until session/cancel arrives (returns stopReason: "cancelled")
+//	[[before]]         replies with what it was last told of a conversation another agent began (decision 0267)
 //	[[recall]]         replies with the previous user message of this session (proves session/load)
 //	[[environ]]        replies with every variable of its environment
 //	[[model]]          replies "模型：<currentModel>"
@@ -53,7 +54,11 @@ type fakeAgy struct {
 	cancel  chan struct{}
 	pending map[string]chan rpcMsg
 	reqSeq  int
+	before  string
 }
+
+// handoverEnd is how riftd ends what it tells an agent of a conversation another one began; the user's message follows.
+const handoverEnd = "【前面的事到这里。下面是这次的消息】\n\n"
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
@@ -276,6 +281,12 @@ func (f *fakeAgy) handlePrompt(m rpcMsg) {
 	if len(p.Prompt) > 0 {
 		text = p.Prompt[0].Text
 	}
+	if before, after, ok := strings.Cut(text, handoverEnd); ok {
+		f.mu.Lock()
+		f.before = before
+		f.mu.Unlock()
+		text = after
+	}
 	save := func() {
 		f.mu.Lock()
 		f.history = append(f.history, text)
@@ -360,6 +371,11 @@ func (f *fakeAgy) handlePrompt(m rpcMsg) {
 		chunk("变量：" + strings.Join(parts, " "))
 	case text == "[[environ]]":
 		chunk(strings.Join(os.Environ(), "\n"))
+	case text == "[[before]]":
+		f.mu.Lock()
+		before := f.before
+		f.mu.Unlock()
+		chunk("前面的事：" + before)
 	case text == "[[recall]]":
 		f.mu.Lock()
 		prev := ""

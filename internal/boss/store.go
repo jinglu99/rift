@@ -67,6 +67,12 @@ type kept struct {
 	CleanN int64 `json:"clean_n,omitempty"`
 	// MoreN counts the changes of CleanMore.
 	MoreN int64 `json:"more_n,omitempty"`
+	// ModelsN and WorkerModelN count the changes of Models and WorkerModel.
+	ModelsN      int64 `json:"models_n,omitempty"`
+	WorkerModelN int64 `json:"worker_model_n,omitempty"`
+	// QueueN counts the changes of QueueOff; Stopped is what else holds up the line of the boss on this device.
+	QueueN  int64                `json:"queue_n,omitempty"`
+	Stopped []protocol.QueueStop `json:"stopped,omitempty"`
 }
 
 // Store holds the categories in categories.json.
@@ -128,6 +134,7 @@ func (s *Store) view(k kept) protocol.Category {
 	c.Projects, c.Also, c.Ways.Wishes = append([]string{}, c.Projects...), append([]string{}, c.Also...), append([]string{}, c.Ways.Wishes...)
 	c.Repos, c.Devices, c.Extensions = append([]string{}, c.Repos...), append([]string{}, c.Devices...), append([]string{}, c.Extensions...)
 	c.Matched, c.Reach, c.Clean, c.CleanMore = []string{}, reachOf(k), cleanOf(k), moreOf(k)
+	c.Models, c.WorkerModel = modelsOf(k), workerModelOf(k)
 	if c.Auto.PerDay == 0 {
 		c.Auto.PerDay = usualPerDay
 	}
@@ -375,6 +382,26 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 			defer s.nudge()
 		}
 	}
+	if w := workerModelOf(next[i]); ch.WorkerModel == nil && ch.Ways != nil && ch.Ways.Worker != nil && w.Agent != "" && w.Agent != *ch.Ways.Worker {
+		// Another agent was asked for since the model was picked.
+		if _, err := next[i].setModels(nil, &protocol.ModelChoice{}); err != nil {
+			return protocol.Category{}, err
+		}
+		defer s.nudge()
+	}
+	if ch.Models != nil || ch.WorkerModel != nil {
+		changed, err := next[i].setModels(ch.Models, ch.WorkerModel)
+		if err != nil {
+			return protocol.Category{}, err
+		}
+		// Undo leaves these alone: taking back a stricter limit would loosen it without a word.
+		if n := len(next[i].Before); n > 0 && ch.Ways == nil && ch.Devices == nil {
+			next[i].Before = next[i].Before[:n-1]
+		}
+		if changed {
+			defer s.nudge()
+		}
+	}
 	c := s.view(next[i])
 	if ch.Name != nil {
 		c.Name = cmp.Or(strings.TrimSpace(*ch.Name), c.Ways.Name)
@@ -443,6 +470,8 @@ func (s *Store) change(next []kept, i int, ch protocol.CategoryChange) (protocol
 	was := rule(next[i])
 	ways, avatar := c.Ways, c.Avatar
 	c.Ways, c.Avatar, c.Clean, c.CleanMore, c.BossTaskID, c.HomeDeviceID, c.Bosses = next[i].Ways, next[i].Avatar, next[i].Clean, next[i].CleanMore, "", "", nil
+	c.Models, c.WorkerModel = next[i].Models, next[i].WorkerModel
+	c.QueueOff = next[i].QueueOff
 	next[i].Category = c
 	if s.setWays(&next[i], ways) {
 		defer s.nudge()

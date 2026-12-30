@@ -146,3 +146,32 @@ func TestDetectCacheIgnoresCallerCancel(t *testing.T) {
 		return protocol.AgentInfo{}
 	})
 }
+
+// What must not go by an old answer waits for the new one; others are given the old one meanwhile.
+func TestDetectCacheRenewWaits(t *testing.T) {
+	var c DetectCache
+	c.Get(context.Background(), versionProbe("1"))
+	c.Renew(context.Background(), versionProbe("too soon"))
+	if got := c.Get(context.Background(), versionProbe("unexpected")); got.Version != "1" {
+		t.Fatalf("a recent answer was renewed: %+v", got)
+	}
+	expire(&c)
+	begun, release, renewed := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(renewed)
+		c.Renew(context.Background(), func(context.Context) protocol.AgentInfo {
+			close(begun)
+			<-release
+			return protocol.AgentInfo{Version: "2"}
+		})
+	}()
+	<-begun
+	if got := c.Get(context.Background(), versionProbe("unexpected")); got.Version != "1" {
+		t.Errorf("meanwhile = %+v", got)
+	}
+	close(release)
+	<-renewed
+	if got := c.Get(context.Background(), versionProbe("unexpected")); got.Version != "2" {
+		t.Errorf("renewed = %+v", got)
+	}
+}

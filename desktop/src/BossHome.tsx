@@ -14,6 +14,7 @@ import {
   startRequest,
 } from '../../shared/bosspage';
 import { ago } from '../../shared/devices';
+import { allows, loginHost, sourceOf } from '../../shared/sources';
 import { type DeviceTask, onlyBackground, taskOf } from '../../shared/state';
 import type { Category, ProvidersView } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -110,6 +111,7 @@ type Starting = {
 
 // Model is the choice of the model on a device; '\n' leaves it as it is or to the login of the agent.
 function Model(props: {
+  category: Category;
   device: OwnDevice | undefined;
   value: string;
   none: string;
@@ -138,19 +140,24 @@ function Model(props: {
         onChange={(e) => props.onPick(e.target.value)}
       >
         <option value={'\n'}>{props.none}</option>
-        {prefsGroups(
-          'claude-code',
-          props.device?.d.info ?? null,
-          providers,
-        ).map((g) => (
-          <optgroup key={g.provider_id} label={g.title}>
-            {g.models.map((m) => (
-              <option key={m.id} value={`${g.provider_id}\n${m.id}`}>
-                {m.label}
-              </option>
-            ))}
-          </optgroup>
-        ))}
+        {prefsGroups('claude-code', props.device?.d.info ?? null, providers)
+          .filter((g) =>
+            allows(
+              props.category.models,
+              sourceOf('claude-code', g.provider_id),
+              providers,
+              loginHost(props.device?.d.info, 'claude-code'),
+            ),
+          )
+          .map((g) => (
+            <optgroup key={g.provider_id} label={g.title}>
+              {g.models.map((m) => (
+                <option key={m.id} value={`${g.provider_id}\n${m.id}`}>
+                  {m.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
       </select>
     </label>
   );
@@ -209,6 +216,7 @@ function Begin(props: Starting & { face: ReactNode; words: ReactNode }) {
             </select>
           </label>
           <Model
+            category={c}
             device={home}
             value={model}
             none="Claude Code 登录的账号"
@@ -298,6 +306,7 @@ function MoveDialog(
       </div>
       <div className="boss-with">
         <Model
+          category={c}
           device={home}
           value={model}
           none="和原来一样"

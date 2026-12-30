@@ -190,9 +190,10 @@ func TestBossesOwnLimitAndStyleHold(t *testing.T) {
 	b.workdir = b.app
 	b.begin(t, protocol.PermissionAuto, "[[slow 20000]]", lineage{parent: b.boss.ID})
 	req := protocol.AgentHubRequest{Action: protocol.HubStart, Text: "再来一件", Project: "app"}
-	if _, err := b.call(b.boss.ID, req); !isUserError(err) || !strings.Contains(err.Error(), "最多同时 1 个") {
-		t.Errorf("a second at once: %v", err)
+	if out := b.must(t, b.boss.ID, req); !queued.MatchString(out) || !strings.Contains(out, "1 / 1") || len(b.workers(t)) != 1 {
+		t.Errorf("a second at once: %s", out)
 	}
+	req.Text = "换一张首图"
 	set(protocol.WaysChange{Hands: ptr(3), Style: ptr(protocol.StyleClose)})
 	if _, err := b.call(b.boss.ID, req); !isUserError(err) || !strings.Contains(err.Error(), "批准") {
 		t.Errorf("close style hands out without asking: %v", err)

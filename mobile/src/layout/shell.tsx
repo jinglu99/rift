@@ -50,7 +50,7 @@ const asWidths = (v: unknown): Widths => {
 type At = { path: string; panel: string };
 
 // Which one a page of the settings is about.
-const settingParams = ['device', 'path', 'id', 'agent'];
+const settingParams = ['device', 'path', 'id', 'agent', 'boss'];
 
 // Where the user is under a page that covers everything, such as the one for a new task.
 function useAt(): At {

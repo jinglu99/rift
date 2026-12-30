@@ -35,7 +35,10 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
     asks: '想给一台设备加一个技能或 MCP',
   },
   [hubTool('update_status')]: { label: '更新自己的进展' },
-  [hubTool('ask_task')]: { label: '请做这件事的 Agent 回答' },
+  [hubTool('ask_task')]: {
+    label: '请做这件事的 Agent 回答',
+    asks: '想问做这件事的 Agent',
+  },
   [askBossTool]: { label: '请另一个总管帮忙', asks: '想请别的总管帮忙' },
   [answerBossTool]: {
     label: '把结果发给请它帮忙的总管',
@@ -93,6 +96,8 @@ export function waysText(ch: WaysChange): string {
     ch.worker_mode !== undefined &&
       `派出去的权限：${modeName[ch.worker_mode] ?? ch.worker_mode}，${workerModes[ch.worker_mode] ?? ''}。${ownCommands}`,
     ch.hands !== undefined && `同时最多做 ${ch.hands} 件`,
+    ch.queue !== undefined &&
+      (ch.queue ? '排着队的接着自动开始' : '排着队的先不自动开始'),
     ch.quiet !== undefined &&
       (ch.quiet ? `免打扰时间：${ch.quiet}` : '不再有免打扰时间'),
     ch.talk !== undefined && `说话方式：${ch.talk}`,

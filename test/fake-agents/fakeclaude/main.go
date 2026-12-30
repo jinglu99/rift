@@ -11,11 +11,13 @@
 //	[[stream]]          streams 60 paragraphs at once, then one every 100ms for 60s or until interrupted
 //	[[cancelperm]]      asks for Bash, then withdraws the request with control_cancel_request
 //	[[crash]]           exits with status 3 mid-turn
+//	[[broken <words>]]  ends the turn as an error with those words, like Claude Code when its account has nothing left
 //	[[unknown]]         writes a system message of a subtype riftd does not know, then replies like plain text
 //	[[retry <status> <n> [ms] [deaf]]]
 //	                    fails its model request like Claude Code 2.1.336: n system/api_retry messages (attempt 1..n of 10,
 //	                    error_status <status>, 0 for no response) <ms> apart (default 100); an interrupt ends the turn
 //	                    unless deaf is given. Then n < 10 replies "重试后成功", n >= 10 gives up with Claude's API error
+//	[[before]]          replies with what it was last told of a conversation another agent began (decision 0267)
 //	[[recall]]          replies with the previous user message of this session (proves --resume)
 //	[[history]]         replies with every earlier user message of this session, oldest first, joined by " | "
 //	[[pwd]]             replies "cwd: <working directory>"
@@ -144,6 +146,9 @@ var fakeModels = []map[string]any{
 	{"value": "claude-haiku-4-5", "displayName": "Claude Haiku 4.5", "description": "轻量快速响应"},
 }
 
+// handoverEnd is how riftd ends what it tells an agent of a conversation another one began; the user's message follows.
+const handoverEnd = "【前面的事到这里。下面是这次的消息】\n\n"
+
 type fake struct {
 	// mcpImages are those in the last answer of an MCP server.
 	mcpImages  []map[string]any
@@ -164,6 +169,8 @@ type fake struct {
 	enterHook  string
 	mcpURL     string
 	mcpHeaders map[string]string
+	// before is what it was last told of a conversation another agent began.
+	before string
 	// context is the token count get_context_usage reports, set when a turn starts.
 	context int64
 	// uuids holds the uuid of each turn's last main-thread assistant message, in step with history.
@@ -436,7 +443,14 @@ func main() {
 			if id == "" {
 				id = newUUID()
 			}
-			turns <- userMsg{extractUserContent(msg["content"]), id}
+			text := extractUserContent(msg["content"])
+			if before, after, ok := strings.Cut(text, handoverEnd); ok {
+				f.mu.Lock()
+				f.before = before
+				f.mu.Unlock()
+				text = after
+			}
+			turns <- userMsg{text, id}
 		}
 	}
 	close(turns)
@@ -1312,6 +1326,17 @@ func (f *fake) turn(text string) {
 	case text == "[[crash]]":
 		f.delta("要崩溃了")
 		os.Exit(3)
+	case text == "[[before]]":
+		f.mu.Lock()
+		before := f.before
+		f.mu.Unlock()
+		f.reply("前面的事：" + before)
+	case strings.HasPrefix(text, "[[broken "):
+		// What gives work away adds words of its own after it.
+		words, _, _ := strings.Cut(strings.TrimPrefix(text, "[[broken "), "]]")
+		f.emit(map[string]any{"type": "assistant", "session_id": f.session, "error": "rate_limit",
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": words}}}})
+		f.result(true, words, "success")
 	case text == "[[recall]]":
 		prev := "（没有）"
 		if len(f.history) > 0 {

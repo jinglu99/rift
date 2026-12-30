@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>电脑 · 在总管设置里选：选法一、选法二</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/consent.css">
+<link rel="stylesheet" href="./css/tasks.css">
+<link rel="stylesheet" href="./css/quote.css">
+<link rel="stylesheet" href="./css/new.css">
+<link rel="stylesheet" href="./css/switch.css">
+<link rel="stylesheet" href="./css/models.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1480px; height: 840px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1480px; height: 840px"><div class="stage"><div class="cols" style="gap:40px"><div class="c" style="width:680px"><div class="cap" style="min-height:80px"><h2><span class="tagx">选法一</span>按“发给哪家”选，需要时再细到模型（推荐）</h2><p>一家一行，直接写明内容发给谁。这家以后出新模型，不用再来改。</p></div><section><div class="gh">能用哪些模型<span class="gh-v">小北自己和它派出去的任务</span></div><div class="grp"><div class="gr "><div class="gr-l">能用的模型<div class="gr-d">名单外的由 Rift 拦住，小北自己放不开</div></div><div class="pv-seg"><button>不限制</button><button class="on">只用选中的</button></div></div>
+<div class="gr from"><div class="gr-l">Claude Code 登录的账号<div class="gr-d">内容发给 <b>Anthropic</b> · 小北自己在用</div></div><button class="btn ghost sm">全部模型<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="m9 6 6 6-6 6"></path></svg></button><input type="checkbox" class="sw" aria-label="小北能用Claude Code 登录的账号" checked></div>
+<div class="gr from"><div class="gr-l">海棠云<div class="gr-d">内容发给 <b>海棠云</b> · api.haitang.example</div></div><button class="btn ghost sm">2 个模型<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="m6 9 6 6 6-6"></path></svg></button><input type="checkbox" class="sw" aria-label="小北能用海棠云" checked></div>
+<div class="pickm"><label><span class="ckb on"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M20 6 9 17l-5-5"></path></svg></span>海棠 Large</label><label><span class="ckb on"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M20 6 9 17l-5-5"></path></svg></span>海棠 Fast</label><label><span class="ckb"></span>海棠 Vision</label><label class="w"><span class="ckb"></span>海棠云以后新出的模型也能用</label></div>
+<div class="gr from off"><div class="gr-l">Antigravity 登录的账号<div class="gr-d">内容发给 <b>Google</b></div></div><input type="checkbox" class="sw" aria-label="小北能用Antigravity 登录的账号"></div>
+<div class="gr from off"><div class="gr-l">青松<div class="gr-d">内容发给 <b>青松</b> · 只有“家里的 Mac”连得上</div></div><input type="checkbox" class="sw" aria-label="小北能用青松"></div></div>
+<div class="gh-note">以后新加的供应商和 Agent 默认不能用，要你来这里打开。你自己新开的任务不受限制。</div></section><section><div class="gh">用哪个<span class="gh-v">只能从上面打开的里选</span></div><div class="grp"><div class="gr "><div class="gr-l">小北自己用<div class="gr-d">在登录账号和供应商之间换，要换一段新对话</div></div><button class="pv-sel fake">Opus 5.5 · Claude Code 登录的账号<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="m6 9 6 6 6-6"></path></svg></button></div><div class="gr "><div class="gr-l">派出去默认用<div class="gr-d">你点名要别的，在名单里就按你说的</div></div><button class="pv-sel fake">海棠 Large · 海棠云<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="m6 9 6 6 6-6"></path></svg></button></div></div></section><div class="lim"><b>它挡不住的：</b>任务自己上网、用命令把内容发出去；名单里的供应商再转给别人。</div></div>
+<div class="c" style="width:680px"><div class="cap" style="min-height:80px"><h2><span class="tagx off">选法二</span>一个个模型勾</h2><p>最细，但要勾很多；出了新模型就用不了，得再来勾。同一家少勾一个，内容还是发给那家。</p></div><section><div class="gh">能用哪些模型<span class="gh-v">小北自己和它派出去的任务</span></div><div class="grp"><div class="gr "><div class="gr-l">能用的模型<div class="gr-d">勾上的才能用</div></div><div class="pv-seg"><button>不限制</button><button class="on">只用选中的</button></div></div>
+<div class="sub">Claude Code 登录的账号 · 发给 Anthropic</div><div class="pickm"><label><span class="ckb on"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M20 6 9 17l-5-5"></path></svg></span>Fable 5.2</label><label><span class="ckb on"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M20 6 9 17l-5-5"></path></svg></span>Opus 5.5</label><label><span class="ckb on"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M20 6 9 17l-5-5"></path></svg></span>Sonnet 5.5</label><label><span class="ckb"></span>Haiku 5.5</label></div>
+<div class="sub">海棠云 · 发给 海棠云</div><div class="pickm"><label><span class="ckb on"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M20 6 9 17l-5-5"></path></svg></span>海棠 Large</label><label><span class="ckb on"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="M20 6 9 17l-5-5"></path></svg></span>海棠 Fast</label><label><span class="ckb"></span>海棠 Vision</label></div>
+<div class="sub">Antigravity 登录的账号 · 发给 Google</div><div class="pickm"><label><span class="ckb"></span>Gemini 4 Neon</label><label><span class="ckb"></span>Gemini 4 Carbon</label></div>
+<div class="sub">青松 · 发给 青松</div><div class="pickm"><label><span class="ckb"></span>青松 3</label><label><span class="ckb"></span>青松 3 mini</label></div></div>
+<div class="gh-note">以后新出的模型都要再来勾一次。</div></section></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1480,"height":840}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

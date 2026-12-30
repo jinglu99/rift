@@ -28,6 +28,26 @@ func (c *DetectCache) Forget() {
 	c.at, c.running = time.Time{}, nil
 }
 
+// Renew waits until the last answer is a recent one, for what must not go by an old one. Get goes on giving that one
+// meanwhile.
+func (c *DetectCache) Renew(ctx context.Context, probe func(context.Context) protocol.AgentInfo) {
+	c.mu.Lock()
+	wait := c.running
+	switch {
+	case wait != nil:
+		c.mu.Unlock()
+		<-wait
+		return
+	case !c.at.IsZero() && time.Since(c.at) < detectTTL:
+		c.mu.Unlock()
+		return
+	}
+	done := make(chan struct{})
+	c.running = done
+	c.mu.Unlock()
+	c.run(ctx, done, probe)
+}
+
 // Get returns the last answer, or waits for probe when there is none.
 func (c *DetectCache) Get(ctx context.Context, probe func(context.Context) protocol.AgentInfo) protocol.AgentInfo {
 	c.mu.Lock()

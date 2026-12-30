@@ -38,7 +38,6 @@ import type { TaskListing } from '@/components/use-task-list';
 import { open } from '@/layout/go';
 import { usePanes, useTight } from '@/layout/panes';
 import { keep, peekKept } from '@/rift/kept';
-import { mutedProjects } from '@/rift/marks';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -56,11 +55,10 @@ export function Overview(props: {
   const { listing } = props;
   const { list, only } = listing;
   const { split, task: shown } = usePanes();
-  const { view, me, deviceName, deviceOnline, seen } = useTaskStore();
+  const { view, me, deviceName, deviceOnline, seen, muted } = useTaskStore();
   const [start] = useState(() => peekKept<number>('home.at') || 0);
   const groups = list.sections.filter((s) => s.total);
   const bosses = useBossesOn(only).length > 0;
-  const muted = mutedProjects.useAll();
   const [menu, setMenu] = useState<Section | null>(null);
   // Beside a page they are rows: there is no room for cards, and a swipe there folds the list.
   const rows = (name: string, of: Row[], mark?: ReactNode, right?: ReactNode) =>

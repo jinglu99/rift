@@ -11,6 +11,7 @@ import type {
   ForkTaskRequest,
   ImportMemoriesRequest,
   LocalLoginRequest,
+  MoveTodoRequest,
   PermissionDecisionRequest,
   PermissionMode,
   ProbeProviderRequest,
@@ -30,7 +31,9 @@ import type {
   StartBossRequest,
   TestAgentEnvRequest,
   TodoChange,
+  MuteProjectsRequest,
   UpdateProjectRequest,
+  SetTaskAgentRequest,
 } from './types';
 
 // How each Rift call reaches riftd; the desktop main process and the web app both build requests here,
@@ -244,10 +247,25 @@ export const routes = {
     r('POST', devicePath(s(device), '/v1/update/install')),
   projects: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/projects')),
+  // What the user set for projects on all devices; from is one that said it has news, for a phone to ask first.
+  projectMarks: (device: unknown, from = '') =>
+    r(
+      'GET',
+      devicePath(
+        s(device),
+        `/v1/project-marks${from ? `?from=${enc(from)}` : ''}`,
+      ),
+    ),
+  muteProjects: (device: unknown, req: MuteProjectsRequest) =>
+    r('PUT', devicePath(s(device), '/v1/project-marks'), {
+      projects: Array.isArray(req?.projects) ? req.projects.map(s) : [],
+      muted: req?.muted === true,
+    }),
   updateProject: (device: unknown, req: UpdateProjectRequest) =>
     r('PUT', devicePath(s(device), '/v1/projects'), {
       path: s(req?.path),
       name: s(req?.name),
+      ...(req?.name_was !== undefined ? { name_was: s(req.name_was) } : {}),
       init_script: s(req?.init_script),
       ...(req?.agent_startup_env !== undefined
         ? { agent_startup_env: req.agent_startup_env }
@@ -459,6 +477,9 @@ export const routes = {
   // version is the one the user looked at.
   startTodo: (device: unknown, id: unknown, version?: number) =>
     r('POST', todo(device, id, '/start'), version ? { version } : undefined),
+  // Its place among what waits for room, or out of the line (decision 0270).
+  moveTodo: (device: unknown, id: unknown, req: MoveTodoRequest) =>
+    r('POST', todo(device, id, '/queue'), req),
   todoTalk: (device: unknown, id: unknown) =>
     r('GET', todo(device, id, '/talk')),
   askTodo: (device: unknown, id: unknown, text: unknown) =>
@@ -477,6 +498,9 @@ export const routes = {
     r('POST', category(device, id, '/boss'), req),
   startBossChat: (device: unknown, id: unknown) =>
     r('POST', category(device, id, '/chats')),
+  // Whether what waits for room begins by itself; on also ends what had stopped it.
+  setQueue: (device: unknown, id: unknown, on: unknown) =>
+    r('POST', category(device, id, '/queue'), { on: on === true }),
   // match shows how it would be if the same changes in other commits counted as merged.
   cleanable: (device: unknown, id: unknown, match?: unknown) =>
     r(
@@ -507,6 +531,8 @@ export const routes = {
         })
       : r('POST', `${taskPath(device, id)}/unarchive`),
   task: (device: unknown, id: unknown) => r('GET', taskPath(device, id)),
+  setAgent: (device: unknown, id: unknown, req: SetTaskAgentRequest) =>
+    r('PUT', `${taskPath(device, id)}/agent`, req),
   setProvider: (
     device: unknown,
     id: unknown,

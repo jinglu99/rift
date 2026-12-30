@@ -67,6 +67,7 @@ import type {
 } from '../../shared/types';
 import { AvatarDialog } from './AvatarDialog';
 import { BossHome } from './BossHome';
+import { BossModels } from './BossModels';
 import { Cleanup } from './Cleanup';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Switch } from './DeviceDetail';
@@ -145,6 +146,8 @@ type Move = { places: HeldProject[]; to?: Category; say: string };
 // BossSettings is how the bosses work: one for each kind of business, the same on all of the user's devices, with what
 // belongs to it on each of them (decision 0213).
 export function BossSettings(props: {
+  // The boss to show first, by its category.
+  first?: string;
   devices: Device[];
   projects: Record<string, ListedProject[] | undefined>;
   same: Map<string, SameProject>;
@@ -159,7 +162,7 @@ export function BossSettings(props: {
   const { categories, onRead } = props;
   const own = ownDevices(props.devices, '（本机）');
   const read = readFrom(own, categories);
-  const [at, setAt] = useState('');
+  const [at, setAt] = useState(props.first ?? '');
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<Move>();
@@ -229,6 +232,7 @@ export function BossSettings(props: {
       }
       const r = await window.rift.updateCategory(p.own.at, there.id, {
         projects: toggled(there.projects, p.path, !!to),
+        projects_were: there.projects,
       });
       if (!r.ok) return setError(`${p.own.name}：${r.error}`);
       await load(p.own.at);
@@ -242,6 +246,7 @@ export function BossSettings(props: {
       if (!there) continue;
       const r = await window.rift.updateCategory(p.own.at, there.id, {
         also: toggled(there.also ?? [], p.path, on),
+        also_were: there.also ?? [],
       });
       if (!r.ok) return setError(`${p.own.name}：${r.error}`);
       // An older riftd leaves it as it was without a word.
@@ -376,6 +381,18 @@ export function BossSettings(props: {
           ) : (
             <div className="gh-note">{TOO_OLD}</div>
           )}
+          <BossModels
+            category={c}
+            own={own}
+            read={read}
+            tasks={props.tasks}
+            projects={rowsOf(held(c)).map((r) => r.name)}
+            onChange={change}
+            onStarted={(device, task) => {
+              void load();
+              props.onOpenTask(device, task);
+            }}
+          />
           {/* An older riftd says nothing of it. */}
           {c.reach && list!.length > 1 && (
             <Part

@@ -44,6 +44,7 @@ type rig struct {
 	tailnet string
 	desktop string
 	auth    chan string
+	mux     *http.ServeMux
 }
 
 // newRig runs a real rift-server and a desktop riftd stand-in that reports the Authorization it receives.
@@ -94,6 +95,7 @@ func newRig(t *testing.T) *rig {
 		r.auth <- req.Header.Get("Authorization")
 		_, _ = io.WriteString(w, "[]")
 	})
+	r.mux = mux
 	desk := &http.Server{Handler: mux, ConnContext: peerlink.ConnContext}
 	go func() { _ = desk.Serve(peerlink.NewTLSListener(ln, peerlink.ServerTLS(deskKey, nil))) }()
 	t.Cleanup(func() { desk.Close() })

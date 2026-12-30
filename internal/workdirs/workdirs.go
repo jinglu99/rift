@@ -476,6 +476,11 @@ func (l *List) change(dir string, edit func(*settings)) error {
 	return l.commit(l.dirs, projects)
 }
 
+// SetName gives the project at dir a name, or with none that of its folder again.
+func (l *List) SetName(dir, name string) error {
+	return l.change(dir, func(s *settings) { s.Name = name })
+}
+
 // MarkMultiRepo makes the project at dir a project group whatever is in it, with its default branch.
 func (l *List) MarkMultiRepo(dir, defaultBranch string) error {
 	return l.change(dir, func(s *settings) { s.MultiRepo, s.DefaultBranch = true, defaultBranch })

@@ -1,3 +1,4 @@
+import { type Switched, switchesIn } from './agentswitch';
 import { asksForEnvVar, listEnvTool, requestEnvTool } from './envvars';
 import { askTool, enterPlanTool, planTool } from './ask';
 import {
@@ -94,6 +95,8 @@ export type State = {
   heard: Record<string, true>;
   // Counts up whenever a device's board may have changed.
   boards: Record<string, number>;
+  // Counts how often what is set for the projects of a device changed, or may have while it was not heard.
+  marked: Record<string, number>;
 };
 
 export const initialState: State = {
@@ -107,6 +110,7 @@ export const initialState: State = {
   gone: {},
   heard: {},
   boards: {},
+  marked: {},
 };
 
 // ofDevice says whether a task key belongs to device.
@@ -172,6 +176,11 @@ const boardMoved = (s: State, device: string): State => ({
   boards: { ...s.boards, [device]: (s.boards[device] ?? 0) + 1 },
 });
 
+const markedAgain = (s: State, device: string): State => ({
+  ...s,
+  marked: { ...s.marked, [device]: (s.marked[device] ?? 0) + 1 },
+});
+
 export type Action =
   | { type: 'notice'; notice: DeviceNotice }
   | { type: 'connection'; connection: Connection }
@@ -233,8 +242,14 @@ export function reduce(s: State, a: Action): State {
   }
   if (n.kind === 'removed') return gone(s, [taskKey(n.device, n.task_id)]);
   if (n.kind === 'todos') return boardMoved(s, n.device);
+  if (n.kind === 'projects') return markedAgain(s, n.device);
   if (n.kind === 'synced') {
     s = boardMoved(s, n.device);
+    // Whoever connects for the first time reads them anyway.
+    s =
+      s.marked[n.device] === undefined
+        ? { ...s, marked: { ...s.marked, [n.device]: 0 } }
+        : markedAgain(s, n.device);
     const listed = new Set(n.task_ids.map((id) => taskKey(n.device, id)));
     return gone(
       s,
@@ -323,7 +338,16 @@ export type FeedItem =
     }
   | { kind: 'error'; key: string; text: string }
   // from is the conversation it speaks of, when it leads to one.
-  | { kind: 'note'; key: string; text: string; from?: MessageFrom }
+  // limit is the boss, by its category, whose limit on models it is about.
+  | {
+      kind: 'note';
+      key: string;
+      text: string;
+      from?: MessageFrom;
+      limit?: string;
+    }
+  // From here on another agent goes on (decision 0267).
+  | ({ kind: 'switched' } & Switched)
   // What the agent changed in its memory; undone once the user took it back.
   | { kind: 'memory'; key: string; note: MemoryNote; undone: boolean }
   // Why the task goes on with the memory of Claude Code itself.
@@ -338,7 +362,18 @@ const noteItem = (e: Event): Extract<FeedItem, { kind: 'note' }> => ({
   key: `${e.seq}`,
   text: e.text ?? '',
   ...(e.from?.length ? { from: e.from[0] } : {}),
+  ...(e.limit_of ? { limit: e.limit_of } : {}),
 });
+
+// noticeItem is a notice as the conversation shows it; a switch that came to nothing is not shown.
+function noticeItem(
+  e: Event,
+  switches: Switched[],
+): Extract<FeedItem, { kind: 'note' | 'switched' }> | null {
+  if (!e.switched) return noteItem(e);
+  const s = switches.find((x) => x.key === String(e.seq));
+  return s ? { kind: 'switched', ...s } : null;
+}
 
 const answerItem = (
   e: Event,
@@ -392,6 +427,7 @@ function noteMemory(items: { kind: string }[], e: Event) {
 // provisional reply that the final assistant_text replaces, so replay and live look the same.
 export function feed(events: Event[]): FeedItem[] {
   const items: FeedItem[] = [];
+  const switches = switchesIn(events);
   const tools = new Map<string, Extract<FeedItem, { kind: 'tool' }>>();
   const toolOfRequest = new Map<string, string>();
   let live: Extract<FeedItem, { kind: 'say' }> | null = null;
@@ -486,9 +522,11 @@ export function feed(events: Event[]): FeedItem[] {
       case 'answer':
         if (e.from?.length) items.push(answerItem(e, e.from[0]));
         break;
-      case 'notice':
-        items.push(noteItem(e));
+      case 'notice': {
+        const item = noticeItem(e, switches);
+        if (item) items.push(item);
         break;
+      }
       case 'memory_saved':
         noteMemory(items, e);
         break;
@@ -685,6 +723,7 @@ export function conversation(events: Event[]): Block[] {
     think: ThinkBlock | null;
   };
   const main: Box = { items: [], live: null, think: null };
+  const switches = switchesIn(events);
   const boxes = new Map<string, Box>();
   const calls = new Map<string, Step | AgentCard>();
   const runs = new Map<string, Run>();
@@ -943,9 +982,11 @@ export function conversation(events: Event[]): Block[] {
       case 'answer':
         if (e.from?.length) main.items.push(answerItem(e, e.from[0]));
         break;
-      case 'notice':
-        main.items.push(noteItem(e));
+      case 'notice': {
+        const item = noticeItem(e, switches);
+        if (item) main.items.push(item);
         break;
+      }
       case 'memory_saved':
         noteMemory(main.items, e);
         break;
@@ -1382,6 +1423,7 @@ export function answerInTask(ask: Event | undefined): string {
   if (ask?.tool === planTool) return '去确认';
   // What goes from one boss to another is to be read whole, with where it gets to; so is what a new project is.
   return betweenBosses(ask?.tool) ||
+    ask?.limit_of ||
     ask?.tool === createProjectTool ||
     asksForEnvVar(ask) ||
     ask?.env_vars?.length ||

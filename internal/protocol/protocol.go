@@ -45,12 +45,21 @@ type Info struct {
 	CutNotes bool `json:"cut_notes,omitempty"`
 	// Steers means that a boss's message can be said into a turn on it, and taken back (decision 0243).
 	Steers bool `json:"steers,omitempty"`
+	// ModelLimits means that it keeps to which models a boss may use (decision 0268).
+	ModelLimits bool `json:"model_limits,omitempty"`
 	// TellsAskers means that a report from another device gets to the conversation it names (decision 0259).
 	TellsAskers bool `json:"tells_askers,omitempty"`
 	// TellsProjects means that it tells a boss on another device which projects it has for it (decision 0260).
 	TellsProjects bool `json:"tells_projects,omitempty"`
 	// MakesProjects means that a boss can have a new project made on it (decision 0261).
 	MakesProjects bool `json:"makes_projects,omitempty"`
+	// SwitchesAgent means that another agent can go on with a task on it (decision 0267).
+	SwitchesAgent bool `json:"switches_agent,omitempty"`
+	// Queues means that it keeps what a boss gives away while there is no room, and makes a task under the id it is told
+	// (decision 0270).
+	Queues bool `json:"queues,omitempty"`
+	// SharesProjects means that it goes by what the user said of a project on their other devices (decision 0272).
+	SharesProjects bool `json:"shares_projects,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).
@@ -112,6 +121,8 @@ type AgentInfo struct {
 	// SendsTo is set when the login's conversations do not go to the agent's maker, or this device cannot tell
 	// (decision 0265). Nil is the maker, or a device too old to say.
 	SendsTo *Recipient `json:"sends_to,omitempty"`
+	// Card is what the agent says of itself; without one nothing is known of it.
+	Card *AgentCard `json:"card,omitempty"`
 }
 
 // Recipient is who gets a conversation, for showing: a host or a cloud's name; an empty To is not known.

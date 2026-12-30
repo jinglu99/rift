@@ -13,6 +13,11 @@ func reachOf(k kept) map[string]protocol.BossReach {
 	out := map[string]protocol.BossReach{}
 	for id, r := range k.Reach {
 		r.Devices = append([]string{}, r.Devices...)
+		if r.Models != nil {
+			l := *r.Models
+			l.Sources = append([]protocol.AllowedSource{}, l.Sources...)
+			r.Models = &l
+		}
 		out[id] = r
 	}
 	return out
@@ -25,7 +30,8 @@ func (k *kept) reachRule() *protocol.ReachRule {
 	return &protocol.ReachRule{N: k.ReachN, To: reachOf(*k)}
 }
 
-// setReach says how k's boss may ask others for help. Without a question holds for the devices the other can use now.
+// setReach says how k's boss may ask others for help. Without a question holds for the devices and models the other can
+// use now.
 func (s *Store) setReach(next []kept, i int, to map[string]protocol.ReachMode) (bool, error) {
 	was := written(reachOf(next[i]))
 	reach := reachOf(next[i])
@@ -38,7 +44,7 @@ func (s *Store) setReach(next []kept, i int, to map[string]protocol.ReachMode) (
 		case protocol.ReachAsk, protocol.ReachNever:
 			reach[id] = protocol.BossReach{Mode: mode, Devices: []string{}}
 		case protocol.ReachFree:
-			reach[id] = protocol.BossReach{Mode: mode, Devices: append([]string{}, next[j].Devices...)}
+			reach[id] = protocol.BossReach{Mode: mode, Devices: append([]string{}, next[j].Devices...), Models: modelsOf(next[j])}
 		default:
 			return false, &ValidationError{"只能是 ask、free 或 never"}
 		}
@@ -79,7 +85,7 @@ func soundReach(r *protocol.ReachRule) bool {
 		return false
 	}
 	for id, x := range r.To {
-		if !categoryIDs.MatchString(id) || !slices.Contains(stricter, x.Mode) || len(x.Devices) > maxDevices || slices.ContainsFunc(x.Devices, func(d string) bool { return len(d) > maxID }) {
+		if !categoryIDs.MatchString(id) || !slices.Contains(stricter, x.Mode) || len(x.Devices) > maxDevices || x.Models != nil && !soundModels(&protocol.ModelLimitRule{N: 1, Limit: *x.Models}, nil) || slices.ContainsFunc(x.Devices, func(d string) bool { return len(d) > maxID }) {
 			return false
 		}
 	}

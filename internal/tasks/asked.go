@@ -76,8 +76,11 @@ func (m *Manager) noteAsked(ctx context.Context, t *task, words []protocol.Asked
 		if got := handed.FindStringSubmatch(out); got != nil {
 			a.TaskID = got[1]
 		} else {
-			// It begins once the user approves.
+			// It begins once the user approves, or once there is room.
 			a.TodoID = req.TodoID
+			if got := queued.FindStringSubmatch(out); got != nil {
+				a.TodoID = got[1]
+			}
 		}
 	}
 	if a.TaskID == "" && a.TodoID == "" || t.lock() != nil {

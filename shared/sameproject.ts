@@ -63,14 +63,11 @@ export function unlistedDirs(
 
 const nameOf = (p: Place) => p.project?.name ?? dirName(p.path);
 
-// sameProjects says for each place, by placeKey, which group it is in: the one the user put it with, else its git
-// repository, else its name. order is the order of the devices, self what this device is called among them.
-// riftd tells bosses of projects by the same rules (sameProjects in internal/tasks/across.go): change both.
-export function sameProjects(
+// putWith tells which place the user put one with, if that is there.
+export function putWith(
   places: Place[],
-  order: string[],
   self: string,
-): Map<string, SameProject> {
+): (p: Place) => Place | undefined {
   const id = (p: Place) => placeKey(p.device || self, p.path);
   const byId = new Map(places.map((p) => [id(p), p]));
   const byIdOrder = (a: Place, b: Place) => (id(a) < id(b) ? -1 : 1);
@@ -93,6 +90,19 @@ export function sameProjects(
       path.push(next);
     }
   }
+  return target;
+}
+
+// sameProjects says for each place, by placeKey, which group it is in: the one the user put it with, else its git
+// repository, else its name. order is the order of the devices, self what this device is called among them.
+// riftd tells bosses of projects by the same rules (sameProjects in internal/tasks/across.go): change both.
+export function sameProjects(
+  places: Place[],
+  order: string[],
+  self: string,
+): Map<string, SameProject> {
+  const id = (p: Place) => placeKey(p.device || self, p.path);
+  const target = putWith(places, self);
   const alone = (p: Place) => p.project?.group?.mode === 'alone';
   const repo = (p: Place) =>
     p.project?.repo

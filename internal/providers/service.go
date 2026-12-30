@@ -58,6 +58,8 @@ type Service struct {
 	EndTask func(taskID, why string)
 	// MayRelay says why the model requests of a task may not go through a device; nil lets them all.
 	MayRelay func(taskID, deviceID string) error
+	// MayAsk says why a model request of a task may not go to a provider at host; nil lets them all.
+	MayAsk func(taskID, providerID, host string) error
 	// DeviceName names a device in what the entry tells the user; nil or unknown shows the device ID.
 	DeviceName func(deviceID string) string
 	// KeySync records which device confirmed which key revision; nil keeps the record in memory only.

@@ -70,8 +70,15 @@ func (m *Manager) shut(category string, d protocol.Device) string {
 		return "离线，看不到"
 	case !d.Info.Hub:
 		return "需要更新 Rift"
+	case !d.Info.ModelLimits && m.limited(category):
+		return "上的 Rift 太旧，不认识" + m.bossName(category) + "的模型名单，更新后才能用"
 	}
 	return ""
+}
+
+func (m *Manager) bossName(category string) string {
+	c, _ := m.opt.Bosses.Get(category)
+	return c.Ways.Name
 }
 
 func (m *Manager) notFor(category string) string {
@@ -82,9 +89,9 @@ func (m *Manager) notFor(category string) string {
 	return "不能做「" + c.Ways.Name + "」的事"
 }
 
-func callerOf(from protocol.Task, me kin, category, said string) protocol.HubCaller {
+func (m *Manager) callerOf(from protocol.Task, me kin, category, said string) protocol.HubCaller {
 	return protocol.HubCaller{TaskID: from.ID, Title: from.Title, Role: me.role, CategoryID: category, Agent: from.Agent, Model: from.Model,
-		ProviderID: from.ProviderID, Effort: from.Effort, Mode: from.PermissionMode, Said: said}
+		ProviderID: from.ProviderID, Effort: from.Effort, Mode: from.PermissionMode, Said: said, Users: m.begunByUser(me)}
 }
 
 type reply struct {
@@ -131,7 +138,7 @@ func (m *Manager) elsewhere(ctx context.Context, from protocol.Task, me kin, req
 	if len(open)+len(closed) == 0 {
 		return here
 	}
-	c := protocol.HubCall{Caller: callerOf(from, me, category, "")}
+	c := protocol.HubCall{Caller: m.callerOf(from, me, category, "")}
 	if req.Project != "" {
 		// On other devices it may go by another name; one with an older Rift knows it only by that.
 		place := m.placeCalled(me, req.Project)
@@ -183,7 +190,7 @@ func (m *Manager) far(ctx context.Context, from protocol.Task, me kin, id string
 		return device, title, &UserError{at + "那台设备已经不在账号里"}
 	}
 	open, closed := m.reachable(category)
-	all := m.askAll(ctx, open, protocol.HubCall{Caller: callerOf(from, me, category, ""), Find: id})
+	all := m.askAll(ctx, open, protocol.HubCall{Caller: m.callerOf(from, me, category, ""), Find: id})
 	for _, r := range all {
 		if r.err == nil && r.Found {
 			return r.from, r.Title, nil
@@ -216,7 +223,7 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 	if deaf && onlyTakesBack(req) {
 		return "", &UserError{"没有撤回：「" + d.Info.Name + "」上的 Rift 是旧版，不能替你撤回。请用户在那个任务里撤回排着的那条，或者更新那台设备上的 Rift"}
 	}
-	c := protocol.HubCall{ID: "call_" + randHex(12), Caller: callerOf(from, me, m.categoryOf(me), said), Request: req}
+	c := protocol.HubCall{ID: "call_" + randHex(12), Caller: m.callerOf(from, me, m.categoryOf(me), said), Request: req}
 	if req.Action == protocol.HubAsk {
 		who := protocol.MessageFrom{TaskID: id, Title: orElse(title, id), Kind: protocol.MessageAnswer, DeviceID: d.Info.DeviceID}
 		m.pumps.Go(func() {
@@ -342,7 +349,7 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 			req.TodoID, req.Title, req.OffBoard = "", t.Title, false
 		}
 	}
-	c := protocol.HubCall{Caller: callerOf(from, me, category, said), Check: true, Place: &place, Request: req}
+	c := protocol.HubCall{Caller: m.callerOf(from, me, category, said), Check: true, Place: &place, Request: req}
 	var best *reply
 	all := m.askAll(ctx, open, c)
 	for i, r := range all {
@@ -384,6 +391,12 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 		defer cancel()
 		return m.opt.Peers.Call(ctx, d.Info.DeviceID, c)
 	}
+	if req.NewID != "" {
+		if err := m.asksThere(ctx, req.NewID, d.Info.DeviceID); err != nil {
+			placed("")
+			return "", err
+		}
+	}
 	ans, err := start()
 	var no *UserError
 	if err != nil && !errors.As(err, &no) {
@@ -394,6 +407,9 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 		placed("")
 		if !errors.As(err, &no) {
 			log.Printf("start a task on %s: %v", d.Info.DeviceID, err)
+			if req.NewID != "" {
+				return "", &unsureError{&UserError{"「" + d.Info.Name + "」没有回应，还不知道开始了没有"}}
+			}
 			return "", &UserError{"「" + d.Info.Name + "」没有回应，不确定派成了没有。先用 list_tasks 看看，没有再派一次"}
 		}
 		return "", m.unreached(d, err)
@@ -434,7 +450,7 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 	// The device that asks hides only the keys it has itself.
 	c.Request = m.hideRequest(c.Request)
 	from := protocol.Task{ID: w.TaskID, Title: w.Title, Role: w.Role, Agent: w.Agent, Model: w.Model, ProviderID: w.ProviderID, Effort: w.Effort, PermissionMode: w.Mode}
-	me := kin{owner: true, role: w.Role, category: w.CategoryID, device: device}
+	me := kin{owner: true, role: w.Role, category: w.CategoryID, device: device, users: w.Users && !w.Role.Bossy()}
 	if w.CategoryID != "" {
 		var cat protocol.Category
 		ok := false
@@ -449,6 +465,9 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		}
 		if err := m.outside(w.CategoryID, "", ""); err != nil {
 			return none, err
+		}
+		if cat.Models != nil && cat.Models.On && !me.users && !m.keepsLimits(device) {
+			return none, &UserError{"那台设备上的 Rift 太旧，不认识「" + cat.Ways.Name + "」的模型名单，更新后再试"}
 		}
 	}
 	if c.Find != "" {
@@ -550,6 +569,9 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		if _, err = m.ownersTask(ctx, me, req.TaskID); err != nil {
 			return ans, err
 		}
+		if err = m.mayAskOf(ctx, me, req); err != nil {
+			return ans, err
+		}
 		answer, free, _, aerr := m.answerer(ctx, req.TaskID, strings.TrimSpace(req.Text))
 		if aerr != nil {
 			return ans, aerr
@@ -560,6 +582,11 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		dir, perr := m.placeFor(ctx, me, c)
 		if perr != nil {
 			return ans, perr
+		}
+		if todo, terr := m.visibleTodo(ctx, me, req.TodoID); terr == nil && me.bossy() {
+			if err := m.mayTakeUp(ctx, todo, c.Caller.Said); err != nil {
+				return ans, err
+			}
 		}
 		if why := m.refusesFar(ctx, from, me, req); why != "" {
 			return ans, &UserError{why}
@@ -711,7 +738,7 @@ func (m *Manager) hubCopy(ctx context.Context, from protocol.Task, me kin, req p
 	}
 	var all []reply
 	if id == "" {
-		all = m.askAll(ctx, open, protocol.HubCall{Caller: callerOf(from, me, category, ""), Request: protocol.AgentHubRequest{Action: protocol.HubDevices}})
+		all = m.askAll(ctx, open, protocol.HubCall{Caller: m.callerOf(from, me, category, ""), Request: protocol.AgentHubRequest{Action: protocol.HubDevices}})
 		for _, r := range all {
 			if r.err == nil && r.Tools != nil && r.from.Info.DeviceID != to {
 				if id = find(r.Tools.Tools); id != "" {
@@ -740,7 +767,7 @@ func (m *Manager) hubCopy(ctx context.Context, from protocol.Task, me kin, req p
 	}
 	ctx, cancel := context.WithTimeout(ctx, startWait)
 	defer cancel()
-	ans, err := m.opt.Peers.Call(ctx, to, protocol.HubCall{ID: "call_" + randHex(12), Caller: callerOf(from, me, category, ""), FromDeviceID: source, ExtensionID: id,
+	ans, err := m.opt.Peers.Call(ctx, to, protocol.HubCall{ID: "call_" + randHex(12), Caller: m.callerOf(from, me, category, ""), FromDeviceID: source, ExtensionID: id,
 		Request: protocol.AgentHubRequest{Action: protocol.HubCopy}})
 	if err != nil {
 		return "", m.unreached(open[i], err)
@@ -794,6 +821,9 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 		m.pumps.Go(func() { m.sendOut(context.Background()) })
 		return nil
 	}
+	defer m.fillSoon()
+	// Before its place is free: see cameToRest.
+	m.endedAway(ctx, giver, r)
 	if r.From.Kind == protocol.MessageCut {
 		parent, err := m.opt.Store.TakeCut(ctx, r.ID, giver, r.From)
 		if err == nil && parent != "" {
@@ -815,11 +845,13 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 // Seen runs whenever this device saw the others anew: it sends what waits for them, and tells whoever gave work to one
 // that has left the account.
 func (m *Manager) Seen(ctx context.Context) {
+	m.FollowProjects()
 	m.survey()
 	m.sendOut(ctx)
 	if m.opt.Peers == nil || m.self() == "" {
 		return
 	}
+	m.sawOthers()
 	away, err := m.opt.Store.AwayAtWork(ctx)
 	if err != nil {
 		log.Printf("work on other devices: %v", err)

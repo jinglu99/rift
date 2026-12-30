@@ -66,11 +66,59 @@ export type AgentInfo = {
   models?: ModelInfo[];
   // Set when the login's conversations do not go to the agent's maker, or the device cannot tell (decision 0265).
   sends_to?: Recipient;
+  // What the agent says of itself; without it nothing is known.
+  card?: AgentCard;
 };
 
 // Recipient is who gets a conversation: a host or a cloud's name; without to it is not known.
 export type Recipient = {
   to?: string;
+};
+
+// AgentAct is something an agent may ask about before it does it.
+export type AgentAct =
+  | 'command'
+  | 'write'
+  | 'write_temp'
+  | 'read_outside'
+  | 'web'
+  | 'mcp';
+
+// AgentCard is what an agent can do and keeps to (decision 0267). What is left out counts as cannot, does not, or is
+// not known.
+export type AgentCard = {
+  name?: string;
+  // Who gets what is said to it with its own login.
+  company?: string;
+  talks_only?: boolean;
+  resumes?: boolean;
+  across_sources?: boolean;
+  handover_chars?: number;
+  opens_files?: boolean;
+  rule_files?: string[];
+  // What it asks about first in each permission mode.
+  asks?: Partial<Record<PermissionMode, AgentAct[]>>;
+  keeps_keys?: boolean;
+  rewinds?: boolean;
+  forks?: boolean;
+  efforts?: boolean;
+};
+
+// AgentRecord is the conversation an agent keeps of its own part of a task.
+export type AgentRecord = {
+  agent: AgentKind;
+  name: string;
+  provider_id?: string;
+  model?: string;
+  effort?: Effort;
+  session_id: string;
+  resumable?: boolean;
+  knows?: number;
+};
+
+export type AgentSwitch = {
+  from: AgentRecord;
+  to: AgentRecord;
 };
 
 export type ProviderKind = 'api_anthropic' | 'local_model';
@@ -650,12 +698,20 @@ export type Info = {
   cut_notes?: boolean;
   // A boss's message can be said into a turn on it, and taken back.
   steers?: boolean;
+  // It keeps to which models a boss may use (decision 0268).
+  model_limits?: boolean;
   // A report from another device gets to the conversation it names (decision 0259).
   tells_askers?: boolean;
   // It tells a boss on another device which projects it has for it.
   tells_projects?: boolean;
   // A boss can have a new project made on it (decision 0261).
   makes_projects?: boolean;
+  // Another agent can go on with a task on it (decision 0267).
+  switches_agent?: boolean;
+  // It keeps what a boss gives away while there is no room (decision 0270).
+  queues?: boolean;
+  // Goes by what the user said of a project on their other devices (decision 0272).
+  shares_projects?: boolean;
   hub?: boolean;
 };
 
@@ -741,6 +797,9 @@ export type Task = {
   // How many commands and sub-agents run in the background, also after a turn ended (decision 0162); riftd omits 0, and
   // riftd before it always does.
   background_running?: number;
+  // The bosses, by category, whose limit on models holds for it, whether they have one or not; none for what the user
+  // began themselves (decision 0268).
+  kept_by?: string[];
   // The branch the worktree's branch started from; empty means the project's HEAD.
   worktree_base?: string;
   // The repositories with a worktree in workdir when worktree_of is a project group (decision 0138).
@@ -759,7 +818,9 @@ export type Task = {
   cut_off?: CutOff;
 };
 
-export type TaskRole = 'boss' | 'boss_chat';
+// The last two are only ever a parent_role: work from another device for a task the user began themselves, and work begun
+// from the board in the way of a boss.
+export type TaskRole = 'boss' | 'boss_chat' | 'user' | 'board';
 
 export type MessageKind =
   | 'note'
@@ -884,6 +945,9 @@ export type AgentHubRequest = {
   todo?: TodoChange;
   title?: string;
   off_board?: boolean;
+  // It goes before all others that wait for room; new_id is for riftd to say.
+  first?: boolean;
+  new_id?: string;
   // Where a new task or a copy goes, what the new task cannot do without, and what to copy.
   device?: string;
   needs?: string[];
@@ -898,6 +962,8 @@ export type AgentHubRequest = {
   clean?: boolean;
   task_ids?: string[];
   asked?: boolean;
+  // The user has read these words and let them go outside the boss's limit; for riftd to say.
+  shown?: boolean;
 };
 
 // A boss an agent makes for the user.
@@ -928,6 +994,8 @@ export type HubCaller = {
   effort?: Effort;
   mode: PermissionMode;
   said?: string;
+  // No boss had it do this.
+  users?: boolean;
 };
 
 export type HubPlace = {
@@ -1047,6 +1115,8 @@ export type WaysChange = {
   wish_asks_less?: boolean;
   drop_wish?: string;
   add_project?: string;
+  // What waits for room goes on beginning by itself, or stands still (decision 0270).
+  queue?: boolean;
 };
 
 // How a boss looks: a picture, a square JPEG in base64, else a character or two or an emoji on a color; with none of them
@@ -1098,6 +1168,12 @@ export type Category = {
   clean?: AutoClean;
   // What is cleaned beyond the usual; missing from a riftd that knows no such rules.
   clean_more?: CleanMore;
+  // Which models its work may use, and what it is given to when nobody said which: without an agent, what the boss uses
+  // itself (decision 0268). Missing from a riftd that knows no such limit.
+  models?: ModelLimit;
+  worker_model?: ModelChoice;
+  // The user has what waits for room not begin by itself (decision 0270).
+  queue_off?: boolean;
   // Two devices changed those at the same time; the stricter is in force until the user has looked.
   clash?: boolean;
 };
@@ -1106,6 +1182,9 @@ export type CategoryChange = {
   name?: string;
   projects?: string[];
   also?: string[];
+  // Those two as the client read them: only what differs from them is changed.
+  projects_were?: string[];
+  also_were?: string[];
   ways?: WaysChange;
   avatar?: Avatar;
   repos?: string[];
@@ -1120,6 +1199,40 @@ export type CategoryChange = {
   reach?: Record<string, ReachMode>;
   clean?: CleanChange;
   clean_more?: CleanMoreChange;
+  // A source without a host is allowed for the server it has now.
+  models?: ModelLimit;
+  worker_model?: ModelChoice;
+};
+
+// Who gets what is said to a model: login:<agent> for an agent's own login, provider:<id> for a model provider.
+export type ModelSource = string;
+
+// host is the server it had when the user allowed it; with another one it has to be allowed anew.
+export type AllowedSource = {
+  source: ModelSource;
+  host?: string;
+};
+
+export type ModelLimit = {
+  on: boolean;
+  sources: AllowedSource[];
+};
+
+export type ModelChoice = {
+  agent?: AgentKind;
+  provider_id?: string;
+  model?: string;
+  effort?: Effort;
+};
+
+export type ModelLimitRule = {
+  n: number;
+  limit: ModelLimit;
+};
+
+export type WorkerModelRule = {
+  n: number;
+  choice: ModelChoice;
 };
 
 // Rift puts away by itself what is done; what changed no code stays that many hours. since is when it was turned on: what
@@ -1279,15 +1392,19 @@ export type BossRule = {
   reach?: ReachRule;
   clean?: CleanRule;
   clean_more?: CleanMoreRule;
+  models?: ModelLimitRule;
+  worker_model?: WorkerModelRule;
+  queue?: QueueRule;
 };
 
 // What happens before a boss writes to another: the user reads it, it is sent, or it is not.
 export type ReachMode = 'ask' | 'free' | 'never';
 
-// devices are those the other could use when the user said free, none for any.
+// devices are those the other could use when the user said free, none for any, and models the models.
 export type BossReach = {
   mode: ReachMode;
   devices: string[];
+  models?: ModelLimit;
 };
 
 export type ReachRule = {
@@ -1303,6 +1420,44 @@ export type OffRule = {
 export type CategorySync = {
   rules: CategoryRule[];
   bosses: BossRule[];
+};
+
+// What the user set for a project on all of their devices (decision 0272): what is missing they have not said, and each
+// client and device goes by its own. Of two devices the one with the higher rev knows more.
+export type ProjectMarkView = {
+  // repo:<address>#<folder in it>, or dir:<device>:<path> for a folder that is known by nothing else.
+  project: string;
+  muted?: boolean;
+  name?: string;
+  rev: number;
+};
+
+// PUT /v1/project-marks.
+export type MuteProjectsRequest = {
+  projects: string[];
+  muted: boolean;
+};
+
+// POST /v1/project-sync, between the user's own devices only.
+export type ProjectSync = {
+  marks: ProjectMark[];
+  where?: string[];
+  found?: Record<string, string>;
+};
+
+export type ProjectMark = {
+  project: string;
+  field: string;
+  seen: Record<string, number>;
+  said: MarkSaid[];
+};
+
+export type MarkSaid = {
+  by: string;
+  n: number;
+  at: number;
+  text: string;
+  early?: boolean;
 };
 
 export type StartBossRequest = {
@@ -1351,6 +1506,8 @@ export type Todo = {
   auto?: boolean;
   gen?: number;
   task_id?: string;
+  // The task that did it before it was put back.
+  last_task_id?: string;
   // How to try what was done; it then waits for the user.
   ready?: string;
   result?: string;
@@ -1378,6 +1535,77 @@ export type Todo = {
   clash?: TodoClash[];
   // Where a boss asked for the user's yes; missing once that is over.
   ask?: TodoAsk;
+  // Set while it waits for room, or was taken out of the line; it is among what is next.
+  queue?: TodoQueue;
+};
+
+// Work a boss gave away while there was no room for more: it begins by itself as soon as there is (decision 0270).
+export type TodoQueue = {
+  // Its place: the lowest goes first. ahead is how many go before it.
+  at: number;
+  ahead?: number;
+  queued_at: string;
+  // What the boss wrote.
+  start: KeptStart;
+  // The user took it out of the line.
+  off?: boolean;
+  // Why it could not begin when its turn came; those behind it go on.
+  stuck?: string;
+  // For riftd: the task that is to do it and the device asked to make it and when, and that nobody can tell whether it did.
+  task_id?: string;
+  device_id?: string;
+  asked_at?: string;
+  unsure?: boolean;
+};
+
+export type QueueMove = 'first' | 'up' | 'down' | 'off' | 'on';
+
+export type MoveTodoRequest = {
+  version?: number;
+  move: QueueMove;
+};
+
+export type SetQueueRequest = {
+  on: boolean;
+};
+
+// How much a boss has at work, told by the device it lives on. Every place that says so goes by this.
+export type BossHands = {
+  category_id: string;
+  limit: number;
+  // The tasks at work, those that are no thing on the board as well; there may be more than limit.
+  busy: HandTask[];
+  // How many stopped half way for the user: they take no place, but as many as limit hold up the line.
+  asking?: number;
+  // How many wait for room.
+  waiting?: number;
+  // Why nothing begins by itself; one with an agent is for what goes to that agent's own login alone.
+  stops?: QueueStop[];
+};
+
+export type HandTask = {
+  task_id: string;
+  // Set when it is on another device than the one that tells.
+  device_id?: string;
+  title: string;
+};
+
+export type QueueStopWhy = 'user' | 'spent' | 'failing';
+
+export type QueueStop = {
+  why: QueueStopWhy;
+  at?: string;
+  // Whose login has nothing left, when that ends, and what it said of that.
+  agent?: AgentKind;
+  until?: string;
+  resets?: string;
+  // Those that broke down right after they began.
+  tasks?: HandTask[];
+};
+
+export type QueueRule = {
+  n: number;
+  off: boolean;
 };
 
 // How a boss brought something major to the user: its card shows in that conversation too (decision 0221).
@@ -1421,6 +1649,8 @@ export type TodoClash = {
 export type TodoList = {
   todos: Todo[];
   more_done?: boolean;
+  // How much the bosses that live there have at work; missing from an older riftd.
+  hands?: BossHands[];
 };
 
 export type TodoChange = {
@@ -1537,7 +1767,14 @@ export type Event = {
   // Which words of the user led to the work a report, or what a boss says, is about; on asked events, to the work it just
   // gave away.
   asked?: AskedFor[];
+  // The boss, by its category, whose limit on models an event is about: a notice of what was not given away, an error, or
+  // a request to write to a task outside it, whose text then says what a yes means (decision 0268).
+  limit_of?: string;
   // On answer events.
+  // On the notice from where on another agent goes on (decision 0267).
+  switched?: AgentSwitch;
+  // On the first user_message after that: what the agent was told of the conversation so far, and the whole of it.
+  handover?: AttachmentRef[];
   question?: string;
   // On the status event of a turn that was cut off.
   cut?: boolean;
@@ -1840,6 +2077,13 @@ export type SetPlanModeRequest = {
   plan: boolean;
 };
 
+export type SetTaskAgentRequest = {
+  agent: AgentKind;
+  provider_id?: string;
+  model?: string;
+  effort?: Effort;
+};
+
 export type SetModelRequest = {
   model: string;
 };
@@ -2053,6 +2297,8 @@ export type SetWorktreeRootRequest = {
 export type UpdateProjectRequest = {
   path: string;
   name: string;
+  // The name as the client read it: with the same in name the project keeps the one it has by now.
+  name_was?: string;
   init_script: string;
   agent_startup_env?: Partial<Record<AgentKind, AgentStartupEnv>>;
   // Left out, the project keeps the group it has.

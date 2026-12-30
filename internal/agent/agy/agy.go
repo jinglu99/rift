@@ -41,6 +41,16 @@ func New() *Adapter { return &Adapter{Bin: "agy"} }
 
 func (a *Adapter) Kind() protocol.AgentKind { return protocol.AgentAntigravity }
 
+// Card says what agy 1.6.5 was seen to do on 2026-12-30: it searches the web and writes to /tmp without asking.
+func (a *Adapter) Card() protocol.AgentCard {
+	asks := []protocol.AgentAct{protocol.ActCommand, protocol.ActWrite, protocol.ActReadOutside, protocol.ActMCP}
+	return protocol.AgentCard{
+		Name: "Antigravity", Company: "Google", Resumes: true, OpensFiles: true, RuleFiles: []string{"AGENTS.md", "GEMINI.md"},
+		Asks:      map[protocol.PermissionMode][]protocol.AgentAct{protocol.PermissionAsk: asks, protocol.PermissionAuto: asks},
+		KeepsKeys: true,
+	}
+}
+
 // ForgetDetect drops the cached Detect answer, after an install or a sign-in changed what it would say.
 func (a *Adapter) ForgetDetect() { a.detect.Forget() }
 

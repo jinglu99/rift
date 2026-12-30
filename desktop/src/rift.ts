@@ -50,6 +50,7 @@ import type {
   PortGrants,
   PortMap,
   ProbeProviderRequest,
+  SetTaskAgentRequest,
   Project,
   ProviderDeviceRoute,
   ProviderModelsResponse,
@@ -88,6 +89,8 @@ import type {
   WorktreeStatus,
   Category,
   CategoryChange,
+  MuteProjectsRequest,
+  ProjectMarkView,
   CleanList,
   CleanPick,
   CleanResponse,
@@ -456,6 +459,9 @@ export type Rift = {
   todoTalk(device: string, id: string): Promise<Reply<TodoTalk[]>>;
   // Asks about it; the answer is in the talk once the board changes.
   askTodo(device: string, id: string, text: string): Promise<Reply<TodoTalk>>;
+  // What the user set for projects on all of their devices, as far as this one knows (decision 0272).
+  projectMarks(): Promise<Reply<ProjectMarkView[]>>;
+  muteProjects(req: MuteProjectsRequest): Promise<Reply<ProjectMarkView[]>>;
   // What the user's business on a device is sorted into, each with its boss (decision 0204).
   categories(device: string): Promise<Reply<Category[]>>;
   makeCategory(device: string, req: CategoryChange): Promise<Reply<Category>>;
@@ -504,6 +510,12 @@ export type Rift = {
     deleteWorktree?: boolean,
   ): Promise<Reply<Task>>;
   // What deleting a worktree task's worktree would lose.
+  // Has another agent go on with a task.
+  setAgent(
+    device: string,
+    id: string,
+    req: SetTaskAgentRequest,
+  ): Promise<Reply<Task>>;
   // Switches a task to a model of another provider, also while it runs.
   setProvider(
     device: string,

@@ -1,3 +1,4 @@
+import type { Speaker } from '../../shared/agentswitch';
 import {
   type RefObject,
   useCallback,
@@ -39,7 +40,7 @@ export function useQuoting(p: {
   loadEarlier: () => void;
   // Why that could not be done.
   stuck: string;
-  agent: string;
+  agent: Speaker;
   feed: RefObject<HTMLElement | null>;
   input: RefObject<HTMLTextAreaElement | null>;
   stay: () => void;

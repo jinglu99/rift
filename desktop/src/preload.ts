@@ -240,6 +240,8 @@ const rift: Rift = {
   todoTalk: (device, id) => ipcRenderer.invoke('riftd:todo-talk', device, id),
   askTodo: (device, id, text) =>
     ipcRenderer.invoke('riftd:ask-todo', device, id, text),
+  projectMarks: () => ipcRenderer.invoke('riftd:project-marks'),
+  muteProjects: (req) => ipcRenderer.invoke('riftd:mute-projects', req),
   categories: (device) => ipcRenderer.invoke('riftd:categories', device),
   makeCategory: (device, req) =>
     ipcRenderer.invoke('riftd:make-category', device, req),
@@ -266,6 +268,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:effort', device, id, effort),
   setArchived: (device, id, archived, deleteWorktree) =>
     ipcRenderer.invoke('riftd:archive', device, id, archived, deleteWorktree),
+  setAgent: (device, id, req) =>
+    ipcRenderer.invoke('riftd:set-agent', device, id, req),
   setProvider: (device, id, provider, model) =>
     ipcRenderer.invoke('riftd:set-provider', device, id, provider, model),
   taskGit: (device, id) => ipcRenderer.invoke('riftd:task-git', device, id),

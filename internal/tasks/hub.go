@@ -48,6 +48,8 @@ type kin struct {
 	// parentDevice is the device the parent is on when it is another one, and parentRole then what it is for.
 	parentDevice string
 	parentRole   protocol.TaskRole
+	// users is said of a task of another device that no boss had begun.
+	users bool
 	// device is set for a task of another device that asks for something here.
 	device   string
 	archived bool
@@ -155,7 +157,12 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 	}
 	isBoss := t.kin.bossy()
 	switch req.Action {
-	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubAsk, protocol.HubClaim, protocol.HubRelease,
+	case protocol.HubAsk:
+		if m.carries(context.Background(), t.t.ID, t.kin, req) != nil && !t.hubOK[carryKey(req)] {
+			return policy.Ask
+		}
+		return policy.Allow
+	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubClaim, protocol.HubRelease,
 		protocol.HubTodos, protocol.HubTodoAdd, protocol.HubTodoChange, protocol.HubTodoTake, protocol.HubDevices,
 		// It cleans only what loses nothing, and says no by itself where the user has to.
 		protocol.HubClean:
@@ -173,7 +180,7 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 		// It stays on the other device, keys and all: whatever the mode, the user says yes each time.
 	case protocol.HubWays:
 		// Refused below, whatever the user would say: nobody but the user brings this up.
-		if t.byOthers || !m.loosens(t, req.Ways) {
+		if t.byOthers || !m.loosens(t, req.Ways) || m.refusedAnyway(t.kin, req.Ways) {
 			return policy.Allow
 		}
 	case protocol.HubMakeBoss:
@@ -195,6 +202,13 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 			return policy.Allow
 		}
 	case protocol.HubMessage, protocol.HubStop:
+		if m.carries(context.Background(), t.t.ID, t.kin, req) != nil {
+			// Whatever the mode and what was allowed before: this is about what these words say, and to whom.
+			if t.hubOK[carryKey(req)] {
+				return policy.Allow
+			}
+			return policy.Ask
+		}
 		o, ok := m.kinship(req.TaskID)
 		if ok && !m.sees(t.kin, o) || !ok && m.opt.Peers == nil {
 			// There is nothing to approve; the call itself says so.
@@ -267,6 +281,10 @@ func (m *Manager) approveHub(t *task, tool string, input map[string]any) {
 		t.hubOK[m.askKey(req)] = true
 		return
 	}
+	if m.carries(context.Background(), t.t.ID, t.kin, req) != nil {
+		t.hubOK[carryKey(req)] = true
+		return
+	}
 	t.hubOK[hubKey(req)] = true
 }
 
@@ -299,6 +317,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		t.mu.Unlock()
 		return "", &UserError{"这一步要先经用户批准"}
 	}
+	agreed := t.hubOK[hubKey(req)]
 	if req.Action != protocol.HubMessage || req.Steer {
 		// One yes is for one new task, for stopping once, or for speaking into one turn.
 		delete(t.hubOK, hubKey(req))
@@ -306,6 +325,9 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 			delete(t.hubOK, m.askKey(req))
 		}
 	}
+	// One yes to words that go outside the limit is for sending them once.
+	req.Shown = t.hubOK[carryKey(req)]
+	delete(t.hubOK, carryKey(req))
 	from, me, byOthers, said := t.t, t.kin, t.byOthers, ""
 	var sent []protocol.AttachmentRef
 	var quotes []protocol.Quote
@@ -325,7 +347,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	// No key goes to another task, nor comes from one: what is on record may be from before they were hidden.
 	req = m.hideRequest(req)
 	defer func() { out = m.hide(out) }()
-	req.Images = nil
+	req.Images, req.NewID = nil, ""
 	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage && !onlyTakesBack(req) {
 		var short string
 		req.Text, req.Images, short = m.gather(ctx, from.ID, sent, quotes, req.Text)
@@ -383,7 +405,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		if byOthers && req.Ways != nil && *req.Ways != (protocol.WaysChange{}) {
 			return "", &UserError{"这一轮不是用户说的话引起的，不能改你的做法。觉得该改就向用户提议"}
 		}
-		return m.hubWays(ctx, from, req.Ways)
+		return m.hubWays(ctx, from, req.Ways, agreed)
 	case protocol.HubMakeBoss:
 		return m.hubMakeBoss(ctx, from, byOthers, req.Boss)
 	case protocol.HubMakeProject:
@@ -673,7 +695,7 @@ func known(names []string) string {
 }
 
 func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (string, error) {
-	out, err := m.giveAway(ctx, from, me, said, req, false)
+	out, err := m.giveAway(ctx, from, me, said, req, asked)
 	var kept *keptError
 	if errors.As(err, &kept) {
 		// It went as it should: nothing for the agent to put right.
@@ -682,9 +704,8 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 	return out, err
 }
 
-// giveAway has a new task do what from asks for. With agreed the user has just said yes to this very thing: it then does
-// not wait for others to be done.
-func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest, agreed bool) (string, error) {
+// giveAway has a new task do what from asks for. What a boss asks for waits in line while there is no room (decision 0270).
+func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest, how handing) (string, error) {
 	if !m.mayStart(me) {
 		return "", &UserError{"你是被派来做这件事的，不能再派给别人。需要帮手时告诉派你来的任务"}
 	}
@@ -705,46 +726,73 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 		text, _ := m.whereabouts(me, "")
 		return "", &UserError{"请用 project 说明在哪个项目里做。" + known(names) + "。" + text}
 	}
+	// Work that waits in line is kept as it was asked for: which model it goes to is settled anew when its turn comes.
+	as, plain := from, req
+	// off is what becomes of a model outside the limit. For what waits in line the board says why, each time it is tried.
+	off := func(err error) error {
+		if how == inLine {
+			return err
+		}
+		if me.bossy() && me.device == "" {
+			m.noteOffLimits(ctx, from.ID, err)
+		}
+		return notGiven(err)
+	}
+	if me.device == "" {
+		pick, err := m.workModel(ctx, from, me, req)
+		if err != nil {
+			return "", off(err)
+		}
+		as.Agent, as.ProviderID, as.Model, as.Effort = pick.Agent, pick.ProviderID, pick.Model, pick.Effort
+		req.Agent, req.Model = pick.Agent, pick.Model
+	} else if c, ok := m.bossOf(me); ok && req.Agent == "" {
+		req.Agent = c.Ways.Worker
+	}
 	unchecked := ""
-	if me.bossy() && req.TodoID == "" {
+	if me.bossy() && req.TodoID == "" && how != inLine {
 		err := m.notAround(ctx, me, req)
+		if err == nil {
+			err = m.notInLine(ctx, me, req)
+		}
 		if err == nil {
 			unchecked, err = m.notAroundElsewhere(ctx, from, me, req)
 		}
 		if err != nil {
 			return "", err
 		}
-	} else if me.bossy() && !agreed {
+	} else if me.bossy() && how == asked {
 		todo, err := m.visibleTodo(ctx, me, req.TodoID)
 		if err == nil && (dir == "" || req.Project == "" || todo.Project == "" || todo.Project == dir) {
 			mode := from.PermissionMode
 			if c, ok := m.bossOf(me); ok {
 				mode = c.Ways.WorkerMode
 			}
-			if err := m.waitForYes(ctx, from, me, said, dir, mode, todo, req); err != nil {
+			if err := m.waitForYes(ctx, as, me, said, dir, mode, todo, req); err != nil {
 				return "", err
 			}
 		}
 	}
 	// One at a time, so that two calls at once cannot both take the last place.
-	m.handMu.Lock()
-	defer m.handMu.Unlock()
+	if how != inLine {
+		m.handMu.Lock()
+		defer m.handMu.Unlock()
+	}
 	limit, mode := taskHands, from.PermissionMode
 	if me.bossy() {
 		limit = boss.MaxHands
 		if c, ok := m.bossOf(me); ok {
 			limit, mode = c.Ways.Hands, c.Ways.WorkerMode
-			if req.Agent == "" {
-				req.Agent = c.Ways.Worker
-			}
 		}
 	}
-	busy, err := m.hands(ctx, from.ID, me)
-	if err != nil {
-		return "", err
+	if how == inLine {
+		// Not looser than it was as this was written.
+		mode = boss.Stricter(mode, from.PermissionMode)
 	}
-	if busy >= limit && !agreed {
-		return "", &UserError{fmt.Sprintf("你派出的任务已经有 %d 个在做，最多同时 %d 个。等有的做完再派", busy, limit)}
+	wait, err := "", error(nil)
+	if how == asked {
+		if wait, err = m.mustWait(ctx, from, me, limit, plain); err != nil {
+			return "", err
+		}
 	}
 	// only is the device it has to be, if that is settled; here, that it has to be this one.
 	only, here := "", false
@@ -759,6 +807,11 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 		case err == nil && todo.Project != "" && dir != "" && req.Project != "" && todo.Project != dir:
 			return "", &UserError{"这件事属于另一个项目：" + todo.Project}
 		case err == nil:
+			if how == asked && me.bossy() {
+				if err := m.mayTakeUp(ctx, todo, said); err != nil {
+					return "", err
+				}
+			}
 			dir = orElse(todo.Project, dir)
 		case m.opt.Peers == nil:
 			return "", err
@@ -770,27 +823,40 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 			if here || only != "" && only != d.Info.DeviceID {
 				return "", &UserError{"任务板上的这件事在「" + d.Info.Name + "」上，要派给那台"}
 			}
-			only = d.Info.DeviceID
+			if only = d.Info.DeviceID; wait != "" {
+				return "", &UserError{wait + "。这件事在「" + d.Info.Name + "」的任务板上，还不能排队，等有空位再派"}
+			}
 		}
 	}
 	if dir == "" && lost == nil && (only == "" || here) {
 		return "", &UserError{"请用 project 说明在哪个项目里做"}
+	}
+	if wait != "" {
+		out, err := m.lineUp(ctx, from, me, said, dir, mode, wait, plain)
+		if err != nil {
+			return "", err
+		}
+		return out + unchecked, nil
 	}
 	why := ""
 	if only == "" || here {
 		if lost != nil {
 			why = lost.Error()
 		} else {
-			why = m.refuses(ctx, from, me, req)
+			why = m.refuses(ctx, as, me, req)
 		}
 		switch {
 		case why == "":
-			child, err := m.startHere(ctx, from, me, dir, mode, said, req)
+			child, err := m.startHere(ctx, as, me, dir, mode, said, req)
 			if err != nil {
-				return "", err
+				// The boss the project belongs to may have a limit of its own.
+				return "", off(err)
 			}
 			return handedText(child, "") + unchecked, nil
 		case here || m.opt.Peers == nil || len(m.opt.Peers.List()) == 0 && !m.opt.Peers.Unlisted():
+			if beyond := m.beyondLimit(me, as.Agent, as.ProviderID); beyond != nil && lost == nil {
+				return "", off(beyond)
+			}
 			return "", &UserError{why}
 		}
 	}
@@ -804,8 +870,11 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 	if req.Project == "" && place.Repo == "" {
 		place.Name = ""
 	}
-	out, err := m.sendAway(ctx, from, me, said, place, mode, only, why, req)
+	out, err := m.sendAway(ctx, as, me, said, place, mode, only, why, req)
 	if err != nil {
+		if me.bossy() && me.device == "" && how != inLine {
+			m.noteOffLimits(ctx, from.ID, m.offSomewhere(me, as, err))
+		}
 		return "", err
 	}
 	return out + unchecked, nil
@@ -831,8 +900,17 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 		text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)
 		title = todo.Title
 	}
+	if req.NewID != "" {
+		if !newTaskID.MatchString(req.NewID) {
+			placed("")
+			return protocol.Task{}, &UserError{"请求格式不对"}
+		}
+		if req.Branch != "" {
+			text += m.freshen(ctx, dir, req.Base)
+		}
+	}
 	text, shown, images := m.stage(ctx, m.categoryOf(me), protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text, req.Images)
-	cr := protocol.CreateTaskRequest{AttachmentIDs: images, Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
+	cr := protocol.CreateTaskRequest{AttachmentIDs: images, Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + orElse(strings.TrimPrefix(req.NewID, "t_"), randHex(12)),
 		Prompt: text + theirWords(said) + shown + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
 	if cr.Agent == "" || cr.Agent == from.Agent {
 		cr.Agent, cr.ProviderID, cr.Effort = from.Agent, from.ProviderID, from.Effort
@@ -843,12 +921,19 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	if req.Branch != "" {
 		cr.Worktree = &protocol.NewWorktree{Branch: req.Branch, Base: req.Base}
 	}
-	born := lineage{category: m.categoryOf(me), parent: from.ID, title: title, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
+	born := lineage{category: m.categoryOf(me), parent: from.ID, title: title, id: req.NewID, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
 	if me.device != "" {
 		born.device = me.device
 	}
 	if me.device != "" || me.bossy() {
 		born.giver = me.role
+	}
+	if me.device != "" && !me.bossy() && me.users {
+		born.giver = protocol.GivenByUser
+	}
+	if req.NewID != "" {
+		// Nobody waits for this one: a stop of riftd must not leave a task behind that never got its words.
+		ctx = context.WithoutCancel(ctx)
 	}
 	child, err := m.create(ctx, Creator{}, cr, born)
 	placed(child.ID)
@@ -868,35 +953,6 @@ func (m *Manager) gaveAway(id string, k kin, parent string) bool {
 	}
 	p, ok := m.kinship(parent)
 	return ok && k.bossy() && p.bossy() && p.category == k.category
-}
-
-// hands counts the tasks id gave work to that are still at it.
-func (m *Manager) hands(ctx context.Context, id string, me kin) (int, error) {
-	all, err := m.opt.Store.Tasks(ctx)
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	for _, t := range all {
-		if m.gave(id, me, kinOf(t)) && (t.Status == protocol.TaskRunning || t.Status == protocol.TaskWaiting) {
-			n++
-		}
-	}
-	away, err := m.opt.Store.AwayAtWork(ctx)
-	if err != nil || len(away) == 0 || m.opt.Peers == nil {
-		return n, err
-	}
-	// One that is off does nothing now, and may stay off for long.
-	online := map[string]bool{}
-	for _, d := range m.opt.Peers.List() {
-		online[d.Info.DeviceID] = d.Online
-	}
-	for _, a := range away {
-		if online[a.DeviceID] && m.gaveAway(id, me, a.ParentID) {
-			n++
-		}
-	}
-	return n, nil
 }
 
 // onlyTakesBack is whether a message is none, but takes back those before it.
@@ -931,6 +987,15 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 	defer o.mu.Unlock()
 	if o.t.Archived {
 		return "", false, &UserError{"这个任务已经归档，用户恢复它之后才能发消息"}
+	}
+	if !onlyTakesBack(req) {
+		// Its boss may no longer use the model it is on, or the one that writes may not.
+		if err := m.beyondOwn(o.kin, o.t); err != nil {
+			return "", false, err
+		}
+		if err := m.beyondOwn(me, o.t); err != nil && !req.Shown {
+			return "", false, &UserError{err.Error() + "，没有发出。要先给用户看原文，用户同意了才能发"}
+		}
 	}
 	who, first := m.stopBy(from, me), ""
 	if req.Withdraw {

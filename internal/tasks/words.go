@@ -20,7 +20,8 @@ func inWords(err error, otherwise string) string {
 	text := err.Error()
 	var ue *UserError
 	if errors.As(err, &ue) {
-		text = ue.Msg
+		// A list is Rift's own, such as why none of the devices can do something.
+		text = strings.NewReplacer("：\n- ", "：", "\n- ", "；").Replace(ue.Msg)
 	}
 	if at := raw.FindStringIndex(text); at != nil {
 		text = text[:at[0]]

@@ -9,6 +9,7 @@ export const under: Record<string, string> = {
   provider: 'providers',
   proxy: 'providers',
   'memory-in': 'memory',
+  'boss-models': 'bosses',
 };
 
 export function projectHref(device: string, path: string): Href {
@@ -38,6 +39,11 @@ export function settingsHref(at: SettingsAt): Href {
       },
     } as Href;
   }
+  if ('boss' in at)
+    return {
+      pathname: '/settings/boss-models',
+      params: { boss: at.boss },
+    } as Href;
   if ('agent' in at)
     return {
       pathname: '/settings/agents',

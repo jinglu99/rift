@@ -25,6 +25,9 @@ type Bosses interface {
 	Of(project string) string
 	// AlsoOf are those whose bosses look after it as well.
 	AlsoOf(project string) []string
+	// Placed is both as the user set them, also for a boss they do without; Place sets them as on another device.
+	Placed(project string) (category string, also []string)
+	Place(project, category string, also []string) error
 	Make(ch protocol.CategoryChange) (protocol.Category, error)
 	Update(id string, ch protocol.CategoryChange) (protocol.Category, error)
 	Undo(id string) (protocol.Category, error)
@@ -39,6 +42,11 @@ type Bosses interface {
 	SetBoss(id, task string) error
 	HandedOver(id, task string) bool
 	Lose(id, task string) error
+	// Stops are what keeps what waits for room from beginning by itself. StopQueue adds one and says whether that is news;
+	// SetQueue is the user's own switch, which turned on ends the others as well (decision 0270).
+	Stops(id string) []protocol.QueueStop
+	StopQueue(id string, stop protocol.QueueStop) (bool, error)
+	SetQueue(id string, on bool) error
 }
 
 var errNoBosses = &UserError{"这台设备还不支持总管"}
@@ -187,6 +195,9 @@ func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.S
 	if err := checkEffort(protocol.AgentClaudeCode, effort); err != nil {
 		return protocol.Task{}, err
 	}
+	if err := m.beyondLimit(kin{owner: true, role: protocol.RoleBoss, category: category}, protocol.AgentClaudeCode, providerID); err != nil {
+		return protocol.Task{}, &UserError{err.Error() + "，给" + c.Ways.Name + "选一个名单里的模型"}
+	}
 	if providerID != "" {
 		if model == "" {
 			return protocol.Task{}, &UserError{"请选择一个供应商的模型"}
@@ -333,6 +344,9 @@ func (m *Manager) BossesChanged(ctx context.Context) {
 		return
 	}
 	m.replaced(ctx)
+	m.keepToLimits(ctx)
+	// What waits in line may be allowed now what it was refused before.
+	m.lineAgain()
 	for _, id := range m.bossesHere() {
 		k, _ := m.kinship(id)
 		if c, ok := m.opt.Bosses.Get(k.category); ok && c.BossTaskID == id {
@@ -454,9 +468,9 @@ func (m *Manager) guide(t *task) string {
 		return ""
 	}
 	if t.kin.role == protocol.RoleBossChat {
-		return boss.ChatGuide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID))
+		return boss.ChatGuide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID)) + m.modelsText(c)
 	}
-	return boss.Guide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID))
+	return boss.Guide(c, m.projectsKnown(c.ID), m.otherBosses(c.ID)) + m.modelsText(c)
 }
 
 // modeOf is what t may do without asking. A boss has no mode of its own: its commands go by what the user lets the tasks
@@ -532,7 +546,8 @@ func (m *Manager) cleanWays(ch protocol.WaysChange) protocol.WaysChange {
 	return ch
 }
 
-func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.WaysChange) (string, error) {
+// hubWays reads or changes how a boss works; agreed is whether the user said yes to just this change.
+func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.WaysChange, agreed bool) (string, error) {
 	c, ok := m.opt.Bosses.Get(from.CategoryID)
 	if !ok {
 		return "", boss.ErrNotFound
@@ -542,15 +557,38 @@ func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.
 		return "你现在的做法：\n" + boss.Describe(c, m.projectsKnown(c.ID)), nil
 	}
 	clean := m.cleanWays(*ch)
-	if clean.AddProject != "" && !slices.ContainsFunc(m.opt.Workdirs.Projects(), func(p protocol.Project) bool { return p.Path == clean.AddProject }) {
-		m.askProjects(ctx, c.ID, 0)
-		text, found := m.whereabouts(kinOf(from), clean.AddProject)
-		if !found {
-			text = "这台设备上没有这个项目：" + clean.AddProject + "。" + text
+	if clean.Queue != nil {
+		h, err := m.SetQueue(ctx, from.CategoryID, *clean.Queue)
+		if err != nil {
+			return "", err
 		}
-		return "", &UserError{text}
+		if clean.Queue = nil; clean == (protocol.WaysChange{}) {
+			if !*ch.Queue {
+				return fmt.Sprintf("好，排着的 %d 件先不自动开始，等用户说接着排。", h.Waiting), nil
+			}
+			return fmt.Sprintf("好，接着自动开始。现在在做 %d / %d，还排着 %d 件。", len(h.Busy), h.Limit, h.Waiting), nil
+		}
 	}
-	next, err := m.UpdateCategory(ctx, from.CategoryID, protocol.CategoryChange{Ways: &clean})
+	far, taken := "", ""
+	var at []spot
+	if clean.AddProject != "" && !m.isHere(clean.AddProject) {
+		var err error
+		if at, err = m.takeable(kinOf(from), clean.AddProject); err != nil {
+			m.askProjects(ctx, c.ID, 0)
+			if at, err = m.takeable(kinOf(from), clean.AddProject); err != nil {
+				return "", err
+			}
+		}
+		if !agreed {
+			// It was not known of when the user would have been asked.
+			return "", &UserError{"「" + clean.AddProject + "」在「" + at[0].name + "」上，刚刚才问到。再调用一次，用户点了确认就归你管"}
+		}
+		far, clean.AddProject = clean.AddProject, ""
+	}
+	next, err := c, error(nil)
+	if far == "" || clean != (protocol.WaysChange{}) {
+		next, err = m.UpdateCategory(ctx, from.CategoryID, protocol.CategoryChange{Ways: &clean})
+	}
 	var bad *boss.ValidationError
 	if errors.As(err, &bad) {
 		return "", &UserError{bad.Msg}
@@ -558,11 +596,16 @@ func (m *Manager) hubWays(ctx context.Context, from protocol.Task, ch *protocol.
 	if err != nil {
 		return "", err
 	}
+	if far != "" {
+		if taken, err = m.takeFar(ctx, kinOf(from), far, at); err != nil {
+			return "", err
+		}
+	}
 	if t, err := m.lock(from.ID); err == nil {
-		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: next.Ways.Name + "的做法已修改：" + changed(clean)})
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: next.Ways.Name + "的做法已修改：" + changed(*ch)})
 		t.mu.Unlock()
 	}
-	return "已改好，从现在起这样做：\n" + boss.Describe(next, m.projectsKnown(next.ID)), nil
+	return taken + "已改好，从现在起这样做：\n" + boss.Describe(next, m.projectsKnown(next.ID)), nil
 }
 
 // hubMakeBoss makes a boss the user agreed to, on this device, with the model of the conversation they asked in.
@@ -695,7 +738,9 @@ func (m *Manager) MakeCategory(ch protocol.CategoryChange) (protocol.Category, e
 	if err := m.knownProjects(ch); err != nil {
 		return protocol.Category{}, err
 	}
+	m.FollowProjects()
 	c, err := m.opt.Bosses.Make(ch)
+	m.FollowProjects()
 	return m.whole(c), err
 }
 
@@ -703,19 +748,36 @@ func (m *Manager) UpdateCategory(ctx context.Context, id string, ch protocol.Cat
 	if m.opt.Bosses == nil {
 		return protocol.Category{}, errNoBosses
 	}
+	m.FollowProjects()
+	if now, ok := m.opt.Bosses.Get(id); ok {
+		ch.Projects, ch.Also = boss.Rebase(ch.Projects, ch.ProjectsWere, now.Projects), boss.Rebase(ch.Also, ch.AlsoWere, now.Also)
+	}
 	if err := m.knownProjects(ch); err != nil {
 		return protocol.Category{}, err
 	}
 	if err := m.fits(id, ch); err != nil {
 		return protocol.Category{}, err
 	}
+	if err := m.limitFits(ctx, id, ch); err != nil {
+		return protocol.Category{}, err
+	}
+	if ch.Models != nil {
+		l := m.withHosts(ctx, *ch.Models)
+		ch.Models = &l
+	}
 	c, err := m.opt.Bosses.Update(id, ch)
 	if err != nil {
 		return c, err
 	}
+	m.FollowProjects()
+	if ch.Models != nil || ch.Projects != nil || ch.Also != nil || ch.Ways != nil && ch.Ways.AddProject != "" {
+		m.keepToLimits(context.WithoutCancel(ctx))
+	}
 	if ch.Name != nil || ch.Off != nil || ch.Ways != nil && ch.Ways.Name != nil {
 		m.newPeers()
 	}
+	// There may be more room now, a boss again, or a model that was refused before.
+	m.lineAgain()
 	return m.whole(c), m.newWays(ctx, c)
 }
 
@@ -723,10 +785,19 @@ func (m *Manager) UndoCategory(ctx context.Context, id string) (protocol.Categor
 	if m.opt.Bosses == nil {
 		return protocol.Category{}, errNoBosses
 	}
+	m.FollowProjects()
+	was, _ := m.opt.Bosses.Get(id)
 	c, err := m.opt.Bosses.Undo(id)
 	if err != nil {
 		return c, err
 	}
+	if err := m.limitFits(ctx, id, protocol.CategoryChange{Devices: &c.Devices}); err != nil {
+		_, back := m.opt.Bosses.Update(id, protocol.CategoryChange{Devices: &was.Devices})
+		return c, errors.Join(err, back)
+	}
+	m.FollowProjects()
+	m.keepToLimits(context.WithoutCancel(ctx))
+	m.lineAgain()
 	return m.whole(c), m.newWays(ctx, c)
 }
 

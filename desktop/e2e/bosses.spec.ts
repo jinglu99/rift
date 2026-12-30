@@ -1145,3 +1145,121 @@ test('each thing a boss reports has a bubble of its own, to quote alone and to g
   await first.getByRole('button', { name: `打开任务「${name}」` }).click();
   await expect(page.locator('.head .title')).toHaveText(name);
 });
+
+test('a boss keeps to the models the user picked for it, and only the user lets it have more', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page, socket } = rig;
+  for (const [name, model] of [
+    ['海棠云', '海棠 Large'],
+    ['青松', '青松 3'],
+  ]) {
+    const made = await riftdCall(socket, 'POST', '/v1/providers', {
+      kind: 'api_anthropic',
+      name,
+      base_url: 'https://gw.example.invalid',
+      models: [{ id: `${name}-1`, name: model }],
+      api_key: 'sk-e2e-only',
+    });
+    expect(made.status).toBe(200);
+  }
+  await begin(page);
+  await openSettings(page, '总管');
+  const models = page.getByRole('region', { name: '能用哪些模型' });
+  const mode = models.getByRole('radiogroup', { name: '能用的模型' });
+  await expect(mode.getByRole('radio', { name: '不限制' })).toBeChecked();
+  await mode.getByRole('radio', { name: '只用选中的' }).click();
+  // It begins with what the boss uses itself, which cannot go.
+  const login = models.getByRole('switch', {
+    name: '小北能用Claude Code 登录的账号',
+  });
+  await expect(login).toBeChecked();
+  await expect(login).toBeDisabled();
+  await expect(models).toContainText('内容发给 Anthropic');
+  const pine = models.getByRole('switch', { name: '小北能用青松' });
+  await expect(pine).not.toBeChecked();
+
+  // What is outside is not begun, and the user reads why.
+  const shut = () => page.getByRole('button', { name: '关闭设置' }).click();
+  await shut();
+  await taskGroup(page, '总管')
+    .locator('.boss-row .item')
+    .filter({ hasText: '小北' })
+    .click();
+  await say(
+    page,
+    '[[rift start_task {"text":"写一版说明","project":"proj","model":"青松 3","off_board":true}]]',
+  );
+  const line = page.getByRole('alert', { name: /没派出去/ });
+  await expect(line).toContainText('没派出去：青松不在小北的名单里', {
+    timeout: 20_000,
+  });
+  await expect(line).toContainText('什么都没发给它');
+  const tasks = async () =>
+    ((await riftdCall(socket, 'GET', '/v1/tasks')).data as Task[]).filter(
+      (t) => t.parent_task_id,
+    );
+  expect(await tasks()).toHaveLength(0);
+
+  // Letting it have more takes a yes that says where things go.
+  await line.getByRole('button', { name: '去改名单' }).click();
+  await pine.click();
+  const ask = page.getByRole('alertdialog', { name: '让小北也能用青松？' });
+  await expect(ask).toContainText('对话、代码和图片发给青松');
+  await expect(ask).toContainText('proj');
+  await ask.getByRole('button', { name: '先不开' }).click();
+  await expect(pine).not.toBeChecked();
+  const haitang = models.getByRole('switch', { name: '小北能用海棠云' });
+  await haitang.click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: '打开海棠云' })
+    .click();
+  await expect(haitang).toBeChecked();
+
+  // In what it gives away the others are there, with the reason they cannot be had.
+  await page
+    .getByLabel('派出去默认用哪个模型')
+    .selectOption({ label: '海棠 Large' });
+  await shut();
+  await taskGroup(page, '总管')
+    .locator('.boss-row .item')
+    .filter({ hasText: '小北' })
+    .click();
+  await say(
+    page,
+    '[[rift start_task {"text":"写好说明","project":"proj","off_board":true}]]',
+  );
+  await expect.poll(async () => (await tasks()).length).toBe(1);
+  const [work] = await tasks();
+  expect(work.model).toBe('海棠云-1');
+  await page
+    .getByRole('button', { name: /写好说明/ })
+    .first()
+    .click();
+  await expect(page.locator('.head .title')).toContainText('写好说明');
+  await page.getByRole('button', { name: 'Agent 和模型' }).click();
+  const menu = page.getByRole('menu', { name: 'Agent 和模型' });
+  await expect(menu.getByRole('group', { name: '青松' })).toContainText(
+    '不在小北的名单里',
+  );
+  await menu
+    .getByRole('menuitemradio', { name: '青松 3' })
+    .click({ force: true });
+  await expect(menu).toContainText('可以自己新开一个，不受名单限制');
+  await expect(menu.getByRole('button', { name: '去改名单' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Taken away again, what is on it stops there.
+  await openSettings(page, '总管');
+  await haitang.click();
+  await expect(haitang).not.toBeChecked();
+  await shut();
+  await page
+    .getByRole('button', { name: /写好说明/ })
+    .first()
+    .click();
+  await expect(
+    page.getByRole('alert', { name: '停下了：海棠云不在小北的名单里' }),
+  ).toBeVisible();
+});

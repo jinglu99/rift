@@ -85,6 +85,8 @@ type Todo struct {
 	Gen  int  `json:"gen,omitempty"`
 	// TaskID is the task that does it.
 	TaskID string `json:"task_id,omitempty"`
+	// LastTaskID is the one that did it before it was put back: it may be at it again.
+	LastTaskID string `json:"last_task_id,omitempty"`
 	// Ready is how the user can try what was done; set, it waits for them to.
 	Ready string `json:"ready,omitempty"`
 	// Result is what came of it.
@@ -118,6 +120,8 @@ type Todo struct {
 
 	// Ask is where a boss asked for the user's yes, while that is open or has yet to be passed on; kept with the thing.
 	Ask *TodoAsk `json:"ask,omitempty"`
+	// Queue is set while it waits for room, or was taken out of the line (decision 0270). It shows among what is next.
+	Queue *TodoQueue `json:"queue,omitempty"`
 }
 
 // TodoAsk is how a boss brought something major to the user: its card shows in that conversation too, not only on the
@@ -176,6 +180,8 @@ type TodoList struct {
 	Todos []Todo `json:"todos"`
 	// MoreDone means there are older ones that are done.
 	MoreDone bool `json:"more_done,omitempty"`
+	// Hands is how much the bosses that live on this device have at work; missing from a riftd that keeps no line.
+	Hands []BossHands `json:"hands,omitempty"`
 }
 
 // TodoChange adds a thing (POST /v1/todos) or changes one (PATCH /v1/todos/{id}); what is missing stays. Version has

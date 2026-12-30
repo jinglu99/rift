@@ -271,6 +271,53 @@ func TestBossCommandsCannotAnswerForTheUser(t *testing.T) {
 	}
 }
 
+// A command that calls riftd is no way to a model outside the limit, nor to a wider limit, and the user is not even asked.
+func TestBossCommandsKeepToItsModels(t *testing.T) {
+	r := newRiftd(t)
+	dir := r.addProject()
+	all := protocol.PermissionAll
+	login := protocol.ModelLimit{On: true, Sources: []protocol.AllowedSource{{Source: "login:claude-code"}}}
+	if code := r.do("PUT", "/v1/categories/work", protocol.CategoryChange{Ways: &protocol.WaysChange{WorkerMode: &all}, Models: &login}, nil); code != 200 {
+		t.Fatalf("set up work: %d", code)
+	}
+	var pine protocol.ProviderView
+	if code := r.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "青松", BaseURL: "https://gw.example.invalid",
+		Models: []protocol.ModelInfo{{ID: "pine-3"}}, APIKey: "sk-test-only"}, &pine); code != 200 {
+		t.Fatalf("a provider: %d", code)
+	}
+	var boss, mine protocol.Task
+	if code := r.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss: %d", code)
+	}
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: dir, Agent: protocol.AgentClaudeCode, ProviderID: pine.Provider.ID, Model: "pine-3",
+		PermissionMode: all, Prompt: "mine", ClientMsgID: "mine"}, &mine); code != 200 {
+		t.Fatalf("a task of the user's own: %d", code)
+	}
+	r.wait(mine.ID, protocol.TaskIdle)
+	calls := []string{
+		r.curl("PUT", "/v1/categories/work", `{"models":{"on":false,"sources":[]}}`),
+		r.curl("POST", "/v1/tasks", fmt.Sprintf(`{"workdir":%q,"agent":"claude-code","provider_id":%q,"model":"pine-3","permission_mode":"all","prompt":"x","client_msg_id":"c1"}`, dir, pine.Provider.ID)),
+		r.curl("POST", "/v1/tasks/"+mine.ID+"/messages", `{"text":"x","client_msg_id":"c2"}`),
+	}
+	r.say(boss.ID, "[[run echo works; "+strings.Join(calls, "; ")+"]]")
+	if out := lastOf(r.answered(boss.ID, 1), protocol.EventToolResult).Text; !strings.Contains(out, "works") || strings.Count(out, "HTTP 403") != len(calls) {
+		t.Errorf("got %q", out)
+	}
+	var list []protocol.Task
+	if r.do("GET", "/v1/tasks", nil, &list); len(list) != 2 {
+		t.Errorf("%d tasks", len(list))
+	}
+	var cats []protocol.Category
+	if r.do("GET", "/v1/categories", nil, &cats); !cats[0].Models.On {
+		t.Error("the limit is gone")
+	}
+	for _, ev := range r.events(mine.ID) {
+		if ev.Type == protocol.EventUserMessage && ev.Text != "mine" {
+			t.Errorf("it was told %q", ev.Text)
+		}
+	}
+}
+
 // TestOneBossOnAllDevices: how a boss works is the same on desk and box whichever it was changed on, a second one is not
 // started, and when box takes over, desk's is put away and rift-server knows nothing of any of it (decision 0213).
 func TestOneBossOnAllDevices(t *testing.T) {
@@ -318,5 +365,78 @@ func TestOneBossOnAllDevices(t *testing.T) {
 	})
 	if where := holdsAny(a.serverData, wish, boss.ID, known); where != "" {
 		t.Errorf("rift-server's files hold some of it: %s", where)
+	}
+}
+
+// What finds no room waits on the board and begins by itself, also when riftd is killed in between: each thing once.
+func TestWorkWaitsInLineOverARestart(t *testing.T) {
+	r := newRiftd(t)
+	r.addProject()
+	var projects []protocol.Project
+	r.do("GET", "/v1/projects", nil, &projects)
+	one := 1
+	if code := r.do("PUT", "/v1/categories/work", protocol.CategoryChange{Projects: &[]string{projects[0].Path}, Ways: &protocol.WaysChange{Hands: &one}}, nil); code != 200 {
+		t.Fatalf("set up work: %d", code)
+	}
+	var boss protocol.Task
+	if code := r.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss: %d", code)
+	}
+	r.say(boss.ID, `[[rifts [["start_task",{"text":"[[slow 60000]]","title":"首页加速","project":"proj"}],["start_task",{"text":"写会员页","title":"会员年付","project":"proj"}],["start_task",{"text":"接新的短信服务","title":"换短信服务商","project":"proj"}]]]]`)
+	evs := r.answered(boss.ID, 1)
+	if out := lastOf(evs, protocol.EventAssistantText).Text; strings.Count(out, "已派出：") != 1 || strings.Count(out, "已排队：") != 2 {
+		t.Fatalf("the boss is told %q", out)
+	}
+	board := func() (list protocol.TodoList) {
+		if code := r.do("GET", "/v1/todos", nil, &list); code != 200 {
+			t.Fatalf("the board: %d", code)
+		}
+		return list
+	}
+	find := func(title string) protocol.Todo {
+		list := board().Todos
+		if i := slices.IndexFunc(list, func(x protocol.Todo) bool { return x.Title == title }); i >= 0 {
+			return list[i]
+		}
+		return protocol.Todo{}
+	}
+	if h := board().Hands; len(h) != 1 || h[0].Limit != 1 || len(h[0].Busy) != 1 || h[0].Waiting != 2 {
+		t.Fatalf("%+v", h)
+	}
+	last := find("换短信服务商")
+	if last.Queue == nil || last.Queue.Ahead != 1 {
+		t.Fatalf("%+v", last)
+	}
+	var moved protocol.Todo
+	if code := r.do("POST", "/v1/todos/"+last.ID+"/queue", protocol.MoveTodoRequest{Version: last.Version, Move: protocol.QueueFirst}, &moved); code != 200 || moved.Queue.Ahead != 0 {
+		t.Fatalf("move it: %d %+v", code, moved.Queue)
+	}
+	first := find("首页加速").TaskID
+	r.wait(first, protocol.TaskRunning)
+	r.kill()
+	r.start()
+	// It was cut off half way; the user leaves it at that.
+	var was protocol.Task
+	r.do("GET", "/v1/tasks/"+first, nil, &was)
+	if was.CutOff == nil {
+		t.Fatalf("%+v", was)
+	}
+	if n := len(board().Hands[0].Busy); n != 1 {
+		t.Errorf("%d at work right after a restart", n)
+	}
+	if code := r.do("POST", "/v1/tasks/"+first+"/continue/later", protocol.ContinueTaskRequest{CutOffID: was.CutOff.ID}, nil); code/100 != 2 {
+		t.Fatalf("leave it: %d", code)
+	}
+	eventually(t, "both are done", func() bool { return find("会员年付").Result != "" && find("换短信服务商").Result != "" })
+	var tasks []protocol.Task
+	r.do("GET", "/v1/tasks", nil, &tasks)
+	if n := len(slices.DeleteFunc(tasks, func(x protocol.Task) bool { return x.ParentTaskID != boss.ID })); n != 3 {
+		t.Errorf("%d tasks for three things", n)
+	}
+	if code := r.do("POST", "/v1/categories/work/queue", protocol.SetQueueRequest{On: false}, nil); code != 200 {
+		t.Errorf("stop the line: %d", code)
+	}
+	if h := board().Hands[0]; len(h.Stops) != 1 || h.Stops[0].Why != protocol.StopUser {
+		t.Errorf("%+v", h.Stops)
 	}
 }

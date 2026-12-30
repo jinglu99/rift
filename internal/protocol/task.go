@@ -118,6 +118,9 @@ type Task struct {
 	// BackgroundRunning is how many commands and sub-agents run in the background, also after a turn ended; Status
 	// does not follow it (decision 0162). It is not stored: they end with the agent's process.
 	BackgroundRunning int `json:"background_running,omitempty"`
+	// KeptBy are the bosses, by category, whose limit on models holds for it, whether they have one now or not; none for
+	// what the user began themselves (decision 0268).
+	KeptBy []string `json:"kept_by,omitempty"`
 	// ParentTaskID is the task whose agent started this one; Role is what the task is for (decision 0204).
 	ParentTaskID string `json:"parent_task_id,omitempty"`
 	// ParentDeviceID is the device that task is on when it is another one, and ParentRole then what it is for.
@@ -289,6 +292,15 @@ type Event struct {
 	// Asked is which words of the user led to the work of the tasks that a report, or what a boss says, is about; on asked
 	// events, to the work just given away. It is for the user to see, and riftd alone writes it.
 	Asked []AskedFor `json:"asked,omitempty"`
+	// Switched is set on the notice from where on another agent goes on with the conversation (decision 0267).
+	Switched *AgentSwitch `json:"switched,omitempty"`
+	// Handover is set on the first user_message after that: what the agent was told of the conversation so far, and the
+	// whole of it.
+	Handover []AttachmentRef `json:"handover,omitempty"`
+	// LimitOf is the boss, by its category, whose limit on models (decision 0268) an event is about: a notice of what was
+	// not given away, an error that ended a turn, or a request to write to a task outside it, whose Text then says what a
+	// yes means.
+	LimitOf string `json:"limit_of,omitempty"`
 	// Question is set on answer events.
 	Question string `json:"question,omitempty"`
 	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what
@@ -536,6 +548,14 @@ type SetModelRequest struct {
 type SetTaskProviderRequest struct {
 	ProviderID string `json:"provider_id"`
 	Model      string `json:"model"`
+}
+
+// SetTaskAgentRequest has another agent go on with a task (PUT /v1/tasks/{id}/agent).
+type SetTaskAgentRequest struct {
+	Agent      AgentKind `json:"agent"`
+	ProviderID string    `json:"provider_id,omitempty"`
+	Model      string    `json:"model,omitempty"`
+	Effort     Effort    `json:"effort,omitempty"`
 }
 
 // SetEffortRequest changes a task's reasoning effort; empty goes back to the agent's default.
@@ -795,8 +815,10 @@ type SetWorktreeRootRequest struct {
 // UpdateProjectRequest replaces a project's settings; an empty Name restores the default.
 // A nil AgentStartupEnv, Group or DefaultBranch keeps what the project has, since older clients send neither.
 type UpdateProjectRequest struct {
-	Path            string                        `json:"path"`
-	Name            string                        `json:"name"`
+	Path string `json:"path"`
+	Name string `json:"name"`
+	// NameWas is the name as the client read it: with the same in Name the project keeps the one it has by now.
+	NameWas         *string                       `json:"name_was,omitempty"`
 	InitScript      string                        `json:"init_script"`
 	AgentStartupEnv map[AgentKind]AgentStartupEnv `json:"agent_startup_env,omitempty"`
 	Group           *ProjectGroup                 `json:"group,omitempty"`

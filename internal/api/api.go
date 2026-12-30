@@ -61,6 +61,8 @@ type Services struct {
 	Memories Memories
 	// Categories has the account's devices agree on what is done where; nil leaves each with its own.
 	Categories CategorySync
+	// ProjectMarks has them agree on what the user set for projects.
+	ProjectMarks ProjectSync
 	// Installer serves /v1/agents/{kind}/install for the owner, locally and from the account's other devices.
 	Installer Installer
 	// Extensions serves the skill and MCP library and device settings to the owner; nil leaves them unmounted.
@@ -155,11 +157,15 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	if svc.Remote && svc.Categories != nil {
 		svc.mountCategorySync(mux)
 	}
+	if svc.Remote && svc.ProjectMarks != nil {
+		svc.mountProjectSync(mux)
+	}
 	if svc.Memories != nil {
 		svc.mountMemories(mux)
 	}
 	if svc.Tasks != nil {
 		svc.mountCategories(mux)
+		svc.mountProjectMarks(mux)
 		svc.mountCleanup(mux)
 		svc.mountHub(mux)
 		svc.mountTodos(mux)
@@ -253,7 +259,7 @@ func (s Services) mount(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, s.Workdirs.All())
 	})
 	// The owner's other devices and the web add projects here too, picking the folder with /v1/folders (decision 0105).
-	mux.Handle("POST /v1/workdirs", ownerGuard(projectsOwnerOnly, s.workdir(s.Workdirs.Add)))
+	mux.Handle("POST /v1/workdirs", ownerGuard(projectsOwnerOnly, s.workdir(s.addWorkdir)))
 	mux.Handle("GET /v1/folders", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -580,6 +586,14 @@ func (s Services) mount(mux *http.ServeMux) {
 		t, err := s.Tasks.SetProvider(r.Context(), r.PathValue("id"), req.ProviderID, req.Model)
 		reply(w, http.StatusOK, t, err)
 	})))
+	mux.Handle("PUT /v1/tasks/{id}/agent", ownerGuard("只有设备主人能换 Agent", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetTaskAgentRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		t, err := s.Tasks.SwitchAgent(r.Context(), r.PathValue("id"), req)
+		reply(w, http.StatusOK, t, err)
+	})))
 	mux.HandleFunc("PUT /v1/tasks/{id}/effort", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SetEffortRequest
 		if !decode(w, r, &req) {
@@ -735,6 +749,15 @@ func ownerGuard(msg string, h http.HandlerFunc) http.Handler {
 	})
 }
 
+// addWorkdir adds a project, which is at once as the user set it on their other devices.
+func (s Services) addWorkdir(dir string) ([]string, error) {
+	list, err := s.Workdirs.Add(dir)
+	if err == nil && s.Tasks != nil {
+		s.Tasks.FollowProjects()
+	}
+	return list, err
+}
+
 // removeWorkdir takes a project off the list, wherever the owner asks for it: one with a task still running or waiting
 // stays, since the task could go on using a folder riftd no longer allows (decision 0111).
 func (s Services) removeWorkdir(w http.ResponseWriter, r *http.Request) {
@@ -872,6 +895,10 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case n.Todos:
 				if p.Owner && !onlyTasks && !sse(w, "todos", struct{}{}) {
+					return
+				}
+			case n.Projects:
+				if p.Owner && !sse(w, "projects", struct{}{}) {
 					return
 				}
 			case n.Removed != nil:

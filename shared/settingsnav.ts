@@ -39,6 +39,8 @@ export type SettingsAt =
   | { cat: 'providers'; setup: AgentSetupAt }
   // 'new' adds a variable; otherwise the variable ID to edit.
   | { cat: 'envvars'; envvar: string }
+  // The boss to show, by its category.
+  | { cat: 'bosses'; boss: string }
   | ({ cat: 'memory' } & MemoryAt)
   // One agent's settings; host is the device whose environment and library show ('' this one), absent for the default.
   | { cat: 'agents'; agent: AgentKind; host?: string };
