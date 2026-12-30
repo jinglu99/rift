@@ -97,7 +97,7 @@ func begins(id, title string, req protocol.AgentHubRequest) bool {
 	return strings.Contains(req.Title+"\n"+req.Text, id) || about(title, req)
 }
 
-const notTheSame = "确实是另一件事的，先跟用户说清楚"
+const notTheSame = "确实是另一件事的，先跟用户说清楚。"
 
 // notAround refuses work that is on the board as something major the user has not agreed to: leaving out its id must not
 // lead around them.

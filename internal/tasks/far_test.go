@@ -111,7 +111,7 @@ func (p peerOf) Call(ctx context.Context, device string, c protocol.HubCall) (an
 	ans, err = m.HubCall(ctx, "d_"+p.me, c)
 	p.l.mu.Lock()
 	defer p.l.mu.Unlock()
-	if p.l.lose > 0 && !c.Check && c.Find == "" {
+	if p.l.lose > 0 && !c.Check && c.Find == "" && c.Request.Action != protocol.HubTodos {
 		p.l.lose--
 		return protocol.HubAnswer{}, errors.New("cut off")
 	}
