@@ -276,8 +276,29 @@ func TestMemoriesFollowTheirProjects(t *testing.T) {
 				return d.DeviceID == a.id[a.rack] && d.Why == protocol.MemoryNoProject
 			})
 	})
-	if got := a.remembers(a.box); got != "" {
-		t.Fatalf("box knows %q before the user said so", got)
+	// Nor by starting again, by a device that gets the project, or by the project going to a boss and back.
+	a.desk.kill()
+	a.desk.start()
+	late := a.project(a.rack)
+	var ps []protocol.Project
+	a.desk.do("GET", "/v1/projects", nil, &ps)
+	for _, list := range [][]string{{ps[0].Path}, {}} {
+		if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Projects: &list}, nil); code != 200 {
+			t.Fatalf("give the project = %d", code)
+		}
+		time.Sleep(700 * time.Millisecond)
+	}
+	a.box.kill()
+	a.box.start()
+	a.sees(a.desk, a.box)
+	a.sees(a.box, a.desk)
+	a.sees(a.desk, a.rack)
+	time.Sleep(time.Second)
+	if got := a.remembers(a.box) + a.remembers(a.rack); got != "" {
+		t.Fatalf("box or rack knows %q before the user said so", got)
+	}
+	if code := a.rack.do("DELETE", "/v1/workdirs", protocol.WorkdirRequest{Path: late.proj}, nil); code != 200 {
+		t.Fatalf("take the project off rack = %d", code)
 	}
 	if code := a.box.do("POST", "/v1/devices/"+a.id[a.desk]+"/v1/memory-plan", struct{}{}, nil); code/100 == 2 {
 		t.Error("it can be begun from afar")
@@ -303,7 +324,9 @@ func TestMemoriesFollowTheirProjects(t *testing.T) {
 	}
 
 	// desk is off while box forgets one, and rack, which has the project by now, carries it on.
-	a.project(a.rack)
+	if code := a.rack.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: late.proj}, nil); code != 200 {
+		t.Fatalf("put the project on rack = %d", code)
+	}
 	eventually(t, "rack gets them with the project", func() bool { return a.remembers(a.rack) == "fact-one fact-two" })
 	a.desk.kill()
 	if said, _ := box.call("delete_memory", `{"id":"`+first+`"}`); !strings.Contains(said, "已删除") {
@@ -340,8 +363,6 @@ func TestMemoriesFollowTheirProjects(t *testing.T) {
 	if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Devices: &[]string{a.id[a.desk]}}, nil); code != 200 {
 		t.Fatalf("limit the boss = %d", code)
 	}
-	var ps []protocol.Project
-	a.desk.do("GET", "/v1/projects", nil, &ps)
 	if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Projects: &[]string{ps[0].Path}}, nil); code != 200 {
 		t.Fatalf("give the project = %d", code)
 	}

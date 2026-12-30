@@ -9,6 +9,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -646,6 +647,231 @@ func TestNothingBeginsBeforeTheUserSaysSo(t *testing.T) {
 	w.want("d", "丁 丙 乙 甲")
 	if !w.devs["d"].Begun() {
 		t.Error("d has not heard of it")
+	}
+}
+
+// again is riftd started anew on a device: only what is on its disk is left.
+func (w *town) again(name string) {
+	w.t.Helper()
+	s := w.devs[name]
+	kept, err := OpenPlaces(s.Kept.path)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.revs, s.met, s.told, s.asked, s.toldAt, s.Kept = nil, nil, nil, nil, nil, kept
+}
+
+// upgraded is a town where a and b share the project because the user picked them before the update, c and d were never
+// picked, and e has not been updated. Nobody has said anything since.
+func upgraded(t *testing.T) *town {
+	t.Helper()
+	w := newTown(t, "a", "b", "c", "d", "e")
+	stand := map[string]func(string) protocol.MemoryStand{}
+	for n, s := range w.devs {
+		stand[n], s.Stand, w.tells[n] = s.Stand, nil, false
+		s.Kept = &Places{path: filepath.Join(t.TempDir(), "memory-places.json")}
+	}
+	for n := range w.devs {
+		w.at(n).save("project", n+"-early", "")
+	}
+	w.mix("a", "a", "b")
+	w.settle()
+	w.wants("a-early b-early", "a", "b")
+	for _, n := range []string{"a", "b", "c", "d"} {
+		w.devs[n].Stand, w.tells[n] = stand[n], true
+	}
+	return w
+}
+
+// strays are the memories that got to a device they were not to before the user said so: those of a and b go on between
+// the two, everything else stays where it was written.
+func (w *town) strays() (out []string) {
+	for n := range w.devs {
+		for _, title := range strings.Fields(w.titles(n)) {
+			if by := title[:1]; by != n && (!strings.Contains("ab", by) || !strings.Contains("ab", n)) {
+				out = append(out, title+" on "+n)
+			}
+		}
+	}
+	return out
+}
+
+func TestNothingGetsAroundTheWord(t *testing.T) {
+	for name, try := range map[string]func(*town){
+		"starting again": func(w *town) {
+			for n := range w.devs {
+				w.again(n)
+			}
+		},
+		"going to another boss, and to one with fewer devices": func(w *town) {
+			w.limits["work"] = []string{"a", "c"}
+			for _, b := range []string{"home", "work", ""} {
+				w.give(b)
+				w.settle()
+			}
+		},
+		"getting the project later": func(w *town) {
+			for _, n := range []string{"c", "d"} {
+				w.has[n] = false
+				w.settle()
+				w.has[n] = true
+			}
+		},
+		"coming back after being off": func(w *town) {
+			for _, n := range []string{"a", "c"} {
+				w.online(n, false)
+				w.settle()
+				w.at(n).save("project", n+"-while-off", "")
+				w.online(n, true)
+			}
+		},
+		"being updated later than the others": func(w *town) {
+			w.tells["e"], w.devs["e"].Stand = true, func(string) protocol.MemoryStand { return protocol.MemoryStand{Has: true, Sure: true} }
+		},
+		"losing what is noted": func(w *town) {
+			for n, s := range w.devs {
+				if err := os.WriteFile(s.Kept.path, []byte("{broken"), 0o600); err != nil {
+					w.t.Fatal(err)
+				}
+				w.again(n)
+			}
+		},
+		"asking for it on each device": func(w *town) {
+			for _, n := range []string{"a", "b", "c", "d"} {
+				if err := w.set(n, "a", "b", "c", "d"); err == nil {
+					w.t.Errorf("%s put others in", n)
+				}
+			}
+		},
+		"a boss noting something where the project is not": func(w *town) {
+			w.has["d"] = false
+			w.at("d").save("project", "d-by-the-boss", "")
+		},
+	} {
+		w := upgraded(t)
+		w.settle()
+		try(w)
+		for _, n := range []string{"a", "b", "c", "d", "e"} {
+			w.at(n).save("project", n+"-late", "")
+		}
+		w.settle()
+		if s := w.strays(); len(s) > 0 {
+			t.Errorf("%s: %v", name, s)
+		}
+		if w.why("a", "b") == protocol.MemoryAsk {
+			// Another boss had left b out for a while: that waits as well.
+			continue
+		}
+		if x := w.titles("a"); x != w.titles("b") || !strings.Contains(x, "b-late") {
+			t.Errorf("%s: what was picked by hand did not go on: %q and %q", name, x, w.titles("b"))
+		}
+	}
+}
+
+// Whoever asks: a device that has not heard the word neither gives nor takes, however sure the other is.
+func TestAskingBeforeTheWord(t *testing.T) {
+	w := paused(t, "a", "b")
+	w.at("a").save("project", "甲", "body-of-a")
+	w.settle()
+	from := protocol.Memory{ID: "m_0123456789abcdef01", Scope: projA, Title: "乙", Clock: protocol.MemoryClock{"b": 1}, N: 1, By: "b"}
+	req := protocol.MemorySync{Scope: projA, Group: "g_0", Compare: true, Stand: &protocol.MemoryStand{Has: true, Sure: true}, Memories: []protocol.Memory{from},
+		Members: []protocol.MemoryMember{{DeviceID: "a", KeyHash: "key-a", In: true, N: 9, Picked: true}, {DeviceID: "b", KeyHash: "key-b", In: true, N: 9}}}
+	for range 2 {
+		r, err := w.devs["a"].Receive(context.Background(), "b", "key-b", req)
+		if err != nil || !r.Held || len(r.Memories)+len(r.Want)+len(r.Members) != 0 {
+			t.Errorf("%+v %v", r, err)
+		}
+	}
+	w.want("a", "甲")
+}
+
+// One had ticked the other before the update, which was still to be asked whether to mix what both had.
+func TestAQuestionLeftOpenByTheUpdate(t *testing.T) {
+	w := newTown(t, "a", "b")
+	stand := map[string]func(string) protocol.MemoryStand{}
+	for n, s := range w.devs {
+		stand[n], s.Stand, w.tells[n], s.Kept = s.Stand, nil, false, nil
+	}
+	w.at("a").save("project", "甲", "body-of-a")
+	w.at("b").save("project", "乙", "body-of-b")
+	w.online("b", false)
+	w.share("a", "a", "b")
+	w.online("b", true)
+	w.settle()
+	for n, s := range w.devs {
+		s.Stand, w.tells[n] = stand[n], true
+	}
+	w.settle()
+	if w.heard("a", "body-of-b") || w.heard("b", "body-of-a") {
+		t.Error("the update answered it")
+	}
+	w.devs["b"].Begin(context.Background())
+	w.settle()
+	w.wants("乙 甲", "a", "b")
+}
+
+// The same with everything happening in any order.
+func TestNothingSlipsOutBeforeTheWord(t *testing.T) {
+	names := []string{"a", "b", "c", "d", "e"}
+	for seed := range uint64(12) {
+		r := rand.New(rand.NewPCG(seed, 23))
+		w := upgraded(t)
+		w.limits["work"] = []string{"a", "c"}
+		for i := range 60 {
+			n := names[r.IntN(5)]
+			switch r.IntN(9) {
+			case 0, 1:
+				w.at(n).save("project", fmt.Sprintf("%s-%d", n, i), "")
+			case 2:
+				w.online(n, r.IntN(2) == 0)
+			case 3:
+				w.has[n] = r.IntN(2) == 0
+			case 4:
+				w.whose[n] = []string{"", "work", "home"}[r.IntN(3)]
+			case 5:
+				w.again(n)
+			case 6:
+				_ = w.set([]string{"a", "b", "c", "d"}[r.IntN(4)], "a", "b", "c", "d")
+			default:
+				w.devs[n].Sync(context.Background())
+			}
+			if s := w.strays(); len(s) > 0 {
+				t.Fatalf("seed %d, step %d: %v", seed, i, s)
+			}
+		}
+		for _, n := range names {
+			w.online(n, true)
+			w.has[n] = true
+		}
+		w.give("")
+		w.settle()
+		if s := w.strays(); len(s) > 0 {
+			t.Fatalf("seed %d, in the end: %v", seed, s)
+		}
+		w.devs[names[r.IntN(4)]].Begin(context.Background())
+		for _, n := range names[:4] {
+			w.devs[n].Kept.k.Base = nil
+		}
+		for range 3 {
+			w.settle()
+		}
+		for _, n := range names[1:4] {
+			if w.titles(n) != w.titles("a") || !strings.Contains(w.titles("a"), "d-early") {
+				t.Fatalf("seed %d: after the word %s has %q, a %q", seed, n, w.titles(n), w.titles("a"))
+			}
+		}
+		if x := w.titles("e"); strings.Contains(x, "a-early") {
+			t.Fatalf("seed %d: the one that was not updated got %q", seed, x)
+		}
+		// It stands, whatever is started again.
+		for _, n := range names[:4] {
+			w.again(n)
+			if !w.devs[n].Begun() {
+				t.Fatalf("seed %d: %s has forgotten it", seed, n)
+			}
+		}
 	}
 }
 
