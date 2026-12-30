@@ -1,6 +1,6 @@
 # 0137 模型供应商统一从本机入口走，Agent 只认模型，任务中可以直接换供应商
 
-> 日期：2026-12-23 ｜ 状态：生效 ｜ 级别：重要（改动 0073 第 8 条、0107 第 4 条、0123 第 3 条，负责人 2026-12-23 提出并确认）｜ 方案：[plans/unified-model-entry.md](../plans/unified-model-entry.md)
+> 日期：2026-12-23 ｜ 状态：生效（第 4 条里的“换 Agent”被 [0267](0267-another-agent-goes-on.md) 取代，直接换供应商前也先写明内容会发给谁）｜ 级别：重要（改动 0073 第 8 条、0107 第 4 条、0123 第 3 条，负责人 2026-12-23 提出并确认）｜ 方案：[plans/unified-model-entry.md](../plans/unified-model-entry.md)
 
 ## 背景
 

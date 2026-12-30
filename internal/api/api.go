@@ -579,6 +579,14 @@ func (s Services) mount(mux *http.ServeMux) {
 		t, err := s.Tasks.SetProvider(r.Context(), r.PathValue("id"), req.ProviderID, req.Model)
 		reply(w, http.StatusOK, t, err)
 	})))
+	mux.Handle("PUT /v1/tasks/{id}/agent", ownerGuard("只有设备主人能换 Agent", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetTaskAgentRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		t, err := s.Tasks.SwitchAgent(r.Context(), r.PathValue("id"), req)
+		reply(w, http.StatusOK, t, err)
+	})))
 	mux.HandleFunc("PUT /v1/tasks/{id}/effort", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SetEffortRequest
 		if !decode(w, r, &req) {

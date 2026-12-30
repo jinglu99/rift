@@ -342,6 +342,9 @@ type task struct {
 	asks     []protocol.AskedWords
 	given    bool
 	turnFrom int64
+	// over is what the agent has not been told yet since it goes on for another one; see takingOver for overKnown.
+	over      *takeover
+	overKnown bool
 	// stale has the agent start anew at the next message, to be told how it works now.
 	stale bool
 	// apiOK is set once the user let the agent call riftd's own interface for the rest of the task; only in memory too.
@@ -1424,7 +1427,7 @@ func (m *Manager) rouse(ctx context.Context, t *task) error {
 			return &ChatFolderError{err}
 		}
 	}
-	sess, release, err := m.start(ctx, t, t.started)
+	sess, release, err := m.launch(ctx, t)
 	if err != nil {
 		return err
 	}
@@ -1654,6 +1657,14 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 // hand starts a turn with ev, which the conversation shows, and text, which the agent gets. Caller holds t.mu; t.sess is
 // set.
 func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text string) error {
+	before, files, err := m.tellBefore(ctx, t)
+	if err != nil {
+		if t.sess != nil && !active(t) {
+			m.armIdle(t, t.sess)
+		}
+		return err
+	}
+	text, ev.Handover = before+text, files
 	if t.idle != nil {
 		t.idle.Stop()
 	}
@@ -1697,6 +1708,9 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 		if !errors.Is(err, agent.ErrClosed) {
 			return fmt.Errorf("send to agent: %w", err)
 		}
+	}
+	if t.over != nil {
+		t.over.told = true
 	}
 	first := !t.started
 	t.started = true
@@ -1812,6 +1826,9 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		return err
 	}
 	m.watch(t, ev)
+	if t.over != nil && t.over.told && spoke(ev) {
+		t.over = nil
+	}
 	switch ev.Type {
 	case protocol.EventToolCall:
 		if ev.ToolUseID != "" {
@@ -1981,6 +1998,9 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 	}
 	if t.t.CreatedBy != "" && !policy.Confined(tool) {
 		return policy.Deny, "分享给你的设备上不能运行命令或使用这个工具"
+	}
+	if m.readsHandover(t, tool, input) {
+		return policy.Allow, ""
 	}
 	if tool == policy.RequestEnv {
 		return m.decideRequestEnv(t, input)

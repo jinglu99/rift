@@ -826,6 +826,7 @@ func up(v variant.Variant, args []string) error {
 			Cleans:          true,
 			CutNotes:        true,
 			Steers:          true,
+			SwitchesAgent:   true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
 			Workdirs:        wd.All(),
@@ -852,7 +853,11 @@ func up(v variant.Variant, args []string) error {
 		}
 		in.Addresses = deviceaddr.Local(tailnetIPs)
 		for _, a := range adapters {
-			in.Agents = append(in.Agents, a.Detect(r.Context()))
+			found := a.Detect(r.Context())
+			if card := agent.CardOf(a); card.Name != "" {
+				found.Card = &card
+			}
+			in.Agents = append(in.Agents, found)
 		}
 		return in
 	}

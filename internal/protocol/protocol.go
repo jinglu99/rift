@@ -45,6 +45,8 @@ type Info struct {
 	CutNotes bool `json:"cut_notes,omitempty"`
 	// Steers means that a boss's message can be said into a turn on it, and taken back (decision 0243).
 	Steers bool `json:"steers,omitempty"`
+	// SwitchesAgent means that another agent can go on with a task on it (decision 0267).
+	SwitchesAgent bool `json:"switches_agent,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).
@@ -103,6 +105,8 @@ type AgentInfo struct {
 	LoggedIn       bool        `json:"logged_in"`
 	TokenExpiresAt string      `json:"token_expires_at,omitempty"`
 	Models         []ModelInfo `json:"models,omitempty"`
+	// Card is what the agent says of itself; without one nothing is known of it.
+	Card *AgentCard `json:"card,omitempty"`
 }
 
 // Load: percentages are 0–100 and memory is in GiB (decision 0016).

@@ -116,6 +116,19 @@ type SkillDir struct {
 	Dir  string
 }
 
+// Carded is implemented by adapters that say what their agent can do and keeps to (decision 0267).
+type Carded interface {
+	Card() protocol.AgentCard
+}
+
+// CardOf is what a says of its agent: nothing, which is the careful answer to everything, when it says nothing.
+func CardOf(a Adapter) protocol.AgentCard {
+	if c, ok := a.(Carded); ok {
+		return c.Card()
+	}
+	return protocol.AgentCard{}
+}
+
 // PlanController is implemented by sessions that can enter and leave plan mode while running.
 type PlanController interface {
 	SetPlanMode(ctx context.Context, on bool) error
