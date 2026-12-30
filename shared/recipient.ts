@@ -11,7 +11,8 @@ type Recipient = { id: string; says: string; here?: boolean };
 
 export const led = (name: string) => (/^[!-~]/.test(name) ? ` ${name}` : name);
 // amid is a name within a Chinese sentence.
-export const amid = (name: string) => led(name) + (/[!-~]$/.test(name) ? ' ' : '');
+export const amid = (name: string) =>
+  led(name) + (/[!-~]$/.test(name) ? ' ' : '');
 
 // hostname leaves out the port: the same server is the same recipient.
 const hostname = (at: string | undefined): string =>
@@ -22,9 +23,7 @@ function recipient(p: ModelPick, place: PickPlace): Recipient {
   if (!p.provider_id) {
     const id = `login:${p.agent}`;
     // The user may have set a login to go elsewhere than to its maker (decision 0265).
-    const info = place.hosts[0]?.info?.agents?.find(
-      (a) => a.kind === p.agent,
-    );
+    const info = place.hosts[0]?.info?.agents?.find((a) => a.kind === p.agent);
     const set = info?.sends_to;
     if (set) return { id: hostname(set.to) || id, says: set.to ?? '' };
     return { id, says: info?.card?.company ?? '' };
@@ -48,7 +47,11 @@ function recipient(p: ModelPick, place: PickPlace): Recipient {
 }
 
 // goesTo is what the user is told of where a conversation goes with p, when that is not where it went with from.
-export function goesTo(p: ModelPick, from: ModelPick, place: PickPlace): Fact | null {
+export function goesTo(
+  p: ModelPick,
+  from: ModelPick,
+  place: PickPlace,
+): Fact | null {
   const to = recipient(p, place);
   const was = recipient(from, place);
   if (to.id === was.id) return null;
@@ -63,4 +66,3 @@ export function goesTo(p: ModelPick, from: ModelPick, place: PickPlace): Fact | 
     text: '，包括你贴过的内容',
   };
 }
-

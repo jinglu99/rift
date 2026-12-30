@@ -1,5 +1,10 @@
 import type { AgentHost } from './agentchoice';
-import { menuGroups, type ModelPick, type PickPlace, taskPick } from './agentpick';
+import {
+  menuGroups,
+  type ModelPick,
+  type PickPlace,
+  taskPick,
+} from './agentpick';
 import { bossy } from './bosses';
 import { amid, type Fact, goesTo, led } from './recipient';
 import { barred } from './sources';
@@ -198,10 +203,20 @@ function toAgent(task: Task, p: ModelPick, place: PickPlace): Way {
 
 // wayTo is what choosing p for a task comes to; limits are those of its bosses. They come first, and are only about p:
 // a task whose own model is outside can still be moved to one that is not.
-export function wayTo(task: Task, p: ModelPick, place: PickPlace, limits: Category[] = []): Way {
+export function wayTo(
+  task: Task,
+  p: ModelPick,
+  place: PickPlace,
+  limits: Category[] = [],
+): Way {
   const off = barred(p, task, limits, place);
   if (off)
-    return { go: 'no', title: off.short, note: off.note, category: off.category };
+    return {
+      go: 'no',
+      title: off.short,
+      note: off.note,
+      category: off.category,
+    };
   const t = taskPick(task);
   if (p.agent !== t.agent) return toAgent(task, p, place);
   if (!p.provider_id !== !t.provider_id)
@@ -244,7 +259,13 @@ export function others(
         (g) =>
           !g.host &&
           !barred(
-            { agent, host: '', provider_id: g.provider_id, model: '', effort: '' },
+            {
+              agent,
+              host: '',
+              provider_id: g.provider_id,
+              model: '',
+              effort: '',
+            },
             task,
             limits,
             place,
