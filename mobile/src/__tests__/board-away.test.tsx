@@ -213,7 +213,7 @@ it('does not say that there is nothing while no computer is known to it', async 
   await away(f);
   await settle();
   // Such as when the phone has no network as it starts.
-  await again({ devices: [] });
+  await again({ devices: [], serverOnline: false });
   expect(screen.getByRole('header', { name: '正在连接电脑' })).toBeTruthy();
   expect(screen.queryByText('还没有事')).toBeNull();
   expect(screen.getByText('会员等级怎么分')).toBeTruthy();
