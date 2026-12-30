@@ -272,6 +272,7 @@ func (m *Manager) approveHub(t *task, tool string, input map[string]any) {
 
 // AgentHub answers a tool that reaches other tasks, for the token's task: the owner's own, its agent here and running.
 func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.AgentHubRequest) (out string, err error) {
+	ctx = seenThrough(ctx, req.Action)
 	t := m.taskByToken(token)
 	if token == "" || t == nil {
 		return "", ErrAgentToken
