@@ -475,6 +475,7 @@ func TestADeviceThatCannotMakeAProjectSaysSo(t *testing.T) {
 	_, err = box.m.HubCall(context.Background(), "d_desk", call)
 	refused(t, "an ordinary task", err, "只有总管能新建项目")
 	call.ID, call.Caller.Role, n.Path = "3", protocol.RoleBoss, filepath.Join(box.home(t), "elsewhere")
+	call.Request = newOne(n)
 	_, err = box.m.HubCall(context.Background(), "d_desk", call)
 	refused(t, "somewhere else than box would", err, "和用户同意的位置不一样")
 	gone(t, dir)

@@ -167,12 +167,14 @@ test('a boss makes a project with one click and has work done in it at once', as
   // The list knows the project by its name, although it was not there when the list was read.
   await expect(
     taskGroup(page, '读书笔记').locator('.item').first(),
-  ).toContainText('记书名的网页', { timeout: 20_000 });
+  ).toContainText('做网页', { timeout: 20_000 });
 
   // There already: it says so instead of asking for a yes.
   fs.mkdirSync(path.join(path.dirname(made), 'taken'));
   await say(page, '[[rift create_project {"name":"taken"}]]');
-  await expect(page.getByText('已被拒绝')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('已被拒绝').first()).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(card).toHaveCount(0);
 });
 

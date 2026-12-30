@@ -834,6 +834,7 @@ export type HubAction =
   | 'ask_boss'
   | 'answer_boss'
   | 'make_boss'
+  | 'make_project'
   | 'clean';
 
 // A call of a tool with which an agent sees and reaches other tasks.
@@ -869,6 +870,7 @@ export type AgentHubRequest = {
   ask_id?: string;
   cannot?: boolean;
   boss?: NewBoss;
+  new_project?: NewProject;
   // Clean up what may go, all of it or only these; asked is for riftd to say.
   clean?: boolean;
   task_ids?: string[];
@@ -880,6 +882,15 @@ export type NewBoss = {
   name?: string;
   duty?: string;
   projects?: string[];
+};
+
+// An empty repository a boss makes for the user; path is for riftd to say.
+export type NewProject = {
+  name?: string;
+  folder?: string;
+  parent?: string;
+  note?: string;
+  path?: string;
 };
 
 // What the user's devices ask of each other for the agent of a task (decision 0208).
@@ -924,6 +935,9 @@ export type HubAnswer = {
   tools?: DeviceTools;
   // How many of the images sent along were taken; an older Rift takes none and does not say so.
   images?: number;
+  // The project that would be made, or was; taken says which one here goes by its name already.
+  project?: ProjectPlan;
+  taken?: string;
 };
 
 export type HubReport = {

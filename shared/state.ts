@@ -1079,6 +1079,7 @@ const stepKinds: [(tool: string) => boolean, (n: number) => string][] = [
   [(t) => t === 'WebFetch' || t === 'WebSearch', (n) => `访问 ${n} 次网页`],
   [(t) => t === 'Skill', (n) => `使用 ${n} 个技能`],
   [(t) => t === startTaskTool, (n) => `派出 ${n} 件事`],
+  [(t) => t === createProjectTool, (n) => `新建项目 ${n} 次`],
   [isHubTool, (n) => `和其他任务沟通 ${n} 次`],
 ];
 

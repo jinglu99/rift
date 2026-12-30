@@ -26,6 +26,8 @@ import {
   type DeviceTask,
   permissionTitle,
   requestDetail,
+  type Step,
+  stepsSummary,
   toolLabel,
 } from '../../shared/state';
 import { taskChoices } from '../../shared/taskmenu';
@@ -447,6 +449,9 @@ describe('what other tasks bring into a conversation', () => {
     expect(agreeText(createProjectTool)).toBe('建好它');
     expect(declineText(createProjectTool)).toBe('再改改');
     expect(answerInTask(ask)).toBe('去看看');
+    expect(stepsSummary([{ tool: createProjectTool } as Step])).toBe(
+      '新建项目 1 次',
+    );
     const text = requestDetail(ask, '');
     const drawn = renderToStaticMarkup(<NewProjectPlan plan={plan} />);
     for (const s of [plan.name, plan.place, '书房电脑', '小北', '不传']) {
