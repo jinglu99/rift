@@ -63,7 +63,7 @@ func TestAnotherAgentGoesOn(t *testing.T) {
 	to(protocol.AgentClaudeCode, "")
 	r.kill()
 	r.start()
-	if got := said("[[before]]"); !strings.Contains(got, "你离开这段对话以后") || !strings.Contains(got, "Antigravity：模型：") || strings.Contains(got, "第一件") {
+	if got := said("[[before]]"); !strings.Contains(got, "你离开这段对话以后") || !strings.Contains(got, "Antigravity：模型：") || !strings.Contains(got, "## 说过的话\n\n用户：[[before]]") {
 		t.Fatalf("told %q", got)
 	}
 	if got := said("[[recall]]"); !strings.Contains(got, "[[before]]") {

@@ -1635,7 +1635,7 @@ test('another agent goes on with a conversation, and the first comes back to it'
   await say('[[before]]');
   const back = page.locator('.say').filter({ hasText: '你离开这段对话以后' });
   await expect(back).toBeVisible();
-  await expect(back).not.toContainText('收到：第一件事');
+  await expect(back).toContainText(/说过的话\s*用户：\[\[before\]\]/);
 });
 
 test('a task shows its folder and the branch it is on now', async () => {
