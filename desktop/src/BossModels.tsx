@@ -17,6 +17,7 @@ import {
   widening,
   withSource,
 } from '../../shared/sources';
+import { passedOn, saysTo } from '../../shared/recipient';
 import { type DeviceTask, taskOf } from '../../shared/state';
 import type {
   AgentKind,
@@ -179,7 +180,13 @@ export function BossModels(props: {
                   <div className="gr-d">
                     {r.to && (
                       <>
-                        内容发给 <b>{r.to}</b>
+                        {passedOn(r.host) ? (
+                          saysTo(r.host)
+                        ) : (
+                          <>
+                            内容发给 <b>{r.to}</b>
+                          </>
+                        )}
                         {r.note && ' · '}
                       </>
                     )}

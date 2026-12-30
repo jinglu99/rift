@@ -1,6 +1,7 @@
 import { type AgentHost, modelLabel, modelsOf } from './agentchoice';
 import { agentName } from './format';
 import { forClaude, leftOut } from './providers';
+import { saysTo } from './recipient';
 import type {
   AgentKind,
   AgentPrefs,
@@ -284,7 +285,7 @@ export function taskPick(task: Task): ModelPick {
 export function loginNote(info: Info | null, agent: AgentKind): string {
   const to = info?.agents?.find((a) => a.kind === agent)?.sends_to;
   if (!to) return '';
-  return to.to ? `（内容发给 ${to.to}）` : '（不知道内容会发给谁）';
+  return to.to ? `（${saysTo(to.to)}）` : '（不知道内容会发给谁）';
 }
 
 export type PrefsGroup = {

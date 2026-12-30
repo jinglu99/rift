@@ -7,7 +7,7 @@ import {
 import { does, type OwnDevice } from './bosspage';
 import { agentName } from './format';
 import { leftOut } from './providers';
-import { goesTo } from './recipient';
+import { goesTo, passedOn, saysTo, theProgram } from './recipient';
 import type {
   AgentKind,
   Category,
@@ -84,7 +84,7 @@ const calledAt = (
     ? ''
     : host === UNKNOWN
       ? '（不知道内容会发给谁）'
-      : `（内容发给 ${host}）`);
+      : `（${saysTo(host)}）`);
 
 // allows is whether l lets a source be used; of one that is at another server now it says no until the user allows it
 // anew. Without a list of providers its server is not known. host is who gets what is said to a login (loginHost).
@@ -447,15 +447,17 @@ export function widening(
       no: '还是限制',
       note: NOTE(name),
     };
+  const via = passedOn(row.host) && theProgram(row.host);
+  const to = via ? via.gets : row.to || row.name;
   return {
     title: `让${name}也能用${after(row.label)}？`,
     body: [
       `打开后，${name}和它派出去的任务可以把`,
-      `对话、代码和图片发给${after(row.to || row.name)}`,
-      '。发出去的收不回来。',
+      `对话、代码和图片${via ? '交给' : '发给'}${after(to)}`,
+      `${via ? `，${via.then}` : ''}。发出去的收不回来。`,
     ],
     facts: [
-      ['发到', [row.to || row.name, row.note].filter(Boolean).join(' · ')],
+      ['发到', [to, via && via.then, row.note].filter(Boolean).join(' · ')],
       all,
       later,
     ],

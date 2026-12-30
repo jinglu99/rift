@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"regexp"
 	"slices"
 	"strings"
@@ -189,7 +190,21 @@ func (m *Manager) calledAt(s protocol.ModelSource, host string) string {
 	case host == protocol.UnknownHost:
 		return m.sourceName(s) + "（不知道内容会发给谁）"
 	}
+	if passedOn(host) {
+		return m.sourceName(s) + "（内容交给同一台设备上的转发程序，最后发给谁 Rift 不知道，" + host + "）"
+	}
 	return m.sourceName(s) + "（内容发给 " + host + "）"
+}
+
+// passedOn is whether host is on the device itself: a program there passes on what it gets, and to whom only that program
+// knows.
+func passedOn(host string) bool {
+	name, _, err := net.SplitHostPort(host)
+	if err != nil {
+		name = strings.Trim(host, "[]")
+	}
+	ip := net.ParseIP(name)
+	return name == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 // sourceName is what the user calls a source.

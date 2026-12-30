@@ -291,6 +291,52 @@ describe('which models a boss may use', () => {
     expect(reaches(said(), free)).toBe('ask');
   });
 
+  it('says of a program on the device that only it knows who gets it, still as a source of its own', () => {
+    const to = '127.0.0.1:8080';
+    const own = ownDevices(
+      [
+        device('d_mac', '办公 Mac', {
+          agents: [
+            {
+              kind: 'claude-code',
+              installed: true,
+              logged_in: true,
+              sends_to: { to },
+            },
+          ],
+        }),
+      ],
+      '',
+    );
+    const c = cat(limit([LOGIN]));
+    const [mine, program] = sourceRows({
+      c,
+      own,
+      providers: null,
+      boss: undefined,
+    });
+    expect([mine.host, mine.on, program.host, program.on]).toEqual([
+      '',
+      true,
+      to,
+      false,
+    ]);
+    expect(program.label).toBe(
+      `Claude Code 登录的账号（内容交给同一台设备上的转发程序，最后发给谁 Rift 不知道，${to}）`,
+    );
+    const w = widening(c, program, []);
+    expect(w.body.join('')).toContain(
+      `对话、代码和图片交给同一台设备上的转发程序（${to}），最后发给谁 Rift 不知道。发出去的收不回来。`,
+    );
+    expect(w.facts[0][1]).toBe(
+      `同一台设备上的转发程序（${to}） · 最后发给谁 Rift 不知道`,
+    );
+    expect(withSource(c.models!, program, true).sources).toContainEqual({
+      source: LOGIN,
+      host: to,
+    });
+  });
+
   it('tells apart who gets what a login is told on each device', () => {
     const sends = (to?: string) => ({
       agents: [

@@ -8,6 +8,7 @@ import {
   standing,
   withDevice,
 } from '@shared/bosspage';
+import { passedOn, saysTo } from '@shared/recipient';
 import { routes } from '@shared/routes';
 import {
   type ChoiceGroup,
@@ -219,7 +220,11 @@ function Models(props: {
               key={r.key}
               label={r.name}
               spoken={r.label}
-              note={[r.to && `发给 ${r.to}`, r.note, r.fixed && '不能关']
+              note={[
+                passedOn(r.host) ? saysTo(r.host) : r.to && `发给 ${r.to}`,
+                r.note,
+                r.fixed && '不能关',
+              ]
                 .filter(Boolean)
                 .join(' · ')}
               on={r.on}

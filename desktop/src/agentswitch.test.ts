@@ -78,9 +78,10 @@ const providers = {
     ['p_glm', '智谱', 'https://open.example.cn/api'],
     ['p_glm2', '智谱二', 'https://open.example.cn/v2'],
     ['p_ds', '深度', 'https://api.ds.example'],
-    ['p_local', '本地', 'http://127.0.0.1:11434'],
-  ].map(([id, name, base_url]) => ({
-    provider: { id, name, base_url, models: [] },
+    ['p_local', '本地', 'http://127.0.0.1:11434', 'local_model'],
+    ['p_gate', '网关', 'http://localhost:8080/v1', 'api_anthropic'],
+  ].map(([id, name, base_url, kind]) => ({
+    provider: { id, name, base_url, kind, models: [] },
   })),
 } as unknown as ProvidersView;
 
@@ -169,6 +170,31 @@ describe('wayTo another agent', () => {
         ),
       )[0],
     ).toBe('对话、改过的文件、权限档位都留着');
+  });
+
+  it('says that a program on the device passes it on, and that only that knows to whom', () => {
+    const back = (to: string) => {
+      const h = host();
+      h.info!.agents![0].sends_to = { to };
+      return says(
+        wayTo(task({ agent: 'agy' as AgentKind }), pick({}), place(h)),
+      )[0];
+    };
+    for (const at of ['127.0.0.1:8080', 'localhost:8080', '[::1]:8080'])
+      expect(back(at)).toBe(
+        `前面的对话会交给同一台设备上的转发程序（${at}），最后发给谁 Rift 不知道，包括你贴过的内容`,
+      );
+    // A name that only looks like it is somebody else.
+    expect(back('localhost.example.com')).toBe(
+      '前面的对话会发给 localhost.example.com，包括你贴过的内容',
+    );
+    const by = (provider_id: string) =>
+      says(wayTo(task(), pick({ provider_id }), place()))[0];
+    expect(by('p_gate')).toBe(
+      '前面的对话会交给同一台设备上的转发程序（localhost:8080），最后发给谁 Rift 不知道，包括你贴过的内容',
+    );
+    // A model that runs there does keep it there.
+    expect(by('p_local')).toBe('前面的对话留在那台设备上，不发到外面');
   });
 
   it('takes what a card leaves out as the careful answer', () => {

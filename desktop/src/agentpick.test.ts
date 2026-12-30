@@ -134,6 +134,9 @@ describe('who a login sends conversations to', () => {
     expect(titles(host({ to: 'gw.example.com' }))).toEqual([
       '这台电脑上登录的账号（内容发给 gw.example.com）',
     ]);
+    expect(titles(host({ to: '127.0.0.1:8080' }))).toEqual([
+      '这台电脑上登录的账号（内容交给同一台设备上的转发程序，最后发给谁 Rift 不知道，127.0.0.1:8080）',
+    ]);
     expect(titles(host({}))).toEqual([
       '这台电脑上登录的账号（不知道内容会发给谁）',
     ]);

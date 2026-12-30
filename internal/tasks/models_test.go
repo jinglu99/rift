@@ -686,6 +686,8 @@ func TestALoginGoesByWhoGetsIt(t *testing.T) {
 	}
 	r.login(elsewhere)
 	shut("somebody else", "（内容发给 models.elsewhere.example）不在小北的名单里")
+	r.login(&protocol.Recipient{To: "127.0.0.1:8080"})
+	shut("a program here", "（内容交给同一台设备上的转发程序，最后发给谁 Rift 不知道，127.0.0.1:8080）不在小北的名单里")
 	r.login(&protocol.Recipient{})
 	shut("not known", "（不知道内容会发给谁）不在小北的名单里")
 	r.login(nil)
@@ -708,6 +710,15 @@ func TestALoginGoesByWhoGetsIt(t *testing.T) {
 	r.login(nil)
 	if err := give(); err == nil || r.heard(loginSource) != was {
 		t.Errorf("only somebody else is allowed, not the maker: %v", err)
+	}
+}
+
+func TestAProgramOnTheDeviceIsKnownByItsAddress(t *testing.T) {
+	for host, want := range map[string]bool{"127.0.0.1:8080": true, "127.0.0.1": true, "localhost:80": true, "[::1]:80": true, "::1": true,
+		"localhost.example.com": false, "10.0.0.1:80": false, "models.example": false, "Amazon Bedrock": false, "": false, protocol.UnknownHost: false} {
+		if passedOn(host) != want {
+			t.Errorf("%q is taken for %v", host, !want)
+		}
 	}
 }
 
