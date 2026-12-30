@@ -179,6 +179,72 @@ func TestAProjectAddedMeanwhileReachesTheBoss(t *testing.T) {
 	}
 }
 
+// What changes while the boss is at something waits until it is done: nothing it says and nothing said to it is lost. A
+// device that comes and goes changes nothing.
+func TestNewsOfProjectsDoesNotDisturbTheBoss(t *testing.T) {
+	l := one(t, "desk", "box")
+	l.restart("desk")
+	d := l.devs["desk"]
+	ctx := context.Background()
+	d.m.surveyProjects()
+	sess := func() (s any) {
+		t.Helper()
+		d.lockBoss(t, func(x *task) { s = x.sess })
+		return s
+	}
+	turns := func() int { return len(find(d.events(t, d.boss.ID), protocol.EventTurnDone)) }
+	say := func(text string) {
+		t.Helper()
+		n := turns()
+		d.send(t, d.boss.ID, text)
+		eventuallyTrue(t, "it answers "+text, func() bool { return turns() == n+1 })
+		d.wait(t, d.boss.ID, protocol.TaskIdle)
+	}
+	say("先认识一下")
+	before := sess()
+	for range 5 {
+		l.set(l.off, "box", true)
+		d.m.surveyProjects()
+		say("在吗")
+		l.set(l.off, "box", false)
+		d.m.askProjects(ctx, "work", 0)
+		say("好")
+	}
+	if sess() != before {
+		t.Fatal("a device that comes and goes had it begin anew")
+	}
+
+	n := turns()
+	d.send(t, d.boss.ID, "[[slow 1500]]")
+	d.wait(t, d.boss.ID, protocol.TaskRunning)
+	l.project("box", "junction", junctionRepo, "work")
+	d.m.askProjects(ctx, "work", 0)
+	if r, err := d.m.Send(ctx, d.boss.ID, protocol.SendMessageRequest{Text: "排着的这句", ClientMsgID: "queued", Mode: protocol.SendQueue}); err != nil || r.Queued == nil {
+		t.Fatalf("it does not wait its turn: %+v %v", r, err)
+	}
+	if sess() != before || turns() != n {
+		t.Error("it was disturbed in the middle of a turn")
+	}
+	eventuallyTrue(t, "it is done with both", func() bool { return turns() == n+2 })
+	d.wait(t, d.boss.ID, protocol.TaskIdle)
+	after := sess()
+	if after == before || !strings.Contains(l.guide("desk", d.boss.ID), "- junction") {
+		t.Error("what waited did not go to one that knows of junction")
+	}
+	for _, ev := range d.events(t, d.boss.ID) {
+		if ev.Type == protocol.EventError || ev.Type == protocol.EventStatus && (ev.Status == protocol.TaskInterrupted || ev.Status == protocol.TaskError) {
+			t.Errorf("it was cut off: %+v", ev)
+		}
+	}
+	say("[[history]]")
+	if last := lastAnswer(d.events(t, d.boss.ID)); !strings.Contains(last, "先认识一下") || !strings.Contains(last, "排着的这句") {
+		t.Errorf("it forgot what was said: %q", last)
+	}
+	if sess() != after {
+		t.Error("it began anew more than once")
+	}
+}
+
 func TestAProjectOnlyElsewhereIsFoundByItsName(t *testing.T) {
 	l := one(t, "desk", "box", "rack")
 	l.restart("desk")
@@ -309,6 +375,15 @@ func TestOnlyWhatABossMayKnowIsTold(t *testing.T) {
 	l.limit("d_desk", "d_box")
 	_, err = box.m.HubCall(ctx, "d_rack", ask)
 	refused(t, "a device that may not do its work", err, "不能接触")
+	// The one its boss lives on cannot be taken out here, but box may hear of such a rule from another device.
+	said := l.said("box")
+	i := slices.IndexFunc(said.Rules, func(r protocol.CategoryRule) bool { return r.ID == "work" })
+	said.Rules[i].N, said.Rules[i].Devices = said.Rules[i].N+1, []string{"d_box"}
+	if _, err := box.cats.Merge(said); err != nil {
+		t.Fatal(err)
+	}
+	_, err = box.m.HubCall(ctx, "d_desk", ask)
+	refused(t, "the device the boss lives on once it may not", err, "不能接触")
 	l.limit("d_desk")
 	_, err = box.m.HubCall(ctx, "d_desk", ask)
 	refused(t, "on a device that may not", err, "只能在")
