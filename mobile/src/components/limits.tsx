@@ -6,7 +6,7 @@ import type { DeviceTask } from '@shared/state';
 import type { Category } from '@shared/types';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
@@ -31,6 +31,8 @@ function LimitCard(props: {
   const c = usePalette();
   const [busy, setBusy] = useState(false);
   const { next } = props;
+  // Lying on its side a phone has no room for them one above the other and what is typed.
+  const beside = useWindowDimensions().height < 480;
   return (
     <View
       accessibilityLabel={props.title}
@@ -53,19 +55,26 @@ function LimitCard(props: {
           {props.text}
         </Text>
       )}
-      {next && (
+      <View style={beside ? styles.beside : styles.stacked}>
+        {next && (
+          <Button
+            label={next.label}
+            primary
+            busy={busy}
+            disabled={next.disabled}
+            onPress={() => {
+              setBusy(true);
+              void next.go().finally(() => setBusy(false));
+            }}
+            style={beside && styles.more}
+          />
+        )}
         <Button
-          label={next.label}
-          primary
-          busy={busy}
-          disabled={next.disabled}
-          onPress={() => {
-            setBusy(true);
-            void next.go().finally(() => setBusy(false));
-          }}
+          label="去改名单"
+          onPress={() => toLimit(props.category)}
+          style={beside && styles.less}
         />
-      )}
-      <Button label="去改名单" onPress={() => toLimit(props.category)} />
+      </View>
     </View>
   );
 }
@@ -146,8 +155,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingVertical: 14,
   },
-  docked: { marginTop: space.xs },
+  docked: {
+    marginTop: space.xs,
+    marginHorizontal: space.lg,
+    marginBottom: space.sm,
+  },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   title: { flex: 1, fontSize: 16, lineHeight: 23, fontWeight: '600' },
   text: { fontSize: 15, lineHeight: 22 },
+  stacked: { gap: space.sm },
+  beside: { flexDirection: 'row-reverse', gap: space.sm },
+  more: { flex: 2 },
+  less: { flex: 1 },
 });
