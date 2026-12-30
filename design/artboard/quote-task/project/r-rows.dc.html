@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>哪些能引用</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/consent.css">
+<link rel="stylesheet" href="./css/tasks.css">
+<link rel="stylesheet" href="./css/quote.css">
+<link rel="stylesheet" href="./css/new.css">
+<link rel="stylesheet" href="./css/said.css">
+<link rel="stylesheet" href="./css/panel.css">
+<link rel="stylesheet" href="./css/new2.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 1000px; height: 480px; margin: 0; overflow: hidden; }
+</style>
+</helmet>
+<div style="--chat-size: 14px; --chat-width: 720px; --zoom: 1; position: relative; width: 1000px; height: 480px"><div class="stage"><h2 class="big">哪些任务有引用</h2><table class="tbl"><tr><th>哪种</th><th>有没有</th></tr><tr><td>等你的、在做的、停下的</td><td>有</td></tr><tr><td>别的设备上的、单独聊里派的</td><td>有，写明在哪台设备、哪段单独聊</td></tr><tr><td>设备离线的</td><td>有，状态写“离线”，用最后一次知道的样子</td></tr><tr><td>已完成、刚结束的</td><td>有，点开那一行就看得到</td></tr><tr><td>更早结束的</td><td>列表里没有，打 @ 接着打名字能找到</td></tr><tr><td>单独聊本身</td><td>没有。要带上一段对话，用现有的“引用整个对话”</td></tr><tr><td>还没开工的</td><td>没有。还没有任务可以指，以后再说</td></tr></table></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":480}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
