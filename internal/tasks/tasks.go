@@ -285,8 +285,10 @@ type task struct {
 	pumped  chan struct{}
 	started bool // the agent was sent something, so later starts resume its conversation if it has one; see hasBegun
 	// anew is set when it had none, and unsaid is what was said without getting there, until the next message.
-	anew    bool
-	unsaid  []protocol.Event
+	anew   bool
+	unsaid []protocol.Event
+	// copied is set when the conversation it was to begin from is already in its own; see Manager.copied.
+	copied  bool
 	pending map[string]pendingReq
 	always  []string
 	turnErr string
@@ -1264,9 +1266,10 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if err != nil {
 		return nil, nil, err
 	}
-	t.anew, t.unsaid = false, nil
+	t.anew, t.unsaid, t.copied = false, nil, false
+	id := t.t.AgentSessionID
 	if resume {
-		if resume, err = m.hasBegun(ctx, t, ad, spec); err != nil {
+		if resume, err = m.hasBegun(ctx, t, ad, &spec); err != nil {
 			release()
 			return nil, nil, err
 		}
@@ -1283,6 +1286,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 		return nil, nil, err
 	}
 	switch {
+	case t.copied:
 	// A rewind to the first turn starts the conversation over.
 	case from != "" && at == "":
 		spec.Resume = false
@@ -1298,7 +1302,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	t.forking = from != ""
 	m.noteSkipped(ctx, t, spec.Extensions)
 	m.noteMemory(ctx, t, !resume)
-	if adoptSessionID(t, sess) || spec.AgentHome != home {
+	if adoptSessionID(t, sess) || spec.AgentHome != home || t.t.AgentSessionID != id {
 		if err := m.saveTask(ctx, t); err != nil {
 			_ = sess.Close()
 			release()
@@ -1963,8 +1967,9 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		// What was approved for a command that never got to saving must not serve a later one.
 		t.envSaveOK = nil
 		t.projectOK, t.looking = nil, nil
-		// The agent has written the fork's own conversation by now; later starts resume it.
-		if t.forking {
+		// The agent has written the fork's own conversation by now; later starts resume it. A turn that broke down before
+		// it said anything may not have got that far: the next start looks.
+		if t.forking && (!ev.IsError || ev.AgentMsgID != "") {
 			if err := m.opt.Store.ClearPendingFork(ctx, t.t.ID); err != nil {
 				return err
 			}

@@ -632,9 +632,33 @@ func TestForkSession(t *testing.T) {
 
 	bad := start(t, home, agent.SessionSpec{SessionID: "forked2", ForkFrom: "orig", ForkAt: "no-such-message"})
 	send(t, bad, "hi")
-	if evs := untilClosed(t, bad, 10*time.Second); !strings.Contains(fmt.Sprint(evs), "Claude Code 意外退出") {
+	if evs := untilClosed(t, bad, 10*time.Second); !saysLost(evs) {
 		t.Fatalf("unknown fork point: %+v", evs)
 	}
+	for _, spec := range []agent.SessionSpec{{SessionID: "forked3", ForkFrom: "gone", ForkAt: ids[1]}, {SessionID: "gone", Resume: true}} {
+		gone := start(t, home, spec)
+		send(t, gone, "hi")
+		if evs := untilClosed(t, gone, 10*time.Second); !saysLost(evs) {
+			t.Fatalf("%+v: %+v", spec, evs)
+		}
+	}
+	// An id that is taken is refused, and says nothing about a conversation.
+	taken := start(t, home, agent.SessionSpec{SessionID: "forked", ForkFrom: "orig", ForkAt: ids[1]})
+	send(t, taken, "hi")
+	if evs := untilClosed(t, taken, 10*time.Second); !strings.Contains(fmt.Sprint(evs), "Claude Code 意外退出") || saysLost(evs) {
+		t.Fatalf("taken id: %+v", evs)
+	}
+}
+
+// saysLost is whether evs are the one error that tells of a conversation that is gone, and the end of the turn.
+func saysLost(evs []protocol.Event) bool {
+	var said []protocol.Event
+	for _, ev := range evs {
+		if ev.Type == protocol.EventError || ev.Type == protocol.EventTurnDone {
+			said = append(said, ev)
+		}
+	}
+	return len(said) == 2 && said[0].Text == lostText && said[1].Type == protocol.EventTurnDone && said[1].IsError && said[1].AgentMsgID == ""
 }
 
 // The conversation on disk holds a turn by the time its end is reported: a client may close the CLI or fork from

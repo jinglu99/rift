@@ -3,6 +3,7 @@ package claude
 import (
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"rift/internal/policy"
@@ -21,6 +22,7 @@ type message struct {
 	Error           string          `json:"error"`
 	IsError         bool            `json:"is_error"`
 	Result          string          `json:"result"`
+	Errors          []string        `json:"errors"`
 	TotalCostUSD    float64         `json:"total_cost_usd"`
 	SessionID       string          `json:"session_id"`
 	UUID            string          `json:"uuid"`
@@ -190,6 +192,10 @@ func parseMessage(m message, line []byte, customProvider bool) []protocol.Event 
 		if m.IsError {
 			ev.Text = m.Result
 		}
+		if m.IsError && slices.ContainsFunc(m.Errors, recordLost) {
+			ev.Text = lostText
+			return []protocol.Event{{Type: protocol.EventError, Text: lostText}, ev}
+		}
 		return []protocol.Event{ev}
 	case "control_request":
 		var r permissionRequest
@@ -296,6 +302,15 @@ func resultImages(raw json.RawMessage) []protocol.InlineImage {
 		out = append(out, protocol.InlineImage{MIME: p.Source.MediaType, Data: data})
 	}
 	return out
+}
+
+// lostText is told each time a message is sent to a conversation that is gone, or whose beginning is.
+const lostText = "找不到这段对话之前的记录，接不上前面的内容，所以这条消息没有处理。记录可能被 Claude Code 清理了，或者换了存放位置。找回来以后再发一条就能接着说；找不回来就请新开一个，把需要的背景重新告诉它。"
+
+// recordLost is whether Claude Code could not start because of why: the conversation is not there, or not the message
+// it was to go on after.
+func recordLost(why string) bool {
+	return strings.HasPrefix(why, "No conversation found with session ID") || strings.HasPrefix(why, "No message found with message.uuid")
 }
 
 func errorText(code string, blocks []contentBlock, customProvider bool) string {
