@@ -84,16 +84,17 @@ test('what a boss has to check is apart from what goes on, and what was not done
     await box.press('Enter');
   };
   // Its conversation is called what it was told; the line about it goes by its title on the board.
-  const give = async (title: string, text: string) => {
+  const give = async (title: string, text: string, told: string | RegExp) => {
     await say(
       `[[rift start_task ${JSON.stringify({ text, title, project: 'proj' })}]]`,
     );
-    await expect(
-      page.getByRole('button', { name: `「${title}」这一轮做完了` }),
-    ).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: told })).toBeVisible({
+      timeout: 20_000,
+    });
   };
-  await give('登录不再掉线', '[[edit login.go package x]]');
-  await give('比较三种登录方式', '查一下');
+  // What its boss has to check asks nothing of the user: it is a line of progress (decision 0290).
+  await give('登录不再掉线', '[[edit login.go package x]]', /^进展/);
+  await give('比较三种登录方式', '查一下', '「比较三种登录方式」这一轮做完了');
 
   await page.getByRole('button', { name: /^任务板/ }).click();
   const board = page.getByRole('main', { name: '任务板' });
