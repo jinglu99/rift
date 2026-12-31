@@ -57,10 +57,11 @@ func (r *riftd) uninterrupted(id string) {
 	}
 }
 
+// toldBy is every result of child that boss was given.
 func (r *riftd) toldBy(boss, child string) (told []protocol.MessageFrom) {
 	for _, ev := range r.events(boss) {
 		for _, f := range ev.From {
-			if f.TaskID == child {
+			if ev.Type == protocol.EventUserMessage && f.TaskID == child {
 				told = append(told, f)
 			}
 		}
@@ -109,6 +110,47 @@ func TestAKillRightAfterATurnEnded(t *testing.T) {
 	r.uninterrupted(boss.ID)
 	if n := len(r.toldBy(boss.ID, child)); n != 1 {
 		t.Errorf("told %d times", n)
+	}
+}
+
+// What waits in line for the place of a piece of work begins once that has ended, and only once.
+func TestTheLineMovesAfterAKillRightAfterATurnEnded(t *testing.T) {
+	r := newRiftd(t)
+	r.addProject()
+	var projects []protocol.Project
+	r.do("GET", "/v1/projects", nil, &projects)
+	one := 1
+	if code := r.do("PUT", "/v1/categories/work", protocol.CategoryChange{Projects: &[]string{projects[0].Path}, Ways: &protocol.WaysChange{Hands: &one}}, nil); code != 200 {
+		t.Fatalf("set up work: %d", code)
+	}
+	var boss protocol.Task
+	if code := r.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+		t.Fatalf("start the boss: %d", code)
+	}
+	children := func() (out []protocol.Task) {
+		var all []protocol.Task
+		r.do("GET", "/v1/tasks", nil, &all)
+		return slices.DeleteFunc(all, func(x protocol.Task) bool { return x.ParentTaskID != boss.ID })
+	}
+	r.say(boss.ID, `[[rifts [["start_task",{"text":"[[slow 3000]]","title":"首页加速","project":"proj"}],["start_task",{"text":"写会员页","title":"会员年付","project":"proj"}]]]]`)
+	r.answered(boss.ID, 1)
+	first := children()
+	if len(first) != 1 {
+		t.Fatalf("%d begun with room for one", len(first))
+	}
+	r.goneHalfway(first[0].ID, func() {})
+	r.uninterrupted(first[0].ID)
+	eventually(t, "the next one begins and is done", func() bool {
+		now := children()
+		return len(now) == 2 && !slices.ContainsFunc(now, func(x protocol.Task) bool { return x.Status != protocol.TaskIdle })
+	})
+	eventually(t, "the boss hears of both", func() bool {
+		return !slices.ContainsFunc(children(), func(x protocol.Task) bool { return len(r.toldBy(boss.ID, x.ID)) != 1 })
+	})
+	r.wait(boss.ID, protocol.TaskIdle)
+	var list protocol.TodoList
+	if r.do("GET", "/v1/todos", nil, &list); len(list.Hands) != 1 || len(list.Hands[0].Busy) != 0 || list.Hands[0].Waiting != 0 || len(children()) != 2 {
+		t.Errorf("%+v, %d begun", list.Hands, len(children()))
 	}
 }
 

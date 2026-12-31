@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/store"
 )
 
 // halfway is where riftd is gone while it writes down that a turn ended: after the end itself, or after that the task is
@@ -164,6 +165,8 @@ func TestAQueueTheUserStoppedStaysAfterATurnThatJustEnded(t *testing.T) {
 func TestWhatHadNotEndedStaysCutOff(t *testing.T) {
 	call := protocol.Event{Type: protocol.EventToolCall, Tool: "Read", ToolUseID: "u1"}
 	result := protocol.Event{Type: protocol.EventToolResult, ToolUseID: "u1"}
+	behind := protocol.Event{Type: protocol.EventTaskStarted, ToolUseID: "u1", AgentTaskID: "a1", Background: true}
+	over := protocol.Event{Type: protocol.EventTaskFinished, ToolUseID: "u1", AgentTaskID: "a1", StepStatus: protocol.StepCompleted}
 	inner := goodEnd
 	inner.ParentToolUseID = "u1"
 	for _, c := range []struct {
@@ -180,6 +183,8 @@ func TestWhatHadNotEndedStaysCutOff(t *testing.T) {
 		{name: "it failed without saying so in the end", evs: []protocol.Event{says, apiError, goodEnd}, cut: true},
 		{name: "it had not seen what was said last", before: []protocol.Event{says}, into: true, evs: []protocol.Event{says, goodEnd}, cut: true},
 		{name: "it had seen that", before: []protocol.Event{call}, into: true, evs: []protocol.Event{result, says, goodEnd}},
+		{name: "a command of it goes on in the background", evs: []protocol.Event{call, behind, result, says, goodEnd}, cut: true},
+		{name: "that command is over", evs: []protocol.Event{call, behind, result, over, says, goodEnd}},
 		{name: "it ended without a word", evs: []protocol.Event{goodEnd}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -192,6 +197,9 @@ func TestWhatHadNotEndedStaysCutOff(t *testing.T) {
 			s.goneAt(t, halfway["the end is written down"], task.ID, c.evs...)
 			if c.cut {
 				s.isCut(t, task.ID)
+				if got := s.goOn(t, s.now(t, task.ID)); got.Status != protocol.TaskRunning || !strings.Contains(s.ad.last().told(), "重启") {
+					t.Fatalf("it does not go on: %+v, told %q", got, s.ad.last().told())
+				}
 			} else {
 				s.rests(t, task.ID)
 			}
@@ -209,6 +217,53 @@ func TestAFailureThatWasJustWrittenDownIsKept(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	if q, paused := s.lastQueue(t, task.ID); len(q) != 1 || !paused {
+		t.Fatalf("queue %q paused %v", q, paused)
+	}
+}
+
+// What the user or a boss stopped stays stopped, however the agent ends that turn.
+func TestAStopThatWasJustThroughIsNoEnd(t *testing.T) {
+	for name, by := range map[string]store.Stop{"the user": {}, "a boss": {ByTask: "t_boss", Title: "小北"}} {
+		for how, end := range map[string]protocol.Event{"an error": badEnd, "no error": goodEnd} {
+			t.Run(name+", with "+how, func(t *testing.T) {
+				eachHalfway(t, func(t *testing.T, at string) {
+					s := newSleeper(t)
+					task := s.create(t, protocol.PermissionAuto, "做")
+					s.enqueue(t, task.ID, "先留着")
+					if err := s.m.Interrupt(context.Background(), task.ID); err != nil {
+						t.Fatal(err)
+					}
+					if by.ByTask != "" {
+						if err := s.st.SetStop(context.Background(), task.ID, by); err != nil {
+							t.Fatal(err)
+						}
+					}
+					s.goneAt(t, at, task.ID, says, end)
+					if got := s.now(t, task.ID); got.Status != protocol.TaskInterrupted || got.CutOff != nil || got.LastError != stopWord(by) {
+						t.Fatalf("%+v", got)
+					}
+					time.Sleep(50 * time.Millisecond)
+					if q, paused := s.lastQueue(t, task.ID); len(q) != 1 || !paused || len(s.userTexts(t, task.ID)) != 1 {
+						t.Fatalf("queue %q paused %v", q, paused)
+					}
+				})
+			})
+		}
+	}
+}
+
+// The next turn is cut off although the one before it ended.
+func TestTheTurnAfterOneThatEndedIsCutOff(t *testing.T) {
+	s := newSleeper(t)
+	task := s.create(t, protocol.PermissionAuto, "做")
+	s.enqueue(t, task.ID, "然后写说明")
+	s.enqueue(t, task.ID, "再检查")
+	s.say(t, task.ID, says, goodEnd)
+	eventuallyTrue(t, "the next one is sent", func() bool { return len(s.userTexts(t, task.ID)) == 2 })
+	s.goneAt(t, halfway["the end is written down"], task.ID, says)
+	s.isCut(t, task.ID)
+	time.Sleep(50 * time.Millisecond)
+	if q, paused := s.lastQueue(t, task.ID); !slices.Equal(q, []string{"再检查"}) || !paused || len(s.userTexts(t, task.ID)) != 2 {
 		t.Fatalf("queue %q paused %v", q, paused)
 	}
 }

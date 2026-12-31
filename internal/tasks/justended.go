@@ -39,7 +39,7 @@ func howItEnded(evs []protocol.Event, kind protocol.AgentKind) (end ending, ok b
 			end.told = true
 		case protocol.EventTurnDone:
 			end.status = protocol.TaskIdle
-			return end, !ev.IsError && heardAll(evs[:i], kind)
+			return end, !ev.IsError && heardAll(evs[:i], kind) && !leftRunning(evs)
 		}
 	}
 	return ending{}, false
@@ -64,6 +64,21 @@ func heardAll(evs []protocol.Event, kind protocol.AgentKind) bool {
 		}
 	}
 	return true
+}
+
+// leftRunning is whether something was still running in the background as evs end. It went with riftd, and the agent will
+// not be woken by its end.
+func leftRunning(evs []protocol.Event) bool {
+	runs := map[string]bool{}
+	for _, ev := range evs {
+		switch {
+		case ev.Type == protocol.EventTaskStarted && ev.Background:
+			runs[ev.ToolUseID] = true
+		case ev.Type == protocol.EventTaskFinished:
+			delete(runs, ev.ToolUseID)
+		}
+	}
+	return len(runs) > 0
 }
 
 // beginsTurn is whether a message that comes after evs begins a turn, rather than being said into one.
