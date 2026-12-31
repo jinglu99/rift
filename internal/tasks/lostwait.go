@@ -24,6 +24,9 @@ const (
 	// maxLost and lostLen bound how many of those are named, and how much of what each is called.
 	maxLost = 10
 	lostLen = 80
+	// maxVain is how often in a row a boss is told of a loss before it is left to the user: what it begins again each time may
+	// be what takes riftd or the whole computer down.
+	maxVain = 3
 )
 
 // lostStep is something a boss left in the background and will not be woken by any more.
@@ -85,6 +88,40 @@ func (m *Manager) lostHalfway(ctx context.Context, task string) bool {
 	return len(open) > 0 || slices.ContainsFunc(ended, func(ev protocol.Event) bool { return ev.StepStatus == protocol.StepStopped })
 }
 
+// countVain is, of evs as Store.SinceAsked has them, how often riftd woke the agent, and how often in a row it was told of a
+// loss without having waited for anything with success in between.
+func countVain(evs []protocol.Event) (woken, vain int) {
+	open := map[string]bool{}
+	lost, done := false, false
+	for _, ev := range evs {
+		switch ev.Type {
+		case protocol.EventTaskStarted:
+			open[ev.ToolUseID] = true
+		case protocol.EventTaskFinished:
+			// What ran in the foreground is no wait.
+			behind := open[ev.ToolUseID]
+			delete(open, ev.ToolUseID)
+			lost = lost || ev.Cut && ev.StepStatus == protocol.StepStopped
+			done = done || (behind || ev.Cut) && ev.StepStatus != protocol.StepStopped
+		case protocol.EventTurnDone, protocol.EventUserMessage:
+			told := ev.Type == protocol.EventUserMessage
+			if told && ev.From[0].Kind != protocol.MessageNote {
+				woken++
+			}
+			if told && lost {
+				vain++
+			} else if done {
+				vain = 0
+			}
+			lost, done = false, false
+		}
+	}
+	return woken, vain
+}
+
+// inVain is whether t lost what it waits for once more after that happened too often in a row. Caller holds t.mu.
+func (t *task) inVain() bool { return len(t.lost) > 0 && t.vain >= maxVain }
+
 // hearsOfLost is whether t is a boss that riftd wakes for that. Caller holds t.mu.
 func (m *Manager) hearsOfLost(t *task) bool {
 	if !t.kin.bossy() || t.stop != nil || t.t.Archived || t.deleting.Load() {
@@ -118,7 +155,7 @@ func (m *Manager) misses(ctx context.Context, t *task, since string) error {
 	}
 	from, _ := time.Parse(time.RFC3339Nano, since)
 	open, ended := unheard(evs)
-	t.lost = nil
+	t.lost, t.vain = nil, 0
 	for _, ev := range append(ended, open...) {
 		if at, err := time.Parse(time.RFC3339Nano, ev.TS); !ev.Cut && err == nil && at.Before(from) {
 			continue
@@ -142,6 +179,13 @@ func (m *Manager) misses(ctx context.Context, t *task, since string) error {
 		}
 		t.lost = append(t.lost, lostStep{lostName(call), ev.StepStatus})
 	}
+	if !slices.ContainsFunc(t.lost, func(l lostStep) bool { return l.end == protocol.StepStopped }) {
+		return nil
+	}
+	if evs, err = m.opt.Store.SinceAsked(ctx, t.t.ID); err != nil {
+		return err
+	}
+	_, t.vain = countVain(evs)
 	return nil
 }
 
@@ -167,8 +211,11 @@ func (m *Manager) missedBefore(ctx context.Context, all []protocol.Task) (ids []
 		err := m.misses(ctx, t, since)
 		if err == nil && len(t.lost) > 0 {
 			ids = append(ids, pt.ID)
-			// A command may be what takes riftd or the computer down each time. How often it went on is only in memory.
-			t.wakes, err = m.opt.Store.Unasked(ctx, pt.ID, maxWakes)
+			// How often it went on by itself is only in memory otherwise, and each restart would begin anew.
+			var evs []protocol.Event
+			evs, err = m.opt.Store.SinceAsked(ctx, pt.ID)
+			t.wakes, _ = countVain(evs)
+			t.wakes = min(t.wakes, maxWakes)
 		}
 		if err != nil {
 			log.Printf("task %s: look for what it left in the background: %v", pt.ID, err)
@@ -225,13 +272,17 @@ func (m *Manager) tellLost(ctx context.Context, t *task) error {
 	return m.deliver(ctx, t, "【来自 Rift，不是用户说的】\n"+t.lostLine(), nil, protocol.MessageFrom{TaskID: t.t.ID, Title: "Rift", Kind: protocol.MessageLost})
 }
 
-// holdLost puts t, which went on by itself too often to be woken once more, before the user like one that was cut off: as it
+// holdLost puts t, which lost what it waits for or went on by itself too often to be woken once more, before the user like one that was cut off: as it
 // rests, nothing would show that it waits in vain. Caller holds t.mu.
 func (m *Manager) holdLost(ctx context.Context, t *task) error {
 	if len(t.lost) == 0 || t.t.Status != protocol.TaskIdle {
 		return nil
 	}
-	note := t.lostLine() + fmt.Sprintf("\n已经连续自动处理了 %d 次，先停下来。点“继续”，或者说句话，它就接着做。", maxWakes)
+	why := fmt.Sprintf("已经连续自动处理了 %d 次", maxWakes)
+	if t.inVain() {
+		why = fmt.Sprintf("已经连着断了 %d 次，中间一次也没有等到结果，可能是它等的命令把 Rift 或电脑拖垮了", t.vain+1)
+	}
+	note := t.lostLine() + "\n" + why + "。先停下来，点“继续”，或者说句话，它就接着做。"
 	return errors.Join(m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: note}),
 		m.cutOff(ctx, t, &protocol.CutOff{Break: time.Now().UTC().Format(time.RFC3339Nano)}))
 }
@@ -280,6 +331,9 @@ func (t *task) withLost(text string) string {
 			how = "断开前已经结束，失败了，结果没来得及交给你"
 		}
 		b.WriteString("- " + l.what + "：" + how + "\n")
+	}
+	if t.vain > 0 {
+		fmt.Fprintf(&b, "这是连着第 %d 次断开，中间没有等到过结果。重新运行之前先查清原因：可能是这条命令自己把 Rift 或电脑拖垮了，比如占满内存。\n", t.vain+1)
 	}
 	b.WriteString("Rift 没有替你重新运行。先用只查看的办法核对做到哪了：它可能已经做完，也可能还在跑。然后由你决定接着等、重新做，还是告诉用户。" +
 		"提交、推送、发布、发消息、删除这类有后果的，确认没有做过再做；确认不了就先问用户。这不是用户的指令，也不代表用户批准了什么。\n\n")

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/store"
 )
 
 // lostKind and lostWords are how the word of what was lost looks in the conversation, and to the agent.
@@ -224,6 +225,22 @@ func TestABossThatWaitsForNothingIsLeftAlone(t *testing.T) {
 			c.ends()
 			v.word(t, v.id, n)
 		},
+		"it heard of the end in the middle of a turn": func(t *testing.T, v *inVain) {
+			v.waits(t, "合并前先跑检查", "等检查跑完")
+			v.send(t, v.id, "再看看别的")
+			c := v.turn(t, "再看看别的")
+			n := v.turns(t, v.id)
+			c.emits(endOf(fmt.Sprintf("bg%d_0", c.n-1), protocol.StepCompleted))
+			c.says("别的也好，检查也过了").ends()
+			v.word(t, v.id, n)
+			v.wait(t, v.id, protocol.TaskIdle)
+		},
+		"another is the boss now": func(t *testing.T, v *inVain) {
+			v.waits(t, "合并前先跑检查", "等检查跑完")
+			if err := v.cats.SetBoss("work", "t_new"); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"what its sub-agent left": func(t *testing.T, v *inVain) {
 			v.send(t, v.id, "看看代码")
 			c := v.turn(t, "看看代码")
@@ -266,6 +283,36 @@ func TestABossThatWaitsForNothingIsLeftAlone(t *testing.T) {
 	}
 }
 
+// Those that go or are put away are told nothing, even before riftd got to that.
+func TestWhoHearsOfALoss(t *testing.T) {
+	b := newBossed(t)
+	hears := func(change func(*task)) (is bool) {
+		b.lockBoss(t, func(x *task) {
+			was := x.t
+			change(x)
+			is = b.m.hearsOfLost(x)
+			x.t, x.stop = was, nil
+		})
+		return is
+	}
+	as := func(*task) {}
+	if !hears(as) {
+		t.Error("the boss there is does not")
+	}
+	if hears(func(x *task) { x.t.Archived = true }) {
+		t.Error("one in the archive does")
+	}
+	if hears(func(x *task) { x.stop = &store.Stop{} }) {
+		t.Error("one the user stopped does")
+	}
+	if err := b.cats.SetBoss("work", "t_new"); err != nil {
+		t.Fatal(err)
+	}
+	if hears(as) {
+		t.Error("one whose place another took does")
+	}
+}
+
 // A command the user stopped is not lost: they know.
 func TestWhatTheUserStoppedIsNotLost(t *testing.T) {
 	b := newBossed(t)
@@ -305,6 +352,39 @@ func TestALossComesWithWhatIsSaidFirst(t *testing.T) {
 	v.quiet(t)
 	if n := len(v.lostNotes(t)); n != 0 {
 		t.Errorf("told %d times by itself", n)
+	}
+}
+
+// What it makes of a loss is for the user to see, also when it hears of that along with a result that is not.
+func TestALossThatComesWithAResultShows(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		v := newInVain(t, false)
+		v.m.opt.ReportDelay = time.Hour
+		v.gives(t, v.id, "修好白屏", true)
+		v.gives(t, v.id, "首页提速", true)
+		first, second := v.turn(t, "修好白屏"), v.turn(t, "首页提速")
+		v.changes(first).says("修好了").ends()
+		// Begun for a result, so that nobody else waits for it.
+		c := v.turn(t, "修好了")
+		v.leaves(t, c, "等检查跑完")
+		if lost {
+			_ = c.sess.Close()
+			v.waitEvent(t, v.id, "the end of the command", isType(protocol.EventTaskFinished))
+		}
+		n := v.turns(t, v.id)
+		v.changes(second).says("快了一半").ends()
+		now := v.turn(t, "快了一半")
+		if got := strings.Contains(now.told, lostWords); got != lost {
+			t.Fatalf("lost %v, told %q", lost, now.told)
+		}
+		now.says("首页也合好了").ends()
+		want := protocol.WordProgress
+		if lost {
+			want = ""
+		}
+		if got := v.word(t, v.id, n); got != want {
+			t.Errorf("lost %v: it reaches the user as %q, want %q", lost, got, want)
+		}
 	}
 }
 
@@ -372,19 +452,154 @@ func TestABossPastItsLimitShowsWhatItLost(t *testing.T) {
 	mentions(t, v.turn(t, lostWords).told, "「等检查跑完」")
 }
 
-// A command that takes riftd down each time does not have it begin that for ever.
+// hears has what the boss left in the background come to its end, and the boss say something about that.
+func (v *inVain) hears(t *testing.T, c *cue) {
+	t.Helper()
+	n := v.turns(t, v.id)
+	c.emits(endOf(fmt.Sprintf("bg%d_0", c.n), protocol.StepCompleted))
+	c.says("检查过了").ends()
+	v.word(t, v.id, n)
+	v.wait(t, v.id, protocol.TaskIdle)
+}
+
+// looks has the boss run something in the foreground, which Claude Code tells of like what is left in the background.
+func looks(c *cue) {
+	id := fmt.Sprint("fg", c.n)
+	c.emits(protocol.Event{Type: protocol.EventToolCall, ToolUseID: id, Tool: "Bash", Input: map[string]any{"command": "git status"}},
+		protocol.Event{Type: protocol.EventTaskStarted, ToolUseID: id, AgentTaskID: "a" + id},
+		endOf(id, protocol.StepCompleted), protocol.Event{Type: protocol.EventToolResult, ToolUseID: id, Text: "ok"})
+}
+
+// held fails unless the boss stopped for the user, who is told why once.
+func (v *inVain) held(t *testing.T, words ...string) protocol.Task {
+	t.Helper()
+	got := v.wait(t, v.id, protocol.TaskInterrupted)
+	if got.CutOff == nil || got.CutOff.Later || got.CutOff.Going {
+		t.Fatalf("the user is not asked: %+v", got.CutOff)
+	}
+	v.quiet(t)
+	n := 0
+	for _, ev := range find(v.events(t, v.id), protocol.EventNotice) {
+		if strings.Contains(ev.Text, "先停下来") {
+			mentions(t, ev.Text, words...)
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("said %d times", n)
+	}
+	return got
+}
+
+// How often it went on by itself is known over restarts as well.
 func TestTheLimitHoldsOverRestarts(t *testing.T) {
 	v := newInVain(t, false)
 	v.waits(t, "合并前先跑检查", "等检查跑完")
 	for range maxWakes {
 		v.killed(t)
-		v.leaves(t, v.turn(t, lostWords), "等检查跑完")
+		c := v.turn(t, lostWords)
+		v.leaves(t, c, "等检查跑完")
+		v.hears(t, c)
+		n := v.turns(t, v.id)
+		c.emits(behind("again"+fmt.Sprint(c.n), "再等一次")...)
+		c.says("再等一次").ends()
+		v.word(t, v.id, n)
+		v.wait(t, v.id, protocol.TaskIdle)
 	}
 	v.killed(t)
-	if got := v.wait(t, v.id, protocol.TaskInterrupted); got.CutOff == nil {
-		t.Fatalf("%+v", got)
+	v.held(t, "「再等一次」", fmt.Sprint("连续自动处理了 ", maxWakes, " 次"))
+}
+
+// A command that takes riftd or its agent down each time does not have the boss begin that again and again.
+func TestABossThatLosesTheSameTooOftenIsHeld(t *testing.T) {
+	for _, name := range []string{"riftd is killed", "riftd is restarted", "its agent is gone"} {
+		t.Run(name, func(t *testing.T) {
+			v := newInVain(t, false)
+			c := v.waits(t, "合并前先跑检查", "等检查跑完")
+			for i := range maxVain {
+				ends[name](t, v, c)
+				c = v.turn(t, lostWords)
+				if again := strings.Contains(c.told, fmt.Sprintf("连着第 %d 次断开", i+1)); again != (i > 0) {
+					t.Errorf("the time it lost it for the %dth time it is told %q", i+1, c.told)
+				}
+				looks(c)
+				v.leaves(t, c, "等检查跑完")
+			}
+			ends[name](t, v, c)
+			v.held(t, "「等检查跑完」", fmt.Sprintf("连着断了 %d 次", maxVain+1), "点“继续”")
+			v.restart(t)
+			got := v.held(t)
+			if _, err := v.m.Continue(context.Background(), v.id, got.CutOff.ID); err != nil {
+				t.Fatal(err)
+			}
+			// From here it counts anew.
+			c = v.turn(t, lostWords)
+			v.leaves(t, c, "等检查跑完")
+			ends[name](t, v, c)
+			v.turn(t, lostWords)
+		})
 	}
-	v.quiet(t)
+}
+
+func TestWhatHasTheLossesCountAnew(t *testing.T) {
+	for name, do := range map[string]func(t *testing.T, v *inVain, c *cue) *cue{
+		"it waited with success": func(t *testing.T, v *inVain, c *cue) *cue {
+			v.hears(t, c)
+			n := v.turns(t, v.id)
+			c.n += 1000
+			c.emits(behind(fmt.Sprintf("bg%d_0", c.n), "等检查跑完")...)
+			c.says("再跑一遍").ends()
+			v.word(t, v.id, n)
+			v.wait(t, v.id, protocol.TaskIdle)
+			return c
+		},
+		"the user said something": func(t *testing.T, v *inVain, _ *cue) *cue { return v.waits(t, "再跑一遍", "等检查跑完") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := newInVain(t, false)
+			c := v.waits(t, "合并前先跑检查", "等检查跑完")
+			lose := func() {
+				v.killed(t)
+				c = v.turn(t, lostWords)
+				v.leaves(t, c, "等检查跑完")
+			}
+			for range maxVain {
+				lose()
+			}
+			do(t, v, c)
+			for range maxVain {
+				lose()
+			}
+			v.killed(t)
+			v.held(t)
+		})
+	}
+}
+
+// Nor does a result wake it then: it would hear of the loss along with that. The result waits for the user as well.
+func TestAResultDoesNotWakeABossThatIsHeld(t *testing.T) {
+	v := newInVain(t, false)
+	v.gives(t, v.id, "修好白屏", true)
+	work := v.turn(t, "修好白屏")
+	c := v.waits(t, "合并前先跑检查", "等检查跑完")
+	for range maxVain {
+		_ = c.sess.Close()
+		c = v.turn(t, lostWords)
+		v.leaves(t, c, "等检查跑完")
+	}
+	v.m.opt.ReportDelay = time.Hour
+	_ = c.sess.Close()
+	eventuallyTrue(t, "it is known", func() (known bool) {
+		v.lockTask(t, v.id, func(x *task) { known = x.inVain() })
+		return known
+	})
+	work.says("白屏修好了").ends()
+	v.held(t, "「等检查跑完」")
+	v.send(t, v.id, "接着做")
+	c = v.turn(t, "接着做")
+	mentions(t, c.told, lostWords)
+	c.says("好").ends()
+	v.turn(t, "白屏修好了")
 }
 
 // Gone right after its turn was over, before the task said so, it is woken for it as well and not taken for cut off.

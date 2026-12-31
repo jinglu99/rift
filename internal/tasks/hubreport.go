@@ -224,6 +224,13 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 	if err != nil {
 		return err
 	}
+	if t.inVain() {
+		// Whatever it is woken for, it would hear of the loss as well and most likely begin that again.
+		if well {
+			return m.holdLost(ctx, t)
+		}
+		return m.hearsNot(ctx, t)
+	}
 	if len(all) == 0 {
 		if well && len(t.lost) > 0 {
 			return m.tellLost(ctx, t)

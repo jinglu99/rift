@@ -477,8 +477,10 @@ type task struct {
 	wakeTurn wakeTurn
 	// overdue is set while only the time riftd was away holds the queue; see holdNext.
 	overdue bool
-	// lost is what a boss left in the background and will not be woken by any more, until it is told; see lostwait.go.
+	// lost is what a boss left in the background and will not be woken by any more, until it is told, and vain how often in a
+	// row that had happened before; see lostwait.go.
 	lost []lostStep
+	vain int
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
