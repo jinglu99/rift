@@ -47,6 +47,7 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
   [hubTool('list_todos')]: { label: '查看任务板' },
   [hubTool('add_todo')]: { label: '把一件事加到任务板' },
   [hubTool('change_todo')]: { label: '更新任务板上的一件事' },
+  [hubTool('tell_user')]: { label: '说明要告诉你什么' },
   [hubTool('settle_todos')]: { label: '按你说的收走任务板上的事' },
   [hubTool('take_todo')]: { label: '领一件任务板上的事来做' },
   [hubTool('claim_shared')]: { label: '占住合并和检查' },
@@ -71,7 +72,7 @@ export const styles: Record<BossStyle, { name: string; desc: string }> = {
     name: '稳妥',
     desc: '普通的事自己定，每批做完说一声，拿不准的先问',
   },
-  close: { name: '紧跟', desc: '派活、合并前都先问你，每一步都告诉你' },
+  close: { name: '紧跟', desc: '派活、合并前都先问你，每一步都单独告诉你' },
 };
 
 export const autoText = { most: '每天最多几件' };

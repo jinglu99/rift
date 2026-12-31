@@ -47,6 +47,8 @@ const ms = (at?: string) => (at && Date.parse(at)) || 0;
 // news to them.
 export function isUnseen(t: DeviceTask, me: string, seen?: Seen): boolean {
   if (!seen || !ended(t) || !mine(t, me)) return false;
+  // What a boss does without needing the user is no news, unless it said something before that they have yet to read.
+  if (bossy(t) && t.status === 'idle' && t.hushed && !t.unread) return false;
   return (
     ms(t.updated_at) >
     Math.max(seen.at[t.key]?.up ?? 0, ms(t.seen_at), seen.since)

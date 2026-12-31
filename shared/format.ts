@@ -26,6 +26,16 @@ export function clockTime(iso: string, now: Date): string {
     : `${t.getFullYear()}年${md}`;
 }
 
+// dayText and hourText are the two halves of that, for lists with a line for each day.
+export function dayText(iso: string, now: Date): string {
+  const said = clockTime(iso, now);
+  return said && (said.includes(' ') ? said.split(' ')[0] : '今天');
+}
+export const hourText = (iso: string): string => {
+  const t = new Date(iso);
+  return clockTime(iso, t);
+};
+
 // fullTime is the exact time shown on hover.
 export function fullTime(iso: string): string {
   const t = new Date(iso);

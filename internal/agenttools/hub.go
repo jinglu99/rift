@@ -38,6 +38,7 @@ const (
 	CreateBossName    = "create_boss"
 	CleanFinishedName = "clean_finished"
 	CreateProjectName = "create_project"
+	TellUserName      = "tell_user"
 )
 
 // Hub sends one call of such a tool to riftd and returns the text for the agent.
@@ -51,7 +52,7 @@ var hubActions = map[string]protocol.HubAction{
 	ListTodosName: protocol.HubTodos, AddTodoName: protocol.HubTodoAdd, ChangeTodoName: protocol.HubTodoChange, SettleTodosName: protocol.HubTodoChange, TakeTodoName: protocol.HubTodoTake,
 	ListDevicesName: protocol.HubDevices, CopyExtensionName: protocol.HubCopy,
 	AskBossName: protocol.HubAskBoss, AnswerBossName: protocol.HubAnswerBoss, CreateBossName: protocol.HubMakeBoss,
-	CleanFinishedName: protocol.HubClean, CreateProjectName: protocol.HubMakeProject,
+	CleanFinishedName: protocol.HubClean, CreateProjectName: protocol.HubMakeProject, TellUserName: protocol.HubTell,
 }
 
 // HubActionOf is the action of a tool named as agents know it, mcp__rift__start_task; empty for any other tool.
@@ -146,6 +147,12 @@ var hubTools = []map[string]any{
 			"state":    map[string]any{"type": "string", "enum": []string{string(protocol.TodoDone), string(protocol.TodoLater)}, "description": "done, or later for what they do not want now"},
 			"said":     text("The user's own words, copied letter for letter from what they typed: no question, no yes with a but, nothing they quoted"),
 		}, "todo_ids", "state", "said"),
+	// A tool of its own for the same reason: a boss from before has to learn of all this here.
+	tool(TellUserName, "Say that what you write in this turn is for the user to see now. When Rift wakes you with results and nothing in your turn is for the user to do, what you write goes into one quiet line of the conversation, 进展: they get no notification, and see it only when they open that line. "+
+		"So call this, before you write, whenever they have to know: they have to decide or answer something (decide); something went wrong and you cannot put it right yourself, neither by having the task go on nor by giving it to another (stuck); they had asked to be told of just this (asked). When in doubt, call it. "+
+		"Then write to them as always: first how it stands and what they have to do, details after that. "+
+		"You need not call it when the user has written in this turn, nor for what they can try now: that you write in ready with change_todo. For everything else one sentence is enough: which thing, and how far it is",
+		map[string]any{"why": map[string]any{"type": "string", "enum": []string{string(protocol.WordDecide), string(protocol.WordStuck), string(protocol.WordAsked)}, "description": "decide: they have to choose, answer or agree; stuck: it went wrong and you cannot go on without them; asked: they said to tell them when this happens"}}, "why"),
 	tool(TakeTodoName, "Do something from the board yourself: it is then yours, and no other task takes it. Fails when somebody was faster. One that another device keeps comes to this one, when its project is here as well.", map[string]any{"todo_id": text("Its id, such as todo_1a2b")}, "todo_id"),
 	tool(StopTaskName, "Stop the current turn of another task. Its conversation and files stay, and message_task has it go on in another direction.", map[string]any{"task_id": taskID}, "task_id"),
 	tool(UpdateStatusName, "Say how your own work stands, for the user and for other agents. Call it when you start, change course and finish, not at every step. "+

@@ -138,6 +138,33 @@ func TestWatchTellsOfChangesOnly(t *testing.T) {
 	}
 }
 
+// The same as for the desktop, in notify.test.ts.
+func TestWatchTellsOfWhatWasMissedBeforeWhatPasses(t *testing.T) {
+	s := watch(t, filepath.Join(t.TempDir(), "w.json"), WatchSettings{Enabled: true})
+	boss := func(unread int, passing, hushed bool) func(*protocol.Task) {
+		return func(x *protocol.Task) {
+			x.Role, x.Unread, x.Passing, x.Hushed = protocol.RoleBoss, unread, passing, hushed
+		}
+	}
+	s.task("b", protocol.TaskRunning, 1, before, boss(0, false, false))
+	s.task("b", protocol.TaskIdle, 2, before, boss(0, true, true))
+	if got := s.heard(t); len(got) != 0 {
+		t.Fatalf("told of what passes: %v", got)
+	}
+	s.task("b", protocol.TaskRunning, 9, before, boss(1, false, false))
+	s.task("b", protocol.TaskIdle, 10, before, boss(1, true, true))
+	if got := s.heard(t); len(got) != 1 {
+		t.Fatalf("what was missed: told %v", got)
+	}
+	s.task("b", protocol.TaskRunning, 11, before, boss(1, false, false))
+	s.task("b", protocol.TaskIdle, 12, before, boss(1, true, true))
+	s.task("b", protocol.TaskRunning, 13, before, boss(1, false, false))
+	s.task("b", protocol.TaskIdle, 14, before, boss(2, false, true))
+	if got := s.heard(t); len(got) != 0 {
+		t.Fatalf("told again, or at night: %v", got)
+	}
+}
+
 func TestWatchKeepsQuiet(t *testing.T) {
 	s := watch(t, filepath.Join(t.TempDir(), "w.json"), WatchSettings{Enabled: true, Muted: []string{"dir:d1:/muted"}, Viewing: "d1/seen"})
 	muted := func(x *protocol.Task) { x.Workdir = "/muted" }

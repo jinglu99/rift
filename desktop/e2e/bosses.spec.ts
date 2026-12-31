@@ -11,7 +11,7 @@ import {
   riftdCall,
   taskGroup,
 } from './launch';
-import type { Task, TodoList } from '../../shared/types';
+import type { Event, Task, TodoList } from '../../shared/types';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -384,9 +384,9 @@ test('the page beside a boss says what waits, and does what the user clicks', as
     page,
     '[[rift start_task {"text":"[[edit login.go package x]]","title":"修好登录","project":"proj"}]]',
   );
-  await expect(page.getByRole('button', { name: /这一轮做完了$/ })).toBeVisible(
-    { timeout: 20_000 },
-  );
+  await expect(page.getByRole('button', { name: /^进展/ })).toBeVisible({
+    timeout: 20_000,
+  });
   // It changed code, which the boss has yet to check: that is nothing for the user, and nothing goes on.
   await expect(note).toHaveText('1 件已完成，等检查');
   const end = beside.getByRole('button', { name: '结束：修好登录' });
@@ -491,6 +491,76 @@ test('the page beside a boss says what waits, and does what the user clicks', as
       };
     });
   await expect.poll(head).toEqual({ past: false, scrolls: false, cut: false });
+});
+
+test('what a boss is told that asks nothing of the user is one line, and neither counts nor tells', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, box } = rig;
+  await loginWeb(page);
+  await begin(page);
+  const bosses = taskGroup(page, '总管');
+  const number = bosses.locator('.face-at .unread');
+  const { data } = await riftdCall(box.socket, 'GET', '/v1/tasks');
+  const { id } = (data as Task[]).find((t) => t.role === 'boss')!;
+  const tell = (text: string, n: string) =>
+    riftdCall(box.socket, 'POST', `/v1/tasks/${id}/messages`, {
+      text,
+      client_msg_id: n,
+    });
+  const line = page.getByRole('button', { name: /^进展/ });
+  await say(
+    page,
+    '[[rift start_task {"text":"[[edit a.go package a]]","title":"合并甲","project":"proj","off_board":true}]]',
+  );
+  await expect(line).toBeVisible({ timeout: 20_000 });
+  await openNewTask(page);
+  await expect(number).toHaveCount(0);
+  // It is told of another while nobody looks at it.
+  await tell(
+    '[[rift start_task {"text":"[[edit b.go package b]]","title":"合并乙","project":"proj","off_board":true}]]',
+    'm1',
+  );
+  const words = async () =>
+    (
+      (await riftdCall(box.socket, 'GET', `/v1/tasks/${id}/events`))
+        .data as Event[]
+    )
+      .filter((e) => e.type === 'turn_done')
+      .map((e) => e.word ?? '');
+  await expect
+    .poll(words, { timeout: 20_000 })
+    .toEqual(['', 'progress', '', 'progress']);
+  // Only the answer to what the user wrote counts.
+  await expect(number).toHaveText('1');
+  await bosses.locator('.boss-row .item').click();
+  await expect(line).toHaveCount(2);
+  await line.last().click();
+  const turn = page.getByRole('region', { name: '进展' }).last();
+  await expect(turn.getByRole('button', { name: /^打开任务/ })).toBeVisible();
+  await turn.getByTitle('看这一轮的原文').click();
+  await expect(
+    turn.getByRole('button', { name: '「合并乙」这一轮做完了' }),
+  ).toBeVisible();
+
+  // What they had asked to know shows as well, though it is nothing on the board.
+  await say(
+    page,
+    '[[rift start_task {"text":"看看首页为什么慢","project":"proj","off_board":true}]]',
+  );
+  await expect(page.locator('.reply-mark')).toHaveText('可以看了', {
+    timeout: 20_000,
+  });
+
+  // One that breaks down shows by itself, and says so.
+  await say(
+    page,
+    '[[rift start_task {"text":"[[broken 连不上模型]]","title":"合并丙","project":"proj"}]]',
+  );
+  await expect(page.locator('.reply-mark').last()).toHaveText('出了问题', {
+    timeout: 20_000,
+  });
+  await expect(line).toHaveCount(2);
 });
 
 test('what is only there to be read goes once it was, and stays once it was taken back', async () => {

@@ -1,4 +1,5 @@
 import { reportText } from './hub';
+import { type Mark, markOf, type Opened } from './progress';
 import { readable } from './quote';
 import type { Block } from './state';
 import type { TurnEnd } from './turns';
@@ -84,6 +85,46 @@ export function replyParts(
   };
 }
 
+// How many things a boss tells of on its own accord are shown at once.
+const FEW = 3;
+
+const asksIn = (p: Part): boolean => /[?？]/.test(p.text);
+
+// laterParts are those of parts that are put behind a line, by their places: all but the first few, of which what asks
+// something goes first.
+export function laterParts(parts: Part[]): ReadonlySet<number> {
+  const order = parts
+    .map((_, i) => i)
+    .sort(
+      (a, b) => Number(asksIn(parts[b])) - Number(asksIn(parts[a])) || a - b,
+    );
+  return new Set(order.slice(FEW));
+}
+
+// laterText is what that line says.
+export function laterText(parts: Part[], later: ReadonlySet<number>): string {
+  const rest = parts.filter((_, i) => later.has(i));
+  const what = rest.length === 1 ? `：${rest[0].title}` : ` ${rest.length} 件`;
+  return `还有${what}${rest.some(asksIn) ? '，要你定' : ''}`;
+}
+
+// cutShort are the replies some things of which are behind such a line now, by their keys: they have not been seen whole.
+export const cutShort = (
+  items: Block[],
+  marks: ReadonlyMap<string, Mark>,
+  o: Opened,
+): ReadonlySet<string> =>
+  new Set(
+    items.flatMap((b) =>
+      b.kind === 'say' &&
+      marks.has(b.key) &&
+      !o.replies.has(b.key) &&
+      (replyParts(b.text)?.parts.length ?? 0) > FEW
+        ? [b.key]
+        : [],
+    ),
+  );
+
 // Foot is what the line with the time says of a turn: whether it told of several things, and else the task it is about.
 export type Foot = { several: boolean; task?: string };
 
@@ -129,7 +170,8 @@ function asksOf(text: string, turn: AskedFor[], own: AskedFor[]): SaidFor {
 
 // replyTurns says where the face of the boss stands, above the first it says after a turn began or someone else spoke,
 // what goes on the line at the end of each turn, by the event that ended it, and which words of the user each reply shows,
-// by its block. What a turn has shown it does not show again further down.
+// by its block. What a turn has shown it does not show again further down. marks say of what a boss says of its own accord
+// why the user hears of it, in place of its face.
 export function replyTurns(
   items: Block[],
   ends: ReadonlyMap<string, TurnEnd>,
@@ -137,10 +179,13 @@ export function replyTurns(
   heads: Set<string>;
   feet: Map<number, Foot>;
   asks: Map<string, SaidFor>;
+  marks: Map<string, Mark>;
 } {
   const heads = new Set<string>();
   const feet = new Map<number, Foot>();
   const asks = new Map<string, SaidFor>();
+  const marks = new Map<string, Mark>();
+  let first = '';
   let asked: AskedFor[] = [];
   let shown = new Set<string>();
   let speaking = false;
@@ -157,6 +202,7 @@ export function replyTurns(
     }
     if (b.kind === 'say' && b.text.trim()) {
       if (!speaking) heads.add(b.key);
+      first ||= b.key;
       speaking = true;
       parts += replyParts(b.text)?.parts.length ?? 0;
       const a = asksOf(b.text, asked, b.asked ?? []);
@@ -170,6 +216,9 @@ export function replyTurns(
     }
     const end = ends.get(b.key);
     if (!end) continue;
+    const mark = markOf(end.word);
+    if (first && mark) marks.set(first, mark);
+    first = '';
     const [task] = about;
     feet.set(
       end.endSeq,
@@ -183,7 +232,7 @@ export function replyTurns(
     asked = [];
     shown = new Set();
   }
-  return { heads, feet, asks };
+  return { heads, feet, asks, marks };
 }
 
 export type Report = { from: MessageFrom; text: string; note: string };

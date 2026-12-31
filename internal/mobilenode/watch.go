@@ -71,6 +71,7 @@ type Watcher struct {
 type known struct {
 	Status protocol.TaskStatus `json:"status"`
 	Seq    int64               `json:"seq"`
+	Unread int                 `json:"unread,omitempty"`
 }
 
 // watched is what outlives the process, so that a service the system ends and starts again knows what is news.
@@ -247,7 +248,12 @@ func (w *Watcher) change(ctx context.Context, device string, t protocol.Task) (C
 	if ctx.Err() != nil || (seen && old.Seq > t.LastSeq) {
 		return Change{}, false
 	}
-	w.known[key] = known{Status: t.Status, Seq: t.LastSeq}
+	next := known{Status: t.Status, Seq: t.LastSeq, Unread: t.Unread}
+	if seen && t.Status == protocol.TaskRunning {
+		// While it goes on nobody is told of what it said before.
+		next.Unread = min(old.Unread, t.Unread)
+	}
+	w.known[key] = next
 	if c, ok := w.stopped(device, t); ok {
 		return c, w.settings.Viewing != key
 	}
@@ -270,7 +276,9 @@ func (w *Watcher) change(ctx context.Context, device string, t protocol.Task) (C
 		}
 	}
 	body := changeBodies[t.Status]
-	if body == "" || t.Hushed || w.off(device, t) || w.settings.Viewing == key {
+	// A boss said something for the user while nobody listened, before a turn that had nothing for them.
+	missed := t.Passing && seen && t.Unread > old.Unread
+	if body == "" || t.Hushed && !missed || w.off(device, t) || w.settings.Viewing == key {
 		return Change{}, false
 	}
 	return Change{Device: device, Task: t.ID, Title: t.Title, Body: body}, true

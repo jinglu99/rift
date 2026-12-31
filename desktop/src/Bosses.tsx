@@ -506,6 +506,7 @@ function ReportRow({ report: r, device }: { report: Report; device: string }) {
 // TaskButton leads to the task something is about, when that is one and it is there.
 export function TaskButton(props: {
   ids: string[];
+  label?: string;
   find: (id: string) => DeviceTask | undefined;
 }) {
   const { open } = useContext(OtherTasks);
@@ -518,7 +519,7 @@ export function TaskButton(props: {
       title={`打开任务「${there.title}」`}
       onClick={() => open(there.key)}
     >
-      任务
+      {props.label ?? '任务'}
       <Icon name="chevron" size={12} />
     </button>
   );

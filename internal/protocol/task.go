@@ -134,6 +134,9 @@ type Task struct {
 	CategoryID string `json:"category_id,omitempty"`
 	// Hushed means that what the task has just come to is no reason to notify the user (decision 0204).
 	Hushed bool `json:"hushed,omitempty"`
+	// Passing is set with Hushed when that is only because the last turn of a boss had nothing for the user in it. What it
+	// said before may still be news to a client that was away (decision 0290).
+	Passing bool `json:"passing,omitempty"`
 	// CutOff is set while Status is interrupted because something other than the user cut the turn off.
 	CutOff *CutOff `json:"cut_off,omitempty"`
 	// LineStop is what keeps what waits for this boss from beginning, for the user to be told; it is left out in the boss's
@@ -229,6 +232,24 @@ const (
 	EventAsked EventType = "asked"
 	// EventSettled says, in the conversation of a boss, what it just took from the board by the user's words (Settled).
 	EventSettled EventType = "settled"
+)
+
+// TurnWord says how a turn a boss was woken for reaches the user. Without one, or with one a client does not know, it is
+// shown like any other (decision 0290).
+type TurnWord string
+
+const (
+	// WordProgress asks nothing of the user: it goes into one line with those beside it, and neither counts nor notifies.
+	WordProgress TurnWord = "progress"
+	// WordDecide has something for them to decide, WordReady something to try, WordRead something to read.
+	WordDecide TurnWord = "decide"
+	WordReady  TurnWord = "ready"
+	WordRead   TurnWord = "read"
+	// WordStuck is that the boss cannot get on by itself, WordFailed that work broke down and nobody goes on with it.
+	WordStuck  TurnWord = "stuck"
+	WordFailed TurnWord = "failed"
+	// WordAsked is what the user wanted to be told of.
+	WordAsked TurnWord = "asked"
 )
 
 // StepStatus is how an agent task ended.
@@ -345,6 +366,8 @@ type Event struct {
 	Cut bool `json:"cut,omitempty"`
 	// Resumed is set on the user_message that has a cut off task go on: the user pressed a button and wrote nothing.
 	Resumed bool `json:"resumed,omitempty"`
+	// Word is set on the turn_done of a turn a boss was woken for: how it reaches the user.
+	Word TurnWord `json:"word,omitempty"`
 	// Broke is how an adapter tells the task manager that an error means the agent is gone or was lost; never serialized.
 	Broke Broke `json:"-"`
 	// Images hands a tool result's images from the agent adapter to the task manager, which stores

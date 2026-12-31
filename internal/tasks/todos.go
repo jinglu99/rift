@@ -35,6 +35,8 @@ type board struct {
 	edits edits
 	// read is what becomes of those that are only there to be read, by their ids.
 	read map[string]protocol.TodoRead
+	// only is, of the tasks of a boss that are at rest, whether they changed no code, as far as that is known.
+	only map[string]bool
 }
 
 func (m *Manager) doingTodo(task string) string {
@@ -618,6 +620,9 @@ func takeable(t *protocol.Todo, byUser bool) error {
 
 // todoMoves keeps something up with the task that does it. Caller holds t.mu.
 func (m *Manager) todoMoves(ctx context.Context, t *task) {
+	if t.t.Status == protocol.TaskRunning {
+		m.forgetOnly(t.t.ID)
+	}
 	id := m.doingTodo(t.t.ID)
 	if id == "" {
 		return
@@ -685,7 +690,14 @@ func (m *Manager) forABoss(k kin) bool {
 func (m *Manager) showOnlyRead(ctx context.Context, task string) error {
 	id := m.doingTodo(task)
 	if id == "" {
-		return nil
+		if k, ok := m.kinship(task); !ok || !m.forABoss(k) {
+			return nil
+		}
+		only, err := m.onlyRead(ctx, task)
+		if err == nil {
+			m.setOnly(task, only)
+		}
+		return err
 	}
 	was, err := m.opt.Store.Todo(ctx, id)
 	if err != nil || !was.Rested || was.Ready != "" || was.Result == "" {
@@ -694,8 +706,12 @@ func (m *Manager) showOnlyRead(ctx context.Context, task string) error {
 	if c, err := m.opt.Store.Card(ctx, task); err != nil || c.Blocked != "" {
 		return err
 	}
-	if only, err := m.onlyRead(ctx, task); err != nil || !only {
+	only, err := m.onlyRead(ctx, task)
+	if err != nil {
 		return err
+	}
+	if m.setOnly(task, only); !only {
+		return nil
 	}
 	now, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {
 		// Meanwhile it may have gone on.
