@@ -1,10 +1,17 @@
 import { splitMessage } from '@shared/pasted';
-import { labelsOf } from '@shared/projectref';
+import { labelsOf, type Offer } from '@shared/projectref';
 import type { Category, Project } from '@shared/types';
 import { router } from 'expo-router';
-import { act, fireEvent, screen, within } from 'expo-router/testing-library';
-import { isValidElement, type ReactNode } from 'react';
+import {
+  act,
+  fireEvent,
+  renderHook,
+  screen,
+  within,
+} from 'expo-router/testing-library';
+import { isValidElement, type ReactNode, useState } from 'react';
 
+import { useMention } from '@/rift/use-mention';
 import { dev, task } from '@/test-utils/fixtures';
 import { openApp } from '@/test-utils/open-app';
 
@@ -260,4 +267,50 @@ it('shows the names of a sent message as tags that say what they are', async () 
   await fireEvent.press(screen.getByRole('button', { name: '项目 web-app' }));
   expect(screen.getByText('/code/web-app')).toBeOnTheScreen();
   expect(screen.getByText('仓库 example.com/shop/web-app')).toBeOnTheScreen();
+});
+
+it('puts the cursor behind the name, also when the text comes late', async () => {
+  const go = jest.fn();
+  const input = { current: { setSelection: go } } as unknown as Parameters<
+    typeof useMention
+  >[0]['input'];
+  const offers: Offer[] = [
+    { key: 'k', name: 'blog', label: 'blog', places: [] },
+  ];
+  const { result } = await renderHook(() => {
+    const [text, setText] = useState('看，好');
+    const mention = useMention({
+      offers,
+      labels: text.includes('「') ? ['blog'] : [],
+      text,
+      setText,
+      input,
+      onRefer: (o) => o.label,
+    });
+    return { text, setText, mention };
+  });
+  await act(async () => {
+    result.current.mention.typed('看#，好');
+    result.current.setText('看#，好');
+  });
+  await act(async () => result.current.mention.refer(offers[0]));
+  expect(result.current.text).toBe('看「blog」，好');
+  expect(go.mock.calls).toEqual([[7, 7]]);
+  // The text took it along to somewhere else.
+  await act(async () => result.current.mention.moved(9));
+  await act(async () => result.current.mention.moved(7));
+  expect(go.mock.calls).toEqual([
+    [7, 7],
+    [7, 7],
+  ]);
+  // Later on it is the user who moves it.
+  await act(async () => jest.advanceTimersByTime(600));
+  await act(async () => result.current.mention.moved(9));
+  expect(go).toHaveBeenCalledTimes(2);
+  // So is a name that went as one.
+  await act(async () => {
+    expect(result.current.mention.typed('看「blog，好')).toBe(true);
+  });
+  expect(result.current.text).toBe('看，好');
+  expect(go).toHaveBeenLastCalledWith(1, 1);
 });

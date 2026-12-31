@@ -12,8 +12,11 @@ import {
 import { findOffers, type Offer, takenWhole } from '@shared/projectref';
 import { slashKey } from '@shared/slash';
 import { calledAs, findWork } from '@shared/workquote';
-import { type RefObject, useEffect, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
+
+// How long an input may take to show a text it was given.
+const SETTLES = 500;
 
 // useMention lets an "@" in a message to a boss find what it gave away (decision 0263) and a "#" the user's projects
 // (decision 0294); picking one has the message be about it and leaves its name in the sentence.
@@ -35,10 +38,15 @@ export function useMention(p: {
   const { work, offers, labels, text, setText, input } = p;
   // Where the cursor goes once the input has that text.
   const [caret, setCaret] = useState<{ at: number; of: string } | null>(null);
+  // A text with tags gets to the input after the cursor was told where to go, and takes it along: it is told again when
+  // it turns up elsewhere right after.
+  const wanted = useRef<{ at: number; of: string; until: number } | null>(null);
   useEffect(() => {
     if (!caret) return;
     setCaret(null);
-    if (caret.of === text) input.current?.setSelection?.(caret.at, caret.at);
+    if (caret.of !== text) return;
+    wanted.current = { ...caret, until: Date.now() + SETTLES };
+    input.current?.setSelection?.(caret.at, caret.at);
   }, [caret, text, input]);
   // of is the text it is in: once that is changed by anyone but the user typing, nothing is looked for.
   const [look, setLook] = useState<{ at: Mention; of: string } | null>(null);
@@ -101,6 +109,7 @@ export function useMention(p: {
     into: setGroup,
     // typed says whether it was enough: what is left of a name that one key took from goes as well.
     typed: (next: string): boolean => {
+      wanted.current = null;
       const whole = takenWhole(text, next, labels);
       if (whole) {
         setLook(null);
@@ -116,7 +125,12 @@ export function useMention(p: {
       setIndex(null);
       return false;
     },
-    moved: (to: number) => setSeen(to),
+    moved: (to: number) => {
+      const w = wanted.current;
+      if (w && w.of === text && w.at !== to && Date.now() < w.until)
+        input.current?.setSelection?.(w.at, w.at);
+      else setSeen(to);
+    },
     // begin is a mark typed for the user, at the end.
     begin: (what: Mark) => {
       const next = `${text}${what}`;
