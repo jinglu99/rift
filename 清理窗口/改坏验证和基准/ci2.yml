@@ -1,0 +1,56 @@
+name: ci
+on: push
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: go test -race -count=1 -run 'Clean|Twice|Stopping|MiddleOfCleaning|Deleted|Deleting|ReplacedWork|Turn|TheList|Ignored|Look|Unmerged|Match|Worktree|Archiv|Window|Told|LosesSomething|BossHears|Keeping|Saved' ./internal/tasks
+  restarts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: go test -count=3 -v -timeout 18m -run TestStoppedInTheMiddle ./test/integration | grep -vE '^=== |PAUSE|CONT'
+      - run: go test -count=1 ./internal/api ./internal/protocol
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: |
+          try() { # name, file, python replace from, to, test
+            cp "$2" /tmp/keep; python3 - "$2" "$3" "$4" <<'P'
+          import sys
+          p,a,b=sys.argv[1:]; s=open(p).read()
+          assert s.count(a)>=1,a
+          open(p,'w').write(s.replace(a,b,1))
+          P
+            if ! go vet ./internal/tasks >/tmp/vet 2>&1; then echo "BROKEN $1: $(head -c 200 /tmp/vet)"; elif go test -count=1 -timeout 180s -run "$5" ./internal/tasks > /tmp/out 2>&1; then echo "SURVIVED $1"; else echo "caught $1: $(grep -m2 -E '^ +[a-z_]+_test.go|build failed|^#' /tmp/out | tr '\n' ' ' | cut -c1-260)"; fi
+            cp /tmp/keep "$2"; }
+          L=internal/tasks/cleanlook.go; F=internal/tasks/cleanfolder.go; C=internal/tasks/clean.go
+          A='TestWhatChangedSinceTheListIsNotCleaned'; B='TestTheListSees'; N='TestNoIgnoredFile'; S='TestTheListDoesNotWait'
+          W='TestTheWindowShows|TestAWindowOpened|TestLooking|TestWhatCannotBeTold'; Q=internal/tasks/cleansweep.go
+          J=internal/tasks/cleanjob.go; K='TestWhatLosesSomething|TestTheBossHearsWhatWas|TestNothingIsCleaned|TestCleaningGoesOnWith|TestWhatChangedBeforeIts|TestStoppingLeaves|TestARestartIn|TestWhatWasBeing|TestDeletingStops|TestReplacedWork'
+          try "job: goes by the list" $C 'return m.judgeBy(ctx, nil, id, match)' 'return m.judgeBy(ctx, &gitNotes{}, id, match)' "$K"
+          try "job: twice" $J 'x.State != protocol.CleanLeft && x.State != protocol.CleanUntouched {' 'false {' "$K"
+          try "job: no longer done" $J 'case slices.Contains(m.workDone(category), p.TaskID):' 'default:' "$K"
+          try "job: not stopped" $J 'j.stop, j.todo = true, nil' 'j.stop = false' "$K"
+          try "job: goes on on the way out" $J 'if ctx.Err() != nil {' 'if false {' "$K"
+          try "job: begun on the way out" $J 'if m.closing.Load() {' 'if false {' "$K"
+          try "job: restart says nothing" $C 'cut, err := m.endJobs()' 'cut, err := []keptJob(nil), error(nil)' "$K"
+          try "job: unseen is deleted" $C 'case c.Unsure:' 'case false:' "$K"
+          try "job: cannot stop deleting" $C 'if removeBits(ctx, dir, 4) == nil {' 'if removeBits(context.Background(), dir, 4) == nil {' "$K"
+          try "replaced: also by itself" $C 'j.open = append(j.open, j.replaced)' '' "$K"
+          try "job: seen of what is safe" $J '|| was != nil && p.Seen != "")' '|| false)' "$K"
+          try "job: two delete the same" $C 'if _, on := m.jobs.deleting.LoadOrStore(c.ID, true); on {' 'if false {' "$K"
+          try "replaced: matched counts" $C '+len(j.apart)+len(j.matched) == 0' '+len(j.apart) == 0' "$K"
+          try "replaced: whatever is left" $C ' && j.leftNothing()' '' "$K"
+          try "replaced: whatever else there is" $C 'len(j.open) == 1 && ' '' "$K"

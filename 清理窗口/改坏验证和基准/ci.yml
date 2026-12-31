@@ -1,0 +1,22 @@
+name: ci
+on: push
+jobs:
+  bench:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest], deps: [10000] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: |
+          export RIFT_CLEAN_BENCH=${{ matrix.deps }}
+          go test -count=1 -v -timeout 20m -run TestSixtyToClean ./internal/tasks | grep -E 'tasks in|ok|FAIL'
+          git worktree add -q /tmp/old d3813c2a7deaf30ed28ccc86ad810699df8dcb4d
+          python3 - <<'P'
+          s=open('internal/tasks/cleanlook_test.go').read()
+          i=s.index('// Sixty finished'); h='package tasks\n\nimport (\n"context"\n"fmt"\n"os"\n"path/filepath"\n"strconv"\n"testing"\n"time"\n\n"rift/internal/protocol"\n)\n\n'
+          open('/tmp/old/internal/tasks/sixty_test.go','w').write(h+s[i:])
+          P
+          cd /tmp/old && echo OLD && go test -count=1 -v -timeout 20m -run TestSixtyToClean ./internal/tasks | grep -E 'tasks in|ok|FAIL'

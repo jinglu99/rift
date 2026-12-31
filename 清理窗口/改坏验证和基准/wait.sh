@@ -1,0 +1,3 @@
+# usage: wait.sh <run>...  prints each run's jobs when all are done
+for r in "$@"; do until [ "$(gh run view $r --json status -q .status)" = completed ]; do sleep 30; done
+echo "== $r"; gh run view $r --json jobs -q '.jobs[]|"\(.databaseId)\t\(.name)\t\(.conclusion)"' | while IFS=$'\t' read i n c; do echo "$n: $c"; gh api --allow-escape-sequences repos/jinglu99/rift/actions/jobs/$i/logs 2>/dev/null | sed 's/^[^ ]* //' | grep -E '^caught|^BROKEN|^AssertionError|^SURVIVED|[0-9]+ tasks in|of 5 cleaned|^OLD|^--- FAIL|^ +--- FAIL|_test.go:[0-9]+: [^N]|DATA RACE|^panic' | grep -v '\[36' | cut -c1-420 | head -40; done; done

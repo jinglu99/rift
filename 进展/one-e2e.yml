@@ -1,0 +1,21 @@
+name: ci
+on:
+  push:
+    branches: ['tmp/**']
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: make setup-desktop
+      - run: |
+          sed -i 's/"e2e": "playwright test"/"e2e": "playwright test board.spec --repeat-each=3"/' desktop/package.json
+          cd desktop && npx playwright install chromium
+      - run: xvfb-run -a -s "-screen 0 1920x1080x24" make e2e

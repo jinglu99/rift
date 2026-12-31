@@ -1,0 +1,15 @@
+name: ci
+on:
+  push:
+    branches: ['tmp/**']
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - env:
+          ONLY: "lost for good"
+        run: python3 mutate.py go

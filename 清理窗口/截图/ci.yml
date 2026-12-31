@@ -1,0 +1,22 @@
+name: ci
+on: push
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - run: sudo apt-get update && sudo apt-get install -y xvfb fonts-noto-cjk
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: make setup-desktop
+      - run: |
+          sed -i 's/"e2e": "playwright test"/"e2e": "playwright test zz-shot cleanup"/' desktop/package.json
+          cd desktop && npx playwright install chromium
+      - run: xvfb-run -a -s "-screen 0 1920x1080x24" make e2e
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: shots, path: shots }
