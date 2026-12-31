@@ -723,6 +723,8 @@ test('reconnects after riftd restarts and catches up', async () => {
   const { page } = rig;
   await newTask(rig, '你好');
   await expect(page.getByText('收到：你好')).toBeVisible();
+  // The words come before the end of the turn: killed in between, riftd rightly takes it for cut off.
+  await expect(page.locator('.turn-end')).toHaveCount(1);
 
   await rig.stopRiftd();
   await expect(page.getByText('本机后台服务 riftd 没有响应')).toBeVisible();
@@ -735,6 +737,7 @@ test('reconnects after riftd restarts and catches up', async () => {
   await page.getByLabel('消息', { exact: true }).press('Enter');
   await expect(page.getByText('上一条：你好')).toBeVisible();
   await expect(page.getByText('收到：你好')).toHaveCount(1);
+  await expect(page.getByText('这一轮没做完')).toHaveCount(0);
 });
 
 test('says the background service did not start, never asks for the terminal', async () => {
