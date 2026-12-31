@@ -526,16 +526,17 @@ func (s *Service) ReceivePlaces(ctx context.Context, from string, req protocol.M
 	if self == "" || from == "" || from == self || s.Stand == nil {
 		return protocol.MemoryPlaces{}, errNotShared
 	}
-	mine := s.standings(ctx)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	news := req.Begun && s.places().begin()
 	if s.heard(ctx, from, req.Places) || news {
 		if s.Nudge != nil {
 			go s.Nudge()
 		}
 	}
-	return protocol.MemoryPlaces{Places: mine, Begun: s.places().k.Begun}, nil
+	begun := s.places().k.Begun
+	s.mu.Unlock()
+	// Only now: the answer may get there after what this device says by itself of the same news, and must not undo it.
+	return protocol.MemoryPlaces{Places: s.standings(ctx), Begun: begun}, nil
 }
 
 // ask sends a message to a device over mutual TLS and reads what it says.
