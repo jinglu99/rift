@@ -222,7 +222,7 @@ func (t *task) withUnsaid(text string, files []protocol.AttachmentRef, check fun
 		if byUser(ev.From) {
 			b.WriteString(protocol.QuotesForAgent(check(ev.Text)))
 		} else {
-			b.WriteString(protocol.NoQuotes(ev.Text))
+			b.WriteString(protocol.NoQuotes(shorter(ev.From, ev.Text)))
 		}
 		b.WriteString("\n\n")
 		all = append(all, ev.Attachments...)

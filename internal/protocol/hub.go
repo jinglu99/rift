@@ -183,6 +183,12 @@ type AgentHubRequest struct {
 	// Query and Project narrow list down; Project also says where start works.
 	Query   string `json:"query,omitempty"`
 	Project string `json:"project,omitempty"`
+	// Brief has list, read and todos give what matters now and say how to get the rest, All list everything by name, and
+	// Part give one part of a task in full, on Page (decision 0295). riftd says so, from what the agent wrote in the others.
+	Brief bool   `json:"brief,omitempty"`
+	All   bool   `json:"all,omitempty"`
+	Part  string `json:"part,omitempty"`
+	Page  int    `json:"page,omitempty"`
 	// Why is what the user is to be told for: WordDecide, WordStuck or WordAsked.
 	Why TurnWord `json:"why,omitempty"`
 	// Text is the message, what the new task is to do, or what the turn is for.
@@ -347,6 +353,8 @@ type HubCall struct {
 // HubAnswer is what came of a HubCall.
 type HubAnswer struct {
 	Text string `json:"text,omitempty"`
+	// Brief means that Text is as short as Request.Brief asked for; a Rift from before does not do that.
+	Brief bool `json:"brief,omitempty"`
 	// Found answers Find; TaskID is the task that was started, or that does the thing that was found. Title is that of
 	// either.
 	Found  bool   `json:"found,omitempty"`

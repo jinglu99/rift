@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"rift/internal/policy"
 	"rift/internal/protocol"
@@ -192,13 +193,32 @@ func reportText(talk []protocol.Event, since string) string {
 	if since == "" && len(parts) > 0 {
 		parts, images = parts[len(parts)-1:], nil
 	}
-	text := strings.Join(parts, "\n\n")
+	text := conclusionFirst(parts)
 	for _, img := range images {
 		if !strings.Contains(text, imagesIn(img)[0]) {
 			text += "\n\n" + img
 		}
 	}
 	return strings.TrimSpace(text)
+}
+
+// conclusionFirst puts together what an agent said, one after the other, or when that is long with what it came to first:
+// that is what has to be read, and what is cut is cut from the end.
+func conclusionFirst(parts []string) string {
+	all := strings.Join(parts, "\n\n")
+	if utf8.RuneCountInString(all) <= gistOver || len(parts) < 2 {
+		return all
+	}
+	// A last word such as "that has ended as well" is not all it came to.
+	last, n := len(parts)-1, utf8.RuneCountInString(parts[len(parts)-1])
+	for last > 0 && n < 300 {
+		last--
+		n += utf8.RuneCountInString(parts[last])
+	}
+	if last == 0 {
+		return all
+	}
+	return strings.Join(parts[last:], "\n\n") + "\n\n" + saidBefore + "\n\n" + strings.Join(parts[:last], "\n\n")
 }
 
 func orElse(s, other string) string {
@@ -270,7 +290,7 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 		}
 		word := kindWords[r.From.Kind]
 		if r.From.Waits {
-			word = "还没做完，后台还在跑"
+			word = stillAtIt
 		}
 		fmt.Fprintf(&b, "\n## 「%s」（%s%s）%s\n%s\n", r.From.Title, r.From.TaskID, where, word, m.pointed(ctx, t.t.ID, strings.TrimSpace(r.Text)))
 		if i, ok := at[r.From.TaskID]; ok {

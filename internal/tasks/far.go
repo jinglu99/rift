@@ -152,7 +152,7 @@ func (m *Manager) elsewhere(ctx context.Context, from protocol.Task, me kin, req
 		var no *UserError
 		switch {
 		case r.err == nil:
-			b.WriteString(strings.TrimSpace(r.Text) + "\n")
+			b.WriteString(strings.TrimSpace(shorterFrom(r.from, req, r.HubAnswer)) + "\n")
 			if r.Tools != nil && me.bossy() && me.device == "" && m.opt.Bosses != nil {
 				m.hearTools(category, r.from.Info, r.Tools.Tools)
 			}
@@ -286,7 +286,7 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 		}
 	}
 	if req.Action == protocol.HubRead {
-		text, missed := m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: id, DeviceID: d.Info.DeviceID}, ans.Text)
+		text, missed := m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: id, DeviceID: d.Info.DeviceID}, shorterFrom(d, req, ans))
 		if missed != nil {
 			text += "\n\n里面有图没取到，不是没有图：" + missed.Error() + "。之后再读一次"
 		}
@@ -565,6 +565,8 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 
 func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c protocol.HubCall) (ans protocol.HubAnswer, err error) {
 	req := c.Request
+	// Only these answer in short: the one that asks does it by itself for all others.
+	ans.Brief = req.Brief && (req.Action == protocol.HubList || req.Action == protocol.HubTodos || req.Action == protocol.HubRead)
 	if req.Project != "" && c.Place != nil && (req.Action == protocol.HubList || req.Action == protocol.HubTodos) {
 		if dir, err := m.placeHere(me, *c.Place); err == nil {
 			req.Project = dir
@@ -577,7 +579,7 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		// The project is one of the other device's; what is not here has no tasks here.
 		ans.Text, err = m.hubListHere(ctx, from, me, req)
 	case protocol.HubRead:
-		ans.Text, err = m.hubRead(ctx, me, req.TaskID)
+		ans.Text, err = m.hubRead(ctx, me, req)
 	case protocol.HubMessage:
 		ans.Text, ans.Held, err = m.hubWrite(ctx, from, me, c.Caller.Said, req)
 		ans.Images = m.taken(ctx, req.TaskID, req.Images)

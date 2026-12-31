@@ -33,6 +33,8 @@ type lan struct {
 	keeps map[string]bool
 	// cluttered are those with a Rift that settles by the user's words, but knows nothing of having the board cleared.
 	cluttered map[string]bool
+	// wordy are those with a Rift that knows of no short answers.
+	wordy map[string]bool
 	// deaf are those no result gets through to.
 	deaf map[string]bool
 	// mute are those that are there but answer nothing, and unlisted those that have not heard of the others yet.
@@ -116,7 +118,7 @@ func (p peerOf) Call(ctx context.Context, device string, c protocol.HubCall) (an
 		p.l.mu.Unlock()
 		return protocol.HubAnswer{}, errors.New("cut off")
 	}
-	capped, old := p.l.capped[strings.TrimPrefix(device, "d_")], p.l.old[strings.TrimPrefix(device, "d_")]
+	capped, old, wordy := p.l.capped[strings.TrimPrefix(device, "d_")], p.l.old[strings.TrimPrefix(device, "d_")], p.l.wordy[strings.TrimPrefix(device, "d_")]
 	p.l.mu.Unlock()
 	if old && c.Request.Action == protocol.HubList {
 		// What releases up to 0.1.8 make of it.
@@ -127,6 +129,10 @@ func (p peerOf) Call(ctx context.Context, device string, c protocol.HubCall) (an
 				err = &UserError{oldNoProject + c.Request.Project + "。现在没有归你管的项目，请用户说明哪些项目归你管"}
 			}
 		}()
+	}
+	if old || wordy {
+		// Up to 0.1.11 a device answers at length, whatever it is asked.
+		c.Request.Brief, c.Request.All, c.Request.Part, c.Request.Page = false, false, "", 0
 	}
 	if capped && c.Caller.Mode == protocol.PermissionAll {
 		c.Caller.Mode = protocol.PermissionAuto
@@ -184,7 +190,7 @@ func (p peerOf) Image(ctx context.Context, device, task, id string) (string, []b
 
 func newLan(t *testing.T, names ...string) *lan {
 	t.Helper()
-	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, capped: map[string]bool{}, gone: map[string]bool{}, hub: map[string]bool{}, deaf: map[string]bool{}, mute: map[string]bool{}, unlisted: map[string]bool{}}
+	l := &lan{t: t, devs: map[string]*bossed{}, off: map[string]bool{}, old: map[string]bool{}, capped: map[string]bool{}, gone: map[string]bool{}, hub: map[string]bool{}, wordy: map[string]bool{}, deaf: map[string]bool{}, mute: map[string]bool{}, unlisted: map[string]bool{}}
 	var err error
 	for _, n := range names {
 		b := newBossed(t)

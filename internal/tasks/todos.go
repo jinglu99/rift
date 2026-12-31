@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"path/filepath"
 	"strings"
 	"time"
@@ -900,7 +901,11 @@ func (m *Manager) hubTodosHere(ctx context.Context, me kin, req protocol.AgentHu
 			}
 		}
 	}
-	list, err := m.Board(ctx, strings.TrimSpace(req.Query), 10, true)
+	most := 10
+	if req.Brief {
+		most = doneCounted
+	}
+	list, err := m.Board(ctx, strings.TrimSpace(req.Query), most, true)
 	if err != nil {
 		return "", err
 	}
@@ -919,25 +924,40 @@ func (m *Manager) hubTodosHere(ctx context.Context, me kin, req protocol.AgentHu
 		}
 		b.WriteString("\n")
 	}
-	none := b.Len()
-	for _, col := range []struct {
+	columns := []struct {
 		is   protocol.TodoColumn
 		name string
-	}{{protocol.ColumnYou, "等用户"}, {protocol.ColumnNow, "正在做"}, {protocol.ColumnFinished, "已完成（任务做完了，还没检查，用户还不能用）"}, {protocol.ColumnNext, "接下来"}, {protocol.ColumnLater, "暂时不做"}, {protocol.ColumnDone, "最近结束的"}} {
-		first := true
+	}{{protocol.ColumnYou, nowWaits}, {protocol.ColumnNow, nowGoes}, {protocol.ColumnFinished, nowEnds}, {protocol.ColumnNext, nowNext}, {protocol.ColumnLater, nowLater}, {protocol.ColumnDone, nowOver}}
+	found, n := map[string][]protocol.Todo{}, 0
+	for _, col := range columns {
 		for _, t := range list.Todos {
 			if t.Shows != col.is || !m.looksAfter(cat, t.Project) && !m.ofBoss(t, cat) || want != "" && t.Project != want || far != nil && !samePlace(t.Place, *far) {
 				continue
 			}
-			if first {
-				fmt.Fprintf(&b, "## %s\n", col.name)
-				first = false
-			}
-			b.WriteString(todoText1(t))
+			found[col.name] = append(found[col.name], t)
+			n++
 		}
 	}
-	if b.Len() == none {
+	if n == 0 && !(req.Brief && list.MoreDone) {
 		return b.String() + "任务板上没有符合的事。", nil
+	}
+	if req.Brief {
+		if req.Query == "" {
+			b.WriteString(boardHint)
+		}
+		for _, col := range columns {
+			b.WriteString(column(col.name, found[col.name], col.is == protocol.ColumnDone && list.MoreDone, req, req.Query != "" && n <= foundWhole))
+		}
+		return b.String() + "\n" + notOrders, nil
+	}
+	// For a device with a Rift from before, and for riftd itself, which reads what is on the boards of others.
+	for _, col := range columns {
+		if len(found[col.name]) > 0 {
+			fmt.Fprintf(&b, "## %s\n", col.name)
+		}
+		for _, t := range found[col.name] {
+			b.WriteString(todoText1(t))
+		}
 	}
 	return b.String() + "\n" + notOrders, nil
 }
@@ -958,8 +978,25 @@ func haltWord(h protocol.TodoHalt) string {
 	return "被打断了"
 }
 
+// settledWord is by what a thing was taken from the board: being gone does not mean that the user agreed to anything. most
+// is how much of the user's words it repeats.
+func settledWord(t protocol.Todo, most int) string {
+	switch s := t.Settled; {
+	case s == nil:
+		return ""
+	case s.Words != nil && s.By == protocol.SettledBySwept:
+		return fmt.Sprintf("；用户说“%s”时一起收走的，不等于他同意了什么", clipped(s.Words.Text, most))
+	case s.Words != nil:
+		return fmt.Sprintf("；按用户说的“%s”收走的", clipped(s.Words.Text, most))
+	}
+	return "；只有结论，用户看过后收走的，不等于他同意了什么"
+}
+
 // todoText1 is one thing, for an agent.
-func todoText1(t protocol.Todo) string {
+func todoText1(t protocol.Todo) string { return thingText(t, boardFull) }
+
+// thingText is todoText1 with no more of each kind of line than lens has.
+func thingText(t protocol.Todo, lens lineLengths) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "- %s「%s」", t.ID, t.Title)
 	if t.Project != "" {
@@ -994,13 +1031,9 @@ func todoText1(t protocol.Todo) string {
 	case t.State == protocol.TodoDropped:
 		b.WriteString("；" + userDropped)
 	}
-	switch s := t.Settled; {
-	case s != nil && s.Words != nil && s.By == protocol.SettledBySwept:
-		fmt.Fprintf(&b, "；用户说“%s”时一起收走的，不等于他同意了什么", s.Words.Text)
-	case s != nil && s.Words != nil:
-		fmt.Fprintf(&b, "；按用户说的“%s”收走的", s.Words.Text)
-	case s != nil:
-		b.WriteString("；只有结论，用户看过后收走的，不等于他同意了什么")
+	b.WriteString(settledWord(t, math.MaxInt))
+	switch {
+	case t.Settled != nil:
 	case t.Wait == protocol.WaitTest && t.Unsaid:
 		b.WriteString("；你还没用 decide 写明有没有要用户定的")
 	case t.Wait == protocol.WaitTest && t.Decide != nil && *t.Decide != "":
@@ -1034,9 +1067,9 @@ func todoText1(t protocol.Todo) string {
 		fmt.Fprintf(&b, "；正在交给「%s」，还没核对清它接到没有，先不要再派", t.Moving.Device)
 	}
 	b.WriteString("\n")
-	for _, l := range []struct{ name, text string }{{"说明", t.Text}, {"为什么", t.Why}, {majorFor, t.Major}, {"备注", t.Note}, {"结果", t.Result}} {
-		if l.text != "" {
-			fmt.Fprintf(&b, "  %s：%s\n", l.name, clipped(strings.Join(strings.Fields(l.text), " "), 400))
+	for _, l := range []struct{ name, text string }{{lineText, t.Text}, {lineWhy, t.Why}, {majorFor, t.Major}, {lineNote, t.Note}, {lineResult, t.Result}} {
+		if l.text != "" && lens[l.name] > 0 {
+			fmt.Fprintf(&b, "  %s：%s\n", l.name, clipped(strings.Join(strings.Fields(l.text), " "), lens[l.name]))
 		}
 	}
 	for _, c := range t.Clash {

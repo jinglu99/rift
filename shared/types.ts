@@ -1062,6 +1062,11 @@ export type AgentHubRequest = {
   task_id?: string;
   query?: string;
   project?: string;
+  // What matters now and how to get the rest; everything by name; one part of a task in full, by page (decision 0295).
+  brief?: boolean;
+  all?: boolean;
+  part?: string;
+  page?: number;
   // What the user is to be told for: decide, stuck or asked (decision 0290).
   why?: TurnWord;
   text?: string;
@@ -1177,6 +1182,8 @@ export type HubCall = {
 
 export type HubAnswer = {
   text?: string;
+  // text is as short as AgentHubRequest.brief asked for.
+  brief?: boolean;
   found?: boolean;
   task_id?: string;
   title?: string;

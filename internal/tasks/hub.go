@@ -359,7 +359,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		defer func() { m.didForUser(ctx, t, asked, out, err) }()
 	}
 	// No key goes to another task, nor comes from one: what is on record may be from before they were hidden.
-	req = m.hideRequest(req)
+	req = lessOf(m.hideRequest(req))
 	defer func() { out = m.hide(out) }()
 	req.Images, req.NewID = nil, ""
 	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage && !onlyTakesBack(req) {
@@ -370,6 +370,9 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 				out += short
 			}
 		}()
+	}
+	if req.Action == protocol.HubRead && req.Part != "" && !slices.Contains([]string{partAsk, partLast, partAnswer}, req.Part) {
+		return m.readGiven(ctx, from, me, req)
 	}
 	switch req.Action {
 	case protocol.HubRead, protocol.HubMessage, protocol.HubAsk, protocol.HubStop:
@@ -397,7 +400,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	case protocol.HubList:
 		return m.hubList(ctx, from, me, req)
 	case protocol.HubRead:
-		text, err := m.hubRead(ctx, me, req.TaskID)
+		text, err := m.hubRead(ctx, me, req)
 		text, _ = m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: req.TaskID}, text)
 		return text, err
 	case protocol.HubStart:
@@ -489,10 +492,14 @@ func (m *Manager) hubListHere(ctx context.Context, from protocol.Task, me kin, r
 		return t.ID == from.ID || !m.sees(me, k) || t.Archived || want != "" && m.projectOf(k.place) != want ||
 			slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(title, w) })
 	})
-	if len(all) == 0 {
+	if len(all) == 0 && !req.Brief {
 		return "没有符合的任务。", nil
 	}
 	slices.SortStableFunc(all, func(a, b protocol.Task) int { return strings.Compare(b.ActiveAt, a.ActiveAt) })
+	if req.Brief {
+		return m.listBriefly(ctx, from, me, req, want, words, all)
+	}
+	// Only for a device with a Rift from before, which knows nothing of the short one.
 	var b strings.Builder
 	for i, t := range all {
 		if i == hubListed {
@@ -571,7 +578,8 @@ func (m *Manager) ownersTask(ctx context.Context, me kin, id string) (protocol.T
 	return m.Task(ctx, id)
 }
 
-func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error) {
+func (m *Manager) hubRead(ctx context.Context, me kin, req protocol.AgentHubRequest) (string, error) {
+	id := req.TaskID
 	t, err := m.ownersTask(ctx, me, id)
 	if err != nil {
 		return "", err
@@ -579,6 +587,9 @@ func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error
 	talk, err := m.opt.Store.Talk(ctx, id)
 	if err != nil {
 		return "", err
+	}
+	if req.Part != "" {
+		return readPart(t, talk, req)
 	}
 	c, err := m.opt.Store.Card(ctx, id)
 	if err != nil {
@@ -598,6 +609,10 @@ func (m *Manager) hubRead(ctx context.Context, me kin, id string) (string, error
 	}
 	b.WriteString(m.cardText(c, ""))
 	asked, answer := asks(talk), lastAnswer(talk)
+	if req.Brief {
+		b.WriteString(askedBriefly(id, asked) + answeredBriefly(id, answer, utf8.RuneCountInString(saidSince(talk))))
+		return b.String() + "\n" + notOrders, nil
+	}
 	if len(asked) > 0 {
 		b.WriteString("\n## 要求\n" + clipped(asked[0], hubRead/4) + "\n")
 	}
