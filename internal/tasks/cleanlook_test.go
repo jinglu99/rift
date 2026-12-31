@@ -105,6 +105,9 @@ func TestTheListSeesWhatChangedSinceTheLastOne(t *testing.T) {
 		{"merged", func() { d.merge(t, x) }, ""},
 		{"put aside", func() { put(x.Workdir, "draft.txt", "改"); d.git(t, x.Workdir, "stash", "push", "-q") }, "git stash"},
 		{"thrown away", func() { d.git(t, d.app, "stash", "clear") }, ""},
+		{"a file git knows", func() { put(x.Workdir, "draft.txt", "只改了内容") }, "没提交的改动 1 个文件：draft.txt"},
+		{"changed on", func() { put(x.Workdir, "draft.txt", "又改了内容") }, "没提交的改动 1 个文件：draft.txt"},
+		{"undone", func() { d.git(t, x.Workdir, "checkout", "-q", "--", "draft.txt") }, ""},
 		{"marked as unchanged", func() { d.git(t, x.Workdir, "update-index", "--assume-unchanged", "draft.txt") }, "不看改动"},
 		{"and not any more", func() { d.git(t, x.Workdir, "update-index", "--no-assume-unchanged", "draft.txt") }, ""},
 		{"locked", func() { d.git(t, d.app, "worktree", "lock", x.Workdir) }, "锁住"},
@@ -140,6 +143,65 @@ func TestTheListSeesWhatChangedSinceTheLastOne(t *testing.T) {
 	}
 	if n := len(d.m.looked.seen) + len(d.m.sizes.of); n != 0 {
 		t.Errorf("%d folders remembered that are gone", n)
+	}
+}
+
+// What cannot be looked into is never on the list as safe, not even when it was the time before, and that is not
+// remembered either.
+func TestWhatCannotBeToldIsNotSafeToClean(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	d := newTidy(t)
+	d.ignoring(t, "/local/")
+	x := d.over(t, "x")
+	putFile(t, filepath.Join(d.app, "local", "in", "a.md"), "甲")
+	putFile(t, filepath.Join(x.Workdir, "local", "in", "a.md"), "甲")
+	own, common, err := gitDirs(x.Workdir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shut := func(p string) (do, undo func()) {
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		undo = func() { _ = os.Chmod(p, fi.Mode().Perm()) }
+		t.Cleanup(undo)
+		return func() { _ = os.Chmod(p, 0) }, undo
+	}
+	for name, p := range map[string]string{
+		"an ignored folder": filepath.Join(x.Workdir, "local", "in"),
+		"an ignored file":   filepath.Join(x.Workdir, "local", "in", "a.md"),
+		"git's index":       filepath.Join(own, "index"),
+		"the worktree":      own,
+		"the branches":      filepath.Join(common, "refs", "heads"),
+		"the commits":       filepath.Join(common, "objects"),
+	} {
+		do, undo := shut(p)
+		if it := d.item(t, x.ID); it.State != protocol.CleanReady {
+			t.Fatalf("%s, before: %+v", name, it)
+		}
+		do()
+		for range 2 {
+			if it := d.item(t, x.ID); it.State != protocol.CleanCareful && it.State != protocol.CleanBusy {
+				t.Errorf("%s cannot be read, but it is %s: %+v", name, it.State, it)
+			}
+		}
+		if o := d.clean(t, protocol.CleanPick{TaskID: x.ID}); o.Done {
+			t.Errorf("%s: cleaned", name)
+		}
+		undo()
+		d.intact(t, name, x)
+	}
+	// Out of time: no list at all rather than half of one.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if list, err := d.m.Cleanable(ctx, "work", false); err == nil {
+		t.Errorf("%+v", list)
+	}
+	if it := d.item(t, x.ID); it.State != protocol.CleanReady {
+		t.Errorf("in the end: %+v", it)
 	}
 }
 
