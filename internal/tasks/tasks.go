@@ -1975,8 +1975,13 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	}
 	// The process is gone, so what it borrowed for its model requests is given back.
 	release()
+	lost := t.backgroundRunning()
 	if err := m.endSteps(ctx, t); err != nil {
 		log.Printf("task %s: %v", t.t.ID, err)
+	}
+	if lost {
+		// Nothing wakes its agent any more, so who gave it the work is told now.
+		m.backgroundEnded(t)
 	}
 	if t.killer != nil {
 		t.killer.Stop()
@@ -2024,7 +2029,7 @@ func (m *Manager) endSteps(ctx context.Context, t *task) error {
 		if s.background {
 			s.notified = true
 			if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventTaskFinished, ToolUseID: id, AgentTaskID: s.agentTaskID,
-				StepStatus: protocol.StepStopped, Text: "Claude Code 已退出，后台任务随之结束"}); err != nil {
+				StepStatus: protocol.StepStopped, Text: wentWithIt}); err != nil {
 				return err
 			}
 		}

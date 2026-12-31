@@ -425,6 +425,55 @@ func TestOneOfSeveralIsEnough(t *testing.T) {
 	}
 }
 
+// What a task had left in the background may go with its process: it counts as done, and nobody goes on with it.
+func TestWorkThatLostWhatItLeftRunningShows(t *testing.T) {
+	for name, c := range map[string]struct {
+		gone func(p *play, c *cue)
+		on   bool
+		want protocol.TurnWord
+	}{
+		"it ended": {gone: func(p *play, c *cue) {
+			c.emits(protocol.Event{Type: protocol.EventTaskFinished, ToolUseID: "bg", AgentTaskID: "a1", StepStatus: protocol.StepCompleted})
+		}, want: protocol.WordProgress},
+		"its agent is gone":    {gone: func(p *play, c *cue) { _ = c.sess.Close() }, want: ""},
+		"riftd was restarted":  {gone: func(p *play, c *cue) { p.restart(p.t) }, want: ""},
+		"and it went on since": {gone: func(p *play, c *cue) { _ = c.sess.Close() }, on: true, want: protocol.WordProgress},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPlay(t, false, false)
+			n := p.turns(t, p.id)
+			w := p.changes(p.turn(t, "修好白屏"))
+			w.emits(protocol.Event{Type: protocol.EventToolCall, ToolUseID: "bg", Tool: "Bash", Input: map[string]any{"command": "make check"}},
+				protocol.Event{Type: protocol.EventTaskStarted, ToolUseID: "bg", AgentTaskID: "a1", Background: true},
+				protocol.Event{Type: protocol.EventToolResult, ToolUseID: "bg", Text: "running"})
+			w.says("改好了，在跑检查").ends()
+			p.turn(t, "你派出的任务有结果了").says("改好了，在跑检查").ends()
+			if got := p.word(t, p.id, n); got != protocol.WordProgress {
+				t.Fatalf("while it runs it reaches the user as %q", got)
+			}
+			p.wait(t, p.id, protocol.TaskIdle)
+			n = p.turns(t, p.id)
+			c.gone(p, w)
+			p.turn(t, "你派出的任务有结果了").says("改好了").ends()
+			got := p.word(t, p.id, n)
+			if c.on {
+				if got != "" {
+					t.Fatalf("what was lost reaches the user as %q", got)
+				}
+				p.wait(t, p.id, protocol.TaskIdle)
+				n = p.turns(t, p.id)
+				p.must(t, p.id, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: p.work.ID, Text: "再跑一遍"})
+				p.turn(t, "再跑一遍").says("检查过了").ends()
+				p.turn(t, "你派出的任务有结果了").says("检查过了").ends()
+				got = p.word(t, p.id, n)
+			}
+			if got != c.want {
+				t.Errorf("it reaches the user as %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // An agent that goes on by itself for no reason anybody knows is not judged.
 func TestATurnNobodyKnowsTheReasonOfShows(t *testing.T) {
 	p := newPlay(t, false, true)

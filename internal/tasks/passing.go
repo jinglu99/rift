@@ -197,7 +197,7 @@ func (m *Manager) boardAsks(ctx context.Context, h *wakeTurn, f protocol.Message
 		}
 		return
 	}
-	if c, err := m.opt.Store.Card(ctx, f.TaskID); err != nil || c.Blocked != "" {
+	if c, err := m.opt.Store.Card(ctx, f.TaskID); err != nil || c.Blocked != "" || m.lostHalfway(ctx, f.TaskID) {
 		h.alone = true
 		return
 	}
@@ -219,10 +219,37 @@ func (m *Manager) boardAsks(ctx context.Context, h *wakeTurn, f protocol.Message
 	}
 }
 
+// wentWithIt is what a step in the background ends with when the process of its agent does.
+const wentWithIt = "Claude Code 已退出，后台任务随之结束"
+
+// lostHalfway is whether something task, at rest, had left in the background went with the process, as when riftd is
+// restarted: it counts as done, but its agent will not be woken by the end of that. True also when nobody can tell.
+func (m *Manager) lostHalfway(ctx context.Context, task string) bool {
+	evs, err := m.opt.Store.BackgroundTurns(ctx, task)
+	if err != nil {
+		return true
+	}
+	runs := map[string]bool{}
+	lost := false
+	for _, ev := range evs {
+		switch ev.Type {
+		case protocol.EventTaskStarted:
+			runs[cmp.Or(ev.AgentTaskID, ev.ToolUseID)] = true
+		case protocol.EventTaskFinished:
+			// Once its agent goes on it hears of what an earlier process left behind, by the agent's own id of that.
+			delete(runs, cmp.Or(ev.AgentTaskID, ev.ToolUseID))
+			lost = lost || ev.Text == wentWithIt
+		case protocol.EventTurnDone:
+			lost = false
+		}
+	}
+	return lost || len(runs) > 0
+}
+
 // nextTurn is who has something to do about what task, here and at rest, was given by another device. Caller holds no
 // task's lock.
 func (m *Manager) nextTurn(ctx context.Context, task string) protocol.NextTurn {
-	if c, err := m.opt.Store.Card(ctx, task); err != nil || c.Blocked != "" {
+	if c, err := m.opt.Store.Card(ctx, task); err != nil || c.Blocked != "" || m.lostHalfway(ctx, task) {
 		return ""
 	}
 	x, err := m.opt.Store.TodoOf(ctx, task)

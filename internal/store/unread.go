@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -73,4 +74,27 @@ func (s *Store) LastWord(ctx context.Context, id string) (protocol.TurnWord, err
 		return "", fmt.Errorf("read how a turn ended: %w", err)
 	}
 	return protocol.TurnWord(word), nil
+}
+
+// BackgroundTurns lists the turn ends of task id with, in between, what began and ended of its own steps in the background.
+func (s *Store) BackgroundTurns(ctx context.Context, id string) ([]protocol.Event, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT data FROM events WHERE task_id=? AND (json_extract(data, '$.type') IN ('turn_done', 'task_finished')
+		OR json_extract(data, '$.type')='task_started' AND json_extract(data, '$.background')) AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = '' ORDER BY seq`, id)
+	if err != nil {
+		return nil, fmt.Errorf("list steps in the background: %w", err)
+	}
+	defer rows.Close()
+	var out []protocol.Event
+	for rows.Next() {
+		var data string
+		var ev protocol.Event
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("list steps in the background: %w", err)
+		}
+		if err := json.Unmarshal([]byte(data), &ev); err != nil {
+			return nil, fmt.Errorf("list steps in the background: %w", err)
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
 }
