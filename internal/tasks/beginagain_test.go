@@ -49,7 +49,7 @@ func TestWhatIsNotGoneOnWith(t *testing.T) {
 		}, protocol.TodoNext, "重启"},
 		"tried before":     {protocol.TodoLater, func(t *protocol.Todo) { t.Begin.Again = true }, protocol.TodoLater, "重启"},
 		"no longer agreed": {protocol.TodoNext, func(t *protocol.Todo) { t.Approved = false }, protocol.TodoNext, "重大"},
-		"cannot be made":   {protocol.TodoNext, func(t *protocol.Todo) { t.Begin.Request.Workdir = "/nowhere" }, protocol.TodoNext, "/nowhere"},
+		"cannot be made":   {protocol.TodoNext, func(t *protocol.Todo) { t.Begin.Request.Workdir = "/nowhere" }, protocol.TodoNext, "允许的工作目录"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := movers(t)

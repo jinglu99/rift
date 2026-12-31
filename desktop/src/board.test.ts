@@ -456,7 +456,7 @@ describe('something for a project another device has', () => {
   });
 
   it('says why something the user began elsewhere did not begin', () => {
-    const why = '没有开始：「书房电脑」没有接到。要做的话再点一次开始';
+    const why = '没有开始：「书房电脑」没有接到。要做的话再点一次开始。';
     const t = thing({ why: '太慢', note: `${why}\n原来的备注：月底前` });
     expect(noteOf(t, now)).toBe(why);
     expect(startPrompt(t)).toContain('备注：月底前');

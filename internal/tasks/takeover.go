@@ -206,29 +206,24 @@ func withoutWhy(note string) string {
 
 func whyNotBegun(t *protocol.Todo, why string) {
 	old := withoutWhy(t.Note)
-	t.Note = notBegun + why + "。要做的话再点一次开始"
+	t.Note = notBegun + why + "。要做的话再点一次开始。"
 	if old != "" {
 		t.Note += hadNote + old
 	}
 }
 
-// cutShort is whether riftd was stopped while it made the task the user began t with, and may go on with that: the agent
-// gets its first message only once the task is stored, so nothing of it was done. What it cannot go on with is put back.
-// It is called as riftd starts.
-func (m *Manager) cutShort(ctx context.Context, t protocol.Todo) (bool, error) {
-	b := t.Begin
-	if b == nil || t.TaskID != t.Came {
-		return false, nil
-	}
-	if b.Again || m.since(b.At) >= againFor {
-		return true, m.giveUp(ctx, t, "这台设备上的 Rift 当时重启了")
+// cutShort is whether riftd was stopped while it made the task the user began t with: the agent gets its first message
+// only once the task is stored, so nothing of it was done, and beginAgain sees to it. It is called as riftd starts.
+func (m *Manager) cutShort(t protocol.Todo) bool {
+	if t.Begin == nil || t.TaskID != t.Came {
+		return false
 	}
 	m.moveMu.Lock()
 	defer m.moveMu.Unlock()
 	// To whoever asks it is just coming in.
 	m.arriving[t.ID] = true
 	m.again = append(m.again, t.ID)
-	return true, nil
+	return true
 }
 
 // giveUp puts back what the user began and riftd cannot begin. Their yes was to that one time.
@@ -260,7 +255,7 @@ func (m *Manager) giveUp(ctx context.Context, t protocol.Todo, why string) error
 	return err
 }
 
-// beginAgain goes on with what the user began here just before riftd was stopped.
+// beginAgain goes on with what the user began here just before riftd was stopped, or puts it back.
 func (m *Manager) beginAgain(ctx context.Context) {
 	m.moveMu.Lock()
 	list := m.again
@@ -302,7 +297,7 @@ func (m *Manager) beginOnce(ctx context.Context, id string) (t protocol.Todo, se
 		// The user did something else with it.
 		return t, true, nil
 	}
-	if m.since(b.At) >= againFor {
+	if b.Again || m.since(b.At) >= againFor {
 		return t, true, m.giveUp(ctx, t, "这台设备上的 Rift 当时重启了")
 	}
 	if m.opt.Peers == nil || m.opt.Peers.Unlisted() || !m.agentThere(b.Request.AgentDeviceID) {

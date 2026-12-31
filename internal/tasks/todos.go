@@ -83,9 +83,7 @@ func (m *Manager) loadBoard(ctx context.Context) error {
 			m.board.doing[t.TaskID] = t.ID
 			continue
 		}
-		if held, err := m.cutShort(ctx, t); err != nil {
-			return err
-		} else if held {
+		if m.cutShort(t) {
 			continue
 		}
 		if _, err := m.opt.Store.ChangeTodo(ctx, t.ID, 0, putBack); err != nil {

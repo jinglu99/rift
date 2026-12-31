@@ -1150,6 +1150,7 @@ export type HubAnswer = {
   found?: boolean;
   task_id?: string;
   title?: string;
+  replace_ask?: TodoRef;
   why?: string;
   busy?: number;
   held?: boolean;
@@ -1702,6 +1703,8 @@ export type Todo = {
   // task_id of the move by which it came from one (decision 0278).
   moving?: TodoMove;
   came?: string;
+  // Clients get none.
+  begin?: TodoBegin;
   // Set instead of project when this device does not have that.
   place?: TodoPlace;
 };
@@ -1721,6 +1724,15 @@ export type TodoMove = {
   unsure?: boolean;
   // What the other device is called.
   device?: string;
+};
+
+// What the user asked for when they began a thing on another device, kept there until its task is made (decision 0285).
+export type TodoBegin = {
+  request: CreateTaskRequest;
+  at: string;
+  agreed?: boolean;
+  later?: boolean;
+  again?: boolean;
 };
 
 export type HandoverAsk = 'move' | 'give' | 'came' | 'look' | 'take' | 'done';
