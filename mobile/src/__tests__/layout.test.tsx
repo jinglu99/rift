@@ -278,6 +278,8 @@ describe('the head of a narrow list', () => {
     const names = () => screen.getByRole('tab', { name: /^任务/ }).parent!;
     const buttons = () => screen.getByLabelText('搜索').parent!;
     expect(names().parent).not.toBe(buttons());
+    // Else it has no height, and a tap on a name lands on the line below.
+    expect(style(names().parent!).flexDirection).toBe('row');
     await resize(tablet);
     expect(names().parent).toBe(buttons());
   });

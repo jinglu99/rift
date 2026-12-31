@@ -290,7 +290,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   main: { flex: 1 },
-  own: { paddingHorizontal: 20 },
+  // In a row, as what fills it would have no height in a column and the line below would lie over it.
+  own: { flexDirection: 'row', paddingHorizontal: 20 },
   body: { padding: 20, gap: space.lg },
   p: { fontSize: 15, lineHeight: 21 },
   foot: {
