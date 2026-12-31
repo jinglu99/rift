@@ -954,7 +954,8 @@ export type MessageKind =
   | 'helped'
   | 'unhelped'
   | 'approved'
-  | 'declined';
+  | 'declined'
+  | 'lost';
 
 // The task a message comes from, on messages the user did not write.
 export type MessageFrom = {

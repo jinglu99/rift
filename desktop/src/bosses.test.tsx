@@ -319,7 +319,7 @@ describe('what other tasks bring into a conversation', () => {
 
   it('says in plain words who wrote and what about', () => {
     const f = (
-      kind: 'done' | 'failed' | 'note' | 'agreed',
+      kind: 'done' | 'failed' | 'note' | 'agreed' | 'lost',
       title = '小北',
     ) => ({
       task_id: 't',
@@ -335,6 +335,7 @@ describe('what other tasks bring into a conversation', () => {
       '修好登录\n\n（这件事由 Rift 里的任务「小北」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）';
     expect(fromText([f('note')], brief)).toBe('小北派来的事');
     expect(fromText([f('note')], '改成 30 天')).toBe('「小北」带来的话');
+    expect(fromText([f('lost')], '')).toBe('它在后台等的没有等到结果');
     expect(fromText([{ ...f('note'), steered: true }], '先停一下')).toBe(
       '「小北」插话',
     );

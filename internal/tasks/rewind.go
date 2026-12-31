@@ -253,7 +253,7 @@ func (m *Manager) Rewind(ctx context.Context, by Creator, id string, req protoco
 			return protocol.Task{}, err
 		}
 		// What was cut off is no longer part of it.
-		t.t.AgentSessionID, t.t.CutOff, t.forking = newUUID(), nil, false
+		t.t.AgentSessionID, t.t.CutOff, t.forking, t.lost = newUUID(), nil, false, nil
 		if err := m.saveTask(ctx, t); err != nil {
 			return protocol.Task{}, err
 		}

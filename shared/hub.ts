@@ -269,6 +269,9 @@ export function fromText(from: MessageFrom[], text: string): string {
       return `${one.title}回了`;
     case 'unhelped':
       return `${one.title}没帮上忙`;
+    // What a boss had left in the background went with its process (decision 0292).
+    case 'lost':
+      return '它在后台等的没有等到结果';
     default:
       return isAssignment(text)
         ? `${one.title}派来的事`

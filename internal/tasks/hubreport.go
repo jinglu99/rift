@@ -225,6 +225,9 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 		return err
 	}
 	if len(all) == 0 {
+		if well && len(t.lost) > 0 {
+			return m.tellLost(ctx, t)
+		}
 		return m.hearsNot(ctx, t)
 	}
 	if !well {
@@ -233,7 +236,7 @@ func (m *Manager) tell(ctx context.Context, t *task) error {
 		}
 	}
 	if !m.wake(ctx, t) {
-		return m.hearsNot(ctx, t)
+		return errors.Join(m.hearsNot(ctx, t), m.holdLost(ctx, t))
 	}
 	if !well {
 		t.retries++
