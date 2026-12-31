@@ -46,7 +46,7 @@ func boardWide(s string) bool { return wholeBoard.MatchString(s) && clearsIt.Mat
 // is whether it says of itself what that is, and not only as an answer.
 func (s spoken) clears(by string) (what protocol.Clearing, plain bool) {
 	in, _ := s.covered(thingNamed{})
-	if len(in) == 0 || quotedIn(strings.ReplaceAll(s.message, "\n", " "), s.words) || slices.ContainsFunc(in, func(c clause) bool { return c.asks }) {
+	if len(in) == 0 || slices.ContainsFunc(in, func(c clause) bool { return c.asks }) {
 		return "", false
 	}
 	all := ""

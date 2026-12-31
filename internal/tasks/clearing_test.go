@@ -477,9 +477,11 @@ func TestClearingIsNoWordAboutAThing(t *testing.T) {
 	c := newCleared(t)
 	x := c.answered(t, "画三张", "新图标用哪版", "app")
 	c.stands(t, x.ID, protocol.ColumnYou, protocol.WaitTest)
-	for _, words := range []string{tidyUp, "整理一下任务板", "清空任务板"} {
+	for words, why := range map[string]string{tidyUp: "decide", "整理一下任务板，收拾收拾": "整个任务板", "清空任务板": "整个任务板"} {
+		// Nothing else was spoken of, so that any other yes would be about it.
+		c.happens(t, protocol.Event{Type: protocol.EventAssistantText, Text: "「新图标用哪版」画好了三张。"})
 		c.bids(t, words)
-		c.refuses(t, x.ID, protocol.TodoDone, words, "")
+		c.refuses(t, x.ID, protocol.TodoDone, words, why)
 	}
 }
 
@@ -647,10 +649,23 @@ func TestClearingWhatAnotherDeviceKeeps(t *testing.T) {
 			t.Errorf("%+v", ev.Settled)
 		}
 	}
-	// The one here is said to be replaced by one that just went there.
-	if _, err := a.says(t, by.ID, protocol.TodoChange{ReplacedBy: &x.ID}); err == nil {
+	// Two of them, one on each, are said to replace the other: only one goes, at once or one after the other.
+	for _, together := range []bool{true, false} {
+		here, there := a.next(t, a.app, "搜索更快", protocol.TodoChange{}), b.next(t, b.app, "搜索提速", protocol.TodoChange{})
+		for x, y := range map[string]string{here.ID: there.ID, there.ID: here.ID} {
+			if _, err := a.says(t, x, protocol.TodoChange{ReplacedBy: &y}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		a.bids(t, "把重复的收掉")
-		a.refuses(t, by.ID, protocol.TodoDone, "把重复的收掉", "也不做了")
+		if together {
+			if text, err := a.clears("把重复的收掉", there.ID, here.ID); err != nil || !strings.Contains(text, "收走 1 件") || !strings.Contains(text, "也不做了") {
+				t.Errorf("%s %v", text, err)
+			}
+		} else if err := a.settles(t, there.ID, protocol.TodoDone, "把重复的收掉"); err != nil {
+			t.Error(err)
+		}
+		a.refuses(t, here.ID, protocol.TodoDone, "把重复的收掉", "也不做了")
 	}
 	if now := b.todo(t, major.ID); now.State != protocol.TodoNext {
 		t.Errorf("%+v", now)
