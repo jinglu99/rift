@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import { launchWeb, loginWeb, openSettings, riftdCall } from './launch';
 import type { Event, Project, Task } from '../../shared/types';
 
@@ -114,6 +114,7 @@ test('has a message be about projects picked with a "#", by the keys and by the 
   await box.press('ArrowLeft');
   await box.press('Delete');
   await expect(tags).toHaveCount(3);
+  await expect(box).toHaveValue(/「mall\/coupon」和$/);
   await box.pressSequentially('「docs」');
   await expect(tags).toHaveCount(3);
   for (let i = 0; i < 6; i++) await box.press('Backspace');
@@ -181,28 +182,31 @@ test('has a message be about projects picked with a "#", by the keys and by the 
   await box.fill('');
   await box.pressSequentially('#');
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.imeSetComposition', {
-    text: 'wen dang',
-    selectionStart: 8,
-    selectionEnd: 8,
-  });
-  await expect(box).toHaveValue('#wen dang');
-  await expect(option).toHaveCount(3);
-  for (const key of ['Enter', 'ArrowDown', 'ArrowRight', ' '])
-    await box.evaluate(
-      (el, key) =>
-        el.dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key,
-            isComposing: true,
-            bubbles: true,
-            cancelable: true,
-          }),
-        ),
-      key,
-    );
-  await expect(option.first()).toHaveAttribute('aria-selected', 'true');
-  await expect(box).toHaveValue('#wen dang');
+  const composes = async (input: Locator) => {
+    await cdp.send('Input.imeSetComposition', {
+      text: 'wen dang',
+      selectionStart: 8,
+      selectionEnd: 8,
+    });
+    await expect(input).toHaveValue('#wen dang');
+    await expect(option).toHaveCount(3);
+    for (const key of ['Enter', 'ArrowDown', 'ArrowRight', ' '])
+      await input.evaluate(
+        (el, key) =>
+          el.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key,
+              isComposing: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+        key,
+      );
+    await expect(option.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(input).toHaveValue('#wen dang');
+  };
+  await composes(box);
   await cdp.send('Input.insertText', { text: 'docs' });
   await expect(option).toHaveCount(1);
   await box.fill('');
@@ -214,6 +218,10 @@ test('has a message be about projects picked with a "#", by the keys and by the 
     .click();
   await page.getByRole('radio', { name: /小北/ }).click();
   const fresh = page.getByLabel('告诉小北的事');
+  await fresh.pressSequentially('#');
+  await composes(fresh);
+  await cdp.send('Input.insertText', { text: '' });
+  await fresh.fill('');
   await fresh.pressSequentially('给 #docs');
   await fresh.press('Enter');
   await fresh.pressSequentially(' 写个说明');
