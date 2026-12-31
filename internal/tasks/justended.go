@@ -1,0 +1,120 @@
+package tasks
+
+import (
+	"context"
+	"log"
+	"slices"
+
+	"rift/internal/protocol"
+)
+
+// That a turn ended is written down before the task itself is, with other things in between. A riftd that is gone by then
+// leaves a task that looks as if it were still at work; the next one goes by what was written down (decision 0288).
+
+// ending is how the last turn of a task ended.
+type ending struct {
+	status protocol.TaskStatus
+	why    string
+	// told is set when the conversation has the status already.
+	told bool
+}
+
+// howItEnded is how the last turn in evs did, the conversation of a task with an agent of that kind. ok is false when it had
+// not ended or that is in doubt, as after an error: the user is asked then.
+func howItEnded(evs []protocol.Event, kind protocol.AgentKind) (end ending, ok bool) {
+	for i, ev := range slices.Backward(evs) {
+		if ev.ParentToolUseID != "" {
+			continue
+		}
+		switch ev.Type {
+		case protocol.EventUserMessage, protocol.EventInitScriptStart, protocol.EventForked, protocol.EventRewound:
+			return ending{}, false
+		case protocol.EventStatus:
+			switch {
+			case ev.Status == protocol.TaskRunning, ev.Status == protocol.TaskWaiting, ev.Cut:
+				return ending{}, false
+			case ev.Status != protocol.TaskIdle:
+				return ending{ev.Status, ev.Text, true}, true
+			}
+			end.told = true
+		case protocol.EventTurnDone:
+			end.status = protocol.TaskIdle
+			return end, !ev.IsError && heardAll(evs[:i], kind)
+		}
+	}
+	return ending{}, false
+}
+
+// heardAll is whether the turn that ends evs went without an error and was about everything said in it. Claude Code sees what
+// is said into a turn along with the next result of a tool; without one that is for a turn of its own, as always with
+// Antigravity.
+func heardAll(evs []protocol.Event, kind protocol.AgentKind) bool {
+	saw := false
+	for i, ev := range slices.Backward(evs) {
+		switch {
+		case ev.Type == protocol.EventError:
+			return false
+		case ev.ParentToolUseID != "":
+		case ev.Type == protocol.EventToolResult:
+			saw = kind == protocol.AgentClaudeCode
+		case ev.Type == protocol.EventUserMessage:
+			return saw || beginsTurn(evs[:i])
+		case turnEnded(ev):
+			return true
+		}
+	}
+	return true
+}
+
+// beginsTurn is whether a message that comes after evs begins a turn, rather than being said into one.
+func beginsTurn(evs []protocol.Event) bool {
+	for _, ev := range slices.Backward(evs) {
+		switch {
+		case ev.ParentToolUseID != "":
+		case turnEnded(ev), ev.Type == protocol.EventInitScriptDone, ev.Type == protocol.EventForked, ev.Type == protocol.EventRewound:
+			return true
+		case ev.Type == protocol.EventUserMessage, ev.Type == protocol.EventStatus:
+			return false
+		}
+	}
+	return true
+}
+
+// endedBefore writes down on t, whose conversation is evs, that its last turn ended as end says. New calls it.
+func (m *Manager) endedBefore(ctx context.Context, t *task, evs []protocol.Event, end ending) error {
+	if end.status == protocol.TaskIdle {
+		if err := m.countUnread(ctx, t); err != nil {
+			return err
+		}
+		if err := m.opt.Store.ClearPendingFork(ctx, t.t.ID); err != nil {
+			return err
+		}
+		t.paused = t.paused && !nextIsDue(t, evs)
+	}
+	if !end.told {
+		return m.setStatus(ctx, t, end.status, end.why)
+	}
+	t.t.Status, t.t.LastError = end.status, end.why
+	return m.saveTask(ctx, t)
+}
+
+// nextIsDue is whether what is queued for t was about to be sent when riftd was gone: nobody held it, and the turn before
+// ended well.
+func nextIsDue(t *task, evs []protocol.Event) bool {
+	return !t.t.Archived && t.stop == nil && !queuePaused(evs)
+}
+
+// sendNext sends t what was due as the riftd before this one was gone.
+func (m *Manager) sendNext(id string) {
+	t, err := m.lock(id)
+	if err != nil {
+		return
+	}
+	defer t.mu.Unlock()
+	if m.closing.Load() || t.t.Status != protocol.TaskIdle {
+		return
+	}
+	if err := m.advance(context.Background(), t); err != nil {
+		log.Printf("task %s: send what is queued: %v", id, err)
+	}
+}
