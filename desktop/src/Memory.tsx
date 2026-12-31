@@ -510,7 +510,7 @@ function PlanPage({ at, devices, onGo }: PageProps) {
           {same.join('、')}。
         </div>
       )}
-      <div className="gh-note">{planText.after}</div>
+      <div className="gh-note">{planText.after(here)}</div>
       <Err text={problem || error} />
       {here ? (
         <div className="mm-acts">

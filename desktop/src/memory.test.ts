@@ -14,6 +14,7 @@ import {
   placeBrief,
   placeRows,
   planCards,
+  planText,
   planWaits,
   projectScopes,
   sameTitles,
@@ -460,6 +461,11 @@ describe('where the memories of a project are', () => {
       false,
     );
     expect(planWaits(null)).toBe(false);
+  });
+
+  it('says where it is begun: only where that can be done is it here', () => {
+    expect(String(planText.after(true))).toContain('在这台点一次就行');
+    expect(String(planText.after(false))).toContain('在一台电脑上点一次就行');
   });
 
   it('keeps what bosses remember apart from projects', () => {

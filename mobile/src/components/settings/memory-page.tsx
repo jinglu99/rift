@@ -166,6 +166,7 @@ function Scopes({ on, devices }: { on: string; devices: Device[] | null }) {
         where(v, devices)
       }
       warn={warns(v)}
+      whole
       onPress={() => go({ on, scope: v.scope })}
     />
   );
@@ -184,6 +185,7 @@ function Scopes({ on, devices }: { on: string; devices: Device[] | null }) {
             label="项目的记忆还没开始共用"
             note="看看每个项目会放到哪几台"
             warn
+            whole
             onPress={() => go({ on, plan: true })}
           />
         )}
@@ -192,6 +194,7 @@ function Scopes({ on, devices }: { on: string; devices: Device[] | null }) {
             label="Claude Code 以前的记忆"
             note={`${left.map((p) => p.name).join('、')} 还在用它自己的记忆，请选择导入或跳过`}
             warn
+            whole
             onPress={() => go({ on, legacy: true })}
           />
         )}
@@ -264,6 +267,7 @@ function Plan({ on }: { on: string }) {
                     note={r.why}
                     value={r.state || undefined}
                     warn={r.dot === 'warn'}
+                    whole
                   />
                 ))}
               </Group>
@@ -273,7 +277,7 @@ function Plan({ on }: { on: string }) {
                 {`另外 ${shown.same.length} 个项目没有变化，只在现在的设备上：${shown.same.join('、')}。`}
               </Note>
             )}
-            <Note>{planText.after}</Note>
+            <Note>{planText.after(false)}</Note>
           </>
         )
       )}
@@ -362,6 +366,7 @@ function Scope({ on, scope }: { on: string; scope: string }) {
               note={r.why}
               value={r.state || undefined}
               warn={r.dot === 'warn'}
+              whole
             />
           ))}
         </Group>
@@ -659,7 +664,14 @@ function LegacyProjectGroup(props: {
     <Group title={`${p.name} · ${p.memories.length} 条`}>
       {p.memories.map((m) =>
         m.problem ? (
-          <Entry key={m.file} label={m.title} note={m.problem} warn disabled />
+          <Entry
+            key={m.file}
+            label={m.title}
+            note={m.problem}
+            warn
+            whole
+            disabled
+          />
         ) : (
           <Choice
             key={m.file}

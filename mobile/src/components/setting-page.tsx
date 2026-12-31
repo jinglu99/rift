@@ -125,6 +125,8 @@ export function Entry(props: {
   note?: string;
   // The note is a path or an address.
   mono?: boolean;
+  // Nothing of it is cut off, however large the letters are.
+  whole?: boolean;
   warn?: boolean;
   danger?: boolean;
   disabled?: boolean;
@@ -158,7 +160,7 @@ export function Entry(props: {
           <Text style={[styles.name, { color }]}>{props.label}</Text>
           {!!props.note && (
             <Text
-              numberOfLines={3}
+              numberOfLines={props.whole ? undefined : 3}
               style={[
                 styles.under,
                 props.mono && styles.mono,
@@ -171,7 +173,7 @@ export function Entry(props: {
         </View>
         {!!props.value && (
           <Text
-            numberOfLines={2}
+            numberOfLines={props.whole ? undefined : 2}
             style={[styles.now, { color: c.textSecondary }]}
           >
             {props.value}

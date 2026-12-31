@@ -1683,6 +1683,10 @@ describe('what agents remember', () => {
     expect(screen.getByText(/请在电脑上点“开始共用”/)).toBeOnTheScreen();
     expect(screen.getByText('现在 5 条')).toBeOnTheScreen();
     expect(screen.getByText(/合到一起最多 13 条/)).toBeOnTheScreen();
+    expect(screen.getByText(/在一台电脑上点一次就行/)).toBeOnTheScreen();
+    expect(screen.queryByText(/在这台点/)).toBeNull();
+    // Large letters need more lines than usual.
+    expect(screen.getByText('现在 5 条').props.numberOfLines).toBeUndefined();
   });
 
   it('says on which devices a project’s memories are, and why not on others', async () => {
@@ -1704,15 +1708,15 @@ describe('what agents remember', () => {
       ]),
     );
     expect(
-      screen.getByText('2 条标题一样 · mbp（只在这台）'),
-    ).toBeOnTheScreen();
+      screen.getByText('2 条标题一样 · mbp（只在这台）').props.numberOfLines,
+    ).toBeUndefined();
     expect(screen.getByText(/在有这个项目的设备上自动共用/)).toBeOnTheScreen();
     await button('app，2 条');
     expect(screen.getByText('在哪几台上')).toBeOnTheScreen();
     expect(screen.getByText('有这个项目')).toBeOnTheScreen();
     expect(
-      screen.getByText('离线，还不知道那台有没有这个项目'),
-    ).toBeOnTheScreen();
+      screen.getByText('离线，还不知道那台有没有这个项目').props.numberOfLines,
+    ).toBeUndefined();
     expect(
       screen.getByText(/归「小北」管，只放在它能用的设备上/),
     ).toBeOnTheScreen();
