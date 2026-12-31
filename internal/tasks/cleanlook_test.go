@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -34,13 +35,15 @@ func TestWhatChangedSinceTheListIsNotCleaned(t *testing.T) {
 	d := newTidy(t)
 	d.ignoring(t, "/local/", "node_modules/")
 	for name, change := range map[string]func(t *testing.T, x protocol.Task){
-		"a new file":        func(t *testing.T, x protocol.Task) { putFile(t, filepath.Join(x.Workdir, "draft.txt"), "草稿") },
-		"a changed file":    func(t *testing.T, x protocol.Task) { putFile(t, filepath.Join(x.Workdir, "same.txt"), "改了") },
-		"an ignored file":   func(t *testing.T, x protocol.Task) { putFile(t, filepath.Join(x.Workdir, "local", "plan.md"), "计划") },
+		"a new file":     func(t *testing.T, x protocol.Task) { putFile(t, filepath.Join(x.Workdir, "draft.txt"), "草稿") },
+		"a changed file": func(t *testing.T, x protocol.Task) { putFile(t, filepath.Join(x.Workdir, x.Branch+".txt"), "改了") },
+		"an ignored file": func(t *testing.T, x protocol.Task) {
+			putFile(t, filepath.Join(x.Workdir, "local", "plan.md"), "计划")
+		},
 		"an ignored secret": func(t *testing.T, x protocol.Task) { putFile(t, filepath.Join(x.Workdir, "local", "a", ".env"), "A=1") },
 		"a commit":          func(t *testing.T, x protocol.Task) { d.commit(t, x, "more.txt") },
 		"changes put aside": func(t *testing.T, x protocol.Task) {
-			putFile(t, filepath.Join(x.Workdir, "same.txt"), "改了")
+			putFile(t, filepath.Join(x.Workdir, x.Branch+".txt"), "改了")
 			d.git(t, x.Workdir, "stash", "push", "-q")
 		},
 		"a file of the same size and time": func(t *testing.T, x protocol.Task) {
@@ -57,7 +60,7 @@ func TestWhatChangedSinceTheListIsNotCleaned(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			x := d.give(t, "x"+randHex(4), "改")
-			d.commit(t, x, "same.txt")
+			d.commit(t, x, x.Branch+".txt")
 			d.merge(t, x)
 			d.right(t, x)
 			// The project's folder has the same, so that it is no loss.
@@ -74,8 +77,6 @@ func TestWhatChangedSinceTheListIsNotCleaned(t *testing.T) {
 				t.Errorf("%+v", o)
 			}
 			d.intact(t, name, x)
-			// Taken out of the way of the next one, whose branch begins where this one's project is.
-			d.git(t, d.app, "stash", "clear")
 		})
 	}
 }
@@ -94,6 +95,8 @@ func TestTheListSeesWhatChangedSinceTheLastOne(t *testing.T) {
 		want string
 	}{
 		{"an ignored file", func() { put(x.Workdir, "local/plan.md", "计划") }, "local/plan.md"},
+		{"written on", func() { put(x.Workdir, "local/plan.md", "计划，又写了一段") }, "local/plan.md"},
+		{"and back", func() { put(x.Workdir, "local/plan.md", "计划") }, "local/plan.md"},
 		{"the project has it too", func() { put(d.app, "local/plan.md", "计划") }, ""},
 		{"no more", func() { _ = os.Remove(filepath.Join(d.app, "local/plan.md")) }, "local/plan.md"},
 		{"it is gone", func() { _ = os.Remove(filepath.Join(x.Workdir, "local/plan.md")) }, ""},
@@ -210,9 +213,11 @@ func TestNoIgnoredFileIsOverlooked(t *testing.T) {
 }
 
 // Sixty finished tasks with what theirs leave behind: dependencies, and in one of them thousands of ignored files. It
-// takes a while to make and only tells how long the list takes: RIFT_CLEAN_BENCH=1 go test -v -run TestSixtyToClean.
+// takes a while to make and only tells how long the list takes. RIFT_CLEAN_BENCH=3000 go test -v -run TestSixtyToClean
+// has each depend on that many files.
 func TestSixtyToClean(t *testing.T) {
-	if os.Getenv("RIFT_CLEAN_BENCH") == "" {
+	deps, err := strconv.Atoi(os.Getenv("RIFT_CLEAN_BENCH"))
+	if err != nil {
 		t.Skip("only on demand")
 	}
 	d := newTidy(t)
@@ -221,7 +226,7 @@ func TestSixtyToClean(t *testing.T) {
 	d.git(t, d.app, "commit", "-qm", "忽略")
 	for i := range 60 {
 		x := d.over(t, fmt.Sprintf("x%d", i))
-		for k := range 3000 {
+		for k := range deps {
 			p := filepath.Join(x.Workdir, "node_modules", fmt.Sprintf("p%d", k/10), fmt.Sprintf("f%d.js", k))
 			if k%10 == 0 {
 				if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
