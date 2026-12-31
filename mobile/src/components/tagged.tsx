@@ -18,20 +18,27 @@ export function useTagged(
   if (!parts.some((p) => p.label !== undefined)) return { value: text };
   const hidden = { backgroundColor: c.ref, color: c.ref };
   return {
-    children: parts.map((p) =>
-      p.label === undefined ? (
-        p.text
-      ) : (
-        <Text key={p.at}>
-          <Text style={[styles.edge, hidden]}>「</Text>
-          <Text
-            style={[styles.tag, { backgroundColor: c.ref, color: c.refText }]}
-          >
-            {p.label}
-          </Text>
-          <Text style={[styles.edge, hidden]}>」</Text>
-        </Text>
-      ),
+    children: (
+      <Text>
+        {parts.map((p) =>
+          p.label === undefined ? (
+            p.text
+          ) : (
+            <Text key={p.at}>
+              <Text style={[styles.edge, hidden]}>「</Text>
+              <Text
+                style={[
+                  styles.tag,
+                  { backgroundColor: c.ref, color: c.refText },
+                ]}
+              >
+                {p.label}
+              </Text>
+              <Text style={[styles.edge, hidden]}>」</Text>
+            </Text>
+          ),
+        )}
+      </Text>
     ),
   };
 }
