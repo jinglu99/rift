@@ -1,15 +1,29 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { archiveAll } from '../../shared/archive';
 import { ago } from '../../shared/devices';
 import {
   bossFolds,
   type Fold,
   foldAllText,
+  givenFold,
   isFolded,
   withFolds,
 } from '../../shared/foldall';
-import type { Place, SameProject } from '../../shared/sameproject';
 import {
+  type Place,
+  projectOf,
+  type SameProject,
+} from '../../shared/sameproject';
+import {
+  CHATS,
+  givenKey,
   needsYou,
   type Section,
   sessionList,
@@ -17,6 +31,16 @@ import {
   viewLabel,
 } from '../../shared/sessionlist';
 import { recentRows } from '../../shared/recent';
+import {
+  aboutRows,
+  givenLine,
+  givenNote,
+  markText,
+  otherPage,
+  pageMarks,
+  type SidePage,
+  sidePages,
+} from '../../shared/sidepages';
 import { isUnseen, type Seen, unreadOf } from '../../shared/seen';
 import type { DeviceTask } from '../../shared/state';
 import type { Device } from '../../shared/types';
@@ -40,9 +64,18 @@ import { PortsButton } from './PortsPanel';
 import { Recent } from './Recent';
 import { isWeb } from './platform';
 import { isMuted, newIn, projectMenu } from '../../shared/projectmenu';
-import { DeviceTag, Group, type RowContext, SectionRows } from './SessionList';
+import {
+  DeviceTag,
+  GivenRows,
+  Group,
+  type RowContext,
+  SectionRows,
+  UnseenDot,
+} from './SessionList';
 import { type TaskAction, taskMenu } from './taskmenu';
 import { type Asked, type Decide, Waiting } from './Waiting';
+import { PlaceBeside } from './Workplace';
+import { placeTitle } from '../../shared/workplace';
 
 // How many tasks a group shows before the rest are folded away.
 const LIMIT = 5;
@@ -57,7 +90,15 @@ export function Sidebar(props: {
   // The user's own id, '' until known.
   me: string;
   devices: Device[];
+  // All of them, with what of their work is to show.
   bosses: SideBoss[];
+  // The page that shows where there are bosses.
+  page: SidePage;
+  onPage: (page: SidePage) => void;
+  // How often a task was opened from elsewhere or here: it is brought into sight.
+  came: number;
+  // What the agent of a task says it is at.
+  doing: (id: string) => string;
   // The devices tasks can be on, in the order to show them; '' is this one.
   order: string[];
   deviceName: (device: string) => string;
@@ -69,6 +110,8 @@ export function Sidebar(props: {
   onOnly: (device: string | undefined) => void;
   selected: string | null;
   onSelect: (key: string, at?: 'asked') => void;
+  // The same for a row of the page itself, which stays as it is.
+  onSelectHere: (key: string, at?: 'asked') => void;
   onRename: (task: DeviceTask, title: string) => void;
   onAct: (task: DeviceTask, action: TaskAction) => void;
   // Whether what a task did on the board can be ended, or that be taken back.
@@ -187,25 +230,47 @@ export function Sidebar(props: {
     forkedFrom,
     unseen: (t) => isUnseen(t, me, seen),
     unread: (t) => unreadOf(t, seen),
-    onSelect: props.onSelect,
+    onSelect: props.onSelectHere,
     onMenu: (t, x, y) => setMenu({ kind: 'task', key: t.key, recent, x, y }),
     onRename: props.onRename,
     onEdited: () => setEditing(null),
   });
   const c = rowsIn(false);
+  // What stands above both pages leads to the one a task is on.
+  const top = { ...c, onSelect: props.onSelect };
   const shut = (folds: Fold[], on: boolean) =>
     setFolded((f) => saveFolded(window.localStorage, withFolds(f, folds, on)));
   const toggle = (fold: Fold) => shut([fold], !isFolded(folded, fold));
-  const bosses = archived
-    ? []
-    : props.bosses.filter((b) => only === undefined || b.device === only);
-  // All on screen that folds; days do not.
-  const folds: Fold[] = [
-    ...bosses
-      .filter((b) => b.shown.first.length || b.talks.some((t) => c.unread(t)))
-      .map(bossFolds),
-    ...list.sections.filter((s) => s.kind !== 'day').map((s): Fold => [s.key]),
-  ];
+  const paged = !archived && props.bosses.length > 0;
+  const page = paged ? props.page : 'tasks';
+  const about = useMemo(() => aboutRows(props.bosses), [props.bosses]);
+  const marks = useMemo(
+    () =>
+      pageMarks({
+        tasks,
+        bosses: props.bosses,
+        device: only,
+        me,
+        online,
+        seen,
+        hidden,
+      }),
+    [tasks, props.bosses, only, me, online, seen, hidden],
+  );
+  // All on the page that folds; days do not.
+  const folds: Fold[] =
+    page === 'bosses'
+      ? props.bosses
+          .filter(
+            (b) => b.shown.first.length || b.talks.some((t) => c.unread(t)),
+          )
+          .map(bossFolds)
+      : list.sections
+          .filter((s) => s.kind !== 'day')
+          .flatMap((s): Fold[] => [
+            [s.key],
+            ...(s.given ? [givenFold(s.key)] : []),
+          ]);
   const anyOpen = folds.some((f) => !isFolded(folded, f));
 
   const aside = (s: Section) => {
@@ -290,7 +355,23 @@ export function Sidebar(props: {
         expanded={expanded.has(s.key) && s.total > LIMIT}
         onExpand={() => setExpanded((e) => toggled(e, s.key))}
         c={c}
-      />
+      >
+        {s.given && (
+          <GivenRows
+            given={s.given}
+            line={givenLine(s.given, { about, me, online })}
+            open={!isFolded(folded, givenFold(s.key))}
+            onToggle={() => toggle(givenFold(s.key))}
+            expanded={
+              expanded.has(givenKey(s.key)) && s.given.tasks.length > LIMIT
+            }
+            onExpand={() => setExpanded((e) => toggled(e, givenKey(s.key)))}
+            yours={(t) => !!about.get(t.key)?.yours}
+            note={(t) => givenNote(t, about.get(t.key), props.doing(t.id))}
+            c={c}
+          />
+        )}
+      </SectionRows>
     );
     if (s.kind === 'day')
       return (
@@ -305,7 +386,10 @@ export function Sidebar(props: {
         name={s.name}
         open={!folded.has(s.key)}
         onToggle={() => toggle([s.key])}
-        here={s.rows.some((r) => r.task.key === selected)}
+        here={
+          s.rows.some((r) => r.task.key === selected) ||
+          !!s.given?.tasks.some((t) => t.key === selected)
+        }
         unseen={s.unseen}
         title={s.places
           ?.map((p) =>
@@ -332,11 +416,8 @@ export function Sidebar(props: {
       .length,
   }));
   const empty =
-    list.waiting.length +
-      list.pinned.length +
-      list.sections.length +
-      bosses.length ===
-    0;
+    page === 'tasks' &&
+    list.waiting.length + list.pinned.length + list.sections.length === 0;
   // The app keeps what it saw of a device that is off; a browser does not, and its tasks would go without a word.
   const away = empty || isWeb() ? tasksAway(props.devices, tasks, only) : [];
   const menuTask =
@@ -348,6 +429,25 @@ export function Sidebar(props: {
   const taking = confirm
     ? archiveAll(tasks, confirm.places ?? [], me, online)
     : null;
+  const gave = taking
+    ? taking.tasks.filter((t) => confirm?.given?.tasks.includes(t)).length
+    : 0;
+
+  const nav = useRef<HTMLElement>(null);
+  // Where each page was scrolled to when it was left.
+  const at = useRef<Partial<Record<SidePage, number>>>({});
+  useLayoutEffect(() => {
+    if (nav.current) nav.current.scrollTop = at.current[page] ?? 0;
+  }, [page]);
+  // The one that was opened is brought into sight once its page shows; turning the page alone moves nothing.
+  const shown = useRef(props.came);
+  useLayoutEffect(() => {
+    if (shown.current === props.came) return;
+    const row = nav.current?.querySelector('.item.on, .here');
+    if (!row) return;
+    shown.current = props.came;
+    row.scrollIntoView({ block: 'nearest' });
+  }, [page, props.came]);
 
   return (
     <aside className="side">
@@ -391,39 +491,49 @@ export function Sidebar(props: {
             </button>
             已归档
           </>
+        ) : paged ? (
+          <PageTabs page={page} marks={marks} onPage={props.onPage} />
         ) : (
           '任务'
         )}
-        <button
-          className="disp"
-          aria-label={`分组和排序：${viewLabel(view)}`}
-          aria-haspopup="menu"
-          aria-expanded={menu?.kind === 'view'}
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            setMenu(
-              menu?.kind === 'view'
-                ? null
-                : { kind: 'view', x: r.right - 168, y: r.bottom + 4 },
-            );
-          }}
-        >
-          <Icon name="sort" size={13} />
-          {viewLabel(view)}
-        </button>
-        {folds.length > 0 && (
-          <button
-            className="sec-act"
-            aria-label={foldAllText(anyOpen)}
-            title={foldAllText(anyOpen)}
-            onClick={() => shut(folds, anyOpen)}
-          >
-            <Icon name={anyOpen ? 'fold-all' : 'unfold-all'} size={14} />
-          </button>
-        )}
+        <span className="ends">
+          {page === 'tasks' && (
+            <button
+              className="sec-act"
+              aria-label={`分组和排序：${viewLabel(view)}`}
+              title={`分组和排序：${viewLabel(view)}`}
+              aria-haspopup="menu"
+              aria-expanded={menu?.kind === 'view'}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setMenu(
+                  menu?.kind === 'view'
+                    ? null
+                    : { kind: 'view', x: r.right - 168, y: r.bottom + 4 },
+                );
+              }}
+            >
+              <Icon name="sort" size={14} />
+            </button>
+          )}
+          {folds.length > 0 && (
+            <button
+              className="sec-act"
+              aria-label={foldAllText(anyOpen)}
+              title={foldAllText(anyOpen)}
+              onClick={() => shut(folds, anyOpen)}
+            >
+              <Icon name={anyOpen ? 'fold-all' : 'unfold-all'} size={14} />
+            </button>
+          )}
+        </span>
       </div>
       <nav
+        ref={nav}
         className="side-list"
+        onScroll={(e) => {
+          at.current[page] = e.currentTarget.scrollTop;
+        }}
         aria-label={archived ? '已归档的任务' : '任务'}
       >
         {empty && (
@@ -439,27 +549,33 @@ export function Sidebar(props: {
         <Waiting
           rows={list.waiting}
           asked={props.asked}
-          c={c}
+          c={top}
           onDecide={props.onDecide}
         />
-        <CutOffCard rows={list.cut} c={c} actions={props.cutActions} />
-        <Bosses
-          bosses={bosses}
-          c={c}
-          folded={folded}
-          onFold={toggle}
-          expanded={expanded}
-          onExpand={(key) => setExpanded((e) => toggled(e, key))}
-          onOlder={props.onOlder}
-        />
-        {!archived && (
+        <CutOffCard rows={list.cut} c={top} actions={props.cutActions} />
+        {page === 'bosses' && (
+          <Bosses
+            bosses={props.bosses}
+            c={c}
+            folded={folded}
+            onFold={toggle}
+            expanded={expanded}
+            onExpand={(key) => setExpanded((e) => toggled(e, key))}
+            onOlder={props.onOlder}
+            project={(t) => (t.chat ? CHATS : projectOf(t, same))}
+            names={(device) =>
+              only === undefined && (isWeb() ? several : device !== '')
+            }
+          />
+        )}
+        {!archived && page === 'tasks' && (
           <Recent
             rows={recentRows(list, hidden)}
             c={rowsIn(true)}
             onDismiss={props.onDismiss}
           />
         )}
-        {list.sections.map(section)}
+        {page === 'tasks' && list.sections.map(section)}
         {away.map((n) => (
           <div key={n} className="empty-hint" role="note">
             {n}
@@ -489,8 +605,18 @@ export function Sidebar(props: {
             ending: props.ending(menuTask),
             onRename: () =>
               setEditing({ key: menuTask.key, recent: menu.recent }),
+            onCopyPath: () => void window.rift.copy(menuTask.workdir),
             onAct: (a) => props.onAct(menuTask, a),
           })}
+          cards={{
+            [placeTitle]: (from) => (
+              <PlaceBeside
+                task={menuTask}
+                from={from}
+                onClose={() => setMenu(null)}
+              />
+            ),
+          }}
           onClose={() => setMenu(null)}
         />
       )}
@@ -526,7 +652,7 @@ export function Sidebar(props: {
       {confirm && taking && (
         <ConfirmDialog
           title={`归档「${confirm.name}」里 ${taking.tasks.length} 个没在运行的任务？`}
-          body={`${taking.left ? `不会归档的：${taking.left}。` : ''}归档后可以在左侧栏底部的“已归档”里找回。`}
+          body={`${gave ? `其中 ${gave} 件是总管派的。` : ''}${taking.left ? `不会归档的：${taking.left}。` : ''}归档后可以在左侧栏底部的“已归档”里找回。`}
           confirmLabel={`归档 ${taking.tasks.length} 个任务`}
           disabled={taking.tasks.length === 0}
           onCancel={() => setConfirm(null)}
@@ -561,5 +687,50 @@ export function Sidebar(props: {
         </div>
       </div>
     </aside>
+  );
+}
+
+// PageTabs turns between what the user began and the bosses (decision 0293). Only the page that does not show is marked.
+function PageTabs(props: {
+  page: SidePage;
+  marks: ReturnType<typeof pageMarks>;
+  onPage: (page: SidePage) => void;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const onKey = (e: ReactKeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const to = otherPage(props.page);
+    props.onPage(to);
+    row.current?.querySelector<HTMLElement>(`[data-page=${to}]`)?.focus();
+  };
+  return (
+    <div
+      ref={row}
+      className="pages"
+      role="tablist"
+      aria-label="任务和总管"
+      onKeyDown={onKey}
+    >
+      {sidePages.map(([page, name]) => {
+        const on = page === props.page;
+        const mark = on ? undefined : props.marks[page];
+        return (
+          <button
+            key={page}
+            role="tab"
+            data-page={page}
+            aria-selected={on}
+            aria-label={mark ? `${name}，${markText[mark]}` : name}
+            tabIndex={on ? 0 : -1}
+            onClick={() => props.onPage(page)}
+          >
+            {name}
+            {mark === 'you' && <i className="aw" />}
+            {mark === 'new' && <UnseenDot />}
+          </button>
+        );
+      })}
+    </div>
   );
 }

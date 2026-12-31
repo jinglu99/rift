@@ -9,19 +9,18 @@ import {
 import { atItOf, type Boss, bossNote, bossy } from '../../shared/bosses';
 import { lineNote } from '../../shared/line';
 import { sentLine, sentRows } from '../../shared/bosspanel';
-import { waitNow } from '../../shared/waits';
-import { Waited } from './Waits';
 import { type Report, reportsOf, taskIn } from '../../shared/bossreply';
 import {
   type BossRow,
   type BossWork,
   calledOn,
+  moreText,
   olderText,
 } from '../../shared/bosswork';
 import { bossFolds, type Fold, isFolded } from '../../shared/foldall';
+import { yourAsk } from '../../shared/sidepages';
 import type { Place, Thing } from '../../shared/board';
 import { fromBody, fromText, isAssignment, itsTurn } from '../../shared/hub';
-import { rowNote } from '../../shared/sessionlist';
 import type { DeviceTask, LinedUp } from '../../shared/state';
 import type { TakenNow } from '../../shared/settled';
 import type {
@@ -35,6 +34,7 @@ import { Face } from './Face';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { ShowPorts } from './ports';
+import { Places } from './Workplace';
 import {
   DeviceTag,
   type RowContext,
@@ -46,6 +46,17 @@ import {
 
 // A boss with what shows below it.
 export type SideBoss = Boss & { finished?: number; shown: BossWork };
+
+// withWork counts for a boss what its list has.
+export const withWork = (b: Boss, w: BossWork) => ({
+  ...b,
+  waiting: w.waiting,
+  running: w.running,
+  finished: w.finished,
+  stopped: w.stopped,
+  lined: w.lined,
+  shown: w,
+});
 
 // Bosses is the sidebar's way to each boss, with what goes on under it one level deep (decision 0204); the work is in
 // its project as well.
@@ -59,18 +70,18 @@ export function Bosses(props: {
   onExpand: (key: string) => void;
   // Leads to what is over on the board.
   onOlder: () => void;
+  // What the project of a task is called, and whether to name its device.
+  project: (t: DeviceTask) => string;
+  names: (device: string) => boolean;
 }) {
   const { bosses, c, folded } = props;
   if (bosses.length === 0) return null;
   return (
-    <section aria-label="总管">
-      <div className="sec top">
-        <span className="name">总管</span>
-      </div>
+    <section aria-label="总管" className="boss-list">
       {bosses.map((b) => {
         const fold = bossFolds(b);
         const open = !isFolded(folded, fold);
-        const { first, rest, older, more, less } = b.shown;
+        const { first, rest, older, less } = b.shown;
         // A talk is not among its work, so one with something to read comes before that.
         const talks = b.talks.filter(
           (t) =>
@@ -78,6 +89,10 @@ export function Bosses(props: {
         );
         const some = first.length + talks.length > 0;
         const all = props.expanded.has(fold[0]);
+        // The one on screen shows wherever it is.
+        const mine = (rows: BossRow[]) =>
+          rows.filter((r) => r.task.key === c.selected);
+        const left = rest.length - mine(rest).length;
         const hidden = b.talks.filter(
           (t) => !open || (!all && rest.some((r) => r.task === t)),
         );
@@ -87,7 +102,9 @@ export function Bosses(props: {
         const twin = bosses.some((o) => o !== b && o.name === b.name);
         return (
           <div key={b.key} className="boss">
-            <div className="boss-row">
+            <div
+              className={`boss-row${!open && mine([...first, ...rest]).length ? ' here' : ''}`}
+            >
               <button
                 className={`item with-face${b.key === c.selected ? ' on' : ''}${offline ? ' off' : ''}`}
                 title={offline ? '设备离线' : undefined}
@@ -147,19 +164,27 @@ export function Bosses(props: {
                     }),
                   ),
                   ...first,
-                  ...(all ? rest : []),
+                  ...(all ? rest : mine(rest)),
                 ].map(({ task: t, ...r }) => (
                   <SessionRow
                     key={t.key}
                     row={{
                       task: t,
+                      ...(bossy(t) ? {} : { project: props.project(t) }),
+                      ...(!bossy(t) && props.names(t.device)
+                        ? { device: t.device }
+                        : {}),
+                      brief: true,
                       offline: !c.deviceOnline(t.device),
                       time: t.active_at || t.updated_at,
                     }}
+                    yours={r.yours}
                     note={
                       bossy(t)
                         ? `和${b.name}单独聊的`
-                        : (elsewhere(t, b, c) ?? (r.yours ? r.ask : undefined))
+                        : r.yours
+                          ? yourAsk({ task: t, ...r })
+                          : undefined
                     }
                     c={c}
                   />
@@ -169,7 +194,7 @@ export function Bosses(props: {
                     {olderText}
                   </button>
                 )}
-                {more !== '' && (
+                {(all ? rest.length > 0 : left > 0) && (
                   <button
                     className="rest"
                     aria-expanded={all}
@@ -181,7 +206,7 @@ export function Bosses(props: {
                       ) : (
                         news(rest) && <UnseenDot />
                       ))}
-                    {all ? less : more}
+                    {all ? less : moreText(left, '件')}
                   </button>
                 )}
               </div>
@@ -191,20 +216,6 @@ export function Bosses(props: {
       })}
     </section>
   );
-}
-
-// elsewhere says of work on another device than its boss where it is.
-function elsewhere(t: DeviceTask, b: Boss, c: RowContext): ReactNode {
-  if (t.device === b.device) return undefined;
-  const wait = waitNow(t, c.deviceOnline);
-  if (wait)
-    return (
-      <>
-        {c.deviceName(t.device)} · <Waited wait={wait} />
-      </>
-    );
-  const note = rowNote(t, '', !c.deviceOnline(t.device));
-  return [c.deviceName(t.device), note].filter(Boolean).join(' · ');
 }
 
 // BossDot is its face in the sidebar, with what is up with it at the corner.
@@ -266,12 +277,13 @@ export const TaskFacts = (props: {
   others: ContextType<typeof OtherTasks>;
   unchecked: ReadonlySet<string>;
   showPorts: () => void;
+  places: ContextType<typeof Places>;
   children: ReactNode;
 }) => (
   <OtherTasks.Provider value={props.others}>
     <Unchecked.Provider value={props.unchecked}>
       <ShowPorts.Provider value={props.showPorts}>
-        {props.children}
+        <Places.Provider value={props.places}>{props.children}</Places.Provider>
       </ShowPorts.Provider>
     </Unchecked.Provider>
   </OtherTasks.Provider>

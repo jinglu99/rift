@@ -468,6 +468,18 @@ test('the tasks of a device that goes offline stay in the list, also after a res
   await expect(
     page.getByRole('status').filter({ hasText: 'box 离线' }),
   ).toBeVisible();
+  // Where it works can still be read and copied, and not opened.
+  await page.getByRole('button', { name: /^在哪里做：box，/ }).click();
+  const where = page.getByRole('dialog', { name: '在哪里做' });
+  await expect(where).toContainText('离线');
+  await expect(where).toContainText('/proj');
+  await expect(
+    where.getByRole('button', { name: '复制', exact: true }),
+  ).toBeEnabled();
+  await expect(
+    where.getByRole('button', { name: /^在右侧看文件/ }),
+  ).toBeDisabled();
+  await page.keyboard.press('Escape');
 
   // A search in the project says which of its devices was left out.
   const menu = await openProjectMenu(page, 'proj');

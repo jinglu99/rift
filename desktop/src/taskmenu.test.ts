@@ -122,3 +122,30 @@ describe('taskMenu', () => {
     expect([...p.got, ...a.got]).toEqual(['unpin', 'unarchive']);
   });
 });
+
+describe('taskMenu in the list', () => {
+  const labels = (task: DeviceTask, online = true) =>
+    taskMenu(task, {
+      me: 'u_me',
+      online,
+      onRename: () => {},
+      onCopyPath: () => {},
+      onAct: () => {},
+    }).flatMap((i) => ('label' in i && !i.disabled ? [i.label] : []));
+
+  it('says where the task works, before what cannot be undone', () => {
+    expect(labels(t())).toEqual([
+      '置顶',
+      '重命名',
+      '归档',
+      '在哪里做',
+      '复制文件夹路径',
+      '删除',
+    ]);
+    expect(labels(t({ role: 'boss' }))).not.toContain('在哪里做');
+  });
+
+  it('does so while its device is away', () => {
+    expect(labels(t(), false)).toEqual(['在哪里做', '复制文件夹路径']);
+  });
+});

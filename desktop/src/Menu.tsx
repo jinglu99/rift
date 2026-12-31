@@ -1,5 +1,6 @@
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -17,6 +18,8 @@ export function Menu(props: {
   y: number;
   label: string;
   items: MenuEntry[];
+  // Items that open something other than a menu beside this one, by their label.
+  cards?: Record<string, (from: DOMRect) => ReactNode>;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -75,6 +78,7 @@ function Sheet(props: {
   from?: DOMRect;
   label: string;
   items: MenuEntry[];
+  cards?: Record<string, (from: DOMRect) => ReactNode>;
   onClose: () => void;
   onBack?: () => void;
 }) {
@@ -95,6 +99,7 @@ function Sheet(props: {
     });
   }, [props.x, props.y, props.from, props.items.length]);
 
+  const opens = (item: MenuItem) => !!(item.sub ?? props.cards?.[item.label]);
   const open = (item: MenuItem, el: HTMLButtonElement) => {
     opened.current = el;
     setSub({ item, at: el.getBoundingClientRect() });
@@ -102,7 +107,7 @@ function Sheet(props: {
   // The way into an open submenu crosses the items below the one that opened it, so those wait a moment.
   const hover = (item: MenuItem, el: HTMLButtonElement) => {
     clearTimeout(turning.current);
-    const turn = () => (item.sub ? open(item, el) : setSub(null));
+    const turn = () => (opens(item) ? open(item, el) : setSub(null));
     if (sub && sub.item.label !== item.label)
       turning.current = setTimeout(turn, 250);
     else turn();
@@ -147,8 +152,10 @@ function Sheet(props: {
               key={it.label + (it.path ?? '')}
               role={it.checked === undefined ? 'menuitem' : 'menuitemradio'}
               aria-checked={it.checked}
-              aria-haspopup={it.sub ? 'menu' : undefined}
-              aria-expanded={it.sub ? sub?.item.label === it.label : undefined}
+              aria-haspopup={it.sub ? 'menu' : opens(it) ? 'dialog' : undefined}
+              aria-expanded={
+                opens(it) ? sub?.item.label === it.label : undefined
+              }
               className={
                 [it.danger && 'danger', it.apart && 'apart']
                   .filter(Boolean)
@@ -157,7 +164,7 @@ function Sheet(props: {
               disabled={it.disabled}
               onMouseEnter={(e) => hover(it, e.currentTarget)}
               onClick={(e) => {
-                if (it.sub) {
+                if (opens(it)) {
                   open(it, e.currentTarget);
                   return;
                 }
@@ -180,7 +187,7 @@ function Sheet(props: {
                 {it.path && <span className="mi-hint mono">{it.path}</span>}
                 {it.hint && <span className="mi-hint">{it.hint}</span>}
               </span>
-              {it.sub && (
+              {opens(it) && (
                 <span className="mi-go">
                   <Icon name="chevron" size={12} />
                 </span>
@@ -189,6 +196,11 @@ function Sheet(props: {
           ),
         )}
       </div>
+      {sub && !sub.item.sub && (
+        <div onMouseEnter={() => clearTimeout(turning.current)}>
+          {props.cards?.[sub.item.label]?.(sub.at)}
+        </div>
+      )}
       {sub?.item.sub && (
         <SubSheet
           key={sub.item.label}

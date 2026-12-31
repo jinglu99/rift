@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   FOLDED_KEY,
   loadFolded,
+  loadPage,
   loadRecentHours,
   loadView,
+  PAGE_KEY,
   RECENT_KEY,
   saveFolded,
+  savePage,
   saveRecentHours,
   saveView,
   VIEW_KEY,
@@ -97,6 +100,17 @@ describe('how long a task stays under 最近', () => {
 
   it('still applies when storage refuses to save', () => {
     expect(saveRecentHours(full, 8)).toBe(8);
+  });
+});
+
+describe('the page of the list', () => {
+  it('begins with the tasks and is kept', () => {
+    const s = memory();
+    expect(loadPage(s)).toBe('tasks');
+    savePage(s, 'bosses');
+    expect(loadPage(s)).toBe('bosses');
+    expect(loadPage(memory({ [PAGE_KEY]: 'not json' }))).toBe('tasks');
+    expect(savePage(full, 'bosses')).toBe('bosses');
   });
 });
 

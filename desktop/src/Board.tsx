@@ -106,6 +106,9 @@ import {
 import { Markdown } from './Markdown';
 import { Menu } from './Menu';
 import { OtherTasks } from './Bosses';
+import { PlaceButton } from './Workplace';
+import { bossy } from '../../shared/bosses';
+import { knownGit } from '../../shared/workplace';
 import { Waited, WaitIcon } from './Waits';
 import { LongRead, TakenPart } from './Took';
 
@@ -1140,6 +1143,7 @@ function ThingDetail(props: {
   };
   const { main, more } = actsOf(t);
   const place = placeOf(t);
+  const task = useContext(OtherTasks).find(device, t.task_id ?? '');
   const waits = useLine(t, props.line.onTodo);
   const inLine =
     place === 'lined' && props.online
@@ -1165,6 +1169,11 @@ function ThingDetail(props: {
             {[originOf(t), props.deviceName].filter(Boolean).join(' · ')}
           </p>
           <h1>{t.title}</h1>
+          {task && !bossy(task) && (
+            <div className="bd-where">
+              <PlaceButton key={task.key} task={task} git={knownGit(task)} />
+            </div>
+          )}
           {t.text && (
             <div className="md">
               <Markdown text={t.text} />

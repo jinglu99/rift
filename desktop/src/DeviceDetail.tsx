@@ -490,9 +490,9 @@ function WorktreeFolderBlock(props: { d: Device; device: string }) {
   return (
     <RootFolderBlock
       {...props}
-      title="工作区位置"
-      note="新建的工作区（git worktree）都放在这里，换位置不会搬动已有的"
-      pickTitle={`选「${props.d.info.name}」上放工作区的文件夹`}
+      title="单独的文件夹"
+      note="任务另外拿一份项目出来改时（git worktree），新的都放在这里，换位置不会搬动已有的"
+      pickTitle={`选「${props.d.info.name}」上放单独的文件夹的位置`}
       pickBody="不能选项目里面或对话文件夹里面的文件夹，Rift 需要能在这里写文件。"
       load={loadWorktreeRoot}
       pickHere={pickWorktreeRoot}

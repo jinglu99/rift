@@ -212,11 +212,15 @@ describe('bosses in the task list', () => {
       now,
     });
 
-  it('have no project, and what they gave away is in its own with their name on it', () => {
+  it('have no project, and what they gave away is in its own, behind a line', () => {
     const l = list();
-    expect(l.sections.map((s) => [s.name, s.rows.map((r) => r.boss)])).toEqual([
-      ['app', ['小北']],
-    ]);
+    expect(
+      l.sections.map((s) => [
+        s.name,
+        s.rows.length,
+        s.given?.rows.map((r) => r.boss),
+      ]),
+    ).toEqual([['app', 0, ['小北']]]);
     expect(recentRows(l)).toEqual([]);
     expect(
       recentRows(list(false, tasks.slice(1))).map((r) => r.task.id),

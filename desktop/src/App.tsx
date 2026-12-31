@@ -118,7 +118,10 @@ import { LimitPage } from './BossModels';
 import { useBosses } from './categories';
 import { Cleanup } from './Cleanup';
 import { useCleanJobs } from './cleanjobs';
-import { TaskFacts } from './Bosses';
+import { TaskFacts, withWork } from './Bosses';
+import { deviceIcon } from './Devices';
+import { useSidePage } from './sidepage';
+import type { PlaceFacts } from './Workplace';
 import { useTaskActions } from './taskactions';
 import { taskPlace } from '../../shared/chat';
 import type { Quote } from '../../shared/quote';
@@ -127,7 +130,9 @@ import {
   type About,
   placeKey,
   placesOf,
+  projectOf,
   sameProjects,
+  taskDir,
   unlistedDirs,
 } from '../../shared/sameproject';
 import {
@@ -136,7 +141,12 @@ import {
   missing,
   UNLISTED,
 } from '../../shared/outofsight';
-import { bossFor, bossy, type DeviceCategories } from '../../shared/bosses';
+import {
+  bossFor,
+  bossy,
+  type DeviceCategories,
+  onDevice,
+} from '../../shared/bosses';
 import { ownDevices } from '../../shared/bosspage';
 import { jobAt } from '../../shared/cleanjob';
 import { cleaners } from '../../shared/cleanup';
@@ -186,6 +196,8 @@ export function App(props: { onAppearance: () => void }) {
   // Set in a window that only holds this task's right-hand panels.
   const [panelsFor] = useState(() => panelTask(window.location.hash));
   const [selected, setSelected] = useState<string | null>(panelsFor);
+  // Tells the sidebar that a task is opened, which then turns to its page.
+  const opened = useRef<(inList?: string) => void>(() => {});
   // The tasks whose panels are in such a window.
   const [popped, setPopped] = useState<string[]>([]);
   const [info, setInfo] = useState<Info | null>(null);
@@ -367,6 +379,7 @@ export function App(props: { onAppearance: () => void }) {
     () =>
       window.rift.onOpenTask((key, quote) => {
         setSelected(key);
+        opened.current();
         setBoard(false);
         setSettings(null);
         lookAt(quote ? undefined : 'asked');
@@ -468,6 +481,7 @@ export function App(props: { onAppearance: () => void }) {
   const select = (id: string | null, at?: number | 'asked', spot?: Spot) => {
     setLeft(undefined);
     setSelected(id);
+    opened.current();
     setBoard(false);
     setSettings(null);
     lookAt(at, spot);
@@ -711,19 +725,7 @@ export function App(props: { onAppearance: () => void }) {
     [living, boards, deviceOnline, ended],
   );
   const bosses = useMemo(
-    () =>
-      living.map((b) => {
-        const w = works.get(b.key)!;
-        return {
-          ...b,
-          waiting: w.waiting,
-          running: w.running,
-          finished: w.finished,
-          stopped: w.stopped,
-          lined: w.lined,
-          shown: w,
-        };
-      }),
+    () => living.map((b) => withWork(b, works.get(b.key)!)),
     [living, works],
   );
   const look = useMemo<Look>(
@@ -776,6 +778,7 @@ export function App(props: { onAppearance: () => void }) {
           return `那段对话在「${deviceName(chat.device)}」上，它现在离线。`;
         setLeft(undefined);
         setSelected(chat.key);
+        opened.current();
         setBoard(false);
         setSettings(null);
         lookAt(w.seq);
@@ -787,6 +790,7 @@ export function App(props: { onAppearance: () => void }) {
         if (panelsFor !== null)
           return void window.rift.panelWindows?.openTask(key);
         setSelected(key);
+        opened.current();
         setBoard(false);
         setSettings(null);
         lookAt(at);
@@ -812,6 +816,17 @@ export function App(props: { onAppearance: () => void }) {
     onlyDevice !== undefined && order.includes(onlyDevice)
       ? onlyDevice
       : undefined;
+  // Every boss is in the sidebar whichever device it shows, with what is done on that one (decision 0293).
+  const listedBosses = useMemo(
+    () =>
+      only === undefined
+        ? bosses
+        : living.map((all) => {
+            const b = onDevice(all, only, deviceOnline);
+            return withWork(b, bossWork(b, boards, deviceOnline, ended));
+          }),
+    [only, bosses, living, boards, deviceOnline, ended],
+  );
 
   // The device list can be short right after riftd starts, so rift-server is asked before anything is forgotten.
   const serverOnline = !!account?.server_online;
@@ -971,6 +986,37 @@ export function App(props: { onAppearance: () => void }) {
   });
 
   const task = selected ? state.tasks[selected] : undefined;
+  const sidePage = useSidePage({
+    // A window of panels has no list, and must not turn that of the main one.
+    open: board || panelsFor !== null ? undefined : task,
+    bosses,
+  });
+  opened.current = sidePage.opened;
+  // A folder of a task to be opened beside its conversation, asked for where that is not on screen.
+  const [folder, setFolder] = useState<{
+    key: string;
+    act: 'files' | 'terminal';
+  }>();
+  const folderShown = useCallback(() => setFolder(undefined), []);
+  const called = useMemo(() => projectNamer(listed), [listed]);
+  const placed = {
+    of: (t: DeviceTask): PlaceFacts => {
+      const on = devices.find((d) => d.info.device_id === t.device);
+      return {
+        // As its own device calls it, whatever the others do.
+        project: called(t.device, taskDir(t)) ?? projectOf(t, same),
+        // By its name, as it stands beside what others are called.
+        deviceName: (t.device === '' && info?.name) || deviceName(t.device),
+        online: deviceOnline(t.device),
+        server: !!on && deviceIcon(on) === 'server',
+        me,
+      };
+    },
+    open: (t: DeviceTask, act: 'files' | 'terminal') => {
+      select(t.key);
+      setFolder({ key: t.key, act });
+    },
+  };
   const cleansOf = task?.role === 'boss' ? (task.category_id ?? '') : '';
   const cleanJobs = useCleanJobs(
     cleansOf,
@@ -1149,7 +1195,11 @@ export function App(props: { onAppearance: () => void }) {
       tasks={tasks}
       me={me}
       devices={devices}
-      bosses={bosses}
+      bosses={listedBosses}
+      page={sidePage.page}
+      onPage={sidePage.turn}
+      came={sidePage.came}
+      doing={otherTasks.doing}
       order={order}
       deviceName={deviceName}
       deviceOnline={deviceOnline}
@@ -1158,6 +1208,10 @@ export function App(props: { onAppearance: () => void }) {
       onOnly={setOnlyDevice}
       selected={task && !board ? task.key : null}
       onSelect={select}
+      onSelectHere={(key, at) => {
+        select(key, at);
+        sidePage.opened(key);
+      }}
       onRename={(t, title) => void rename(t, title)}
       onAct={actions.act}
       ending={(t) => endingOf(thingsBy.get(t.id), ended)}
@@ -1317,6 +1371,8 @@ export function App(props: { onAppearance: () => void }) {
           }
         }
         about={about?.key === task.key ? about : undefined}
+        folder={folder?.key === task.key ? folder.act : undefined}
+        onFolder={folderShown}
         chatWidth={chatPixels(appearance.width)}
         bosses={categories[task.device]}
         nameOfDevice={(id) =>
@@ -1405,6 +1461,7 @@ export function App(props: { onAppearance: () => void }) {
             others={otherTasks}
             unchecked={unchecked}
             showPorts={showPorts}
+            places={placed}
           >
             <div className={`win panelwin${isWeb() ? '' : ' lights'}`}>
               {taskView ?? (
@@ -1435,6 +1492,7 @@ export function App(props: { onAppearance: () => void }) {
           others={otherTasks}
           unchecked={unchecked}
           showPorts={showPorts}
+          places={placed}
         >
           <div
             className={`win${inSettings ? ' set' : side.folded ? ' folded' : ''}${isWeb() ? '' : ' lights'}`}

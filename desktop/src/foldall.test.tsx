@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { Boards } from '../../shared/board';
 import { type Boss, bossesOf } from '../../shared/bosses';
 import { bossWork } from '../../shared/bosswork';
-import { bossFolds, isFolded, withFolds } from '../../shared/foldall';
+import {
+  bossFolds,
+  givenFold,
+  isFolded,
+  withFolds,
+} from '../../shared/foldall';
 import type { DeviceTask } from '../../shared/state';
 import type { Task, Todo } from '../../shared/types';
 import { Bosses } from './Bosses';
@@ -43,7 +48,7 @@ const context = (over: Partial<RowContext> = {}): RowContext => ({
   now,
   selected: null,
   editing: null,
-  deviceName: (d) => d,
+  deviceName: (d) => d || '本机',
   deviceOnline: () => true,
   deleting: new Set(),
   forkedFrom: () => undefined,
@@ -64,17 +69,24 @@ const show = (p: {
   all?: boolean;
   unseen?: string[];
   boards?: Boards;
+  names?: boolean;
+  selected?: string;
 }) => {
   const b = bossOf(p.tasks ?? five);
   return renderToStaticMarkup(
     <Bosses
       bosses={[{ ...b, shown: bossWork(b, p.boards ?? {}, () => true) }]}
-      c={context({ unseen: (x) => !!p.unseen?.includes(x.id) })}
+      c={context({
+        unseen: (x) => !!p.unseen?.includes(x.id),
+        selected: p.selected ?? null,
+      })}
       folded={new Set(p.folded)}
       onFold={none}
       expanded={new Set(p.all ? ['boss:work'] : [])}
       onExpand={none}
       onOlder={none}
+      project={() => 'web-app'}
+      names={() => !!p.names}
     />,
   );
 };
@@ -85,6 +97,15 @@ describe('folding all at once', () => {
     const shut = withFolds(new Set(['x']), [['a'], ['b']], true);
     expect([...shut]).toEqual(['x', 'a', 'b']);
     expect([...withFolds(shut, [['a'], ['b']], false)]).toEqual(['x']);
+  });
+
+  it('shuts and opens the line for what bosses gave away, which starts out shut', () => {
+    const line = givenFold('repo:x');
+    expect(isFolded(new Set(), line)).toBe(true);
+    const open = withFolds(new Set(['repo:x']), [['repo:x'], line], false);
+    expect(isFolded(open, line)).toBe(false);
+    expect(open.has('repo:x')).toBe(false);
+    expect([...withFolds(open, [['repo:x'], line], true)]).toEqual(['repo:x']);
   });
 
   it('still knows a boss that was folded by its conversation, and opens it', () => {
@@ -102,6 +123,32 @@ describe('the work below a boss in the sidebar', () => {
     expect(show({})).toContain('查看更多，还有 2 件');
     expect(rows(show({ all: true }))).toHaveLength(5);
     expect(show({ all: true })).toContain('>收起<');
+  });
+
+  it('says of each the project, and the device where it is another', () => {
+    const out = show({ tasks: [t('g', { status: 'running', branch: 'x/y' })] });
+    expect(out).toContain('web-app');
+    expect(out).not.toContain(' · ');
+    expect(out).not.toContain('x/y');
+    expect(out).not.toContain('CC');
+    expect(show({ names: true })).toContain('web-app · 本机');
+  });
+
+  it('marks what the board has wait for the user, and says how it stands', () => {
+    const todo = { id: 'x', title: 'x', task_id: 'g', column: 'you' };
+    const boards = { '': { todos: [{ ...todo, wait: 'test' } as Todo] } };
+    const out = show({ tasks: [t('g')], boards });
+    expect(out).toContain('等你看');
+    expect(out).toContain('class="ic"><i class="aw"');
+    expect(show({ tasks: [t('g')] })).toContain('class="ic done"');
+  });
+
+  it('shows the one on screen wherever it is', () => {
+    expect(rows(show({ selected: 'g4' }))).toHaveLength(4);
+    expect(show({ selected: 'g4' })).toContain('查看更多，还有 1 件');
+    expect(show({ selected: 'g4', folded: ['boss:work'] })).toContain(
+      'boss-row here',
+    );
   });
 
   it('leads to the board for what was over before, once all shows', () => {

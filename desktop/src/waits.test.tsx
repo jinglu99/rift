@@ -284,9 +284,13 @@ describe('the work of a boss', () => {
         onFold={none}
         onExpand={none}
         onOlder={none}
+        project={() => 'web-app'}
+        names={(d) => d !== ''}
       />,
     );
-    expect(html).toContain('客厅电脑 · 在等检查，已 12 分钟');
+    expect(html).toContain('在等检查，已 12 分钟');
+    expect(html.indexOf('在等检查')).toBeLessThan(html.indexOf('web-app'));
+    expect(html).toContain('web-app · 客厅电脑');
   });
 
   it('has a look of its own for what waits, with what it is at kept', () => {

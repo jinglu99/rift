@@ -2,6 +2,13 @@
 .boss-row {
   position: relative;
 }
+.boss-list {
+  padding-top: 10px;
+}
+/* The one on screen is folded away in it. */
+.boss-row.here .item {
+  background: var(--color-fill);
+}
 .boss-row .item .t small {
   margin-left: 6px;
   font: 400 12px/18px var(--font-sans);
