@@ -51,6 +51,8 @@ function Thumb({ home, id }: { home: Home; id: string }) {
   return src ? <img className="q-pic" src={src} alt="" /> : null;
 }
 
+const inWords = (q: Quote) => q.kind === 'project';
+
 const iconOf = (q: Quote): IconName =>
   q.kind === 'approval'
     ? 'shield-ask'
@@ -91,31 +93,34 @@ export function QuoteStrip(props: {
 }) {
   const [open, setOpen] = useState<Quote | null>(null);
   const close = useCallback(() => setOpen(null), []);
-  if (props.quotes.length === 0) return null;
+  // The sentence itself names the projects.
+  if (props.quotes.every(inWords)) return null;
   return (
     <div className="qs" role="list" aria-label="引用">
-      {props.quotes.map((q, i) => (
-        <div key={i} role="listitem" className="q">
-          <button
-            type="button"
-            className="q-open"
-            title="看全文"
-            onClick={() => setOpen(q)}
-          >
-            <Lines q={q} home={props.home} />
-          </button>
-          <button
-            type="button"
-            className="q-x"
-            aria-label="取消引用"
-            title="取消引用"
-            disabled={props.disabled}
-            onClick={() => props.onRemove(i)}
-          >
-            <Icon name="close" size={13} />
-          </button>
-        </div>
-      ))}
+      {props.quotes.map((q, i) =>
+        inWords(q) ? null : (
+          <div key={i} role="listitem" className="q">
+            <button
+              type="button"
+              className="q-open"
+              title="看全文"
+              onClick={() => setOpen(q)}
+            >
+              <Lines q={q} home={props.home} />
+            </button>
+            <button
+              type="button"
+              className="q-x"
+              aria-label="取消引用"
+              title="取消引用"
+              disabled={props.disabled}
+              onClick={() => props.onRemove(i)}
+            >
+              <Icon name="close" size={13} />
+            </button>
+          </div>
+        ),
+      )}
       {open && <QuotedText q={open} onClose={close} />}
     </div>
   );
@@ -127,10 +132,11 @@ export function QuoteCards(props: {
   home: Home;
   onOpen?: (q: Quote) => void;
 }) {
-  if (!props.quotes?.length) return null;
+  const quotes = props.quotes?.filter((q) => !inWords(q));
+  if (!quotes?.length) return null;
   return (
     <div className="qs" role="list" aria-label="引用">
-      {props.quotes.map((q, i) => (
+      {quotes.map((q, i) => (
         <div key={i} role="listitem" className="q">
           <button
             type="button"

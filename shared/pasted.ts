@@ -2,6 +2,7 @@
 // words, between tags that tell the Agent and the screens where it starts and ends. internal/protocol/pasted.go reads
 // the same form.
 
+import { inSentence } from './projectref';
 import { quoteBlock, readQuote, type Quote } from './quote';
 
 const LONG_LINES = 5;
@@ -20,9 +21,13 @@ export const isLongPaste = (text: string) =>
 const tag = /<(?=(?:quoted_message|pasted_text)(?:_\d+)?[ >])/g;
 
 // joinMessage is what is sent. What was typed never passes for a quote or a pasted text: only Rift says which task or
-// whose words one holds (decision 0263).
-export function joinMessage(m: Message): string {
-  const typed = m.text.trim();
+// whose words one holds (decision 0263). A project goes along only while the sentence names it.
+export function joinMessage(message: Message): string {
+  const typed = message.text.trim();
+  const m = {
+    ...message,
+    ...(message.quotes ? { quotes: inSentence(message.quotes, typed) } : {}),
+  };
   const msg = joined({ ...m, text: typed });
   if (typed.search(tag) < 0) return msg;
   const got = splitMessage(msg);
@@ -108,10 +113,12 @@ export function pasteSize(paste: string): string {
 
 // messageLine is a message on one line, for lists.
 export function messageLine(msg: string): string {
-  const { text, pastes, quotes } = splitMessage(msg);
+  const { text, pastes, quotes = [] } = splitMessage(msg);
+  // The sentence names the projects itself.
+  const n = quotes.filter((q) => q.kind !== 'project').length;
   return [
     text,
-    ...(quotes ? [`[引用 ${quotes.length} 条]`] : []),
+    ...(n ? [`[引用 ${n} 条]`] : []),
     ...pastes.map((p) => `[${PASTED}，${pasteSize(p)}]`),
   ]
     .filter(Boolean)

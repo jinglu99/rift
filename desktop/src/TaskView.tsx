@@ -206,6 +206,14 @@ import { carried, commanded, type PanelCommand } from './panels/command';
 import { tightHead } from './sidewidth';
 import { useSideWidth } from './SideHandle';
 import { MentionMenu, useMention } from './MentionMenu';
+import { ProjectMenu } from './ProjectMenu';
+import { SaidWords, Tagged } from './Tagged';
+import {
+  asOfNow,
+  inSentence,
+  labelsOf,
+  type Offer,
+} from '../../shared/projectref';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { type TaskAction, taskMenu } from './taskmenu';
 import { TitleEditor } from './TitleEditor';
@@ -1270,7 +1278,15 @@ function BlockView({
             />
           )}
           <PastedCards pastes={said.pastes} />
-          {said.text && <div className="me-text">{said.text}</div>}
+          {said.text && (
+            <div className="me-text">
+              <SaidWords
+                text={said.text}
+                labels={labelsOf(said.quotes)}
+                quotes={said.quotes}
+              />
+            </div>
+          )}
         </div>
       );
       if (!at && !rewind) return bubble;
@@ -1721,6 +1737,8 @@ export function TaskView(props: {
   boss?: Boss;
   // The page beside it.
   bossSide?: BossSide;
+  // The projects a message to a boss can be about.
+  offers?: Offer[];
   // A task that what is written here is to be about, by its id; n counts how often that was asked for.
   about?: { task: string; n: number };
   // What of its folder is to be opened beside it; onFolder says that it was.
@@ -2154,6 +2172,12 @@ export function TaskView(props: {
     setFull(false);
     if (panelPlace === 'over') showBeside(false);
   };
+  // A project goes along for as long as the sentence names it.
+  const { quotes: quotesNow, set: setQuotes } = quoting;
+  useEffect(() => {
+    const left = inSentence(quotesNow, text);
+    if (left !== quotesNow) setQuotes(left);
+  }, [quotesNow, setQuotes, text]);
   const quoteWork = (r: BossRow) =>
     !!facts && quoting.add([workQuote(r, facts)]);
   const handled = useRef(0);
@@ -2483,6 +2507,7 @@ export function TaskView(props: {
   // All of a conversation goes as it is when the message is sent, as far as it is known here; so does how a task stands.
   const upToNow = (q: Quote): Quote => {
     if (q.kind === 'work') return workNow(q, bossSide?.work, facts);
+    if (q.kind === 'project') return asOfNow(q, props.offers ?? []);
     const { chats } = props;
     const t =
       q.kind === 'chat' && !q.file
@@ -2567,6 +2592,8 @@ export function TaskView(props: {
 
   const mention = useMention({
     work: online && !req ? bossSide?.work : undefined,
+    offers: online && !req && bossSide ? props.offers : undefined,
+    onRefer: quoting.refer,
     text,
     setText,
     input: inputRef,
@@ -3410,6 +3437,17 @@ export function TaskView(props: {
                             away={bossSide!.away}
                           />
                         )}
+                        {bossSide && (
+                          <ProjectMenu
+                            mention={mention}
+                            whose={{
+                              boss: bossSide.boss.name,
+                              home: bossSide.boss.device,
+                              devices: bossSide.boss.category?.devices,
+                              away: bossSide.away,
+                            }}
+                          />
+                        )}
                         <DraftStrip
                           drafts={att.drafts}
                           disabled={disabled}
@@ -3433,30 +3471,36 @@ export function TaskView(props: {
                           onChange={setPastes}
                           onType={(p) => setText(typed(p))}
                         />
-                        <textarea
-                          ref={inputRef}
-                          value={text}
-                          rows={req ? 1 : 2}
-                          placeholder={
-                            card === 'ask'
-                              ? '跳过时可以在这里补充说明'
-                              : card === 'plan'
-                                ? '想怎么改计划写在这里，再点「继续完善」'
-                                : card === 'enter'
-                                  ? '不用计划时可以在这里补充说明'
-                                  : req?.new_project
-                                    ? '哪里要改写在这里，再点「再改改」'
-                                    : req
-                                      ? '拒绝时可以在这里说明原因'
-                                      : isBoss
-                                        ? bossHint(task, props.boss)
-                                        : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
-                          }
-                          aria-label="消息"
-                          {...mention.input}
-                          onPaste={req ? undefined : pasted.onPaste}
-                          onKeyDown={onKeyDown}
-                        />
+                        <Tagged
+                          text={text}
+                          labels={labelsOf(quoting.quotes)}
+                          input={inputRef}
+                        >
+                          <textarea
+                            ref={inputRef}
+                            value={text}
+                            rows={req ? 1 : 2}
+                            placeholder={
+                              card === 'ask'
+                                ? '跳过时可以在这里补充说明'
+                                : card === 'plan'
+                                  ? '想怎么改计划写在这里，再点「继续完善」'
+                                  : card === 'enter'
+                                    ? '不用计划时可以在这里补充说明'
+                                    : req?.new_project
+                                      ? '哪里要改写在这里，再点「再改改」'
+                                      : req
+                                        ? '拒绝时可以在这里说明原因'
+                                        : isBoss
+                                          ? bossHint(task, props.boss)
+                                          : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
+                            }
+                            aria-label="消息"
+                            {...mention.input}
+                            onPaste={req ? undefined : pasted.onPaste}
+                            onKeyDown={onKeyDown}
+                          />
+                        </Tagged>
                         <div className="bar">
                           <div className="opts">
                             <button

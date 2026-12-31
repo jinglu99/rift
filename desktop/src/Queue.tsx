@@ -1,4 +1,6 @@
-import { useContext, useState } from 'react';
+import { labelsOf } from '../../shared/projectref';
+import { Tagged, Words } from './Tagged';
+import { useContext, useRef, useState } from 'react';
 import {
   joinMessage,
   messageLine,
@@ -48,6 +50,7 @@ export function QueueList(props: {
 }) {
   const { queue, disabled, actions } = props;
   const sendKey = useContext(SendKeys);
+  const input = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState<{
     id: string;
     text: string;
@@ -108,25 +111,32 @@ export function QueueList(props: {
                 disabled={disabled}
                 onChange={(pastes) => setEditing({ ...editing, pastes })}
               />
-              <textarea
-                className="qedit"
-                aria-label="编辑排队的消息"
-                value={editing.text}
-                rows={2}
-                autoFocus
-                onChange={(e) =>
-                  setEditing({ ...editing, text: e.target.value })
-                }
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing) return;
-                  const does = enterDoes(e.nativeEvent, sendKey);
-                  if (does === 'newline') breakLine(e);
-                  else if (does) {
-                    e.preventDefault();
-                    void save();
-                  } else if (e.key === 'Escape') setEditing(null);
-                }}
-              />
+              <Tagged
+                text={editing.text}
+                labels={labelsOf(editing.quotes)}
+                input={input}
+              >
+                <textarea
+                  ref={input}
+                  className="qedit"
+                  aria-label="编辑排队的消息"
+                  value={editing.text}
+                  rows={2}
+                  autoFocus
+                  onChange={(e) =>
+                    setEditing({ ...editing, text: e.target.value })
+                  }
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    const does = enterDoes(e.nativeEvent, sendKey);
+                    if (does === 'newline') breakLine(e);
+                    else if (does) {
+                      e.preventDefault();
+                      void save();
+                    } else if (e.key === 'Escape') setEditing(null);
+                  }}
+                />
+              </Tagged>
             </div>
             <button
               className="btn primary sm"
@@ -143,7 +153,10 @@ export function QueueList(props: {
           <div key={q.id} className="qrow">
             <span className="qn tnum">{i + 1}</span>
             <span className="qt grow" title={plainMessage(q.text)}>
-              {messageLine(q.text)}
+              <Words
+                text={messageLine(q.text)}
+                labels={labelsOf(splitMessage(q.text).quotes)}
+              />
               {q.attachments && q.attachments.length > 0 && (
                 <span className="qatt">
                   <Icon name="paperclip" size={11} />

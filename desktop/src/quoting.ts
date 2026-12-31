@@ -8,6 +8,12 @@ import {
 } from 'react';
 import { plainMessage } from '../../shared/pasted';
 import {
+  type Offer,
+  TOO_MANY_PROJECTS,
+  withProject,
+} from '../../shared/projectref';
+import {
+  MAX_QUOTES,
   pictures,
   type Quote,
   quotable,
@@ -72,6 +78,21 @@ export function useQuoting(p: {
     },
     [quotes, set, input],
   );
+
+  // refer has the message be about a project, or some of the repositories in a group; it says what that is called in the
+  // sentence, or null when it does not go.
+  const refer = (o: Offer, some?: string[]): string | null => {
+    const next = withProject(quotes, o, some, new Date());
+    const problem = !next
+      ? TOO_MANY_PROJECTS
+      : next.quotes.length > MAX_QUOTES
+        ? TOO_MANY_QUOTES
+        : '';
+    setProblem(problem);
+    if (!next || problem) return null;
+    set(next.quotes);
+    return next.label;
+  };
 
   const replies = useMemo(
     () => turnReplies(items, ends, complete),
@@ -155,6 +176,7 @@ export function useQuoting(p: {
     set,
     problem,
     add,
+    refer,
     remove: (i: number) => {
       set((all) => all.filter((_, j) => j !== i));
       setProblem('');

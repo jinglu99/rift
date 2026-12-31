@@ -1,13 +1,34 @@
-// An "@" in a message to a boss opens the list of what it gave away (decision 0263). Inputs tell only what is in them
-// now, on a phone not even where the cursor is, so all of this goes by how one text became the next.
+// An "@" in a message to a boss opens the list of what it gave away (decision 0263), a "#" that of the user's projects
+// (decision 0294). Inputs tell only what is in them now, on a phone not even where the cursor is, so all of this goes by
+// how one text became the next.
 
-// Mention is what is being looked for: text.slice(from, to) is the "@" with what was typed after it.
+// Mention is what is being looked for: text.slice(from, to) is the mark with what was typed after it.
 export type Mention = { from: number; to: number };
 
-const isAt = (c: string | undefined) => c === '@' || c === '＠';
+export type Mark = '@' | '#';
+const AT: readonly Mark[] = ['@'];
 
-// opened is where a single "@" was just typed. After a letter or digit it is part of an address.
-function opened(before: string, after: string): Mention | null {
+const markAs = (c: string | undefined): Mark | null =>
+  c === '@' || c === '＠' ? '@' : c === '#' || c === '＃' ? '#' : null;
+
+// markOf is the mark that what is looked for begins with.
+export const markOf = (text: string, m: Mention): Mark =>
+  markAs(text[m.from]) ?? '@';
+
+// What a mark right after is part of, and opens nothing: an address, a heading or the name of a language.
+const within: Record<Mark, RegExp> = {
+  '@': /[\w.%+-]/,
+  '#': /[\w.%+\-#＃/&=]/,
+};
+// What cannot follow a mark: a heading has a space there, a number is one of an issue.
+const never: Record<Mark, RegExp> = { '@': /^\s|\n/, '#': /^[\s\d]|\n/ };
+
+// opened is where a single one of marks was just typed.
+function opened(
+  before: string,
+  after: string,
+  marks: readonly Mark[],
+): Mention | null {
   const most = Math.min(before.length, after.length);
   let head = 0;
   while (head < most && before[head] === after[head]) head++;
@@ -17,8 +38,10 @@ function opened(before: string, after: string): Mention | null {
     before[before.length - 1 - tail] === after[after.length - 1 - tail]
   )
     tail++;
-  if (after.length - tail - head !== 1 || !isAt(after[head])) return null;
-  return /[\w.%+-]/.test(after[head - 1] ?? '')
+  const mark = markAs(after[head]);
+  if (after.length - tail - head !== 1 || !mark || !marks.includes(mark))
+    return null;
+  return within[mark].test(after[head - 1] ?? '')
     ? null
     : { from: head, to: head + 1 };
 }
@@ -33,6 +56,8 @@ export function nextMention(
   was: Mention | null,
   before: string,
   after: string,
+  // Those that open a list here.
+  marks: readonly Mark[] = AT,
 ): Mention | null {
   if (before === after) return was;
   if (was) {
@@ -44,11 +69,12 @@ export function nextMention(
       after.endsWith(before.slice(was.to))
     ) {
       const q = sought(after, now);
-      if (![...q].some(isAt))
-        return /^\s|\n/.test(q) || q.length > MOST ? null : now;
+      const mark = markOf(after, now);
+      if (![...q].some((c) => markAs(c) === mark))
+        return never[mark].test(q) || q.length > MOST ? null : now;
     }
   }
-  return opened(before, after);
+  return opened(before, after, marks);
 }
 
 // overWith is whether q cannot be a name any more when none has it: the user went on with the sentence.
@@ -58,7 +84,7 @@ export const overWith = (q: string): boolean =>
 // settled leaves off the letters at the end of q, which on a phone may be a word that is still being chosen for.
 export const settled = (q: string): string => q.replace(/[a-z'’ ]+$/i, '');
 
-// named puts the name in the place of the "@", as plain words; at is where the cursor goes.
+// named puts the name in the place of the mark, as plain words; at is where the cursor goes.
 export function named(
   text: string,
   m: Mention,

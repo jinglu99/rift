@@ -147,6 +147,8 @@ import {
   type DeviceCategories,
   onDevice,
 } from '../../shared/bosses';
+import type { Boss } from '../../shared/bosses';
+import { offersOf } from '../../shared/projectref';
 import { ownDevices } from '../../shared/bosspage';
 import { jobAt } from '../../shared/cleanjob';
 import { cleaners } from '../../shared/cleanup';
@@ -1047,6 +1049,24 @@ export function App(props: { onAppearance: () => void }) {
   );
   const history = histories(task?.key);
   const away = order.filter((d) => !deviceOnline(d)).map(deviceName);
+  // What a "#" in a message to a boss can become (decision 0294). The boss knows this device by its name.
+  const offersFor = useCallback(
+    (b: Boss) =>
+      offersOf({
+        same: same.values(),
+        deviceName: (d) =>
+          d === ''
+            ? (devices.find((x) => x.local)?.info.name ??
+              info?.name ??
+              deviceName(d))
+            : deviceName(d),
+        online: deviceOnline,
+        own: owns,
+        boss: b,
+        categories,
+      }),
+    [same, devices, info, deviceName, deviceOnline, owns, categories],
+  );
   const follow = (q: Quote, from: number, spot?: Spot): string => {
     if (!task) return '';
     if (q.kind === 'work') {
@@ -1310,6 +1330,7 @@ export function App(props: { onAppearance: () => void }) {
     [boards, task, self],
   );
   const boss = task && bossy(task) ? bossFor(bosses, task) : undefined;
+  const offers = useMemo(() => boss && offersFor(boss), [boss, offersFor]);
   const toLimit = (boss: string) => openSettings({ cat: 'bosses', boss });
   openCleaned.current = () => {
     if (!task?.category_id) return;
@@ -1370,6 +1391,7 @@ export function App(props: { onAppearance: () => void }) {
             away,
           }
         }
+        offers={boss && offers}
         about={about?.key === task.key ? about : undefined}
         folder={folder?.key === task.key ? folder.act : undefined}
         onFolder={folderShown}
@@ -1651,6 +1673,8 @@ export function App(props: { onAppearance: () => void }) {
                   projects={projects}
                   tasks={tasks}
                   bosses={bosses}
+                  offersFor={offersFor}
+                  away={away}
                   onBoss={(b) => {
                     setDrafted(false);
                     select(b.key);

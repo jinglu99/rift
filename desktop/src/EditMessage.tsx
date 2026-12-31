@@ -1,12 +1,14 @@
-import { useContext, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { ownFiles } from '../../shared/attachments';
 import { joinMessage, messageProblem, splitMessage } from '../../shared/pasted';
+import { labelsOf } from '../../shared/projectref';
 import type { AttachmentRef } from '../../shared/types';
 import { MessageAttachments } from './AttachmentViews';
 import { PastedCards } from './Pasted';
 import { QuoteCards } from './Quotes';
 import { RewindFiles, useRewindOptions } from './RewindDialog';
 import { breakLine, enterDoes, SendKeys } from './sendkey';
+import { Tagged } from './Tagged';
 
 // EditMessage stands in for a message while it is changed; sending it goes back to before the message first.
 export function EditMessage(props: {
@@ -32,6 +34,7 @@ export function EditMessage(props: {
     props.seq,
   );
   const sendKey = useContext(SendKeys);
+  const input = useRef<HTMLTextAreaElement>(null);
   const { pastes, quotes } = said;
   const message = joinMessage({ text, pastes, quotes });
   const own = ownFiles(props.attachments, quotes);
@@ -77,27 +80,30 @@ export function EditMessage(props: {
         />
       )}
       <PastedCards pastes={pastes} />
-      <textarea
-        aria-label="修改这条消息"
-        value={text}
-        rows={2}
-        autoFocus
-        disabled={props.busy}
-        onFocus={(e) => {
-          const end = e.target.value.length;
-          e.target.setSelectionRange(end, end);
-        }}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          const does = enterDoes(e.nativeEvent, sendKey);
-          if (does === 'newline') breakLine(e);
-          else if (does) {
-            e.preventDefault();
-            send();
-          }
-        }}
-      />
+      <Tagged text={text} labels={labelsOf(quotes)} input={input}>
+        <textarea
+          ref={input}
+          aria-label="修改这条消息"
+          value={text}
+          rows={2}
+          autoFocus
+          disabled={props.busy}
+          onFocus={(e) => {
+            const end = e.target.value.length;
+            e.target.setSelectionRange(end, end);
+          }}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            const does = enterDoes(e.nativeEvent, sendKey);
+            if (does === 'newline') breakLine(e);
+            else if (does) {
+              e.preventDefault();
+              send();
+            }
+          }}
+        />
+      </Tagged>
       {canRestore && (
         <>
           <label className="fork-opt">
