@@ -267,9 +267,10 @@ describe('what a boss gave away in a project', () => {
       ],
     });
     // The row goes by the newest of the user's own, with all of them in the number.
-    expect(screen.getByText('我开的')).toBeTruthy();
-    expect(screen.getByText('3 个')).toBeTruthy();
-    expect(screen.queryByText('付款页')).toBeNull();
+    const group = within(screen.getAllByTestId('group')[0]);
+    expect(group.getByText('我开的')).toBeTruthy();
+    expect(group.getByText('3 个')).toBeTruthy();
+    expect(group.queryByText('付款页')).toBeNull();
     await fireEvent.press(screen.getAllByTestId('group')[0]);
     expect(screen.getByText('你开的 1 个，总管派的 2 件')).toBeTruthy();
     expect(screen.queryByText('付款页')).toBeNull();
