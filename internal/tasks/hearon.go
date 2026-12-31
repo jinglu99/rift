@@ -57,7 +57,7 @@ func (m *Manager) barred(ctx context.Context, t *task, c *protocol.CutOff) (bool
 // willHearOn is whether t, about to be cut off by c, goes on by itself, at once or when there is a network: the user is
 // not to be asked to have it go on then. Caller holds t.mu.
 func (m *Manager) willHearOn(ctx context.Context, t *task, c *protocol.CutOff) bool {
-	if !t.kin.bossy() || t.stop != nil || t.t.Archived || t.firstPending || t.retries >= maxRetries || t.wakes >= maxWakes || !m.ready.Load() || m.closing.Load() {
+	if !t.kin.bossy() || t.stop != nil || t.t.Archived || t.firstPending || t.retries >= maxRetries || t.wakes >= maxWakes || t.inVain() || !m.ready.Load() || m.closing.Load() {
 		return false
 	}
 	if barred, err := m.barred(ctx, t, c); err != nil || barred {
