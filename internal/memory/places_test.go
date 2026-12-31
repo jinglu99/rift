@@ -346,6 +346,8 @@ func lateTown(t *testing.T, begun bool) (w *town, change func(protocol.SetMemory
 		if _, err := w.devs["a"].SetDevices(context.Background(), req); err != nil {
 			t.Fatal(err)
 		}
+		// It may have been about to ask anyway.
+		w.devs["a"].toldAt = nil
 		w.devs["a"].tellPlaces(context.Background())
 		if *next {
 			t.Fatal("a did not ask b")
