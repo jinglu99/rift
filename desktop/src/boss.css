@@ -834,6 +834,21 @@
   font: 400 13px/20px var(--font-sans);
   color: var(--color-ink-2);
 }
+.clean-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-code);
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.clean-bar b {
+  font-weight: 600;
+  color: var(--color-ink);
+}
 .clean-none {
   padding: 36px 0;
   font: 400 13px/20px var(--font-sans);
@@ -896,6 +911,11 @@
 .clean-r small.why {
   color: var(--color-ink-2);
 }
+.clean-r small.at-it {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
 .clean-r small.lost {
   color: var(--color-error);
 }
@@ -926,6 +946,17 @@
   border-top: 0.5px solid var(--color-separator);
   font: 400 13px/20px var(--font-sans);
   color: var(--color-ink-2);
+}
+@media (max-width: 560px) {
+  .clean-f > .grow[role='status'] {
+    flex: 1 0 100%;
+  }
+  .clean-f > .btn {
+    min-height: 44px;
+  }
+  .clean-f > .btn.primary {
+    flex: 1;
+  }
 }
 
 /* Rules the user changed, and what they are asked before that (decision 0241). */

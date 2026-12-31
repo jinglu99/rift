@@ -521,6 +521,7 @@ export type Rift = {
     device: string,
     id: string,
     match?: boolean,
+    since?: number,
   ): Promise<Reply<CleanList>>;
   cleanTasks(
     device: string,

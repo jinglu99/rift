@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import type { Device, Task, TodoList } from '../../shared/types';
+import type { CleanList, Device, Task, TodoList } from '../../shared/types';
 import {
   launchWeb,
   loginWeb,
@@ -362,4 +362,121 @@ test('what the user agreed to is what is cleaned, whatever devices come and go m
   expect(git(workdir, 'branch', '--list', 'feat/home')).toBe('');
   expect(fs.existsSync(draft.workdir)).toBe(false);
   expect(fs.existsSync(other.workdir)).toBe(true);
+});
+
+test('what is done is listed at once, and each can be picked as soon as it is looked into', async () => {
+  test.setTimeout(120_000);
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, workdir } = rig;
+  await begin(rig);
+  const good = await give(rig, '登录页能记住账号', 'fix/login');
+  await shown(rig, good);
+  commit(good, 'login.txt');
+  git(workdir, 'merge', '-q', '--ff-only', 'fix/login');
+  await right(rig, good);
+  const draft = await give(rig, '换一版首页', 'feat/home');
+  await shown(rig, draft);
+  commit(draft, 'home.txt');
+
+  // slow is a second device that never answers.
+  await page.route('**/web/api/v1/devices', async (route) => {
+    const response = await route.fetch();
+    const list = (await response.json()) as Device[];
+    const one = list.find((d) => d.online)!;
+    await route.fulfill({
+      json: [
+        ...list,
+        { ...one, info: { ...one.info, device_id: 'slow', name: '旧电脑' } },
+      ],
+    });
+  });
+  const known = await page.evaluate(async () => {
+    const r = await fetch('/web/api/v1/devices');
+    return ((await r.json()) as Device[]).find((d) => d.online)!.info.device_id;
+  });
+  await page.route('**/web/api/v1/devices/slow/**', async (route) => {
+    const url = route.request().url();
+    if (!url.endsWith('/v1/categories')) return;
+    const response = await route.fetch({
+      url: url.replace('/devices/slow/', `/devices/${known}/`),
+    });
+    await route.fulfill({ json: await response.json() });
+  });
+  // The folders take as long to look into as the test says.
+  let through: string[] = [];
+  const asked: (string | null)[] = [];
+  await page.route('**/v1/categories/*/cleanup*', async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== 'GET' || url.pathname.includes('/slow/'))
+      return route.fallback();
+    asked.push(url.searchParams.get('since'));
+    const response = await route.fetch();
+    const list = (await response.json()) as CleanList;
+    await route.fulfill({
+      json: {
+        ...list,
+        items: list.items.map((i) =>
+          through.includes(i.task_id)
+            ? i
+            : {
+                ...i,
+                state: 'checking',
+                why: [],
+                loses: [],
+                unmerged: [],
+                seen: '',
+              },
+        ),
+      },
+    });
+  });
+
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '清理…' }).click();
+  const box = page.getByRole('dialog', { name: '清理小北派出去的任务' });
+  const tick = (t: Task) => rowOf(page, t.title).getByRole('checkbox');
+  await expect(box).toContainText('还在核对 2 个');
+  await expect(box).toContainText('旧电脑 还没回应');
+  await expect(tick(good)).toBeDisabled();
+  await expect(tick(good)).not.toBeChecked();
+  await expect(tick(draft)).toBeDisabled();
+  await expect(
+    box.getByRole('button', { name: '清理', exact: true }),
+  ).toBeDisabled();
+
+  through = [good.id];
+  await expect(tick(good)).toBeChecked();
+  await expect(box).toContainText('还在核对 1 个，已经看完 1 个');
+  await expect(tick(draft)).toBeDisabled();
+  await expect(box.getByRole('button', { name: '清理 1 个' })).toBeEnabled();
+  await tick(good).uncheck();
+
+  // What the user said stays as the rest comes in.
+  through = [good.id, draft.id];
+  await expect(rowOf(page, draft.title)).toContainText('1 个提交还没合进主线');
+  await expect(box).not.toContainText('还在核对');
+  await expect(tick(draft)).not.toBeChecked();
+  await expect(tick(good)).not.toBeChecked();
+  expect(asked[0]).toBeNull();
+  expect(new Set(asked.slice(1)).size).toBe(1);
+
+  // Closed in the middle and opened again, on a phone this time.
+  await box.getByRole('button', { name: '取消' }).click();
+  through = [];
+  await page.getByRole('button', { name: '清理…' }).click();
+  await expect(box).toContainText('还在核对 2 个');
+  await box.getByRole('button', { name: '取消' }).click();
+  await expect(box).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  through = [good.id, draft.id];
+  await page.getByRole('button', { name: '清理…' }).click();
+  await expect(tick(good)).toBeChecked();
+  const at = await box.boundingBox();
+  expect(at!.x).toBeGreaterThanOrEqual(0);
+  expect(at!.x + at!.width).toBeLessThanOrEqual(390);
+  await box.getByRole('button', { name: '清理 1 个' }).click();
+  await expect(box).toContainText('清了 1 个');
+  expect(fs.existsSync(good.workdir)).toBe(false);
+  expect(fs.existsSync(draft.workdir)).toBe(true);
 });

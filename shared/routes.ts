@@ -520,10 +520,15 @@ export const routes = {
   setQueue: (device: unknown, id: unknown, on: unknown) =>
     r('POST', category(device, id, '/queue'), { on: on === true }),
   // match shows how it would be if the same changes in other commits counted as merged.
-  cleanable: (device: unknown, id: unknown, match?: unknown) =>
+  // It does not wait for the folders. since is what the last answer said, to go on from there.
+  cleanable: (device: unknown, id: unknown, match?: unknown, since?: unknown) =>
     r(
       'GET',
-      category(device, id, `/cleanup${match === true ? '?match=1' : ''}`),
+      category(
+        device,
+        id,
+        `/cleanup?live=1${match === true ? '&match=1' : ''}${Number.isSafeInteger(since) ? `&since=${since}` : ''}`,
+      ),
     ),
   cleanTasks: (device: unknown, id: unknown, tasks: CleanPick[]) =>
     r('POST', category(device, id, '/cleanup'), { tasks }),

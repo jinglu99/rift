@@ -183,8 +183,8 @@ func TestWhatCannotBeToldIsNotSafeToClean(t *testing.T) {
 			t.Fatalf("%s, before: %+v", name, it)
 		}
 		do()
-		for range 2 {
-			if it := d.item(t, x.ID); it.State != protocol.CleanCareful && it.State != protocol.CleanBusy {
+		for _, it := range []protocol.CleanItem{d.item(t, x.ID), d.item(t, x.ID), d.looked(t, x.ID, 0)} {
+			if it.State != protocol.CleanCareful && it.State != protocol.CleanBusy {
 				t.Errorf("%s cannot be read, but it is %s: %+v", name, it.State, it)
 			}
 		}
@@ -209,15 +209,14 @@ func TestTheListDoesNotWaitForSizes(t *testing.T) {
 	d := newTidy(t)
 	x := d.over(t, "x")
 	// Whoever measures has its hands full.
-	d.m.sizes.mu.Lock()
-	d.m.sizes.of, d.m.sizes.free = map[string]*size{}, make(chan struct{}, 1)
-	d.m.sizes.free <- struct{}{}
-	d.m.sizes.mu.Unlock()
+	d.m.sizes.gate.in += 100
 	it := d.item(t, x.ID)
 	if it.State != protocol.CleanReady || it.Folder == "" || it.Bytes != 0 || !it.Sizing {
 		t.Errorf("%+v", it)
 	}
-	<-d.m.sizes.free
+	d.m.sizes.gate.mu.Lock()
+	d.m.sizes.gate.in -= 100
+	d.m.sizes.gate.mu.Unlock()
 	eventuallyTrue(t, "it is measured", func() bool { it = d.item(t, x.ID); return !it.Sizing })
 	if it.Bytes == 0 {
 		t.Errorf("%+v", it)
@@ -263,7 +262,7 @@ func TestNoIgnoredFileIsOverlooked(t *testing.T) {
 	if d.err != nil || d.ignoredErr != nil {
 		t.Fatal(d.err, d.ignoredErr)
 	}
-	got := d.worthKeeping(src, dir)
+	got := d.worthKeeping(ctx, src, dir)
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {

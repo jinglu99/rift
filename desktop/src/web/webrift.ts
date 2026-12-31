@@ -199,7 +199,11 @@ export function createWebRift(d: WebDeps): Rift {
     if (bad) return { ok: false, status: 400, error: bad } as const;
     const r = await client.upload<AttachmentRef>(
       routes.attachmentUpload(device, id),
-      { name, mime: mime || undefined, data },
+      {
+        name,
+        mime: mime || undefined,
+        data,
+      },
     );
     if (!r.ok && r.status === 404)
       return { ...r, error: '目标设备的 riftd 版本过旧，不支持附件' };
@@ -524,7 +528,8 @@ export function createWebRift(d: WebDeps): Rift {
     capabilities: (device) => call(routes.capabilities(device)),
     undoCategory: (device, id) => call(routes.undoCategory(device, id)),
     startBoss: (device, id, req) => call(routes.startBoss(device, id, req)),
-    cleanable: (device, id, match) => call(routes.cleanable(device, id, match)),
+    cleanable: (device, id, match, since) =>
+      call(routes.cleanable(device, id, match, since)),
     cleanTasks: (device, id, tasks) =>
       call(routes.cleanTasks(device, id, tasks)),
     restoreCleaned: (device, id, record) =>

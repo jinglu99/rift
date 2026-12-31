@@ -92,8 +92,21 @@ export const cleanGroups: { state: CleanState; name: string; note: string }[] =
       name: '还有没合并或没提交的改动',
       note: '勾之前先看清楚会丢什么',
     },
+    { state: 'checking', name: '还在核对', note: '看完才能勾' },
     { state: 'busy', name: '现在不能清', note: '' },
   ];
+
+// checked are those of which it is known what would be lost.
+export const checked = (rows: CleanRow[]): CleanRow[] =>
+  rows.filter((r) => r.item.state !== 'checking');
+
+export const checkingText = (left: number, done: number): string =>
+  done
+    ? `，已经看完 ${done} 个。看完的可以先清，关掉窗口也会接着查。`
+    : `${left > 1 ? '。看完一个就列出一个' : ''}。关掉窗口也会接着查。`;
+
+export const waitingText = (o: OwnDevice): string =>
+  `${o.name} 还没回应，它上面的等它答了再列出来。`;
 
 // firstPicked are those picked before the user has said anything.
 export const firstPicked = (rows: CleanRow[]): Set<string> =>
@@ -111,7 +124,7 @@ export function stillPicked(
     JSON.stringify([i.state, i.seen, i.why]);
   // One whose device is away for a moment is not on the list, and as it was once that is back.
   const next = new Set(picked);
-  for (const r of rows) {
+  for (const r of checked(rows)) {
     const was = known.get(r.key);
     const on = was
       ? picked.has(r.key) && (said(was) === said(r) || first.has(r.key))
@@ -146,12 +159,18 @@ export const pickOf = (r: CleanRow, drop = false): CleanPick =>
 
 const project = (path?: string) => path?.split('/').filter(Boolean).pop();
 
+const sizeText = (i: CleanItem): string => {
+  if (!i.folder) return i.state === 'checking' ? '' : '只有会话';
+  if (i.state === 'checking') return '';
+  return i.sizing ? '大小还在算' : spaceText(i.bytes ?? 0);
+};
+
 export const rowMeta = (r: CleanRow, several: boolean, now: Date): string =>
   [
     project(r.item.project),
     several && r.own.name,
     r.item.finished_at && `${ago(r.item.finished_at, now)}结束`,
-    r.item.folder ? spaceText(r.item.bytes ?? 0) : '只有会话',
+    sizeText(r.item),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -209,7 +228,8 @@ export function spaceText(n: number): string {
 export function pickedText(rows: CleanRow[]): string {
   if (rows.length === 0) return '还没有勾选';
   const bytes = rows.reduce((n, r) => n + (r.item.bytes ?? 0), 0);
-  return `已选 ${rows.length} 个${bytes ? `，能腾出${spaceText(bytes)}` : ''}`;
+  const sizing = rows.filter((r) => r.item.sizing).length;
+  return `已选 ${rows.length} 个${bytes ? `，能腾出${spaceText(bytes)}` : ''}${sizing ? `，还有 ${sizing} 个的大小在算` : ''}`;
 }
 
 export function doneText(list: CleanOutcome[]): string {

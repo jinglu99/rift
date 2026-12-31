@@ -205,7 +205,7 @@ func lookRepo(ctx context.Context, n *gitNotes, d onDisk, src, dir, branch, want
 		h.loses = append(h.loses, fmt.Sprintf("没提交的新文件 %d 个：%s", len(fresh), some(fresh)))
 		h.apart = append(h.apart, h.loses[len(h.loses)-1])
 	}
-	keep := d.worthKeeping(src, dir)
+	keep := d.worthKeeping(ctx, src, dir)
 	if d.ignoredErr != nil {
 		unsure("看不了被忽略的文件", d.ignoredErr)
 	} else if len(keep) > 0 {
@@ -378,10 +378,10 @@ var errTooMany = errors.New("被忽略的文件太多，没有看完")
 
 // filesIn lists the files in roots, which git ignores in dir, but for those in folders that only hold what tools make
 // again. A repository in there is one entry.
-func filesIn(dir string, roots []string) (files []string, kinds []fs.DirEntry, err error) {
+func filesIn(ctx context.Context, dir string, roots []string) (files []string, kinds []fs.DirEntry, err error) {
 	for _, rel := range roots {
 		err := filepath.WalkDir(filepath.Join(dir, filepath.FromSlash(rel)), func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
+			if err = errors.Join(err, ctx.Err()); err != nil {
 				return err
 			}
 			at, err := filepath.Rel(dir, p)
@@ -412,11 +412,11 @@ func filesIn(dir string, roots []string) (files []string, kinds []fs.DirEntry, e
 
 // worthKeeping are the ignored files that nothing makes again and that the project's folder has no copy of. When in
 // doubt, a file is among them.
-func (d onDisk) worthKeeping(src, dir string) []string {
+func (d onDisk) worthKeeping(ctx context.Context, src, dir string) []string {
 	worth := make([]bool, len(d.ignored))
 	eachOf(len(d.ignored), fileWorkers, func(i int) {
 		p := filepath.Join(dir, d.ignored[i])
-		worth[i] = d.kinds[i].IsDir() || !madeAgain(filepath.ToSlash(d.ignored[i]), p, d.kinds[i]) && !sameFile(p, filepath.Join(src, d.ignored[i]))
+		worth[i] = ctx.Err() != nil || d.kinds[i].IsDir() || !madeAgain(filepath.ToSlash(d.ignored[i]), p, d.kinds[i]) && !sameFile(p, filepath.Join(src, d.ignored[i]))
 	})
 	var keep []string
 	for i, f := range d.ignored {

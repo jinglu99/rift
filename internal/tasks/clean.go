@@ -33,6 +33,9 @@ type Terminals interface {
 
 var errNoClean = &UserError{"这台设备还不能清理任务"}
 
+// cannotTell is said of a task that could not be looked at.
+const cannotTell = "没能核对，稍后再试"
+
 // judged is what is known of a finished task when it comes to cleaning it.
 type judged struct {
 	t protocol.Task
@@ -347,38 +350,43 @@ func spanWord(d time.Duration) string {
 // judgeAll looks at all that is done of a category, the latest first. It only is to be shown: before one of them is
 // cleaned it is judged by itself.
 func (m *Manager) judgeAll(ctx context.Context, category string, match bool) []judged {
-	ids := m.workDone(category)
-	out := make([]judged, len(ids))
 	n := &gitNotes{}
-	eachOf(len(ids), lookWorkers, func(i int) {
-		var err error
-		if out[i], err = m.judgeBy(ctx, n, ids[i], match); err != nil && !errors.Is(err, ErrNotFound) {
-			log.Printf("task %s: see whether it can be cleaned: %v", ids[i], err)
-			out[i].busy = "没能核对，稍后再试"
+	return m.judgeEach(category, func(id string) (judged, error) {
+		if !m.sweeps.gate.enter(ctx, m.beside(lookWorkers, lookWorkersBeside)) {
+			return judged{}, ctx.Err()
 		}
+		defer m.sweeps.gate.leave()
+		return m.judgeBy(ctx, n, id, match)
 	})
-	out = slices.DeleteFunc(out, func(j judged) bool { return j.t.ID == "" })
-	slices.SortFunc(out, func(a, b judged) int { return b.finished.Compare(a.finished) })
-	return out
 }
 
 // Cleanable lists what is done of a category here, for the user to pick from, and what was cleaned before. match shows how
 // it would be with the rule that the same changes count as merged, before the user has it so.
 func (m *Manager) Cleanable(ctx context.Context, category string, match bool) (protocol.CleanList, error) {
-	out := protocol.CleanList{Items: []protocol.CleanItem{}, Records: []protocol.CleanRecord{}}
 	if err := m.cleanFor(category); err != nil {
-		return out, err
+		return protocol.CleanList{Items: []protocol.CleanItem{}, Records: []protocol.CleanRecord{}}, err
 	}
 	c, _ := m.opt.Bosses.Get(category)
 	all := m.judgeAll(ctx, category, match || moreRules(c).Match)
-	measured := make([]*size, len(all))
-	for i, j := range all {
-		if j.t.WorktreeOf != "" && !missing(j.t.Workdir) {
-			measured[i] = m.sizeOf(j.t)
-		}
-	}
 	sctx, cancel := context.WithTimeout(ctx, sizeWait)
 	defer cancel()
+	return m.cleanList(ctx, sctx, category, c, all, nil)
+}
+
+// cleanList is all as the user is shown it, those in checking without what is not known yet. What is not measured when
+// sctx is over comes later.
+func (m *Manager) cleanList(ctx, sctx context.Context, category string, c protocol.Category, all []judged, checking map[string]bool) (protocol.CleanList, error) {
+	out := protocol.CleanList{Items: []protocol.CleanItem{}, Records: []protocol.CleanRecord{}}
+	measured := make([]*size, len(all))
+	for i, j := range all {
+		switch {
+		case j.t.WorktreeOf == "" || missing(j.t.Workdir):
+		case len(checking) == 0:
+			measured[i] = m.sizeOf(j.t)
+		default:
+			measured[i] = m.sizeKnown(j.t)
+		}
+	}
 	out.Items = make([]protocol.CleanItem, len(all))
 	for i, j := range all {
 		x := protocol.CleanItem{TaskID: j.t.ID, Title: j.t.Title, Project: m.projectOf(kinOf(j.t).place), Branch: j.t.Branch, State: m.stateOf(j, c),
@@ -401,6 +409,12 @@ func (m *Manager) Cleanable(ctx context.Context, category string, match bool) (p
 		if s := measured[i]; s != nil {
 			x.Folder = j.t.Workdir
 			x.Bytes, x.Sizing = s.wait(sctx)
+		} else if j.t.WorktreeOf != "" && !missing(j.t.Workdir) {
+			x.Folder, x.Sizing = j.t.Workdir, true
+		}
+		if checking[j.t.ID] {
+			x = protocol.CleanItem{TaskID: x.TaskID, Title: x.Title, Project: x.Project, Branch: x.Branch, FinishedAt: x.FinishedAt, Folder: x.Folder,
+				State: protocol.CleanChecking, Why: []string{}, Loses: []string{}, Unmerged: []string{}}
 		}
 		out.Items[i] = x
 	}
@@ -471,6 +485,8 @@ func (m *Manager) Clean(ctx context.Context, category string, picks []protocol.C
 // folder and merged branch go, its conversation to the archive. drop has its branch go although not all of it is merged.
 func (m *Manager) cleanOne(ctx context.Context, category, id string, by protocol.CleanedBy, drop bool, keep func(judged, protocol.Category) string) protocol.CleanOutcome {
 	out := protocol.CleanOutcome{TaskID: id}
+	// Cleaned or not, what was found before does not go for it any more.
+	defer m.forgetSweep(id)
 	c, why, err := m.setAside(ctx, category, id, by, drop, keep)
 	out.Title = c.Title
 	switch {

@@ -20,13 +20,6 @@ import (
 // folder in which nothing changed is not looked into again. Whoever is about to delete one looks into it anew: none of
 // this is used then.
 
-const (
-	// lookWorkers is how many folders are looked into at the same time.
-	lookWorkers = 8
-	// sizeWorkers is how many are measured, which hardly gets faster with more and keeps the disk busy.
-	sizeWorkers = 4
-)
-
 // gitNotes are git's answers about the repositories while one list is worked out. Without notes git is asked each time.
 type gitNotes struct {
 	mu   sync.Mutex
@@ -66,7 +59,7 @@ func readDisk(ctx context.Context, dir string) (d onDisk) {
 	if d.changed, d.fresh, roots, d.err = statusOf(ctx, dir, true); d.err != nil {
 		return d
 	}
-	d.ignored, d.kinds, d.ignoredErr = filesIn(dir, roots)
+	d.ignored, d.kinds, d.ignoredErr = filesIn(ctx, dir, roots)
 	return d
 }
 
@@ -181,7 +174,7 @@ func gitDirs(dir string) (own, common string, err error) {
 type sizes struct {
 	mu   sync.Mutex
 	of   map[string]*size
-	free chan struct{}
+	gate gate
 }
 
 // size is that of one folder once done is closed, as its task was at seq.
@@ -189,6 +182,16 @@ type size struct {
 	seq   int64
 	done  chan struct{}
 	bytes int64
+}
+
+// sizeKnown is that of t's folder if it is measured or being measured already.
+func (m *Manager) sizeKnown(t protocol.Task) *size {
+	m.sizes.mu.Lock()
+	defer m.sizes.mu.Unlock()
+	if s := m.sizes.of[t.Workdir]; s != nil && s.seq == t.LastSeq {
+		return s
+	}
+	return nil
 }
 
 // sizeOf begins to measure t's folder, unless nothing was done there since it was.
@@ -199,17 +202,15 @@ func (m *Manager) sizeOf(t protocol.Task) *size {
 		return s
 	}
 	if m.sizes.of == nil {
-		m.sizes.of, m.sizes.free = map[string]*size{}, make(chan struct{}, sizeWorkers)
+		m.sizes.of = map[string]*size{}
 	}
 	s := &size{seq: t.LastSeq, done: make(chan struct{})}
 	m.sizes.of[t.Workdir] = s
 	m.cloneWG.Go(func() {
-		select {
-		case m.sizes.free <- struct{}{}:
-			defer func() { <-m.sizes.free }()
-		case <-m.cloneCtx.Done():
+		if !m.sizes.gate.enter(m.cloneCtx, m.beside(sizeWorkers, sizeWorkersBeside)) {
 			return
 		}
+		defer m.sizes.gate.leave()
 		if s.bytes = spaceOf(m.cloneCtx, t.Workdir); m.cloneCtx.Err() == nil {
 			close(s.done)
 		}

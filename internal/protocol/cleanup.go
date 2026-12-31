@@ -50,11 +50,13 @@ type CleanState string
 
 const (
 	// CleanReady loses nothing. CleanOpen loses nothing either, but the user may not be done with it. CleanCareful has
-	// what is not merged or would be gone for good. CleanBusy cannot be cleaned now.
-	CleanReady   CleanState = "ready"
-	CleanOpen    CleanState = "open"
-	CleanCareful CleanState = "careful"
-	CleanBusy    CleanState = "busy"
+	// what is not merged or would be gone for good. CleanBusy cannot be cleaned now. CleanChecking is not known yet, and
+	// only told to who asked with live=1.
+	CleanReady    CleanState = "ready"
+	CleanOpen     CleanState = "open"
+	CleanCareful  CleanState = "careful"
+	CleanBusy     CleanState = "busy"
+	CleanChecking CleanState = "checking"
 )
 
 // CleanItem is one finished task of a boss on this device.
@@ -88,9 +90,13 @@ type CleanItem struct {
 }
 
 // CleanList answers GET /v1/categories/{id}/cleanup: what is done, the latest first, and what was cleaned.
+//
+// With live=1 it does not wait for the folders: those not looked into yet are CleanChecking. Since goes back with the
+// next question, so that it goes on from there.
 type CleanList struct {
 	Items   []CleanItem   `json:"items"`
 	Records []CleanRecord `json:"records"`
+	Since   int64         `json:"since,omitempty"`
 }
 
 // CleanRequest cleans the tasks the user picked (POST /v1/categories/{id}/cleanup).
