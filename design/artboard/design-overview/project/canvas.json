@@ -56,14 +56,6 @@
       "title": "文档 · agent-profiles",
       "page": "history"
     },
-    "home-status.dc.html": {
-      "x": 0,
-      "y": 9432,
-      "w": 402,
-      "h": 874,
-      "title": "旧版 · 手机首页（按设备、项目两层分组）",
-      "page": "history"
-    },
     "home-offline.dc.html": {
       "x": 1928,
       "y": 11986,
@@ -78,14 +70,6 @@
       "w": 402,
       "h": 874,
       "title": "旧版 · 新用户的首页（没有任务）",
-      "page": "history"
-    },
-    "home-dark.dc.html": {
-      "x": 482,
-      "y": 9432,
-      "w": 402,
-      "h": 874,
-      "title": "旧版 · 手机首页 · 深色",
       "page": "history"
     },
     "detail.dc.html": {
@@ -134,14 +118,6 @@
       "w": 402,
       "h": 874,
       "title": "旧版 · 计划卡片",
-      "page": "history"
-    },
-    "m-task-menu.dc.html": {
-      "x": 964,
-      "y": 9432,
-      "w": 402,
-      "h": 874,
-      "title": "旧版 · 长按任务，只能重命名",
       "page": "history"
     },
     "m-task-rename.dc.html": {
@@ -336,22 +312,6 @@
       "title": "新建任务 · 项目下拉最后多一项“管理项目…”，直达设置的项目分类",
       "page": "desktop"
     },
-    "d-ap-menu.dc.html": {
-      "x": 0,
-      "y": 6900,
-      "w": 1280,
-      "h": 800,
-      "title": "新建任务 · Agent 配置菜单（推理强度只改这一次）",
-      "page": "history"
-    },
-    "d-ap-none.dc.html": {
-      "x": 1360,
-      "y": 6900,
-      "w": 1280,
-      "h": 800,
-      "title": "新建任务 · 没有配置时不能开始",
-      "page": "history"
-    },
     "d-main-rename.dc.html": {
       "x": 0,
       "y": 8921,
@@ -415,22 +375,6 @@
       "h": 800,
       "title": "主界面 · Claude 想先出计划：好，先出计划；或不用，直接做（带上输入框里的话）",
       "page": "desktop"
-    },
-    "d-main-project-menu.dc.html": {
-      "x": 1446,
-      "y": 9432,
-      "w": 1280,
-      "h": 800,
-      "title": "旧版 · 项目菜单，只作用于一台设备上的项目",
-      "page": "history"
-    },
-    "d-main-project-menu-remote.dc.html": {
-      "x": 2806,
-      "y": 9432,
-      "w": 1280,
-      "h": 800,
-      "title": "旧版 · 其他设备上的项目的菜单",
-      "page": "history"
     },
     "d-main-open.dc.html": {
       "x": 0,
@@ -632,38 +576,6 @@
       "title": "项目子页 · 深色",
       "page": "settings"
     },
-    "d-set-devices.dc.html": {
-      "x": 0,
-      "y": 3940,
-      "w": 1280,
-      "h": 800,
-      "title": "设备：我的设备卡片，点卡片进单台设备",
-      "page": "history"
-    },
-    "d-set-device.dc.html": {
-      "x": 1360,
-      "y": 3940,
-      "w": 1280,
-      "h": 800,
-      "title": "单台设备：状态、Agent、它的项目、分享（M4.5）、移除",
-      "page": "history"
-    },
-    "d-nodes.dc.html": {
-      "x": 2720,
-      "y": 3940,
-      "w": 1280,
-      "h": 800,
-      "title": "设备",
-      "page": "history"
-    },
-    "d-nodes2.dc.html": {
-      "x": 4080,
-      "y": 3940,
-      "w": 1280,
-      "h": 800,
-      "title": "设备 · 我的 / 别人分享给我",
-      "page": "history"
-    },
     "d-subnet.dc.html": {
       "x": 0,
       "y": 5300,
@@ -718,22 +630,6 @@
       "w": 1280,
       "h": 800,
       "title": "设置 · Agent 配置列表（用不了的写明原因）",
-      "page": "history"
-    },
-    "d-ap-edit.dc.html": {
-      "x": 2720,
-      "y": 6900,
-      "w": 1280,
-      "h": 800,
-      "title": "设置 · 编辑配置",
-      "page": "history"
-    },
-    "d-ap-empty.dc.html": {
-      "x": 4080,
-      "y": 6900,
-      "w": 1280,
-      "h": 800,
-      "title": "设置 · 还没有配置",
       "page": "history"
     },
     "pv-list.dc.html": {
@@ -814,54 +710,6 @@
       "w": 1280,
       "h": 900,
       "title": "B 保留多行文本框，下面放勾选列表",
-      "page": "history"
-    },
-    "d-settings.dc.html": {
-      "x": 0,
-      "y": 1748,
-      "w": 1280,
-      "h": 800,
-      "title": "旧版 · 设置（一整页从上往下排）",
-      "page": "history"
-    },
-    "d-settings-projects.dc.html": {
-      "x": 1360,
-      "y": 1748,
-      "w": 1280,
-      "h": 800,
-      "title": "旧版 · 设置 · 项目（按设备分组，本机在前）",
-      "page": "history"
-    },
-    "d-project-edit.dc.html": {
-      "x": 2720,
-      "y": 1748,
-      "w": 1280,
-      "h": 800,
-      "title": "旧版 · 项目设置 · 名称、图标、路径、初始化脚本",
-      "page": "history"
-    },
-    "d-share.dc.html": {
-      "x": 0,
-      "y": 2708,
-      "w": 1280,
-      "h": 800,
-      "title": "我分享的设备",
-      "page": "history"
-    },
-    "d-users.dc.html": {
-      "x": 1360,
-      "y": 2708,
-      "w": 1280,
-      "h": 800,
-      "title": "用户 · 邀请一个人",
-      "page": "history"
-    },
-    "d-set-account-now.dc.html": {
-      "x": 2720,
-      "y": 2708,
-      "w": 1280,
-      "h": 800,
-      "title": "账号 · 现在（M4.5 前）：原“服务端”一节搬到这里",
       "page": "history"
     },
     "ext-local.dc.html": {
@@ -3893,17 +3741,14 @@
     "doc-pure-chat.dc.html",
     "doc-agent-install.dc.html",
     "doc-agent-profiles.dc.html",
-    "home-status.dc.html",
     "home-offline.dc.html",
     "empty.dc.html",
-    "home-dark.dc.html",
     "detail.dc.html",
     "approval.dc.html",
     "new-task.dc.html",
     "detail-dark.dc.html",
     "m-ask.dc.html",
     "m-plan.dc.html",
-    "m-task-menu.dc.html",
     "m-task-rename.dc.html",
     "m-think-wait.dc.html",
     "m-think-live.dc.html",
@@ -3928,8 +3773,6 @@
     "d-new.dc.html",
     "d-new-project.dc.html",
     "d-new-manage.dc.html",
-    "d-ap-menu.dc.html",
-    "d-ap-none.dc.html",
     "d-main-rename.dc.html",
     "d-main-latest.dc.html",
     "d-main-slash.dc.html",
@@ -3938,8 +3781,6 @@
     "d-main-ask.dc.html",
     "d-main-plan.dc.html",
     "d-main-enter.dc.html",
-    "d-main-project-menu.dc.html",
-    "d-main-project-menu-remote.dc.html",
     "d-main-open.dc.html",
     "d-main-agent.dc.html",
     "d-main-resize.dc.html",
@@ -3965,10 +3806,6 @@
     "d-set-project.dc.html",
     "d-set-projects-dark.dc.html",
     "d-set-project-dark.dc.html",
-    "d-set-devices.dc.html",
-    "d-set-device.dc.html",
-    "d-nodes.dc.html",
-    "d-nodes2.dc.html",
     "d-subnet.dc.html",
     "d-devices-path.dc.html",
     "d-devices-offline.dc.html",
@@ -3976,8 +3813,6 @@
     "d-set-users.dc.html",
     "d-settings-server.dc.html",
     "d-ap-list.dc.html",
-    "d-ap-edit.dc.html",
-    "d-ap-empty.dc.html",
     "s-agents-v1.dc.html",
     "pv-list.dc.html",
     "pv-edit-list.dc.html",
@@ -3992,12 +3827,6 @@
     "pv-st-remote.dc.html",
     "home-node.dc.html",
     "pv-edit-textarea.dc.html",
-    "d-settings.dc.html",
-    "d-settings-projects.dc.html",
-    "d-project-edit.dc.html",
-    "d-share.dc.html",
-    "d-users.dc.html",
-    "d-set-account-now.dc.html",
     "ext-local.dc.html",
     "ext-other.dc.html",
     "ext-scan.dc.html",
@@ -4554,15 +4383,6 @@
       "name": "没选的方案",
       "page": "history"
     },
-    "g-h-old": {
-      "kind": "section",
-      "x": -40,
-      "y": 1708,
-      "w": 4080,
-      "h": 1840,
-      "name": "旧版设置（已被设置页改版取代）",
-      "page": "history"
-    },
     "g-s-ext": {
       "kind": "section",
       "x": -40,
@@ -4689,7 +4509,7 @@
       "x": 0,
       "y": 110,
       "w": 720,
-      "text": "留作记录：两轮选择里没选的方案，以及被设置页改版取代的旧版设置页。被按项目分组（决策 0130）取代的旧版任务列表在最下面。 被按 Agent 配置（决策 0123）取代的 Agent 配置组合、设备页上的启动环境和技能库也在这里。",
+      "text": "留作记录：两轮选择里没选的方案和旧版界面。最早的设置页、分享页、Agent 配置和两层分组的首页不再放这里，原稿在 mobile-ui 画板。被按项目分组（决策 0130）取代的旧版任务列表在最下面。 被按 Agent 配置（决策 0123）取代的 Agent 配置组合、设备页上的启动环境和技能库也在这里。",
       "page": "history"
     },
     "s-n-signature": {
@@ -4740,15 +4560,6 @@
       "w": 2892,
       "h": 954,
       "name": "旧版手机端：长按任务：置顶、重命名、归档、删除；已归档（决策 0129、0130）",
-      "page": "history"
-    },
-    "g-h-list-old": {
-      "kind": "section",
-      "x": -40,
-      "y": 9392,
-      "w": 4166,
-      "h": 954,
-      "name": "旧版任务列表：先按设备、再按项目分两层（已被按项目分组取代，决策 0130）",
       "page": "history"
     },
     "g-d-g-group": {
