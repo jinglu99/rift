@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: ['tmp/**']
+
+jobs:
+  mix:
+    strategy:
+      fail-fast: false
+      matrix:
+        today: [new]
+        run: ['^TestMixProjects$', '^TestMixTwoDevices$', '^TestMixBoss$/^v0.1.6', '^TestMixBoss$/^v0.1.7', '^TestMixBoss$/^v0.1.8', '^TestMixBoss$/^dev', '^TestMixBoss$/^(new|next)', '^TestMixUpgrade$', '^TestMixUpgradeInPlace$', '^TestMixIdle$', '^TestMixBroken$', '^TestMixCutOff$', '^TestMixWhoAsked$', '^TestMixNewProject$', '^TestMixNotSeen$', '^TestMixPorts$', '^TestMixThereAndBack$', '^TestMixLine$/^v0.1.6', '^TestMixLine$/^v0.1.7', '^TestMixLine$/^v0.1.8', '^TestMixLine$/^dev', '^TestMixLimit$', '^TestMixLimitOldHome$', '^TestMixMarks$', '^TestMixSwitch$', '^TestMixEmptyTalk$', '^TestMixHangUp$', '^TestMixFirstTurns$', '^TestMixEnded$', '^TestMixSettled$/^v0.1.6', '^TestMixSettled$/^v0.1.7', '^TestMixSettled$/^v0.1.8', '^TestMixRead$/^v0.1.6', '^TestMixRead$/^v0.1.7', '^TestMixRead$/^v0.1.8', '^TestMixMemories$/^v0.1.6', '^TestMixMemories$/^v0.1.7', '^TestMixMemories$/^v0.1.8', '^TestMixLooking$', '^TestMixMoveCut$', '^TestMixMoveBoxStops$', '^TestMixMoveDeskStops$', '^TestMixMoveOld$', '^TestMixShareOld$', '^TestMixShareCut$', '^TestMixShareTake$', '^TestMixWaits$/^v0.1.6', '^TestMixWaits$/^v0.1.7', '^TestMixWaits$/^v0.1.8', '^TestMixRulesFolders$/^v0.1.6', '^TestMixRulesFolders$/^v0.1.7', '^TestMixRulesFolders$/^v0.1.8', '^TestMixRulesFolders$/^dev', '^TestMixRulesAcross$/^v0.1.6', '^TestMixRulesAcross$/^v0.1.7', '^TestMixRulesAcross$/^v0.1.8', '^TestMixRulesAcross$/^dev', '^TestMixRest$/left', '^TestMixRest$/works', '^TestMixRest$/boss_on', '^TestMixRest$/both', '^TestMixClearing$/^v0.1.6', '^TestMixClearing$/^v0.1.7', '^TestMixClearing$/^v0.1.8', '^TestMixClearing$/^v0.1.9', '^TestMixClearing$/^new', '^TestMixAwayReplace$', '^TestMixAwayTold$', '^TestMixAwayTwice$', '^TestMixPlaces$', '^TestMixOneMessage$/^v0.1.6', '^TestMixOneMessage$/^v0.1.7', '^TestMixOneMessage$/^v0.1.8', '^TestMixOneMessage$/^v0.1.9', '^TestMixOneMessage$/^new', '^TestMixWaits$/^v0.1.9', '^TestMixOldQueue$', '^TestMixHalfway$/_v0.1.6$', '^TestMixHalfway$/_v0.1.7$', '^TestMixHalfway$/_v0.1.8$', '^TestMixHalfway$/_v0.1.9$', '^TestMixCleanup$/^v0.1.6', '^TestMixCleanup$/^v0.1.7', '^TestMixCleanup$/^v0.1.8', '^TestMixCleanup$/^v0.1.9', '^TestMixPassing$/^v0.1.6$', '^TestMixPassing$/^v0.1.7$', '^TestMixPassing$/^v0.1.8$', '^TestMixPassing$/^v0.1.9$', '^TestMixLost$/^v0.1.6', '^TestMixLost$/^v0.1.7', '^TestMixLost$/^v0.1.8', '^TestMixLost$/^v0.1.9']
+        include:
+          - { today: next, run: '^TestMixOneMessage$/^v0.1.9' }
+          - { today: next, run: '^TestMixHalfway$/_v0.1.9$' }
+          - { today: next, run: '^TestMixUpgradeInPlace$' }
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build each version
+        run: |
+          set -e
+          for v in v0.1.5 v0.1.6 v0.1.7 v0.1.8 v0.1.9 dev:1901f1e5 new:HEAD next:HEAD quick:HEAD; do
+            name=${v%%:*}; ref=${v#*:}
+            mkdir -p "$RUNNER_TEMP/src/$name" "$RUNNER_TEMP/mix/$name"
+            git archive "$ref" | tar -x -C "$RUNNER_TEMP/src/$name"
+            if [ "$name" = quick ]; then
+              sed -i 's/^\tawayRest  = time.Hour$/\tawayRest  = 20 * time.Second/' "$RUNNER_TEMP/src/$name/internal/tasks/awayrest.go"
+              grep -n 'awayRest  = 20' "$RUNNER_TEMP/src/$name/internal/tasks/awayrest.go"
+            fi
+            if [ "$name" = next ]; then
+              sed -i 's/^\tVersion = 4$/\tVersion = 5/' "$RUNNER_TEMP/src/$name/internal/protocol/protocol.go"
+              grep -n '^.Version = 5$' "$RUNNER_TEMP/src/$name/internal/protocol/protocol.go"
+            fi
+            (cd "$RUNNER_TEMP/src/$name" && ver=$(cat VERSION) && go build -tags rifttest -ldflags "-X main.version=$ver" -o "$RUNNER_TEMP/mix/$name/" ./cmd/riftd ./cmd/rift-server)
+          done
+          go build -o "$RUNNER_TEMP/mix/fakes/claude" ./test/fake-agents/fakeclaude
+          go build -o "$RUNNER_TEMP/mix/fakes/agy" ./test/fake-agents/fakeagy
+      - run: mkdir -p "$RUNNER_TEMP/kept" && MIX_OUT="$RUNNER_TEMP/kept" MIX_TODAY=${{ matrix.today }} MIX_DIR="$RUNNER_TEMP/mix" go test -count=1 -v -tags realtime -timeout 20m -run '${{ matrix.run }}' ./test/integration
+      - if: contains(matrix.run, 'TestMixSettled')
+        run: |
+          [ -f mix-oldclient.mjs ] || exit 0
+          v=$(echo '${{ matrix.run }}' | sed 's/.*\^//')
+          node mix-oldclient.mjs "$RUNNER_TEMP/src" "$RUNNER_TEMP/kept" "$v"
+      - if: contains(matrix.run, 'TestMixPassing')
+        run: |
+          v=$(echo '${{ matrix.run }}' | sed 's/.*\^//; s/\$$//')
+          node mix-oldpassing.mjs "$RUNNER_TEMP/src" "$RUNNER_TEMP/kept" "$v"

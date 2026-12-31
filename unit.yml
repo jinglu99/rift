@@ -1,0 +1,16 @@
+name: ci
+on:
+  push:
+    branches: ['tmp/**']
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./internal/tasks ./internal/store ./internal/protocol ./cmd/riftd
+      - run: go test -count=3 -v -timeout 15m -run 'RUN' ./internal/tasks 2>&1 | grep -vE '^=== (RUN|PAUSE|CONT)' ; exit ${PIPESTATUS[0]}
+        shell: bash

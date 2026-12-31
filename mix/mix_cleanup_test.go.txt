@@ -1,0 +1,199 @@
+//go:build realtime
+
+package integration
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"rift/internal/protocol"
+)
+
+// TestMixCleanup: the window in which the user cleans up lists what is done on another device, one of the two being
+// older. What came up after the list was read is kept, and the list is the same after the update (decision 0289).
+func TestMixCleanup(t *testing.T) {
+	for _, old := range []string{"v0.1.6", "v0.1.7", "v0.1.8", "v0.1.9"} {
+		for _, c := range [][2]string{{today, old}, {old, today}} {
+			if c[0] == "v0.1.6" {
+				continue // It has no such window.
+			}
+			t.Run(old+"_box_on_"+c[1], func(t *testing.T) {
+				t.Parallel()
+				a := mixBossedOn(t, serverNow, c[0], c[1])
+				run := func(dir string, args ...string) {
+					t.Helper()
+					cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+					if out, err := cmd.CombinedOutput(); err != nil {
+						t.Fatalf("git %v: %v %s", args, err, out)
+					}
+				}
+				put := func(p, text string) {
+					t.Helper()
+					if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				proj := a.proj[a.box]
+				put(filepath.Join(proj, ".gitignore"), "/local/\nnode_modules/\n")
+				run(proj, "add", "-A")
+				run(proj, "commit", "-qm", "ignore")
+				give := func(branch string) (x protocol.Task) {
+					t.Helper()
+					a.desk.say(a.boss.ID, `[[rift start_task {"text":"do-`+branch+`","project":"proj","device":"box","title":"`+branch+`","branch":"`+branch+`"}]]`)
+					within(t, 60*time.Second, "box does "+branch, func() bool {
+						var now []protocol.Task
+						a.box.do("GET", "/v1/tasks", nil, &now)
+						i := slices.IndexFunc(now, func(x protocol.Task) bool { return x.Branch == branch && x.Status == protocol.TaskIdle })
+						if i >= 0 {
+							x = now[i]
+						}
+						return i >= 0
+					})
+					within(t, 60*time.Second, "the boss hears of it", func() bool { return len(mixTold(a.desk, a.boss.ID, x.ID)) == 1 })
+					a.desk.wait(a.boss.ID, protocol.TaskIdle)
+					put(filepath.Join(x.Workdir, "node_modules", "p", "index.js"), "x")
+					return x
+				}
+				one, two := give("one"), give("two")
+				via := "/v1/devices/" + a.id[a.box] + "/v1/categories/work/cleanup"
+				if c[1] == "v0.1.6" {
+					// It cannot clean anything: the window leaves it out.
+					if code := a.desk.do("GET", via, nil, nil); code == 200 || mixWork(a.box).Clean != nil {
+						t.Errorf("the list = %d", code)
+					}
+					if code := a.desk.do("POST", via, protocol.CleanRequest{Tasks: []protocol.CleanPick{{TaskID: one.ID, Lose: true}}}, nil); code == 200 {
+						t.Errorf("clean = %d", code)
+					}
+					if _, err := os.Stat(one.Workdir); err != nil {
+						t.Error(err)
+					}
+					return
+				}
+				item := func(x protocol.Task) (it protocol.CleanItem) {
+					t.Helper()
+					within(t, 60*time.Second, "it is on the list with its size", func() bool {
+						var list protocol.CleanList
+						if code := a.desk.do("GET", via, nil, &list); code != 200 {
+							return false // it has only just begun again
+						}
+						i := slices.IndexFunc(list.Items, func(i protocol.CleanItem) bool { return i.TaskID == x.ID })
+						if i >= 0 {
+							it = list.Items[i]
+						}
+						return i >= 0 && it.State != protocol.CleanBusy && it.Bytes > 0
+					})
+					return it
+				}
+				// The window asks in a way only the new one knows. The old one answers with all of it at once.
+				live := func(ver string) {
+					t.Helper()
+					var list protocol.CleanList
+					within(t, 60*time.Second, "the window has all of it", func() bool {
+						since := list.Since
+						list = protocol.CleanList{}
+						if code := a.desk.do("GET", via+"?live=1&since="+strconv.FormatInt(since, 10), nil, &list); code != 200 {
+							return false
+						}
+						if (list.Since == 0) != (ver != today) {
+							t.Fatalf("%s says since %d", ver, list.Since)
+						}
+						return !slices.ContainsFunc(list.Items, func(i protocol.CleanItem) bool { return i.State == protocol.CleanChecking })
+					})
+					for _, i := range list.Items {
+						if whole := item(protocol.Task{ID: i.TaskID}); whole.State != i.State || whole.Seen != i.Seen {
+							t.Errorf("the window %+v, the list %+v", i, whole)
+						}
+					}
+				}
+				// The window asks for it to go on by itself. The old one answers when it is through, as ever.
+				on := c[1]
+				clean := func(p protocol.CleanPick) protocol.CleanOutcome {
+					t.Helper()
+					var got protocol.CleanResponse
+					if code := a.desk.do("POST", via, protocol.CleanRequest{Tasks: []protocol.CleanPick{p}, Background: true}, &got); code != 200 {
+						t.Fatalf("clean = %d %+v", code, got)
+					}
+					var reply protocol.CleanJobReply
+					if on != today {
+						if got.Job != nil || len(got.Outcomes) != 1 {
+							t.Fatalf("%s answered %+v", on, got)
+						}
+						return got.Outcomes[0]
+					}
+					if got.Job == nil {
+						t.Fatalf("no job: %+v", got)
+					}
+					within(t, 60*time.Second, "the job is over", func() bool {
+						return a.desk.do("GET", via+"?job=1", nil, &reply) == 200 && reply.Job != nil && reply.Job.ID == got.Job.ID && reply.Job.Ended != ""
+					})
+					told := func() (n int) {
+						for _, e := range a.desk.events(a.boss.ID) {
+							if e.Type == protocol.EventNotice && strings.Contains(e.Text, "清理") && strings.Contains(e.Text, "「box」") {
+								n++
+							}
+						}
+						return n
+					}
+					if c[0] == today {
+						within(t, 30*time.Second, "the boss's conversation tells of it", func() bool { return told() > 0 })
+					} else if told() > 0 {
+						t.Errorf("%s tells of it", c[0])
+					}
+					it := reply.Job.Items[0]
+					return protocol.CleanOutcome{TaskID: it.TaskID, Done: it.State == protocol.CleanCleaned, Why: it.Why}
+				}
+				was := map[string]protocol.CleanItem{}
+				for _, x := range []protocol.Task{one, two} {
+					if was[x.ID] = item(x); len(was[x.ID].Loses)+len(was[x.ID].Unmerged) > 0 {
+						t.Fatalf("%+v", was[x.ID])
+					}
+				}
+				live(c[1])
+				plan := filepath.Join(one.Workdir, "local", "plan.md")
+				put(plan, "计划")
+				if o := clean(protocol.CleanPick{TaskID: one.ID}); o.Done || !strings.Contains(o.Why, "没合并或没提交的改动") {
+					t.Errorf("cleaned with what was not on the list: %+v", o)
+				}
+				if b, err := os.ReadFile(plan); err != nil || string(b) != "计划" {
+					t.Fatalf("%q %v", b, err)
+				}
+				seen := item(one)
+				if seen.State != protocol.CleanCareful || !strings.Contains(strings.Join(seen.Loses, ""), "local/plan.md") {
+					t.Errorf("%+v", seen)
+				}
+
+				// The other version finds the same.
+				a.box.kill()
+				a.box.bin = mixBin(t, c[0], "riftd")
+				a.box.start()
+				on = c[0]
+				within(t, 75*time.Second, "box is back", func() bool { return a.there(a.desk, a.box) })
+				live(c[0])
+				if now := item(one); now.State != seen.State || now.Seen != seen.Seen || !slices.Equal(now.Loses, seen.Loses) {
+					t.Errorf("on %s %+v\non %s %+v", c[1], seen, c[0], now)
+				}
+				if now := item(two); now.State != was[two.ID].State || now.Seen != was[two.ID].Seen {
+					t.Errorf("on %s %+v\non %s %+v", c[1], was[two.ID], c[0], now)
+				}
+				if o := clean(protocol.CleanPick{TaskID: two.ID}); !o.Done {
+					t.Errorf("%+v", o)
+				}
+				if _, err := os.Stat(two.Workdir); !os.IsNotExist(err) {
+					t.Errorf("its folder: %v", err)
+				}
+				if o := clean(protocol.CleanPick{TaskID: one.ID, Lose: true, Seen: item(one).Seen}); !o.Done {
+					t.Errorf("by the user's word: %+v", o)
+				}
+			})
+		}
+	}
+}
