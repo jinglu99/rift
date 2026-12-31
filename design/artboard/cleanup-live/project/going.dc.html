@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>电脑：点了清理以后</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/boss.css">
+<link rel="stylesheet" href="./css/new.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 760px; height: 640px; margin: 0; overflow: hidden; }
+.ring{display:inline-block;flex:0 0 auto;box-sizing:border-box;width:12px;height:12px;border:2px solid var(--color-separator);border-top-color:var(--color-ink-2);border-radius:50%}
+.ckbar{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 14px;border-radius:10px;background:var(--color-code);color:var(--color-ink-2);font:400 13px/20px var(--font-sans)}
+.ckbar b{font-weight:600;color:var(--color-ink)}
+.clean-r.wait b{color:var(--color-ink-2);font-weight:500}
+.clean-r small.ck{display:flex;align-items:center;gap:7px}
+.grp>.gr.rest{border-radius:0;min-height:0;padding-top:10px;padding-bottom:10px;color:var(--color-ink-3);font:400 12px/18px var(--font-sans);padding-left:44px}
+.phone .grp>.gr.rest{border-radius:0;min-height:0;padding-top:10px;padding-bottom:10px;font-size:13px}.phone .clean-f{flex-wrap:wrap}.phone .clean-f>.grow{flex:1 0 100%}.phone .clean-f .btn{min-height:44px}.phone .clean-f .primary{flex:1;justify-content:center;text-align:center}
+.st{flex:0 0 auto;display:flex;align-items:center;gap:6px;font:400 12px/20px var(--font-sans);color:var(--color-ink-3)}
+.gr.job{align-items:flex-start;gap:12px}.gr.job>.grow{flex:1 1 auto;min-width:0}.gr.job b{display:block;font:500 14px/20px var(--font-sans)}.gr.job small{display:block;font:400 12px/18px var(--font-sans);color:var(--color-ink-3)}.gr.job small.why{color:var(--color-ink-2)}
+.st.ok{color:var(--color-ink-2)}
+.ckbar .btn{margin-left:auto}.ckbar.w>span:not(.pbar){flex:1 1 0;min-width:0}
+.pbar{flex:1 1 100%;height:4px;border-radius:2px;background:var(--color-separator);overflow:hidden}.pbar i{display:block;height:100%;background:var(--color-ink)}
+.ckbar.w{flex-wrap:wrap}
+.talk{box-sizing:border-box;background:var(--color-bg);color:var(--color-ink);font:400 14px/22px var(--font-sans)}
+.th{display:flex;align-items:center;gap:10px;height:52px;padding:0 20px;border-bottom:.5px solid var(--color-separator)}
+.th b{font:600 15px/22px var(--font-sans)}.th .g{flex:1}
+.hb{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px;border:0;border-radius:8px;background:transparent;font:500 13px/18px var(--font-sans);color:var(--color-ink-2)}
+.hb.on{background:var(--color-fill);color:var(--color-ink)}
+.tb2{padding:18px 48px}
+.me{margin:0 0 14px auto;width:max-content;max-width:70%;padding:8px 14px;border-radius:14px;background:var(--color-fill)}
+.nt{margin:14px 0;font:400 13px/20px var(--font-sans);color:var(--color-ink-3);text-align:center}.nt button{border:0;background:none;padding:0;color:var(--color-ink);font:inherit;text-decoration:underline}
+.lab{margin:0;padding:14px 20px 8px;font:600 12px/18px var(--font-sans);color:var(--color-ink-3)}
+.phone .ckbar .btn{min-height:44px}
+</style>
+</helmet>
+<div class="scr" style="--zoom:1;width:760px;height:640px"><div class="dialog clean"><header class="clean-h"><div class="dialog-title grow">清理小北派出去的任务</div><div class="pv-seg"><button class="on">已结束的</button><button>清理记录</button></div><button class="ibtn icon" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header><div class="clean-b"><div class="ckbar w" role="status"><i class="ring"></i><span><b>正在清理 3 / 12</b>，已经腾出约 4.2 GB。关掉窗口也会接着清。</span><button class="btn secondary sm">停下</button><span class="pbar"><i style="width:25%"></i></span></div><section><div class="gh">这次清的 <small>12 个</small></div><div class="grp"><div class="gr job"><span class="grow"><b>登录页能记住账号</b><small>web-app · 办公 Mac</small></span><span class="st ok">清好了 · 约 1.9 GB</span></div><div class="gr job"><span class="grow"><b>把首页的字调大一号</b><small>web-app · 开发机</small><small class="why">你勾了以后里面又多了没提交的文件：草稿.md，先留着</small></span><span class="st">没清</span></div><div class="gr job"><span class="grow"><b>修好图片上传到一半就停</b><small>web-app · 办公 Mac</small></span><span class="st"><i class="ring"></i>正在清</span></div><div class="gr job"><span class="grow"><b>整理设置页的分组</b><small>web-app · 办公 Mac</small></span><span class="st">等着清</span></div><div class="gr rest">还有 8 个等着清</div></div></section></div><footer class="clean-f"><span class="grow">每个动手前都会再核对一遍，和你看到的不一样就留下。</span><button class="btn ghost">关闭</button></footer></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 760, "height": 640}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

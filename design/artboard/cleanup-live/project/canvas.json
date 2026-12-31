@@ -30,12 +30,52 @@
    "w": 390,
    "h": 844,
    "title": "手机上打开网页版：核对到一半"
+  },
+  "going.dc.html": {
+   "x": 0,
+   "y": 1250,
+   "w": 760,
+   "h": 640,
+   "title": "点了“清理”以后：能关窗口，能停下"
+  },
+  "going-phone.dc.html": {
+   "x": 840,
+   "y": 1250,
+   "w": 390,
+   "h": 844,
+   "title": "手机上打开网页版"
+  },
+  "closed.dc.html": {
+   "x": 1310,
+   "y": 1250,
+   "w": 760,
+   "h": 430,
+   "title": "关掉窗口以后，在哪看进度和结果"
+  },
+  "done.dc.html": {
+   "x": 2150,
+   "y": 1250,
+   "w": 760,
+   "h": 560,
+   "title": "清完再打开：先说结果，清理记录里也留着"
+  },
+  "cut.dc.html": {
+   "x": 2150,
+   "y": 1890,
+   "w": 760,
+   "h": 400,
+   "title": "停下，或者清到一半 Rift 重启（两种各一句，不会同时出现）"
   }
  },
  "order": [
   "Main.dc.html",
   "opening.dc.html",
-  "phone.dc.html"
+  "phone.dc.html",
+  "going.dc.html",
+  "going-phone.dc.html",
+  "closed.dc.html",
+  "done.dc.html",
+  "cut.dc.html"
  ],
  "notes": {},
  "designSystems": []
