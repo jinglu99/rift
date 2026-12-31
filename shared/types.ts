@@ -929,7 +929,7 @@ export type Task = {
   // What the task has just come to is no reason to notify the user.
   hushed?: boolean;
   // Set with hushed when that is only because the last turn of a boss had nothing for the user in it: what it said before
-  // may still be news (decision 0289).
+  // may still be news (decision 0290).
   passing?: boolean;
   // Set while status is interrupted because something other than the user cut the turn off.
   cut_off?: CutOff;
@@ -980,7 +980,7 @@ export type MessageFrom = {
   report?: string;
   // The conversation that had asked for what this tells of, when another stands in for it.
   asked_by?: string;
-  // Whose turn it is now by the board of the device this comes from; missing when that is not known (decision 0289).
+  // Whose turn it is now by the board of the device this comes from; missing when that is not known (decision 0290).
   next?: NextTurn;
 };
 
@@ -1052,7 +1052,7 @@ export type AgentHubRequest = {
   task_id?: string;
   query?: string;
   project?: string;
-  // What the user is to be told for: decide, stuck or asked (decision 0289).
+  // What the user is to be told for: decide, stuck or asked (decision 0290).
   why?: TurnWord;
   text?: string;
   // A boss's message is said into the turn that is going on; what it wrote before and was not seen yet is taken back.
@@ -1998,7 +1998,7 @@ export type ProjectPlan = {
 };
 
 // How a turn a boss was woken for reaches the user; without one, or with one that is not known here, it shows like any
-// other (decision 0289).
+// other (decision 0290).
 export type TurnWord =
   | 'progress'
   | 'decide'

@@ -5,7 +5,7 @@ import { type Block, standalone } from './state';
 import type { Event, MessageFrom, TurnWord } from './types';
 
 // What a boss is woken for and that asks nothing of the user goes into one line between two messages, kept up in place;
-// all of it is there once that is opened (decision 0289). riftd says which turns those are.
+// all of it is there once that is opened (decision 0290). riftd says which turns those are.
 
 // Passed is one such turn: the event that ended it, when, what came of it in a line, whose work it was about, and all
 // that was said and done in it.

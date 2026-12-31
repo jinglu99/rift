@@ -1,4 +1,4 @@
-# 0289 总管少汇报：不用用户管的合成一行“进展”，要他定、能试了、解决不了的才单独发
+# 0290 总管少汇报：不用用户管的合成一行“进展”，要他定、能试了、解决不了的才单独发
 
 > 日期：2026-12-31 ｜ 状态：生效 ｜ 级别：重要（负责人 2026-12-31 看图后“可以 你把这个交由ada 让他单独派人去做”）｜ 界面稿：`design/artboard/fewer-boss-reports/`，方案：[fewer-boss-reports.md](../plans/fewer-boss-reports.md) 第 1 步；修改 [0235](0235-unread-answers-of-bosses.md) 第 1 条，补充 [0204](0204-bosses-and-categories.md) 第 5 条、[0239](0239-a-bubble-for-each-thing.md)，沿用 [0271](0271-settled-in-words.md)、[0287](0287-clearing-the-board.md)
 

@@ -244,7 +244,7 @@ export function TaskDetail(props: {
     [events],
   );
   const items = useMemo(() => conversation(visible), [visible]);
-  // What a boss did that asks nothing of the user is one line each time, and no news (decision 0289).
+  // What a boss did that asks nothing of the user is one line each time, and no news (decision 0290).
   const rows = useMemo(() => foldProgress(items, visible), [items, visible]);
   const news = useMemo(() => withoutPassed(visible, rows), [visible, rows]);
   const [openedIn, setOpenedIn] = useState({ of: '', o: noneOpened });

@@ -174,6 +174,19 @@ type play struct {
 	id   string
 	work protocol.Task
 	now  *cue
+	// other is a second thing it gave away, and before how many of its turns that took.
+	other  protocol.Task
+	before int
+}
+
+// notes writes something down in the conversation that does not come from its agent.
+func (p *play) notes(ev protocol.Event) {
+	p.t.Helper()
+	p.lockTask(p.t, p.id, func(b *task) {
+		if err := p.m.emit(context.Background(), b, ev); err != nil {
+			p.t.Error(err)
+		}
+	})
 }
 
 func newPlay(t *testing.T, beside, off bool) *play {
@@ -284,7 +297,33 @@ func TestWhatOfABossReachesTheUser(t *testing.T) {
 		"another thing gets its turn": {result: done, do: func(p *play) {
 			p.now.emits(protocol.Event{Type: protocol.EventNotice, Text: "「首页提速」排到了，已经开始"})
 		}, says: fixed, want: protocol.WordProgress},
-		"an error in the middle":         {result: done, do: func(p *play) { p.now.emits(protocol.Event{Type: protocol.EventError, Text: "模型忙"}) }, says: fixed, want: ""},
+		"an error in the middle": {result: done, do: func(p *play) { p.now.emits(protocol.Event{Type: protocol.EventError, Text: "模型忙"}) }, says: fixed, want: ""},
+		"an answer of a task in the middle": {result: done, do: func(p *play) {
+			p.notes(protocol.Event{Type: protocol.EventAnswer, Text: "因为到期了", From: []protocol.MessageFrom{{TaskID: p.work.ID, Kind: protocol.MessageAnswer}}})
+		}, says: fixed, want: ""},
+		"something goes from the board": {result: done, do: func(p *play) { p.notes(protocol.Event{Type: protocol.EventSettled, Settled: &protocol.SettledNote{}}) }, says: fixed, want: ""},
+		"a merge that is held up": {off: true, result: func(p *play) {
+			w := p.turn(p.t, "修好白屏")
+			p.must(p.t, p.work.ID, protocol.AgentHubRequest{Action: protocol.HubStatus, Blocked: ptr("缺一个账号")})
+			w.says("先这样").ends()
+		}, says: fixed, want: ""},
+		"nobody knows yet whether to look": {result: done, do: func(p *play) { p.m.setToCheck(p.work.ID, false) }, says: fixed, want: ""},
+		"something else can be tried": {result: done, do: func(p *play) {
+			other := p.gives(p.t, p.id, "首页提速", false)
+			p.changes(p.turn(p.t, "首页提速")).says("快了一半").ends()
+			eventuallyTrue(p.t, "it is through", func() bool { return p.thing(p.t, other.ID).Rested })
+			p.must(p.t, p.id, protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoID: p.thing(p.t, other.ID).ID, Todo: &protocol.TodoChange{Ready: ptr("打开首页看快不快"), Result: ptr("快了")}})
+		}, says: "首页好了", want: protocol.WordReady},
+		"it writes to one that broke down before": {result: func(p *play) {
+			p.other = p.gives(p.t, p.id, "首页提速", true)
+			p.turn(p.t, "首页提速").breaks()
+			p.turn(p.t, "首页提速」").says("首页那件出错了").ends()
+			p.wait(p.t, p.id, protocol.TaskIdle)
+			p.before++
+			done(p)
+		}, do: func(p *play) {
+			p.must(p.t, p.id, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: p.other.ID, Text: "接着做"})
+		}, says: "让首页那件接着做", want: ""},
 		"it takes a last turn by itself": {result: func(p *play) { p.lockTask(p.t, p.id, func(b *task) { b.wakes = maxWakes - 1 }); done(p) }, says: fixed, want: ""},
 		"it wrote to work that goes on anyway": {result: done, do: func(p *play) {
 			p.must(p.t, p.id, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: p.work.ID, Text: "再补一条测试"})
@@ -300,7 +339,7 @@ func TestWhatOfABossReachesTheUser(t *testing.T) {
 					c.do(p)
 				}
 				p.now.says(c.says).ends()
-				if got := p.word(t, p.id, n); got != c.want {
+				if got := p.word(t, p.id, n+p.before); got != c.want {
 					t.Errorf("it reaches the user as %q, want %q", got, c.want)
 				}
 			})
@@ -386,6 +425,22 @@ func TestOneOfSeveralIsEnough(t *testing.T) {
 	}
 }
 
+// An agent that goes on by itself for no reason anybody knows is not judged.
+func TestATurnNobodyKnowsTheReasonOfShows(t *testing.T) {
+	p := newPlay(t, false, true)
+	n := p.turns(t, p.id)
+	p.turn(t, "修好白屏").says("改好了").ends()
+	c := p.turn(t, "你派出的任务有结果了")
+	c.says("改好了").ends()
+	p.word(t, p.id, n)
+	p.wait(t, p.id, protocol.TaskIdle)
+	n = p.turns(t, p.id)
+	c.says("再看了一遍，都在").ends()
+	if got := p.word(t, p.id, n); got != "" {
+		t.Errorf("it reaches the user as %q", got)
+	}
+}
+
 // A command a boss left running wakes it by itself: then it goes by who had wanted it.
 func TestItsOwnCommandInTheBackground(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -430,7 +485,7 @@ func TestItsOwnCommandInTheBackground(t *testing.T) {
 	}
 }
 
-// What another device says of whose turn it is counts; one that does not say, as before 0289, has all of it shown.
+// What another device says of whose turn it is counts; one that does not say, as before 0290, has all of it shown.
 func TestWhatComesFromAnotherDevice(t *testing.T) {
 	b := newBossed(t)
 	ctx := context.Background()

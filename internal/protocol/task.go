@@ -135,7 +135,7 @@ type Task struct {
 	// Hushed means that what the task has just come to is no reason to notify the user (decision 0204).
 	Hushed bool `json:"hushed,omitempty"`
 	// Passing is set with Hushed when that is only because the last turn of a boss had nothing for the user in it. What it
-	// said before may still be news to a client that was away (decision 0289).
+	// said before may still be news to a client that was away (decision 0290).
 	Passing bool `json:"passing,omitempty"`
 	// CutOff is set while Status is interrupted because something other than the user cut the turn off.
 	CutOff *CutOff `json:"cut_off,omitempty"`
@@ -235,7 +235,7 @@ const (
 )
 
 // TurnWord says how a turn a boss was woken for reaches the user. Without one, or with one a client does not know, it is
-// shown like any other (decision 0289).
+// shown like any other (decision 0290).
 type TurnWord string
 
 const (

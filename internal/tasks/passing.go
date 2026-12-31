@@ -15,7 +15,7 @@ import (
 )
 
 // Most of what a boss is woken for asks nothing of the user, and what it then says goes into one line that neither counts
-// nor notifies (decision 0289). Which turns those are goes by what happened in them. Whatever cannot be told is for the
+// nor notifies (decision 0290). Which turns those are goes by what happened in them. Whatever cannot be told is for the
 // user to see: one message too many is better than one they never hear of.
 
 // wakeTurn is what is known of a turn of a boss, from when the last one ended.
@@ -108,7 +108,7 @@ func (m *Manager) hear(ctx context.Context, t *task, ev protocol.Event) {
 		h.alone = h.alone || !during && t.t.Status != protocol.TaskIdle
 	case protocol.EventPermissionRequest:
 		h.alone = h.alone || !ev.Auto
-	case protocol.EventAnswer, protocol.EventSettled, protocol.EventError:
+	case protocol.EventAnswer, protocol.EventSettled:
 		h.alone = h.alone || during
 	case protocol.EventNotice:
 		h.alone = h.alone || during && !itsTurn.MatchString(ev.Text)

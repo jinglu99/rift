@@ -73,7 +73,7 @@ type MessageFrom struct {
 	// AskedBy is the conversation that had asked for what this tells of, when another stands in for it.
 	AskedBy string `json:"asked_by,omitempty"`
 	// Next is whose turn it is now by the board of the device this comes from; empty when that is not known, as from an
-	// earlier Rift (decision 0289).
+	// earlier Rift (decision 0290).
 	Next NextTurn `json:"next,omitempty"`
 }
 
@@ -160,7 +160,7 @@ const (
 	HubMakeProject HubAction = "make_project"
 	// HubClean looks at what a boss's tasks are done with, and cleans up what loses nothing.
 	HubClean HubAction = "clean"
-	// HubTell says why the turn that goes on is for the user to hear of (decision 0289).
+	// HubTell says why the turn that goes on is for the user to hear of (decision 0290).
 	HubTell HubAction = "tell"
 )
 

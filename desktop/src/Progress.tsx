@@ -9,7 +9,7 @@ import {
 import { OtherTasks, TaskButton } from './Bosses';
 import { Icon } from './Icon';
 
-// Progress is the line for what a boss did on its own that asks nothing of the user (decision 0289): how many turns that
+// Progress is the line for what a boss did on its own that asks nothing of the user (decision 0290): how many turns that
 // were and what the last came to, then each of them, and all of one on a click.
 export function Progress(props: {
   block: ProgressBlock;

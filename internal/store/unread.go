@@ -29,7 +29,7 @@ func (s *Store) SetRead(ctx context.Context, id, readTo string) (protocol.Task, 
 }
 
 // unread is how many turns that are over had the agent say something after readTo: however much it says in one, that is
-// one answer. Those with nothing for the user in them do not count (decision 0289). Times are compared as such, as RFC3339Nano leaves out trailing zeros.
+// one answer. Those with nothing for the user in them do not count (decision 0290). Times are compared as such, as RFC3339Nano leaves out trailing zeros.
 func (s *Store) unread(ctx context.Context, id, readTo string) (int, error) {
 	read, _ := time.Parse(time.RFC3339Nano, readTo)
 	// The newest first, so that only what is new is looked at however long the conversation is.
