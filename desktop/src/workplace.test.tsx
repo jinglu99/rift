@@ -109,6 +109,16 @@ describe('where a task works', () => {
     expect(placeLine(w)).toEqual(['书房 Mac（离线）', 'rift', '项目主文件夹']);
   });
 
+  it('is gone once a conversation is archived, with nothing left to open', () => {
+    const over = task({ chat: true, archived: true, workdir: '/me/chats/1' });
+    expect(where(over).about).toContain('文件夹已经不在了');
+    expect(where(over).path).toBe('/me/chats/1');
+    expect(acts(over)).toEqual([
+      '(在右侧看文件：文件夹已经不在了)',
+      '(在右侧打开终端：文件夹已经不在了)',
+    ]);
+  });
+
   it('gives no terminal for a task of somebody else', () => {
     expect(acts(task({ created_by: 'amy' }))).not.toContain('在右侧打开终端');
     expect(acts(task({ created_by: 'me' }))).toContain('在右侧打开终端');
