@@ -9,6 +9,8 @@ import {
 import { type About, panelRow } from '../../shared/bosspanel';
 import type { BossRow, BossWork } from '../../shared/bosswork';
 import {
+  type Mark,
+  markOf,
   type Mention,
   named,
   nextMention,
@@ -16,6 +18,7 @@ import {
   parted,
   sought,
 } from '../../shared/mention';
+import { findOffers, type Offer } from '../../shared/projectref';
 import { slashKey } from '../../shared/slash';
 import {
   calledAs,
@@ -25,67 +28,103 @@ import {
 } from '../../shared/workquote';
 import { LookIcon } from './panels/BossPanel';
 
-// useMention lets an "@" in a message to a boss find what it gave away (decision 0263); picking one quotes it and leaves
-// its name in the sentence.
+// useMention lets an "@" in a message to a boss find what it gave away (decision 0263) and a "#" the user's projects
+// (decision 0294); picking one has the message be about it and leaves its name in the sentence.
 export function useMention(p: {
-  // Missing where a message is not for a boss, or nothing can be quoted now.
+  // Each is missing where a message is not for a boss, or nothing can be quoted now.
   work?: BossWork;
+  offers?: Offer[];
   text: string;
   setText: (t: string) => void;
   input: RefObject<HTMLTextAreaElement | null>;
   // Says whether it is quoted now.
-  onPick: (r: BossRow) => boolean;
+  onPick?: (r: BossRow) => boolean;
+  // Has the message be about a project, or some of the repositories in a group. It says what that is called in the
+  // sentence, or null when it cannot be.
+  onRefer?: (o: Offer, some?: string[]) => string | null;
 }) {
-  const { work, text, setText, input } = p;
+  const { work, offers, text, setText, input } = p;
   const [at, setAt] = useState<Mention | null>(null);
   const [index, setIndex] = useState(0);
+  // The group some of whose repositories are being picked.
+  const [group, setGroup] = useState<Offer | null>(null);
   // The text without what an input method is still composing.
   const settled = useRef(text);
   const composing = useRef(false);
   const [caret, setCaret] = useState<number | null>(null);
+  const marks: Mark[] = [
+    ...(work ? ['@' as const] : []),
+    ...(offers ? ['#' as const] : []),
+  ];
 
   // Whoever else changes the text, such as a sent message or another conversation, looks for nothing.
   useEffect(() => {
     if (composing.current || settled.current === text) return;
     settled.current = text;
     setAt(null);
+    setGroup(null);
   }, [text]);
   useLayoutEffect(() => {
     if (caret === null) return;
+    input.current?.focus();
     input.current?.setSelectionRange(caret, caret);
     setCaret(null);
   }, [caret, input]);
 
+  const found = (mark: Mark, q: string) => ({
+    tasks: mark === '@' && work ? findWork(work, q) : [],
+    projects: mark === '#' && offers ? findOffers(offers, q) : [],
+  });
+  const countOf = (f: ReturnType<typeof found>) =>
+    f.tasks.length + f.projects.length;
+
   const look = (now: string) => {
     const was = settled.current;
     settled.current = now;
-    if (!work) return;
-    const next = nextMention(at, was, now);
+    if (marks.length === 0) return;
+    const next = nextMention(at, was, now, marks);
     const q = next && sought(now, next);
-    setAt(q && overWith(q) && findWork(work, q).length === 0 ? null : next);
+    const over =
+      next && q && overWith(q) && countOf(found(markOf(now, next), q)) === 0;
+    setAt(over ? null : next);
     setIndex(0);
   };
-  const q = at && work ? sought(settled.current, at) : '';
-  const rows = at && work ? findWork(work, q) : [];
-  const selected = Math.min(index, rows.length - 1);
+  const mark = at && markOf(settled.current, at);
+  const open = mark !== null && marks.includes(mark);
+  const q = at && open ? sought(settled.current, at) : '';
+  const rows = open ? found(mark, q) : { tasks: [], projects: [] };
+  const count = countOf(rows);
+  const selected = Math.min(index, count - 1);
 
-  const pick = (r: BossRow) => {
+  const put = (name: string | null) => {
     setAt(null);
-    if (!at || !p.onPick(r)) return;
+    setGroup(null);
+    if (!at || name === null) return input.current?.focus();
     // What is still being composed goes with it.
     const to = at.to + text.length - settled.current.length;
-    const next = named(text, { ...at, to }, calledAs(r));
+    const next = named(text, { ...at, to }, name);
     settled.current = next.text;
     setText(next.text);
     setCaret(next.at);
   };
+  const pick = (r: BossRow) => put(p.onPick?.(r) ? calledAs(r) : null);
+  const refer = (o: Offer, some?: string[]) =>
+    put(p.onRefer?.(o, some) ?? null);
 
   return {
-    open: at !== null && !!work,
+    mark: open ? mark : null,
     q,
     rows,
     selected,
     pick,
+    refer,
+    group: open ? group : null,
+    into: setGroup,
+    // From the repositories of a group back to the list.
+    back: () => {
+      setGroup(null);
+      if (at) setCaret(at.to);
+    },
     input: {
       onChange: (e: ChangeEvent<HTMLTextAreaElement>) => {
         setText(e.target.value);
@@ -104,14 +143,29 @@ export function useMention(p: {
         if (at && !composing.current && (here <= at.from || here > at.to))
           setAt(null);
       },
+      onFocus: () => setGroup(null),
     },
-    onKeyDown: (e: React.KeyboardEvent): boolean => {
-      if (!at || !work || e.nativeEvent.isComposing) return false;
+    onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+      if (!at || !open || e.nativeEvent.isComposing) return false;
       if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return false;
+      const project = rows.projects[selected];
+      const { selectionStart, selectionEnd } = e.currentTarget;
+      // Elsewhere in what was typed the key moves the cursor, as always.
+      if (
+        e.key === 'ArrowRight' &&
+        project?.repos?.length &&
+        selectionStart === at.to &&
+        selectionEnd === at.to
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        setGroup(project);
+        return true;
+      }
       // With nothing to pick, Enter does not send half a sentence.
       const a =
-        rows.length > 0
-          ? slashKey(e.key, selected, rows.length)
+        count > 0
+          ? slashKey(e.key, selected, count)
           : ['Enter', 'Tab', 'Escape'].includes(e.key)
             ? { kind: 'close' as const }
             : null;
@@ -119,8 +173,9 @@ export function useMention(p: {
       e.preventDefault();
       e.stopPropagation();
       if (a.kind === 'move') setIndex(a.index);
-      else if (a.kind === 'pick') pick(rows[selected]);
-      else setAt(null);
+      else if (a.kind === 'close') setAt(null);
+      else if (project) refer(project);
+      else pick(rows.tasks[selected]);
       return true;
     },
   };
@@ -131,7 +186,8 @@ export function MentionMenu(props: {
   facts: About;
   away: string[];
 }) {
-  const { open, q, rows, selected, pick } = props.mention;
+  const { mark, q, selected, pick } = props.mention;
+  const rows = props.mention.rows.tasks;
   const { facts } = props;
   const box = useRef<HTMLDivElement>(null);
   const first = rows[0]?.task.key;
@@ -141,7 +197,7 @@ export function MentionMenu(props: {
       ?.querySelector('[aria-selected="true"]')
       ?.scrollIntoView({ block: 'nearest' });
   }, [selected, first]);
-  if (!open) return null;
+  if (mark !== '@') return null;
   const none =
     rows.length === 0
       ? q.trim()

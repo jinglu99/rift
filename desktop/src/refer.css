@@ -1,0 +1,254 @@
+/* The projects a message is about: the list a "#" opens, and their names in the sentence (decision 0294). */
+.slash.refer {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.ref-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px 5px;
+  font: 600 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ref-all {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  margin-left: auto;
+}
+.ref-all button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 500 12px/16px var(--font-sans);
+  color: var(--color-awaiting-ink);
+}
+.ref-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+.ref-o {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 5px 12px;
+  font: 500 13px/18px var(--font-sans);
+  cursor: pointer;
+}
+.ref-o.on {
+  background: var(--color-fill);
+}
+.ref-w {
+  flex: 1;
+  min-width: 0;
+}
+.ref-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref-w small {
+  display: block;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.refer mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+}
+.ref-some {
+  flex: none;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--color-fill);
+  font: 500 12px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.ref-o.on .ref-some {
+  background: var(--color-surface);
+}
+.ref-more {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-top: 0.5px solid var(--color-separator);
+  background: none;
+  font: 400 12.5px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ref-more svg {
+  transform: rotate(90deg);
+}
+.ref-keys {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  padding: 8px 12px;
+  border-top: 0.5px solid var(--color-separator);
+  font: 400 11.5px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ref-keys kbd {
+  margin-right: 4px;
+  font: 500 11.5px/16px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.ref-find {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 10px 12px 6px;
+  padding: 0 10px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-ink-3);
+}
+.ref-find:focus-within {
+  border-color: var(--color-border-strong);
+}
+.ref-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.ref-find input::placeholder {
+  color: var(--color-ink-3);
+}
+.ref-ck {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 5px;
+  color: var(--color-on-ink);
+}
+.ref-ck.y {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+}
+.ref-acts {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.ref-acts .btn:disabled {
+  opacity: 0.5;
+}
+
+.hsh {
+  display: inline;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--color-ref);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-ref-ink);
+  text-align: inherit;
+  white-space: inherit;
+  overflow-wrap: anywhere;
+}
+button.hsh {
+  cursor: pointer;
+}
+
+.tagged {
+  position: relative;
+}
+/* Both break and space a line alike, or a tag would not lie on its name. */
+.tagged textarea,
+.tag-layer {
+  text-spacing-trim: space-all;
+}
+.tag-layer {
+  position: absolute;
+  overflow: hidden;
+  color: transparent;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+.tag-in b,
+.tag-in i {
+  position: relative;
+  font: inherit;
+}
+.tag-in b {
+  background: var(--color-ref);
+  color: var(--color-ref-ink);
+  /* Bolder letters would take more room than those below. */
+  -webkit-text-stroke: 0.35px var(--color-ref-ink);
+}
+.tag-in i::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 35%;
+  border-radius: 5px 0 0 5px;
+  background: var(--color-ref);
+}
+.tag-in i:last-child::after {
+  right: 35%;
+  left: 0;
+  border-radius: 0 5px 5px 0;
+}
+
+.ref-card {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  gap: 2px;
+  max-width: min(420px, calc(100vw - 16px));
+  max-height: 60vh;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 12px;
+  outline: none;
+  background: var(--color-surface);
+  box-shadow: 0 8px 28px var(--color-shadow);
+  font: 400 12.5px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.ref-card b {
+  font: 600 13px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.ref-card .mono {
+  font: 400 12px/18px var(--font-mono);
+  user-select: text;
+}
+.refer .mention-none {
+  padding: 6px 12px 10px;
+}

@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -44,6 +45,8 @@ import { SlashMenu, useSlash } from './SlashMenu';
 import type { Reply } from './riftd';
 import { newId } from './uuid';
 import { joinMessage, messageProblem, splitMessage } from '../../shared/pasted';
+import { asOfNow, inSentence, type Offer } from '../../shared/projectref';
+import type { Quote } from '../../shared/quote';
 import { projectLabels, sortProjects } from '../../shared/projects';
 import { CHAT, defaultPick } from '../../shared/chat';
 import {
@@ -338,6 +341,9 @@ export function NewTask(props: {
   tasks: DeviceTask[];
   // The bosses a conversation can be with instead; without any the page is only about new tasks.
   bosses: Boss[];
+  // The projects a message to one can be about, and the devices that are away, by name.
+  offersFor: (b: Boss) => Offer[];
+  away: string[];
   // Something was said to one of them.
   onBoss: (b: Boss) => void;
   deviceName: (device: string) => string;
@@ -452,7 +458,19 @@ export function NewTask(props: {
     online: there(to.device),
   });
   const pasted = usePastes(att.onPaste, begun.pastes);
-  const message = joinMessage({ text: prompt, pastes: pasted.pastes });
+  // The projects named in what is said to a boss (decision 0294); a new agent is not told of them.
+  const [refs, setRefs] = useState<Quote[]>([]);
+  useEffect(() => setRefs((all) => inSentence(all, prompt)), [prompt]);
+  const offers = useMemo(
+    () => (boss ? props.offersFor(boss) : []),
+    [boss, props.offersFor],
+  );
+  const quotes = boss ? refs.map((q) => asOfNow(q, offers)) : [];
+  const message = joinMessage({
+    text: prompt,
+    pastes: pasted.pastes,
+    quotes,
+  });
   const has = (message !== '' && message !== filled) || att.drafts.length > 0;
   const { onDraft } = props;
   useEffect(() => onDraft(has), [has, onDraft]);
@@ -852,6 +870,10 @@ export function NewTask(props: {
               onText={setPrompt}
               pastes={pasted.pastes}
               onPastes={pasted.set}
+              offers={offers}
+              away={props.away}
+              quotes={quotes}
+              onQuotes={setRefs}
               att={att}
               error={note ? '' : error}
               onError={setError}

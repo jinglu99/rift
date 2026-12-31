@@ -3,9 +3,19 @@ import type { Boss } from '../../shared/bosses';
 import { canSendMessage, hasUploading } from '../../shared/attachments';
 import { type Asked, unheard, unsentFiles } from '../../shared/newaway';
 import { joinMessage, messageProblem } from '../../shared/pasted';
+import {
+  labelsOf,
+  type Offer,
+  TOO_MANY_PROJECTS,
+  withProject,
+} from '../../shared/projectref';
+import type { Quote } from '../../shared/quote';
 import { type DraftFiles, DraftStrip } from './AttachmentViews';
 import { Icon } from './Icon';
+import { useMention } from './MentionMenu';
 import { PastedStrip, pasteInto, typed } from './Pasted';
+import { ProjectMenu } from './ProjectMenu';
+import { Tagged } from './Tagged';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { newId } from './uuid';
 
@@ -18,6 +28,11 @@ export function TalkBox(props: {
   // The long texts pasted into it.
   pastes: string[];
   onPastes: (to: string[] | ((all: string[]) => string[])) => void;
+  // The projects it can be about, and those it is.
+  offers: Offer[];
+  away: string[];
+  quotes: Quote[];
+  onQuotes: (q: Quote[]) => void;
   att: DraftFiles;
   error: string;
   onError: (e: string) => void;
@@ -32,7 +47,8 @@ export function TalkBox(props: {
   onSaid: () => void;
 }) {
   const { boss, text, pastes, att, error, onError: setError } = props;
-  const message = joinMessage({ text, pastes });
+  const { quotes } = props;
+  const message = joinMessage({ text, pastes, quotes });
   const [busy, setBusy] = useState(false);
   const sendKey = useContext(SendKeys);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -41,6 +57,18 @@ export function TalkBox(props: {
     if (shown) ref.current?.focus();
   }, [boss.key, shown]);
   const disabled = busy || !props.online;
+  const mention = useMention({
+    offers: props.offers,
+    text,
+    setText: props.onText,
+    input: ref,
+    onRefer: (o, some) => {
+      const next = withProject(quotes, o, some, new Date());
+      setError(next ? '' : TOO_MANY_PROJECTS);
+      if (next) props.onQuotes(next.quotes);
+      return next?.label ?? null;
+    },
+  });
 
   const start = async () => {
     if (disabled || props.held || hasUploading(att.drafts)) return;
@@ -84,6 +112,15 @@ export function TalkBox(props: {
         className={`box${att.dragging ? ' dropping' : ''}`}
         {...att.dragProps}
       >
+        <ProjectMenu
+          mention={mention}
+          whose={{
+            boss: boss.name,
+            home: boss.device,
+            devices: boss.category?.devices,
+            away: props.away,
+          }}
+        />
         <DraftStrip
           drafts={att.drafts}
           disabled={disabled}
@@ -96,22 +133,25 @@ export function TalkBox(props: {
           onChange={props.onPastes}
           onType={(p) => props.onText(typed(p)(text))}
         />
-        <textarea
-          ref={ref}
-          value={text}
-          aria-label={`告诉${boss.name}的事`}
-          placeholder={`比如：登录改成手机号登录，再把说明文档补上。${sendHint(sendKey)}`}
-          onChange={(e) => props.onText(e.target.value)}
-          onPaste={pasteInto(att.onPaste, props.onPastes)}
-          onKeyDown={(e) => {
-            const does = enterDoes(e.nativeEvent, sendKey);
-            if (does === 'newline') breakLine(e);
-            else if (does) {
-              e.preventDefault();
-              void start();
-            }
-          }}
-        />
+        <Tagged text={text} labels={labelsOf(quotes)} input={ref}>
+          <textarea
+            ref={ref}
+            value={text}
+            aria-label={`告诉${boss.name}的事`}
+            placeholder={`比如：登录改成手机号登录，再把说明文档补上。${sendHint(sendKey)}`}
+            {...mention.input}
+            onPaste={pasteInto(att.onPaste, props.onPastes)}
+            onKeyDown={(e) => {
+              if (mention.onKeyDown(e)) return;
+              const does = enterDoes(e.nativeEvent, sendKey);
+              if (does === 'newline') breakLine(e);
+              else if (does) {
+                e.preventDefault();
+                void start();
+              }
+            }}
+          />
+        </Tagged>
         <div className="bar">
           <div className="opts">
             <button
