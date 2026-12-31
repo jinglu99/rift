@@ -147,8 +147,6 @@ import {
   type DeviceCategories,
   onDevice,
 } from '../../shared/bosses';
-import type { Boss } from '../../shared/bosses';
-import { offersOf } from '../../shared/projectref';
 import { ownDevices } from '../../shared/bosspage';
 import { jobAt } from '../../shared/cleanjob';
 import { cleaners } from '../../shared/cleanup';
@@ -157,6 +155,8 @@ import { agentHosts, taskAgentHost } from '../../shared/agentchoice';
 import type { ModelPick } from '../../shared/agentpick';
 import { CHAT } from '../../shared/chat';
 import type { Spot } from '../../shared/spot';
+import type { Boss } from '../../shared/bosses';
+import { offersOf } from '../../shared/projectref';
 import { forEachTask } from '../../shared/bulk';
 import { deviceOrder, noneThere, ownMachines } from '../../shared/devices';
 import type {
