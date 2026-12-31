@@ -595,7 +595,55 @@
 }
 </style>
 <link rel="stylesheet" href="./work/new.css">
-<link rel="stylesheet" href="./board/new.css">
+<style>
+/* What is new next to the app's own styles. */
+.bd-cols h2 em, .bd-rows h2 em { margin-left: 8px; font-style: normal; font-weight: 400; font-size: 12px; color: var(--color-ink-3); }
+.bd-cols.four { grid-template-columns: repeat(4, minmax(240px, 1fr)); }
+.bd-cols.split > .mid { min-width: 0; }
+.bd-cols.split > .mid h2.fin { padding-top: 14px; }
+.bd-card.slim { padding: 11px 14px 11px; background: color-mix(in srgb, var(--color-fill) 45%, transparent); box-shadow: none; }
+.bd-card.slim .bd-card-open b { font-weight: 500; }
+.bd-slim { display: flex; align-items: center; gap: 6px; margin-top: 3px; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+.bd-slim time { margin-left: auto; white-space: nowrap; }
+.bd-slim svg { flex: none; }
+.ic.settled { color: var(--color-ink-3); }
+.bd-row .ic.settled { display: grid; place-items: center; }
+.bd-steps .on svg { color: var(--color-ink-3); }
+.bd-fold { display: inline-flex; align-items: center; gap: 4px; margin-top: 12px; padding: 0; border: 0; background: none; font: 500 13px/20px var(--font-sans); color: var(--color-ink-2); }
+.bd-fold svg { color: var(--color-ink-3); }
+.rp-done.fin .grow i { color: var(--color-ink-2); }
+/* Boards that explain. */
+.exp { box-sizing: border-box; padding: 32px 36px; background: var(--color-bg); color: var(--color-ink); font: 400 14px/21px var(--font-sans); }
+.exp > h3 { margin: 0 0 4px; font: 650 20px/28px var(--font-sans); }
+.exp > p { margin: 0 0 20px; color: var(--color-ink-2); }
+.exp .cols { display: grid; gap: 20px; align-items: start; }
+.exp .lab { margin: 0 0 8px; font: 600 13px/18px var(--font-sans); color: var(--color-ink-2); }
+.exp .say { margin: 12px 2px 0; font: 400 13px/20px var(--font-sans); color: var(--color-ink-2); }
+.exp .frame { overflow: hidden; border: 0.5px solid var(--color-separator); border-radius: 14px; background: var(--color-surface); }
+.nm .big { padding: 16px 16px 4px; font: 650 22px/30px var(--font-sans); }
+.nm .big small { margin-left: 6px; font: 400 14px/20px var(--font-sans); color: var(--color-ink-3); }
+.nm .one { padding: 0 16px 16px; font: 400 13px/20px var(--font-sans); color: var(--color-ink-3); }
+.nm .pro, .nm .con { display: grid; grid-template-columns: 34px 1fr; gap: 6px; margin: 10px 2px 0; font: 400 13px/20px var(--font-sans); color: var(--color-ink-2); }
+.nm .pro b, .nm .con b { font-weight: 600; color: var(--color-ink); }
+.nm.best .frame { box-shadow: 0 0 0 1.5px var(--color-ink); border-color: var(--color-ink); }
+.flow { position: relative; height: 300px; }
+.flow .bx { position: absolute; top: 96px; width: 200px; height: 108px; padding: 14px 16px; border: 0.5px solid var(--color-separator); border-radius: 14px; background: var(--color-surface); box-sizing: border-box; }
+.flow .bx b { display: flex; align-items: center; gap: 8px; font: 650 17px/24px var(--font-sans); }
+.flow .bx p { margin: 6px 0 0; font: 400 13px/19px var(--font-sans); color: var(--color-ink-2); }
+.flow .bx.k { border-color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-ink); }
+.flow span.l { position: absolute; font: 400 12px/17px var(--font-sans); color: var(--color-ink-2); text-align: center; }
+.flow svg.ln { position: absolute; inset: 0; color: var(--color-border-strong); }
+/* The captured stylesheet lost these two borders. */
+.spin { border: 2px solid var(--color-separator); border-top-color: var(--color-ink-3); }
+.okm { display: inline-flex; color: var(--color-done); }
+.nm .gm { display: inline-grid; place-items: center; width: 20px; color: var(--color-ink-3); }
+.nm .card1 { padding: 12px 16px 14px; border-top: 0.5px solid var(--color-separator); }
+.nm .card1 b, .nm .card1 small { display: block; } .nm .card1 b { font: 600 14px/21px var(--font-sans); } .nm .card1 small { font: 400 13px/19px var(--font-sans); color: var(--color-ink-2); }
+.bd-row.ov { grid-template-columns: 16px 1fr auto; } .bd-row.ov em { font: 400 12px/20px var(--font-sans); color: var(--color-ink-3); } .bd-row.ov .ic { display: grid; place-items: center; color: var(--color-ink-3); }
+.bd-row.ov.no b, .bd-row.ov.to b { font-weight: 400; color: var(--color-ink-2); }
+.ochips { display: flex; gap: 6px; margin: 12px 0 0; } .ochips button { height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--color-fill); font: 500 12px/18px var(--font-sans); color: var(--color-ink-2); } .ochips .on { background: var(--color-ink); color: var(--color-on-ink); }
+.wt { width: 100%; border-collapse: collapse; font: 400 13px/20px var(--font-sans); } .wt th { padding: 0 12px 8px 0; font-weight: 600; text-align: left; color: var(--color-ink-3); } .wt td { padding: 8px 12px 8px 0; color: var(--color-ink-2); } .wt td:first-child { width: 190px; font-weight: 600; color: var(--color-ink); } .wt td:last-child { width: 440px; color: var(--color-ink); } .wt .g td { border-top: 0.5px solid var(--color-separator); }
+</style>
 <style>
 /* 这块画板新增的部分；其余沿用现有界面样式 */
 .stage { padding: 32px 36px; }
