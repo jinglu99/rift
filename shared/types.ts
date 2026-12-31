@@ -811,6 +811,8 @@ export type Info = {
   edits_rules?: boolean;
   // It says which tasks it was given it is still at (decision 0284).
   tells_work?: boolean;
+  // One message takes the place of those its sender wrote before that were not seen yet (decision 0291).
+  merges?: boolean;
   hub?: boolean;
 };
 
@@ -976,6 +978,8 @@ export type MessageFrom = {
   // On a note of a boss; on one that waits and the user has changed.
   boss?: boolean;
   edited?: boolean;
+  // Never sent to clients: riftd keeps it with a note that waits, whose text has it too (decision 0291).
+  said?: string[];
   // The same on each copy of a report that goes to several conversations.
   report?: string;
   // The conversation that had asked for what this tells of, when another stands in for it.
@@ -1121,6 +1125,8 @@ export type HubCaller = {
   said?: string;
   // No boss had it do this.
   users?: boolean;
+  // Its agent can be handed back what it wrote before, to make one message of it.
+  merges?: boolean;
 };
 
 export type HubPlace = {

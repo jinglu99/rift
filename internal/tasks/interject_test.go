@@ -246,7 +246,7 @@ func TestSpeakingIntoAnothersTaskNeedsItsOwnYes(t *testing.T) {
 type deafPeers struct{ peerOf }
 
 func (p deafPeers) Call(ctx context.Context, device string, c protocol.HubCall) (protocol.HubAnswer, error) {
-	c.Request.Steer, c.Request.Withdraw = false, false
+	c.Request.Steer, c.Request.Withdraw, c.Caller.Merges = false, false, false
 	return p.peerOf.Call(ctx, device, c)
 }
 

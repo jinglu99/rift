@@ -114,7 +114,7 @@ func TestABossDoesNotGetRoundTheUser(t *testing.T) {
 		}
 		for x, why := range map[string]string{stopped.ID: "这是用户停下的", cutOff.ID: "被打断了"} {
 			for _, text := range []string{"先做甲", "再做乙"} {
-				mentions(t, h.tellTo(t, x, text), "没有开始", why, "先问用户", "“继续”")
+				mentions(t, h.apartTo(t, x, text), "没有开始", why, "先问用户", "“继续”")
 			}
 		}
 		if again {
