@@ -1130,6 +1130,8 @@ export type HubCall = {
   projects?: boolean;
   // Tasks to say of how the user heard what came of them.
   read?: string[];
+  // Only asks which of these tasks it is still at (decision 0284).
+  at_work?: string[];
   place?: HubPlace;
   places?: HubPlace[];
   request: AgentHubRequest;
@@ -1157,6 +1159,8 @@ export type HubAnswer = {
   handover?: TodoHanded;
   projects?: BossProject[];
   read?: ReadOf[];
+  // Those of HubCall.at_work it is still at.
+  at_work?: string[];
   // The project that would be made, or was; taken says which one here goes by its name already.
   project?: ProjectPlan;
   taken?: string;
