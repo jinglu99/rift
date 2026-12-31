@@ -129,27 +129,33 @@ func (s *Store) StepCall(ctx context.Context, id, toolUseID string) (protocol.Ev
 	return ev, nil
 }
 
-// Unasked is how many messages in a row, up to most, task id was given by riftd since the user last had it do something.
-// What other tasks write to it does not count.
-func (s *Store) Unasked(ctx context.Context, id string, most int) (int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT coalesce(json_extract(data, '$.from[0].kind'), '') FROM events WHERE task_id=? AND json_extract(data, '$.type')='user_message'
+// SinceAsked lists, oldest first, what task id was told, of what kind, since the user last had it do something, with what
+// began and ended of its own steps in the background and the ends of its turns. Only as much of each is read as that takes.
+func (s *Store) SinceAsked(ctx context.Context, id string) ([]protocol.Event, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT json_extract(data, '$.type'), coalesce(json_extract(data, '$.from[0].kind'), ''), coalesce(json_extract(data, '$.tool_use_id'), ''),
+		coalesce(json_extract(data, '$.agent_task_id'), ''), coalesce(json_extract(data, '$.step_status'), ''), coalesce(json_extract(data, '$.cut'), 0)
+		FROM events WHERE task_id=? AND (json_extract(data, '$.type') IN ('user_message', 'task_finished', 'turn_done')
+			OR json_extract(data, '$.type')='task_started' AND json_extract(data, '$.background'))
 		AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = '' ORDER BY seq DESC`, id)
 	if err != nil {
-		return 0, fmt.Errorf("count what was not asked for: %w", err)
+		return nil, fmt.Errorf("list what was not asked for: %w", err)
 	}
 	defer rows.Close()
-	n := 0
-	for n < most && rows.Next() {
+	var out []protocol.Event
+	for rows.Next() {
+		var ev protocol.Event
 		var kind protocol.MessageKind
-		if err := rows.Scan(&kind); err != nil {
-			return 0, fmt.Errorf("count what was not asked for: %w", err)
+		if err := rows.Scan(&ev.Type, &kind, &ev.ToolUseID, &ev.AgentTaskID, &ev.StepStatus, &ev.Cut); err != nil {
+			return nil, fmt.Errorf("list what was not asked for: %w", err)
 		}
-		if kind == "" {
-			break
+		if ev.Type == protocol.EventUserMessage {
+			if kind == "" {
+				break
+			}
+			ev.From = []protocol.MessageFrom{{Kind: kind}}
 		}
-		if kind != protocol.MessageNote {
-			n++
-		}
+		out = append(out, ev)
 	}
-	return n, rows.Err()
+	slices.Reverse(out)
+	return out, rows.Err()
 }
