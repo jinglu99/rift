@@ -26,6 +26,13 @@ export const placeKey = (device: string, path: string) =>
 // Where a task belongs: a worktree's task to the project it was made from.
 export const taskDir = (t: DeviceTask) => t.worktree_of || t.workdir;
 
+// projectOf is what the project a task belongs to is called; a conversation belongs to none.
+export const projectOf = (
+  t: DeviceTask,
+  same: Map<string, SameProject>,
+): string =>
+  same.get(placeKey(t.device, taskDir(t)))?.name ?? dirName(taskDir(t));
+
 // What a project is told by on another device.
 export type About = Pick<ListedProject, 'name' | 'repo' | 'repo_dir' | 'group'>;
 

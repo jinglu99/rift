@@ -1,9 +1,15 @@
-import { byBoss, bossy } from './bosses';
+import { byBoss, bossy, underBosses } from './bosses';
 import { isCut, notDone, remindsOf } from './cutoff';
-import { type Place, placeKey, type SameProject, taskDir } from './sameproject';
+import {
+  type Place,
+  placeKey,
+  projectOf as projectName,
+  type SameProject,
+  taskDir,
+} from './sameproject';
 import { agentShort } from './format';
 import { isUnseen, lastOpened, type Seen } from './seen';
-import { activeAt, dirName, type DeviceTask, onlyBackground } from './state';
+import { activeAt, type DeviceTask, onlyBackground } from './state';
 
 export type Grouping = 'project' | 'device' | 'none';
 export type Sorting = 'activity' | 'created' | 'name';
@@ -61,6 +67,8 @@ export type Row<T extends DeviceTask = DeviceTask> = {
   offline: boolean;
   // The boss that gave it away.
   boss?: string;
+  // What is around it says more: its branch, the agent and the boss go without saying.
+  brief?: boolean;
   // When it was last active, or created if the list goes by that.
   time: string;
 };
@@ -83,7 +91,27 @@ export type Section<T extends DeviceTask = DeviceTask> = {
   // Whether any of them ended and was not looked at yet, and whether one of those left out did.
   unseen?: boolean;
   moreUnseen?: boolean;
+  // What bosses gave away in it, which is behind a line of its own and in none of the numbers above (decision 0293).
+  given?: Given<T>;
 };
+
+export type Given<T extends DeviceTask = DeviceTask> = {
+  // All of them, also those that wait for the user and are on top.
+  tasks: T[];
+  // Those that show once it is open, and how many that leaves out.
+  rows: Row<T>[];
+  more: number;
+  unseen: boolean;
+};
+
+// givenKey is what a group's line for those is expanded by.
+export const givenKey = (section: string) => `given:${section}`;
+
+// allRows are the rows of a group together with those behind that line.
+export const allRows = <T extends DeviceTask>(s: Section<T>): Row<T>[] => [
+  ...s.rows,
+  ...(s.given?.rows ?? []),
+];
 
 export type SessionList<T extends DeviceTask = DeviceTask> = {
   waiting: Row<T>[];
@@ -204,8 +232,11 @@ export function sessionList<T extends DeviceTask>(
   };
   const same = (t: T) => p.same.get(placeKey(t.device, taskDir(t)));
   const projectOf = (t: T) =>
-    bossy(t) ? BOSSES : t.chat ? CHATS : (same(t)?.name ?? dirName(taskDir(t)));
+    bossy(t) ? BOSSES : t.chat ? CHATS : projectName(t, p.same);
   const boss = byBoss(p.tasks);
+  // The archive, and a list by time alone, show all that was done as it was.
+  const gives: ReadonlyMap<string, string> =
+    p.archived || view.group === 'none' ? new Map() : underBosses(p.tasks);
   const manyDevices = p.device === undefined && p.order.length > 1;
   const row = (
     t: T,
@@ -241,26 +272,40 @@ export function sessionList<T extends DeviceTask>(
   // all are the tasks that belong in it, tasks those of them that are not on top.
   const section = (
     s: Pick<Section<T>, 'key' | 'kind' | 'name' | 'places' | 'device'>,
-    { tasks, all }: { tasks: T[]; all: T[] },
+    { tasks: below, all }: { tasks: T[]; all: T[] },
     show: { project?: boolean; device?: boolean },
     limit = p.limit,
   ): Section<T> => {
+    const tasks = below.filter((t) => !gives.has(t.key));
+    const gave = all.filter((t) => gives.has(t.key));
+    const first = p.expanded.has(givenKey(s.key))
+      ? gave
+      : gave.filter((t, i) => i < limit || t.key === p.open);
+    const given: Given<T> | undefined = gave.length
+      ? {
+          tasks: gave,
+          rows: first.map((t) => ({ ...row(t, show), brief: true })),
+          more: gave.length - first.length,
+          unseen: gave.some((t) => isUnseen(t, me, p.seen)),
+        }
+      : undefined;
     const shown = p.expanded.has(s.key)
       ? tasks
       : tasks.filter((t, i) => i < limit || stays(t));
     const fresh = tasks.filter((t) => isUnseen(t, me, p.seen));
     return {
       ...s,
-      ...(fresh.length ? { unseen: true } : {}),
+      ...(fresh.length || given?.unseen ? { unseen: true } : {}),
       ...(fresh.some((t) => !shown.includes(t)) ? { moreUnseen: true } : {}),
       devices: manyDevices
-        ? [...new Set((tasks.length ? tasks : all).map((t) => t.device))].sort(
+        ? [...new Set((below.length ? below : all).map((t) => t.device))].sort(
             (a, b) => rank(a) - rank(b),
           )
         : [],
       rows: shown.map((t) => row(t, show)),
       more: tasks.length - shown.length,
       total: tasks.length,
+      ...(given ? { given } : {}),
     };
   };
 
