@@ -608,6 +608,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
+	var due []string
 	for _, pt := range all {
 		t := &task{t: pt, started: true, checkInit: true, pending: map[string]pendingReq{}}
 		if by, ok := stops[pt.ID]; ok {
@@ -647,7 +648,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 				}
 			}
 		}
-		if pt.Status != protocol.TaskRunning && pt.Status != protocol.TaskWaiting {
+		if !active(t) && (!t.paused || pt.Status != protocol.TaskIdle) {
 			if err := m.showPaused(ctx, t); err != nil {
 				return nil, err
 			}
@@ -656,6 +657,16 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		evs, err := opt.Store.Events(ctx, pt.ID, 0, 0)
 		if err != nil {
 			return nil, err
+		}
+		end, ended := howItEnded(evs, pt.Agent)
+		if !active(t) {
+			if ended && end.status == protocol.TaskIdle && nextIsDue(t, evs) {
+				t.paused = false
+				due = append(due, pt.ID)
+			} else if err := m.showPaused(ctx, t); err != nil {
+				return nil, err
+			}
+			continue
 		}
 		for _, rid := range openRequests(evs) {
 			if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventPermissionResolved, RequestID: rid,
@@ -666,6 +677,10 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		if t.stop != nil {
 			// It was told to stop, so this start did not cut it off.
 			err = m.setStatus(ctx, t, protocol.TaskInterrupted, stopWord(*t.stop))
+		} else if ended {
+			if err = m.endedBefore(ctx, t, evs, end); err == nil && end.status == protocol.TaskIdle && len(q) > 0 && !t.paused {
+				due = append(due, pt.ID)
+			}
 		} else if pt.Status == protocol.TaskWaiting {
 			err = m.setStatus(ctx, t, protocol.TaskInterrupted, askGone)
 		} else if err = m.restoreInit(ctx, t); err == nil {
@@ -692,6 +707,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	m.cleanWG.Go(func() { m.autoLoop(m.opt.AutoEvery) })
 	m.cleanWG.Go(func() { m.cleanLoop(m.opt.CleanEvery) })
 	m.cleanWG.Go(m.watchSleep)
+	for _, id := range due {
+		m.pumps.Go(func() { m.sendNext(id) })
+	}
 	err = m.catchUp(ctx)
 	m.cleanWG.Go(func() { m.lineLoop(m.opt.LineEvery) })
 	m.cleanWG.Go(func() { m.readLoop(m.opt.ReadEvery) })
@@ -1641,9 +1659,10 @@ func (m *Manager) pauseQueue(ctx context.Context, t *task) error {
 	return m.emitQueue(ctx, t)
 }
 
-// advance sends the first queued message as a new turn unless the queue is paused. Caller holds t.mu.
+// advance sends the first queued message as a new turn unless the queue is paused. While riftd stops, the agent is going
+// and would not get it: the next riftd sends it. Caller holds t.mu.
 func (m *Manager) advance(ctx context.Context, t *task) error {
-	if t.paused {
+	if t.paused || m.closing.Load() {
 		return nil
 	}
 	q, err := m.opt.Store.Queue(ctx, t.t.ID)
