@@ -1,0 +1,110 @@
+//go:build realtime
+
+package integration
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"rift/internal/protocol"
+)
+
+// TestMixOneMessage: a boss writes to a task on the other device again while that has not seen the last (decision 0291).
+// With either of them earlier both wait their turn as ever; taking back works where it did.
+func TestMixOneMessage(t *testing.T) {
+	for _, old := range []string{"v0.1.7", "v0.1.8", "v0.1.9", "v0.1.10", today} {
+		for _, c := range [][2]string{{today, old}, {old, today}} {
+			if old == today && c[1] != c[0] {
+				continue
+			}
+			t.Run(old+"_boss_on_"+c[0], func(t *testing.T) {
+				a := mixBossedOn(t, serverNow, c[0], c[1])
+				x := a.child(t, "首页")
+				a.box.say(x.ID, "[[slow 40000]]")
+				a.box.wait(x.ID, protocol.TaskRunning)
+				results := func() int {
+					n := 0
+					for _, e := range a.desk.events(a.boss.ID) {
+						if e.Type == protocol.EventToolResult {
+							n++
+						}
+					}
+					return n
+				}
+				tell := func(input string) string {
+					t.Helper()
+					had := results()
+					a.desk.say(a.boss.ID, `[[rift message_task {"task_id":"`+x.ID+`",`+input+`}]]`)
+					within(t, 30*time.Second, "an answer to "+input, func() bool { return results() > had })
+					a.desk.wait(a.boss.ID, protocol.TaskIdle)
+					got := lastOf(a.desk.events(a.boss.ID), protocol.EventToolResult).Text
+					t.Logf("NOTE boss on %s, task on %s, %s: %q", c[0], c[1], input, got)
+					return got
+				}
+				own := func(text string) string { return strings.TrimSpace(text[strings.LastIndex(text, "## 总管的说明\n")+len("## 总管的说明\n"):]) }
+				queue := func() (out []string) {
+					for _, q := range lastOf(a.box.events(x.ID), protocol.EventQueue).Queue {
+						out = append(out, own(q.Text))
+					}
+					return out
+				}
+				is := func(want ...string) {
+					t.Helper()
+					if got := queue(); !slices.Equal(got, want) {
+						t.Errorf("queued %q, want %q", got, want)
+					}
+				}
+				if got := tell(`"text":"one"`); !strings.Contains(got, "已经排队") {
+					t.Errorf("%q", got)
+				}
+				is("one")
+				got := tell(`"text":"two"`)
+				want := []string{"one", "two"}
+				if since10(old) {
+					if !strings.Contains(got, "没有发出") || !strings.Contains(got, "one") {
+						t.Errorf("%q", got)
+					}
+					is("one")
+				} else {
+					if !strings.Contains(got, "已经排队") {
+						t.Errorf("%q", got)
+					}
+					is(want...)
+				}
+				if old != "v0.1.6" {
+					got = tell(`"text":"one-and-two","withdraw":true`)
+					want = []string{"one-and-two"}
+					is(want...)
+					if warns := strings.Contains(got, "没有自动带过去"); !strings.Contains(got, "已撤回") || warns != (!since10(c[1])) {
+						t.Errorf("%q", got)
+					}
+					all := lastOf(a.box.events(x.ID), protocol.EventQueue).Queue[0].Text
+					if kept := strings.Contains(all, `"text":"one"`); kept != since10(c[1]) {
+						t.Errorf("what the user said before is there: %v in %q", kept, all)
+					}
+				} else if since10(c[0]) {
+					if got = tell(`"withdraw":true`); !strings.Contains(got, "没有撤回") {
+						t.Errorf("%q", got)
+					}
+				}
+				told := func() (out []string) {
+					for _, e := range a.box.events(x.ID) {
+						if e.Type == protocol.EventUserMessage && len(e.From) > 0 {
+							out = append(out, own(e.Text))
+						}
+					}
+					return out[1:]
+				}
+				within(t, 90*time.Second, "it is told", func() bool { return len(told()) >= len(want) })
+				a.box.wait(x.ID, protocol.TaskIdle)
+				time.Sleep(3 * time.Second)
+				if got := told(); !slices.Equal(got, want) {
+					t.Errorf("told %q, want %q", got, want)
+				}
+				within(t, 60*time.Second, "the boss hears of it", func() bool { return len(mixTold(a.desk, a.boss.ID, x.ID)) >= 2 })
+			})
+		}
+	}
+}

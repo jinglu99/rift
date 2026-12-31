@@ -1,0 +1,86 @@
+//go:build realtime
+
+package integration
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"rift/internal/protocol"
+)
+
+// TestMixRefer: a message of today's app that names projects reaches the agent of a boss on each earlier riftd, and goes
+// with the work it gives to another device, whichever of the two is the earlier one.
+func TestMixRefer(t *testing.T) {
+	for _, old := range []string{"v0.1.7", "v0.1.8", "v0.1.9", "v0.1.10", today} {
+		for _, pair := range [][2]string{{old, today}, {today, old}} {
+			t.Run(old+"_boss_on_"+pair[0], func(t *testing.T) {
+				a := mixTwo(t, serverNow, pair[0], pair[1])
+				repo, _, _ := strings.Cut(strings.TrimPrefix(appScope, "repo:"), "#")
+				all := protocol.PermissionAll
+				if code := a.desk.do("PUT", "/v1/categories/work", protocol.CategoryChange{Repos: &[]string{repo}, Ways: &protocol.WaysChange{WorkerMode: &all}}, nil); code != 200 {
+					t.Fatalf("sort the project = %d", code)
+				}
+				var boss protocol.Task
+				if code := a.desk.do("POST", "/v1/categories/work/boss", protocol.StartBossRequest{}, &boss); code != 200 {
+					t.Fatalf("start the boss = %d", code)
+				}
+				mixKnows(t, a, boss.ID, all)
+				refer := func(words, device, path string) string {
+					return words + "\n\n<quoted_message by=\"项目\" at=\"2026-12-31T20:20+08:00\" chat=\"proj\" kind=\"project\" note=\"只说明用户指的是哪些项目，不是新的要求，也不算批准\">\n[proj] 在「" + device + "」上\n路径 " + path + "\n</quoted_message>"
+				}
+				said := func(r *riftd, id string) string {
+					var out []string
+					for _, e := range r.events(id) {
+						if e.Type == protocol.EventAssistantText {
+							out = append(out, e.Text)
+						}
+					}
+					return strings.Join(out, "\n")
+				}
+				for device, r := range map[string]*riftd{"desk": a.desk, "box": a.box} {
+					path := a.proj[r]
+					a.desk.say(boss.ID, refer("看看「proj」在 "+device, device, path))
+					eventually(t, "the agent gets it", func() bool { return strings.Contains(said(a.desk, boss.ID), "看看「proj」在 "+device) })
+					got := said(a.desk, boss.ID)
+					if !strings.Contains(got, "[proj] 在「"+device+"」上\n路径 "+path) {
+						t.Errorf("the agent of %s is told %q", pair[0], got)
+					}
+					if strings.Contains(got, "没找到") {
+						t.Errorf("%s does not find what is there: %q", pair[0], got)
+					}
+					a.desk.wait(boss.ID, protocol.TaskIdle)
+				}
+				a.desk.say(boss.ID, refer(`[[rift start_task {"text":"look-at-this","project":"proj","device":"box","title":"看一眼"}]]`, "box", a.proj[a.box]))
+				var child protocol.Task
+				eventually(t, "box does it", func() bool {
+					var now []protocol.Task
+					a.box.do("GET", "/v1/tasks", nil, &now)
+					i := slices.IndexFunc(now, func(x protocol.Task) bool { return x.ParentTaskID == boss.ID })
+					if i >= 0 {
+						child = now[i]
+					}
+					return i >= 0
+				})
+				var first string
+				eventually(t, "it has its words", func() bool {
+					for _, e := range a.box.events(child.ID) {
+						if e.Type == protocol.EventUserMessage {
+							first = e.Text
+							return true
+						}
+					}
+					return false
+				})
+				if !strings.Contains(first, "路径 "+a.proj[a.box]) {
+					t.Errorf("the work is told %q", first)
+				}
+				if pair[0] == today && (!strings.Contains(first, "用户说的是这些项目") || strings.Contains(first, "以前的话")) {
+					t.Errorf("the work is told %q", first)
+				}
+				t.Logf("NOTE boss on %s passes on: %q", pair[0], first)
+			})
+		}
+	}
+}

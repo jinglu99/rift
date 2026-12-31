@@ -1,0 +1,155 @@
+//go:build realtime
+
+package integration
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"rift/internal/protocol"
+)
+
+// mixLong is a result most of which asks for nothing.
+func mixLong() string {
+	var b strings.Builder
+	b.WriteString("首页改好了。\n\n## 改了什么\n\n")
+	for i := range 70 {
+		fmt.Fprintf(&b, "- 第 %d 处：列表的间距改成和设计稿一样，颜色用主题里的变量\n", i+1)
+	}
+	b.WriteString("\n## 没验的\n\n- 折叠屏\n\n要你定：按钮放左边还是右边？\n\n## 细节\n\n")
+	for i := range 70 {
+		fmt.Fprintf(&b, "- 细节 %d：列表的间距改成和设计稿一样，颜色用主题里的变量\n", i+1)
+	}
+	return b.String()
+}
+
+// TestMixLess: what a boss reads is short beside earlier ones (decision 0295), and nothing that needs somebody is lost.
+func TestMixLess(t *testing.T) {
+	for _, old := range []string{"v0.1.7", "v0.1.8", "v0.1.9", "v0.1.10"} {
+		for _, bossOn := range []string{today, old} {
+			t.Run(old+"_boss_on_"+bossOn, func(t *testing.T) {
+				t.Parallel()
+				other := map[string]string{today: old, old: today}[bossOn]
+				a := mixBossedOn(t, serverNow, bossOn, other)
+				x := a.child(t, "首页改版")
+				project := x.Workdir
+				for i := range 12 {
+					title, note, state := fmt.Sprintf("放下的第 %d 件", i), "备注写得很细", protocol.TodoLater
+					if code := a.box.do("POST", "/v1/todos", protocol.TodoChange{Title: &title, Text: &note, Note: &note, State: &state, Project: &project}, nil); code/100 != 2 {
+						t.Fatalf("add = %d", code)
+					}
+				}
+				major, why := "换一家短信服务", "要花钱"
+				if code := a.box.do("POST", "/v1/todos", protocol.TodoChange{Title: &major, Major: &why, Project: &project}, nil); code/100 != 2 {
+					t.Fatalf("add = %d", code)
+				}
+				n := 0
+				ask := func(what string) string {
+					t.Helper()
+					a.desk.wait(a.boss.ID, protocol.TaskIdle)
+					n = len(a.desk.events(a.boss.ID))
+					a.desk.say(a.boss.ID, "[[rift "+what+"]]")
+					got := ""
+					within(t, 60e9, "it answers "+what, func() bool {
+						for _, e := range a.desk.events(a.boss.ID)[n:] {
+							if e.Type == protocol.EventAssistantText {
+								got = e.Text
+							}
+						}
+						return got != ""
+					})
+					a.desk.wait(a.boss.ID, protocol.TaskIdle)
+					return got
+				}
+				must := func(what, text string, want ...string) {
+					t.Helper()
+					for _, w := range want {
+						if !strings.Contains(text, w) {
+							t.Errorf("%s: no %q in\n%.3000s", what, w, text)
+						}
+					}
+				}
+				short := bossOn == today
+				board := ask(`list_todos {}`)
+				must("the board", board, major, "等用户批准", "重大，因为：要花钱", "放下的第 0 件", "放下的第 11 件")
+				if strings.Contains(board, "备注写得很细") == short {
+					t.Errorf("a boss of %s reads of all that is put aside: %v", bossOn, !short)
+				}
+				must("one thing", ask(`list_todos {"query":"放下的第 7 件"}`), "放下的第 7 件", "备注写得很细")
+				must("the list", ask(`list_tasks {}`), x.ID, "「box」")
+
+				// It says what matters of a long result. The user, and it when it asks, get it all.
+				a.box.say(x.ID, mixLong())
+				a.box.wait(x.ID, protocol.TaskIdle)
+				read := ask(`read_task {"task_id":"` + x.ID + `"}`)
+				must("read", read, "首页改好了", "要你定：按钮放左边还是右边？", "- 折叠屏")
+				if strings.Contains(read, "第 50 处") == short {
+					t.Errorf("a boss of %s reads all of it: %v", bossOn, !short)
+				}
+				if !short {
+					return
+				}
+				must("how to read on", read, x.ID+"#answer")
+				must("all of it", ask(`read_task {"task_id":"`+x.ID+`#answer"}`), "第 50 处", "细节 70")
+				must("the order", ask(`read_task {"task_id":"`+x.ID+`#ask"}`), "first-首页改版")
+			})
+		}
+	}
+}
+
+// TestMixLessResult: a long result of a device from before is cut where the boss is, and is there in full once that
+// device is off.
+func TestMixLessResult(t *testing.T) {
+	for _, old := range []string{"v0.1.7", "v0.1.8", "v0.1.9", "v0.1.10", today} {
+		t.Run(old, func(t *testing.T) {
+			t.Parallel()
+			a := mixBossedOn(t, serverNow, today, old)
+			text := strings.ReplaceAll(mixLong(), "\n", `\n`)
+			before := len(a.desk.events(a.boss.ID))
+			a.desk.say(a.boss.ID, `[[rift start_task {"text":"`+text+`","project":"proj","device":"box","title":"首页改版"}]]`)
+			var told protocol.Event
+			heard := ""
+			within(t, 90e9, "the boss hears of it", func() bool {
+				for _, e := range a.desk.events(a.boss.ID)[before:] {
+					if e.Type == protocol.EventUserMessage && len(e.From) > 0 {
+						told = e
+					}
+					if e.Type == protocol.EventAssistantText && told.Seq > 0 && e.Seq > told.Seq {
+						heard = e.Text
+					}
+				}
+				return heard != ""
+			})
+			a.desk.wait(a.boss.ID, protocol.TaskIdle)
+			if !strings.Contains(told.Text, "第 50 处") {
+				t.Errorf("the user does not have all of it")
+			}
+			for _, w := range []string{"要你定：按钮放左边还是右边？", "- 折叠屏", "首页改好了", "（略 "} {
+				if !strings.Contains(heard, w) {
+					t.Errorf("the boss does not hear %q:\n%s", w, heard)
+				}
+			}
+			// The fake agent repeats what it was asked, the user's own message with it: that is one line here.
+			if answer, _, _ := strings.Cut(heard, "## 用户的原话"); strings.Contains(answer, "第 50 处") {
+				t.Error("the boss hears all of it")
+			}
+			_, at, ok := strings.Cut(heard, "task_id 写 ")
+			at, _, _ = strings.Cut(at, "】")
+			if !ok {
+				t.Fatal("it is not told how to read on")
+			}
+			a.box.kill()
+			n := len(a.desk.events(a.boss.ID))
+			a.desk.say(a.boss.ID, `[[rift read_task {"task_id":"`+at+`"}]]`)
+			within(t, 60e9, "it reads all of it with box off", func() bool {
+				for _, e := range a.desk.events(a.boss.ID)[n:] {
+					if e.Type == protocol.EventAssistantText && strings.Contains(e.Text, "第 50 处") {
+						return true
+					}
+				}
+				return false
+			})
+		})
+	}
+}
