@@ -5,6 +5,7 @@ import {
   pasteSize,
   takePaste,
 } from '@shared/pasted';
+import type { Quote } from '@shared/quote';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -14,7 +15,8 @@ import { Viewer } from '@/components/viewer';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-type Draft = { text: string; pastes: string[] };
+// quotes are only read: what a message says of projects goes by the names in its text.
+type Draft = { text: string; pastes: string[]; quotes?: Quote[] };
 
 // drafting is what changes a message being written: an input tells only what is in it now, so a long text that came in
 // at once is taken for pasted and kept apart.

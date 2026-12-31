@@ -15,9 +15,10 @@ export function MentionList(props: {
   its: Work;
 }) {
   const c = usePalette();
-  const { open, q, rows, pick } = props.mention;
+  const { mark, q, selected, pick } = props.mention;
+  const rows = props.mention.rows.tasks;
   const { facts, away } = props.its;
-  if (!open) return null;
+  if (mark !== '@') return null;
   if (rows.length === 0) {
     const none = q.trim()
       ? nothingFound(q, facts.boss.name, away)
@@ -39,7 +40,7 @@ export function MentionList(props: {
       keyboardShouldPersistTaps="handled"
       style={styles.list}
     >
-      {rows.map((r) => {
+      {rows.map((r, i) => {
         const row = panelRow(r, facts);
         const text = standing(row);
         const [before, found, after] = parted(r.name, q);
@@ -51,6 +52,7 @@ export function MentionList(props: {
             onPress={() => pick(r)}
             style={({ pressed }) => [
               styles.one,
+              i === selected && { backgroundColor: c.fill },
               { opacity: pressed ? 0.5 : 1 },
             ]}
           >

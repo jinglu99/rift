@@ -9,6 +9,7 @@ import type { AttachmentRef, TaskWait } from '@shared/types';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { TagWords } from '@/components/tagged';
 import { LINE } from '@/components/dock';
 import { Icon } from '@/components/icon';
 import { Sheet, SheetItem } from '@/components/sheet';
@@ -78,12 +79,15 @@ export function QueueList({ queue, wait, disabled, onOp, onResume }: Props) {
               style={[styles.text, { color: c.textSecondary }]}
             >
               {i === 0 ? `排队 ${n} 条：` : ''}
-              {[
-                messageLine(q.text),
-                ...(q.attachments ?? []).map((a) => a.name),
-              ]
-                .filter(Boolean)
-                .join('、')}
+              <TagWords
+                text={[
+                  messageLine(q.text),
+                  ...(q.attachments ?? []).map((a) => a.name),
+                ]
+                  .filter(Boolean)
+                  .join('、')}
+                quotes={splitMessage(q.text).quotes}
+              />
             </Text>
             <TextButton
               label="现在就说"

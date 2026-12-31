@@ -61,6 +61,7 @@ import {
   View,
 } from 'react-native';
 
+import { SaidWords } from '@/components/tagged';
 import { Answer, Aside, FromOthers, Handed } from '@/components/bosses';
 import { BossFoot, BossReply, type Speaker } from '@/components/boss-reply';
 import { Answered } from '@/components/consent';
@@ -387,6 +388,8 @@ function BlockRow({
         );
       const said = splitMessage(b.text);
       const own = ownFiles(b.attachments, said.quotes);
+      // The projects are named in the sentence itself.
+      const quoted = !!said.quotes?.some((q) => q.kind !== 'project');
       return (
         <RightClick onMenu={hold(plainMessage(b.text)) || undefined}>
           <Pressable
@@ -396,7 +399,7 @@ function BlockRow({
           >
             {own.length > 0 && <Attached list={own} own />}
             <PastedCards pastes={said.pastes} />
-            {!!said.quotes && (
+            {quoted && (
               <View
                 style={[styles.me, styles.quoting, { backgroundColor: c.fill }]}
               >
@@ -406,26 +409,26 @@ function BlockRow({
                   onOpen={quoting && ((q) => quoting.open(q, Number(b.key)))}
                 />
                 {said.text !== '' && (
-                  <Text
+                  <SaidWords
+                    text={said.text}
+                    quotes={said.quotes}
                     onLongPress={hold(plainMessage(b.text))}
                     style={[sized(16, 24), { color: c.text }]}
-                  >
-                    {said.text}
-                  </Text>
+                  />
                 )}
               </View>
             )}
-            {said.text !== '' && !said.quotes && (
-              <Text
+            {said.text !== '' && !quoted && (
+              <SaidWords
+                text={said.text}
+                quotes={said.quotes}
                 onLongPress={hold(plainMessage(b.text))}
                 style={[
                   styles.me,
                   sized(16, 24),
                   { backgroundColor: c.fill, color: c.text },
                 ]}
-              >
-                {said.text}
-              </Text>
+              />
             )}
             {(!!sent || quote) && (
               <View style={styles.sentRow}>

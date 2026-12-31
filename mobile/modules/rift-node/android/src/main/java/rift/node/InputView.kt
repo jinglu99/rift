@@ -14,7 +14,10 @@ class InputView(context: Context, appContext: AppContext) : ExpoView(context, ap
   var takesEnter = false
   // The other mouse button opens a menu, as a long press does.
   var takesSecondary = false
+  // The other keys that do something here, by their names in KEYS.
+  var takesKeys = listOf<String>()
   private val onEnter by EventDispatcher()
+  private val onKey by EventDispatcher()
   private val onSecondary by EventDispatcher()
 
   init {
@@ -35,6 +38,11 @@ class InputView(context: Context, appContext: AppContext) : ExpoView(context, ap
 
   // An input method has had the key before: the Enter that picks a word never gets here.
   override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+    val key = KEYS[e.keyCode]
+    if (key != null && key in takesKeys && e.hasNoModifiers()) {
+      if (e.action == KeyEvent.ACTION_DOWN) onKey(mapOf("key" to key))
+      return true
+    }
     if (!isEnter(e)) return super.dispatchKeyEvent(e)
     if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) onEnter(mapOf())
     return true
@@ -48,5 +56,14 @@ class InputView(context: Context, appContext: AppContext) : ExpoView(context, ap
       return true
     }
     return super.dispatchTouchEvent(e)
+  }
+
+  private companion object {
+    val KEYS = mapOf(
+      KeyEvent.KEYCODE_DPAD_UP to "ArrowUp",
+      KeyEvent.KEYCODE_DPAD_DOWN to "ArrowDown",
+      KeyEvent.KEYCODE_DPAD_RIGHT to "ArrowRight",
+      KeyEvent.KEYCODE_ESCAPE to "Escape",
+    )
   }
 }

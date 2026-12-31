@@ -1,5 +1,6 @@
 import { MAX_ATTACHMENTS } from '@shared/attachments';
 import { joinMessage, messageProblem } from '@shared/pasted';
+import { asOfNow, inSentence, labelsOf } from '@shared/projectref';
 import { wholeProblem } from '@shared/wholechat';
 import { filesOf, type Quote, quoteFrom, quoteText } from '@shared/quote';
 import {
@@ -30,14 +31,17 @@ import { Icon } from '@/components/icon';
 import { EnterSends } from '@/components/input-view';
 import { MentionList } from '@/components/mention-list';
 import { drafting, PastedStrip } from '@/components/pasted';
+import { ProjectList } from '@/components/project-list';
 import { QuotePicker } from '@/components/quote-picker';
 import { QuoteStrip } from '@/components/quotes';
 import { afterSheet } from '@/components/sheet';
+import { useTagged } from '@/components/tagged';
 import { Planning, TaskOptions } from '@/components/task-options';
 import { useKept } from '@/rift/kept';
 import { useAttachments } from '@/rift/use-attachments';
 import { useCommands } from '@/rift/use-commands';
 import { useMention } from '@/rift/use-mention';
+import { useOffers } from '@/rift/use-offers';
 import { useQuotes } from '@/rift/use-quoting';
 import { useWork } from '@/rift/use-work';
 import { useSeal } from '@/rift/use-seal';
@@ -101,8 +105,19 @@ export function Composer({
   const [pastes, setPastes] = useKept<string[]>(`pastes:${task.key}`, () => []);
   const quoting = useQuotes(task.key);
   const its = useWork(boss);
+  const theirs = useOffers(boss);
+  const labels = labelsOf(quoting.quotes);
+  const shown = useTagged(text, labels);
+  // A project goes along for as long as the sentence names it.
+  const { quotes: quotesNow, set: setQuotes } = quoting;
+  useEffect(() => {
+    const left = inSentence(quotesNow, text);
+    if (left !== quotesNow) setQuotes(left);
+  }, [quotesNow, setQuotes, text]);
   const { upToNow, seal } = useSeal(task, (q) =>
-    workNow(q, its?.work, its?.facts),
+    q.kind === 'project'
+      ? asOfNow(q, theirs?.offers ?? [])
+      : workNow(q, its?.work, its?.facts),
   );
   const input = useRef<TextInputInstance>(null);
   // One that still has the cursor, though the user put the keyboard away, is let go of first: it would not come back.
@@ -141,6 +156,9 @@ export function Composer({
   const [picking, setPicking] = useState(false);
   const mention = useMention({
     work: blocked ? undefined : its?.work,
+    offers: blocked ? undefined : theirs?.offers,
+    labels,
+    onRefer: quoting.refer,
     text,
     setText,
     input,
@@ -207,6 +225,7 @@ export function Composer({
   const mode = composerMode(active || (firstPending && hasText), hasText);
   const canSend =
     (says || files.ready) && !files.uploading && !busy && !blocked;
+  const quotedAbove = quoting.quotes.filter((q) => q.kind !== 'project').length;
   const quoteNote =
     quoting.problem ||
     (quoting.quotes.some((q) => q.kind === 'approval')
@@ -222,11 +241,12 @@ export function Composer({
         onPick={(x) => setText(commands.complete(x))}
       />
       {its && <MentionList mention={mention} its={its} />}
+      {theirs && <ProjectList mention={mention} its={theirs} />}
       <Planning task={task} disabled={!!blocked} />
       {/* The list needs the room there is above the keyboard. */}
-      {mention.open && quoting.quotes.length > 0 ? (
+      {mention.open && quotedAbove > 0 ? (
         <Text style={[styles.note, { color: c.textSecondary }]}>
-          {quotesFold(quoting.quotes.length)}
+          {quotesFold(quotedAbove)}
         </Text>
       ) : (
         <QuoteStrip
@@ -256,17 +276,19 @@ export function Composer({
             ? () => void send(mode === 'queue' ? 'queue' : undefined)
             : undefined)
         }
+        keys={mention.keys}
+        onKey={mention.key}
       >
         <TextInput
           ref={input}
           accessibilityLabel="消息"
           editable={!blocked}
           multiline
-          value={text}
+          {...shown}
           onChangeText={(next) => {
-            mention.typed(next);
-            draft.type(next);
+            if (!mention.typed(next)) draft.type(next);
           }}
+          onSelectionChange={(e) => mention.moved(e.nativeEvent.selection.end)}
           placeholder={blocked ?? (active ? '插话或排队' : (hint ?? '继续说'))}
           placeholderTextColor={c.textTertiary}
           style={[styles.text, sized(16, 24), { color: c.text }]}
@@ -281,7 +303,14 @@ export function Composer({
           onMention={
             its &&
             (() => {
-              mention.begin();
+              mention.begin('@');
+              writeOn();
+            })
+          }
+          onRefer={
+            theirs &&
+            (() => {
+              mention.begin('#');
               writeOn();
             })
           }

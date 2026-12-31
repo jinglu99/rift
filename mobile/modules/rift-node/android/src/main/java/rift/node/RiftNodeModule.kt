@@ -71,8 +71,9 @@ class RiftNodeModule : Module() {
       }
     }
     View(InputView::class) {
-      Events("onEnter", "onSecondary")
+      Events("onEnter", "onKey", "onSecondary")
       Prop("takesEnter") { v: InputView, on: Boolean -> v.takesEnter = on }
+      Prop("takesKeys") { v: InputView, keys: List<String> -> v.takesKeys = keys }
       Prop("takesSecondary") { v: InputView, on: Boolean -> v.takesSecondary = on }
     }
     View(SideScrollView::class) {}

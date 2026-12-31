@@ -24,7 +24,9 @@ import {
   unsentFiles,
   whomIn,
 } from '@shared/newaway';
+import { asOfNow, inSentence, labelsOf, referTo } from '@shared/projectref';
 import { projectLabels, sortProjects } from '@shared/projects';
+import type { Quote } from '@shared/quote';
 import { routes } from '@shared/routes';
 import { type About, sameOn } from '@shared/sameproject';
 import { dirName } from '@shared/state';
@@ -44,6 +46,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -61,7 +64,9 @@ import { EnterSends } from '@/components/input-view';
 import { ModelSheet } from '@/components/model-sheet';
 import { ModeSheet } from '@/components/mode-sheet';
 import { ProjectIcon } from '@/components/project-icon';
+import { ProjectList } from '@/components/project-list';
 import { Choice, Sheet } from '@/components/sheet';
+import { useTagged } from '@/components/tagged';
 import { WorktreeSheet } from '@/components/worktree-sheet';
 import { goBack } from '@/layout/go';
 import { useKeyboardTop } from '@/layout/keyboard';
@@ -73,6 +78,8 @@ import { readPick, rememberPick } from '@/rift/last-pick';
 import { readWhom, rememberWhom, whomOf } from '@/rift/last-whom';
 import { local } from '@/rift/local';
 import { taskHref } from '@/rift/routes';
+import { useMention } from '@/rift/use-mention';
+import { useOffers } from '@/rift/use-offers';
 import { useTaskStore } from '@/rift/tasks';
 import { useAttachments } from '@/rift/use-attachments';
 import { useCommands } from '@/rift/use-commands';
@@ -268,6 +275,8 @@ export type Form = {
   pastes: string[];
   device: string;
   workdir: string;
+  // The projects named in it, for a boss.
+  refs?: Quote[];
   // Once the user picks, the choice is kept instead of following the default.
   touched: boolean;
   // null follows the last pick, or the agent's default.
@@ -301,6 +310,8 @@ export const blank: Form = {
 
 export const FORM = 'new.form';
 
+const NO_REFS: Quote[] = [];
+
 const LINE = 35;
 // How high the page has to be to show all there is to choose, with three lines to write in: beside a keyboard hardly any
 // phone has that, a tablet held upright does. As a card it is never higher than CARD.
@@ -325,10 +336,6 @@ export function NewTask(props: { device?: string; dir?: string }) {
     devices === null || store.deviceOnline(id);
   const [form, change] = useKept<Form>(FORM, () => blank);
   const set = (part: Partial<Form>) => change((f) => ({ ...f, ...part }));
-  const draft = drafting(
-    { text: form.prompt, pastes: form.pastes },
-    ({ text, pastes }) => set({ prompt: text, pastes }),
-  );
   const [lastWhom] = useState(readWhom);
   const bosses = whomIn(useBosses(), deviceOnline);
   // Where this was opened from asks for a place, or the form already says what is to do it.
@@ -341,6 +348,42 @@ export function NewTask(props: { device?: string; dir?: string }) {
     bosses.find(
       (b) => b.task.category_id === whom.slice(whom.indexOf(' ') + 1),
     );
+  // The projects named in what is said to a boss (decision 0294); a new agent is not told of them.
+  const theirs = useOffers(boss);
+  const refs = form.refs ?? NO_REFS;
+  const quotes = theirs ? refs.map((q) => asOfNow(q, theirs.offers)) : NO_REFS;
+  const labels = labelsOf(quotes);
+  const shown = useTagged(form.prompt, labels);
+  const draft = drafting(
+    { text: form.prompt, pastes: form.pastes, quotes },
+    ({ text, pastes }) =>
+      change((f) => ({
+        ...f,
+        prompt: text,
+        pastes,
+        refs: f.refs && inSentence(f.refs, text),
+      })),
+  );
+  const input = useRef<TextInputInstance>(null);
+  const mention = useMention({
+    offers: theirs?.offers,
+    labels,
+    text: form.prompt,
+    setText: (text) =>
+      change((f) => ({
+        ...f,
+        prompt: text,
+        refs: f.refs && inSentence(f.refs, text),
+      })),
+    input,
+    onRefer: (o, some) => {
+      const got = referTo(refs, o, some);
+      setError(got.problem);
+      if (got.problem) return null;
+      set({ refs: got.quotes });
+      return got.label;
+    },
+  });
   // Asked for by where this was opened from, until the user picks another.
   const [given, setGiven] = useState(props.device);
   const picked = given || form.device;
@@ -759,18 +802,27 @@ export function NewTask(props: { device?: string; dir?: string }) {
           {!tight && whomRow}
           <EnterSends
             onSend={
-              (boss || chosen) && !busy && !held
+              mention.enter ??
+              ((boss || chosen) && !busy && !held
                 ? () => void start()
-                : undefined
+                : undefined)
             }
+            keys={mention.keys}
+            onKey={mention.key}
             style={[styles.fill, { minHeight: written }]}
           >
             <TextInput
               accessibilityLabel={boss ? `告诉${boss.name}的事` : '要做的事'}
+              ref={input}
               autoFocus
               multiline
-              value={form.prompt}
-              onChangeText={draft.type}
+              {...shown}
+              onChangeText={(next) => {
+                if (!mention.typed(next)) draft.type(next);
+              }}
+              onSelectionChange={(e) =>
+                mention.moved(e.nativeEvent.selection.end)
+              }
               placeholder={boss ? `要${boss.name}做什么？` : '要做什么'}
               placeholderTextColor={c.textTertiary}
               style={[
@@ -786,6 +838,11 @@ export function NewTask(props: { device?: string; dir?: string }) {
                 items={commands.items}
                 onPick={(x) => set({ prompt: commands.complete(x) })}
               />
+            </View>
+          )}
+          {theirs && mention.open && (
+            <View style={styles.files}>
+              <ProjectList mention={mention} its={theirs} />
             </View>
           )}
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.rest}>
@@ -804,7 +861,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
               </View>
             )}
             {said && <AwayNote said={said} tight={tight} onGo={go} />}
-            {tight && (commanding || said) ? null : boss ? (
+            {tight && (commanding || mention.open || said) ? null : boss ? (
               <Text style={[styles.p, { color: c.textTertiary }]}>
                 {tight
                   ? `发到你和${boss.name}的主对话里`
