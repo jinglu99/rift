@@ -38,6 +38,28 @@ export const pageOf = (t: DeviceTask, bosses: Listed[]): SidePage =>
     ? 'bosses'
     : 'tasks';
 
+// allTold is whether every device that is there has told which tasks it has; marked has those that did, by device.
+export const allTold = (
+  order: string[],
+  online: (device: string) => boolean,
+  marked: Record<string, unknown>,
+): boolean =>
+  order.length > 0 &&
+  order.filter(online).every((d) => marked[d] !== undefined);
+
+// turnTo is the page to turn to for a task that was opened, undefined while that cannot be told: the boss that gave it
+// away, or that it is a talk with, may be on a device that has yet to tell of it.
+export function turnTo(
+  t: DeviceTask,
+  bosses: Listed[],
+  told: boolean,
+): SidePage | undefined {
+  const page = pageOf(t, bosses);
+  return page === 'bosses' || told || !(bossy(t) || t.parent_task_id)
+    ? page
+    : undefined;
+}
+
 // What a page has for the user: something waits for them, or something ended that they have not looked at.
 export type PageMark = 'you' | 'new';
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { pageOf, type SidePage } from '../../shared/sidepages';
+import { type SidePage, turnTo } from '../../shared/sidepages';
 import type { DeviceTask } from '../../shared/state';
 import type { SideBoss } from './Bosses';
 import { loadPage, savePage } from './listview';
@@ -7,14 +7,26 @@ import { loadPage, savePage } from './listview';
 // useSidePage is the page of the task list that shows. Opening a task from anywhere but the list itself turns to the page
 // it is on, so that it is found there (decision 0293).
 export function useSidePage(p: {
-  // The task on screen, if any.
+  // The key of the task on screen, null for none; and the task, once its device has told of it.
+  key: string | null;
   open: DeviceTask | undefined;
   bosses: SideBoss[];
+  // Every device that is there has told of its tasks.
+  told: boolean;
 }) {
   const [page, setPage] = useState(() => loadPage(window.localStorage));
-  const turn = useCallback(
+  const set = useCallback(
     (to: SidePage) => setPage(savePage(window.localStorage, to)),
     [],
+  );
+  // The one the page is still to be turned to. Once the user turns it themselves it stays as they have it.
+  const due = useRef<string | null>(null);
+  const turn = useCallback(
+    (to: SidePage) => {
+      due.current = null;
+      set(to);
+    },
+    [set],
   );
   // How often one was opened: the same one again counts as well, as the user may have turned the page since.
   const [came, setCame] = useState(0);
@@ -24,15 +36,17 @@ export function useSidePage(p: {
     own.current = inList ?? null;
     setCame((n) => n + 1);
   }, []);
-  const latest = useRef(p);
-  latest.current = p;
-  const key = p.open?.key;
+  const { key, open, bosses, told } = p;
   useEffect(() => {
-    const { open, bosses } = latest.current;
-    if (!open) return;
-    const inList = own.current === open.key;
+    due.current = own.current === key ? null : key;
     own.current = null;
-    if (!inList) turn(pageOf(open, bosses));
-  }, [key, came, turn]);
+  }, [key, came]);
+  useEffect(() => {
+    if (!open || due.current !== open.key) return;
+    const to = turnTo(open, bosses, told);
+    if (!to) return;
+    due.current = null;
+    set(to);
+  }, [key, came, open, bosses, told, set]);
   return { page, turn, opened, came };
 }

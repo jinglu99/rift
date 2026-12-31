@@ -120,6 +120,7 @@ import { Cleanup } from './Cleanup';
 import { useCleanJobs } from './cleanjobs';
 import { TaskFacts, withWork } from './Bosses';
 import { deviceIcon } from './Devices';
+import { allTold } from '../../shared/sidepages';
 import { useSidePage } from './sidepage';
 import type { PlaceFacts } from './Workplace';
 import { useTaskActions } from './taskactions';
@@ -990,8 +991,10 @@ export function App(props: { onAppearance: () => void }) {
   const task = selected ? state.tasks[selected] : undefined;
   const sidePage = useSidePage({
     // A window of panels has no list, and must not turn that of the main one.
-    open: board || panelsFor !== null ? undefined : task,
+    key: board || panelsFor !== null ? null : selected,
+    open: task,
     bosses,
+    told: devices.length > 0 && allTold(order, deviceOnline, state.marked),
   });
   opened.current = sidePage.opened;
   // A folder of a task to be opened beside its conversation, asked for where that is not on screen.

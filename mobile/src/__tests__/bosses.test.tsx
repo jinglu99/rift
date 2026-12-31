@@ -9,6 +9,7 @@ import type {
 } from '@shared/types';
 import { router } from 'expo-router';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
+import { Linking } from 'react-native';
 
 import { pickAvatar } from '@/rift/files';
 import { rememberWhom } from '@/rift/last-whom';
@@ -223,6 +224,104 @@ describe('the two pages of the first screen', () => {
     expect(screen).toHavePathname('/task/nA/t1');
     await fireEvent.press(screen.getByLabelText('返回全部项目'));
     expect(shown()).toBe('任务');
+  });
+
+  // As a tap on a notification brings the app: at the task, with nothing told by any device yet.
+  const byNotification = async (page: 'tasks' | 'bosses') => {
+    await AsyncStorage.setItem(PAGE, JSON.stringify(page));
+    const f = await openApp({
+      devices: [dev('nA', 'mbp', true), dev('nB', 'box', true)],
+      size: foldable,
+      url: '/task/nB/t1',
+    });
+    const tell = (device: string, ...tasks: Task[]) =>
+      act(async () => {
+        for (const t of tasks) f.emit(device, { kind: 'task', task: t });
+        f.emit(device, { kind: 'synced', task_ids: tasks.map((t) => t.id) });
+      });
+    return { f, tell };
+  };
+  const stored = () => AsyncStorage.getItem(PAGE);
+
+  it('wait for the device of the boss before they turn to what it gave away', async () => {
+    const { tell } = await byNotification('tasks');
+    await tell('nB', job('t1', '付款页'));
+    await tell('nA', boss());
+    expect(shown()).toBe('总管');
+    expect(await stored()).toBe('"bosses"');
+  });
+
+  it('leave the page as it was for as long as that is not known, and settle once all have told', async () => {
+    const { tell } = await byNotification('bosses');
+    await tell('nB', job('t1', '付款页', { parent_task_id: 'gone' }));
+    expect(await stored()).toBe('"bosses"');
+    await tell('nA', boss());
+    expect(shown()).toBe('任务');
+  });
+
+  it('do not turn any more once the user turned them', async () => {
+    const { tell } = await byNotification('tasks');
+    // Another boss is there already, so there are pages to turn.
+    await tell(
+      'nB',
+      job('t1', '付款页'),
+      task('b2', 'idle', { title: '阿满', role: 'boss', category_id: 'home' }),
+    );
+    await fireEvent.press(tab(/^总管/));
+    await fireEvent.press(tab(/^任务/));
+    await tell('nA', boss());
+    expect(shown()).toBe('任务');
+  });
+
+  it('do not turn either when they were turned before the task was there', async () => {
+    const { tell } = await byNotification('tasks');
+    await tell('nA', boss());
+    await fireEvent.press(tab(/^总管/));
+    await fireEvent.press(tab(/^任务/));
+    await tell('nB', job('t1', '付款页'));
+    expect(shown()).toBe('任务');
+  });
+
+  it('turn back to a task that is open already when it is opened once more', async () => {
+    let link: ((e: { url: string }) => void)[] = [];
+    jest.spyOn(Linking, 'addEventListener').mockImplementation(((
+      _: string,
+      on: (e: { url: string }) => void,
+    ) => {
+      link.push(on);
+      return { remove: () => (link = link.filter((l) => l !== on)) };
+    }) as never);
+    await begin({
+      page: 'tasks',
+      size: foldable,
+      tasks: [boss(), own(), job('t1', '付款页')],
+    });
+    await act(async () => router.push('/task/nA/t1'));
+    expect(shown()).toBe('总管');
+    // By a notification, which only names the page that is there.
+    await fireEvent.press(tab(/^任务/));
+    const follow = (url: string) =>
+      act(async () => {
+        for (const l of link) l({ url });
+      });
+    await follow('rift://task/nA/other?at=asked');
+    expect(shown()).toBe('任务');
+    await follow('rift://task/nA/t1?at=asked');
+    expect(shown()).toBe('总管');
+    // From a page over it, and by a link in the app.
+    await fireEvent.press(tab(/^任务/));
+    await act(async () => router.replace('/search'));
+    await act(async () => router.push('/task/nA/t1'));
+    expect(shown()).toBe('总管');
+    await fireEvent.press(tab(/^任务/));
+    await act(async () => router.push('/task/nA/t1'));
+    expect(shown()).toBe('总管');
+    // What only lies over the pages turns nothing.
+    await fireEvent.press(tab(/^任务/));
+    await act(async () => router.push('/new'));
+    await act(async () => router.back());
+    expect(shown()).toBe('任务');
+    jest.restoreAllMocks();
   });
 
   it('list every boss whichever device is picked, with what is done on that one', async () => {
