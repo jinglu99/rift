@@ -36,7 +36,7 @@ func (m *Manager) checkRefs(k kin, msg string) string {
 			return "Rift 没找到这个项目：可能改了名字或路径，先问用户是哪个"
 		}
 		if !known {
-			return "Rift 看不到那台设备上的项目，没能核对这个项目"
+			return "Rift 现在看不到那台设备上的项目，没能核对，先照用户说的来"
 		}
 		return "Rift 没找到这个项目：可能改了名字或路径，也可能不归你管，先问用户"
 	})
