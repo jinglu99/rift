@@ -829,33 +829,64 @@ func TestWordsAboutBothStillEndBoth(t *testing.T) {
 	}
 }
 
-// The same where another device keeps them.
+// The same where another device keeps them, whose board nobody here has: only what was heard of them tells what there is.
 func TestNamingOneIsNoWordOnAnotherElsewhere(t *testing.T) {
-	l := newLan(t, "desk", "box")
-	a, b := l.devs["desk"], l.devs["box"]
-	t.Setenv("HOME", a.opt.DataDir)
-	give := func(title string) protocol.Todo {
-		n := len(a.told(t, a.boss.ID))
-		if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查一下", Title: title, Project: "app", Device: "box"}); err != nil {
-			t.Fatal(err)
-		}
-		a.waitTold(t, a.boss.ID, n+1)
-		a.wait(t, a.boss.ID, protocol.TaskIdle)
-		a.bids(t, "好")
-		list, err := b.m.Todos(context.Background(), title, 0)
-		if err != nil || len(list.Todos) != 1 {
-			t.Fatalf("%+v %v", list, err)
-		}
-		return b.stands(t, list.Todos[0].ID, protocol.ColumnYou, protocol.WaitTest)
+	const words = "付款页可以了"
+	for name, c := range map[string]struct {
+		later time.Duration
+		// first has the other one looked at before the one named.
+		first bool
+		// alone has the boss speak of the other one only.
+		alone bool
+	}{
+		"at once":                  {0, false, false},
+		"at once, other first":     {0, true, false},
+		"days later":               {stillWaits + time.Hour, false, false},
+		"days later, other first":  {stillWaits + time.Hour, true, false},
+		"weeks later":              {endedKnown + time.Hour, false, false},
+		"weeks later, other first": {endedKnown + time.Hour, true, false},
+		"weeks later, not named":   {endedKnown + time.Hour, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newLan(t, "desk", "box")
+			a, b := l.devs["desk"], l.devs["box"]
+			t.Setenv("HOME", a.opt.DataDir)
+			give := func(title string) protocol.Todo {
+				n := len(a.told(t, a.boss.ID))
+				if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查一下", Title: title, Project: "app", Device: "box"}); err != nil {
+					t.Fatal(err)
+				}
+				a.waitTold(t, a.boss.ID, n+1)
+				a.wait(t, a.boss.ID, protocol.TaskIdle)
+				a.bids(t, "好")
+				list, err := b.m.Todos(context.Background(), title, 0)
+				if err != nil || len(list.Todos) != 1 {
+					t.Fatalf("%+v %v", list, err)
+				}
+				return b.stands(t, list.Todos[0].ID, protocol.ColumnYou, protocol.WaitTest)
+			}
+			pay, login := give("付款页改版"), give("登录页改版")
+			a.setNow(func() time.Time { return time.Now().Add(c.later) })
+			reply := "付款页改版和登录页改版都有结果了。"
+			if c.alone {
+				reply = "登录页改版有结果了。"
+				a.happens(t, protocol.Event{Type: protocol.EventUserMessage, Text: "还有呢"})
+			}
+			a.happens(t, protocol.Event{Type: protocol.EventAssistantText, Text: reply})
+			a.bids(t, words)
+			ids := []string{pay.ID, login.ID}
+			if c.first {
+				ids = []string{login.ID, pay.ID}
+			}
+			if text, err := a.clears(words, ids...); err != nil || !strings.Contains(text, "收走 1 件") {
+				t.Errorf("%s %v", text, err)
+			}
+			a.refuses2(t, b, login.ID, words)
+			if now := b.todo(t, pay.ID); now.State != protocol.TodoDone {
+				t.Errorf("the one named: %+v", now)
+			}
+		})
 	}
-	pay, login, search := give("付款页改版"), give("登录页改版"), give("搜索提速")
-	a.happens(t, protocol.Event{Type: protocol.EventAssistantText, Text: "付款页改版、登录页改版和搜索提速都有结果了。"})
-	a.bids(t, "付款页可以了")
-	if text, err := a.clears("付款页可以了", pay.ID, login.ID); err != nil || !strings.Contains(text, "收走 1 件") {
-		t.Errorf("%s %v", text, err)
-	}
-	a.refuses2(t, b, search.ID, "付款页可以了")
-	a.refuses2(t, b, login.ID, "付款页可以了")
 }
 
 // refuses2 is refuses for what on keeps.

@@ -445,7 +445,7 @@ func (m *Manager) wordsAt(ctx context.Context, me kin, about thingNamed, asked *
 	if err != nil {
 		return w, err
 	}
-	if s.others, s.known, s.over, err = m.othersThan(ctx, me, about, talk, told, i, gone); err != nil {
+	if s.others, s.known, s.over, err = m.othersThan(ctx, me, about, talk, told, i, s.reply, gone); err != nil {
 		return w, err
 	}
 	for _, o := range append([]thingNamed{about}, s.others...) {
@@ -673,8 +673,8 @@ func replyBefore(evs []protocol.Event) (reply string, about []string) {
 // othersThan is what else the user may mean with the message at i: what waits for them on this device, what the boss heard
 // of since told, or not long before when another device keeps it, where nobody here can tell whether it still waits. known
 // is what else is on the board here or was not long ago: a word that names it is about nothing else. over is what was only
-// settled since the boss last spoke to them, such as by this very message; gone is what it took away just now.
-func (m *Manager) othersThan(ctx context.Context, me kin, about thingNamed, talk talks, told, i int, gone []protocol.SettledNote) (others, known, over []thingNamed, err error) {
+// settled since the boss last spoke to them, in reply, such as by this very message; gone is what it took away just now.
+func (m *Manager) othersThan(ctx context.Context, me kin, about thingNamed, talk talks, told, i int, reply string, gone []protocol.SettledNote) (others, known, over []thingNamed, err error) {
 	open, err := m.opt.Store.OpenTodos(ctx)
 	if err != nil {
 		return nil, nil, nil, err
@@ -731,6 +731,10 @@ func (m *Manager) othersThan(ctx context.Context, me kin, about thingNamed, talk
 		for _, f := range ev.From {
 			if isResult(f) && !settled[f.Title] && (j >= told || f.DeviceID != "" && later1(ev.TS, since)) {
 				add(&others, thingNamed{[]string{f.TaskID}, f.Title})
+			}
+			if isResult(f) && (later1(ev.TS, long) || f.Title != "" && strings.Contains(reply, f.Title)) {
+				// It may wait on another device, whose board nobody here has.
+				add(&known, thingNamed{[]string{f.TaskID}, f.Title})
 			}
 		}
 	}

@@ -292,10 +292,7 @@ func (s spoken) unclear(t thingNamed) string {
 	} else if other && !this {
 		return ask
 	}
-	// Beside the words as well: the name may stand in the part before a mere yes.
-	_, near := s.covered(t)
-	near = slices.DeleteFunc(near, func(c clause) bool { return c.asks })
-	if _, other = calls(part+textIn(near), t, s.known); other {
+	if _, other = calls(part+textIn(s.leadsTo(t)), t, s.known); other {
 		return "用户那句说的像是任务板上的另一件"
 	}
 	if !slices.ContainsFunc(s.about, t.is) {
@@ -310,6 +307,21 @@ func (s spoken) unclear(t thingNamed) string {
 		}
 	}
 	return ""
+}
+
+// leadsTo are the parts of s's message around its words, and all before them in whichever line: what a mere yes is about may
+// be named there. A question names what they ask about.
+func (s spoken) leadsTo(t thingNamed) (out []clause) {
+	in, near := s.covered(t)
+	if len(in) == 0 {
+		return nil
+	}
+	for _, c := range clausesOf(s.message) {
+		if c.to <= in[0].from {
+			out = append(out, c)
+		}
+	}
+	return slices.DeleteFunc(append(out, near...), func(c clause) bool { return c.asks })
 }
 
 // only is whether what the boss said right before is about t alone.
