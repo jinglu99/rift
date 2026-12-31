@@ -256,12 +256,16 @@ describe('what a boss gave away in a project', () => {
   const line = () => screen.queryByRole('button', { name: /^总管派的/ });
 
   it('is counted apart, and behind one line that opens in place', async () => {
-    const own = task('o1', 'idle', { title: '我开的' });
+    const own = task('o1', 'idle', {
+      title: '我开的',
+      active_at: new Date(Date.now() - 3_600_000).toISOString(),
+    });
     await begin({
       page: 'tasks',
       tasks: [
         boss(),
         own,
+        // Later than the user's own, whose name shows all the same.
         job('t1', '付款页'),
         job('t2', '短信', { status: 'error', last_error: '连不上' }),
       ],
