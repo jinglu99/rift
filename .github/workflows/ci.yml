@@ -2,103 +2,53 @@ name: ci
 
 on:
   push:
-    paths-ignore: ['docs/**', 'design/**', '**/*.md']
-  pull_request:
-    paths-ignore: ['docs/**', 'design/**', '**/*.md']
-  workflow_dispatch:
-
-# A newer push to the same branch makes the older run pointless. Not on dev, where every push has a group of its own
-# and dev-ci-cancel.yml cancels only the runs that have just started (decision 0173).
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/dev' && github.sha || github.ref }}
-  cancel-in-progress: true
+    branches: ['tmp/**']
 
 jobs:
-  go:
+  mix:
+    strategy:
+      fail-fast: false
+      matrix:
+        today: [new]
+        run: ['^TestMixLost$/^v0.1.6', '^TestMixLost$/^v0.1.7', '^TestMixLost$/^v0.1.8', '^TestMixLost$/^v0.1.9', '^TestMixPassing$/^v0.1.8$', '^TestMixPassing$/^v0.1.9$', '^TestMixUpgradeInPlace$', '^TestMixCutOff$', '^TestMixBoss$/^v0.1.6', '^TestMixBoss$/^v0.1.7', '^TestMixBoss$/^v0.1.8', '^TestMixBoss$/^(new|next)', '^TestMixHalfway$/_v0.1.9$', '^TestMixHalfway$/_v0.1.6$', '^TestMixWaits$']
+        include:
+          - { today: next, run: '^TestMixHalfway$/_v0.1.9$' }
+          - { today: next, run: '^TestMixUpgradeInPlace$' }
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: make go-check
-
-  desktop:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-      - run: make setup-desktop
-      - run: make desktop-check
-
-  mobile:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
-      - run: make setup-mobile
-      - run: make mobile-check
-
-  # Packaged app + real riftd + fake agents (decision 0074): Linux must pass; the macOS job often waits
-  # for a runner, so scripts/ci-watch.sh only requires it on the way into main, and no branch but dev and
-  # main runs it (decision 0164).
-  e2e-linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-      - run: make setup-desktop
-      - run: sudo apt-get update && sudo apt-get install -y xvfb
-      # Ubuntu 24.04 blocks the unprivileged user namespaces Chromium's sandbox needs.
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: xvfb-run -a -s "-screen 0 1920x1080x24" make e2e
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-linux-results
-          path: desktop/test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  e2e-macos:
-    if: ${{ !startsWith(github.ref, 'refs/heads/') || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-      - run: make setup-desktop
-      - run: make e2e
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-macos-results
-          path: desktop/test-results
-          if-no-files-found: ignore
-          retention-days: 7
+      - name: Build each version
+        run: |
+          set -e
+          for v in v0.1.5 v0.1.6 v0.1.7 v0.1.8 v0.1.9 dev:1901f1e5 new:HEAD next:HEAD quick:HEAD; do
+            name=${v%%:*}; ref=${v#*:}
+            mkdir -p "$RUNNER_TEMP/src/$name" "$RUNNER_TEMP/mix/$name"
+            git archive "$ref" | tar -x -C "$RUNNER_TEMP/src/$name"
+            if [ "$name" = quick ]; then
+              sed -i 's/^\tawayRest  = time.Hour$/\tawayRest  = 20 * time.Second/' "$RUNNER_TEMP/src/$name/internal/tasks/awayrest.go"
+              grep -n 'awayRest  = 20' "$RUNNER_TEMP/src/$name/internal/tasks/awayrest.go"
+            fi
+            if [ "$name" = next ]; then
+              sed -i 's/^\tVersion = 4$/\tVersion = 5/' "$RUNNER_TEMP/src/$name/internal/protocol/protocol.go"
+              grep -n '^.Version = 5$' "$RUNNER_TEMP/src/$name/internal/protocol/protocol.go"
+            fi
+            (cd "$RUNNER_TEMP/src/$name" && ver=$(cat VERSION) && go build -tags rifttest -ldflags "-X main.version=$ver" -o "$RUNNER_TEMP/mix/$name/" ./cmd/riftd ./cmd/rift-server)
+          done
+          go build -o "$RUNNER_TEMP/mix/fakes/claude" ./test/fake-agents/fakeclaude
+          go build -o "$RUNNER_TEMP/mix/fakes/agy" ./test/fake-agents/fakeagy
+      - run: mkdir -p "$RUNNER_TEMP/kept" && MIX_OUT="$RUNNER_TEMP/kept" MIX_TODAY=${{ matrix.today }} MIX_DIR="$RUNNER_TEMP/mix" go test -count=1 -v -tags realtime -timeout 20m -run '${{ matrix.run }}' ./test/integration
+      - if: contains(matrix.run, 'TestMixSettled')
+        run: |
+          [ -f mix-oldclient.mjs ] || exit 0
+          v=$(echo '${{ matrix.run }}' | sed 's/.*\^//')
+          node mix-oldclient.mjs "$RUNNER_TEMP/src" "$RUNNER_TEMP/kept" "$v"
+      - if: contains(matrix.run, 'TestMixPassing')
+        run: |
+          v=$(echo '${{ matrix.run }}' | sed 's/.*\^//; s/\$$//')
+          node mix-oldpassing.mjs "$RUNNER_TEMP/src" "$RUNNER_TEMP/kept" "$v"
