@@ -289,6 +289,7 @@ func main() {
 		f.mode = mode
 	}
 	if _, err := os.Stat(transcript(newID)); err == nil && (!resume || fork) {
+		beAsked()
 		fmt.Fprintf(os.Stderr, "Error: Session ID %s is already in use.\n", newID)
 		os.Exit(1)
 	}
@@ -454,8 +455,13 @@ func main() {
 	time.Sleep(50 * time.Millisecond)
 }
 
+// beAsked waits for the first thing the host asks. Claude Code takes longer than that to find out that it cannot go on;
+// one that is gone at once has the host fail to write instead of hearing why.
+func beAsked() { _, _ = bufio.NewReader(os.Stdin).ReadString('\n') }
+
 // cannotResume ends the process as Claude Code does when what it is to go on from is not there.
 func (f *fake) cannotResume(why, reason string) {
+	beAsked()
 	end := map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0,
 		"session_id": f.session, "total_cost_usd": 0, "errors": []string{why}}
 	if reason != "" {
