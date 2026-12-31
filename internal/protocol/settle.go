@@ -10,8 +10,19 @@ const (
 	SettledBySaid SettledBy = "said"
 	// SettledBySeen is that there was nothing in it but something to read, and the user had read it: Rift does so by itself.
 	SettledBySeen SettledBy = "seen"
-	// SettledBySwept is the same for what they read before Rift did that: they had all of it taken away at once.
+	// SettledBySwept is the same for what they read before Rift did that: they had all of it taken away at once. With Words
+	// they told a boss to clear the board (decision 0287).
 	SettledBySwept SettledBy = "swept"
+)
+
+// Clearing is what the user wants gone when they tell a boss to clear the board, without saying anything about one thing.
+type Clearing string
+
+const (
+	// ClearRepeats is what the board asks to replace by another, ClearRead what is only there to be read.
+	ClearRepeats Clearing = "repeats"
+	ClearRead    Clearing = "read"
+	ClearAll     Clearing = "all"
 )
 
 // TodoRead is what becomes of a thing that waits for the user and is only there to be read.
@@ -56,20 +67,26 @@ type TodoWords struct {
 	// Plain means that they are about the thing itself: they name it or say that the user tried it, and are no answer to
 	// whether another may be done instead. Only for that device as well; without it that question stays.
 	Plain bool `json:"plain,omitempty"`
+	// Clears is set when they are about the board and not about this one thing, and Wrote is when they were written if they
+	// then waited for a turn to end. Both are only for that device too.
+	Clears Clearing `json:"clears,omitempty"`
+	Wrote  string   `json:"wrote,omitempty"`
 }
 
 // TodoSettled is how a thing that is done or put aside was taken away without the user's own click.
 type TodoSettled struct {
 	By SettledBy `json:"by"`
-	// Boss is who did it, and Words what it went by, both with SettledBySaid.
+	// Boss is who did it, and Words what it went by, with SettledBySaid and when the user had the board cleared.
 	Boss  string     `json:"boss,omitempty"`
 	Words *TodoWords `json:"words,omitempty"`
 	// Ready and Note are as they were before, for when the user takes it back.
 	Ready string `json:"ready,omitempty"`
 	Note  string `json:"note,omitempty"`
+	// State is where it goes then, when that is not where taking it back always leads.
+	State TodoState `json:"state,omitempty"`
 }
 
-// UserAgreed is whether t is done and the user said so, by a click or in words: having read it, or having all that was read taken away, is not that. What waits
+// UserAgreed is whether t is done and the user said so, by a click or in words: having read it, or having the board cleared, is not that. What waits
 // for the user's word on t goes by it.
 func (t Todo) UserAgreed() bool {
 	return t.State == TodoDone && (t.Settled == nil || t.Settled.By == SettledBySaid)

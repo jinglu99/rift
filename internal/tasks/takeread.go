@@ -188,29 +188,9 @@ func (m *Manager) onlyToRead(ctx context.Context, t protocol.Todo) (r toRead, ok
 	if t.State != protocol.TodoDoing || t.TaskID == "" || !t.Rested || t.Ready != lookAndSay || asked || t.Kept || t.Major != "" || t.ReplaceAsk != nil || t.Settled != nil {
 		return r, false, nil
 	}
-	task, err := m.Task(ctx, t.TaskID)
-	if errors.Is(err, ErrNotFound) {
-		return r, false, nil
-	}
-	if err != nil {
+	task, end, why, err := m.atPeace(ctx, t)
+	if err != nil || why != "" {
 		return r, false, err
-	}
-	if task.Status != protocol.TaskIdle || task.CutOff != nil || task.LastError != "" || task.BackgroundRunning > 0 {
-		return r, false, nil
-	}
-	if queue, err := m.opt.Store.Queue(ctx, task.ID); err != nil || len(queue) > 0 {
-		return r, false, err
-	}
-	if card, err := m.opt.Store.Card(ctx, task.ID); err != nil || card.Blocked != "" {
-		return r, false, err
-	}
-	talk, err := m.opt.Store.Talk(ctx, task.ID)
-	if err != nil {
-		return r, false, err
-	}
-	end, found := endOfTalk(visibleEvents(talk))
-	if !found || asksThem(end.Text) || asksThem(t.Result) {
-		return r, false, nil
 	}
 	// Git is only asked again once something about it has changed.
 	as := fmt.Sprintf("%d %d", t.Version, task.LastSeq)
@@ -239,6 +219,43 @@ func (m *Manager) onlyToRead(ctx context.Context, t protocol.Todo) (r toRead, ok
 	}
 	return toRead{todo: t, task: task, kin: kinOf(task), long: t.Decide == nil, shown: slices.Contains(shown, end.Seq),
 		opened: !later1(end.TS, task.OpenedAt) && !later1(end.TS, task.SeenAt) && task.OpenedAt != "" && task.SeenAt != "", talks: len(asks)}, true, nil
+}
+
+// atPeace is the task that does t and the last it said, or why the user has something to do about it: it is not through, it
+// stands still, or it asks them something.
+func (m *Manager) atPeace(ctx context.Context, t protocol.Todo) (task protocol.Task, end protocol.Event, why string, err error) {
+	task, err = m.Task(ctx, t.TaskID)
+	if errors.Is(err, ErrNotFound) {
+		return task, end, "做它的任务已经不在了，看不出做成了什么样", nil
+	}
+	if err != nil {
+		return task, end, "", err
+	}
+	switch {
+	case task.Status == protocol.TaskError || task.LastError != "":
+		return task, end, "它出错停下了", nil
+	case task.CutOff != nil || task.Status == protocol.TaskInterrupted:
+		return task, end, "它停在半路，等用户决定要不要继续", nil
+	case task.Status == protocol.TaskWaiting:
+		return task, end, "它在等用户批准一步", nil
+	case task.Status != protocol.TaskIdle || task.BackgroundRunning > 0:
+		return task, end, "它还在做", nil
+	}
+	if queue, err := m.opt.Store.Queue(ctx, task.ID); err != nil || len(queue) > 0 {
+		return task, end, "还有话排着队等它看", err
+	}
+	if card, err := m.opt.Store.Card(ctx, task.ID); err != nil || card.Blocked != "" {
+		return task, end, "它被卡住了，在等别的", err
+	}
+	talk, err := m.opt.Store.Talk(ctx, task.ID)
+	if err != nil {
+		return task, end, "", err
+	}
+	end, found := endOfTalk(visibleEvents(talk))
+	if !found || asksThem(end.Text) || asksThem(t.Result) {
+		return task, end, "它的结论里像是还有要用户回答的", nil
+	}
+	return task, end, "", nil
 }
 
 // endOfTalk is the last thing an agent said since it was last written to.

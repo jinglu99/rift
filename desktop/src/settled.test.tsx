@@ -238,6 +238,46 @@ describe('what was taken away for the user', () => {
     const swept = icon({ settled: { by: 'swept' } });
     expect(takenWhy(swept)).toBe('你早看过，一起收走的');
     expect(takenHow(swept, now)!.text).toContain('和别的一起收走的');
+
+    // They had the board cleared: by their words, and it goes back to where it was.
+    const cleared = icon({
+      state: 'dropped',
+      task_id: undefined,
+      replaced_by: { id: 'y', title: '发布新版本' },
+      settled: {
+        by: 'swept',
+        boss: '小北',
+        words: { ...words, text: '清理任务板', message: '清理任务板' },
+        state: 'later',
+      },
+    });
+    expect(takenWhy(cleared)).toBe('你说“清理任务板”');
+    expect(takenHow(cleared, now)).toMatchObject({
+      name: '怎么结束的',
+      words: { text: '清理任务板' },
+    });
+    expect(endOf(cleared).tag).toBe('被取代');
+    expect(actsOf(cleared).main[0]).toEqual({
+      act: 'next',
+      label: '拿回来',
+    });
+    expect(changeFor(cleared, 'next')).toMatchObject({ state: 'next' });
+    expect(backNote(cleared)).toBe('「拿回来」放回「暂时不做」。');
+    expect(
+      takenNow(
+        {
+          id: 'x',
+          title: 'x',
+          state: 'dropped',
+          words: cleared.settled!.words!,
+        },
+        {
+          boards: { '': { todos: [cleared] } },
+          device: '',
+          online: () => true,
+        },
+      ),
+    ).toMatchObject({ state: '已结束', back: true });
     expect(takenHow(icon({ settled: undefined }), now)).toBeUndefined();
   });
 

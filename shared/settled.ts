@@ -21,9 +21,11 @@ export const theWords = '看原话';
 export function takenWhy(t: Todo): string {
   const s = t.settled;
   if (!s) return '';
+  // Clearing the board is by their words as well (decision 0287).
+  if (s.words) return `你说“${s.words.text}”`;
   if (s.by === 'seen') return '你看过，自动收走';
   if (s.by === 'swept') return '你早看过，一起收走的';
-  return s.words ? `你说“${s.words.text}”` : takenTag;
+  return takenTag;
 }
 
 // ownNote is the note of a thing without the words of the user, which riftd has in it for clients from before.
@@ -89,9 +91,11 @@ export function takenHow(
 
 // backNote says what taking it back comes to.
 export const backNote = (t: Todo): string =>
-  t.task_id
-    ? `「${TAKE_BACK}」放回「${columns.you}」，之后只有你能结束它。`
-    : `「${TAKE_BACK}」放回「${columns.next}」。`;
+  t.settled?.state === 'later'
+    ? `「${TAKE_BACK}」放回「${columns.later}」。`
+    : t.task_id
+      ? `「${TAKE_BACK}」放回「${columns.you}」，之后只有你能结束它。`
+      : `「${TAKE_BACK}」放回「${columns.next}」。`;
 
 export const awayToTakeBack = `离线了，连上后才能${TAKE_BACK}`;
 export const notTakenBack = (why: string): string => `没能${TAKE_BACK}：${why}`;

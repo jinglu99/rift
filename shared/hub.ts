@@ -47,6 +47,7 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
   [hubTool('list_todos')]: { label: '查看任务板' },
   [hubTool('add_todo')]: { label: '把一件事加到任务板' },
   [hubTool('change_todo')]: { label: '更新任务板上的一件事' },
+  [hubTool('settle_todos')]: { label: '按你说的收走任务板上的事' },
   [hubTool('take_todo')]: { label: '领一件任务板上的事来做' },
   [hubTool('claim_shared')]: { label: '占住合并和检查' },
   [hubTool('release_shared')]: { label: '放开合并和检查' },

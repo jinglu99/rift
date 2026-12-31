@@ -183,6 +183,8 @@ type AgentHubRequest struct {
 	// TodoID is the thing on the board to change, take or have the new task do; Todo is what to add or change.
 	TodoID string      `json:"todo_id,omitempty"`
 	Todo   *TodoChange `json:"todo,omitempty"`
+	// TodoIDs are several things that the same words of the user, Todo.Said, take from the board.
+	TodoIDs []string `json:"todo_ids,omitempty"`
 	// Title says on the board, for the user, what a new task is to do; OffBoard keeps it off, as for a check or a merge.
 	Title    string `json:"title,omitempty"`
 	OffBoard bool   `json:"off_board,omitempty"`

@@ -797,6 +797,8 @@ export type Info = {
   shares_projects?: boolean;
   // A boss on another device can take away what it keeps by the user's words (decision 0271).
   settles?: boolean;
+  // It knows what goes when the user has the board cleared (decision 0287).
+  clears_todos?: boolean;
   // Has the memories of a project where the project is, and lets a boss elsewhere look into them (decision 0277).
   shares_memories?: boolean;
   // Something on the board comes to it as it is, under the same id (decision 0278).
@@ -1058,6 +1060,8 @@ export type AgentHubRequest = {
   blocked?: string;
   todo_id?: string;
   todo?: TodoChange;
+  // Several things that the same words of the user take from the board.
+  todo_ids?: string[];
   memory?: AgentMemoryRequest;
   title?: string;
   off_board?: boolean;
@@ -1827,6 +1831,9 @@ export type QueueRule = {
   off: boolean;
 };
 
+// What the user wants gone when they tell a boss to clear the board: what another replaces, what is only to be read, both.
+export type Clearing = 'repeats' | 'read' | 'all';
+
 // Words of the user in a conversation with a boss, found there by riftd: text is the part that counts, message all they
 // wrote then. device_id is set when the conversation is on another device than the one that keeps the thing.
 export type TodoWords = {
@@ -1841,6 +1848,9 @@ export type TodoWords = {
   untried?: string;
   // Only between devices: they are about the thing itself, and no answer to whether another may be done instead.
   plain?: boolean;
+  // Only between devices: they are about the board and not about one thing, and when they were written.
+  clears?: Clearing;
+  wrote?: string;
 };
 
 export type SettledBy = 'said' | 'seen' | 'swept';
@@ -1864,9 +1874,10 @@ export type TodoSettled = {
   by: SettledBy;
   boss?: string;
   words?: TodoWords;
-  // As it was before, for when the user takes it back.
+  // As it was before, for when the user takes it back; state when it then goes elsewhere than usual.
   ready?: string;
   note?: string;
+  state?: TodoState;
 };
 
 // What a boss just took away in this conversation; how the thing is now, the board tells. device_id is set when another

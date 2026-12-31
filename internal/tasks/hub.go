@@ -134,7 +134,7 @@ func (m *Manager) hubToolsOf(t *task) string {
 		names = append(names, agenttools.ViewImageName)
 	}
 	if t.kin.bossy() {
-		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName, agenttools.AskBossName, agenttools.AnswerBossName)
+		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName, agenttools.AskBossName, agenttools.AnswerBossName, agenttools.SettleTodosName)
 		if m.cleans != nil {
 			names = append(names, agenttools.CleanFinishedName)
 		}
@@ -364,7 +364,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 			return m.farDo(ctx, from, me, said, req.TaskID, req)
 		}
 	case protocol.HubTodoChange:
-		if req.Todo != nil && req.Todo.Said != nil {
+		if req.Todo != nil && (req.Todo.Said != nil || len(req.TodoIDs) > 0) {
 			return m.hubSettle(ctx, from, me, req)
 		}
 		if req.Todo != nil && req.Todo.ReplacedBy != nil {

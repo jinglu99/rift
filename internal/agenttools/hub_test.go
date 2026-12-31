@@ -83,6 +83,23 @@ func TestMessageTaskSaysHowItIsToArrive(t *testing.T) {
 	}
 }
 
+// A conversation that goes on keeps what it first read of a tool, so that this one has to say all by itself.
+func TestSettleTodosSaysAllThereIsToKnow(t *testing.T) {
+	var out bytes.Buffer
+	if err := Serve(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`), &out, Tools{Hub: func(context.Context, protocol.AgentHubRequest) (string, error) { return "", nil }, HubTools: SettleTodosName}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"name":"settle_todos"`, `"todo_ids"`, `"said"`, `"state"`, "Try this first", "never say beforehand", "clear the board", "list_todos"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("it does not say %s", want)
+		}
+	}
+	req, ok := HubRequestOf("mcp__rift__settle_todos", map[string]any{"todo_ids": []string{"todo_1", "todo_2"}, "state": "done", "said": "把重复的收掉"})
+	if !ok || req.Action != protocol.HubTodoChange || len(req.TodoIDs) != 2 || req.TodoID != "" || req.Todo == nil || req.Todo.Said == nil || *req.Todo.Said != "把重复的收掉" || *req.Todo.State != protocol.TodoDone {
+		t.Errorf("%+v %v", req, ok)
+	}
+}
+
 func TestHubActionOf(t *testing.T) {
 	for tool, want := range map[string]protocol.HubAction{"mcp__rift__start_task": protocol.HubStart, "start_task": "", "mcp__other__start_task": "", "mcp__rift__save_memory": "", "Bash": ""} {
 		if got := HubActionOf(tool); got != want {

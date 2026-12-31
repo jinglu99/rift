@@ -448,7 +448,9 @@ func (m *Manager) ChangeTodo(ctx context.Context, id string, ch protocol.TodoCha
 				takenBack(t, settled)
 				return nil
 			}
-			return putBack(t)
+			err := putBack(t)
+			takenBack(t, settled)
+			return err
 		case protocol.TodoLater, protocol.TodoDropped, protocol.TodoDone:
 			if t.State == protocol.TodoDoing && *ch.State != protocol.TodoDone {
 				stop = t.TaskID
@@ -814,13 +816,20 @@ func (m *Manager) replaceHere(ctx context.Context, from protocol.Task, me kin, w
 			return &UserError{"做它的任务还没停。先用 stop_task 叫停，再标"}
 		}
 		ref := &protocol.TodoRef{ID: by.ID, Title: by.Title, DeviceID: by.DeviceID, At: m.now().UTC().Format(time.RFC3339Nano)}
+		if was := t.ReplaceAsk; was != nil && was.ID == by.ID && was.At != "" {
+			// To say so once more is no new question.
+			ref.At = was.At
+		}
 		if note != nil {
 			ref.Why = strings.TrimSpace(*note)
 		}
-		// What the user put aside only they take up or end.
-		if !own || t.State == protocol.TodoLater {
+		// What the user put aside or took back only they take up or end.
+		if !own || t.State == protocol.TodoLater || t.Kept {
 			t.ReplaceAsk = ref
 			said = "这件事要用户同意才能结束，已经在任务板上问用户。"
+			if me.device == "" {
+				said += "他说把重复的收掉、清理任务板，就用 settle_todos 照他的话收走，不用请他一件件点。"
+			}
 			return nil
 		}
 		t.State, t.ReplacedBy, t.ReplaceAsk, t.Ready, t.Ask, t.Queue = protocol.TodoDropped, ref, nil, "", nil, nil
@@ -970,6 +979,8 @@ func todoText1(t protocol.Todo) string {
 		b.WriteString("；" + userDropped)
 	}
 	switch s := t.Settled; {
+	case s != nil && s.Words != nil && s.By == protocol.SettledBySwept:
+		fmt.Fprintf(&b, "；用户说“%s”时一起收走的，不等于他同意了什么", s.Words.Text)
 	case s != nil && s.Words != nil:
 		fmt.Fprintf(&b, "；按用户说的“%s”收走的", s.Words.Text)
 	case s != nil:
@@ -979,7 +990,11 @@ func todoText1(t protocol.Todo) string {
 	case t.Wait == protocol.WaitTest && t.Decide != nil && *t.Decide != "":
 		fmt.Fprintf(&b, "；要用户定：%s", *t.Decide)
 	case t.Read == protocol.ReadGoes:
-		b.WriteString("；只有结论，用户看过后会自动收走")
+		b.WriteString("；只有结论，用户看过后会自动收走；他说清理任务板，也能一起收")
+	case t.Read == protocol.ReadLong:
+		b.WriteString("；只有结论，他说清理任务板就能一起收")
+	case t.ReplaceAsk != nil && t.Major == "" && !t.Kept && (t.Ready == "" || t.Ready == lookAndSay):
+		b.WriteString("；他说收掉重复的、清理任务板，就能一起收")
 	}
 	if t.Kept {
 		b.WriteString("；用户拿回来的，只有他自己能结束，不要再收")
@@ -1255,7 +1270,7 @@ func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin,
 			case !added:
 				return &UserError{"用户加的事只有用户能放下"}
 			case t.State != protocol.TodoNext:
-				return &UserError{"已经在做的事，要放下先问用户。" + inWords("他已经说过先不做的，把原话抄进 said")}
+				return &UserError{"已经在做的事，要放下先问用户。" + inWords("他已经说过先不做的，用 settle_todos 照他的原话放下")}
 			case t.Note == "":
 				return &UserError{"放进暂时不做要在 note 里写原因"}
 			}
@@ -1273,7 +1288,7 @@ func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin,
 				return nil
 			}
 			t.Ready = orElse(t.Ready, lookAndSay)
-			said = "已放到“等你”，用户点“没问题”才算结束。" + inWords("他在对话里已经说可以的，把原话抄进 said 收走。")
+			said = "已放到“等你”，用户点“没问题”才算结束。" + inWords("他在对话里已经说可以的，用 settle_todos 照他的原话收走。")
 			return nil
 		}
 		return &UserError{"不做一件事要由用户定，你可以建议他"}

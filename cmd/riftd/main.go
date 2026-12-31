@@ -873,6 +873,7 @@ func up(v variant.Variant, args []string) error {
 			Queues:          true,
 			SharesProjects:  true,
 			Settles:         true,
+			ClearsTodos:     true,
 			SharesMemories:  true,
 			MovesTodos:      true,
 			RefersTodos:     true,

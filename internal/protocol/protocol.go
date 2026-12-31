@@ -62,6 +62,8 @@ type Info struct {
 	SharesProjects bool `json:"shares_projects,omitempty"`
 	// Settles means that a boss on another device can take away what it keeps by the user's words (decision 0271).
 	Settles bool `json:"settles,omitempty"`
+	// ClearsTodos means that it knows what goes when the user has the board cleared (decision 0287).
+	ClearsTodos bool `json:"clears_todos,omitempty"`
 	// SharesMemories means that it has the memories of a project where the project is, by itself, and lets a boss on
 	// another device look into those of its projects (decision 0277).
 	SharesMemories bool `json:"shares_memories,omitempty"`

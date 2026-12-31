@@ -29,6 +29,7 @@ const (
 	ListTodosName     = "list_todos"
 	AddTodoName       = "add_todo"
 	ChangeTodoName    = "change_todo"
+	SettleTodosName   = "settle_todos"
 	TakeTodoName      = "take_todo"
 	ListDevicesName   = "list_devices"
 	CopyExtensionName = "copy_extension"
@@ -47,7 +48,7 @@ var hubActions = map[string]protocol.HubAction{
 	MessageTaskName: protocol.HubMessage, StopTaskName: protocol.HubStop, UpdateStatusName: protocol.HubStatus,
 	ChangeWaysName: protocol.HubWays, AskTaskName: protocol.HubAsk,
 	ClaimSharedName: protocol.HubClaim, ReleaseSharedName: protocol.HubRelease,
-	ListTodosName: protocol.HubTodos, AddTodoName: protocol.HubTodoAdd, ChangeTodoName: protocol.HubTodoChange, TakeTodoName: protocol.HubTodoTake,
+	ListTodosName: protocol.HubTodos, AddTodoName: protocol.HubTodoAdd, ChangeTodoName: protocol.HubTodoChange, SettleTodosName: protocol.HubTodoChange, TakeTodoName: protocol.HubTodoTake,
 	ListDevicesName: protocol.HubDevices, CopyExtensionName: protocol.HubCopy,
 	AskBossName: protocol.HubAskBoss, AnswerBossName: protocol.HubAnswerBoss, CreateBossName: protocol.HubMakeBoss,
 	CleanFinishedName: protocol.HubClean, CreateProjectName: protocol.HubMakeProject,
@@ -126,10 +127,23 @@ var hubTools = []map[string]any{
 			"ready":       text("How the user can try or look at it, step by step, for someone who does not read code; it then waits for them. For work given by a boss only the boss writes it, once it is checked and the user can really try it"),
 			"result":      text("What came of it, as the user notices it"),
 			"major":       text("Why the user has to agree first, when you find that it is major after all"),
-			"said":        text("Only for a boss: the user's own words in this conversation that settle this one thing, copied letter for letter, so that they need not click as well. With state done they are content with it (and, where code changed, have tried it), with later they do not want it now. Rift looks them up: only what the user typed after you told them of the result counts, and no question, no yes with a but, and nothing that may be about another thing. When it is refused, ask the user in one sentence"),
+			"said":        text("Only for a boss: the user's own words that settle this one thing, copied letter for letter. " + SettleTodosName + " does the same for one or several and says how; use that"),
 			"decide":      text("Only for a boss, once the task is through and you tell the user of it: what the user has to decide about it, in a few words they understand, such as which of the three pictures to use. Empty when there is nothing at all for them to decide or answer and no code changed: then it goes by itself a while after they have read it. Never empty for a plan or a drawing that somebody is still to act on. Left out, it counts as something to decide and waits for them"),
 			"replaced_by": text("Only for a boss: the id of the thing that is done instead of this one, which then is over; say why in note. What the user added or put aside ends only when they agree, which Rift asks them on the board"),
 		}), "todo_id"),
+	// A tool of its own and not more of the one above: a conversation that goes on keeps the description it first got of a
+	// tool, and only one with a new name shows there (decision 0287).
+	tool(SettleTodosName, "Take from the board what the user has settled in words, so that they need not click. Try this first, whenever they said so; ask them to click only for what it refuses, and never say beforehand that you cannot. "+
+		"Rift looks their words up, in your main conversation and in all those beside it, whichever of them told of the result. "+
+		"Words about certain things: they are content with it (state done; where code changed, they say that they tried it), or do not want it now (state later). What they say of several at once has to say all, or name each. "+
+		"Words about the board, such as clear the board or take away the repeats: this ends what the board asks them to end because of another thing, also when nothing ever came of it, and what is only there to be read and that you told them of, with nothing to decide. list_todos marks which those are; pass them all in one call. "+
+		"It stays when it is major, waits for their choice or their try, went wrong, stands still or was taken back by them, and when anything is in doubt; the answer says which and why. Tell the user in one sentence what went, what is left and why. A yes in words never approves anything. "+
+		"To mark something as done by another first, use change_todo with replaced_by; the user has to have been asked before they spoke",
+		map[string]any{
+			"todo_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The ids of all these words are about, such as todo_1a2b"},
+			"state":    map[string]any{"type": "string", "enum": []string{string(protocol.TodoDone), string(protocol.TodoLater)}, "description": "done, or later for what they do not want now"},
+			"said":     text("The user's own words, copied letter for letter from what they typed: no question, no yes with a but, nothing they quoted"),
+		}, "todo_ids", "state", "said"),
 	tool(TakeTodoName, "Do something from the board yourself: it is then yours, and no other task takes it. Fails when somebody was faster. One that another device keeps comes to this one, when its project is here as well.", map[string]any{"todo_id": text("Its id, such as todo_1a2b")}, "todo_id"),
 	tool(StopTaskName, "Stop the current turn of another task. Its conversation and files stay, and message_task has it go on in another direction.", map[string]any{"task_id": taskID}, "task_id"),
 	tool(UpdateStatusName, "Say how your own work stands, for the user and for other agents. Call it when you start, change course and finish, not at every step. "+
@@ -224,11 +238,12 @@ func (t Tools) callHub(ctx context.Context, name string, arguments json.RawMessa
 func hubRequest(action protocol.HubAction, arguments []byte) (req protocol.AgentHubRequest, ok bool) {
 	if action == protocol.HubTodoAdd || action == protocol.HubTodoChange {
 		var which struct {
-			TodoID string `json:"todo_id"`
+			TodoID  string   `json:"todo_id"`
+			TodoIDs []string `json:"todo_ids"`
 		}
 		req.Action, req.Todo = action, &protocol.TodoChange{}
 		ok = json.Unmarshal(arguments, req.Todo) == nil && json.Unmarshal(arguments, &which) == nil
-		req.TodoID = which.TodoID
+		req.TodoID, req.TodoIDs = which.TodoID, which.TodoIDs
 		return req, ok
 	}
 	if action == protocol.HubMakeBoss {
