@@ -281,6 +281,9 @@ type Manager struct {
 	// claims has, by project, the task whose turn it is at what the project has only one of.
 	claimMu sync.Mutex
 	claims  map[string]*claim
+	// passes are the bosses whose last turn had nothing for the user; passMu is a leaf.
+	passMu sync.Mutex
+	passes map[string]bool
 	// takeMu is held while a copy of another task's image is saved: two at once would undo each other.
 	takeMu sync.Mutex
 	// readMu is held while this device looks at what the user has read, over readings; readCall asks for that.
@@ -464,6 +467,8 @@ type task struct {
 	// waits is t.Waits for the same.
 	waits atomic.Pointer[protocol.TaskWait]
 	letIn
+	// wakeTurn is what is known of the turn of a boss; see passing.go.
+	wakeTurn wakeTurn
 	// overdue is set while only the time riftd was away holds the queue; see holdNext.
 	overdue bool
 }
@@ -476,6 +481,7 @@ type stepRun struct {
 	notified    bool // got task_finished
 	ended       bool // its turn or process ended
 	memory      bool // a memory tool, whose text is not kept
+	users       bool // begun in a turn the user had said something in
 	// viewed is the attachment it looks at.
 	viewed string
 	// waits is what its command waits for, empty for any other tool; only is whether that is all it does, and began since
@@ -566,7 +572,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), arriving: map[string]bool{}, gone: loadLeft(opt.DataDir), board: board{doing: map[string]string{}},
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, passes: map[string]bool{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), arriving: map[string]bool{}, gone: loadLeft(opt.DataDir), board: board{doing: map[string]string{}, only: map[string]bool{}},
 		lineCall: make(chan struct{}, 1), readCall: make(chan struct{}, 1), awayCall: make(chan struct{}, 1), oldLooks: map[string]oldLook{}, tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, untold: map[string]bool{}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
@@ -621,6 +627,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		}
 		m.tasks[pt.ID] = t
 		m.know(t)
+		m.recallPassing(ctx, pt)
 		if pt.Chat {
 			m.chatDirs = append(m.chatDirs, pt.Workdir)
 		}
@@ -778,7 +785,8 @@ func (m *Manager) Subscribe(buffer int) (<-chan Notice, func()) {
 func (m *Manager) broadcast(n Notice) {
 	if n.Task != nil {
 		t := *n.Task
-		t.Hushed, t.KeptBy, t.LineStop = m.hushed(t), m.keptBy(kinOf(t)), m.lineStop(t)
+		m.quieted(&t)
+		t.KeptBy, t.LineStop = m.keptBy(kinOf(t)), m.lineStop(t)
 		n.Task = &t
 	}
 	m.subMu.Lock()
@@ -815,6 +823,7 @@ func (m *Manager) record(ctx context.Context, t *task, ev protocol.Event) error 
 	t.t.ActiveAt = max(t.t.ActiveAt, stored.ActiveAt())
 	m.broadcast(Notice{Event: &stored})
 	m.minds(t, ev.Type)
+	m.hear(ctx, t, stored)
 	if ev.Type == protocol.EventTaskStarted || ev.Type == protocol.EventTaskFinished {
 		m.countBackground(t)
 	}
@@ -953,7 +962,8 @@ func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
 	for i := range list {
 		list[i].BackgroundRunning = int(m.tasks[list[i].ID].inBackground.Load())
 		list[i].Waits = m.tasks[list[i].ID].waits.Load()
-		list[i].Hushed, list[i].LineStop = m.hushed(list[i]), m.lineStop(list[i])
+		m.quieted(&list[i])
+		list[i].LineStop = m.lineStop(list[i])
 	}
 	return list, nil
 }
@@ -1987,8 +1997,13 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	}
 	// The process is gone, so what it borrowed for its model requests is given back.
 	release()
+	lost := t.backgroundRunning()
 	if err := m.endSteps(ctx, t); err != nil {
 		log.Printf("task %s: %v", t.t.ID, err)
+	}
+	if lost {
+		// Nothing wakes its agent any more, so who gave it the work is told now.
+		m.backgroundEnded(t)
 	}
 	if t.killer != nil {
 		t.killer.Stop()
@@ -2036,7 +2051,7 @@ func (m *Manager) endSteps(ctx context.Context, t *task) error {
 		if s.background {
 			s.notified = true
 			if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventTaskFinished, ToolUseID: id, AgentTaskID: s.agentTaskID,
-				StepStatus: protocol.StepStopped, Text: "Claude Code 已退出，后台任务随之结束"}); err != nil {
+				StepStatus: protocol.StepStopped, Text: wentWithIt}); err != nil {
 				return err
 			}
 		}
@@ -2152,6 +2167,10 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		}
 		// What went wrong may be told by the status alone, which comes later (decision 0288).
 		ev.Cut = !ev.IsError && (t.turnErr != "" || t.interrupting || t.routeLost)
+		if t.kin.bossy() {
+			ev.Word = m.wordOf(ctx, t, ev)
+			m.setPassing(t.t.ID, ev.Word == protocol.WordProgress)
+		}
 		if err := m.emit(ctx, t, ev); err != nil {
 			return err
 		}
@@ -3026,7 +3045,7 @@ func (m *Manager) Purge(ctx context.Context) error {
 	}
 	m.tasks = map[string]*task{}
 	m.boardMu.Lock()
-	m.board = board{doing: map[string]string{}}
+	m.board = board{doing: map[string]string{}, only: map[string]bool{}}
 	m.boardMu.Unlock()
 	m.tokMu.Lock()
 	m.tokens = map[string]*task{}

@@ -1,3 +1,4 @@
+import type { ProgressBlock } from './progress';
 import { type Switched, switchesIn } from './agentswitch';
 import { asksForEnvVar, listEnvTool, requestEnvTool } from './envvars';
 import { askTool, enterPlanTool, planTool } from './ask';
@@ -678,6 +679,7 @@ export type SettledBlock = {
 
 export type Block =
   | Exclude<FeedItem, { kind: 'tool' }>
+  | ProgressBlock
   | RewoundBlock
   | ThinkBlock
   | StepGroup

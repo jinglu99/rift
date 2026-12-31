@@ -134,7 +134,8 @@ func TestWhatTheBossBeginsByItselfShowsNothing(t *testing.T) {
 		t.Errorf("shows %q as the user's", texts(got))
 	}
 	for _, ev := range find(h.events(t, h.boss.ID), protocol.EventAsked) {
-		if ev.Asked[0].TaskID == own.ID {
+		// That nobody asked for it is noted, and no words are (decision 0290).
+		if ev.Asked[0].TaskID == own.ID && len(ev.Asked[0].Words) > 0 {
 			t.Errorf("noted %+v", ev.Asked)
 		}
 	}

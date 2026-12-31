@@ -69,7 +69,8 @@ func wordsOf(ev protocol.Event, seq int64, ts string) protocol.AskedWords {
 	return w
 }
 
-// noteAsked writes down that words led to what t's agent just gave away with req; out is what it was told of that.
+// noteAsked writes down that words led to what t's agent just gave away with req, or without any that nobody asked for it;
+// out is what it was told of that.
 func (m *Manager) noteAsked(ctx context.Context, t *task, words []protocol.AskedWords, req protocol.AgentHubRequest, out string) {
 	a := protocol.AskedFor{TaskID: req.TaskID, Words: words}
 	if req.Action == protocol.HubStart {
@@ -87,7 +88,7 @@ func (m *Manager) noteAsked(ctx context.Context, t *task, words []protocol.Asked
 		return
 	}
 	defer t.mu.Unlock()
-	if len(t.asks) > 0 && t.asks[0].Seq == words[0].Seq {
+	if len(words) > 0 && len(t.asks) > 0 && t.asks[0].Seq == words[0].Seq {
 		// More may have been said meanwhile: that has yet to lead to anything.
 		if t.asks = t.asks[len(words):]; len(t.asks) == 0 {
 			t.asks, t.given = words, true
@@ -192,6 +193,33 @@ func (m *Manager) wordsFor(ctx context.Context, t *task, id, by string) (words [
 		words[i].ChatID, words[i].Chat = chat.ID, chat.Title
 	}
 	return words, err
+}
+
+// askedNoted is whether it was written down who wanted the work f tells of, in chat or in the conversation that gave it
+// away: only then does it say something that no words of the user are known.
+func (m *Manager) askedNoted(ctx context.Context, chat string, f protocol.MessageFrom) (bool, error) {
+	chats := []string{chat}
+	if k, ok := m.kinship(f.TaskID); ok && k.parent != "" && k.parent != chat && k.parentDevice == "" {
+		chats = append(chats, k.parent)
+	}
+	if f.AskedBy != "" {
+		// Who had asked for it is another one, which may have words this one has not.
+		return false, nil
+	}
+	for _, c := range chats {
+		if noted, err := m.notedIn(ctx, c, f.TaskID); err != nil || noted {
+			return noted, err
+		}
+	}
+	return false, nil
+}
+
+// notedIn is whether chat says of the task or the thing id what words led to it, if any.
+func (m *Manager) notedIn(ctx context.Context, chat, id string) (bool, error) {
+	evs, err := m.opt.Store.AskedOf(ctx, chat, id)
+	return slices.ContainsFunc(evs, func(ev protocol.Event) bool {
+		return ev.Type == protocol.EventAsked && slices.ContainsFunc(ev.Asked, func(a protocol.AskedFor) bool { return a.TaskID == id || a.TodoID == id })
+	}), err
 }
 
 // wordsIn is what the user said in the conversation chat for the task id since it last reported there, or before that

@@ -1,4 +1,11 @@
-import { type SaidFor, type Foot, replyParts } from '@shared/bossreply';
+import {
+  type SaidFor,
+  type Foot,
+  laterParts,
+  laterText,
+  replyParts,
+} from '@shared/bossreply';
+import type { Mark } from '@shared/progress';
 import type { Quote } from '@shared/quote';
 import { hideTasks } from '@shared/tasklink';
 import type { AskedWords, Avatar } from '@shared/types';
@@ -9,6 +16,7 @@ import { Face, TaskButton } from '@/components/bosses';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import type { Held } from '@/components/message-menu';
+import { Marked, Rest } from '@/components/progress';
 import { AskedCards, QuoteButton } from '@/components/quotes';
 import { Markdown } from '@/markdown/markdown';
 import { useSized } from '@/theme/look';
@@ -24,6 +32,10 @@ export function BossReply(props: {
   cursor?: string;
   // Who speaks, where that has to be said.
   speaker?: Speaker;
+  // Why the user hears of it, which stands in place of who speaks.
+  mark?: Mark;
+  // Puts all but a few of many things behind a line, which shows the rest.
+  onRest?(): void;
   // Quotes all of it, or a part.
   onQuote?(part?: string): void;
   onHold?(h: Held): void;
@@ -37,6 +49,7 @@ export function BossReply(props: {
   const { text, speaker, onQuote, onHold, asks } = props;
   const cut = useMemo(() => replyParts(text), [text]);
   const lead = cut ? cut.lead : text;
+  const later = props.onRest && cut ? laterParts(cut.parts) : undefined;
   const asked = (words?: AskedWords[]) =>
     words && (
       <AskedCards
@@ -55,7 +68,8 @@ export function BossReply(props: {
       }));
   return (
     <View style={styles.reply}>
-      {speaker && (
+      {props.mark && <Marked mark={props.mark} />}
+      {speaker && !props.mark && (
         <View
           accessible
           accessibilityLabel={`${speaker.name}说`}
@@ -74,29 +88,37 @@ export function BossReply(props: {
           />
         </Bubble>
       )}
-      {cut?.parts.map((p, i) => (
-        <Bubble key={i} label={p.title} onHold={hold(p.text)}>
-          {asked(asks?.parts?.[i])}
-          <View style={styles.head}>
-            <Text
-              accessibilityRole="header"
-              style={[styles.title, sized(16, 24), { color: c.text }]}
-            >
-              {p.title}
-            </Text>
-            {onQuote && (
-              <QuoteButton label="引用这一件" onPress={() => onQuote(p.text)} />
+      {cut?.parts.map((p, i) =>
+        later?.has(i) ? null : (
+          <Bubble key={i} label={p.title} onHold={hold(p.text)}>
+            {asked(asks?.parts?.[i])}
+            <View style={styles.head}>
+              <Text
+                accessibilityRole="header"
+                style={[styles.title, sized(16, 24), { color: c.text }]}
+              >
+                {p.title}
+              </Text>
+              {onQuote && (
+                <QuoteButton
+                  label="引用这一件"
+                  onPress={() => onQuote(p.text)}
+                />
+              )}
+              <TaskButton ids={p.ids} device={props.device} />
+            </View>
+            {(p.body !== '' || i === cut.parts.length - 1) && (
+              <Markdown
+                text={hideTasks(p.body)}
+                cursor={i === cut.parts.length - 1 ? props.cursor : undefined}
+              />
             )}
-            <TaskButton ids={p.ids} device={props.device} />
-          </View>
-          {(p.body !== '' || i === cut.parts.length - 1) && (
-            <Markdown
-              text={hideTasks(p.body)}
-              cursor={i === cut.parts.length - 1 ? props.cursor : undefined}
-            />
-          )}
-        </Bubble>
-      ))}
+          </Bubble>
+        ),
+      )}
+      {cut && !!later?.size && props.onRest && (
+        <Rest text={laterText(cut.parts, later)} onPress={props.onRest} />
+      )}
     </View>
   );
 }

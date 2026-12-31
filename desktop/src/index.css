@@ -11,6 +11,7 @@
   --color-ink-2: #4d4d4a;
   --color-ink-3: #686864;
   --color-awaiting: #19d2c1;
+  --color-awaiting-ink: #0b7269;
   --color-attention: #ea6b17;
   --color-done: #2aae5b;
   --color-error: #d91f37;
@@ -43,6 +44,7 @@
     --color-ink: #ededed;
     --color-ink-2: #bdbdbd;
     --color-ink-3: #999999;
+    --color-awaiting-ink: #3fdccd;
     --color-on-ink: #121212;
     --color-diff-add: rgb(42 174 91 / 0.18);
     --color-diff-del: rgb(217 31 55 / 0.18);

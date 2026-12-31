@@ -435,6 +435,10 @@ func (m *Manager) didBegin(ctx context.Context, t protocol.Todo, conv, task stri
 		device = a.DeviceID
 	}
 	words, _, err := m.wordsIn(ctx, conv, t.ID)
+	noted := false
+	if err == nil {
+		noted, err = m.notedIn(ctx, conv, t.ID)
+	}
 	if err != nil {
 		log.Printf("task %s: look for what the user asked of %s: %v", conv, t.ID, err)
 	}
@@ -446,7 +450,7 @@ func (m *Manager) didBegin(ctx context.Context, t protocol.Todo, conv, task stri
 	line := "「" + t.Title + "」排到了，已经开始"
 	o.heard = append(o.heard, line+"（"+task+"）。做完 Rift 会叫你，不要再派")
 	err = m.emit(ctx, o, protocol.Event{Type: protocol.EventNotice, Text: line, From: []protocol.MessageFrom{{TaskID: task, DeviceID: device, Title: t.Title, Kind: protocol.MessageNote}}})
-	if err == nil && len(words) > 0 {
+	if err == nil && noted {
 		err = m.emit(ctx, o, protocol.Event{Type: protocol.EventAsked, Asked: []protocol.AskedFor{{TaskID: task, Words: words}}})
 	}
 	if err != nil {

@@ -190,6 +190,38 @@ describe('StatusWatcher', () => {
     task: task(status, { created_at: created, last_seq: seq }),
   });
 
+  it('tells of what a boss said while nobody listened, though what it did since asks nothing', () => {
+    const passing = { hushed: true, passing: true };
+    const boss = (status: TaskStatus, seq: number, over = {}) => ({
+      kind: 'task' as const,
+      device: 'nB',
+      task: task(status, {
+        role: 'boss',
+        created_at: '2026-12-15T09:00:00Z',
+        last_seq: seq,
+        ...over,
+      }),
+    });
+    const w = new StatusWatcher(started);
+    w.see(boss('running', 1), ctx());
+    expect(w.see(boss('idle', 2, passing), ctx())).toBeNull();
+    // Away for a while: it said something, and is at it again.
+    expect(w.see(boss('running', 9, { unread: 1 }), ctx())).toBeNull();
+    expect(
+      w.see(boss('idle', 10, { ...passing, unread: 1 }), ctx())?.body,
+    ).toBe('这一轮做完了');
+    // Once is enough.
+    w.see(boss('running', 11, { unread: 1 }), ctx());
+    expect(
+      w.see(boss('idle', 12, { ...passing, unread: 1 }), ctx()),
+    ).toBeNull();
+    // At night nothing gets through.
+    w.see(boss('running', 13, { unread: 1 }), ctx());
+    expect(
+      w.see(boss('idle', 14, { hushed: true, unread: 2 }), ctx()),
+    ).toBeNull();
+  });
+
   it('stays quiet for tasks in the first snapshot, then notifies when one changes', () => {
     const w = new StatusWatcher(started);
     expect(w.see(notice('waiting', 3), ctx())).toBeNull();

@@ -3863,6 +3863,22 @@
       "h": 720,
       "title": "选好的设备或总管离线，留在原处说一声",
       "page": "desktop"
+    },
+    "quiet-desktop.dc.html": {
+      "x": 0,
+      "y": 54554,
+      "w": 1896,
+      "h": 900,
+      "title": "总管少汇报：不用你管的合成一行，要你做什么的才单独发",
+      "page": "desktop"
+    },
+    "quiet-phone.dc.html": {
+      "x": 0,
+      "y": 33713,
+      "w": 1298,
+      "h": 860,
+      "title": "总管少汇报：不用你管的合成一行",
+      "page": "mobile"
     }
   },
   "order": [
@@ -4344,7 +4360,9 @@
     "waits-d-board.dc.html",
     "waits-p-all.dc.html",
     "gone-phone.dc.html",
-    "gone-desktop.dc.html"
+    "gone-desktop.dc.html",
+    "quiet-desktop.dc.html",
+    "quiet-phone.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -5406,6 +5424,24 @@
       "h": 800,
       "name": "新建：选好的设备或总管离线了（决策 0286）",
       "page": "desktop"
+    },
+    "g-quiet-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 54514,
+      "w": 1976,
+      "h": 980,
+      "name": "总管的对话：不用你管的合成一行（决策 0290）",
+      "page": "desktop"
+    },
+    "g-quiet-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 33673,
+      "w": 1378,
+      "h": 940,
+      "name": "总管的对话：不用你管的合成一行（决策 0290）",
+      "page": "mobile"
     }
   },
   "designSystems": []

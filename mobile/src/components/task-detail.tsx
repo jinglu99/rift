@@ -8,7 +8,7 @@ import {
 import { asksIn } from '@shared/board';
 import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
 import { bossFor, bossy } from '@shared/bosses';
-import { replyTurns } from '@shared/bossreply';
+import { cutShort, replyTurns } from '@shared/bossreply';
 import { letterOf } from '@shared/bosspage';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
@@ -23,6 +23,16 @@ import { projectLabels } from '@shared/projects';
 import { fileGeneration } from '@shared/mdimage';
 import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
+import {
+  foldProgress,
+  goesFurther,
+  noneOpened,
+  openAt,
+  openReply,
+  type Opened,
+  rowOf,
+  withoutPassed,
+} from '@shared/progress';
 import { jumpTarget } from '@shared/search';
 import {
   awaitingReply,
@@ -236,6 +246,12 @@ export function TaskDetail(props: {
     [events],
   );
   const items = useMemo(() => conversation(visible), [visible]);
+  // What a boss did that asks nothing of the user is one line each time, and no news (decision 0290).
+  const rows = useMemo(() => foldProgress(items, visible), [items, visible]);
+  const news = useMemo(() => withoutPassed(visible, rows), [visible, rows]);
+  const [openedIn, setOpenedIn] = useState({ of: '', o: noneOpened });
+  const opened = openedIn.of === key ? openedIn.o : noneOpened;
+  const setOpened = (o: Opened) => setOpenedIn({ of: key, o });
   const now = useMemo(
     () => withCarried(state.carried[key], events ?? []),
     [state.carried, key, events],
@@ -282,8 +298,8 @@ export function TaskDetail(props: {
   const unseen = useUnseen({
     task,
     events,
-    visible,
-    items,
+    visible: news,
+    items: rows,
     ready: historyReady && !!state.loaded[key],
     complete,
     failed: offline || loading.error !== '' || earlierLoading.error !== '',
@@ -301,11 +317,26 @@ export function TaskDetail(props: {
         : null,
     [items, found, hidden, visible],
   );
-  const target = unseen.target?.key ?? hit;
+  // The line of progress it is in, which opens for them, once for each time they are led there.
+  const hitRow = hit && rowOf(rows, hit);
+  const openedFor = useRef('');
+  const ledTo = `${key} ${found}/${jump?.n ?? 0}`;
+  useEffect(() => {
+    if (!hit || openedFor.current === ledTo) return;
+    openedFor.current = ledTo;
+    setOpenedIn((was) => ({
+      of: key,
+      o: openReply(
+        openAt(was.of === key ? was.o : noneOpened, rows, Number(found)),
+        hit,
+      ),
+    }));
+  }, [key, found, ledTo, hit, rows]);
+  const target = unseen.target?.key ?? hitRow;
   const tail = useTail(
-    items.length,
+    rows.length,
     follow.away,
-    target ? items.findIndex((b) => b.key === target) : -1,
+    target ? rows.findIndex((b) => b.key === target) : -1,
     loadEarlier,
   );
   // A search hit or notification on an older page loads pages until its message is in view.
@@ -317,6 +348,12 @@ export function TaskDetail(props: {
     if (!Number.isFinite(wanted)) return;
     if (evs[0].seq > wanted) loadEarlier();
   }, [found, task, offline, historyReady, complete, events, loadEarlier]);
+  // So does a line of progress that begins before what is there.
+  const further = goesFurther(rows, complete);
+  useEffect(() => {
+    if (further && !offline && historyReady && earlierLoading.error === '')
+      loadEarlier();
+  }, [further, offline, historyReady, earlierLoading.error, loadEarlier]);
   const led = useRef<string>(undefined);
   const leading = `${found}/${jump?.n ?? 0}`;
   const leadTo = useRef(0);
@@ -386,12 +423,17 @@ export function TaskDetail(props: {
     if (over) setShown((s) => (s.has(over.seq) ? s : new Set(s).add(over.seq)));
   }, [wantedSeq, hidden, events]);
   // Where to go back to after a quote led somewhere else in this conversation.
-  const way = useWayBack(items, follow);
+  const way = useWayBack(rows, follow);
   const { place } = unseen;
   const { note } = way;
+  // What is behind a line of a reply was not before the user, so the whole of it was not either.
+  const seenWhole = useMemo(() => {
+    const cut = cutShort(items, replyTurns(items, ends).marks, opened);
+    return cut.size ? items.filter((b) => !cut.has(b.key)) : items;
+  }, [items, ends, opened]);
   const placeShown = useShown({
     task,
-    items,
+    items: seenWhole,
     events,
     view: follow.view,
     looking: unseen.looking,
@@ -700,7 +742,9 @@ export function TaskDetail(props: {
                   />
                 ) : null}
                 <Blocks
-                  items={items.slice(tail.start)}
+                  items={rows.slice(tail.start)}
+                  opened={opened}
+                  onOpened={setOpened}
                   ended={ended}
                   recent={recent}
                   asking={asking}
@@ -757,8 +801,8 @@ export function TaskDetail(props: {
                   target={
                     unseen.target
                       ? { ...unseen.target, quiet: true, found: unseen.found }
-                      : hit
-                        ? { key: hit, n: jump?.n, found: lead }
+                      : hitRow
+                        ? { key: hitRow, n: jump?.n, found: lead }
                         : undefined
                   }
                 />

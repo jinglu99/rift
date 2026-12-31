@@ -33,6 +33,8 @@ export function useQuoting(p: {
   // Another conversation has nothing of this one's.
   reset: string;
   items: Block[];
+  // Those out of sight, which the keyboard passes over.
+  away: ReadonlySet<string>;
   ends: Map<string, TurnEnd>;
   times: Map<string, string>;
   complete: boolean;
@@ -45,7 +47,7 @@ export function useQuoting(p: {
   input: RefObject<HTMLTextAreaElement | null>;
   stay: () => void;
 }) {
-  const { items, ends, times, complete, agent, feed, input, stay } = p;
+  const { items, away, ends, times, complete, agent, feed, input, stay } = p;
   const [quotes, set] = p.kept;
   const [problem, setProblem] = useState('');
   // The turn whose answer is to be quoted once all of it is loaded, by the event that ended it.
@@ -99,8 +101,10 @@ export function useQuoting(p: {
     () =>
       aim === null
         ? []
-        : quotable(items, ends, times, complete, agent, plainMessage),
-    [aim, items, ends, times, complete, agent],
+        : quotable(items, ends, times, complete, agent, plainMessage).filter(
+            (l) => !away.has(l.key),
+          ),
+    [aim, items, away, ends, times, complete, agent],
   );
   // What the keyboard is at stands out, and is in sight.
   useEffect(() => {
@@ -123,7 +127,14 @@ export function useQuoting(p: {
     const down = e.key === 'ArrowDown';
     if (aim === null) {
       if (!up || !e.altKey) return false;
-      const all = quotable(items, ends, times, complete, agent, plainMessage);
+      const all = quotable(
+        items,
+        ends,
+        times,
+        complete,
+        agent,
+        plainMessage,
+      ).filter((l) => !away.has(l.key));
       if (all.length === 0) return false;
       e.preventDefault();
       setAim(all[all.length - 1].key);

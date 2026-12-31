@@ -1,7 +1,7 @@
 # 总管少汇报：不用用户管的合成一行
 
-> 日期：2026-12-31 ｜ 状态：图和方案已出，等负责人看图；没有写代码
-> 界面稿：`design/artboard/fewer-boss-reports/`；定下来后新写一条决策，补充 [0204](../decisions/0204-bosses-and-categories.md) 第 5 条、[0239](../decisions/0239-a-bubble-for-each-thing.md)，修改 [0235](../decisions/0235-unread-answers-of-bosses.md) 第 1 条
+> 日期：2026-12-31 ｜ 状态：负责人 2026-12-31 看图后同意；第 1 步写完，等合并，决定见 [0290](../decisions/0290-what-asks-nothing-of-the-user.md)，和本文不一样时以它为准；第 2、3 步没做
+> 界面稿：`design/artboard/fewer-boss-reports/`；补充 [0204](../decisions/0204-bosses-and-categories.md) 第 5 条、[0239](../decisions/0239-a-bubble-for-each-thing.md)，修改 [0235](../decisions/0235-unread-answers-of-bosses.md) 第 1 条
 
 ## 1. 为什么会刷屏（查过代码，基线 d3813c2a）
 
