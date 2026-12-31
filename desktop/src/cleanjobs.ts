@@ -15,41 +15,50 @@ export const cleansLater = (o: OwnDevice): boolean => !!o.d.info.hears_cleaned;
 export function useCleanJobs(id: string, all: OwnDevice[]) {
   const ask = all.filter(cleansLater);
   const [jobs, setJobs] = useState<Record<string, JobAt>>({});
-  // What was put here may be newer than an answer that is on its way.
-  const puts = useRef(0);
+  // By device, how often something was put here: an answer that was on its way then is older.
+  const puts = useRef<Record<string, number>>({});
+  const asking = useRef(new Set<string>());
   const devices = useRef(ask);
   devices.current = ask;
   const names = JSON.stringify(ask.map((o) => o.at));
-  const put = useCallback((own: OwnDevice, job: CleanJob) => {
-    puts.current++;
-    setJobs((j) => ({ ...j, [own.at]: { own, job } }));
-  }, []);
-  const read = useCallback(async () => {
-    const n = puts.current;
-    const got = await Promise.all(
-      devices.current.map(async (own) => ({
-        own,
-        r: id ? await window.rift.cleanJob(own.at, id) : undefined,
-      })),
-    );
-    if (n !== puts.current) return;
+  const put = useCallback((own: OwnDevice, job: CleanJob | undefined) => {
+    puts.current[own.at] = (puts.current[own.at] ?? 0) + 1;
     setJobs((was) => {
-      const next: Record<string, JobAt> = {};
-      for (const { own, r } of got) {
-        // One that does not answer for a moment is still at it.
-        if (r?.ok && r.data.job) next[own.at] = { own, job: r.data.job };
-        else if (r && !r.ok && was[own.at]) next[own.at] = was[own.at]!;
-      }
-      return JSON.stringify(next) === JSON.stringify(was) ? was : next;
+      if (JSON.stringify(was[own.at]?.job) === JSON.stringify(job)) return was;
+      const { [own.at]: _, ...rest } = was;
+      return job ? { ...rest, [own.at]: { own, job } } : rest;
     });
-  }, [id]);
+  }, []);
+  // Each device by itself: one that does not answer keeps none of the others from being shown.
+  const read = useCallback(async () => {
+    await Promise.all(
+      devices.current.map(async (own) => {
+        const key = `${id}/${own.at}`;
+        if (!id || asking.current.has(key)) return;
+        asking.current.add(key);
+        const n = puts.current[own.at];
+        const r = await window.rift.cleanJob(own.at, id);
+        asking.current.delete(key);
+        // One that does not answer for a moment is still at it.
+        if (r.ok && n === puts.current[own.at] && of.current === id)
+          put(own, r.data.job);
+      }),
+    );
+  }, [id, put]);
+  const of = useRef(id);
+  of.current = id;
   const batch = batchOf(Object.values(jobs));
   const going = jobGoing(batch);
+  // Those of another boss, or of a device that is away, are not shown here.
   useEffect(() => {
-    if (names === '[]' || !id) {
-      setJobs({});
-      return;
-    }
+    const here = JSON.parse(names) as string[];
+    setJobs((was) =>
+      Object.fromEntries(Object.entries(was).filter(([k]) => here.includes(k))),
+    );
+  }, [names]);
+  useEffect(() => () => setJobs({}), [id]);
+  useEffect(() => {
+    if (names === '[]' || !id) return;
     void read();
     const t = setInterval(() => void read(), going ? GOING_MS : IDLE_MS);
     return () => clearInterval(t);

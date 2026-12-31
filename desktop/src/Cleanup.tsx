@@ -311,24 +311,25 @@ export function Cleanup(props: {
     setBusy('正在开始…');
     const errors: string[] = [];
     const older: { own: OwnDevice; rows: CleanRow[] }[] = [];
-    for (const at of new Set(chosen.map((r) => r.own.at))) {
-      const rows = chosen.filter((r) => r.own.at === at);
-      const own = rows[0]!.own;
-      if (!cleansLater(own)) {
-        older.push({ own, rows });
-        continue;
-      }
-      const r = await window.rift.cleanLater(
-        at,
-        id,
-        rows.map((x) => pickOf(x, drop)),
-      );
-      if (r.ok && r.data.job) {
-        setBegan(true);
-        jobs.put(own, r.data.job);
-      } else
-        errors.push(`${own.name} 没有开始清：${r.ok ? '没有回应' : r.error}`);
-    }
+    // All at once: one that takes long to answer keeps none of the others, nor the window open.
+    await Promise.all(
+      [...new Set(chosen.map((r) => r.own.at))].map(async (at) => {
+        const rows = chosen.filter((r) => r.own.at === at);
+        const own = rows[0]!.own;
+        if (!cleansLater(own)) return void older.push({ own, rows });
+        const r = await window.rift.cleanLater(
+          at,
+          id,
+          rows.map((x) => pickOf(x, drop)),
+        );
+        if (r.ok && r.data.job) {
+          setBegan(true);
+          jobs.put(own, r.data.job);
+          setBusy('');
+        } else
+          errors.push(`${own.name} 没有开始清：${r.ok ? '没有回应' : r.error}`);
+      }),
+    );
     setError(errors.join('；'));
     for (const { own, rows } of older) await cleanHere(own, rows, drop);
     setBusy('');
@@ -399,7 +400,7 @@ export function Cleanup(props: {
     const r = await window.rift.restoreCleaned(at, id, record);
     if (r.ok) props.onOpenTask(at, r.data.id);
     else setError(r.error);
-    await load(false);
+    void load(false);
     setBusy('');
   };
   const pick = (keys: string[], on: boolean) => {
