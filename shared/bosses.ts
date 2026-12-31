@@ -194,3 +194,48 @@ export function byBoss(tasks: DeviceTask[]): Map<string, string> {
   }
   return out;
 }
+
+// underBosses names the boss each task goes back to, by the task's key: one it gave away itself, or one that such a task
+// gave away in turn; for as long as there is one (decision 0293).
+export function underBosses(tasks: DeviceTask[]): Map<string, string> {
+  const out = byBoss(tasks);
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  for (const t of tasks) {
+    if (bossy(t)) continue;
+    const way: DeviceTask[] = [];
+    for (
+      let at: DeviceTask | undefined = t;
+      at && !bossy(at) && !way.includes(at);
+      at = byId.get(at.parent_task_id ?? '')
+    ) {
+      way.push(at);
+      const name = out.get(at.key);
+      if (name === undefined) continue;
+      for (const w of way) out.set(w.key, name);
+      break;
+    }
+  }
+  return out;
+}
+
+// onDevice is a boss with only what is done on that device: it is listed whichever one the user looks at (decision 0293).
+export function onDevice(
+  b: Boss,
+  device: string,
+  online: (device: string) => boolean,
+): Boss {
+  const there = (t: DeviceTask) => t.device === device;
+  const asking = b.asking.filter(there);
+  // It may ask for something itself, which is no row below it.
+  const itself = b.waiting - b.asking.length;
+  const work = b.work.filter(there);
+  return {
+    ...b,
+    talks: b.talks.filter(there),
+    under: b.under.filter(there),
+    work,
+    asking,
+    waiting: asking.length + (b.device === device ? itself : 0),
+    running: online(device) ? work.filter(atWork).length : 0,
+  };
+}

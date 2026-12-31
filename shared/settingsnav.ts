@@ -82,7 +82,7 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
         return '通知提醒、新任务的默认权限和任务列表。只影响这台设备。';
       return client === 'web'
         ? '通知提醒、怎么发送消息、新任务的默认权限和任务列表。只影响这个浏览器。'
-        : '通知提醒、怎么发送消息、新任务的默认权限、任务列表、对话和工作区的位置，以及这台电脑上的后台服务。';
+        : '通知提醒、怎么发送消息、新任务的默认权限、任务列表、对话和单独的文件夹放在哪里，以及这台电脑上的后台服务。';
     case 'appearance':
       if (client === 'phone')
         return '对话字号和背景。改了马上生效，只影响这台设备。';
@@ -206,7 +206,7 @@ const entries: {
   },
   {
     cat: 'general',
-    label: '工作区位置',
+    label: '单独的文件夹',
     words: '工作区 worktree 文件夹 目录 位置 路径 根目录 分支 git',
     on: ['desktop'],
   },
