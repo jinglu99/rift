@@ -551,7 +551,7 @@ func (m *Manager) cardText(c protocol.TaskCard, indent string) string {
 // category is kept apart.
 func (m *Manager) ownersTask(ctx context.Context, me kin, id string) (protocol.Task, error) {
 	if k, ok := m.kinship(id); !ok || !m.sees(me, k) {
-		return protocol.Task{}, &UserError{"没有这个任务，用 list_tasks 看看有哪些"}
+		return protocol.Task{}, &UserError{noTask + "，用 list_tasks 看看有哪些"}
 	}
 	return m.Task(ctx, id)
 }

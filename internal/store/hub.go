@@ -34,6 +34,16 @@ func (s *Store) Owes(ctx context.Context, id string) (bool, error) {
 	return n > 0, nil
 }
 
+// WordToCome is whether word on task id is still to reach another device, sent or not.
+func (s *Store) WordToCome(ctx context.Context, id string) (bool, error) {
+	var is bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM hub_owed WHERE task_id=?1)
+		OR EXISTS (SELECT 1 FROM hub_out WHERE json_extract(sender, '$.task_id')=?1)`, id).Scan(&is); err != nil {
+		return false, fmt.Errorf("look for word to come: %w", err)
+	}
+	return is, nil
+}
+
 // OwesSince is whether task id owes a report, and since when.
 func (s *Store) OwesSince(ctx context.Context, id string) (string, bool, error) {
 	var since string

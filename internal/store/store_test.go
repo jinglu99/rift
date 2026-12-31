@@ -724,6 +724,8 @@ func TestAClosedStoreReportsErrors(t *testing.T) {
 		"list queue":           func() error { _, err := s.Queue(ctx, "t_1"); return err },
 		"read queued":          func() error { _, err := s.Queued(ctx, "t_1", "q_1"); return err },
 		"edit queued":          func() error { return s.EditQueued(ctx, "t_1", "q_1", "x") },
+		"word to come":         func() error { _, err := s.WordToCome(ctx, "t_1"); return err },
+		"rest elsewhere":       func() error { return s.AwayRests(ctx, "t_1") },
 		"dequeue":              func() error { _, err := s.Dequeue(ctx, "t_1", "q_1"); return err },
 		"add side question":    func() error { _, err := s.AddSideQuestion(ctx, "t_1", "sq_1", "在吗"); return err },
 		"finish side question": func() error { return s.FinishSideQuestion(ctx, "sq_1", "在", "") },

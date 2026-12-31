@@ -73,6 +73,8 @@ type Info struct {
 	HandsTodos bool `json:"hands_todos,omitempty"`
 	// EditsRules means that the rules of its project groups can be read and written (decision 0283).
 	EditsRules bool `json:"edits_rules,omitempty"`
+	// TellsWork means that it says which tasks it was given it is still at (decision 0284).
+	TellsWork bool `json:"tells_work,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

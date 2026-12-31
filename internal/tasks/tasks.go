@@ -128,6 +128,8 @@ type Options struct {
 	// and LineRetry how often to try again what could not. AskGrace and AwayGrace are how long a task keeps its place while
 	// it waits for the user, or while its device is away (decision 0270).
 	LineEvery, LineRetry, AskGrace, AwayGrace time.Duration
+	// AwayRest is for how long an older device has to say that a task is over before it gives up its place (decision 0284).
+	AwayRest time.Duration
 	// ReadEvery is how often this device looks whether the user has read what is only there to be read, and ReadWait how
 	// long that has to be ago for it to go.
 	ReadEvery, ReadWait time.Duration
@@ -295,6 +297,12 @@ type Manager struct {
 	begun    map[string]time.Time
 	fails    map[string][]protocol.HandTask
 	wentOff  map[string]time.Time
+	// awayCall has other devices asked what they are still at. awayMu is held over notes of work they have: awayGiven goes
+	// up each time one gets more to do, oldLooks is what older ones said.
+	awayCall  chan struct{}
+	awayMu    sync.Mutex
+	awayGiven int
+	oldLooks  map[string]oldLook
 	// untold are the categories whose line stopped by itself while the user was not to be disturbed.
 	untold map[string]bool
 	// there are the devices that were online last.
@@ -525,7 +533,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.AutoIdle == 0 {
 		opt.AutoIdle = autoIdle
 	}
-	for d, usual := range map[*time.Duration]time.Duration{&opt.LineEvery: lineEvery, &opt.LineRetry: lineRetry, &opt.AskGrace: askGrace, &opt.AwayGrace: awayGrace, &opt.ReadEvery: readEvery, &opt.ReadWait: readWait, &opt.WaitShown: waitShown, &opt.WaitLong: waitLong} {
+	for d, usual := range map[*time.Duration]time.Duration{&opt.LineEvery: lineEvery, &opt.LineRetry: lineRetry, &opt.AskGrace: askGrace, &opt.AwayGrace: awayGrace, &opt.AwayRest: awayRest, &opt.ReadEvery: readEvery, &opt.ReadWait: readWait, &opt.WaitShown: waitShown, &opt.WaitLong: waitLong} {
 		if *d == 0 {
 			*d = usual
 		}
@@ -551,7 +559,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
 		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), arriving: map[string]bool{}, gone: loadLeft(opt.DataDir), board: board{doing: map[string]string{}},
-		lineCall: make(chan struct{}, 1), readCall: make(chan struct{}, 1), tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, untold: map[string]bool{}, agentTemp: claudeTempDirs()}
+		lineCall: make(chan struct{}, 1), readCall: make(chan struct{}, 1), awayCall: make(chan struct{}, 1), oldLooks: map[string]oldLook{}, tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, untold: map[string]bool{}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
 		return nil, err
@@ -684,6 +692,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	err = m.catchUp(ctx)
 	m.cleanWG.Go(func() { m.lineLoop(m.opt.LineEvery) })
 	m.cleanWG.Go(func() { m.readLoop(m.opt.ReadEvery) })
+	m.cleanWG.Go(func() { m.awayLoop(m.opt.LineEvery) })
 	return m, err
 }
 

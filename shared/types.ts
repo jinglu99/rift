@@ -807,6 +807,8 @@ export type Info = {
   hands_todos?: boolean;
   // The rules of its project groups can be read and written (decision 0283).
   edits_rules?: boolean;
+  // It says which tasks it was given it is still at (decision 0284).
+  tells_work?: boolean;
   hub?: boolean;
 };
 

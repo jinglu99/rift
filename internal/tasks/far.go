@@ -273,7 +273,7 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 		}
 	}
 	if req.Action == protocol.HubMessage && !ans.Held && !onlyTakesBack(req) {
-		if err := m.opt.Store.AwayBusy(ctx, id); err != nil {
+		if err := m.busyAway(ctx, id); err != nil {
 			return "", err
 		}
 	}
@@ -462,6 +462,11 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 	w := c.Caller
 	if device == "" || w.TaskID == "" || !w.Mode.Valid() {
 		return none, &UserError{"请求格式不对"}
+	}
+	if len(c.AtWork) > 0 {
+		// Before the rules of a boss: which of these are at work tells nothing else, and must not depend on them.
+		at, err := m.atWorkOf(ctx, c.AtWork)
+		return protocol.HubAnswer{AtWork: at}, err
 	}
 	// The device that asks hides only the keys it has itself.
 	c.Request = m.hideRequest(c.Request)
@@ -887,6 +892,7 @@ func (m *Manager) Seen(ctx context.Context) {
 	m.FollowProjects()
 	m.survey()
 	m.sendOut(ctx)
+	m.awaySoon()
 	if m.opt.Peers == nil || m.self() == "" {
 		return
 	}

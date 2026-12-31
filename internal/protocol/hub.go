@@ -288,6 +288,8 @@ type HubCall struct {
 	// Read only asks a device whose Info says that it settles how the user heard what came of these tasks, which its boss
 	// gave the device that calls.
 	Read []string `json:"read,omitempty"`
+	// AtWork only asks a device whose Info says it tells that which of these tasks it is still at (decision 0284).
+	AtWork []string `json:"at_work,omitempty"`
 	// Place is the project Request is about, for a device where it goes by another name.
 	Place *HubPlace `json:"place,omitempty"`
 	// Places are the projects a boss looks into the memories of.
@@ -330,6 +332,8 @@ type HubAnswer struct {
 	Projects []BossProject `json:"projects,omitempty"`
 	// Read answers HubCall.Read, without those nobody there knows anything of.
 	Read []ReadOf `json:"read,omitempty"`
+	// AtWork answers HubCall.AtWork with those that are.
+	AtWork []string `json:"at_work,omitempty"`
 	// Project is the project that would be made, or was. Taken says which one here already goes by its name.
 	Project *ProjectPlan `json:"project,omitempty"`
 	Taken   string       `json:"taken,omitempty"`

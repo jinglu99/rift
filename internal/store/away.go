@@ -14,7 +14,7 @@ import (
 // Away is work a task here gave to another device.
 type Away struct {
 	TaskID, ParentID, DeviceID, Title string
-	// Busy is until the last word on it has come back.
+	// Busy is until the last word on it has come back, or that device says that it is over.
 	Busy bool
 }
 
@@ -31,6 +31,14 @@ func (s *Store) PutAway(ctx context.Context, a Away) error {
 func (s *Store) AwayBusy(ctx context.Context, id string) error {
 	if _, err := s.db.ExecContext(ctx, `UPDATE hub_away SET busy=1 WHERE task_id=?`, id); err != nil {
 		return fmt.Errorf("note work given to another device: %w", err)
+	}
+	return nil
+}
+
+// AwayRests notes that a task on another device is at rest although no word of that came.
+func (s *Store) AwayRests(ctx context.Context, id string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE hub_away SET busy=0 WHERE task_id=?`, id); err != nil {
+		return fmt.Errorf("note work on another device is over: %w", err)
 	}
 	return nil
 }
