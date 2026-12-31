@@ -2586,27 +2586,27 @@
     },
     "list-unread.dc.html": {
       "x": 0,
-      "y": 35120,
+      "y": 29290,
       "w": 640,
       "h": 760,
-      "title": "头像上的数字是没看过的回复；总管下面先露 3 条，任务一行右边能一键收起",
-      "page": "desktop"
+      "title": "旧版 · 头像上的数字是没看过的回复；总管下面先露 3 条，任务一行右边能一键收起",
+      "page": "history"
     },
     "list-all.dc.html": {
       "x": 720,
-      "y": 35120,
+      "y": 29290,
       "w": 640,
       "h": 900,
-      "title": "点了「查看更多」：全都列出来，更早结束的去任务板看",
-      "page": "desktop"
+      "title": "旧版 · 点了「查看更多」：全都列出来，更早结束的去任务板看",
+      "page": "history"
     },
     "list-shut.dc.html": {
       "x": 1440,
-      "y": 35120,
+      "y": 29290,
       "w": 640,
       "h": 760,
-      "title": "一键全部收起：数字把单独聊的也算上，收起的地方有没看过的带蓝点",
-      "page": "desktop"
+      "title": "旧版 · 一键全部收起：数字把单独聊的也算上，收起的地方有没看过的带蓝点",
+      "page": "history"
     },
     "report-main.dc.html": {
       "x": 0,
@@ -2738,35 +2738,35 @@
     },
     "home-shut.dc.html": {
       "x": 0,
-      "y": 11745,
+      "y": 30390,
       "w": 390,
       "h": 844,
-      "title": "首页：总管派出去的默认收起，右上角一键全部展开",
-      "page": "mobile"
+      "title": "旧版 · 首页：总管派出去的默认收起，右上角一键全部展开",
+      "page": "history"
     },
     "home-unread.dc.html": {
       "x": 470,
-      "y": 11745,
+      "y": 30390,
       "w": 390,
       "h": 844,
-      "title": "头像上的数字是没看过的回复，收起时把单独聊的也算上",
-      "page": "mobile"
+      "title": "旧版 · 头像上的数字是没看过的回复，收起时把单独聊的也算上",
+      "page": "history"
     },
     "home-open.dc.html": {
       "x": 940,
-      "y": 11745,
+      "y": 30390,
       "w": 390,
       "h": 844,
-      "title": "展开一位总管：先露 3 条，单独聊有自己的数字",
-      "page": "mobile"
+      "title": "旧版 · 展开一位总管：先露 3 条，单独聊有自己的数字",
+      "page": "history"
     },
     "home-more.dc.html": {
       "x": 1410,
-      "y": 11745,
+      "y": 30390,
       "w": 390,
       "h": 844,
-      "title": "点了「查看更多」：其余的都列出来",
-      "page": "mobile"
+      "title": "旧版 · 点了「查看更多」：其余的都列出来",
+      "page": "history"
     },
     "report-phone.dc.html": {
       "x": 0,
@@ -3751,6 +3751,46 @@
       "h": 860,
       "title": "打 # 引用项目：列表、自选",
       "page": "mobile"
+    },
+    "pages-d-tasks.dc.html": {
+      "x": 0,
+      "y": 55654,
+      "w": 1280,
+      "h": 960,
+      "title": "“任务”页：最近、对话、项目；总管派的收成一行，点开就地展开",
+      "page": "desktop"
+    },
+    "pages-d-bosses.dc.html": {
+      "x": 1360,
+      "y": 55654,
+      "w": 1280,
+      "h": 960,
+      "title": "“总管”页：每位总管和它派出去的，写明项目、设备和等你做什么",
+      "page": "desktop"
+    },
+    "pages-d-place.dc.html": {
+      "x": 2720,
+      "y": 55654,
+      "w": 1280,
+      "h": 960,
+      "title": "在哪里做：点标题旁那一条，看文件夹和完整路径（网页版；电脑上多一项“在访达中打开”）",
+      "page": "desktop"
+    },
+    "pages-p-home.dc.html": {
+      "x": 0,
+      "y": 34773,
+      "w": 812,
+      "h": 867,
+      "title": "首页：左边“任务”，右边“总管”，点标题切换",
+      "page": "mobile"
+    },
+    "pages-p-given.dc.html": {
+      "x": 892,
+      "y": 34773,
+      "w": 390,
+      "h": 867,
+      "title": "点进项目：先列自己开的，总管派的收成一行，点开就地展开",
+      "page": "mobile"
     }
   },
   "order": [
@@ -4217,6 +4257,11 @@
     "gone-desktop.dc.html",
     "quiet-desktop.dc.html",
     "quiet-phone.dc.html",
+    "pages-d-tasks.dc.html",
+    "pages-d-bosses.dc.html",
+    "pages-d-place.dc.html",
+    "pages-p-home.dc.html",
+    "pages-p-given.dc.html",
     "refer-desktop.dc.html",
     "refer-phone.dc.html"
   ],
@@ -4870,11 +4915,11 @@
     "fold-m": {
       "kind": "section",
       "x": -40,
-      "y": 11705,
+      "y": 30350,
       "w": 1880,
       "h": 924,
-      "name": "首页：一键收起或展开、「查看更多」和未读数（决策 0227、0235、0237）",
-      "page": "mobile"
+      "name": "旧版手机首页：总管排在项目上面（已分成“任务”“总管”两页，决策 0293）",
+      "page": "history"
     },
     "beside-d": {
       "kind": "section",
@@ -4942,11 +4987,11 @@
     "list-d": {
       "kind": "section",
       "x": -40,
-      "y": 35080,
+      "y": 29250,
       "w": 2160,
       "h": 980,
-      "name": "总管的未读数、列表一键收起和「查看更多」（决策 0235、0237）",
-      "page": "desktop"
+      "name": "旧版左侧栏：总管和项目排成一列（已分成“任务”“总管”两页，决策 0293）",
+      "page": "history"
     },
     "report-d": {
       "kind": "section",
@@ -5279,6 +5324,24 @@
       "w": 1378,
       "h": 940,
       "name": "总管的对话：不用你管的合成一行（决策 0290）",
+      "page": "mobile"
+    },
+    "g-pages-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 55614,
+      "w": 4080,
+      "h": 1040,
+      "name": "左侧栏分“任务”“总管”两页，看在哪里做（决策 0293）",
+      "page": "desktop"
+    },
+    "g-pages-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 34733,
+      "w": 1362,
+      "h": 947,
+      "name": "首页分“任务”“总管”两页，总管派的收成一行（决策 0293）",
       "page": "mobile"
     },
     "g-refer-d": {
