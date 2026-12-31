@@ -128,7 +128,9 @@ const appWindow = (
   } else {
     void win.loadFile(
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
-      { hash },
+      {
+        hash,
+      },
     );
   }
   return win;
@@ -687,7 +689,10 @@ app.whenReady().then(() => {
     upload: async (name, data) => {
       const r = await riftdUpload<AttachmentRef>(
         routes.attachmentUpload(device, id),
-        { name, data: Buffer.from(data) },
+        {
+          name,
+          data: Buffer.from(data),
+        },
       );
       return r.ok
         ? { ok: true, ref: r.data }
@@ -742,7 +747,11 @@ app.whenReady().then(() => {
       if (bad) return { ok: false, status: 400, error: bad } as const;
       const r = await riftdUpload<AttachmentRef>(
         routes.attachmentUpload(device, id),
-        { name, mime: mime || undefined, data: buf },
+        {
+          name,
+          mime: mime || undefined,
+          data: buf,
+        },
       );
       if (!r.ok && r.status === 404) {
         return {
@@ -957,8 +966,8 @@ app.whenReady().then(() => {
   );
   ipcMain.handle(
     'riftd:cleanable',
-    (_e, device: string, id: string, match?: boolean) =>
-      call(routes.cleanable(device, id, match)),
+    (_e, device: string, id: string, match?: boolean, since?: number) =>
+      call(routes.cleanable(device, id, match, since)),
   );
   ipcMain.handle(
     'riftd:clean-tasks',

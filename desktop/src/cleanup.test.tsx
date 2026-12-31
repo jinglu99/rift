@@ -4,6 +4,7 @@ import { ownDevices } from '../../shared/bosspage';
 import {
   askRows,
   askText,
+  checked,
   cleanedRows,
   cleaners,
   type CleanRow,
@@ -166,6 +167,44 @@ describe('cleaning up', () => {
         ...stillPicked(new Map(), new Set(), before, firstPicked(before)),
       ].sort(),
     ).toEqual(['desk/ready', 'desk/unpicked']);
+  });
+
+  it('leaves alone what is not looked into yet', () => {
+    const rows = (...items: CleanItem[]) =>
+      cleanRows([{ own: at('desk'), list: { items, records: [] } }]);
+    const early = rows(item('a', 'checking'), item('b', 'ready'));
+    expect(checked(early).map((r) => r.key)).toEqual(['desk/b']);
+    expect([...firstPicked(early)]).toEqual(['desk/b']);
+    const known = new Map(checked(early).map((r) => [r.key, r]));
+    // The user took b out; a comes as if it had just been listed.
+    const late = rows(
+      item('a', 'ready'),
+      item('b', 'ready'),
+      item('c', 'careful', { loses: ['草稿.md'] }),
+    );
+    expect([...stillPicked(known, new Set(), late, firstPicked(late))]).toEqual(
+      ['desk/a'],
+    );
+    // Looked into again, it keeps what they said of it.
+    const again = rows(item('a', 'checking'), item('b', 'checking'));
+    expect([
+      ...stillPicked(known, new Set(['desk/b']), again, firstPicked(again)),
+    ]).toEqual(['desk/b']);
+  });
+
+  it('says what is not measured yet instead of guessing', () => {
+    const row = (over: Partial<CleanItem>): CleanRow => ({
+      key: 'desk/a',
+      own: at('desk'),
+      item: item('a', 'ready', { folder: '/w/a', ...over }),
+    });
+    expect(rowMeta(row({ sizing: true }), false, now)).toContain('大小还在算');
+    expect(rowMeta(row({ state: 'checking', sizing: true }), false, now)).toBe(
+      '2 小时前结束',
+    );
+    expect(pickedText([row({ bytes: 3 << 20 }), row({ sizing: true })])).toBe(
+      '已选 2 个，能腾出约 3 MB，还有 1 个的大小在算',
+    );
   });
 
   it('leaves out what the user took out once others were cleaned', () => {

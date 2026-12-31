@@ -1416,7 +1416,13 @@ export type CleanMoreChange = {
 
 // ready loses nothing; open loses nothing either, but the user may not be done with it; careful has what is not merged or
 // would be gone for good; busy cannot be cleaned now.
-export type CleanState = 'ready' | 'open' | 'careful' | 'busy';
+export type CleanState =
+  | 'ready'
+  | 'open'
+  | 'careful'
+  | 'busy'
+  // Not known yet: its folder is being looked into, or waits for that.
+  | 'checking';
 
 // One finished task of a boss.
 export type CleanItem = {
@@ -1446,7 +1452,9 @@ export type CleanItem = {
   seen: string;
 };
 
+// since goes back with the next question, which goes on from there; older devices answer once all is looked into.
 export type CleanList = {
+  since?: number;
   items: CleanItem[];
   records: CleanRecord[];
 };

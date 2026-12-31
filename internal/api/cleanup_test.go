@@ -51,7 +51,10 @@ func TestOnlyTheOwnerCleans(t *testing.T) {
 	}{
 		{"GET", "/v1/categories/work/cleanup", "", 200},
 		{"GET", "/v1/categories/work/cleanup?match=1", "", 200},
+		{"GET", "/v1/categories/work/cleanup?live=1", "", 200},
+		{"GET", "/v1/categories/work/cleanup?live=1&match=1&since=17", "", 200},
 		{"GET", "/v1/categories/nope/cleanup", "", 404},
+		{"GET", "/v1/categories/nope/cleanup?live=1", "", 404},
 		{"POST", "/v1/categories/work/cleanup", `{"tasks":[{"task_id":"t_1","lose":true}]}`, 200},
 		{"POST", "/v1/categories/work/cleanup", `{"tasks":7}`, 400},
 		{"POST", "/v1/categories/work/cleanup/clean_1/restore", "", 400},
