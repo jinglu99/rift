@@ -981,8 +981,10 @@ export type MessageFrom = {
   // The conversation that had asked for what this tells of, when another stands in for it.
   asked_by?: string;
   // Whose turn it is now by the board of the device this comes from; missing when that is not known (decision 0289).
-  next?: 'boss' | 'user';
+  next?: NextTurn;
 };
+
+export type NextTurn = 'boss' | 'user';
 
 // A conversation that is to hear what comes of a turn, and its device when that is another one than where this is read.
 export type Asker = {
@@ -1027,6 +1029,7 @@ export type HubAction =
   | 'stop'
   | 'status'
   | 'ways'
+  | 'tell'
   | 'ask'
   | 'claim'
   | 'release'
@@ -1049,6 +1052,8 @@ export type AgentHubRequest = {
   task_id?: string;
   query?: string;
   project?: string;
+  // What the user is to be told for: decide, stuck or asked (decision 0289).
+  why?: TurnWord;
   text?: string;
   // A boss's message is said into the turn that is going on; what it wrote before and was not seen yet is taken back.
   steer?: boolean;

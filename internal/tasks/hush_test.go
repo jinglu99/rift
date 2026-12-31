@@ -78,7 +78,8 @@ func TestWhatDoesNotDisturbTheUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, x := range all {
-		if x.Hushed != (x.ID == job.ID) {
+		// What its boss makes of that may be nothing for the user either (decision 0289).
+		if x.Hushed != (x.ID == job.ID || x.Passing) {
 			t.Errorf("%s in the list: %v", x.Title, x.Hushed)
 		}
 	}

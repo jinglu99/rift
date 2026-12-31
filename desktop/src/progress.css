@@ -1,5 +1,6 @@
 /* What a boss does that asks nothing of the user: one line between two messages, kept up in place (decision 0289). */
 .progress {
+  container-type: inline-size;
   margin: 4px 0 16px;
   border-radius: 10px;
   background: var(--color-code);
@@ -53,15 +54,16 @@
 }
 .progress-t {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 12px;
+  gap: 2px 12px;
   padding: 6px 0;
 }
 .progress-t > time {
   min-width: 36px;
 }
 .progress-t > button:not(.go-task) {
-  flex: 1;
+  flex: 1 1 110px;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -79,8 +81,26 @@
   height: 20px;
 }
 .progress-all {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   margin-left: -24px;
-  padding: 4px 14px 8px;
+  padding: 4px 14px 12px;
+}
+.progress-all .fromcard {
+  margin: 0 -14px;
+}
+/* Beside an open sidebar in a narrow window. */
+@container (max-width: 300px) {
+  .progress-h time {
+    display: none;
+  }
+  .progress ol {
+    padding-left: 14px;
+  }
+  .progress-all {
+    margin-left: 0;
+  }
 }
 
 /* Why the user hears of what a boss says of its own accord, in place of its face. */

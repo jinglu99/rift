@@ -384,9 +384,9 @@ test('the page beside a boss says what waits, and does what the user clicks', as
     page,
     '[[rift start_task {"text":"[[edit login.go package x]]","title":"修好登录","project":"proj"}]]',
   );
-  await expect(page.getByRole('button', { name: /这一轮做完了$/ })).toBeVisible(
-    { timeout: 20_000 },
-  );
+  await expect(page.getByRole('button', { name: /^进展/ })).toBeVisible({
+    timeout: 20_000,
+  });
   // It changed code, which the boss has yet to check: that is nothing for the user, and nothing goes on.
   await expect(note).toHaveText('1 件已完成，等检查');
   const end = beside.getByRole('button', { name: '结束：修好登录' });
@@ -1210,9 +1210,10 @@ test('the work below a boss begins with three, and one button folds the whole li
       page,
       `[[rift start_task {"text":"第${n}件","project":"proj","off_board":true}]]`,
     );
-    await expect(
-      page.getByRole('button', { name: `「第${n}件」这一轮做完了` }),
-    ).toBeVisible({ timeout: 20_000 });
+    // One line each time, as the user writes in between.
+    await expect(page.getByRole('button', { name: /^进展/ })).toHaveCount(n, {
+      timeout: 20_000,
+    });
   }
   // The last one first, whatever they are at.
   await expect(under).toHaveText([/第4件/, /第3件/, /第2件/]);
@@ -1226,9 +1227,10 @@ test('the work below a boss begins with three, and one button folds the whole li
       page,
       `[[rift start_task {"text":"第${n}件","project":"proj","off_board":true}]]`,
     );
-    await expect(
-      page.getByRole('button', { name: `「第${n}件」这一轮做完了` }),
-    ).toBeVisible({ timeout: 20_000 });
+    // One line each time, as the user writes in between.
+    await expect(page.getByRole('button', { name: /^进展/ })).toHaveCount(n, {
+      timeout: 20_000,
+    });
   }
   await expect(under).toHaveText([/第7件/, /第6件/, /第5件/], {
     timeout: 20_000,
