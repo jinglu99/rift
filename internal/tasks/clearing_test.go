@@ -326,7 +326,7 @@ func TestWhatStaysWhenTheBoardIsCleared(t *testing.T) {
 		"a repeat whose task failed": {make: begun, before: status(protocol.TaskError, "断了"), why: "出错"},
 		"its task was stopped":       {make: read, before: status(protocol.TaskInterrupted, ""), why: "停在半路"},
 		"its task asks for a yes":    {make: read, before: status(protocol.TaskWaiting, ""), why: "等用户批准"},
-		"its task is at it":          {make: begun, before: status(protocol.TaskRunning, ""), why: "还在做"},
+		"its task is at it":          {make: begun, before: status(protocol.TaskRunning, ""), why: "还没做完"},
 		"its task is stuck": {make: read, before: func(t *testing.T, s *stage) {
 			_, _ = s.st.SetCard(context.Background(), s.x.TaskID, protocol.TaskCard{Blocked: "没有账号"})
 		}, why: "卡住"},
