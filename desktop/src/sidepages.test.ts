@@ -5,11 +5,13 @@ import { bossWork } from '../../shared/bosswork';
 import { freshSeen } from '../../shared/seen';
 import {
   aboutRows,
+  allTold,
   asSidePage,
   givenLine,
   givenNote,
   pageMarks,
   pageOf,
+  turnTo,
 } from '../../shared/sidepages';
 import type { DeviceTask } from '../../shared/state';
 import type { Task, Todo } from '../../shared/types';
@@ -96,6 +98,28 @@ describe('the page a task is on', () => {
       'tasks',
       'tasks',
     ]);
+  });
+});
+
+describe('turning to a task that was opened', () => {
+  const told = (marked: Record<string, number>, order = ['', 'box', 'away']) =>
+    allTold(order, online, marked);
+  it('is known once every device that is there has told its tasks', () => {
+    expect(told({ '': 0 })).toBe(false);
+    // One that is away tells nothing, and is not waited for.
+    expect(told({ '': 0, box: 2 })).toBe(true);
+    expect(told({}, [])).toBe(false);
+  });
+
+  it('waits only where another device may still say otherwise', () => {
+    const job = given('job', { on: 'box' });
+    expect(turnTo(job, listed([job]), false)).toBe(undefined);
+    expect(turnTo(job, listed([job]), true)).toBe('tasks');
+    expect(turnTo(job, listed([boss(), job]), false)).toBe('bosses');
+    const talk = t('talk', { role: 'boss_chat', category_id: 'work' });
+    expect(turnTo(talk, listed([talk]), false)).toBe(undefined);
+    // Nobody gave this away.
+    expect(turnTo(t('mine'), [], false)).toBe('tasks');
   });
 });
 

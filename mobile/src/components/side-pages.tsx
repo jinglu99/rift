@@ -1,13 +1,23 @@
 import {
+  allTold,
   markText,
   type PageMark,
   pageMarks,
-  pageOf,
   type SidePage,
   sidePages,
+  turnTo,
 } from '@shared/sidepages';
+import { taskKey } from '@shared/state';
+import { useRootNavigationState } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { BossRows, useBossesOn } from '@/components/bosses';
@@ -64,7 +74,10 @@ export function PageTitles(props: {
             accessibilityLabel={mark ? `${name}，${markText[mark]}` : name}
             accessibilityState={{ selected: on }}
             hitSlop={{ left: 8, right: 8 }}
-            onPress={() => turnPage(page)}
+            onPress={() => {
+              drop(DUE);
+              turnPage(page);
+            }}
             style={({ pressed }) => [
               styles.title,
               { opacity: pressed ? 0.5 : 1 },
@@ -91,22 +104,66 @@ export function PageTitles(props: {
   );
 }
 
+// The task the page is still to be turned to. Once the user turns it themselves it stays as they have it.
+const DUE = 'home.due';
+
+// useOpening is different each time a task is opened, also one that is open already: by its page, a new one of which is
+// put over the others, and by a link such as that of a notification, which only names the page that is there.
+function useOpening(task: string | undefined): string {
+  const [links, setLinks] = useState(0);
+  useEffect(() => {
+    if (!task) return;
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      const [area, device, id] = url.split(/[?#]/)[0].split('/').slice(-3);
+      // Neither has anything in it that a link would write another way.
+      if (area === 'task' && taskKey(device, id) === task)
+        setLinks((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, [task]);
+  return `${pageKey(useRootNavigationState())} ${links}`;
+}
+
+type Level = {
+  index?: number;
+  routes: { name: string; key?: string; state?: unknown }[];
+};
+
+// pageKey is the page that shows in the columns, whatever lies over all of them.
+function pageKey(level: Level | undefined): string {
+  for (const r of level?.routes ?? []) {
+    const inside = r.state as Level | undefined;
+    if (r.name === '(main)')
+      return (
+        inside?.routes[inside.index ?? inside.routes.length - 1]?.key ?? ''
+      );
+    const found = pageKey(inside);
+    if (found) return found;
+  }
+  return '';
+}
+
 // TurnPage turns to the page of the task that was opened from anywhere but the list itself, so that it is found there.
 // It stands where it is there on every page, as the list is not.
 export function TurnPage({ task }: { task: string | undefined }) {
-  const { state, turnPage } = useTaskStore();
+  const { state, devices, order, deviceOnline, turnPage } = useTaskStore();
   const bosses = useBossesOn(undefined);
-  const latest = useRef({ state, bosses, turnPage });
-  latest.current = { state, bosses, turnPage };
-  // Its device may only now be telling of it.
-  const there = !!task && !!state.tasks[task];
+  const opening = useOpening(task);
   useEffect(() => {
-    if (!task || !there) return;
-    const inList = peekKept<string>(OPENED) === task;
+    keep(DUE, peekKept<string>(OPENED) === task ? undefined : task);
     drop(OPENED);
-    const { state, bosses, turnPage } = latest.current;
-    if (!inList) turnPage(pageOf(state.tasks[task], bosses));
-  }, [task, there]);
+  }, [task, opening]);
+  const open = task ? state.tasks[task] : undefined;
+  const told = devices !== null && allTold(order, deviceOnline, state.marked);
+  const latest = useRef(turnPage);
+  latest.current = turnPage;
+  useEffect(() => {
+    if (!open || peekKept<string>(DUE) !== open.key) return;
+    const to = turnTo(open, bosses, told);
+    if (!to) return;
+    drop(DUE);
+    latest.current(to);
+  }, [opening, open, bosses, told]);
   return null;
 }
 
