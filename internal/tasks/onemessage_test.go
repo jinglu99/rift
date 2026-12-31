@@ -17,9 +17,20 @@ func (h *hubEnv) apartTo(t *testing.T, id, text string) string {
 	return h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: id, Text: text, Apart: true})
 }
 
+// handedOver waits until what a task was just given is out of its queue too: the conversation has it a moment earlier.
+func (h *hubEnv) handedOver(t *testing.T, id string) {
+	t.Helper()
+	x, err := h.m.lock(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.mu.Unlock()
+}
+
 // handedBack has by write to a task and expects to be handed back what it wrote before.
 func (h *hubEnv) handedBack(t *testing.T, by string, req protocol.AgentHubRequest, says ...string) {
 	t.Helper()
+	h.handedOver(t, req.TaskID)
 	before := queuedTexts(t, h.env, req.TaskID)
 	req.Action = protocol.HubMessage
 	out, err := h.call(by, req)
@@ -34,6 +45,7 @@ func (h *hubEnv) handedBack(t *testing.T, by string, req protocol.AgentHubReques
 
 func (h *hubEnv) lines(t *testing.T, id string) []string {
 	t.Helper()
+	h.handedOver(t, id)
 	got := queuedTexts(t, h.env, id)
 	for i := range got {
 		got[i] = got[i][strings.LastIndex(got[i], "\n")+1:]
