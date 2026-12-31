@@ -156,13 +156,29 @@ func TestWhatChangedBeforeItsTurnStays(t *testing.T) {
 			}
 		},
 		"another commit, merged as well": func(t *testing.T, x protocol.Task) { d.commit(t, x, x.Branch+"-more.txt"); d.merge(t, x) },
-		"a terminal":                     func(t *testing.T, x protocol.Task) { terms.open.Store(x.ID, true) },
+		// The list cannot tell; whoever deletes it can.
+		"a file of the same size and time": func(t *testing.T, x protocol.Task) {
+			p := filepath.Join(x.Workdir, "local", "copy.md")
+			fi, err := os.Stat(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, p, "乙")
+			if err := os.Chtimes(p, fi.ModTime(), fi.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a terminal": func(t *testing.T, x protocol.Task) { terms.open.Store(x.ID, true) },
 		"more would be lost than they saw": func(t *testing.T, x protocol.Task) {
 			putFile(t, filepath.Join(x.Workdir, "careful.txt"), "写了更多")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			x, before := d.over(t, "x"+randHex(4)), d.over(t, "y"+randHex(4))
+			// The project's folder has the same, so that it is no loss.
+			for _, dir := range []string{d.app, x.Workdir} {
+				putFile(t, filepath.Join(dir, "local", "copy.md"), "甲")
+			}
 			p := protocol.CleanPick{TaskID: x.ID, Seen: d.item(t, x.ID).Seen}
 			if strings.HasPrefix(name, "more") {
 				putFile(t, filepath.Join(x.Workdir, "careful.txt"), "写了")
