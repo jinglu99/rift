@@ -76,10 +76,10 @@ func notesOf(queue []protocol.QueuedMessage, sender string) []protocol.QueuedMes
 	})
 }
 
-// merged is what of notes goes on in the one message that takes their place: the user's words, the images and whether
-// the sender hears what comes of it.
-func merged(notes []protocol.QueuedMessage, said []string, refs []protocol.AttachmentRef) ([]string, []protocol.AttachmentRef, bool) {
-	words, all, asks := []string{}, []protocol.AttachmentRef(nil), false
+// merged is what of notes goes on in the one message that takes their place: the user's words and the
+// images.
+func merged(notes []protocol.QueuedMessage, said []string, refs []protocol.AttachmentRef) ([]string, []protocol.AttachmentRef) {
+	words, all := []string{}, []protocol.AttachmentRef(nil)
 	add := func(list []string) {
 		for _, s := range list {
 			if !slices.Contains(words, s) {
@@ -90,7 +90,7 @@ func merged(notes []protocol.QueuedMessage, said []string, refs []protocol.Attac
 	for _, q := range notes {
 		old, _ := partsOf(q)
 		add(old)
-		all, asks = append(all, q.Attachments...), asks || q.From[0].Asks
+		all = append(all, q.Attachments...)
 	}
 	add(said)
 	var once []protocol.AttachmentRef
@@ -99,7 +99,7 @@ func merged(notes []protocol.QueuedMessage, said []string, refs []protocol.Attac
 			once = append(once, r)
 		}
 	}
-	return words, once, asks
+	return words, once
 }
 
 // missed is what became, without sender knowing, of what it takes to be waiting for a task with this queue. Caller holds

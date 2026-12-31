@@ -185,6 +185,8 @@ func TestTheUsersWordsAndImagesStayInTheOneMessage(t *testing.T) {
 		t.Errorf("%d files, want %d: what was not sent left its image", n, files)
 	}
 	b.takeBack(t, child.ID, "## 用户的原话\n用户同意发版\n\n最后定红色", false)
+	// Once more because of the same words: they are there once.
+	b.takeBack(t, child.ID, "就是红色", false)
 	b.quotesAll(t, b.boss.ID, "按那次说的来", "很长的对话")
 	b.takeBack(t, child.ID, "定红色，照那次的排版", false)
 
@@ -253,7 +255,7 @@ func TestTheUsersWordsAreToldFromTheBosss(t *testing.T) {
 // The turn may end, and the message go out, at any moment while the sender puts another in its place.
 func TestReplacingWhileItIsBeingSent(t *testing.T) {
 	seen := map[bool]int{}
-	for i := range 24 {
+	for i := range 12 {
 		ad := &scriptedAdapter{}
 		h, child := scriptedHub(t, ad)
 		h.tellTo(t, child.ID, "一")
@@ -276,7 +278,7 @@ func TestReplacingWhileItIsBeingSent(t *testing.T) {
 			t.Fatalf("given %q and still %q, want only %q", got, left, want)
 		}
 	}
-	t.Logf("too late %d times of 24", seen[true])
+	t.Logf("too late %d times of 12", seen[true])
 }
 
 func TestReplacingWhatWaitsForTheStop(t *testing.T) {

@@ -20,7 +20,7 @@ func (m *Manager) takeBack(ctx context.Context, o *task, who store.Stop, notes [
 	if len(notes) == 0 {
 		return "没有可撤回的：你之前发的已经不在排队了。", nil
 	}
-	said, _, _ := merged(notes, nil, nil)
+	said, _ := merged(notes, nil, nil)
 	for _, q := range notes {
 		if err := m.withdraw(ctx, o, q.ID); err != nil {
 			return "", err

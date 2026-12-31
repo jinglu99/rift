@@ -1094,9 +1094,9 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 	if said != "" {
 		words = []string{clipped(said, saidLen)}
 	}
-	words, images, asked := merged(notes, words, images)
+	words, images = merged(notes, words, images)
 	body := noteBody(from, words, text+alongside(text, images))
-	sender := protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device, Asks: asks || asked, Boss: me.bossy(), Said: words}
+	sender := protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device, Asks: asks, Boss: me.bossy(), Said: words}
 	put := func() (string, error) { return m.place(ctx, o, notes, sender, body, images) }
 	if into {
 		answer, err = m.interject(ctx, o, from.ID, put)
