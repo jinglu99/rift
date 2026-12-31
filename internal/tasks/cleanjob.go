@@ -218,6 +218,9 @@ func (m *Manager) agreed(p protocol.CleanPick, was *judged) func(judged, protoco
 		case was != nil && j.movedOn(*was):
 			return leftMoved
 		case s == protocol.CleanCareful && !p.Lose:
+			if was != nil {
+				return "你勾了以后，里面多了没合并或没提交的改动，先留着：" + lossesOf(j)
+			}
 			return "里面有没合并或没提交的改动，要单独勾选才清：" + lossesOf(j)
 		case p.Seen != j.mark && (s == protocol.CleanCareful || was != nil && p.Seen != ""):
 			return "里面的改动和你刚才看到的不一样了，看一下最新的再清"

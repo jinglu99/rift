@@ -299,6 +299,7 @@ test('what the user agreed to is what is cleaned, whatever devices come and go m
   });
   await page.route('**/web/api/v1/devices/rack/**', async (route) => {
     const url = route.request().url();
+    if (url.endsWith('job=1')) return route.fulfill({ json: {} });
     if (/\/cleanup(\?|$)/.test(url)) {
       looks++;
       const items = [
@@ -416,7 +417,11 @@ test('what is done is listed at once, and each can be picked as soon as it is lo
   const asked: (string | null)[] = [];
   await page.route('**/v1/categories/*/cleanup*', async (route) => {
     const url = new URL(route.request().url());
-    if (route.request().method() !== 'GET' || url.pathname.includes('/slow/'))
+    if (
+      route.request().method() !== 'GET' ||
+      url.searchParams.has('job') ||
+      url.pathname.includes('/slow/')
+    )
       return route.fallback();
     asked.push(url.searchParams.get('since'));
     const response = await route.fetch();
