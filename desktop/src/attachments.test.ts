@@ -17,6 +17,7 @@ import {
 } from '../../shared/attachments';
 import {
   attachmentLimit,
+  HeldFiles,
   defaultClipboardName,
   extractClipboardFiles,
   extractDroppedFiles,
@@ -282,6 +283,26 @@ function pickIO(
 
 describe('uploadPicked', () => {
   const hello = new TextEncoder().encode('hello');
+
+  it('keeps what got there to send it elsewhere, without telling where the file is', async () => {
+    const { io } = pickIO({ '/dir/a.txt': { data: hello } });
+    const held = new HeldFiles<{ path: string; name: string }>(2);
+    const out = await uploadPicked(
+      [
+        { path: '/dir/a.txt', name: 'a.txt' },
+        { path: '/dir/none.txt', name: 'none.txt' },
+      ],
+      5,
+      { ...io, hold: (f) => held.hold(f) },
+    );
+    expect(out.uploaded).toHaveLength(1);
+    const { held: id = '' } = out.uploaded[0];
+    expect(id).not.toContain('/dir');
+    expect(held.get(id)).toEqual({ path: '/dir/a.txt', name: 'a.txt' });
+    held.hold({ path: '/b', name: 'b' });
+    held.hold({ path: '/c', name: 'c' });
+    expect(held.get(id)).toBeUndefined();
+  });
 
   it('reports a message that has no room left and uploads nothing', async () => {
     const { io, uploads } = pickIO({});

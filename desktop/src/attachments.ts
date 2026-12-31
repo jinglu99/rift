@@ -41,6 +41,8 @@ export type PickedFilesIO = {
   stat(path: string): Promise<{ size: number; isFile: boolean } | null>;
   read(path: string): Promise<Uint8Array | null>;
   upload(name: string, data: Uint8Array): Promise<PickedUpload>;
+  // Keeps the file so that it can be sent to another device later, and says what it goes by.
+  hold?(file: { path: string; name: string }): string;
 };
 
 export type PickedOutcome = {
@@ -99,6 +101,7 @@ export async function uploadPicked(
     }
     out.uploaded.push({
       ref: r.ref,
+      ...(io.hold ? { held: io.hold(file) } : {}),
       preview:
         r.ref.kind === 'image'
           ? `data:${r.ref.mime};base64,${toBase64(data)}`
@@ -107,6 +110,28 @@ export async function uploadPicked(
   }
   return out;
 }
+
+/** What the user picked in a dialog, for sending it once more: the page knows it by a name only, never by its path. */
+export class HeldFiles<T> {
+  private readonly all = new Map<string, T>();
+  private n = 0;
+
+  constructor(private readonly most = 200) {}
+
+  hold(file: T): string {
+    const id = `held-${++this.n}`;
+    this.all.set(id, file);
+    const oldest = this.all.keys().next().value;
+    if (this.all.size > this.most && oldest) this.all.delete(oldest);
+    return id;
+  }
+
+  get(id: string): T | undefined {
+    return this.all.get(id);
+  }
+}
+
+export const NOT_HELD = '读不到这个文件了，请移除后重新添加';
 
 export function extractClipboardFiles(dt: DataTransfer | null): File[] {
   if (!dt) return [];

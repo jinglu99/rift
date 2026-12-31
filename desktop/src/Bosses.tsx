@@ -674,9 +674,11 @@ export function Whom(props: {
   bosses: Boss[];
   value: string;
   deviceName: (device: string) => string;
+  // Whether a device can be reached; a boss on another one shows, and stays when it was chosen, but cannot be picked.
+  online: (device: string) => boolean;
   onPick: (key: string) => void;
 }) {
-  const { bosses } = props;
+  const { bosses, online } = props;
   return (
     <div className="whom" role="radiogroup" aria-label="和谁聊">
       {bosses.map((b) => (
@@ -684,20 +686,24 @@ export function Whom(props: {
           key={b.key}
           role="radio"
           aria-checked={props.value === b.key}
+          className={online(b.device) ? undefined : 'away'}
+          disabled={!online(b.device) && props.value !== b.key}
           onClick={() => props.onPick(b.key)}
         >
           <Face name={b.name} avatar={b.avatar} />
           <b>
             {b.name}
             <small>
-              {b.title}
-              {bosses.some((o) => o !== b && o.name === b.name) &&
+              {online(b.device) ? b.title : '离线'}
+              {online(b.device) &&
+                bosses.some((o) => o !== b && o.name === b.name) &&
                 ` · ${props.deviceName(b.device)}`}
             </small>
           </b>
           <p>
-            接着上次说，
-            {b.title ? `它来安排${b.title}的事` : '说定了它就派活'}
+            {online(b.device)
+              ? `接着上次说，${b.title ? `它来安排${b.title}的事` : '说定了它就派活'}`
+              : `在「${props.deviceName(b.device)}」上`}
           </p>
         </button>
       ))}

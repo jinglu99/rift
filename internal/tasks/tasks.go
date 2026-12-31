@@ -997,6 +997,12 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 
 // CreateAs creates a task on behalf of by; a shared user may only use the directories shared with them.
 func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateTaskRequest) (protocol.Task, error) {
+	// What the first of two has used up, such as its files and its branch, would look like a mistake in the second.
+	if saw, err := m.opt.Store.SawClientMsg(ctx, "", req.ClientMsgID); err != nil {
+		return protocol.Task{}, err
+	} else if saw && req.TodoDeviceID == "" {
+		return protocol.Task{}, ErrDuplicate
+	}
 	if req.TodoID == "" {
 		return m.create(ctx, by, req, lineage{})
 	}

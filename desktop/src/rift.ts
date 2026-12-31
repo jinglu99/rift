@@ -366,6 +366,12 @@ export type Rift = {
     id: string,
     maxCount: number,
   ): Promise<{ uploaded: UploadedAttachment[]; errors: string[] } | null>;
+  // Uploads a file picked before once more, to where the message goes now.
+  uploadAgain(
+    device: string,
+    id: string,
+    held: string,
+  ): Promise<Reply<AttachmentRef>>;
   // Uploads pasted or dropped bytes to task id (or staging when id is '').
   uploadAttachment(
     device: string,

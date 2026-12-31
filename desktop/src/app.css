@@ -2154,6 +2154,10 @@ span.held.held {
 button.pick {
   cursor: pointer;
 }
+.pick.away {
+  border: 1px dashed var(--color-border-strong);
+  color: var(--color-ink-3);
+}
 .pick.on {
   background: var(--color-fill);
   color: var(--color-ink);
@@ -4481,6 +4485,15 @@ button.dch > svg:last-child {
 }
 .att-chip.err .att-sub {
   color: var(--color-error);
+}
+.att-again {
+  flex: none;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font: 600 12px/20px var(--font-sans);
+  color: var(--color-ink);
+  cursor: pointer;
 }
 .att-rm {
   display: grid;

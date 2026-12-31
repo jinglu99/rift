@@ -1,12 +1,9 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import type { Boss } from '../../shared/bosses';
-import {
-  canSendMessage,
-  hasUploading,
-  readyAttachmentIds,
-} from '../../shared/attachments';
+import { canSendMessage, hasUploading } from '../../shared/attachments';
+import { type Asked, unheard, unsentFiles } from '../../shared/newaway';
 import { joinMessage, messageProblem } from '../../shared/pasted';
-import { DraftStrip, useDraftAttachments } from './AttachmentViews';
+import { type DraftFiles, DraftStrip } from './AttachmentViews';
 import { Icon } from './Icon';
 import { PastedStrip, pasteInto, typed } from './Pasted';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
@@ -21,42 +18,44 @@ export function TalkBox(props: {
   // The long texts pasted into it.
   pastes: string[];
   onPastes: (to: string[] | ((all: string[]) => string[])) => void;
-  // How many files are with it.
-  onFiles: (n: number) => void;
+  att: DraftFiles;
+  error: string;
+  onError: (e: string) => void;
+  // It cannot be said now, as the page says over it.
+  held: boolean;
+  // The same words, when nobody heard whether they arrived.
+  asked: Asked | null;
+  onAsked: (a: Asked | null) => void;
   // False while another page covers it.
   shown: boolean;
   // It was said.
   onSaid: () => void;
 }) {
-  const { boss, text, pastes } = props;
+  const { boss, text, pastes, att, error, onError: setError } = props;
   const message = joinMessage({ text, pastes });
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const sendKey = useContext(SendKeys);
-  const att = useDraftAttachments(boss.device, boss.task.id, setError);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const { shown, onFiles } = props;
+  const { shown } = props;
   useEffect(() => {
     if (shown) ref.current?.focus();
   }, [boss.key, shown]);
-  const files = att.drafts.length;
-  useEffect(() => {
-    onFiles(files);
-    return () => onFiles(0);
-  }, [files, onFiles]);
   const disabled = busy || !props.online;
 
   const start = async () => {
-    const ids = readyAttachmentIds(att.drafts);
-    if (disabled || hasUploading(att.drafts) || (!message && ids.length === 0))
-      return;
-    const problem = messageProblem(message);
+    if (disabled || props.held || hasUploading(att.drafts)) return;
+    const problem = unsentFiles(att.drafts) || messageProblem(message);
     if (problem) return setError(problem);
+    if (!canSendMessage(message, att.drafts)) return;
     setBusy(true);
     setError('');
+    const ids = await att.ids();
+    if (!ids) return setBusy(false);
+    // Said again under the same id, it is never there twice.
+    const id = props.asked?.id ?? newId();
     const sent = await window.rift.send(boss.device, boss.task.id, {
       text: message,
-      client_msg_id: newId(),
+      client_msg_id: id,
       // It may be at something: this comes next then, as in its own conversation.
       ...(['running', 'waiting'].includes(boss.task.status)
         ? { mode: 'queue' as const }
@@ -64,7 +63,10 @@ export function TalkBox(props: {
       ...(ids.length > 0 ? { attachment_ids: ids } : {}),
     });
     setBusy(false);
-    if (!sent.ok) return setError(sent.error);
+    if (!sent.ok) {
+      if (!unheard(sent.status, sent.error)) return setError(sent.error);
+      return props.onAsked({ id, device: boss.device, message });
+    }
     att.reset();
     props.onText('');
     props.onPastes([]);
@@ -86,6 +88,7 @@ export function TalkBox(props: {
           drafts={att.drafts}
           disabled={disabled}
           onRemove={att.remove}
+          onRetry={att.retry}
         />
         <PastedStrip
           pastes={pastes}
@@ -116,7 +119,7 @@ export function TalkBox(props: {
               className="pick"
               aria-label="添加附件"
               title="添加图片或文件"
-              disabled={disabled}
+              disabled={disabled || props.held}
               onClick={() => void att.pick()}
             >
               <Icon name="paperclip" size={14} />
@@ -125,7 +128,9 @@ export function TalkBox(props: {
           <button
             className="send"
             aria-label="发给它"
-            disabled={disabled || !canSendMessage(message, att.drafts)}
+            disabled={
+              disabled || props.held || !canSendMessage(message, att.drafts)
+            }
             onClick={() => void start()}
           >
             <Icon name="up" size={16} />

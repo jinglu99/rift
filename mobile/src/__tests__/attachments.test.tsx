@@ -291,6 +291,36 @@ describe('sending files', () => {
     );
     jest.restoreAllMocks();
   });
+
+  it('starts nothing without a file that did not get there, and sends it anew once the device is back', async () => {
+    const one = (online: boolean) => [dev('nA', 'mbp', online)];
+    const f = await openApp({
+      devices: one(true),
+      url: '/new',
+      prep: (f) =>
+        f.client.projects.mockResolvedValue([
+          { path: '/w', name: 'w', default_name: true, init_script: '' },
+        ]),
+    });
+    f.client.upload.mockRejectedValueOnce(new RiftError(502, '连不上这台设备'));
+    mockLibrary.mockResolvedValue(picked(photo('a.jpg')));
+    await add('从相册选图片');
+    await fireEvent.changeText(screen.getByLabelText('要做的事'), '照图改');
+    await fireEvent.press(screen.getByText('开始'));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '「a.jpg」没有传上去，重试或者移除后再开始',
+    );
+    expect(f.client.createTask).not.toHaveBeenCalled();
+    await f.setDevices(one(false));
+    expect(f.client.upload).toHaveBeenCalledTimes(1);
+    await f.setDevices(one(true));
+    expect(f.client.upload).toHaveBeenCalledTimes(2);
+    await fireEvent.press(screen.getByText('开始'));
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nA',
+      expect.objectContaining({ attachment_ids: ['a-a.jpg'] }),
+    );
+  });
 });
 
 describe('what goes to a boss', () => {

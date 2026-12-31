@@ -5,6 +5,7 @@ import {
   MAX_ATTACHMENTS,
   readyAttachmentIds,
   remainingSlots,
+  STALE_UPLOAD,
 } from '@shared/attachments';
 import type { AttachmentRef } from '@shared/types';
 import { useEffect, useRef, useState } from 'react';
@@ -30,9 +31,6 @@ const running = new Map<string, AbortController>();
 let made = 0;
 const newId = () => `f${Date.now().toString(36)}-${++made}`;
 
-// The device drops what was sent ahead of a task after half an hour.
-const STALE = 25 * 60_000;
-
 const tooMany = `一条消息最多带 ${MAX_ATTACHMENTS} 个附件`;
 
 // useAttachments are the files that go with the message kept under key, and are sent to its device as soon as they are
@@ -41,8 +39,10 @@ export function useAttachments(p: {
   key: string;
   device: string;
   taskId: string;
+  // Whether the device can be reached; once it can again, what did not get there is sent anew.
+  online?: boolean;
 }) {
-  const { key, device, taskId } = p;
+  const { key, device, taskId, online = true } = p;
   const client = useRiftClient();
   const [drafts, setDrafts] = useKept<Draft[]>(`files:${key}`, () => []);
   const [error, setError] = useState('');
@@ -130,10 +130,11 @@ export function useAttachments(p: {
 
   // Another device does not have what was sent to the last one.
   useEffect(() => {
-    if (!client || !device) return;
+    if (!client || !device || !online) return;
     for (const d of latest.current.drafts)
-      if (d.uri && d.at && d.at !== place) void latest.current.start(d);
-  }, [client, device, place]);
+      if (d.uri && d.at && (d.at !== place || d.status === 'error'))
+        void latest.current.start(d);
+  }, [client, device, place, online]);
 
   useEffect(() => {
     lostPhoto().then(
@@ -200,13 +201,18 @@ export function useAttachments(p: {
       // One that was on its way starts over where it is going now.
       return mine.map((d) => ({ ...d, at: d.at || place }));
     },
+    // clear forgets them all: what they were for has them.
+    clear: () => {
+      for (const d of latest.current.drafts) if (d.uri) dropFile(d.uri);
+      setDrafts(() => []);
+    },
     ready: readyAttachmentIds(drafts).length > 0,
     // ids are what to send, or undefined when one of them has to be sent again and does not get there.
     ids: async (): Promise<string[] | undefined> => {
       const out: string[] = [];
       for (const d of latest.current.drafts) {
         if (d.status !== 'ready' || !d.ref) continue;
-        const stale = !taskId && Date.now() - d.time > STALE;
+        const stale = !taskId && Date.now() - d.time > STALE_UPLOAD;
         const ref = stale ? await start(d) : d.ref;
         if (!ref) return undefined;
         out.push(ref.id);

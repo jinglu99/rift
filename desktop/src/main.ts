@@ -21,7 +21,13 @@ import {
   decodeAttachmentPreview,
   validateFileInput,
 } from '../../shared/attachments';
-import { attachmentLimit, uploadPicked } from './attachments';
+import {
+  attachmentLimit,
+  HeldFiles,
+  NOT_HELD,
+  type PickedFilesIO,
+  uploadPicked,
+} from './attachments';
 import {
   defaultSocketPath,
   type Reply,
@@ -661,6 +667,34 @@ app.whenReady().then(() => {
     (_e, device: string, id: string, req: SendMessageRequest) =>
       call(routes.send(device, id, req)),
   );
+  const heldFiles = new HeldFiles<{ path: string; name: string }>();
+  const pickedIO = (device: string, id: string): PickedFilesIO => ({
+    stat: async (p) => {
+      try {
+        const st = await fs.promises.stat(p);
+        return { size: st.size, isFile: st.isFile() };
+      } catch {
+        return null;
+      }
+    },
+    read: async (p) => {
+      try {
+        return await fs.promises.readFile(p);
+      } catch {
+        return null;
+      }
+    },
+    upload: async (name, data) => {
+      const r = await riftdUpload<AttachmentRef>(
+        routes.attachmentUpload(device, id),
+        { name, data: Buffer.from(data) },
+      );
+      return r.ok
+        ? { ok: true, ref: r.data }
+        : { ok: false, status: r.status, error: r.error };
+    },
+    hold: (file) => heldFiles.hold(file),
+  });
   ipcMain.handle(
     'riftd:pick-attachments',
     async (e, device: string, id: string, maxCount: number) => {
@@ -672,37 +706,25 @@ app.whenReady().then(() => {
         ? await dialog.showOpenDialog(win, opts)
         : await dialog.showOpenDialog(opts);
       if (picked.canceled || picked.filePaths.length === 0) return null;
-      const uploadPath = routes.attachmentUpload(device, id);
       return uploadPicked(
         picked.filePaths.map((p) => ({ path: p, name: path.basename(p) })),
         attachmentLimit(maxCount),
-        {
-          stat: async (p) => {
-            try {
-              const st = await fs.promises.stat(p);
-              return { size: st.size, isFile: st.isFile() };
-            } catch {
-              return null;
-            }
-          },
-          read: async (p) => {
-            try {
-              return await fs.promises.readFile(p);
-            } catch {
-              return null;
-            }
-          },
-          upload: async (name, data) => {
-            const r = await riftdUpload<AttachmentRef>(uploadPath, {
-              name,
-              data: Buffer.from(data),
-            });
-            return r.ok
-              ? { ok: true, ref: r.data }
-              : { ok: false, status: r.status, error: r.error };
-          },
-        },
+        pickedIO(device, id),
       );
+    },
+  );
+  ipcMain.handle(
+    'riftd:upload-again',
+    async (_e, device: string, id: string, held: string) => {
+      const file = heldFiles.get(String(held));
+      if (!file) return { ok: false, status: 400, error: NOT_HELD } as const;
+      const { uploaded, errors } = await uploadPicked([file], 1, {
+        ...pickedIO(device, id),
+        hold: () => held,
+      });
+      return uploaded[0]
+        ? ({ ok: true, status: 200, data: uploaded[0].ref } as const)
+        : ({ ok: false, status: 400, error: errors[0] ?? NOT_HELD } as const);
     },
   );
   ipcMain.handle(

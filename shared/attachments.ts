@@ -8,6 +8,8 @@ export const MAX_TEXT_PREVIEW_BYTES = 1024 * 1024;
 export type UploadedAttachment = {
   ref: AttachmentRef;
   preview?: string;
+  // What the file goes by for uploadAgain.
+  held?: string;
 };
 
 export type AttachmentData =
@@ -68,6 +70,9 @@ export function validateFileInput(
   if (size > MAX_FILE_BYTES) return `${name || '文件'}超过 20 MB 上限`;
   return null;
 }
+
+// A device drops what was sent ahead of a task after half an hour; from here on it is sent again.
+export const STALE_UPLOAD = 25 * 60_000;
 
 export function remainingSlots(drafts: DraftAttachment[]): number {
   const used = drafts.filter((d) => d.status !== 'error').length;

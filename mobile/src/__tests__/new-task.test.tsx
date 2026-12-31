@@ -209,6 +209,174 @@ it('explains when no device is online', async () => {
   expect(screen.getByRole('button', { name: '开始' })).toBeDisabled();
 });
 
+describe('a device that goes away', () => {
+  const two = (home: boolean) => [
+    dev('nA', '工作电脑', true),
+    dev('nB', '家里的电脑', home),
+  ];
+  const app = (path: string): Project => ({
+    ...proj(path, 'web-app'),
+    repo: 'code.example.com/me/web',
+  });
+  const begin = async (
+    prep?: NonNullable<Parameters<typeof openApp>[0]>['prep'],
+  ) => {
+    const f = await open(
+      two(true),
+      {
+        nA: [proj('/w/last', 'Last', '2026-12-14T09:00:00Z'), app('/w/web')],
+        nB: [app('/home/web')],
+      },
+      prep,
+    );
+    await pick('设备', '家里的电脑');
+    await write('改首页');
+    return f;
+  };
+  const button = (name: string) => screen.getByRole('button', { name });
+
+  it('stays chosen, says so, and goes on once it is back', async () => {
+    const f = await begin();
+    await pick('权限', /^每次询问/);
+    await f.setDevices(two(false));
+    expect(says('设备')).toBe('家里的电脑，离线');
+    expect(says('项目')).toBe('web-app');
+    expect(screen.getByText('「家里的电脑」离线了')).toBeOnTheScreen();
+    expect(button('开始')).toBeDisabled();
+    await start();
+    expect(f.client.createTask).not.toHaveBeenCalled();
+    await f.setDevices(two(true));
+    expect(screen.queryByText('「家里的电脑」离线了')).toBeNull();
+    expect(says('权限')).toBe('每次询问');
+    await start();
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nB',
+      expect.objectContaining({ workdir: '/home/web', prompt: '改首页' }),
+    );
+  });
+
+  it('changes only when the user says so, to the same project', async () => {
+    const f = await begin();
+    await f.setDevices(two(false));
+    await fireEvent.press(button('换到「工作电脑」'));
+    expect(says('设备')).toBe('工作电脑');
+    expect(says('项目')).toBe('web-app');
+    expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('改首页');
+    // It stays there when the other one is back.
+    await f.setDevices(two(true));
+    expect(says('设备')).toBe('工作电脑');
+    await start();
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nA',
+      expect.objectContaining({ workdir: '/w/web' }),
+    );
+  });
+
+  it('also stays when nobody picked it', async () => {
+    const f = await open(two(true), {
+      nA: [app('/w/web')],
+      nB: [app('/home/web')],
+    });
+    const was = says('设备');
+    await f.setDevices(
+      two(true).map((d) => ({ ...d, online: d.info.name !== was })),
+    );
+    expect(says('设备')).toBe(`${was}，离线`);
+  });
+
+  it('says that nothing is there', async () => {
+    const f = await begin();
+    await f.setDevices(two(false).map((d) => ({ ...d, online: false })));
+    expect(screen.getByText('你的设备都离线了')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /^换到/ })).toBeNull();
+  });
+
+  const lost = async () => {
+    const f = await begin((f) =>
+      f.client.createTask.mockRejectedValueOnce(
+        new RiftError(504, '这台设备没有响应'),
+      ),
+    );
+    await start();
+    return f;
+  };
+  const ids = (f: Awaited<ReturnType<typeof open>>) =>
+    f.client.createTask.mock.calls.map((c) => c[1].client_msg_id);
+
+  it('asks for the same again under the same id when nobody heard the answer', async () => {
+    const f = await lost();
+    expect(screen.getByText(/再点开始也不会开出两份/)).toBeOnTheScreen();
+    await f.setDevices(two(false));
+    expect(
+      screen.getByText('「家里的电脑」没有回应，不知道收到没有'),
+    ).toBeOnTheScreen();
+    expect(button('开始')).toBeDisabled();
+    await f.setDevices(two(true));
+    expect(f.client.createTask).toHaveBeenCalledTimes(1);
+    f.client.createTask.mockRejectedValueOnce(
+      new RiftError(409, '这个任务已经创建过了'),
+    );
+    await start();
+    expect(ids(f)[1]).toBe(ids(f)[0]);
+    expect(screen.getByText('「家里的电脑」已经收到过')).toBeOnTheScreen();
+    expect(button('开始')).toBeDisabled();
+    // Only the user has another one made.
+    await fireEvent.press(button('重新开始'));
+    await start();
+    expect(ids(f)[2]).not.toBe(ids(f)[0]);
+  });
+
+  it('tells that it arrived, and opens it', async () => {
+    const f = await lost();
+    await act(async () =>
+      f.emit('nB', {
+        kind: 'task',
+        task: task('t_new', 'running', {
+          title: '改首页',
+          workdir: '/home/web',
+        }),
+      }),
+    );
+    expect(
+      screen.getByText('「家里的电脑」收到了，任务已经开始'),
+    ).toBeOnTheScreen();
+    expect(button('开始')).toBeDisabled();
+    await fireEvent.press(button('打开任务'));
+    expect(screen).toHavePathname('/task/nB/t_new');
+    await fireEvent.press(screen.getByLabelText('返回'));
+    await fireEvent.press(screen.getByRole('link', { name: '新建' }));
+    expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('');
+  });
+
+  it('warns before the same is begun on another device', async () => {
+    const f = await lost();
+    await pick('设备', '工作电脑');
+    expect(screen.getByText('「家里的电脑」可能已经收到了')).toBeOnTheScreen();
+    expect(button('开始')).toBeDisabled();
+    await fireEvent.press(button('还是换一台'));
+    await start();
+    expect(f.client.createTask).toHaveBeenLastCalledWith(
+      'nA',
+      expect.anything(),
+    );
+    expect(ids(f)[1]).not.toBe(ids(f)[0]);
+  });
+
+  it('takes an answer for one: the next is a request of its own', async () => {
+    const f = await begin((f) =>
+      f.client.createTask.mockRejectedValueOnce(
+        new RiftError(400, '这个目录不在允许的工作目录里'),
+      ),
+    );
+    await start();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '这个目录不在允许的工作目录里',
+    );
+    await start();
+    expect(ids(f)[1]).not.toBe(ids(f)[0]);
+  });
+});
+
 describe('chats', () => {
   it('starts a chat without a project', async () => {
     const f = await open([dev('nA', 'mbp', true)], {

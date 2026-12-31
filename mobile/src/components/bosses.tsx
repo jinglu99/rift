@@ -706,15 +706,18 @@ export function Whom(props: {
   onPick(key: string): void;
 }) {
   const c = usePalette();
-  const { deviceName } = useTaskStore();
+  const { deviceName, deviceOnline } = useTaskStore();
   const { width } = useWindowDimensions();
   const strip = useRef<ComponentRef<typeof ScrollView>>(null);
   const { bosses, small } = props;
   const one = (key: string, name: string, sub: string, b?: Boss) => {
     const on = key === props.value;
+    // One that was chosen stays so while its device is away; the others there cannot be picked.
+    const away = !!b && !deviceOnline(b.device);
     const says = {
       accessibilityRole: 'radio',
-      accessibilityState: { checked: on },
+      accessibilityState: { checked: on, disabled: away && !on },
+      disabled: away && !on,
       accessibilityLabel: `${name}，${sub}`,
       onPress: () => props.onPick(key),
     } as const;
@@ -735,10 +738,12 @@ export function Whom(props: {
           }
           style={[
             styles.face44,
+            away && styles.faint,
             on && [
               styles.chosen,
               { backgroundColor: c.surface, borderColor: c.text },
             ],
+            on && away && styles.dashed,
           ]}
         >
           <Face name={b?.name} avatar={b?.avatar} size={32} />
@@ -766,11 +771,20 @@ export function Whom(props: {
             backgroundColor: c.surface,
             borderColor: on ? c.text : 'transparent',
           },
+          away && [
+            styles.dashed,
+            { borderColor: on ? c.textSecondary : c.textTertiary },
+          ],
         ]}
       >
-        <Face name={b?.name} avatar={b?.avatar} size={32} />
+        <View style={away && styles.faint}>
+          <Face name={b?.name} avatar={b?.avatar} size={32} />
+        </View>
         <View style={styles.shrink}>
-          <Text numberOfLines={1} style={[styles.title, { color: c.text }]}>
+          <Text
+            numberOfLines={1}
+            style={[styles.title, { color: away ? c.textSecondary : c.text }]}
+          >
             {name}
           </Text>
           <Text
@@ -798,12 +812,15 @@ export function Whom(props: {
         one(
           b.key,
           b.name,
-          [
-            b.title,
-            bosses.some((o) => o !== b && o.name === b.name)
-              ? deviceName(b.device)
-              : '',
-          ]
+          (!deviceOnline(b.device)
+            ? [`离线，在「${deviceName(b.device)}」上`]
+            : [
+                b.title,
+                bosses.some((o) => o !== b && o.name === b.name)
+                  ? deviceName(b.device)
+                  : '',
+              ]
+          )
             .filter(Boolean)
             .join('，') || '接着上次说',
           b,
@@ -815,6 +832,12 @@ export function Whom(props: {
 }
 
 const styles = StyleSheet.create({
+  faint: { opacity: 0.5 },
+  dashed: {
+    backgroundColor: 'transparent',
+    borderStyle: 'dashed',
+    boxShadow: 'none',
+  },
   face: { alignItems: 'center', justifyContent: 'center' },
   letter: { fontWeight: '600' },
   part: { marginTop: space.lg },

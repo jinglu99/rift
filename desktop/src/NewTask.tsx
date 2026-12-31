@@ -23,11 +23,16 @@ import {
 import { beginThere, goesAlong } from '../../shared/board';
 import { modeName } from '../../shared/format';
 import { DraftStrip, useDraftAttachments } from './AttachmentViews';
+import { canSendMessage, hasUploading } from '../../shared/attachments';
 import {
-  canSendMessage,
-  hasUploading,
-  readyAttachmentIds,
-} from '../../shared/attachments';
+  type Asked,
+  askedSaid,
+  awaySaid,
+  taskFrom,
+  unheard,
+  unsentFiles,
+  whomIn,
+} from '../../shared/newaway';
 import { Icon } from './Icon';
 import { PickMenu, type PickItem } from './PickMenu';
 import { AgentModelPicker } from './AgentModelPicker';
@@ -76,7 +81,14 @@ import type {
 
 // '' is this device; others are addressed by device ID through the local riftd.
 // mine is false for devices shared by someone else, where riftd refuses chats.
-type Choice = { id: string; name: string; info: Info | null; mine: boolean };
+type Choice = {
+  id: string;
+  name: string;
+  info: Info | null;
+  mine: boolean;
+  // It was chosen and cannot be reached now.
+  away?: boolean;
+};
 
 export function choices(
   info: Info | null,
@@ -97,6 +109,26 @@ export function choices(
   return [{ id: '', name: info?.name ?? '本机', info, mine: true }, ...remote];
 }
 
+// pickedOf is the device that was chosen, which it stays while it is away; undefined when it left the account.
+export function pickedOf(
+  id: string,
+  options: Choice[],
+  devices: Device[],
+): Choice | undefined {
+  const there = options.find((o) => o.id === id);
+  if (there || !id) return there;
+  const d = devices.find((x) => x.info.device_id === id && !x.local);
+  return (
+    d && {
+      id,
+      name: d.info.name,
+      info: d.info,
+      mine: d.mine !== false,
+      away: true,
+    }
+  );
+}
+
 // keeperOf is the device that keeps the thing a task is begun for, also when it is away.
 function keeperOf(id: string, info: Info | null, devices: Device[]) {
   if (!id) return { id, name: info?.name ?? '本机', info };
@@ -104,8 +136,17 @@ function keeperOf(id: string, info: Info | null, devices: Device[]) {
   return { id, name: d?.info.name ?? '那台设备', info: d?.info };
 }
 
+class Failed extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 function unwrap<T>(r: Reply<T>): T {
-  if (!r.ok) throw new Error(r.error);
+  if (!r.ok) throw new Failed(r.status, r.error);
   return r.data;
 }
 
@@ -334,14 +375,22 @@ export function NewTask(props: {
   const [whom, setWhom] = useState(() =>
     initial.workdir || initial.pick || initial.todo ? '' : lastWhom(),
   );
-  // It may have moved to another device since.
+  const there = (id: string) =>
+    id === '' || props.devices.some((d) => d.info.device_id === id && d.online);
+  const bosses = whomIn(props.bosses, there);
+  const isWhom = (b: Boss) =>
+    b.task.category_id === whom.slice(whom.indexOf(' ') + 1);
+  // It may have moved to another device since. The web app forgets what is on a device that went away.
+  const seen = useRef<Boss>(undefined);
   const boss =
-    props.bosses.find((b) => placeOf(b) === whom) ??
-    props.bosses.find(
-      (b) => b.task.category_id === whom.slice(whom.indexOf(' ') + 1),
-    );
+    bosses.find((b) => placeOf(b) === whom) ??
+    bosses.find(isWhom) ??
+    (seen.current && isWhom(seen.current) && !there(seen.current.device)
+      ? seen.current
+      : undefined);
+  useEffect(() => void (seen.current = boss));
   const pickWhom = (key: string) => {
-    const b = props.bosses.find((x) => x.key === key);
+    const b = bosses.find((x) => x.key === key);
     const next = b ? placeOf(b) : '';
     setWhom(next);
     try {
@@ -382,26 +431,77 @@ export function NewTask(props: {
 
   const options = choices(props.info, props.devices);
   const none = options.length === 0;
-  const chosen = options.find((o) => o.id === device) ??
+  // The web app begins with the first there is, which is the one chosen from then on.
+  const [first, setFirst] = useState('');
+  const chosen = pickedOf(device || first, options, props.devices) ??
     options[0] ?? { id: '', name: '', info: null, mine: false };
+  useEffect(() => {
+    if (!device && !first && chosen.id) setFirst(chosen.id);
+  }, [device, first, chosen.id]);
+  const other = options.find((o) => o.id !== chosen.id);
   const keeper = initial.todo
     ? keeperOf(initial.device ?? '', props.info, props.devices)
     : undefined;
   const goes = keeper && goesAlong(keeper, chosen);
   const hosts = agentHosts(chosen.id, props.info, props.devices);
-  const att = useDraftAttachments(chosen.id, '', setError);
+  // What goes to a boss belongs to its conversation, which is there already.
+  const to = boss
+    ? { device: boss.device, task: boss.task.id }
+    : { device: chosen.id, task: '' };
+  const att = useDraftAttachments(to.device, to.task, setError, undefined, {
+    online: there(to.device),
+  });
   const pasted = usePastes(att.onPaste, begun.pastes);
   const message = joinMessage({ text: prompt, pastes: pasted.pastes });
-  const [talkFiles, setTalkFiles] = useState(0);
-  const has =
-    (message !== '' && message !== filled) || att.drafts.length + talkFiles > 0;
+  const has = (message !== '' && message !== filled) || att.drafts.length > 0;
   const { onDraft } = props;
   useEffect(() => onDraft(has), [has, onDraft]);
 
-  // A device that went offline falls back to this one.
+  // What was asked for and nobody heard the answer to, for as long as the user has not written something else.
+  const [lastAsked, setAsked] = useState<Asked | null>(null);
+  const asked = lastAsked?.message === message ? lastAsked : null;
+  const moved =
+    !!asked && (asked.device !== to.device || !asked.request !== !!boss);
+  const arrived = asked ? taskFrom(props.tasks, asked) : undefined;
+  const nameOf = (id: string) =>
+    id ? props.deviceName(id) : props.info?.name || '这台电脑';
+  const lostThing =
+    !boss &&
+    !!keeper &&
+    !there(keeper.id) &&
+    (goes?.how !== 'stays' || !keeper.info?.riftd_version);
+  const away = boss ? !there(boss.device) : !!chosen.away;
+  const files = att.drafts.length;
+  const said = asked
+    ? askedSaid({
+        device: nameOf(asked.device),
+        boss: !asked.request,
+        online: there(asked.device),
+        had: asked.had,
+        found: !!arrived,
+        moved,
+      })
+    : lostThing
+      ? awaySaid({ device: nameOf(keeper.id), thing: true, files })
+      : away
+        ? awaySaid({
+            device: boss ? props.deviceName(boss.device) : chosen.name,
+            boss: boss?.name,
+            other: (boss ? options[0] : other)?.name,
+            files,
+          })
+        : null;
+  // Whether nothing can begin now.
+  const held = asked
+    ? !!arrived || moved || !!asked.had || !there(asked.device)
+    : lostThing || away;
+
   const target = chosen.id;
+  const gone = !!chosen.away;
   // Providers as the execution device sees them: its keys and routes decide what it can use.
   useEffect(() => {
+    // What it said last holds while it is away.
+    if (gone) return;
     let live = true;
     setProviders(null);
     if (props.online && props.shown)
@@ -411,7 +511,7 @@ export function NewTask(props: {
     return () => {
       live = false;
     };
-  }, [props.online, props.shown, target]);
+  }, [props.online, props.shown, target, gone]);
   const web = isWeb();
   const place: PickPlace = {
     execName: chosen.id ? chosen.name : '这台电脑',
@@ -428,17 +528,19 @@ export function NewTask(props: {
   const projects = props.projects[target] ?? NONE;
   const { onProjects } = props;
   useEffect(() => {
-    if (props.online) void onProjects(target);
-  }, [props.online, target, onProjects]);
+    if (props.online && !gone) void onProjects(target);
+  }, [props.online, target, onProjects, gone]);
 
   // Default to "对话" or the most recently used project, and redo it as the list arrives.
   const canChat = chosen.mine;
   const { tasks } = props;
-  const { about, device: home, workdir: from } = initial;
+  const { device: home, workdir: from } = initial;
+  // The project to find again on another device: that of the thing on the board, or the one chosen before the change.
+  const [about, setAbout] = useState(initial.about);
   useEffect(() => {
     const fallback = () => {
       if (about) {
-        const back = target === home ? from : undefined;
+        const back = initial.about && target === home ? from : undefined;
         return back || (sameOn(about, projects) ?? '');
       }
       const d = defaultPick(tasks, target, projects);
@@ -451,7 +553,7 @@ export function NewTask(props: {
       if (w === CHAT) return canChat ? w : fallback();
       return w && projects.some((p) => p.path === w) ? w : fallback();
     });
-  }, [projects, tasks, target, canChat, picked, about, home, from]);
+  }, [projects, tasks, target, canChat, picked, about, initial, home, from]);
 
   const chat = workdir === CHAT;
   const project = projects.find((p) => p.path === workdir);
@@ -471,11 +573,16 @@ export function NewTask(props: {
       setWtRepos(freshChoice);
     }
   }, [isGroup, target, workdir]);
+  const wtFor = useRef('');
   useEffect(() => {
+    const key = `${chosen.id}\n${workdir}\n${ready}\n${offersWorktree}`;
+    // What was chosen for it stays when its device comes back.
+    if (wtFor.current === key && (gone || wtOpts)) return;
+    wtFor.current = key;
     setWtOpts(null);
     setWtErr('');
     setWtOn(false);
-    if (!offersWorktree || !props.online) return;
+    if (!offersWorktree || !props.online || gone) return;
     let live = true;
     void window.rift.worktreeOptions(chosen.id, workdir).then((r) => {
       if (!live) return;
@@ -488,7 +595,8 @@ export function NewTask(props: {
     return () => {
       live = false;
     };
-  }, [offersWorktree, chosen.id, workdir, props.online, ready]);
+    // Not wtOpts: that it came is no reason to ask again.
+  }, [offersWorktree, chosen.id, workdir, props.online, ready, gone]);
   const wt = isGroup
     ? groupRequest(wtOpts, wtBranch, wtRepos)
     : worktreeRequest(wtOpts, {
@@ -508,14 +616,38 @@ export function NewTask(props: {
     setDevice(id);
     setWorkdir('');
     setPicked(false);
+    setAbout(initial.about);
     // Another device's login is listed relative to the execution device, so it is chosen again there.
     setUserPick((p) => (p?.host ? { ...p, host: '' } : p));
+  };
+
+  // changeTo goes on on another device: in the same project where it has that, else the user picks one.
+  const changeTo = (id: string) => {
+    pickDevice(id);
+    if (chat) pickProject(CHAT);
+    else if (project && !initial.about) setAbout(project);
+    setError('');
+  };
+  const doneHere = () => {
+    att.reset();
+    setPrompt('');
+    pasted.set([]);
+    setAsked(null);
+  };
+  const go = () => {
+    if (arrived && asked) {
+      doneHere();
+      props.onCreated(arrived, asked.device);
+    } else if (asked) setAsked(null);
+    else if (boss) setWhom('');
+    else if (other) changeTo(other.id);
   };
 
   const placed = useRef(initial);
   useEffect(() => {
     if (placed.current === initial || initial.device === undefined) return;
     placed.current = initial;
+    setAbout(initial.about);
     if (initial.device !== chosen.id) pickDevice(initial.device);
     if (initial.pick) setUserPick(initial.pick);
     if (initial.prompt) {
@@ -566,10 +698,10 @@ export function NewTask(props: {
 
   const start = async () => {
     const p = message;
-    const ids = readyAttachmentIds(att.drafts);
-    if (busy || hasUploading(att.drafts) || (!p && ids.length === 0)) return;
-    const problem = messageProblem(p);
+    if (busy || held || hasUploading(att.drafts)) return;
+    const problem = unsentFiles(att.drafts) || messageProblem(p);
     if (problem) return setError(problem);
+    if (!canSendMessage(p, att.drafts)) return;
     if (none) {
       setError(noDeviceOnline);
       return;
@@ -601,21 +733,30 @@ export function NewTask(props: {
     }
     setBusy(true);
     setError('');
+    const ids = await att.ids();
+    if (!ids) return setBusy(false);
+    // Asked again under the same id, the device never makes a second one.
+    const id = asked?.id ?? newId();
     const request: CreateTaskRequest = {
       workdir: chat ? '' : workdir,
       ...(chat ? { chat: true } : {}),
       permission_mode: mode,
       ...pickTaskFields(pick),
       prompt: p,
-      client_msg_id: newId(),
+      client_msg_id: id,
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
       ...(plan ? { plan: true } : {}),
       ...(goes?.how === 'here' ? { todo_id: initial.todo } : {}),
       ...(ids.length > 0 ? { attachment_ids: ids } : {}),
       ...(wt ? { worktree: wt } : {}),
     };
-    const make = (link: Partial<CreateTaskRequest> = {}) =>
-      window.rift.createTask(chosen.id, { ...request, ...link });
+    let making = false;
+    let task: string | undefined;
+    const make = (link: Partial<CreateTaskRequest> = {}) => {
+      making = true;
+      task = link.todo_task_id;
+      return window.rift.createTask(chosen.id, { ...request, ...link });
+    };
     const r =
       keeper && goes?.how === 'along'
         ? await beginThere(
@@ -631,7 +772,11 @@ export function NewTask(props: {
             async (link) => unwrap(await make(link)),
           ).then(
             (data) => ({ ok: true as const, data }),
-            (e: Error) => ({ ok: false as const, error: e.message }),
+            (e: Error) => ({
+              ok: false as const,
+              status: e instanceof Failed ? e.status : 400,
+              error: e.message,
+            }),
           )
         : await make();
     setBusy(false);
@@ -643,16 +788,44 @@ export function NewTask(props: {
       } catch {
         // Without storage the agent's default is picked next time.
       }
-      att.reset();
-      setPrompt('');
-      pasted.set([]);
+      doneHere();
       props.onCreated(r.data, chosen.id);
-    } else setError(r.error);
+      return;
+    }
+    const had = !!asked && r.status === 409 && r.error.includes('创建过');
+    if (!had && !(making && unheard(r.status, r.error)))
+      return setError(r.error);
+    setAsked({
+      id,
+      device: chosen.id,
+      message: p,
+      request,
+      before:
+        asked?.before ??
+        props.tasks.filter((t) => t.device === chosen.id).map((t) => t.id),
+      task: task ?? asked?.task,
+      had,
+    });
   };
 
-  const who = props.bosses.length > 0 && (
+  const note = said && (
+    <div className="new-said" role="status">
+      <Icon name="wifi-off" size={18} />
+      <div>
+        <b>{[said.title, said.hold].filter(Boolean).join('，')}</b>
+        {said.text}
+      </div>
+      {said.go && (
+        <button type="button" className="btn secondary" onClick={go}>
+          {said.go}
+        </button>
+      )}
+    </div>
+  );
+  const who = (bosses.length > 0 || boss) && (
     <Whom
-      bosses={props.bosses}
+      bosses={boss && !bosses.includes(boss) ? [boss, ...bosses] : bosses}
+      online={there}
       value={boss?.key ?? ''}
       deviceName={props.deviceName}
       onPick={pickWhom}
@@ -662,13 +835,16 @@ export function NewTask(props: {
     <main className="main">
       <div className="head">
         {props.lead}
-        <span className="title">新建{props.bosses.length ? '' : '任务'}</span>
+        <span className="title">新建{bosses.length ? '' : '任务'}</span>
       </div>
       <div className="center">
         {boss ? (
           <>
             <div className="hello">要{boss.name}做什么？</div>
-            <div className="big">{who}</div>
+            <div className="big">
+              {who}
+              {note}
+            </div>
             <TalkBox
               boss={boss}
               online={props.online}
@@ -676,9 +852,17 @@ export function NewTask(props: {
               onText={setPrompt}
               pastes={pasted.pastes}
               onPastes={pasted.set}
-              onFiles={setTalkFiles}
+              att={att}
+              error={note ? '' : error}
+              onError={setError}
+              held={held}
+              asked={moved ? null : asked}
+              onAsked={setAsked}
               shown={props.shown}
-              onSaid={() => props.onBoss(boss)}
+              onSaid={() => {
+                setAsked(null);
+                props.onBoss(boss);
+              }}
             />
           </>
         ) : (
@@ -699,15 +883,16 @@ export function NewTask(props: {
             </div>
             <div className="big">
               {who}
-              {error && (
+              {note}
+              {!note && error && (
                 <div className="form-err" role="alert">
                   {error}
                 </div>
               )}
-              {!error && notice && (
+              {!note && !error && notice && (
                 <div className="gh-note pick-note">{notice}</div>
               )}
-              {!error && goes?.note && (
+              {!note && !error && goes?.note && (
                 <div className="gh-note pick-note">{goes.note}</div>
               )}
               <div className={offersWorktree ? 'wt-wrap' : undefined}>
@@ -724,6 +909,7 @@ export function NewTask(props: {
                     drafts={att.drafts}
                     disabled={busy || !props.online}
                     onRemove={att.remove}
+                    onRetry={att.retry}
                   />
                   <PastedStrip
                     pastes={pasted.pastes}
@@ -755,17 +941,29 @@ export function NewTask(props: {
                         className="pick"
                         aria-label="添加附件"
                         title="添加图片或文件"
-                        disabled={busy || !props.online}
+                        disabled={busy || !props.online || held}
                         onClick={() => void att.pick()}
                       >
                         <Icon name="paperclip" size={14} />
                       </button>
                       <PickMenu
                         label="执行设备"
-                        className="mono shrink"
+                        className={`mono shrink${gone ? ' away' : ''}`}
                         title={`执行设备：${chosen.name}，文件和命令在这台设备上运行`}
                         items={[
                           { kind: 'heading', label: '执行设备' },
+                          ...(gone
+                            ? [
+                                {
+                                  kind: 'radio' as const,
+                                  label: chosen.name,
+                                  hint: '离线',
+                                  checked: true,
+                                  disabled: true,
+                                  onPick: () => {},
+                                },
+                              ]
+                            : []),
                           ...options.map(
                             (o): PickItem => ({
                               kind: 'radio',
@@ -779,6 +977,7 @@ export function NewTask(props: {
                       >
                         <Icon name="laptop" size={13} />
                         <span className="ell hide-narrow">{chosen.name}</span>
+                        {gone && <span>· 离线</span>}
                       </PickMenu>
                       <AgentModelPicker
                         className="first"
@@ -866,6 +1065,7 @@ export function NewTask(props: {
                         busy ||
                         !props.online ||
                         !pick ||
+                        held ||
                         !canSendMessage(message, att.drafts)
                       }
                     >

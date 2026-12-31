@@ -186,6 +186,8 @@ const rift: Rift = {
   send: (device, id, req) => ipcRenderer.invoke('riftd:send', device, id, req),
   pickAttachments: (device, id, maxCount) =>
     ipcRenderer.invoke('riftd:pick-attachments', device, id, maxCount),
+  uploadAgain: (device, id, held) =>
+    ipcRenderer.invoke('riftd:upload-again', device, id, held),
   uploadAttachment: (device, id, file) =>
     ipcRenderer.invoke('riftd:upload-attachment', device, id, file),
   readAttachment: (device, id, aid, name) =>

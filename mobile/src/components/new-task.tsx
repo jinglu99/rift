@@ -14,6 +14,16 @@ import { loadDefaultMode } from '@shared/defaultmode';
 import { sortDevices } from '@shared/devices';
 import { modeName } from '@shared/format';
 import { groupLabel } from '@shared/groupworktree';
+import {
+  type Asked,
+  askedSaid,
+  awaySaid,
+  type Said,
+  taskFrom,
+  unheard,
+  unsentFiles,
+  whomIn,
+} from '@shared/newaway';
 import { projectLabels, sortProjects } from '@shared/projects';
 import { routes } from '@shared/routes';
 import { type About, sameOn } from '@shared/sameproject';
@@ -56,7 +66,7 @@ import { WorktreeSheet } from '@/components/worktree-sheet';
 import { goBack } from '@/layout/go';
 import { useKeyboardTop } from '@/layout/keyboard';
 import { useSplit } from '@/layout/size';
-import type { RiftClient } from '@/rift/client';
+import { type RiftClient, RiftError } from '@/rift/client';
 import { useRiftClient } from '@/rift/context';
 import { drop, useKept } from '@/rift/kept';
 import { readPick, rememberPick } from '@/rift/last-pick';
@@ -75,6 +85,12 @@ import { usePalette } from '@/theme/use-palette';
 // Only has to tell retries of one request apart from other requests, so it need not be secret.
 const msgId = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+// failure is what went wrong; status 0 means that no answer came.
+const failure = (e: unknown) => ({
+  status: e instanceof RiftError ? e.status : 0,
+  message: e instanceof Error ? e.message : String(e),
+});
 
 // Older riftd has no projects; its allowlisted directories then show by directory name.
 async function readProjects(
@@ -102,23 +118,33 @@ function Token(props: {
   what: string;
   text: string;
   mark?: ReactNode;
+  // It cannot be reached now.
+  away?: boolean;
   onPress(): void;
 }) {
   const c = usePalette();
+  const { away } = props;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${props.what}：${props.text}`}
+      accessibilityLabel={`${props.what}：${props.text}${away ? '，离线' : ''}`}
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.token,
         { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 },
+        away && [styles.tokenAway, { borderColor: c.textTertiary }],
       ]}
     >
       {props.mark}
-      <Text numberOfLines={1} style={[styles.tokenText, { color: c.text }]}>
+      <Text
+        numberOfLines={1}
+        style={[styles.tokenText, { color: away ? c.textTertiary : c.text }]}
+      >
         {props.text}
       </Text>
+      {away && (
+        <Text style={[styles.off, { color: c.textTertiary }]}>离线</Text>
+      )}
       <Icon name="chevron-down" size={15} color={c.textTertiary} />
     </Pressable>
   );
@@ -183,6 +209,60 @@ function Chosen(props: {
   );
 }
 
+// AwayNote says why nothing can begin now, and offers what to do about it; tight is for beside a keyboard.
+function AwayNote(props: { said: Said; tight: boolean; onGo(): void }) {
+  const c = usePalette();
+  const { said, tight } = props;
+  const words = (
+    <View
+      accessible
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={[said.title, said.hold, said.text]
+        .filter(Boolean)
+        .join('，')}
+      style={tight ? styles.noteWords : undefined}
+    >
+      <View style={styles.noteHead}>
+        {!tight && <Icon name="wifi-off" size={19} color={c.text} />}
+        <Text
+          numberOfLines={tight ? 1 : undefined}
+          style={[styles.noteTitle, { color: c.text }]}
+        >
+          {said.title}
+        </Text>
+      </View>
+      <Text
+        numberOfLines={tight ? 1 : undefined}
+        style={[styles.noteText, { color: c.textSecondary }]}
+      >
+        {tight
+          ? said.hold
+            ? `写的都留着，${said.hold}`
+            : said.text
+          : `${said.hold ? `${said.hold}，` : ''}${said.text}`}
+      </Text>
+    </View>
+  );
+  return (
+    <View
+      style={[
+        styles.note,
+        tight && styles.noteTight,
+        { backgroundColor: c.surface, borderColor: c.separator },
+      ]}
+    >
+      {words}
+      {said.go && (
+        <Button
+          label={(tight && said.brief) || said.go}
+          onPress={props.onGo}
+          style={tight ? undefined : styles.noteGo}
+        />
+      )}
+    </View>
+  );
+}
+
 export type Form = {
   prompt: string;
   pastes: string[];
@@ -200,6 +280,10 @@ export type Form = {
   whom: string | null;
   // The thing on the board the task is to do, on the device it was opened with.
   todo?: { id: string; device: string; about?: About };
+  // The project to find again after a change to another device.
+  about?: About;
+  // What was asked for and nobody heard the answer to.
+  asked?: Asked;
 };
 
 export const blank: Form = {
@@ -234,7 +318,11 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const { height, fontScale } = useWindowDimensions();
   const keyboard = useKeyboardTop();
   const client = useRiftClient();
-  const { devices, deviceOnline, reloadProjects, state } = useTaskStore();
+  const store = useTaskStore();
+  const { devices, deviceName, reloadProjects, state } = store;
+  // Before the list has come nothing is known to be away.
+  const deviceOnline = (id: string) =>
+    devices === null || store.deviceOnline(id);
   const [form, change] = useKept<Form>(FORM, () => blank);
   const set = (part: Partial<Form>) => change((f) => ({ ...f, ...part }));
   const draft = drafting(
@@ -242,9 +330,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
     ({ text, pastes }) => set({ prompt: text, pastes }),
   );
   const [lastWhom] = useState(readWhom);
-  const bosses = useBosses().filter(
-    (b) => b.category && deviceOnline(b.device),
-  );
+  const bosses = whomIn(useBosses(), deviceOnline);
   // Where this was opened from asks for a place, or the form already says what is to do it.
   const whom =
     form.whom ??
@@ -270,17 +356,28 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const list = sortDevices(
     (devices ?? []).filter((d) => !d.local && d.kind !== 'phone'),
   );
+  // Without a choice it is the first there is, which is the one chosen from then on.
+  const [first, setFirst] = useState('');
   const chosen =
-    list.find((d) => d.online && d.info.device_id === picked) ??
+    list.find((d) => d.info.device_id === (picked || first)) ??
     list.find((d) => d.online);
   const device = chosen?.info.device_id ?? '';
+  useEffect(() => {
+    if (!picked && !first && device) setFirst(device);
+  }, [picked, first, device]);
+  const gone = !!chosen && !chosen.online;
+  const other = list.find((d) => d.online && d.info.device_id !== device);
   // riftd only opens chats for the device's owner, not for users it is shared with.
   const canChat = chosen?.mine !== false;
   // What goes to a boss belongs to its conversation, which is there already.
   const to = boss
     ? { device: boss.device, taskId: boss.task.id }
     : { device, taskId: '' };
-  const files = useAttachments({ key: FORM, ...to });
+  const files = useAttachments({
+    key: FORM,
+    ...to,
+    online: deviceOnline(to.device),
+  });
 
   // Read when projects arrive, without refetching them on every task update.
   const latest = useRef({ canChat, tasks: state.tasks });
@@ -288,13 +385,16 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const dir = useRef(props.dir);
   const changeLater = useRef(change);
   changeLater.current = change;
+  // What the device said last holds while it is away, and when it is back.
+  const readFor = useRef('');
   useEffect(() => {
-    if (!client || !device) return;
+    if (!client || !device || gone || readFor.current === device) return;
     let live = true;
     setProjects(null);
     readProjects(client, device).then(
       (list) => {
         if (!live) return;
+        readFor.current = device;
         setProjects(list);
         const { canChat, tasks } = latest.current;
         const asked = dir.current;
@@ -312,7 +412,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
             (w === CHAT ? canChat : list.some((p) => p.path === w))
           )
             return f;
-          const about = f.todo?.about;
+          const about = f.todo?.about ?? f.about;
           const d = about
             ? (sameOn(about, list) ?? '')
             : defaultPick(Object.values(tasks), device, list);
@@ -331,13 +431,12 @@ export function NewTask(props: { device?: string; dir?: string }) {
     return () => {
       live = false;
     };
-  }, [client, device]);
+  }, [client, device, gone]);
 
   const { workdir } = form;
   const chat = workdir === CHAT;
   const names = projectLabels(projects ?? []);
   const project = projects?.find((p) => p.path === workdir);
-  // The phone never runs tasks itself, so the execution device is always addressed by ID.
   // The phone never runs tasks itself, so the execution device is always addressed by ID.
   const providers = useProviders(device);
   const place: PickPlace = {
@@ -378,11 +477,75 @@ export function NewTask(props: { device?: string; dir?: string }) {
     text: form.prompt,
   });
 
+  const asked = form.asked?.message === draft.message ? form.asked : undefined;
+  const moved =
+    !!asked && (asked.device !== to.device || !asked.request !== !!boss);
+  const arrived = asked
+    ? taskFrom(Object.values(state.tasks), asked)
+    : undefined;
+  const lostThing =
+    !boss &&
+    !!form.todo &&
+    !deviceOnline(form.todo.device) &&
+    (goes?.how !== 'stays' || !keeper?.info.riftd_version);
+  const away = boss ? !deviceOnline(boss.device) : gone;
+  const count = files.drafts.length;
+  const said: Said | null = asked
+    ? askedSaid({
+        device: deviceName(asked.device),
+        boss: !asked.request,
+        online: deviceOnline(asked.device),
+        had: asked.had,
+        found: !!arrived,
+        moved,
+      })
+    : lostThing
+      ? awaySaid({
+          device: keeper?.info.name ?? '那台设备',
+          thing: true,
+          files: count,
+        })
+      : away
+        ? awaySaid({
+            device: boss ? deviceName(boss.device) : (chosen?.info.name ?? ''),
+            boss: boss?.name,
+            other: (boss ? list.find((d) => d.online) : other)?.info.name,
+            files: count,
+          })
+        : null;
+  // Whether nothing can begin now.
+  const held = asked
+    ? !!arrived || moved || !!asked.had || !deviceOnline(asked.device)
+    : lostThing || away;
+  const go = () => {
+    setError('');
+    if (arrived && asked) {
+      drop(FORM);
+      drop(WORKTREE);
+      files.clear();
+      router.dismissTo(taskHref(asked.device, arrived.id));
+    } else if (asked) set({ asked: undefined });
+    else if (boss) set({ whom: '' });
+    else if (other) {
+      setGiven(undefined);
+      set({
+        device: other.info.device_id,
+        pick: form.pick && { ...form.pick, host: '' },
+        // In the same project where it has that, else the user picks one.
+        about: project,
+        touched: chat,
+      });
+    }
+  };
+
   const start = async () => {
     const prompt = draft.message;
+    if (held) return;
     if (boss) return startTalk(boss, prompt);
     if (!client || !device || busy) return;
     if (draft.problem) return setError(draft.problem);
+    const unsent = unsentFiles(files.drafts);
+    if (unsent) return setError(unsent);
     if (!prompt && !files.ready) return setError('先写下要做的事');
     if (files.uploading) return setError('附件还在上传，等它传完');
     if (!workdir) return setError('先选一个项目');
@@ -394,6 +557,9 @@ export function NewTask(props: { device?: string; dir?: string }) {
       return setError(`「${pickLabel(pick, place)}」现在用不了：${can.note}`);
     setBusy(true);
     setError('');
+    // Asked again under the same id, the device never makes a second one.
+    const id = asked?.id ?? msgId();
+    let sent: Asked | undefined;
     try {
       const ids = await files.ids();
       if (!ids) throw new Error('附件没有传上去，先重试或移除它');
@@ -403,7 +569,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
         permission_mode: mode,
         ...pickTaskFields(pick),
         prompt,
-        client_msg_id: msgId(),
+        client_msg_id: id,
         ...(ids.length ? { attachment_ids: ids } : {}),
         ...(hasScript && !form.runInit ? { skip_init_script: true } : {}),
         ...(form.plan ? { plan: true } : {}),
@@ -411,15 +577,30 @@ export function NewTask(props: { device?: string; dir?: string }) {
         ...(worktree.request ? { worktree: worktree.request } : {}),
       };
       const thing = form.todo;
+      const make = (link: Partial<CreateTaskRequest> = {}) => {
+        sent = {
+          id,
+          device,
+          message: prompt,
+          request,
+          before:
+            asked?.before ??
+            Object.values(state.tasks)
+              .filter((t) => t.device === device)
+              .map((t) => t.id),
+          task: link.todo_task_id ?? asked?.task,
+        };
+        return client.createTask(device, { ...request, ...link });
+      };
       const t =
         thing && goes?.how === 'along'
           ? await beginThere(
               { id: thing.id, from: thing.device, to: device },
               (req) =>
                 client.run<Todo>(routes.handTodo(thing.device, thing.id, req)),
-              (link) => client.createTask(device, { ...request, ...link }),
+              make,
             )
-          : await client.createTask(device, request);
+          : await make();
       rememberPick(pick);
       if (bosses.length) rememberWhom('');
       worktree.started();
@@ -429,7 +610,11 @@ export function NewTask(props: { device?: string; dir?: string }) {
       reloadProjects(device);
       router.dismissTo(taskHref(device, t.id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const { status, message } = failure(e);
+      const had = !!asked && status === 409 && message.includes('创建过');
+      if (sent && (had || unheard(status, message)))
+        set({ asked: { ...sent, had } });
+      else setError(message);
       setBusy(false);
     }
   };
@@ -438,18 +623,24 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const startTalk = async (b: Boss, text: string) => {
     if (!client || busy) return;
     if (draft.problem) return setError(draft.problem);
+    const unsent = unsentFiles(files.drafts);
+    if (unsent) return setError(unsent);
     if (!text && !files.ready) return setError(`先写下要${b.name}做什么`);
     if (files.uploading) return setError('附件还在上传，等它传完');
     setBusy(true);
     setError('');
+    // Said again under the same id, it is never there twice.
+    const id = asked?.id ?? msgId();
+    let sending = false;
     try {
       const ids = await files.ids();
       if (!ids) throw new Error('附件没有传上去，先重试或移除它');
+      sending = true;
       // It may be at something: this comes next then.
       const queue = ['running', 'waiting'].includes(b.task.status);
       await client.send(b.device, b.task.id, {
         text,
-        client_msg_id: msgId(),
+        client_msg_id: id,
         ...(queue ? { mode: 'queue' as const } : {}),
         ...(ids.length ? { attachment_ids: ids } : {}),
       });
@@ -458,7 +649,10 @@ export function NewTask(props: { device?: string; dir?: string }) {
       drop(FORM);
       router.dismissTo(taskHref(b.device, b.task.id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const { status, message } = failure(e);
+      if (sending && unheard(status, message))
+        set({ asked: { id, device: b.device, message: text } });
+      else setError(message);
       setBusy(false);
     }
   };
@@ -557,7 +751,11 @@ export function NewTask(props: { device?: string; dir?: string }) {
           </View>
           {!tight && whomRow}
           <EnterSends
-            onSend={(boss || chosen) && !busy ? () => void start() : undefined}
+            onSend={
+              (boss || chosen) && !busy && !held
+                ? () => void start()
+                : undefined
+            }
             style={[styles.fill, { minHeight: written }]}
           >
             <TextInput
@@ -598,7 +796,8 @@ export function NewTask(props: { device?: string; dir?: string }) {
                 <DraftStrip files={files} {...to} />
               </View>
             )}
-            {tight && commanding ? null : boss ? (
+            {said && <AwayNote said={said} tight={tight} onGo={go} />}
+            {tight && (commanding || said) ? null : boss ? (
               <Text style={[styles.p, { color: c.textTertiary }]}>
                 {tight
                   ? `发到你和${boss.name}的主对话里`
@@ -633,11 +832,12 @@ export function NewTask(props: { device?: string; dir?: string }) {
                 <Token
                   what="设备"
                   text={deviceText}
+                  away={gone}
                   mark={
                     <Icon
                       name={deviceIcon(chosen.kind)}
                       size={18}
-                      color={c.text}
+                      color={gone ? c.textTertiary : c.text}
                     />
                   }
                   onPress={() => setChoosing('device')}
@@ -687,12 +887,12 @@ export function NewTask(props: { device?: string; dir?: string }) {
                 )}
               </View>
             )}
-            {!boss && error === '' && notice !== '' && (
+            {!boss && !said && error === '' && notice !== '' && (
               <Text style={[styles.p, { color: c.textAttention }]}>
                 {notice}
               </Text>
             )}
-            {!boss && error === '' && !!goes?.note && (
+            {!boss && !said && error === '' && !!goes?.note && (
               <Text style={[styles.p, { color: c.textSecondary }]}>
                 {goes.note}
               </Text>
@@ -712,13 +912,13 @@ export function NewTask(props: { device?: string; dir?: string }) {
             </View>
           )}
           <View style={[styles.foot, { borderTopColor: c.separator }]}>
-            <AttachButton files={files} disabled={!boss && !chosen} />
+            <AttachButton files={files} disabled={held || (!boss && !chosen)} />
             <View style={styles.grow} />
             <Button
               label={boss ? '发给它' : '开始'}
               primary
               busy={busy}
-              disabled={!boss && !chosen}
+              disabled={held || (!boss && !chosen)}
               onPress={() => void start()}
               style={styles.start}
             />
@@ -748,6 +948,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
                 set({
                   device: d.info.device_id,
                   pick: form.pick && { ...form.pick, host: '' },
+                  about: undefined,
                 });
                 setError('');
                 close();
@@ -915,6 +1116,35 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     boxShadow: shadow.token,
   },
+  tokenAway: {
+    backgroundColor: 'transparent',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    boxShadow: 'none',
+  },
+  off: { fontSize: 14, lineHeight: 20, flexShrink: 0 },
+  note: {
+    marginHorizontal: 20,
+    marginTop: 6,
+    marginBottom: space.xs,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  noteTight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 10,
+    paddingVertical: space.sm,
+    paddingRight: space.sm,
+  },
+  noteWords: { flex: 1, minWidth: 0 },
+  noteHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  noteTitle: { flexShrink: 1, fontSize: 16, lineHeight: 23, fontWeight: '600' },
+  noteText: { marginTop: 3, fontSize: 15, lineHeight: 22 },
+  noteGo: { marginTop: 10, minHeight: 44 },
   tokenText: { fontSize: 17, lineHeight: 24, fontWeight: '600', flexShrink: 1 },
   mark: {
     width: 32,

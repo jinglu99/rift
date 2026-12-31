@@ -579,6 +579,15 @@ func (s *Store) ClaimClientMsg(ctx context.Context, taskID, id string) (bool, er
 	return n == 1, nil
 }
 
+// SawClientMsg is whether a client message id is claimed.
+func (s *Store) SawClientMsg(ctx context.Context, taskID, id string) (bool, error) {
+	var saw bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM client_msgs WHERE task_id=? AND client_msg_id=?)`, taskID, id).Scan(&saw); err != nil {
+		return false, fmt.Errorf("look for client message: %w", err)
+	}
+	return saw, nil
+}
+
 // ReleaseClientMsg forgets a client message id whose request did not go through, so it can be retried.
 func (s *Store) ReleaseClientMsg(ctx context.Context, taskID, id string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM client_msgs WHERE task_id=? AND client_msg_id=?`, taskID, id); err != nil {

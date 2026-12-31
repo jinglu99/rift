@@ -7,6 +7,7 @@ import {
   isImageFile,
   MAX_ATTACHMENTS,
   remainingSlots,
+  STALE_UPLOAD,
   validateFileInput,
 } from '../../shared/attachments';
 import {
@@ -18,6 +19,7 @@ import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import type { SetDraft } from './drafts';
 import { gutter, sizeText } from '../../shared/files';
+import type { Reply } from './riftd';
 import { newId } from './uuid';
 
 const previewCache = new Map<string, AttachmentData>();
@@ -56,6 +58,9 @@ export function useDraftAttachments(
   onError: (msg: string) => void,
   // Where they are kept for this message while its page is away; without it they go with the page.
   kept?: [DraftAttachment[], SetDraft<DraftAttachment[]>],
+  // They follow the message when it goes to another device, or that is back: each is sent there anew. Without it they
+  // stay behind.
+  follow?: { online: boolean },
 ) {
   const own = useState<DraftAttachment[]>([]);
   const [drafts, setDrafts] = kept ?? own;
@@ -70,10 +75,10 @@ export function useDraftAttachments(
     setDragging(false);
   }, [setDrafts]);
 
-  const keeps = !!kept;
+  const stays = !!kept || !!follow;
   useEffect(() => {
-    if (!keeps) reset();
-  }, [device, taskId, reset, keeps]);
+    if (!stays) reset();
+  }, [device, taskId, reset, stays]);
 
   // What goes wrong with a file is told on it; in words only while its message is the one on the page.
   const on = `${device}/${taskId}`;
@@ -88,6 +93,70 @@ export function useDraftAttachments(
     },
     [on, onError],
   );
+
+  // What each is made of: a file the page has, or the name of one that was picked in a dialog.
+  const sources = useRef(
+    new Map<
+      string,
+      { from: File | string; name: string; at: string; time: number }
+    >(),
+  );
+  // send resolves with what the device calls it, or undefined when it did not get there.
+  const send = useCallback(
+    async (localId: string, name: string, from: File | string) => {
+      const gen = genRef.current;
+      const mine = { from, name, at: on, time: Date.now() };
+      sources.current.set(localId, mine);
+      const current = () =>
+        genRef.current === gen && sources.current.get(localId) === mine;
+      const patch = (to: Partial<DraftAttachment>) =>
+        setDrafts((list) =>
+          list.map((d) => (d.localId === localId ? { ...d, ...to } : d)),
+        );
+      patch({ status: 'uploading', error: undefined, ref: undefined });
+      let r: Reply<AttachmentRef>;
+      if (typeof from === 'string')
+        r = await window.rift.uploadAgain(device, taskId, from);
+      else {
+        let data: Uint8Array;
+        try {
+          data = new Uint8Array(await from.arrayBuffer());
+        } catch {
+          if (current()) patch({ status: 'error', error: '读取文件失败' });
+          return undefined;
+        }
+        r = await window.rift.uploadAttachment(device, taskId, {
+          name,
+          mime: from.type || '',
+          data,
+        });
+      }
+      if (!current()) return undefined;
+      if (!r.ok) {
+        const error = r.error || '上传失败';
+        tell(error.startsWith(name) ? error : `${name}：${error}`);
+        patch({ status: 'error', error });
+        return undefined;
+      }
+      const { name: called, size, mime, kind } = r.data;
+      patch({ name: called, size, mime, kind, status: 'ready', ref: r.data });
+      return r.data;
+    },
+    [device, taskId, on, tell, setDrafts],
+  );
+
+  const follows = !!follow;
+  const there = follow?.online ?? true;
+  const catchUp = useRef(() => {});
+  catchUp.current = () => {
+    if (!follows || !there) return;
+    for (const d of draftsRef.current) {
+      const s = sources.current.get(d.localId);
+      if (s && (s.at !== on || d.status === 'error'))
+        void send(d.localId, s.name, s.from);
+    }
+  };
+  useEffect(() => catchUp.current(), [follows, there, on]);
 
   const remove = useCallback(
     (localId: string) => {
@@ -181,66 +250,20 @@ export function useDraftAttachments(
 
       await Promise.all(
         toUpload.map(async (item) => {
+          const sent = send(item.localId, item.name, item.file);
           const preview =
             item.kind === 'image' ? await readAsDataURL(item.file) : undefined;
-          if (genRef.current !== gen) return;
-          if (preview) {
+          if (preview && genRef.current === gen)
             setDrafts((list) =>
               list.map((d) =>
                 d.localId === item.localId ? { ...d, preview } : d,
               ),
             );
-          }
-          let bytes: Uint8Array;
-          try {
-            bytes = new Uint8Array(await item.file.arrayBuffer());
-          } catch {
-            if (genRef.current !== gen) return;
-            setDrafts((list) =>
-              list.map((d) =>
-                d.localId === item.localId
-                  ? { ...d, status: 'error', error: '读取文件失败' }
-                  : d,
-              ),
-            );
-            return;
-          }
-          const r = await window.rift.uploadAttachment(device, taskId, {
-            name: item.name,
-            mime: item.file.type || '',
-            data: bytes,
-          });
-          if (genRef.current !== gen) return;
-          if (r.ok) {
-            setDrafts((list) =>
-              list.map((d) =>
-                d.localId === item.localId
-                  ? {
-                      ...d,
-                      name: r.data.name,
-                      size: r.data.size,
-                      mime: r.data.mime,
-                      kind: r.data.kind,
-                      status: 'ready',
-                      ref: r.data,
-                    }
-                  : d,
-              ),
-            );
-          } else {
-            tell(`${item.name}：${r.error || '上传失败'}`);
-            setDrafts((list) =>
-              list.map((d) =>
-                d.localId === item.localId
-                  ? { ...d, status: 'error', error: r.error || '上传失败' }
-                  : d,
-              ),
-            );
-          }
+          await sent;
         }),
       );
     },
-    [device, taskId, onError, tell, setDrafts],
+    [onError, send, setDrafts],
   );
 
   const pick = useCallback(async () => {
@@ -254,11 +277,22 @@ export function useDraftAttachments(
     if (!res || genRef.current !== gen) return;
     if (res.errors.length > 0) tell(res.errors.join('；'));
     if (res.uploaded.length > 0) {
+      const ids = res.uploaded.map((u) => {
+        const id = newId();
+        if (u.held)
+          sources.current.set(id, {
+            from: u.held,
+            name: u.ref.name,
+            at: on,
+            time: Date.now(),
+          });
+        return id;
+      });
       setDrafts((list) => [
         ...list,
         ...res.uploaded.map(
-          (u): DraftAttachment => ({
-            localId: newId(),
+          (u, i): DraftAttachment => ({
+            localId: ids[i],
             name: u.ref.name,
             size: u.ref.size,
             mime: u.ref.mime,
@@ -270,7 +304,34 @@ export function useDraftAttachments(
         ),
       ]);
     }
-  }, [device, taskId, onError, tell, setDrafts]);
+  }, [device, taskId, on, onError, tell, setDrafts]);
+  // The message may have gone elsewhere while the user looked for the file.
+  const count = drafts.length;
+  useEffect(() => {
+    if (!follows) return;
+    const held = new Set(draftsRef.current.map((d) => d.localId));
+    for (const [id, s] of sources.current)
+      if (!held.has(id)) sources.current.delete(id);
+      else if (s.at !== on) catchUp.current();
+  }, [count, follows, on]);
+
+  const retry = (localId: string) => {
+    const s = sources.current.get(localId);
+    if (s) void send(localId, s.name, s.from);
+  };
+  // ids are what to send, or undefined when one has to be sent again and does not get there.
+  const ids = async (): Promise<string[] | undefined> => {
+    const out: string[] = [];
+    for (const d of draftsRef.current) {
+      if (d.status !== 'ready' || !d.ref) continue;
+      const s = sources.current.get(d.localId);
+      const stale = s && !taskId && Date.now() - s.time > STALE_UPLOAD;
+      const ref = stale ? await send(d.localId, s.name, s.from) : d.ref;
+      if (!ref) return undefined;
+      out.push(ref.id);
+    }
+    return out;
+  };
 
   const onPaste = useCallback(
     (e: React.ClipboardEvent) => {
@@ -308,6 +369,8 @@ export function useDraftAttachments(
     dragging,
     pick,
     addFiles,
+    retry,
+    ids,
     remove,
     removeSent,
     addRefs,
@@ -317,10 +380,13 @@ export function useDraftAttachments(
   };
 }
 
+export type DraftFiles = ReturnType<typeof useDraftAttachments>;
+
 export function DraftStrip(props: {
   drafts: DraftAttachment[];
   disabled?: boolean;
   onRemove: (localId: string) => void;
+  onRetry?: (localId: string) => void;
 }) {
   if (props.drafts.length === 0) return null;
   return (
@@ -351,6 +417,17 @@ export function DraftStrip(props: {
           </span>
           {d.status === 'uploading' && (
             <span className="spin" aria-label="上传中" />
+          )}
+          {d.status === 'error' && props.onRetry && (
+            <button
+              type="button"
+              className="att-again"
+              aria-label={`重试 ${d.name}`}
+              disabled={props.disabled}
+              onClick={() => props.onRetry?.(d.localId)}
+            >
+              重试
+            </button>
           )}
           <button
             type="button"

@@ -4,6 +4,7 @@ import {
   type UploadedAttachment,
   validateFileInput,
 } from '../../../shared/attachments';
+import { HeldFiles, NOT_HELD } from '../attachments';
 import { externalUrl } from '../links';
 import { checkNote, type Notifier } from '../notifier';
 import type { Connection, Rift, TerminalEvent } from '../rift';
@@ -185,6 +186,7 @@ export function createWebRift(d: WebDeps): Rift {
       : { ok: false, status: 404, error: devicesOfflineNote };
   };
 
+  const heldFiles = new HeldFiles<File>();
   const upload = async (
     device: string,
     id: string,
@@ -432,11 +434,23 @@ export function createWebRift(d: WebDeps): Rift {
         const p = decodeAttachmentPreview(f.name, r.data.mime, data);
         uploaded.push({
           ref: r.data,
+          held: heldFiles.hold(f),
           preview:
             r.data.kind === 'image' && p.kind === 'image' ? p.src : undefined,
         });
       }
       return { uploaded, errors };
+    },
+    uploadAgain: async (device, id, held) => {
+      const f = heldFiles.get(held);
+      const data = await f?.arrayBuffer().catch(() => undefined);
+      return f && data
+        ? upload(device, id, {
+            name: f.name,
+            mime: f.type,
+            data: new Uint8Array(data),
+          })
+        : { ok: false, status: 400, error: NOT_HELD };
     },
     uploadAttachment: upload,
     readAttachment: async (device, id, aid, name) => {

@@ -418,6 +418,11 @@ func TestDuplicateClientMessages(t *testing.T) {
 	if _, err := e.m.Create(ctx, req); !errors.Is(err, ErrDuplicate) {
 		t.Fatalf("second create: %v", err)
 	}
+	// The first took its files and its branch: that they are gone is not what is wrong.
+	req.AttachmentIDs = []string{"a_taken"}
+	if _, err := e.m.Create(ctx, req); !errors.Is(err, ErrDuplicate) {
+		t.Fatalf("with files that are taken: %v", err)
+	}
 	e.wait(t, task.ID, protocol.TaskIdle)
 	for range 2 {
 		if _, err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "again", ClientMsgID: "m-same"}); err != nil {

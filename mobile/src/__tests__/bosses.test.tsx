@@ -684,8 +684,17 @@ describe('a new conversation', () => {
       '登录怎么改',
     );
     await send();
-    expect(screen.getByRole('alert').props.children).toBe('连接断开');
+    // It may have arrived: said again under the same id, it is not there twice.
+    expect(
+      screen.getByText('「mbp」没有回应，不知道收到没有'),
+    ).toBeOnTheScreen();
     await send();
+    const calls = f.client.send.mock.calls as unknown[][];
+    const ids = calls.map(
+      (c) => (c[2] as { client_msg_id: string }).client_msg_id,
+    );
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
     // It is at something, so this waits its turn; no talk beside it is begun.
     expect(f.client.send).toHaveBeenLastCalledWith(
       'nA',
@@ -700,6 +709,35 @@ describe('a new conversation', () => {
     rememberWhom('nOld work');
     await begin({ url: '/new' });
     expect(screen.getByRole('radio', { name: '小北，工作' })).toBeChecked();
+  });
+
+  it('stays with a boss whose device went away until the user says otherwise', async () => {
+    rememberWhom('nA work');
+    const f = await begin({
+      url: '/new',
+      devices: [dev('nA', 'mbp', true), dev('nB', 'box', true)],
+    });
+    await fireEvent.changeText(
+      screen.getByLabelText('告诉小北的事'),
+      '登录怎么改',
+    );
+    await f.setDevices([dev('nA', 'mbp', false), dev('nB', 'box', true)]);
+    expect(
+      screen.getByRole('radio', { name: '小北，离线，在「mbp」上' }),
+    ).toBeChecked();
+    expect(screen.getByText('小北在「mbp」上，那台离线了')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: '发给它' })).toBeDisabled();
+    await fireEvent.press(
+      screen.getByRole('button', { name: '改给新的 Agent' }),
+    );
+    expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('登录怎么改');
+    // It is still shown, but nobody can pick it now.
+    const boss = screen.getByRole('radio', { name: '小北，离线，在「mbp」上' });
+    expect(boss).not.toBeChecked();
+    expect(boss).toBeDisabled();
+    await f.setDevices([dev('nA', 'mbp', true), dev('nB', 'box', true)]);
+    expect(screen.getByRole('radio', { name: '小北，工作' })).toBeEnabled();
+    expect(f.client.send).not.toHaveBeenCalled();
   });
 
   it('is with a new agent when it is about a project', async () => {

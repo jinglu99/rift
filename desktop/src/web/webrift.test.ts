@@ -553,6 +553,33 @@ describe('createWebRift', () => {
     ).toBeNull();
   });
 
+  it('sends a file that was picked once more, to another device', async () => {
+    const to: string[] = [];
+    const fetch = vi.fn(async (url: unknown) => {
+      to.push(String(url));
+      return json(200, {
+        id: `a${to.length}`,
+        name: 'a.txt',
+        size: 5,
+        mime: 'text/plain',
+        kind: 'file',
+      });
+    });
+    const { d } = deps({
+      fetch: fetch as never,
+      pickFiles: async () => [new File(['hello'], 'a.txt')],
+    });
+    const rift = createWebRift(d);
+    const r = await rift.pickAttachments('d1', '', 5);
+    const again = await rift.uploadAgain('d2', '', r?.uploaded[0].held ?? '');
+    expect(again).toMatchObject({ ok: true, data: { id: 'a2' } });
+    expect(to[1]).toContain('/d2/');
+    expect(await rift.uploadAgain('d2', '', 'held-99')).toMatchObject({
+      ok: false,
+      error: '读不到这个文件了，请移除后重新添加',
+    });
+  });
+
   it('opens the task when a notification is clicked', async () => {
     const { d, shown } = deps();
     const rift = createWebRift(d);

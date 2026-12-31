@@ -1571,9 +1571,7 @@ export function App(props: { onAppearance: () => void }) {
                   defaultMode={defaultMode}
                   projects={projects}
                   tasks={tasks}
-                  bosses={bosses.filter(
-                    (b) => b.category && deviceOnline(b.device),
-                  )}
+                  bosses={bosses}
                   onBoss={(b) => {
                     setDrafted(false);
                     select(b.key);
