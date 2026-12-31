@@ -314,6 +314,89 @@ func TestADeviceTakenOffStaysOff(t *testing.T) {
 	w.wants("丙 乙 甲", "a", "b", "c")
 }
 
+// late has what b says by itself get to a before the answer b wrote to a's question just before that.
+type late struct {
+	line
+	next *bool
+}
+
+func (l late) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := l.line.RoundTrip(r)
+	if err == nil && *l.next && r.URL.Path == "/v1/memory-places" {
+		*l.next = false
+		l.devs["b"].tellPlaces(context.Background())
+	}
+	return resp, err
+}
+
+// lateTown is a with 甲 and b with 乙; change has the user change something on a, whose question about it is answered late.
+func lateTown(t *testing.T, begun bool) (w *town, change func(protocol.SetMemoryDevicesRequest)) {
+	w = newTown(t, "a", "b")
+	next := new(bool)
+	for _, s := range w.devs {
+		s.Kept = &Places{k: kept{Begun: begun}}
+	}
+	w.devs["a"].Dial = func() http.RoundTripper { return late{line{w.lan, "a"}, next} }
+	w.at("a").save("project", "甲", "body-of-a")
+	w.at("b").save("project", "乙", "body-of-b")
+	w.settle()
+	return w, func(req protocol.SetMemoryDevicesRequest) {
+		t.Helper()
+		req.Scope, req.DeviceIDs, *next = projA, []string{"a"}, true
+		if _, err := w.devs["a"].SetDevices(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+		w.devs["a"].tellPlaces(context.Background())
+		if *next {
+			t.Fatal("a did not ask b")
+		}
+	}
+}
+
+// The user leaves b out and takes it back before the memories are shared: that holds at once, however late b's answer is.
+func TestTakenBackWhileTheAnswerIsLate(t *testing.T) {
+	w, change := lateTown(t, false)
+	change(protocol.SetMemoryDevicesRequest{LeaveOut: []string{"b"}})
+	w.settle()
+	if got := w.why("a", "b"); got != protocol.MemoryOff {
+		t.Fatalf("left out it is shown as %q", got)
+	}
+	change(protocol.SetMemoryDevicesRequest{TakeBack: []string{"b"}})
+	if got := w.why("a", "b"); got != protocol.MemoryPaused {
+		t.Errorf("taken back it is shown as %q", got)
+	}
+	w.want("a", "甲")
+	w.want("b", "乙")
+	if w.heard("b", "body-of-a") || w.heard("a", "body-of-b") {
+		t.Error("something went before the user had it begin")
+	}
+}
+
+// Whatever is late, nothing goes to a device the user has just left out or taken off.
+func TestLeftOutWhileTheAnswerIsLate(t *testing.T) {
+	w, change := lateTown(t, false)
+	change(protocol.SetMemoryDevicesRequest{LeaveOut: []string{"b"}})
+	w.devs["a"].Begin(context.Background())
+	w.settle()
+	w.want("b", "乙")
+	if w.heard("b", "body-of-a") {
+		t.Error("it went to the one left out")
+	}
+
+	w, change = lateTown(t, true)
+	w.wants("乙 甲", "a", "b")
+	change(protocol.SetMemoryDevicesRequest{TakeOff: []string{"b"}})
+	w.at("a").save("project", "丙", "body-from-after")
+	w.settle()
+	w.want("b", "")
+	if w.heard("b", "body-from-after") {
+		t.Error("it went to the one taken off")
+	}
+	if all, err := w.devs["a"].Store.List(context.Background(), projA, false); err != nil || len(all) != 3 {
+		t.Errorf("a has %d: %v", len(all), err)
+	}
+}
+
 func TestOneOnItsWayOutIsShownOnce(t *testing.T) {
 	w := newTown(t, "a", "b")
 	w.at("a").save("project", "甲", "")
