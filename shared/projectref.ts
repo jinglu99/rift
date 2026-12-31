@@ -1,4 +1,4 @@
-import { type Quote, localTime } from './quote';
+import { localTime, MAX_QUOTES, type Quote, TOO_MANY_QUOTES } from './quote';
 import { pathTail } from './projects';
 import type { SameProject } from './sameproject';
 import type { Boss, DeviceCategories } from './bosses';
@@ -319,6 +319,23 @@ export function withProject(
     label: add.label,
     quotes: i < 0 ? [...quotes, q] : quotes.map((x, j) => (j === i ? q : x)),
   };
+}
+
+// referTo is withProject for a message that holds no more quotes than one may; problem says why it does not go.
+export function referTo(
+  quotes: Quote[],
+  o: Offer,
+  picked?: string[],
+): { quotes: Quote[]; label: string; problem: string } {
+  const next = withProject(quotes, o, picked, new Date());
+  const problem = !next
+    ? TOO_MANY_PROJECTS
+    : next.quotes.length > MAX_QUOTES
+      ? TOO_MANY_QUOTES
+      : '';
+  return next && !problem
+    ? { ...next, problem }
+    : { quotes, label: '', problem };
 }
 
 // inSentence leaves out the projects whose names the user took out of the sentence again: what is not read there is not

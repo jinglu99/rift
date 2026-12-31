@@ -13,6 +13,7 @@ import {
   offersOf,
   pieces,
   projectAbout,
+  referTo,
   shownOf,
   takenWhole,
   withProject,
@@ -242,6 +243,18 @@ describe('what is sent', () => {
     expect(quotes).toHaveLength(2);
     expect(labelsOf(quotes)).toHaveLength(8);
     expect(withProject(quotes, many[8], undefined, now)).toBeNull();
+  });
+
+  it('takes one of the three places a message has for quotes', () => {
+    const q = (text: string): Quote => ({ by: '小北', text });
+    const web = named('web-app');
+    expect(referTo([q('1'), q('2'), q('3')], web)).toMatchObject({
+      problem: '一条消息最多引用 3 条，先去掉一条再加',
+      quotes: [q('1'), q('2'), q('3')],
+    });
+    const got = referTo([q('1'), q('2')], web);
+    expect(got).toMatchObject({ problem: '', label: 'web-app' });
+    expect(referTo(got.quotes, named('blog')).problem).toBe('');
   });
 
   it('gives two choices of one group names of their own', () => {
