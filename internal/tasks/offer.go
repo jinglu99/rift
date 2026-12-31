@@ -169,10 +169,17 @@ func (m *Manager) describeHere(ctx context.Context, me kin, query string) string
 			fmt.Fprintf(&b, "没有总管的项目：%s\n", strings.Join(free, "、"))
 		}
 	}
+	b.WriteString(m.describeTools(m.tools(ctx).Tools, category, query))
+	return b.String()
+}
+
+// describeTools tells which of tools there are for tasks of category.
+func (m *Manager) describeTools(tools []protocol.DeviceTool, category, query string) string {
+	var b strings.Builder
 	words := strings.Fields(strings.ToLower(query))
 	counts := map[protocol.ToolKind]int{}
 	shown := 0
-	for _, t := range m.tools(ctx).Tools {
+	for _, t := range tools {
 		if m.others(t, category) {
 			continue
 		}

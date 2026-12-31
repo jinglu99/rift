@@ -241,6 +241,7 @@ type Manager struct {
 	// locks. surveying is held while they are asked.
 	toldMu    sync.Mutex
 	told      map[string]map[string]saidThere
+	toldAt    time.Time
 	surveying sync.Mutex
 
 	repoCache   map[string]*projectRepo // by the project's path

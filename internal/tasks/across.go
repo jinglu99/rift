@@ -23,16 +23,25 @@ const (
 	// toldFor is how long what a device said of its projects is not asked for again.
 	toldFor = 30 * time.Second
 	// toldOld is when a device that is there, but has not answered since, is said to be out of sight.
-	toldOld  = 10 * time.Minute
+	toldOld = 10 * time.Minute
+	// toolsFor is how long what a device said it has is not asked for again, and toldKept how old the time may be that is
+	// stored of what stays the same.
+	toolsFor = 10 * time.Minute
+	toldKept = 10 * time.Minute
+	maxTools = 500
 	maxTold  = 500
 	maxPath  = 4096
 	toldFile = "projects-elsewhere.json"
 )
 
-// saidThere is what a device last said of its projects to one boss.
+// saidThere is what a device last said to one boss: of its projects, unless At is zero, and of what it has.
 type saidThere struct {
 	At       time.Time              `json:"at"`
 	Projects []protocol.BossProject `json:"projects"`
+	// Rift is its version by then.
+	Rift    string                `json:"rift,omitempty"`
+	Tools   []protocol.DeviceTool `json:"tools,omitempty"`
+	ToolsAt time.Time             `json:"tools_at,omitzero"`
 }
 
 // spot is a project on one device, as far as a boss may know of it.
@@ -67,6 +76,7 @@ func (m *Manager) saveTold() {
 		return
 	}
 	p := filepath.Join(m.opt.DataDir, toldFile)
+	m.toldAt = m.now()
 	b, err := json.Marshal(m.told)
 	if err == nil {
 		err = os.WriteFile(p+".tmp", b, 0o600)
@@ -131,6 +141,7 @@ func (m *Manager) surveyProjects() {
 		if k, ok := m.kinship(id); ok && !slices.Contains(seen, k.category) {
 			seen = append(seen, k.category)
 			m.askProjects(m.cloneCtx, k.category, toldFor)
+			m.askTools(m.cloneCtx, k.category)
 		}
 	}
 }
@@ -151,16 +162,62 @@ func (m *Manager) askProjects(ctx context.Context, category string, young time.D
 	if len(open) == 0 {
 		return
 	}
-	c, _ := m.opt.Bosses.Get(category)
-	who := protocol.HubCaller{TaskID: orElse(c.BossTaskID, category), Title: c.Ways.Name, Role: protocol.RoleBoss, CategoryID: category, Agent: protocol.AgentClaudeCode, Mode: protocol.PermissionAsk}
-	for _, r := range m.askAll(ctx, open, protocol.HubCall{Caller: who, Projects: true}) {
+	for _, r := range m.askAll(ctx, open, protocol.HubCall{Caller: m.surveyor(category), Projects: true}) {
 		if r.err == nil {
-			m.hearProjects(category, r.from.Info.DeviceID, r.Projects)
+			m.hearProjects(category, r.from.Info, r.Projects)
 		}
 	}
 }
 
-func (m *Manager) hearProjects(category, device string, said []protocol.BossProject) {
+// surveyor is who asks other devices for the boss of category.
+func (m *Manager) surveyor(category string) protocol.HubCaller {
+	c, _ := m.opt.Bosses.Get(category)
+	return protocol.HubCaller{TaskID: orElse(c.BossTaskID, category), Title: c.Ways.Name, Role: protocol.RoleBoss, CategoryID: category, Agent: protocol.AgentClaudeCode, Mode: protocol.PermissionAsk}
+}
+
+// askTools asks the devices that are there what they have, for when they are off.
+func (m *Manager) askTools(ctx context.Context, category string) {
+	if m.opt.Peers == nil || m.opt.Bosses == nil {
+		return
+	}
+	open, _ := m.reachable(category)
+	m.toldMu.Lock()
+	open = slices.DeleteFunc(open, func(d protocol.Device) bool {
+		return !d.Info.TellsProjects || m.now().Sub(m.told[category][d.Info.DeviceID].ToolsAt) < toolsFor
+	})
+	m.toldMu.Unlock()
+	if len(open) == 0 {
+		return
+	}
+	for _, r := range m.askAll(ctx, open, protocol.HubCall{Caller: m.surveyor(category), Request: protocol.AgentHubRequest{Action: protocol.HubDevices}}) {
+		if r.err == nil && r.Tools != nil {
+			m.hearTools(category, r.from.Info, r.Tools.Tools)
+		}
+	}
+}
+
+// hearTools keeps what a device has, but for what is only for other bosses.
+func (m *Manager) hearTools(category string, from protocol.Info, said []protocol.DeviceTool) {
+	list := []protocol.DeviceTool{}
+	for _, t := range said {
+		if len(list) < maxTools && t.Name != "" && !m.others(t, category) {
+			t.Name, t.Note, t.ID = oneLine(t.Name, 200), oneLine(t.Note, 200), ""
+			list = append(list, t)
+		}
+	}
+	m.toldMu.Lock()
+	defer m.toldMu.Unlock()
+	if m.told[category] == nil {
+		m.told[category] = map[string]saidThere{}
+	}
+	x := m.told[category][from.DeviceID]
+	x.Tools, x.ToolsAt, x.Rift = list, m.now(), from.RiftdVersion
+	m.told[category][from.DeviceID] = x
+	m.saveTold()
+}
+
+func (m *Manager) hearProjects(category string, from protocol.Info, said []protocol.BossProject) {
+	device := from.DeviceID
 	list := []protocol.BossProject{}
 	for _, p := range said {
 		// Its name goes into what the agent is told: one line, whatever a folder is called.
@@ -175,8 +232,10 @@ func (m *Manager) hearProjects(category, device string, said []protocol.BossProj
 		m.told[category] = map[string]saidThere{}
 	}
 	was, ok := m.told[category][device]
-	m.told[category][device] = saidThere{At: m.now(), Projects: list}
-	if ok && slices.Equal(was.Projects, list) {
+	now := was
+	now.At, now.Projects, now.Rift = m.now(), list, from.RiftdVersion
+	m.told[category][device] = now
+	if ok && slices.Equal(was.Projects, list) && was.Rift == now.Rift && m.now().Sub(m.toldAt) < toldKept {
 		return
 	}
 	there := m.opt.Peers.List()
@@ -216,8 +275,8 @@ func (m *Manager) spots(category string) (out []spot, unseen []string) {
 			unseen = append(unseen, name+"不能做「"+c.Ways.Name+"」的事，那里的项目没有列出")
 			continue
 		}
-		last, ok := m.told[category][d.Info.DeviceID]
-		old := ""
+		last := m.told[category][d.Info.DeviceID]
+		ok, old := !last.At.IsZero(), ""
 		switch {
 		case !ok && !d.Online:
 			unseen = append(unseen, name+"离线，还不知道那里有哪些项目")

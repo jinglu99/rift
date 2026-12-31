@@ -153,6 +153,9 @@ func (m *Manager) elsewhere(ctx context.Context, from protocol.Task, me kin, req
 		switch {
 		case r.err == nil:
 			b.WriteString(strings.TrimSpace(r.Text) + "\n")
+			if r.Tools != nil && me.bossy() && me.device == "" && m.opt.Bosses != nil {
+				m.hearTools(category, r.from.Info, r.Tools.Tools)
+			}
 		case errors.As(r.err, &no):
 			b.WriteString(noneThere(no.Msg) + "\n")
 		default:
@@ -739,18 +742,67 @@ func (m *Manager) hubDevices(ctx context.Context, from protocol.Task, me kin, re
 	}
 	text := m.elsewhere(ctx, from, me, req, m.describeHere(ctx, me, req.Query))
 	wg.Wait()
-	far, _ := m.farSpots(me)
-	for _, p := range far {
-		if p.old == "" {
-			continue
-		}
-		what := "归你管的项目"
-		if p.Hold == protocol.HoldNone {
-			what = "没有总管的项目"
-		}
-		text += fmt.Sprintf("「%s」上次看到有%s：%s（%s）\n", p.name, what, p.Name, p.old)
+	if !me.bossy() || me.device != "" || m.opt.Bosses == nil || m.opt.Peers == nil {
+		return text
+	}
+	for _, d := range m.opt.Peers.List() {
+		text += m.describeAway(me, d, req.Query)
 	}
 	return text
+}
+
+// describeAway is describeHere for a device that cannot say so itself now, as far as it said so to this boss before.
+func (m *Manager) describeAway(me kin, d protocol.Device, query string) string {
+	if in := m.devicesOf(me.category); len(in) > 0 && !slices.Contains(in, d.Info.DeviceID) {
+		return ""
+	}
+	mine, free, stale := []string{}, []string{}, !d.Online
+	far, _ := m.farSpots(me)
+	for _, p := range far {
+		if p.device != d.Info.DeviceID || p.old == "" {
+			continue
+		}
+		if stale = true; p.Hold == protocol.HoldNone {
+			free = append(free, p.Name)
+		} else {
+			mine = append(mine, p.Name)
+		}
+	}
+	if !stale {
+		return ""
+	}
+	m.toldMu.Lock()
+	last := m.told[me.category][d.Info.DeviceID]
+	m.toldMu.Unlock()
+	at := last.At
+	if at.IsZero() {
+		at = last.ToolsAt
+	}
+	if at.IsZero() {
+		// Since riftd began it was there, but could not tell this much.
+		if at, _ = time.Parse(time.RFC3339, d.LastSeen); at.IsZero() {
+			return ""
+		}
+	}
+	const when = "2006-01-02 15:04"
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n# 「%s」上次的情况\n这是 %s 知道的，可能不是最新，要用之前等它连上再查一次\n", d.Info.Name, at.Local().Format(when))
+	fmt.Fprintf(&b, "Rift %s，系统 %s\n", orElse(orElse(d.Info.RiftdVersion, last.Rift), "版本不清楚"), orElse(d.Info.Platform, "不清楚"))
+	if !last.At.IsZero() {
+		fmt.Fprintf(&b, "归你管的项目：%s\n", orElse(strings.Join(mine, "、"), "没有"))
+		if len(free) > 0 {
+			fmt.Fprintf(&b, "没有总管的项目：%s\n", strings.Join(free, "、"))
+		}
+	}
+	if last.ToolsAt.IsZero() {
+		b.WriteString("不知道它有哪些技能、MCP 和命令\n")
+		return b.String()
+	}
+	if at.Sub(last.ToolsAt).Abs() > time.Hour {
+		fmt.Fprintf(&b, "下面这些是 %s 知道的\n", last.ToolsAt.Local().Format(when))
+	}
+	b.WriteString(m.describeTools(last.Tools, me.category, query))
+	return b.String()
 }
 
 // hubCopy gives a device a skill or an MCP server that another has, which the user has just approved.

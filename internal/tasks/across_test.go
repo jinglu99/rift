@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"rift/internal/memory"
 	"rift/internal/protocol"
@@ -93,6 +94,60 @@ func TestABossKnowsTheProjectsOfAllDevices(t *testing.T) {
 	out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubWays})
 	if line, n := lineOf(out, "- junction"); err != nil || n != 1 || !strings.Contains(line, "「box」") {
 		t.Errorf("read from its ways: %q %v", out, err)
+	}
+}
+
+// A device that is off is told of as it last was: its version, projects and tools, when that was heard, and nothing of what
+// is another boss's. That holds after a restart as well.
+func TestADeviceThatIsOffIsToldOfAsItWas(t *testing.T) {
+	l := one(t, "desk", "box")
+	ctx := context.Background()
+	d := l.devs["desk"]
+	l.has("box", docs, protocol.DeviceTool{Kind: protocol.ToolSkill, Name: "diary-docs", ID: "x_2"}, protocol.DeviceTool{Kind: protocol.ToolSystem, Name: "linux", Note: "amd64"})
+	l.restart("desk")
+	l.project("box", "junction", junctionRepo, "work")
+	l.project("box", "loose", "", "")
+	l.project("box", "diary", "", "personal")
+	if _, err := d.m.UpdateCategory(ctx, "personal", protocol.CategoryChange{Extensions: &[]string{"skill:diary-docs"}}); err != nil {
+		t.Fatal(err)
+	}
+	devices := func(query string) string {
+		t.Helper()
+		out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubDevices, Query: query})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	const heading = "# 「box」上次的情况"
+	d.m.surveyProjects()
+	if out := devices(""); strings.Contains(out, heading) {
+		t.Errorf("it is there to say so itself: %s", out)
+	}
+	at := time.Now().Format("2006-01-02")
+	l.set(l.off, "box", true)
+	for range 2 {
+		_, was, ok := strings.Cut(devices(""), heading)
+		if !ok {
+			t.Fatal("nothing is said of box as it was")
+		}
+		mentions(t, was, at, "可能不是最新", "Rift 0.1.9", "linux/amd64", "junction", "没有总管的项目：loose", "system:linux", "MCP 1 个")
+		if strings.Contains(was, "diary") {
+			t.Errorf("what is another boss's is told: %s", was)
+		}
+		if _, found, _ := strings.Cut(devices("docs"), heading); !strings.Contains(found, "mcp:docs") || strings.Contains(found, "diary") {
+			t.Errorf("looked for docs: %s", found)
+		}
+		l.restart("desk")
+	}
+	// It does not count as being able to do anything now.
+	if out, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查文档", Project: "app", Needs: needsDocs}); err == nil {
+		t.Errorf("work went to it: %s", out)
+	}
+	// What the boss may no longer use is not told of either.
+	l.limit("d_desk")
+	if out := devices(""); strings.Contains(out, heading) || strings.Contains(out, "junction") {
+		t.Errorf("a device it may not use: %s", out)
 	}
 }
 

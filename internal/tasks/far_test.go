@@ -70,7 +70,12 @@ func (p peerOf) List() []protocol.Device {
 			if a, ok := p.l.devs[n].opt.Adapters[0].(tap); ok {
 				agents = append(agents, a.Detect(context.Background()))
 			}
-			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Name: n, Agents: agents, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n], TellsAskers: !p.l.old[n], TellsProjects: !p.l.old[n], MakesProjects: !p.l.old[n], ModelLimits: !p.l.old[n], Queues: !p.l.old[n], SharesProjects: !p.l.old[n], Settles: !p.l.old[n], SharesMemories: !p.l.old[n] && !p.l.keeps[n], MovesTodos: !p.l.old[n], RefersTodos: !p.l.old[n], HandsTodos: !p.l.old[n], TellsWork: !p.l.old[n]}})
+			version := "0.1.9"
+			if p.l.off[n] {
+				// As when riftd began since: the server does not know it.
+				version = ""
+			}
+			out = append(out, protocol.Device{Mine: true, Kind: protocol.KindComputer, Online: !p.l.off[n], Info: protocol.Info{DeviceID: "d_" + n, Platform: "linux/amd64", RiftdVersion: version, Name: n, Agents: agents, Hub: !p.l.old[n] || p.l.hub[n], BossAsks: !p.l.old[n], TodoAsks: !p.l.old[n], Cleans: !p.l.old[n], CutNotes: !p.l.old[n], Steers: !p.l.old[n], TellsAskers: !p.l.old[n], TellsProjects: !p.l.old[n], MakesProjects: !p.l.old[n], ModelLimits: !p.l.old[n], Queues: !p.l.old[n], SharesProjects: !p.l.old[n], Settles: !p.l.old[n], SharesMemories: !p.l.old[n] && !p.l.keeps[n], MovesTodos: !p.l.old[n], RefersTodos: !p.l.old[n], HandsTodos: !p.l.old[n], TellsWork: !p.l.old[n]}})
 		}
 	}
 	return out
