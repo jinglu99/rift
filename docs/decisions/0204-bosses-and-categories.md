@@ -1,6 +1,6 @@
 # 0204 总管按分类管项目，任务之间能派活、发消息，做完自动报告
 
-> 日期：2026-12-26 ｜ 状态：生效，第 8、9、10 条已被 [0213](0213-one-boss-for-all-devices.md) 修改，第 1、2 条已被 [0214](0214-only-bosses-no-categories.md) 修改，第 3 条里“不能运行命令”已被 [0242](0242-bosses-run-commands.md) 取代 ｜ 级别：重要（负责人 2026-12-25 至 26 确认，细节自定）｜ 来源：[神经中枢方案](../plans/agent-hub.md)、[第 2 步](../plans/agent-hub-step2.md)；补充 [0185](0185-memory.md)、[0203](0203-agents-need-leave-for-riftd.md)
+> 日期：2026-12-26 ｜ 状态：生效（第 10 条的左侧栏由 [0293](0293-two-pages-in-the-sidebar.md) 修改），第 8、9、10 条已被 [0213](0213-one-boss-for-all-devices.md) 修改，第 1、2 条已被 [0214](0214-only-bosses-no-categories.md) 修改，第 3 条里“不能运行命令”已被 [0242](0242-bosses-run-commands.md) 取代 ｜ 级别：重要（负责人 2026-12-25 至 26 确认，细节自定）｜ 来源：[神经中枢方案](../plans/agent-hub.md)、[第 2 步](../plans/agent-hub-step2.md)；补充 [0185](0185-memory.md)、[0203](0203-agents-need-leave-for-riftd.md)
 
 ## 背景
 
