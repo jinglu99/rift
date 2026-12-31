@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,25 +77,79 @@ func (s *Store) LastWord(ctx context.Context, id string) (protocol.TurnWord, err
 	return protocol.TurnWord(word), nil
 }
 
-// BackgroundTurns lists the turn ends of task id with, in between, what began and ended of its own steps in the background.
-func (s *Store) BackgroundTurns(ctx context.Context, id string) ([]protocol.Event, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT data FROM events WHERE task_id=? AND (json_extract(data, '$.type') IN ('turn_done', 'task_finished')
-		OR json_extract(data, '$.type')='task_started' AND json_extract(data, '$.background')) AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = '' ORDER BY seq`, id)
+// BackgroundTurns lists, oldest first, what began and ended of task id's own steps in the background, with what tells
+// whether its agent heard of that: what it was told, what it said and did itself, and the ends of its turns. Only as much of
+// each is read as that takes. It goes back to since, but at least to the last message; an empty since is all of it.
+func (s *Store) BackgroundTurns(ctx context.Context, id, since string) ([]protocol.Event, error) {
+	// The newest first, so that only what is new is looked at however long the conversation is.
+	rows, err := s.db.QueryContext(ctx, `SELECT json_extract(data, '$.type'), json_extract(data, '$.ts'), coalesce(json_extract(data, '$.tool_use_id'), ''),
+		coalesce(json_extract(data, '$.agent_task_id'), ''), coalesce(json_extract(data, '$.step_status'), ''), coalesce(json_extract(data, '$.background'), 0),
+		coalesce(json_extract(data, '$.cut'), 0), CASE json_extract(data, '$.type') WHEN 'task_finished' THEN coalesce(json_extract(data, '$.text'), '') ELSE '' END
+		FROM events WHERE task_id=? AND (json_extract(data, '$.type') IN ('user_message', 'assistant_text', 'thinking', 'tool_call', 'task_started', 'task_finished', 'turn_done')
+			OR json_extract(data, '$.type')='rewound' AND json_extract(data, '$.rewind.conversation'))
+		AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = '' ORDER BY seq DESC`, id)
 	if err != nil {
 		return nil, fmt.Errorf("list steps in the background: %w", err)
 	}
 	defer rows.Close()
+	from, _ := time.Parse(time.RFC3339Nano, since)
 	var out []protocol.Event
+	told := false
 	for rows.Next() {
-		var data string
 		var ev protocol.Event
-		if err := rows.Scan(&data); err != nil {
+		if err := rows.Scan(&ev.Type, &ev.TS, &ev.ToolUseID, &ev.AgentTaskID, &ev.StepStatus, &ev.Background, &ev.Cut, &ev.Text); err != nil {
 			return nil, fmt.Errorf("list steps in the background: %w", err)
 		}
-		if err := json.Unmarshal([]byte(data), &ev); err != nil {
-			return nil, fmt.Errorf("list steps in the background: %w", err)
+		if at, err := time.Parse(time.RFC3339Nano, ev.TS); err == nil && at.Before(from) && told {
+			break
 		}
-		out = append(out, ev)
+		told = told || ev.Type == protocol.EventUserMessage
+		if ev.Type != protocol.EventTaskStarted || ev.Background {
+			out = append(out, ev)
+		}
 	}
+	slices.Reverse(out)
 	return out, rows.Err()
+}
+
+// StepCall is the call that began step toolUseID of task id; ErrNotFound when there is none.
+func (s *Store) StepCall(ctx context.Context, id, toolUseID string) (protocol.Event, error) {
+	var data string
+	var ev protocol.Event
+	err := s.db.QueryRowContext(ctx, `SELECT data FROM events WHERE task_id=? AND json_extract(data, '$.type')='tool_call' AND json_extract(data, '$.tool_use_id')=? ORDER BY seq DESC LIMIT 1`, id, toolUseID).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ev, ErrNotFound
+	}
+	if err == nil {
+		err = json.Unmarshal([]byte(data), &ev)
+	}
+	if err != nil {
+		return ev, fmt.Errorf("read the call of a step: %w", err)
+	}
+	return ev, nil
+}
+
+// Unasked is how many messages in a row, up to most, task id was given by riftd since the user last had it do something.
+// What other tasks write to it does not count.
+func (s *Store) Unasked(ctx context.Context, id string, most int) (int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT coalesce(json_extract(data, '$.from[0].kind'), '') FROM events WHERE task_id=? AND json_extract(data, '$.type')='user_message'
+		AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = '' ORDER BY seq DESC`, id)
+	if err != nil {
+		return 0, fmt.Errorf("count what was not asked for: %w", err)
+	}
+	defer rows.Close()
+	n := 0
+	for n < most && rows.Next() {
+		var kind protocol.MessageKind
+		if err := rows.Scan(&kind); err != nil {
+			return 0, fmt.Errorf("count what was not asked for: %w", err)
+		}
+		if kind == "" {
+			break
+		}
+		if kind != protocol.MessageNote {
+			n++
+		}
+	}
+	return n, rows.Err()
 }

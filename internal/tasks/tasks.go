@@ -477,6 +477,8 @@ type task struct {
 	wakeTurn wakeTurn
 	// overdue is set while only the time riftd was away holds the queue; see holdNext.
 	overdue bool
+	// lost is what a boss left in the background and will not be woken by any more, until it is told; see lostwait.go.
+	lost []lostStep
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -488,6 +490,7 @@ type stepRun struct {
 	ended       bool // its turn or process ended
 	memory      bool // a memory tool, whose text is not kept
 	users       bool // begun in a turn the user had said something in
+	unwanted    bool // the user has it stopped
 	// viewed is the attachment it looks at.
 	viewed string
 	// waits is what its command waits for, empty for any other tool; only is whether that is all it does, and began since
@@ -677,7 +680,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		if err != nil {
 			return nil, err
 		}
-		end, ended := howItEnded(evs, pt.Agent)
+		end, ended := howItEnded(evs, pt.Agent, m.hearsOfLost(t))
 		if !active(t) {
 			if ended && end.status == protocol.TaskIdle {
 				m.holdNext(t, evs, end)
@@ -716,6 +719,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 			}
 		}
 	}
+	missed := m.missedBefore(ctx, all)
 	if err := m.goOnCleaning(ctx); err != nil {
 		log.Printf("go on cleaning: %v", err)
 	}
@@ -735,6 +739,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		m.pumps.Go(func() { m.sendNext(id) })
 	}
 	err = m.catchUp(ctx)
+	for _, id := range missed {
+		m.rested(id)
+	}
 	m.cleanWG.Go(func() { m.lineLoop(m.opt.LineEvery) })
 	m.cleanWG.Go(func() { m.readLoop(m.opt.ReadEvery) })
 	m.cleanWG.Go(func() { m.awayLoop(m.opt.LineEvery) })
@@ -1940,7 +1947,9 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 		}
 		return err
 	}
-	text = t.withHeard(text)
+	text = t.withLost(t.withHeard(text))
+	// They are to see what it makes of that.
+	t.wakeTurn.alone = t.wakeTurn.alone || len(t.lost) > 0
 	if t.kin.bossy() && len(ev.From) == 0 {
 		text = withAddresses(text, refs)
 	}
@@ -1951,6 +1960,7 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 			return fmt.Errorf("send to agent: %w", err)
 		}
 	}
+	t.lost = nil
 	if t.over != nil {
 		t.over.told = true
 	}
@@ -2048,6 +2058,7 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	if err != nil {
 		log.Printf("task %s: %v", t.t.ID, err)
 	}
+	m.missed(ctx, t)
 }
 
 // endSteps closes every step of an exited process; background ones get a task_finished so clients stop showing them as running.
@@ -2060,7 +2071,7 @@ func (m *Manager) endSteps(ctx context.Context, t *task) error {
 		if s.background {
 			s.notified = true
 			if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventTaskFinished, ToolUseID: id, AgentTaskID: s.agentTaskID,
-				StepStatus: protocol.StepStopped, Text: wentWithIt}); err != nil {
+				StepStatus: protocol.StepStopped, Text: wentWithIt, Cut: true}); err != nil {
 				return err
 			}
 		}
@@ -2127,6 +2138,8 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		}
 		if s := t.steps[ev.ToolUseID]; s != nil {
 			s.notified = true
+			// Told to go, Claude Code stops what it runs before it does. If it stays, it says something about that.
+			ev.Cut = ev.StepStatus == protocol.StepStopped && s.background && !s.unwanted && !active(t)
 		}
 		t.leftover = t.leftover || t.silent
 		m.backgroundEnded(t)
@@ -2624,9 +2637,20 @@ func (m *Manager) StopStep(ctx context.Context, id, toolUseID string) error {
 	if s.agentTaskID == "" {
 		return &UserError{"这一步不能单独终止，可以停止整轮"}
 	}
+	want := func(is bool) {
+		if t, err := m.lock(id); err == nil {
+			t.step(toolUseID).unwanted = is
+			t.mu.Unlock()
+		}
+	}
+	want(true)
 	ctx, cancel := context.WithTimeout(ctx, m.opt.StepTimeout)
 	defer cancel()
-	return stepErr(sc.StopTask(ctx, s.agentTaskID))
+	if err := sc.StopTask(ctx, s.agentTaskID); err != nil {
+		want(false)
+		return stepErr(err)
+	}
+	return nil
 }
 
 // BackgroundStep asks the agent to move a running step to the background, like Ctrl+B in Claude Code.

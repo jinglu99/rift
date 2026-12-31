@@ -46,6 +46,9 @@ const (
 	// MessageApproved and MessageDeclined are what the user said of something major a boss had brought up.
 	MessageApproved MessageKind = "approved"
 	MessageDeclined MessageKind = "declined"
+	// MessageLost is riftd's word to a boss that something it had left in the background will not wake it any more; the
+	// task is the boss itself (decision 0292).
+	MessageLost MessageKind = "lost"
 )
 
 // MessageFrom is the task a message comes from, on messages the user did not write.

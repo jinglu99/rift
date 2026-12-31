@@ -506,7 +506,7 @@ func TestHowATurnEnded(t *testing.T) {
 		{name: "Antigravity shows it nothing in a turn", kind: protocol.AgentAntigravity, evs: []protocol.Event{said, said, result, says, goodEnd}},
 		{name: "Antigravity then takes it up", kind: protocol.AgentAntigravity, evs: []protocol.Event{said, said, says, goodEnd, rests, runs, says, goodEnd}, want: protocol.TaskIdle},
 	} {
-		end, ok := howItEnded(c.evs, protocol.AgentKind(orElse(string(c.kind), string(protocol.AgentClaudeCode))))
+		end, ok := howItEnded(c.evs, protocol.AgentKind(orElse(string(c.kind), string(protocol.AgentClaudeCode))), false)
 		if ok != (c.want != "") || ok && end.status != c.want {
 			t.Errorf("%s: %+v %v, want %q", c.name, end, ok, c.want)
 		}

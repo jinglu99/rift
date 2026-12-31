@@ -27,8 +27,9 @@ type ending struct {
 }
 
 // howItEnded is how the last turn in evs did, the conversation of a task with an agent of that kind. ok is false when it had
-// not ended or that is in doubt, as after an error: the user is asked then.
-func howItEnded(evs []protocol.Event, kind protocol.AgentKind) (end ending, ok bool) {
+// not ended or that is in doubt, as after an error: the user is asked then. told is whether its agent is told anyway of what
+// it had left running in the background.
+func howItEnded(evs []protocol.Event, kind protocol.AgentKind, told bool) (end ending, ok bool) {
 	for i, ev := range slices.Backward(evs) {
 		if ev.ParentToolUseID != "" {
 			continue
@@ -46,7 +47,7 @@ func howItEnded(evs []protocol.Event, kind protocol.AgentKind) (end ending, ok b
 			end.told = true
 		case protocol.EventTurnDone:
 			end.status, end.at, end.when = protocol.TaskIdle, i, ev.TS
-			return end, !ev.IsError && !ev.Cut && heardAll(evs[:i], kind) && !leftRunning(evs)
+			return end, !ev.IsError && !ev.Cut && heardAll(evs[:i], kind) && (told || !leftRunning(evs))
 		}
 	}
 	return ending{}, false
