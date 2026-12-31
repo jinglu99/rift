@@ -70,7 +70,7 @@ func (m *Manager) watchSleep() {
 
 // begins forgets the trouble of the turn before. Caller holds t.mu.
 func (m *Manager) begins(t *task) {
-	t.turnErr, t.again, t.trouble = "", nil, trouble{}
+	t.turnErr, t.again, t.trouble, t.overdue = "", nil, trouble{}, false
 	t.alive, _, _ = m.naps.Look()
 }
 

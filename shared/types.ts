@@ -2066,7 +2066,7 @@ export type Event = {
   // On the first user_message after that: what the agent was told of the conversation so far, and the whole of it.
   handover?: AttachmentRef[];
   question?: string;
-  // On the status event of a turn that was cut off.
+  // On the status event of a turn that was cut off. On a turn_done: it did not end well although is_error is not set.
   cut?: boolean;
   // On the user_message that has a cut off task go on: the user pressed a button and wrote nothing.
   resumed?: boolean;

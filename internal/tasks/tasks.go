@@ -461,6 +461,8 @@ type task struct {
 	// waits is t.Waits for the same.
 	waits atomic.Pointer[protocol.TaskWait]
 	letIn
+	// overdue is set while only the time riftd was away holds the queue; see holdNext.
+	overdue bool
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -660,8 +662,10 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		}
 		end, ended := howItEnded(evs, pt.Agent)
 		if !active(t) {
-			if ended && end.status == protocol.TaskIdle && nextIsDue(t, evs) {
-				t.paused = false
+			if ended && end.status == protocol.TaskIdle {
+				m.holdNext(t, evs, end)
+			}
+			if !t.paused {
 				due = append(due, pt.ID)
 			} else if err := m.showPaused(ctx, t); err != nil {
 				return nil, err
@@ -2124,6 +2128,8 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if err := m.expireAPI(ctx, t); err != nil {
 			return err
 		}
+		// What went wrong may be told by the status alone, which comes later (decision 0288).
+		ev.Cut = !ev.IsError && (t.turnErr != "" || t.interrupting || t.routeLost)
 		if err := m.emit(ctx, t, ev); err != nil {
 			return err
 		}

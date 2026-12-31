@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"slices"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -11,12 +12,18 @@ import (
 // That a turn ended is written down before the task itself is, with other things in between. A riftd that is gone by then
 // leaves a task that looks as if it were still at work; the next one goes by what was written down (decision 0288).
 
+// nextFor is how long after a turn what was queued behind it still goes out by itself once riftd is back.
+const nextFor = 10 * time.Minute
+
 // ending is how the last turn of a task ended.
 type ending struct {
 	status protocol.TaskStatus
 	why    string
 	// told is set when the conversation has the status already.
 	told bool
+	// at is where in the conversation the turn ended, when that is when; both only for one that ended well.
+	at   int
+	when string
 }
 
 // howItEnded is how the last turn in evs did, the conversation of a task with an agent of that kind. ok is false when it had
@@ -34,12 +41,12 @@ func howItEnded(evs []protocol.Event, kind protocol.AgentKind) (end ending, ok b
 			case ev.Status == protocol.TaskRunning, ev.Status == protocol.TaskWaiting, ev.Cut:
 				return ending{}, false
 			case ev.Status != protocol.TaskIdle:
-				return ending{ev.Status, ev.Text, true}, true
+				return ending{status: ev.Status, why: ev.Text, told: true}, true
 			}
 			end.told = true
 		case protocol.EventTurnDone:
-			end.status = protocol.TaskIdle
-			return end, !ev.IsError && heardAll(evs[:i], kind) && !leftRunning(evs)
+			end.status, end.at, end.when = protocol.TaskIdle, i, ev.TS
+			return end, !ev.IsError && !ev.Cut && heardAll(evs[:i], kind) && !leftRunning(evs)
 		}
 	}
 	return ending{}, false
@@ -104,7 +111,7 @@ func (m *Manager) endedBefore(ctx context.Context, t *task, evs []protocol.Event
 		if err := m.opt.Store.ClearPendingFork(ctx, t.t.ID); err != nil {
 			return err
 		}
-		t.paused = t.paused && !nextIsDue(t, evs)
+		m.holdNext(t, evs, end)
 	}
 	if !end.told {
 		return m.setStatus(ctx, t, end.status, end.why)
@@ -113,10 +120,13 @@ func (m *Manager) endedBefore(ctx context.Context, t *task, evs []protocol.Event
 	return m.saveTask(ctx, t)
 }
 
-// nextIsDue is whether what is queued for t was about to be sent when riftd was gone: nobody held it, and the turn before
-// ended well.
-func nextIsDue(t *task, evs []protocol.Event) bool {
-	return !t.t.Archived && t.stop == nil && !queuePaused(evs)
+// holdNext settles whether what is queued for t, whose last turn ended well, still waits. It was about to be sent when nobody
+// held it by then; what has waited for long since is left to the user, who may have thought better of it.
+func (m *Manager) holdNext(t *task, evs []protocol.Event, end ending) {
+	t.overdue = t.paused && !t.t.Archived && t.stop == nil && !queuePaused(evs[:end.at])
+	if t.overdue && !queuePaused(evs) && m.since(end.when) < nextFor {
+		t.paused, t.overdue = false, false
+	}
 }
 
 // sendNext sends t what was due as the riftd before this one was gone.

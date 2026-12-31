@@ -216,7 +216,7 @@ var kindWords = map[protocol.MessageKind]string{
 // tell wakes t with the reports waiting for it, all in one message. While it works, waits for the user or was stopped
 // by them, they wait: the next time it comes to rest looks again. Caller holds t.mu.
 func (m *Manager) tell(ctx context.Context, t *task) error {
-	well := t.t.Status == protocol.TaskIdle && !t.paused
+	well := t.t.Status == protocol.TaskIdle && (!t.paused || t.overdue && t.kin.bossy())
 	if !well && !m.hearsOn(t) || t.userStopped() || t.firstPending || t.t.Archived {
 		return nil
 	}

@@ -338,7 +338,8 @@ type Event struct {
 	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what
 	// started each run still in the background (decision 0176). It is never stored.
 	Carried bool `json:"carried,omitempty"`
-	// Cut is set on the status event of a turn that was cut off, which Text says why; see Task.CutOff.
+	// Cut is set on the status event of a turn that was cut off, which Text says why; see Task.CutOff. On a turn_done it says
+	// that the turn did not end well although the agent does not say so.
 	Cut bool `json:"cut,omitempty"`
 	// Resumed is set on the user_message that has a cut off task go on: the user pressed a button and wrote nothing.
 	Resumed bool `json:"resumed,omitempty"`

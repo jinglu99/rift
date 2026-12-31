@@ -30,6 +30,26 @@ func eachHalfway(t *testing.T, do func(t *testing.T, at string)) {
 // goneAt has evs come from the agent of id, riftd be gone at that point, and another one start.
 func (s *sleeper) goneAt(t *testing.T, at, id string, evs ...protocol.Event) {
 	t.Helper()
+	s.goesAt(t, at, id, evs...)
+	s.m = s.newManager(t)
+}
+
+// ages has the conversation of id be from that long ago.
+func (s *sleeper) ages(t *testing.T, id string, by time.Duration) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(os.Getenv("HOME"), "riftd.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE events SET data = json_set(data, '$.ts', ?) WHERE task_id = ?`, time.Now().Add(-by).UTC().Format(time.RFC3339Nano), id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// goesAt is goneAt without another riftd.
+func (s *sleeper) goesAt(t *testing.T, at, id string, evs ...protocol.Event) {
+	t.Helper()
 	db, err := sql.Open("sqlite", filepath.Join(os.Getenv("HOME"), "riftd.db")+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +84,6 @@ func (s *sleeper) goneAt(t *testing.T, at, id string, evs ...protocol.Event) {
 	if row, err := s.st.Task(context.Background(), id); err != nil || !active(&task{t: row}) {
 		t.Fatalf("riftd got too far: %+v %v", row, err)
 	}
-	s.m = s.newManager(t)
 }
 
 // done fails unless id is at rest after a turn that ended well, which its conversation tells once.
@@ -218,6 +237,122 @@ func TestAFailureThatWasJustWrittenDownIsKept(t *testing.T) {
 	}
 	if q, paused := s.lastQueue(t, task.ID); len(q) != 1 || !paused {
 		t.Fatalf("queue %q paused %v", q, paused)
+	}
+}
+
+// What went wrong is not always in the conversation: the status that was to follow says it.
+func TestAFailureNobodyToldOfIsNoEnd(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		evs   []protocol.Event
+		slept bool
+	}{
+		{name: "the network went in its sleep", slept: true, evs: []protocol.Event{noAnswer, apiError, goodEnd}},
+		{name: "the share was taken back", evs: []protocol.Event{says, {Type: protocol.EventError, Status: protocol.TaskInterrupted, Text: "分享已停止"}, goodEnd}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSleeper(t)
+			task := s.create(t, protocol.PermissionAuto, "做")
+			s.enqueue(t, task.ID, "然后写说明")
+			if c.slept {
+				s.sleep(8 * time.Hour)
+				s.bed.awake(3 * time.Minute)
+			}
+			s.goneAt(t, halfway["the end is written down"], task.ID, c.evs...)
+			if n := len(find(s.events(t, task.ID), protocol.EventError)); n != 0 {
+				t.Fatalf("%d errors are told of", n)
+			}
+			s.isCut(t, task.ID)
+			time.Sleep(50 * time.Millisecond)
+			if q, paused := s.lastQueue(t, task.ID); len(q) != 1 || !paused || len(s.userTexts(t, task.ID)) != 1 {
+				t.Fatalf("queue %q paused %v", q, paused)
+			}
+		})
+	}
+}
+
+// What was queued long ago does not go out by itself: the user may have thought better of it. It shows as held.
+func TestAnOldQueueWaitsForTheUser(t *testing.T) {
+	for name, goes := range map[string]func(t *testing.T, s *sleeper, id string){
+		"the end was written down": func(t *testing.T, s *sleeper, id string) {
+			s.goesAt(t, halfway["the end is written down"], id, says, goodEnd)
+		},
+		"only the next was to be sent": func(t *testing.T, s *sleeper, id string) {
+			s.m.closing.Store(true)
+			s.say(t, id, says, goodEnd)
+			s.m.Close()
+		},
+	} {
+		for _, c := range []struct {
+			ago  time.Duration
+			sent bool
+		}{{nextFor - time.Minute, true}, {nextFor + time.Minute, false}, {72 * time.Hour, false}} {
+			t.Run(name+" "+c.ago.String()+" ago", func(t *testing.T) {
+				s := newSleeper(t)
+				task := s.create(t, protocol.PermissionAuto, "做")
+				s.enqueue(t, task.ID, "然后写说明")
+				goes(t, s, task.ID)
+				s.ages(t, task.ID, c.ago)
+				s.m = s.newManager(t)
+				if c.sent {
+					eventuallyTrue(t, "it is sent", func() bool { return len(s.userTexts(t, task.ID)) == 2 })
+					return
+				}
+				// Twice: once shown as held it stays so.
+				for range 2 {
+					time.Sleep(50 * time.Millisecond)
+					s.rests(t, task.ID)
+					if q, paused := s.lastQueue(t, task.ID); !slices.Equal(q, []string{"然后写说明"}) || !paused || len(s.userTexts(t, task.ID)) != 1 {
+						t.Fatalf("queue %q paused %v, messages %q", q, paused, s.userTexts(t, task.ID))
+					}
+					s.m.Close()
+					s.m = s.newManager(t)
+				}
+				if err := s.m.ResumeQueue(context.Background(), task.ID); err != nil {
+					t.Fatal(err)
+				}
+				if got := s.userTexts(t, task.ID); !slices.Equal(got, []string{"做", "然后写说明"}) {
+					t.Fatalf("messages %q", got)
+				}
+			})
+		}
+	}
+}
+
+// A boss hears of its work all the same (decision 0252), with what was queued before that first; not when the user holds
+// its queue.
+func TestABossWithAnOldQueueHearsOn(t *testing.T) {
+	for _, held := range []bool{false, true} {
+		t.Run(map[bool]string{false: "held by the restart", true: "held by the user"}[held], func(t *testing.T) {
+			l := newListening(t, protocol.RoleBoss)
+			boss := l.h.boss.ID
+			l.send(t, boss, "看看进度")
+			l.enqueue(t, boss, "再问一句")
+			if held {
+				if err := l.m.Interrupt(context.Background(), boss); err != nil {
+					t.Fatal(err)
+				}
+				l.ends(t, boss, badEnd)
+				l.wait(t, boss, protocol.TaskInterrupted)
+				l.send(t, boss, "先说这个")
+			}
+			l.goesAt(t, halfway["the end is written down"], boss, says, goodEnd)
+			l.ages(t, boss, 72*time.Hour)
+			l.m = l.newManager(t)
+			before := len(l.userTexts(t, boss))
+			l.toldTimes(t, 1)
+			l.again(t, "第二次的结果")
+			if held {
+				l.toldTimes(t, 1)
+				return
+			}
+			eventuallyTrue(t, "what was queued goes first", func() bool { return len(l.userTexts(t, boss)) == before+1 })
+			if got := l.userTexts(t, boss); got[before] != "再问一句" {
+				t.Fatalf("messages %q", got)
+			}
+			l.ends(t, boss, goodEnd)
+			mentions(t, l.h.waitTold(t, boss, 2)[1].Text, "第二次的结果")
+		})
 	}
 }
 
