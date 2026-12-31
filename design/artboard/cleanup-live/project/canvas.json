@@ -1,0 +1,42 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-31T06:54:07Z"
+ },
+ "title": "清理窗口：边核对边显示",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 760,
+   "h": 1130,
+   "title": "电脑：核对到一半"
+  },
+  "opening.dc.html": {
+   "x": 840,
+   "y": 0,
+   "w": 760,
+   "h": 590,
+   "title": "电脑：刚打开，一个都还没看完"
+  },
+  "phone.dc.html": {
+   "x": 1680,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "手机上打开网页版：核对到一半"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "opening.dc.html",
+  "phone.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}
