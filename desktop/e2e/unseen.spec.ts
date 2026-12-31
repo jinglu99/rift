@@ -587,11 +587,13 @@ test('it does not show its end first', async () => {
   });
   await t.row.click();
   await expect(t.latest).toBeVisible();
-  const seen = await t.page.evaluate(
-    () => (window as unknown as { seen: string[] }).seen,
-  );
-  expect(seen).toContain('above');
-  expect(seen).not.toContain('end');
+  const seen = () =>
+    t.page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  // The button comes in the same go as the conversation; the look at that is one frame later.
+  await expect.poll(seen).not.toHaveLength(0);
+  expect((await seen())[0]).toBe('above');
+  await expect(t.line).toBeInViewport();
+  expect(await seen()).not.toContain('end');
 });
 
 test('older pages are loaded until the first new message is there', async () => {
