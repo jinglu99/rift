@@ -593,8 +593,21 @@ func TestAResultDoesNotWakeABossThatIsHeld(t *testing.T) {
 		v.lockTask(t, v.id, func(x *task) { known = x.inVain() })
 		return known
 	})
+	seen, stop := v.m.Subscribe(1000)
+	defer stop()
 	work.says("白屏修好了").ends()
 	v.held(t, "「等检查跑完」")
+	// Not for a moment either: a riftd that is gone just then would leave it like that for good.
+	for more := true; more; {
+		select {
+		case n := <-seen:
+			if n.Task != nil && n.Task.ID == v.id && n.Task.CutOff != nil && n.Task.CutOff.Later {
+				t.Errorf("the user was not to be reminded: %+v", n.Task.CutOff)
+			}
+		default:
+			more = false
+		}
+	}
 	v.send(t, v.id, "接着做")
 	c = v.turn(t, "接着做")
 	mentions(t, c.told, lostWords)
