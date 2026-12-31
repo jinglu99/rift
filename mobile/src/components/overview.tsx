@@ -5,6 +5,7 @@ import { handsIn, offBoard } from '@shared/line';
 import { isMuted } from '@shared/projectmenu';
 import { firstRows } from '@shared/recent';
 import { isUnseen } from '@shared/seen';
+import { givenText } from '@shared/sidepages';
 import { activeAt, onlyBackground } from '@shared/state';
 import { waitNow } from '@shared/waits';
 import {
@@ -26,7 +27,6 @@ import {
 } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
-import { useBossesOn } from '@/components/bosses';
 import { CutOffCard } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
@@ -72,7 +72,6 @@ export function Overview(props: {
   const groups = list.sections.filter((s) => allRows(s).length);
   // Conversations stand above the heading of the projects.
   const chats = groups.filter((s) => s.kind === 'chats');
-  const bossed = useBossesOn(only).length > 0;
   const [menu, setMenu] = useState<Section | null>(null);
   // Beside a page they are rows: there is no room for cards, and a swipe there folds the list.
   const rows = (name: string, of: Row[], mark?: ReactNode, right?: ReactNode) =>
@@ -98,7 +97,6 @@ export function Overview(props: {
       split={split}
       selected={split && allRows(s).some((r) => r.task.key === shown)}
       unseen={!!s.unseen}
-      bossed={bossed}
       deviceName={deviceName}
       deviceOnline={deviceOnline}
       muted={!!s.places && isMuted(s.places, muted)}
@@ -405,17 +403,6 @@ export function GroupIcon(props: {
   );
 }
 
-// groupCounts says how much in a group the user began and how much bosses gave away.
-export const groupCounts = (s: Section): string =>
-  s.kind === 'chats' && !s.given
-    ? `${s.total} 段`
-    : [
-        s.total && `你开的 ${s.total} 个`,
-        s.given && `总管派的 ${s.given.tasks.length} 件`,
-      ]
-        .filter(Boolean)
-        .join('，');
-
 // GroupRow is a project with the newest of its tasks. The page is drawn again with every event of any task, most of which
 // change none of its rows.
 const GroupRow = memo(function GroupRow(props: {
@@ -427,8 +414,6 @@ const GroupRow = memo(function GroupRow(props: {
   selected: boolean;
   // One of them ended and was not looked at yet.
   unseen: boolean;
-  // There are bosses: it says how much of it is theirs.
-  bossed: boolean;
   deviceName(device: string): string;
   deviceOnline(device: string): boolean;
   // Its tasks send no notifications.
@@ -440,9 +425,10 @@ const GroupRow = memo(function GroupRow(props: {
   const { section: s, split, me, deviceName, deviceOnline } = props;
   const tight = useTight();
   const rows = allRows(s);
-  const newest = rows.reduce((a, b) =>
-    Date.parse(b.time) > Date.parse(a.time) ? b : a,
-  );
+  const last = (of: Row[]) =>
+    of.reduce((a, b) => (Date.parse(b.time) > Date.parse(a.time) ? b : a));
+  // What the user began themselves goes by its name, before what bosses gave away.
+  const newest = last(s.rows.length ? s.rows : rows);
   const offline = rows.every((r) => r.offline);
   const waits = rows.some((r) => needsYou(r.task, me, deviceOnline));
   const runs = rows.filter(
@@ -450,7 +436,7 @@ const GroupRow = memo(function GroupRow(props: {
       (r.task.status === 'running' || onlyBackground(r.task)) && !r.offline,
   );
   const works = runs.some((r) => !waitNow(r.task, deviceOnline));
-  const failed = newest.task.status === 'error';
+  const failed = last(rows).task.status === 'error';
   const where =
     s.kind === 'device'
       ? offline
@@ -461,7 +447,7 @@ const GroupRow = memo(function GroupRow(props: {
   const said = [
     s.name,
     where,
-    props.bossed ? groupCounts(s) : `${s.total} 个任务`,
+    `${rows.length} 个任务`,
     waits ? '有任务等你处理' : runs.length ? '有任务在跑' : '',
     props.unseen ? '有没看过的' : '',
     props.muted ? '免打扰' : '',
@@ -501,7 +487,7 @@ const GroupRow = memo(function GroupRow(props: {
               style={[styles.where, { color: c.textTertiary }]}
             >
               {/* What little there is of it says nothing; the name needs the room. */}
-              {tight || props.bossed ? '' : where}
+              {tight ? '' : where}
             </Text>
             {props.muted && (
               <Icon name="bell-off" size={13} color={c.textTertiary} />
@@ -512,12 +498,12 @@ const GroupRow = memo(function GroupRow(props: {
           </View>
           <View style={styles.row}>
             <Text
-              numberOfLines={props.bossed && tight ? 2 : 1}
+              numberOfLines={1}
               style={[styles.newest, { color: c.textTertiary }]}
             >
-              {props.bossed
-                ? [where, groupCounts(s)].filter(Boolean).join(' · ')
-                : newest.task.title || '未命名任务'}
+              {s.rows.length || !s.given
+                ? newest.task.title || '未命名任务'
+                : givenText(s.given)}
             </Text>
             {waits ? (
               <AwaitingDot />
@@ -529,13 +515,11 @@ const GroupRow = memo(function GroupRow(props: {
               <Text style={[styles.meta, { color: c.textError }]}>出错</Text>
             ) : null}
             {props.unseen && <UnseenDot />}
-            {!props.bossed && (
-              <Text
-                style={[styles.meta, styles.total, { color: c.textSecondary }]}
-              >
-                {s.total} 个
-              </Text>
-            )}
+            <Text
+              style={[styles.meta, styles.total, { color: c.textSecondary }]}
+            >
+              {rows.length} 个
+            </Text>
           </View>
         </View>
         {!split && <Icon name="chevron" size={17} color={c.textTertiary} />}

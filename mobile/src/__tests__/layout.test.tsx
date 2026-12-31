@@ -287,9 +287,8 @@ describe('the head of a narrow list', () => {
     await tell(f, task('t1', 'idle'));
     const all = screen.getByText('全部设备');
     expect(all.props.numberOfLines).toBe(2);
-    expect(
-      screen.getByRole('button', { name: '分组和排序：按项目 · 最近活动' }),
-    ).toBeOnTheScreen();
+    const how = screen.getByText('按项目，最近活动');
+    expect(how.props.numberOfLines).toBe(2);
     const line = screen.getByLabelText('只看一台设备：全部设备').parent!;
     expect(style(line).flexWrap).toBe('wrap');
     // No line is taken by a state there is nothing to say about.

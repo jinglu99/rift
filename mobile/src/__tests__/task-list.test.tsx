@@ -813,9 +813,7 @@ describe('grouping and sorting', () => {
 
     const g = await openApp({ devices: both });
     await tell(g, 'nA', task('t1', 'idle', { updated_at: at(1) }));
-    expect(
-      screen.getByLabelText('分组和排序：按设备 · 名称'),
-    ).toBeOnTheScreen();
+    expect(screen.getByText('按设备，名称')).toBeOnTheScreen();
     expect(listed()).toEqual(['# 设备', '> mbp，1 个任务']);
   });
 });
