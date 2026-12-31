@@ -2,7 +2,7 @@ import { CHAT } from '@shared/chat';
 import { taskDir } from '@shared/sameproject';
 import { givenFold, isFolded } from '@shared/foldall';
 import { allRows, type Row, type Section } from '@shared/sessionlist';
-import { aboutRows, givenLine, givenNote } from '@shared/sidepages';
+import { aboutRows, givenLine, givenNote, givenText } from '@shared/sidepages';
 import { doingNow } from '@shared/board';
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -12,7 +12,7 @@ import { useBossesOn } from '@/components/bosses';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { Line } from '@/components/list-parts';
-import { GroupIcon, groupCounts, SeenAll } from '@/components/overview';
+import { GroupIcon, SeenAll } from '@/components/overview';
 import { UnseenDot } from '@/components/unseen-dot';
 import { ProjectMenu } from '@/components/project-menu';
 import { devicesText } from '@/components/task-list';
@@ -37,6 +37,12 @@ export function startIn(s: Section): [device?: string, dir?: string] {
     ? [task.device]
     : [task.device, task.chat ? CHAT : taskDir(task)];
 }
+
+// countsOf says how much in a project the user began and how much bosses gave away.
+const countsOf = (s: Section): string =>
+  [s.total && `你开的 ${s.total} 个`, s.given && givenText(s.given)]
+    .filter(Boolean)
+    .join('，');
 
 // What a row of the page is: a task, the line for what bosses gave away, or a task behind that.
 type Item = { key: string; row?: Row; below?: boolean };
@@ -115,7 +121,7 @@ export function GroupView(props: {
             style={[styles.about, { color: c.textTertiary }]}
           >
             {(bosses.length && s.key !== RECENT
-              ? [where, groupCounts(s)]
+              ? [where, countsOf(s)]
               : [`${s.total} 个任务`, where]
             )
               .filter(Boolean)

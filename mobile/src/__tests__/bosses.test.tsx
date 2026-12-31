@@ -266,7 +266,10 @@ describe('what a boss gave away in a project', () => {
         job('t2', '短信', { status: 'error', last_error: '连不上' }),
       ],
     });
-    expect(screen.getByText('你开的 1 个，总管派的 2 件')).toBeTruthy();
+    // The row goes by the newest of the user's own, with all of them in the number.
+    expect(screen.getByText('我开的')).toBeTruthy();
+    expect(screen.getByText('3 个')).toBeTruthy();
+    expect(screen.queryByText('付款页')).toBeNull();
     await fireEvent.press(screen.getAllByTestId('group')[0]);
     expect(screen.getByText('你开的 1 个，总管派的 2 件')).toBeTruthy();
     expect(screen.queryByText('付款页')).toBeNull();
@@ -277,6 +280,19 @@ describe('what a boss gave away in a project', () => {
     await fireEvent.press(line()!);
     expect(screen.getByText('付款页')).toBeTruthy();
     expect(screen.getByText('连不上')).toBeTruthy();
+  });
+
+  it('is what a project says that has nothing else', async () => {
+    await begin({ page: 'tasks', tasks: [boss(), job('t1', '付款页')] });
+    expect(screen.getByText('总管派的 1 件')).toBeTruthy();
+    expect(screen.queryByText('付款页')).toBeNull();
+  });
+
+  it('has nothing to group or sort on the page of the bosses', async () => {
+    await begin({ tasks: [boss(), job('t1', '付款页')] });
+    expect(screen.queryByLabelText(/^分组和排序/)).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: /^任务/ }));
+    expect(screen.getByText('按项目，最近活动')).toBeTruthy();
   });
 
   it('is as any other task once the boss is gone', async () => {

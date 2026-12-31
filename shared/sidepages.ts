@@ -114,6 +114,8 @@ export const yourAsk = (r: BossRow): string | undefined =>
 const failed = (t: DeviceTask, about?: BossRow) =>
   t.status === 'error' && about?.stage !== 'over';
 
+export const givenText = (g: Given): string => `总管派的 ${g.tasks.length} 件`;
+
 // givenLine is what the folded line of a group says of what bosses gave away in it: it hides nothing the user has to see to.
 export function givenLine(
   g: Given,
@@ -125,7 +127,7 @@ export function givenLine(
 ): { text: string; failed: string; yours: boolean } {
   const n = g.tasks.filter((t) => failed(t, p.about.get(t.key))).length;
   return {
-    text: `总管派的 ${g.tasks.length} 件`,
+    text: givenText(g),
     failed: n ? `${n} 件出错` : '',
     yours: g.tasks.some(
       (t) =>

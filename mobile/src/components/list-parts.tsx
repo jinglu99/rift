@@ -5,10 +5,9 @@ import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
-import { DeviceFilter } from '@/components/device-filter';
+import { DeviceFilter, Drop } from '@/components/device-filter';
 import { FirstDevice } from '@/components/first-device';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
 import { TaskRow } from '@/components/task-row';
 import type { TaskListing } from '@/components/use-task-list';
 import { ViewSheet } from '@/components/view-sheet';
@@ -62,6 +61,14 @@ export function ListLine(props: {
             onOnly={props.onOnly}
           />
         )}
+        {!props.fixed && (
+          <Drop
+            text={viewLabel(view).replace(' · ', '，')}
+            label={`分组和排序：${viewLabel(view)}`}
+            wraps={split}
+            onPress={() => setChoosing(true)}
+          />
+        )}
         {/* An empty one would still take a line where they wrap. */}
         {(!split || status !== '') && (
           <Text
@@ -76,16 +83,7 @@ export function ListLine(props: {
             {status}
           </Text>
         )}
-        <View style={styles.end}>
-          {!props.fixed && (
-            <IconButton
-              icon="sort"
-              label={`分组和排序：${viewLabel(view)}`}
-              onPress={() => setChoosing(true)}
-            />
-          )}
-          {props.end}
-        </View>
+        {!!props.end && <View style={styles.end}>{props.end}</View>}
       </View>
       {devicesError && (
         <Text
@@ -240,7 +238,7 @@ const styles = StyleSheet.create({
     minHeight: 32,
   },
   headingText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  end: { flexDirection: 'row', marginLeft: 'auto', marginRight: -10 },
+  end: { marginLeft: 'auto', marginRight: -10 },
   status: { flex: 1, fontSize: 13, lineHeight: 18, textAlign: 'right' },
   p: { fontSize: 15, lineHeight: 21 },
   error: { paddingHorizontal: 20, paddingBottom: space.sm },
