@@ -125,7 +125,8 @@ func signOf(ctx context.Context, n *gitNotes, d onDisk, src, dir, branch, want s
 	fmt.Fprintf(sum, "%q %q %q %t %q\n", src, branch, want, match, stashes)
 	for _, line := range strings.Split(refs, "\n") {
 		if ref, _, _ := strings.Cut(line, " "); ref == "refs/heads/"+branch || slices.Contains(mains, ref) {
-			fmt.Fprintln(sum, line)
+			// Of the last line the space at its end is gone.
+			fmt.Fprintln(sum, strings.TrimSpace(line))
 		}
 	}
 	head, err := os.ReadFile(filepath.Join(own, "HEAD"))

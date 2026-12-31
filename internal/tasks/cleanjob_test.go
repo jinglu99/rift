@@ -382,6 +382,26 @@ func TestWhatWasBeingDeletedAsRiftStopped(t *testing.T) {
 	}
 }
 
+// Riftd looks after what is under way again and again, also while somebody deletes it.
+func TestOnlyOneDeletesAFolder(t *testing.T) {
+	d := newTidy(t)
+	c := cleaning{CleanRecord: protocol.CleanRecord{ID: "clean_1", TaskID: "t_x", CategoryID: "work"}, Aside: filepath.Join(t.TempDir(), ".cleaning-1"), Put: true}
+	putFile(t, filepath.Join(c.Aside, "a.txt"), "a")
+	if err := d.m.cleans.begin(c); err != nil {
+		t.Fatal(err)
+	}
+	d.m.jobs.deleting.Store(c.ID, true)
+	d.m.autoClean(context.Background())
+	if missing(filepath.Join(c.Aside, "a.txt")) || len(d.m.cleans.read().Done) != 0 {
+		t.Error("two delete the same folder")
+	}
+	d.m.jobs.deleting.Delete(c.ID)
+	d.m.autoClean(context.Background())
+	if !missing(c.Aside) || len(d.m.cleans.read().Done) != 1 {
+		t.Error("it is not deleted")
+	}
+}
+
 func TestDeletingStopsInBetweenAndGoesOn(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "x")
 	for _, f := range []string{"a/b/c/d/e/f.txt", "a/node_modules/p/index.js", "z.txt"} {
@@ -443,6 +463,14 @@ func TestReplacedWorkThatLeftNothing(t *testing.T) {
 			d.git(t, d.app, "worktree", "lock", x.Workdir)
 		}, protocol.CleanCareful},
 		"only the same changes": {func(t *testing.T, x protocol.Task) { d.squash(t, x); d.more(t, 0, true) }, protocol.CleanOpen},
+		// By a rule from before it was done, nothing else speaks against it.
+		"only the same changes, as the rule has it": {func(t *testing.T, x protocol.Task) {
+			d.more(t, 0, true)
+			d.send(t, x.ID, "还有一件事")
+			d.wait(t, x.ID, protocol.TaskIdle)
+			d.settled(t, x.ID)
+			d.squash(t, x)
+		}, protocol.CleanOpen},
 		"it was stopped halfway": {func(t *testing.T, x protocol.Task) {
 			d.merge(t, x)
 			d.lockTask(t, x.ID, func(x *task) { x.t.Status = protocol.TaskInterrupted })
