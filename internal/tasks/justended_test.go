@@ -416,6 +416,8 @@ func TestTheQueueWaitsForTheNextRiftd(t *testing.T) {
 	s.m.Close()
 	s.m = s.newManager(t)
 	eventuallyTrue(t, "it is sent", func() bool { return len(s.userTexts(t, task.ID)) == 2 })
+	// It is in the conversation a moment before the agent has it.
+	eventuallyTrue(t, "the agent is told", func() bool { return s.ad.last().told() != "" })
 	if told := s.ad.last().told(); told != "然后写说明" {
 		t.Fatalf("told %q", told)
 	}
