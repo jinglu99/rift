@@ -292,6 +292,9 @@ type HubCall struct {
 	Read []string `json:"read,omitempty"`
 	// AtWork only asks a device whose Info says it tells that which of these tasks it is still at (decision 0284).
 	AtWork []string `json:"at_work,omitempty"`
+	// Cleaned only tells the device where the boss is, when its Info says that it hears of that, what the user had cleaned
+	// on the one that calls (decision 0289).
+	Cleaned *CleanedNote `json:"cleaned,omitempty"`
 	// Place is the project Request is about, for a device where it goes by another name.
 	Place *HubPlace `json:"place,omitempty"`
 	// Places are the projects a boss looks into the memories of.

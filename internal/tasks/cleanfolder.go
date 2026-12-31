@@ -85,6 +85,7 @@ func (m *Manager) lookInto(ctx context.Context, t protocol.Task, match bool, n *
 		all.apart = append(all.apart, in(p.apart)...)
 		all.onBranch, all.matched = all.onBranch || p.onBranch, append(all.matched, in(p.matched)...)
 		all.moved, all.tips, all.mark = all.moved || p.moved, append(all.tips, p.tips...), all.mark+p.mark
+		all.vague = all.vague || p.vague
 	}
 	if !missing(t.Workdir) {
 		if more := groupExtras(t); len(more) > 0 {

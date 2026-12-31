@@ -241,6 +241,8 @@ export const OtherTasks = createContext<{
   thing?: (device: string, id: string) => Thing | undefined;
   waits?: (t: Thing) => string;
   openThing?: (t: Thing) => void;
+  // The way to what came of the last cleaning.
+  openCleaned?: () => void;
   // How something stands now that was taken off the board in a conversation on device, and the way back for it; that
   // resolves with why it could not be, or null.
   taken?: (n: SettledNote, device: string) => TakenNow;
@@ -617,9 +619,11 @@ export function BossHead(props: {
   disabled: boolean;
   // Missing while no device of the user can clean up.
   onClean?: () => void;
+  // How far the cleaning is that goes on with the window closed.
+  cleaning?: { at: number; of: number };
   onSettings: () => void;
 }) {
-  const { boss, disabled } = props;
+  const { boss, disabled, cleaning } = props;
   const { open } = useContext(OtherTasks);
   if (props.task.role === 'boss_chat')
     return (
@@ -648,7 +652,21 @@ export function BossHead(props: {
       {boss && !disabled && atItOf(boss).some((t) => t !== boss.task) && (
         <StopAll boss={boss} />
       )}
-      {props.onClean && (
+      {props.onClean && cleaning && (
+        <button
+          className="hbtn cleaning"
+          aria-label={`正在清理 ${cleaning.at} / ${cleaning.of}，看看清到哪了`}
+          title="看看清到哪了，也能停下"
+          onClick={props.onClean}
+        >
+          <span className="spin" />
+          <span>
+            <span className="long">正在清理 </span>
+            {cleaning.at} / {cleaning.of}
+          </span>
+        </button>
+      )}
+      {props.onClean && !cleaning && (
         <button
           className="hbtn"
           title="清理已结束的任务，也能找回清过的"
@@ -666,6 +684,16 @@ export function BossHead(props: {
         做法
       </button>
     </>
+  );
+}
+
+// CleanedLine is what the conversation says of a cleaning, with the way to what came of each.
+export function CleanedLine({ text }: { text: string }) {
+  const { openCleaned } = useContext(OtherTasks);
+  return (
+    <div className="note cleaned">
+      {text}。{openCleaned && <button onClick={openCleaned}>看哪几个</button>}
+    </div>
   );
 }
 

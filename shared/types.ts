@@ -811,6 +811,8 @@ export type Info = {
   edits_rules?: boolean;
   // It says which tasks it was given it is still at (decision 0284).
   tells_work?: boolean;
+  // It shows in its boss's conversation what was cleaned on another device.
+  hears_cleaned?: boolean;
   hub?: boolean;
 };
 
@@ -1136,6 +1138,8 @@ export type HubCall = {
   read?: string[];
   // Only asks which of these tasks it is still at (decision 0284).
   at_work?: string[];
+  // Only tells what the user had cleaned on the device that calls.
+  cleaned?: CleanedNote;
   place?: HubPlace;
   places?: HubPlace[];
   request: AgentHubRequest;
@@ -1416,13 +1420,8 @@ export type CleanMoreChange = {
 
 // ready loses nothing; open loses nothing either, but the user may not be done with it; careful has what is not merged or
 // would be gone for good; busy cannot be cleaned now.
-export type CleanState =
-  | 'ready'
-  | 'open'
-  | 'careful'
-  | 'busy'
-  // Not known yet: its folder is being looked into, or waits for that.
-  | 'checking';
+// checking: not known yet, its folder is being looked into or waits for that.
+export type CleanState = 'ready' | 'open' | 'careful' | 'busy' | 'checking';
 
 // One finished task of a boss.
 export type CleanItem = {
@@ -1443,6 +1442,8 @@ export type CleanItem = {
   // Merged, and only waits for the user to say that it is right; auto_at is when it is cleaned all the same.
   idle?: boolean;
   auto_at?: string;
+  // Open only because another thing took its place, with all of it merged and nothing left behind.
+  left_nothing?: boolean;
   // The folder that goes with it and about how much that holds.
   folder?: string;
   bytes?: number;
@@ -1457,6 +1458,8 @@ export type CleanList = {
   since?: number;
   items: CleanItem[];
   records: CleanRecord[];
+  // What the user had cleaned last, or is having cleaned.
+  job?: CleanJob;
 };
 
 export type CleanPick = {
@@ -1470,6 +1473,8 @@ export type CleanPick = {
 
 export type CleanRequest = {
   tasks: CleanPick[];
+  // Answered at once with a job; an older device answers when all are cleaned.
+  background?: boolean;
 };
 
 export type CleanOutcome = {
@@ -1482,6 +1487,49 @@ export type CleanOutcome = {
 
 export type CleanResponse = {
   outcomes: CleanOutcome[];
+  job?: CleanJob;
+};
+
+// How far one of the tasks of a job is, and how the job ended: cut when Rift stopped.
+export type CleanStep =
+  | 'waiting'
+  | 'cleaning'
+  | 'cleaned'
+  | 'left'
+  | 'untouched';
+export type CleanEnd = 'done' | 'stopped' | 'cut';
+
+// What the user had cleaned in one go, which goes on with the window closed.
+export type CleanJob = {
+  id: string;
+  at: string;
+  ended?: CleanEnd;
+  ended_at?: string;
+  items: CleanJobItem[];
+};
+
+export type CleanJobItem = {
+  task_id: string;
+  title: string;
+  project?: string;
+  state: CleanStep;
+  // Why it was left.
+  why?: string;
+  bytes?: number;
+};
+
+// Sums up a job for the conversation of the boss whose tasks they were.
+export type CleanedNote = {
+  category_id: string;
+  job: string;
+  ended: CleanEnd;
+  cleaned: number;
+  left: number;
+  bytes?: number;
+};
+
+export type CleanJobReply = {
+  job?: CleanJob;
 };
 
 export type CleanedBy = 'rift' | 'boss' | 'user';
@@ -2068,6 +2116,8 @@ export type Event = {
   // The boss, by its category, whose limit on models an event is about: a notice of what was not given away, an error, or
   // a request to write to a task outside it, whose text then says what a yes means (decision 0268).
   limit_of?: string;
+  // What the user had cleaned that a notice in the boss's conversation is about.
+  clean_job?: string;
   // On settled events.
   settled?: SettledNote;
   // On answer events.

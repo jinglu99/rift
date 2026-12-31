@@ -975,6 +975,17 @@ app.whenReady().then(() => {
       call(routes.cleanTasks(device, id, tasks)),
   );
   ipcMain.handle(
+    'riftd:clean-later',
+    (_e, device: string, id: string, tasks: CleanPick[]) =>
+      call(routes.cleanLater(device, id, tasks)),
+  );
+  ipcMain.handle('riftd:clean-job', (_e, device: string, id: string) =>
+    call(routes.cleanJob(device, id)),
+  );
+  ipcMain.handle('riftd:stop-cleaning', (_e, device: string, id: string) =>
+    call(routes.stopCleaning(device, id)),
+  );
+  ipcMain.handle(
     'riftd:restore-cleaned',
     (_e, device: string, id: string, record: string) =>
       call(routes.restoreCleaned(device, id, record)),

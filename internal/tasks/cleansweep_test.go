@@ -164,7 +164,7 @@ func TestAWindowOpenedAgainShowsNothingThatIsOlder(t *testing.T) {
 
 func TestLookingStopsAtOnceWithRift(t *testing.T) {
 	d := newTidy(t)
-	d.over(t, "x")
+	x := d.over(t, "x")
 	d.full()
 	d.now(t, 0)
 	done := make(chan struct{})
@@ -174,7 +174,8 @@ func TestLookingStopsAtOnceWithRift(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("riftd does not stop while there is something to look into")
 	}
-	if d.now(t, 0); d.under() != 1 {
+	d.m.forgetSweep(x.ID)
+	if d.now(t, 0); d.under() != 0 {
 		t.Errorf("begun anew on the way out: %d", d.under())
 	}
 	d.m = d.newManager(t)

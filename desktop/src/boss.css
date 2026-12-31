@@ -849,6 +849,73 @@
   font-weight: 600;
   color: var(--color-ink);
 }
+.clean-bar.job {
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.clean-bar.job > .grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.clean-prog {
+  flex: 1 0 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-separator);
+  overflow: hidden;
+}
+.clean-prog i {
+  display: block;
+  height: 100%;
+  background: var(--color-ink);
+  transition: width 0.3s;
+}
+.gr.clean-j {
+  align-items: flex-start;
+  gap: 12px;
+}
+.clean-j > .grow {
+  min-width: 0;
+}
+.clean-j b,
+.clean-j small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.clean-j b {
+  font: 500 14px/20px var(--font-sans);
+}
+.clean-j small,
+.clean-step,
+.gr.clean-rest {
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.clean-j small.why {
+  color: var(--color-ink-2);
+}
+.clean-step {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  line-height: 20px;
+}
+.gr.clean-rest {
+  min-height: 0;
+}
+.clean-came p {
+  margin: 4px 0 0;
+  color: var(--color-ink-2);
+}
+.note.cleaned button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-ink);
+  text-decoration: underline;
+}
 .clean-none {
   padding: 36px 0;
   font: 400 13px/20px var(--font-sans);
@@ -956,6 +1023,13 @@
   }
   .clean-f > .btn.primary {
     flex: 1;
+    justify-content: center;
+  }
+  .clean-bar.job > .btn {
+    min-height: 44px;
+  }
+  .hbtn.cleaning > .long {
+    display: none;
   }
 }
 

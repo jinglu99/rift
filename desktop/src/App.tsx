@@ -117,6 +117,7 @@ import { useBoards } from './useboard';
 import { LimitPage } from './BossModels';
 import { useBosses } from './categories';
 import { Cleanup } from './Cleanup';
+import { useCleanJobs } from './cleanjobs';
 import { TaskFacts } from './Bosses';
 import { useTaskActions } from './taskactions';
 import { taskPlace } from '../../shared/chat';
@@ -137,6 +138,8 @@ import {
 } from '../../shared/outofsight';
 import { bossFor, bossy, type DeviceCategories } from '../../shared/bosses';
 import { ownDevices } from '../../shared/bosspage';
+import { jobAt } from '../../shared/cleanjob';
+import { cleaners } from '../../shared/cleanup';
 import { needsYou } from '../../shared/sessionlist';
 import { agentHosts, taskAgentHost } from '../../shared/agentchoice';
 import type { ModelPick } from '../../shared/agentpick';
@@ -257,6 +260,9 @@ export function App(props: { onAppearance: () => void }) {
   const [boardEnded, setBoardEnded] = useState(0);
   // The boss whose finished tasks the user is cleaning up, by its category.
   const [cleaning, setCleaning] = useState('');
+  // It was opened to see what came of the last time.
+  const [cleanedShown, setCleanedShown] = useState(false);
+  const openCleaned = useRef(() => {});
   // n remounts the dialog so each opening starts empty with its own scope.
   const [search, setSearch] = useState<{
     n: number;
@@ -758,6 +764,7 @@ export function App(props: { onAppearance: () => void }) {
           [...works.values()].flatMap((w) => w.hands ?? []),
         ),
       openThing: panelsFor === null ? openThing : undefined,
+      openCleaned: panelsFor === null ? () => openCleaned.current() : undefined,
       taken: (n: SettledNote, device: string) =>
         takenNow(n, { boards, device, online: deviceOnline }),
       takeBack: (t: Thing) => settle(t, 'next'),
@@ -964,6 +971,11 @@ export function App(props: { onAppearance: () => void }) {
   });
 
   const task = selected ? state.tasks[selected] : undefined;
+  const cleansOf = task?.role === 'boss' ? (task.category_id ?? '') : '';
+  const cleanJobs = useCleanJobs(
+    cleansOf,
+    cleansOf ? cleaners(ownDevices(devices, ''), categories, cleansOf).ask : [],
+  );
   useEffect(() => {
     if (panelsFor !== null && task) document.title = task.title;
   }, [panelsFor, task]);
@@ -1245,6 +1257,11 @@ export function App(props: { onAppearance: () => void }) {
   );
   const boss = task && bossy(task) ? bossFor(bosses, task) : undefined;
   const toLimit = (boss: string) => openSettings({ cat: 'bosses', boss });
+  openCleaned.current = () => {
+    if (!task?.category_id) return;
+    setCleanedShown(true);
+    setCleaning(task.category_id);
+  };
   const taskView = task && (
     <LimitPage.Provider value={toLimit}>
       <TaskView
@@ -1315,9 +1332,13 @@ export function App(props: { onAppearance: () => void }) {
         onClean={
           task.role === 'boss' &&
           Object.values(categories).some((l) => l?.some((c) => c.clean))
-            ? () => setCleaning(task.category_id ?? '')
+            ? () => {
+                setCleanedShown(false);
+                setCleaning(task.category_id ?? '');
+              }
             : undefined
         }
+        cleaning={cleanJobs.going ? jobAt(cleanJobs.batch) : undefined}
         onTalkAside={() => void talkAside(task)}
         chats={{
           tasks,
@@ -1603,11 +1624,15 @@ export function App(props: { onAppearance: () => void }) {
                 own={ownDevices(devices, '')}
                 categories={categories}
                 now={now}
+                result={cleanedShown}
                 onOpenTask={(device, id) => {
                   setCleaning('');
                   select(taskKey(device, id));
                 }}
-                onClose={() => setCleaning('')}
+                onClose={() => {
+                  setCleaning('');
+                  void cleanJobs.read();
+                }}
               />
             )}
             {search && (

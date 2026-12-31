@@ -24,10 +24,24 @@ func (s Services) mountCleanup(mux *http.ServeMux) {
 	}))
 	mux.Handle("POST /v1/categories/{id}/cleanup", ownerGuard(cleanupOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.CleanRequest
-		if decode(w, r, &req) {
+		if !decode(w, r, &req) {
+			return
+		}
+		if req.Background {
+			j, err := s.Tasks.CleanLater(r.Context(), r.PathValue("id"), req.Tasks)
+			categoryReply(w, protocol.CleanResponse{Outcomes: []protocol.CleanOutcome{}, Job: &j}, err)
+		} else {
 			v, err := s.Tasks.Clean(r.Context(), r.PathValue("id"), req.Tasks)
 			categoryReply(w, v, err)
 		}
+	}))
+	mux.Handle("GET /v1/categories/{id}/cleanup/job", ownerGuard(cleanupOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		j, err := s.Tasks.CleanJob(r.PathValue("id"))
+		categoryReply(w, protocol.CleanJobReply{Job: j}, err)
+	}))
+	mux.Handle("POST /v1/categories/{id}/cleanup/stop", ownerGuard(cleanupOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		j, err := s.Tasks.StopCleaning(r.PathValue("id"))
+		categoryReply(w, protocol.CleanJobReply{Job: j}, err)
 	}))
 	mux.Handle("POST /v1/categories/{id}/cleanup/{record}/restore", ownerGuard(cleanupOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		v, err := s.Tasks.Restore(r.Context(), r.PathValue("id"), r.PathValue("record"))

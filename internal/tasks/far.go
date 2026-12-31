@@ -471,6 +471,9 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		at, err := m.atWorkOf(ctx, c.AtWork)
 		return protocol.HubAnswer{AtWork: at}, err
 	}
+	if c.Cleaned != nil {
+		return none, m.sayJob(ctx, *c.Cleaned, device)
+	}
 	// The device that asks hides only the keys it has itself.
 	c.Request = m.hideRequest(c.Request)
 	from := protocol.Task{ID: w.TaskID, Title: w.Title, Role: w.Role, Agent: w.Agent, Model: w.Model, ProviderID: w.ProviderID, Effort: w.Effort, PermissionMode: w.Mode}

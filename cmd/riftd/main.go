@@ -831,6 +831,7 @@ func up(v variant.Variant, args []string) error {
 			b.Hosted, b.Relays, b.Installs, b.Terminals = agentHost.Running(), provSvc.Relaying(), installer.Running(), terms.Running()
 			return b, err
 		},
+		Hold: tm.Cleaning,
 		Auto: devSettings.AutoUpdate,
 		Restart: func() {
 			// Whoever asked for it over the API still gets an answer.
@@ -880,6 +881,7 @@ func up(v variant.Variant, args []string) error {
 			HandsTodos:      true,
 			EditsRules:      true,
 			TellsWork:       true,
+			HearsCleaned:    true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
 			Workdirs:        wd.All(),

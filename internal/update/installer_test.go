@@ -281,6 +281,38 @@ func TestWaitsUntilIdle(t *testing.T) {
 	}
 }
 
+// What only holds an update back is not shown, and does not stand in the way of the user.
+func TestHeldUpdateWaitsButNotForTheUser(t *testing.T) {
+	r := newRig(t, saying("0.1.5"))
+	r.auto = true
+	hold := true
+	opt := r.options()
+	opt.Hold = func() bool { r.mu.Lock(); defer r.mu.Unlock(); return hold }
+	r.i = NewInstaller(opt)
+	r.run(t)
+	r.reaches(t, protocol.UpdateWaiting)
+	time.Sleep(30 * time.Millisecond)
+	r.kept(t, "held")
+	if st := r.i.Status(); st.Busy != nil {
+		t.Errorf("status = %+v", st)
+	}
+	if err := r.i.Install(context.Background()); err != nil || r.installed(t) != saying("0.1.5") {
+		t.Errorf("the user asked for it: %v", err)
+	}
+
+	r = newRig(t, saying("0.1.5"))
+	r.auto = true
+	opt = r.options()
+	opt.Hold = func() bool { return false }
+	r.i = NewInstaller(opt)
+	r.run(t)
+	for end := time.Now().Add(30 * time.Second); r.restarts.Load() == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("never installed once it was over")
+		}
+	}
+}
+
 // What starts while the new program is being tried out is not cut off either.
 func TestLooksAgainRightBeforeReplacing(t *testing.T) {
 	flag := filepath.Join(t.TempDir(), "tried")

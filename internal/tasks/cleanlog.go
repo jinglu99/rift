@@ -25,6 +25,9 @@ type cleaning struct {
 	Tips  []tip  `json:"tips,omitempty"`
 	// Put means that its task is in the archive and its branches are seen to: only files are left to delete.
 	Put bool `json:"put,omitempty"`
+	// Unsure means that nobody has seen yet whether something was saved in the folder just before it was moved: when
+	// riftd stops there, it goes back.
+	Unsure bool `json:"unsure,omitempty"`
 }
 
 // cleanLog keeps what was cleaned in cleanups.json. What is under way is written down before anything is touched, so that
@@ -40,6 +43,13 @@ type cleanFile struct {
 	Done  []cleaning `json:"done"`
 	// Back are tasks the user brought back from the archive: those are theirs to clean.
 	Back []string `json:"back"`
+	// Jobs is what the user had cleaned last, one for each category.
+	Jobs []keptJob `json:"jobs,omitempty"`
+}
+
+type keptJob struct {
+	CategoryID string `json:"category_id"`
+	protocol.CleanJob
 }
 
 func openCleanLog(dataDir string) (*cleanLog, error) {
@@ -68,13 +78,13 @@ func openCleanLog(dataDir string) (*cleanLog, error) {
 func (l *cleanLog) read() cleanFile {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return cleanFile{Doing: slices.Clone(l.kept.Doing), Done: slices.Clone(l.kept.Done), Back: slices.Clone(l.kept.Back)}
+	return l.kept.copied()
 }
 
 func (l *cleanLog) change(f func(*cleanFile)) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	next := cleanFile{Doing: slices.Clone(l.kept.Doing), Done: slices.Clone(l.kept.Done), Back: slices.Clone(l.kept.Back)}
+	next := l.kept.copied()
 	f(&next)
 	b, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
@@ -90,6 +100,10 @@ func (l *cleanLog) change(f func(*cleanFile)) error {
 	}
 	l.kept = next
 	return nil
+}
+
+func (f cleanFile) copied() cleanFile {
+	return cleanFile{Doing: slices.Clone(f.Doing), Done: slices.Clone(f.Done), Back: slices.Clone(f.Back), Jobs: slices.Clone(f.Jobs)}
 }
 
 func (l *cleanLog) begin(c cleaning) error {
@@ -120,6 +134,15 @@ func (l *cleanLog) done(c cleaning) error {
 		f.Done = append(slices.DeleteFunc(f.Done, func(x cleaning) bool { return x.ID == c.ID }), c)
 		old := max(0, len(f.Done)-maxCleaned)
 		// What can only be brought back by its record stays for as long as that is so.
+		// Its files may have been deleted only after a restart.
+		for i := range f.Jobs {
+			for k, it := range f.Jobs[i].Items {
+				if it.TaskID == c.TaskID && it.State == protocol.CleanCleaned && it.Bytes == 0 && c.Bytes > 0 {
+					f.Jobs[i].Items = slices.Clone(f.Jobs[i].Items)
+					f.Jobs[i].Items[k].Bytes = c.Bytes
+				}
+			}
+		}
 		f.Done = append(slices.DeleteFunc(slices.Clone(f.Done[:old]), func(x cleaning) bool { return !x.keeping() }), f.Done[old:]...)
 	})
 }
