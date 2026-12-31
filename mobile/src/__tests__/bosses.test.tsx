@@ -7,6 +7,7 @@ import type {
   Task,
   Todo,
 } from '@shared/types';
+import { router } from 'expo-router';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
 import { pickAvatar } from '@/rift/files';
@@ -61,6 +62,8 @@ const category = (over: Partial<Category> = {}): Category => ({
 });
 const idle = { boss_task_id: undefined, home_device_id: '', bosses: [] };
 const FOLDED = 'rift.tasklist.folded';
+const PAGE = 'rift.tasklist.page';
+const LIST = '总管和派出去的事';
 const CATEGORIES = '/v1/devices/nA/v1/categories';
 const boss = (over: Partial<Task> = {}) =>
   task('b1', 'idle', {
@@ -82,8 +85,11 @@ async function begin(
     tasks?: Task[];
     // The bosses whose work the user had opened before, by what they are in charge of.
     opened?: string[];
+    // The page of the list they left it on.
+    page?: 'tasks' | 'bosses';
   } = {},
 ): Promise<App> {
+  await AsyncStorage.setItem(PAGE, JSON.stringify(p.page ?? 'bosses'));
   if (p.opened)
     await AsyncStorage.setItem(
       FOLDED,
@@ -114,7 +120,7 @@ describe('bosses on the first page', () => {
     ['a phone', phone],
     ['an unfolded phone', foldable],
     ['a tablet', tablet],
-  ])('are above the projects on %s, with their work', async (_, size) => {
+  ])('are on a page of their own on %s, with their work', async (_, size) => {
     await begin({
       size,
       opened: ['work'],
@@ -124,11 +130,14 @@ describe('bosses on the first page', () => {
         job('t2', '注册页加提示', { status: 'waiting' }),
       ],
     });
-    const part = within(screen.getByLabelText('总管'));
+    const part = within(screen.getByLabelText(LIST));
     expect(
       part.getByRole('button', { name: '小北，工作，1 件等你，1 件在做' }),
     ).toBeTruthy();
     expect(part.getByText('修好登录')).toBeTruthy();
+    expect(screen.queryAllByTestId('group')).toEqual([]);
+    await fireEvent.press(screen.getByRole('tab', { name: /^任务/ }));
+    expect(screen.queryByLabelText(LIST)).toBeNull();
     // The boss itself is no project; its work is not said twice.
     expect(
       screen
@@ -143,12 +152,146 @@ describe('bosses on the first page', () => {
       list: [category(idle)],
       tasks: [task('t1', 'idle')],
     });
-    expect(screen.queryByLabelText('总管')).toBeNull();
+    expect(screen.queryByLabelText(LIST)).toBeNull();
+  });
+});
+
+describe('the two pages of the first screen', () => {
+  const tab = (name: RegExp) => screen.getByRole('tab', { name });
+  const shown = () =>
+    screen.getAllByRole('tab').find((t) => t.props.accessibilityState.selected)!
+      .props.accessibilityLabel;
+  const own = (over: Partial<Task> = {}) =>
+    task('o1', 'idle', { title: '我开的', ...over });
+
+  it('are one without a boss, with its title as before', async () => {
+    await begin({ list: [category(idle)], tasks: [own()] });
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('header', { name: '任务' })).toBeTruthy();
+    // What was kept is of no use then.
+    expect(screen.getAllByTestId('group')).toHaveLength(1);
+  });
+
+  it('begin with the tasks, and stay on the one the user turned to', async () => {
+    await AsyncStorage.clear();
+    const f = await openApp({ devices: [dev('nA', 'mbp', true)] });
+    const all = [boss(), own()];
+    const tell = (to: App) =>
+      act(async () => {
+        for (const t of all) to.emit('nA', { kind: 'task', task: t });
+      });
+    await tell(f);
+    expect(shown()).toBe('任务');
+    await fireEvent.press(tab(/^总管/));
+    expect(shown()).toBe('总管');
+    await screen.unmount();
+    await tell(await openApp({ devices: [dev('nA', 'mbp', true)] }));
+    expect(shown()).toBe('总管');
+  });
+
+  it('say of the other one what it has for the user', async () => {
+    const f = await begin({
+      page: 'tasks',
+      tasks: [boss(), own(), job('t1', '付款页', { status: 'waiting' })],
+    });
+    expect(tab(/^总管/)).toHaveProp('accessibilityLabel', '总管，有等你的');
+    await fireEvent.press(tab(/^总管/));
+    expect(tab(/^总管/)).toHaveProp('accessibilityLabel', '总管');
+    expect(tab(/^任务/)).toHaveProp('accessibilityLabel', '任务');
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: own({ status: 'waiting' }) }),
+    );
+    expect(tab(/^任务/)).toHaveProp('accessibilityLabel', '任务，有等你的');
+  });
+
+  it('turn to the one a task is on when it is opened from elsewhere, not from the list', async () => {
+    await begin({
+      page: 'tasks',
+      size: foldable,
+      tasks: [boss(), own(), job('t1', '付款页')],
+    });
+    await wait();
+    await act(async () => router.push('/task/nA/t1'));
+    expect(shown()).toBe('总管');
+    await act(async () => router.replace('/task/nA/o1'));
+    expect(shown()).toBe('任务');
+    // Behind the line in its project it is opened where the user is.
+    await fireEvent.press(screen.getAllByTestId('group')[0]);
+    await fireEvent.press(screen.getByLabelText(/^总管派的 1 件/));
+    await wait();
+    await fireEvent.press(screen.getByRole('link', { name: '付款页' }));
+    expect(screen).toHavePathname('/task/nA/t1');
+    await fireEvent.press(screen.getByLabelText('返回全部项目'));
+    expect(shown()).toBe('任务');
+  });
+
+  it('list every boss whichever device is picked, with what is done on that one', async () => {
+    const f = await begin({
+      devices: [dev('nA', 'mbp', true), dev('nB', 'box', true)],
+      opened: ['work'],
+      tasks: [boss(), job('t1', '付款页')],
+    });
+    await act(async () =>
+      f.emit('nB', { kind: 'task', task: job('t2', '标签筛选') }),
+    );
+    expect(screen.getByText('w · mbp')).toBeTruthy();
+    expect(screen.getByText('w · box')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/^只看一台设备/));
+    await fireEvent.press(screen.getByRole('radio', { name: 'box' }));
+    const part = within(screen.getByLabelText(LIST));
+    expect(
+      part.getByRole('button', { name: '小北，工作，1 件在做' }),
+    ).toBeTruthy();
+    expect(screen.getByText('标签筛选')).toBeTruthy();
+    expect(screen.queryByText('付款页')).toBeNull();
+  });
+});
+
+describe('what a boss gave away in a project', () => {
+  const inside = async (tasks: Task[]) => {
+    const f = await begin({ page: 'tasks', tasks });
+    await fireEvent.press(screen.getAllByTestId('group')[0]);
+    return f;
+  };
+  const line = () => screen.queryByRole('button', { name: /^总管派的/ });
+
+  it('is counted apart, and behind one line that opens in place', async () => {
+    const own = task('o1', 'idle', { title: '我开的' });
+    await begin({
+      page: 'tasks',
+      tasks: [
+        boss(),
+        own,
+        job('t1', '付款页'),
+        job('t2', '短信', { status: 'error', last_error: '连不上' }),
+      ],
+    });
+    expect(screen.getByText('你开的 1 个，总管派的 2 件')).toBeTruthy();
+    await fireEvent.press(screen.getAllByTestId('group')[0]);
+    expect(screen.getByText('你开的 1 个，总管派的 2 件')).toBeTruthy();
+    expect(screen.queryByText('付款页')).toBeNull();
+    expect(line()).toHaveProp(
+      'accessibilityLabel',
+      expect.stringContaining('总管派的 2 件，1 件出错'),
+    );
+    await fireEvent.press(line()!);
+    expect(screen.getByText('付款页')).toBeTruthy();
+    expect(screen.getByText('连不上')).toBeTruthy();
+  });
+
+  it('is as any other task once the boss is gone', async () => {
+    const f = await inside([boss(), job('t1', '付款页')]);
+    expect(line()).toBeTruthy();
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: boss({ archived: true }) }),
+    );
+    expect(line()).toBeNull();
+    expect(screen.getByText('付款页')).toBeTruthy();
   });
 });
 
 describe('folding the work of a boss', () => {
-  const part = () => within(screen.getByLabelText('总管'));
+  const part = () => within(screen.getByLabelText(LIST));
   const knob = (name = '小北') =>
     part().queryByRole('button', { name: new RegExp(`^(收起|展开)${name}`) });
   const titles = () =>
@@ -373,7 +516,7 @@ describe('folding the work of a boss', () => {
         f.reply('GET', '/v1/devices/nA/v1/todos?q=&ended=1', { todos: [todo] }),
     });
     expect(titles()).toEqual(['做好的']);
-    expect(part().getByText('做好了，你看一下')).toBeTruthy();
+    expect(part().getByText('w，等你看')).toBeTruthy();
     expect(
       part().getByRole('button', { name: '小北，工作，1 件等你' }),
     ).toBeTruthy();
@@ -406,7 +549,7 @@ describe('folding the work of a boss', () => {
 });
 
 describe('answers of a boss that were not read', () => {
-  const row = () => within(screen.getByLabelText('总管'));
+  const row = () => within(screen.getByLabelText(LIST));
   const talk = (over: Partial<Task> = {}) =>
     task('c1', 'idle', {
       title: '登录怎么改',
@@ -450,11 +593,11 @@ describe('answers of a boss that were not read', () => {
   });
 
   it('are there in a list without groups as well', async () => {
-    await begin({ size: phone, tasks: [boss({ unread: 3 })] });
+    await begin({ size: phone, page: 'tasks', tasks: [boss({ unread: 3 })] });
     await fireEvent.press(screen.getByLabelText(/^分组和排序：/));
     await fireEvent.press(screen.getByRole('radio', { name: '不分组' }));
     await wait();
-    expect(screen.queryByText('还没有任务')).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: /^总管/ }));
     expect(screen.queryByLabelText('3 条没看过')).toBeTruthy();
   });
 

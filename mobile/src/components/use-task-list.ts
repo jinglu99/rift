@@ -9,10 +9,14 @@ import { useTaskMenu } from '@/components/task-menu';
 import { useSettled } from '@/components/use-settled';
 import { open } from '@/layout/go';
 import { usePanes } from '@/layout/panes';
+import { keep } from '@/rift/kept';
 import { hiddenProjects } from '@/rift/marks';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useNow } from '@/rift/use-now';
+
+// The task that was last opened in the list itself, which stays on its page then.
+export const OPENED = 'home.opened';
 
 const nothing: ReadonlySet<string> = new Set();
 
@@ -38,8 +42,10 @@ export function useTaskList(p: {
   const { split, task: shown } = usePanes();
   const openTask = useCallback(
     (t: DeviceTask, at?: 'asked') => {
-      if (t.key !== shown || !split)
-        open(taskHref(t.device, t.id, at), split && shown !== undefined);
+      if (t.key === shown && split) return;
+      // What is at the top of both pages leads to the page the task is on.
+      if (at === undefined) keep(OPENED, t.key);
+      open(taskHref(t.device, t.id, at), split && shown !== undefined);
     },
     [split, shown],
   );

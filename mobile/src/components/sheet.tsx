@@ -145,6 +145,8 @@ export function SheetItem(props: {
   disabled?: boolean;
   danger?: boolean;
   quiet?: boolean;
+  // It opens another sheet instead of doing something.
+  leads?: boolean;
   onPress(): void;
 }) {
   const c = usePalette();
@@ -174,6 +176,7 @@ export function SheetItem(props: {
           <Text style={[styles.under, { color: c.textTertiary }]}>{under}</Text>
         )}
       </View>
+      {props.leads && <Icon name="chevron" size={17} color={c.textTertiary} />}
     </Pressable>
   );
 }

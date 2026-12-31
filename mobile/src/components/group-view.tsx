@@ -1,18 +1,25 @@
 import { CHAT } from '@shared/chat';
 import { taskDir } from '@shared/sameproject';
-import type { Section } from '@shared/sessionlist';
+import { givenFold, isFolded } from '@shared/foldall';
+import { allRows, type Row, type Section } from '@shared/sessionlist';
+import { aboutRows, givenLine, givenNote } from '@shared/sidepages';
+import { doingNow } from '@shared/board';
 import { useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AwaitingDot } from '@/components/awaiting-dot';
+import { useBossesOn } from '@/components/bosses';
+import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { Line } from '@/components/list-parts';
-import { GroupIcon, SeenAll } from '@/components/overview';
+import { GroupIcon, groupCounts, SeenAll } from '@/components/overview';
+import { UnseenDot } from '@/components/unseen-dot';
 import { ProjectMenu } from '@/components/project-menu';
 import { devicesText } from '@/components/task-list';
 import { TaskRow } from '@/components/task-row';
 import type { TaskListing } from '@/components/use-task-list';
 import { usePanes, useTight } from '@/layout/panes';
-import { open } from '@/layout/go';
+import { open as openPage } from '@/layout/go';
 import { searchHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { space } from '@/theme/tokens';
@@ -23,13 +30,16 @@ export const RECENT = 'recent';
 
 // startIn is where a new task of the group starts: where its newest one is that can take another.
 export function startIn(s: Section): [device?: string, dir?: string] {
-  const row = s.rows.find((r) => !r.offline);
+  const row = allRows(s).find((r) => !r.offline);
   if (!row) return [];
   const { task } = row;
   return s.kind === 'device'
     ? [task.device]
     : [task.device, task.chat ? CHAT : taskDir(task)];
 }
+
+// What a row of the page is: a task, the line for what bosses gave away, or a task behind that.
+type Item = { key: string; row?: Row; below?: boolean };
 
 // GroupView is all the tasks of one project.
 export function GroupView(props: {
@@ -42,9 +52,23 @@ export function GroupView(props: {
   const [menu, setMenu] = useState(false);
   const { split, task, hideList } = usePanes();
   const tight = useTight();
-  const { deviceName, deviceOnline } = useTaskStore();
+  const { boards, deviceName, deviceOnline, folded, me, toggleFolded } =
+    useTaskStore();
   const where =
     s.kind === 'device' ? '' : devicesText(s, deviceName, deviceOnline);
+  const bosses = useBossesOn(listing.only);
+  const about = aboutRows(bosses);
+  const fold = givenFold(s.key);
+  const open = !isFolded(new Set(folded), fold);
+  const { given } = s;
+  const items: Item[] = [
+    ...s.rows.map((row) => ({ key: row.task.key, row })),
+    ...(given ? [{ key: fold[0] }] : []),
+    ...(given && open
+      ? given.rows.map((row) => ({ key: row.task.key, row, below: true }))
+      : []),
+  ];
+  const line = given && givenLine(given, { about, me, online: deviceOnline });
   return (
     <>
       <View style={[styles.head, tight && styles.headTight]}>
@@ -90,7 +114,12 @@ export function GroupView(props: {
             numberOfLines={1}
             style={[styles.about, { color: c.textTertiary }]}
           >
-            {[`${s.total} 个任务`, where].filter(Boolean).join('，')}
+            {(bosses.length && s.key !== RECENT
+              ? [where, groupCounts(s)]
+              : [`${s.total} 个任务`, where]
+            )
+              .filter(Boolean)
+              .join('，')}
           </Text>
         </View>
         {s.key === RECENT ? (
@@ -102,7 +131,9 @@ export function GroupView(props: {
                 icon="search"
                 yields={split}
                 label={`搜索 ${s.name}`}
-                onPress={() => open(searchHref(s.rows[0].task.key), false)}
+                onPress={() =>
+                  openPage(searchHref(allRows(s)[0].task.key), false)
+                }
               />
               <IconButton
                 icon="more"
@@ -116,20 +147,105 @@ export function GroupView(props: {
       </View>
       <FlatList
         keyboardShouldPersistTaps="handled"
-        data={s.rows}
-        keyExtractor={(r) => r.task.key}
+        data={items}
+        keyExtractor={(i) => i.key}
         initialNumToRender={20}
         style={styles.list}
         contentContainerStyle={styles.content}
         ItemSeparatorComponent={Line}
-        renderItem={({ item }) => <TaskRow {...listing.rowProps(item)} />}
+        renderItem={({ item: { row, below } }) => {
+          if (!row)
+            return (
+              line &&
+              given && (
+                <GivenLine
+                  {...line}
+                  unseen={given.unseen && !open}
+                  open={open}
+                  onPress={() => toggleFolded(fold[0])}
+                />
+              )
+            );
+          const props = listing.rowProps(row);
+          if (!below) return <TaskRow {...props} />;
+          const { task } = row;
+          const has = about.get(task.key);
+          return (
+            <View style={[styles.below, { borderLeftColor: c.separator }]}>
+              <TaskRow
+                {...props}
+                ask={
+                  props.ask ?? givenNote(task, has, doingNow(boards, task.id))
+                }
+                yours={!!has?.yours && task.status !== 'error'}
+              />
+            </View>
+          );
+        }}
       />
       {menu && <ProjectMenu section={s} onClose={() => setMenu(false)} />}
     </>
   );
 }
 
+// GivenLine is the one line for what bosses gave away in the project, which opens in place (decision 0293).
+function GivenLine(props: {
+  text: string;
+  failed: string;
+  yours: boolean;
+  unseen: boolean;
+  open: boolean;
+  onPress(): void;
+}) {
+  const c = usePalette();
+  const { text, failed, yours, unseen, open } = props;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[
+        text,
+        failed,
+        yours && '有等你的',
+        unseen && '有没看过的',
+      ]
+        .filter(Boolean)
+        .join('，')}
+      accessibilityState={{ expanded: open }}
+      onPress={props.onPress}
+      style={({ pressed }) => [styles.given, { opacity: pressed ? 0.5 : 1 }]}
+    >
+      <Icon name="bot" size={18} color={c.textSecondary} />
+      <Text style={[styles.givenText, { color: c.textSecondary }]}>
+        {text}
+        {failed !== '' && (
+          <>
+            {' · '}
+            <Text style={{ color: c.textError }}>{failed}</Text>
+          </>
+        )}
+      </Text>
+      {yours ? <AwaitingDot /> : unseen && <UnseenDot />}
+      <View style={open && styles.over}>
+        <Icon name="chevron-down" size={18} color={c.textTertiary} />
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  given: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 52,
+  },
+  givenText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  over: { transform: [{ rotate: '180deg' }] },
+  below: {
+    marginLeft: 9,
+    paddingLeft: 18,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+  },
   head: {
     flexDirection: 'row',
     alignItems: 'center',

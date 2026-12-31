@@ -267,13 +267,29 @@ describe('the head of a narrow list', () => {
     );
   });
 
+  it('puts the two pages below the buttons, which have no room beside them', async () => {
+    await AsyncStorage.setItem('rift.tasklist.page', '"bosses"');
+    const f = await narrow();
+    await tell(
+      f,
+      task('b1', 'idle', { title: '小北', role: 'boss', category_id: 'work' }),
+    );
+    // Both names together, and what they stand in.
+    const names = () => screen.getByRole('tab', { name: /^任务/ }).parent!;
+    const buttons = () => screen.getByLabelText('搜索').parent!;
+    expect(names().parent).not.toBe(buttons());
+    await resize(tablet);
+    expect(names().parent).toBe(buttons());
+  });
+
   it('says in full what is shown, in as many lines as that takes', async () => {
     const f = await narrow();
     await tell(f, task('t1', 'idle'));
     const all = screen.getByText('全部设备');
     expect(all.props.numberOfLines).toBe(2);
-    const how = screen.getByText('按项目，最近活动');
-    expect(how.props.numberOfLines).toBe(2);
+    expect(
+      screen.getByRole('button', { name: '分组和排序：按项目 · 最近活动' }),
+    ).toBeOnTheScreen();
     const line = screen.getByLabelText('只看一台设备：全部设备').parent!;
     expect(style(line).flexWrap).toBe('wrap');
     // No line is taken by a state there is nothing to say about.

@@ -8,6 +8,7 @@ import { isUnseen } from '@shared/seen';
 import { activeAt, onlyBackground } from '@shared/state';
 import { waitNow } from '@shared/waits';
 import {
+  allRows,
   isPinned,
   needsYou,
   type Row,
@@ -25,11 +26,18 @@ import {
 } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
-import { BossRows, useBossesOn } from '@/components/bosses';
+import { useBossesOn } from '@/components/bosses';
 import { CutOffCard } from '@/components/cut-off';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
-import { ArchiveLink, Line, NoTasks, Waiting } from '@/components/list-parts';
+import {
+  ArchiveLink,
+  Heading,
+  Line,
+  NoTasks,
+  Waiting,
+  WaitingRows,
+} from '@/components/list-parts';
 import { ProjectIcon } from '@/components/project-icon';
 import { ProjectMenu } from '@/components/project-menu';
 import { Spinner } from '@/components/spinner';
@@ -61,8 +69,10 @@ export function Overview(props: {
   const { split, task: shown } = usePanes();
   const { view, me, deviceName, deviceOnline, seen, muted } = useTaskStore();
   const [start] = useState(() => peekKept<number>('home.at') || 0);
-  const groups = list.sections.filter((s) => s.total);
-  const bosses = useBossesOn(only).length > 0;
+  const groups = list.sections.filter((s) => allRows(s).length);
+  // Conversations stand above the heading of the projects.
+  const chats = groups.filter((s) => s.kind === 'chats');
+  const bossed = useBossesOn(only).length > 0;
   const [menu, setMenu] = useState<Section | null>(null);
   // Beside a page they are rows: there is no room for cards, and a swipe there folds the list.
   const rows = (name: string, of: Row[], mark?: ReactNode, right?: ReactNode) =>
@@ -79,6 +89,23 @@ export function Overview(props: {
         ))}
       </View>
     );
+  const group = (s: Section) => (
+    <GroupRow
+      key={s.key}
+      section={s}
+      now={listing.now}
+      me={me}
+      split={split}
+      selected={split && allRows(s).some((r) => r.task.key === shown)}
+      unseen={!!s.unseen}
+      bossed={bossed}
+      deviceName={deviceName}
+      deviceOnline={deviceOnline}
+      muted={!!s.places && isMuted(s.places, muted)}
+      onGroup={props.onGroup}
+      onMenu={setMenu}
+    />
+  );
   const now = listing.recent;
   const first = firstRows(now, me);
   const more = now.length - first.length;
@@ -100,7 +127,7 @@ export function Overview(props: {
     <>
       <FlatList
         keyboardShouldPersistTaps="handled"
-        data={groups}
+        data={groups.filter((s) => s.kind !== 'chats')}
         keyExtractor={(s) => s.key}
         initialNumToRender={16}
         style={styles.list}
@@ -113,9 +140,8 @@ export function Overview(props: {
             {props.top}
             <BoardEntry />
             <Waiting listing={listing} />
-            {split && rows('等你处理', list.waiting, <AwaitingDot />)}
+            <WaitingRows listing={listing} />
             <CutOffCard listing={listing} />
-            <BossRows listing={listing} />
             {split
               ? rows('最近', first, undefined, actions)
               : now.length > 0 && (
@@ -138,30 +164,19 @@ export function Overview(props: {
                     </ScrollView>
                   </View>
                 )}
-            {groups.length > 0 && (
+            {chats.length > 0 && (
+              <View style={styles.part}>{chats.map(group)}</View>
+            )}
+            {groups.length > chats.length && (
               <View style={styles.part}>
                 <Heading>{view.group === 'device' ? '设备' : '项目'}</Heading>
               </View>
             )}
           </>
         }
-        ListEmptyComponent={bosses ? undefined : <NoTasks only={only} />}
+        ListEmptyComponent={groups.length ? undefined : <NoTasks only={only} />}
         ItemSeparatorComponent={Line}
-        renderItem={({ item }) => (
-          <GroupRow
-            section={item}
-            now={listing.now}
-            me={me}
-            split={split}
-            selected={split && item.rows.some((r) => r.task.key === shown)}
-            unseen={item.rows.some((r) => isUnseen(r.task, me, seen))}
-            deviceName={deviceName}
-            deviceOnline={deviceOnline}
-            muted={!!item.places && isMuted(item.places, muted)}
-            onGroup={props.onGroup}
-            onMenu={setMenu}
-          />
-        )}
+        renderItem={({ item }) => group(item)}
         ListFooterComponent={<ArchiveLink listing={listing} />}
       />
       {menu && <ProjectMenu section={menu} onClose={() => setMenu(null)} />}
@@ -230,23 +245,6 @@ export function BoardEntry() {
       {waiting > 0 && <AwaitingDot />}
       <Icon name="chevron" size={17} color={c.textTertiary} />
     </Pressable>
-  );
-}
-
-function Heading(p: { mark?: ReactNode; right?: ReactNode; children: string }) {
-  const c = usePalette();
-  return (
-    <View style={styles.heading}>
-      {p.mark}
-      <Text
-        accessibilityRole="header"
-        numberOfLines={1}
-        style={[styles.headingText, { color: c.textSecondary }]}
-      >
-        {p.children}
-      </Text>
-      {p.right}
-    </View>
   );
 }
 
@@ -407,6 +405,17 @@ export function GroupIcon(props: {
   );
 }
 
+// groupCounts says how much in a group the user began and how much bosses gave away.
+export const groupCounts = (s: Section): string =>
+  s.kind === 'chats' && !s.given
+    ? `${s.total} 段`
+    : [
+        s.total && `你开的 ${s.total} 个`,
+        s.given && `总管派的 ${s.given.tasks.length} 件`,
+      ]
+        .filter(Boolean)
+        .join('，');
+
 // GroupRow is a project with the newest of its tasks. The page is drawn again with every event of any task, most of which
 // change none of its rows.
 const GroupRow = memo(function GroupRow(props: {
@@ -418,6 +427,8 @@ const GroupRow = memo(function GroupRow(props: {
   selected: boolean;
   // One of them ended and was not looked at yet.
   unseen: boolean;
+  // There are bosses: it says how much of it is theirs.
+  bossed: boolean;
   deviceName(device: string): string;
   deviceOnline(device: string): boolean;
   // Its tasks send no notifications.
@@ -428,12 +439,13 @@ const GroupRow = memo(function GroupRow(props: {
   const c = usePalette();
   const { section: s, split, me, deviceName, deviceOnline } = props;
   const tight = useTight();
-  const newest = s.rows.reduce((a, b) =>
+  const rows = allRows(s);
+  const newest = rows.reduce((a, b) =>
     Date.parse(b.time) > Date.parse(a.time) ? b : a,
   );
-  const offline = s.rows.every((r) => r.offline);
-  const waits = s.rows.some((r) => needsYou(r.task, me, deviceOnline));
-  const runs = s.rows.filter(
+  const offline = rows.every((r) => r.offline);
+  const waits = rows.some((r) => needsYou(r.task, me, deviceOnline));
+  const runs = rows.filter(
     (r) =>
       (r.task.status === 'running' || onlyBackground(r.task)) && !r.offline,
   );
@@ -449,7 +461,7 @@ const GroupRow = memo(function GroupRow(props: {
   const said = [
     s.name,
     where,
-    `${s.total} 个任务`,
+    props.bossed ? groupCounts(s) : `${s.total} 个任务`,
     waits ? '有任务等你处理' : runs.length ? '有任务在跑' : '',
     props.unseen ? '有没看过的' : '',
     props.muted ? '免打扰' : '',
@@ -489,7 +501,7 @@ const GroupRow = memo(function GroupRow(props: {
               style={[styles.where, { color: c.textTertiary }]}
             >
               {/* What little there is of it says nothing; the name needs the room. */}
-              {tight ? '' : where}
+              {tight || props.bossed ? '' : where}
             </Text>
             {props.muted && (
               <Icon name="bell-off" size={13} color={c.textTertiary} />
@@ -500,10 +512,12 @@ const GroupRow = memo(function GroupRow(props: {
           </View>
           <View style={styles.row}>
             <Text
-              numberOfLines={1}
+              numberOfLines={props.bossed && tight ? 2 : 1}
               style={[styles.newest, { color: c.textTertiary }]}
             >
-              {newest.task.title || '未命名任务'}
+              {props.bossed
+                ? [where, groupCounts(s)].filter(Boolean).join(' · ')
+                : newest.task.title || '未命名任务'}
             </Text>
             {waits ? (
               <AwaitingDot />
@@ -515,11 +529,13 @@ const GroupRow = memo(function GroupRow(props: {
               <Text style={[styles.meta, { color: c.textError }]}>出错</Text>
             ) : null}
             {props.unseen && <UnseenDot />}
-            <Text
-              style={[styles.meta, styles.total, { color: c.textSecondary }]}
-            >
-              {s.total} 个
-            </Text>
+            {!props.bossed && (
+              <Text
+                style={[styles.meta, styles.total, { color: c.textSecondary }]}
+              >
+                {s.total} 个
+              </Text>
+            )}
           </View>
         </View>
         {!split && <Icon name="chevron" size={17} color={c.textTertiary} />}
@@ -553,17 +569,10 @@ const styles = StyleSheet.create({
   boardText: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
   right: { textAlign: 'right' },
   part: { marginTop: space.lg },
-  heading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: 32,
-  },
   // The line it is on stays as high as it is without it.
   flat: { marginVertical: -space.sm },
   more: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 },
   moreText: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
-  headingText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   strip: { marginHorizontal: -20, flexGrow: 0 },
   // Room for the shadows, which the strip would cut off.
   cards: {

@@ -1,14 +1,24 @@
 import { faceOf } from '@shared/avatar';
 import { ALL, placeOf, taskPlaces, thingKey, things } from '@shared/board';
-import { type Boss, bossesOf, bossNote, bossy } from '@shared/bosses';
+import { type Boss, bossesOf, bossNote, bossy, onDevice } from '@shared/bosses';
 import { sentLine, sentRows } from '@shared/bosspanel';
 import { type Report, reportsOf, taskIn } from '@shared/bossreply';
-import { type BossRow, bossWork, calledOn, olderText } from '@shared/bosswork';
+import {
+  type BossRow,
+  type BossWork,
+  bossWork,
+  calledOn,
+  moreText,
+  olderText,
+} from '@shared/bosswork';
 import { foldAllText, openedBoss } from '@shared/foldall';
 import { fromBody, fromText, isAssignment, itsTurn } from '@shared/hub';
 import { handsIn, waitsAs } from '@shared/line';
 import { missing } from '@shared/outofsight';
+import { projectOf } from '@shared/sameproject';
 import { isUnseen, unreadOf } from '@shared/seen';
+import { CHATS } from '@shared/sessionlist';
+import { yourAsk } from '@shared/sidepages';
 import { type LinedUp, taskOf } from '@shared/state';
 import type { Avatar, MessageFrom } from '@shared/types';
 import { router } from 'expo-router';
@@ -101,19 +111,32 @@ export function Face(props: { name?: string; avatar?: Avatar; size: number }) {
   );
 }
 
-// useBossesOn are those that live on the one device to show, or all of them.
-export const useBossesOn = (only: string | undefined) =>
-  useBosses().filter((b) => only === undefined || b.device === only);
+export type ListedBoss = Boss & { shown: BossWork };
+
+// useBossesOn are all bosses with what of their work is to show: that on the one device to show, or all of it
+// (decision 0293).
+export function useBossesOn(only: string | undefined): ListedBoss[] {
+  const bosses = useBosses();
+  const { boards, deviceOnline } = useTaskStore();
+  return useMemo(
+    () =>
+      bosses.map((all) => {
+        const b = only === undefined ? all : onDevice(all, only, deviceOnline);
+        const shown = bossWork(b, boards, deviceOnline);
+        return { ...b, waiting: shown.waiting, shown };
+      }),
+    [bosses, only, boards, deviceOnline],
+  );
+}
 
 // FoldAll shuts the work of all bosses, or opens it once all of it is shut. Projects do not open in the list here
 // (decision 0148).
 export function FoldAll({ listing }: { listing: TaskListing }) {
-  const { boards, deviceOnline, folded, keepFolded, seen } = useTaskStore();
+  const { folded, keepFolded, seen } = useTaskStore();
   const keys = useBossesOn(listing.only)
     .filter(
       (b) =>
-        bossWork(b, boards, deviceOnline).first.length > 0 ||
-        b.talks.some((t) => unreadOf(t, seen) > 0),
+        b.shown.first.length > 0 || b.talks.some((t) => unreadOf(t, seen) > 0),
     )
     .map(openedBoss);
   if (keys.length === 0) return null;
@@ -131,10 +154,18 @@ export function FoldAll({ listing }: { listing: TaskListing }) {
 // opens it (decisions 0227, 0237).
 export function BossRows({ listing }: { listing: TaskListing }) {
   const c = usePalette();
-  const { boards, deviceName, deviceOnline, folded, me, seen, toggleFolded } =
-    useTaskStore();
+  const {
+    deviceName,
+    deviceOnline,
+    folded,
+    me,
+    order,
+    same,
+    seen,
+    toggleFolded,
+  } = useTaskStore();
   const tight = useTight();
-  const { split } = usePanes();
+  const { split, task: open } = usePanes();
   // Those of which the user wants to see all.
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const bosses = useBossesOn(listing.only);
@@ -145,35 +176,47 @@ export function BossRows({ listing }: { listing: TaskListing }) {
       if (!next.delete(fold)) next.add(fold);
       return next;
     });
-  const row = ({ task: t, yours, ask }: BossRow) => {
+  const names = order.length > 1 && listing.only === undefined;
+  const row = (r: BossRow) => {
+    const { task: t, yours } = r;
     const props = listing.rowProps({
       task: t,
+      // Where it is comes before how it is.
+      ...(bossy(t)
+        ? {}
+        : {
+            project: [
+              t.chat ? CHATS : projectOf(t, same),
+              names && deviceName(t.device),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          }),
       offline: !deviceOnline(t.device),
       time: t.active_at || t.updated_at,
     });
     return (
-      <TaskRow key={t.key} {...props} ask={ask ?? props.ask} yours={yours} />
+      <TaskRow
+        key={t.key}
+        {...props}
+        ask={yourAsk(r) ?? props.ask}
+        yours={yours}
+      />
     );
   };
   return (
-    <View accessibilityLabel="总管" style={styles.part}>
-      <Text
-        accessibilityRole="header"
-        style={[styles.heading, { color: c.textSecondary }]}
-      >
-        总管
-      </Text>
+    <View accessibilityLabel="总管和派出去的事" style={styles.part}>
       {bosses.map((b, i) => {
         const offline = !deviceOnline(b.device);
         const twin = bosses.some((o) => o !== b && o.name === b.name);
-        const work = bossWork(b, boards, deviceOnline);
+        const work = b.shown;
         const { waiting } = work;
         const place = twin ? deviceName(b.device) : '';
         const says = offline ? '离线' : bossNote({ ...b, ...work });
         // Stands out, as it is all there is to see of it while the work is folded.
         const calls = !offline && waiting ? `${waiting} 件等你` : '';
         const fold = openedBoss(b);
-        const open = folded.includes(fold);
+        const isOpen = folded.includes(fold);
         const all = whole.has(fold);
         // A talk is not among its work, so one with something to read comes before that.
         const talks = b.talks.filter(
@@ -182,8 +225,11 @@ export function BossRows({ listing }: { listing: TaskListing }) {
             ![...work.first, ...work.rest].some((r) => r.task === t),
         );
         const some = work.first.length + talks.length > 0;
+        // The one that is open beside the list shows wherever it is.
+        const mine = split ? work.rest.filter((r) => r.task.key === open) : [];
+        const left = work.rest.length - mine.length;
         const hidden = b.talks.filter(
-          (t) => !open || (!all && work.rest.some((r) => r.task === t)),
+          (t) => !isOpen || (!all && work.rest.some((r) => r.task === t)),
         );
         const unread = [b.task, ...hidden].reduce(
           (n, t) => n + unreadOf(t, seen),
@@ -261,7 +307,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                   ) : (
                     !offline && b.task.status === 'running' && <Spinner />
                   )}
-                  {some && !open && news([...work.first, ...work.rest]) && (
+                  {some && !isOpen && news([...work.first, ...work.rest]) && (
                     <UnseenDot />
                   )}
                 </Pressable>
@@ -269,8 +315,8 @@ export function BossRows({ listing }: { listing: TaskListing }) {
               {some && (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${open ? '收起' : '展开'}${b.name}派出去的`}
-                  accessibilityState={{ expanded: open }}
+                  accessibilityLabel={`${isOpen ? '收起' : '展开'}${b.name}派出去的`}
+                  accessibilityState={{ expanded: isOpen }}
                   onPress={() => toggleFolded(fold)}
                   style={styles.fold}
                 >
@@ -279,7 +325,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                       style={[
                         styles.knob,
                         { backgroundColor: pressed ? c.separator : c.fill },
-                        open && styles.over,
+                        isOpen && styles.over,
                       ]}
                     >
                       <Icon
@@ -293,7 +339,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                 </Pressable>
               )}
             </View>
-            {some && open && (
+            {some && isOpen && (
               <View
                 style={[
                   styles.under,
@@ -305,7 +351,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                   row({ task, name: task.title, yours: false }),
                 )}
                 {work.first.map(row)}
-                {all && work.rest.map(row)}
+                {(all ? work.rest : mine).map(row)}
                 {all && work.older > 0 && (
                   <Pressable
                     accessibilityRole="link"
@@ -321,7 +367,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                     <Icon name="chevron" size={16} color={c.textTertiary} />
                   </Pressable>
                 )}
-                {work.more !== '' && (
+                {(all ? work.rest.length > 0 : left > 0) && (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityState={{ expanded: all }}
@@ -343,7 +389,7 @@ export function BossRows({ listing }: { listing: TaskListing }) {
                       numberOfLines={2}
                       style={[styles.restText, { color: c.textSecondary }]}
                     >
-                      {all ? work.less : work.more}
+                      {all ? work.less : moreText(left, '件')}
                     </Text>
                     <View style={all && styles.over}>
                       <Icon
@@ -854,12 +900,6 @@ const styles = StyleSheet.create({
   face: { alignItems: 'center', justifyContent: 'center' },
   letter: { fontWeight: '600' },
   part: { marginTop: space.lg },
-  heading: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '600',
-    paddingBottom: space.xs,
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
