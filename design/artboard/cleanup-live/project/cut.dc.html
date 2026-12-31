@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>停下，或者清到一半 Rift 重启</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/boss.css">
+<link rel="stylesheet" href="./css/new.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 760px; height: 400px; margin: 0; overflow: hidden; }
+.ring{display:inline-block;flex:0 0 auto;box-sizing:border-box;width:12px;height:12px;border:2px solid var(--color-separator);border-top-color:var(--color-ink-2);border-radius:50%}
+.ckbar{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 14px;border-radius:10px;background:var(--color-code);color:var(--color-ink-2);font:400 13px/20px var(--font-sans)}
+.ckbar b{font-weight:600;color:var(--color-ink)}
+.clean-r.wait b{color:var(--color-ink-2);font-weight:500}
+.clean-r small.ck{display:flex;align-items:center;gap:7px}
+.grp>.gr.rest{border-radius:0;min-height:0;padding-top:10px;padding-bottom:10px;color:var(--color-ink-3);font:400 12px/18px var(--font-sans);padding-left:44px}
+.phone .grp>.gr.rest{border-radius:0;min-height:0;padding-top:10px;padding-bottom:10px;font-size:13px}.phone .clean-f{flex-wrap:wrap}.phone .clean-f>.grow{flex:1 0 100%}.phone .clean-f .btn{min-height:44px}.phone .clean-f .primary{flex:1;justify-content:center;text-align:center}
+.st{flex:0 0 auto;display:flex;align-items:center;gap:6px;font:400 12px/20px var(--font-sans);color:var(--color-ink-3)}
+.gr.job{align-items:flex-start;gap:12px}.gr.job>.grow{flex:1 1 auto;min-width:0}.gr.job b{display:block;font:500 14px/20px var(--font-sans)}.gr.job small{display:block;font:400 12px/18px var(--font-sans);color:var(--color-ink-3)}.gr.job small.why{color:var(--color-ink-2)}
+.st.ok{color:var(--color-ink-2)}
+.ckbar .btn{margin-left:auto}.ckbar.w>span:not(.pbar){flex:1 1 0;min-width:0}
+.pbar{flex:1 1 100%;height:4px;border-radius:2px;background:var(--color-separator);overflow:hidden}.pbar i{display:block;height:100%;background:var(--color-ink)}
+.ckbar.w{flex-wrap:wrap}
+.talk{box-sizing:border-box;background:var(--color-bg);color:var(--color-ink);font:400 14px/22px var(--font-sans)}
+.th{display:flex;align-items:center;gap:10px;height:52px;padding:0 20px;border-bottom:.5px solid var(--color-separator)}
+.th b{font:600 15px/22px var(--font-sans)}.th .g{flex:1}
+.hb{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px;border:0;border-radius:8px;background:transparent;font:500 13px/18px var(--font-sans);color:var(--color-ink-2)}
+.hb.on{background:var(--color-fill);color:var(--color-ink)}
+.tb2{padding:18px 48px}
+.me{margin:0 0 14px auto;width:max-content;max-width:70%;padding:8px 14px;border-radius:14px;background:var(--color-fill)}
+.nt{margin:14px 0;font:400 13px/20px var(--font-sans);color:var(--color-ink-3);text-align:center}.nt button{border:0;background:none;padding:0;color:var(--color-ink);font:inherit;text-decoration:underline}
+.lab{margin:0;padding:14px 20px 8px;font:600 12px/18px var(--font-sans);color:var(--color-ink-3)}
+.phone .ckbar .btn{min-height:44px}
+</style>
+</helmet>
+<div class="scr" style="--zoom:1;width:760px;height:400px"><div class="dialog clean"><header class="clean-h"><div class="dialog-title grow">清理小北派出去的任务</div><div class="pv-seg"><button class="on">已结束的</button><button>清理记录</button></div><button class="ibtn icon" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header><div class="clean-b"><div class="clean-came"><b>你停下了：清了 7 个，腾出约 15 GB。还有 5 个没轮到，都没动。</b></div><div class="clean-came"><b>清到一半 Rift 重启了：清了 7 个，腾出约 15 GB。还有 5 个没轮到，都没动。</b><ul><li>要接着清，勾上再点一次“清理”。</li></ul></div></div><footer class="clean-f"><span class="grow">还没有勾选</span><button class="btn ghost">完成</button><button class="btn primary" disabled>清理</button></footer></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 760, "height": 400}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
