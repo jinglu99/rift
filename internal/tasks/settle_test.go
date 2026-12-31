@@ -288,6 +288,123 @@ func TestCodeIsTakenAwayOnlyOnceItWasTried(t *testing.T) {
 	}
 }
 
+// asksToSwap has the boss ask the user whether something that is theirs may be ended because of another thing.
+func (h *hubEnv) asksToSwap(t *testing.T, id, by string) {
+	t.Helper()
+	if _, err := h.says(t, id, protocol.TodoChange{ReplacedBy: &by, Note: ptr("一起试")}); err != nil {
+		t.Fatal(err)
+	}
+	if x := h.stands(t, id, protocol.ColumnYou, protocol.WaitTest); x.ReplaceAsk == nil || x.ReplaceAsk.ID != by {
+		t.Fatalf("nobody is asked: %+v", x)
+	}
+}
+
+// The board asks whether something may be ended because of another thing, and the user says in the conversation that they
+// tried it. That ends it, and the question with it; an answer to the question itself does not.
+func TestWordsAlsoEndWhatTheBoardAsksToReplace(t *testing.T) {
+	d := newTidy(t)
+	const done, later = protocol.TodoDone, protocol.TodoLater
+	release := d.next(t, d.app, "发布新版本", protocol.TodoChange{})
+	begun := func(title string) (protocol.Todo, protocol.Task) {
+		x := d.next(t, d.app, title, protocol.TodoChange{})
+		n := len(d.told(t, d.boss.ID))
+		d.must(t, d.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: x.ID, Text: "[[edit " + x.ID + ".go package x]]", Branch: "a/" + x.ID})
+		d.waitTold(t, d.boss.ID, n+1)
+		d.wait(t, d.boss.ID, protocol.TaskIdle)
+		task, err := d.m.Task(context.Background(), d.todo(t, x.ID).TaskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.git(t, task.Workdir, "add", "-A")
+		d.git(t, task.Workdir, "commit", "-qm", title)
+		d.merge(t, task)
+		return x, task
+	}
+	x, _ := begun("首页加载更快")
+	d.invites(t, x.ID, "打开首页")
+
+	d.bids(t, "首页试过，没问题")
+	d.asksToSwap(t, x.ID, release.ID)
+	d.refuses(t, x.ID, done, "首页试过，没问题", "之前说的")
+
+	d.happens(t, protocol.Event{Type: protocol.EventAssistantText, Text: "首页加载更快能不能由「发布新版本」取代？"})
+	d.bids(t, "可以")
+	d.refuses(t, x.ID, done, "可以", "取代")
+	d.bids(t, "首页那件可以由发布取代")
+	d.refuses(t, x.ID, done, "首页那件可以由发布取代", "取代")
+	if got := d.todo(t, x.ID); got.ReplaceAsk == nil {
+		t.Fatal("the question is gone")
+	}
+
+	d.bids(t, "首页试过了，可以")
+	if err := d.settles(t, x.ID, done, "首页试过了，可以"); err != nil {
+		t.Fatal(err)
+	}
+	now := d.todo(t, x.ID)
+	if now.Shows != protocol.ColumnDone || now.State != done || now.ReplaceAsk != nil || now.ReplacedBy != nil || !now.UserAgreed() {
+		t.Errorf("%+v", now)
+	}
+	if got := d.todo(t, release.ID); got.State != protocol.TodoNext {
+		t.Errorf("what was to replace it: %+v", got)
+	}
+	// Taken back, it is only theirs to end, and nothing is asked.
+	back, err := d.m.ChangeTodo(context.Background(), x.ID, turned(protocol.TodoNext))
+	if err != nil || back.Wait != protocol.WaitTest || !back.Kept || back.ReplaceAsk != nil {
+		t.Fatalf("%+v %v", back, err)
+	}
+	d.asksToSwap(t, x.ID, release.ID)
+	d.bids(t, "首页真的试过了，可以")
+	d.refuses(t, x.ID, done, "首页真的试过了，可以", "拿回来过")
+
+	// Several at once, as the boss told of them; what they do not want now goes the same way.
+	y, _ := begun("搜索结果排序")
+	z, _ := begun("深色模式切换")
+	d.asksOfAll(t, release.ID, y.ID, z.ID)
+	d.bids(t, "这几件都试过了，可以了")
+	for _, id := range []string{y.ID, z.ID} {
+		if err := d.settles(t, id, done, "这几件都试过了，可以了"); err != nil {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	w, _ := begun("导出成表格")
+	d.asksOfAll(t, release.ID, w.ID)
+	d.bids(t, "导出先不做")
+	if err := d.settles(t, w.ID, later, "导出先不做"); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.todo(t, w.ID); got.State != later || got.ReplaceAsk != nil || got.Shows != protocol.ColumnLater {
+		t.Errorf("%+v", got)
+	}
+}
+
+// asksOfAll has the boss write how to try each, ask about it on the board, and then tell the user of all of them.
+func (h *hubEnv) asksOfAll(t *testing.T, by string, ids ...string) {
+	t.Helper()
+	text := "这些可以试了"
+	for _, id := range ids {
+		h.invites(t, id, "打开看看")
+		h.asksToSwap(t, id, by)
+		text += "\n\n## [好了](rift-task:" + h.todo(t, id).TaskID + ")"
+	}
+	h.happens(t, protocol.Event{Type: protocol.EventAssistantText, Text: text})
+}
+
+// It stays what only a click ends when it is major, however plain the words are.
+func TestWhatIsMajorAndAskedToBeReplacedStays(t *testing.T) {
+	h := newHub(t)
+	x := h.add(t, named("清空旧数据"))
+	h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: x.ID, Text: "写个方案"})
+	h.stands(t, x.ID, protocol.ColumnYou, protocol.WaitTest)
+	h.wait(t, h.boss.ID, protocol.TaskIdle)
+	if _, err := h.says(t, x.ID, protocol.TodoChange{Major: ptr("收不回来")}); err != nil {
+		t.Fatal(err)
+	}
+	h.invites(t, x.ID, "看一眼方案")
+	h.asksToSwap(t, x.ID, h.add(t, named("换新数据库")).ID)
+	h.bids(t, "清空旧数据这件试过了，可以")
+	h.refuses(t, x.ID, protocol.TodoDone, "清空旧数据这件试过了，可以", "重大的")
+}
+
 // The user may have its task go on without the boss, which then hears nothing of it.
 func TestWordsFromBeforeItWentOnElsewhere(t *testing.T) {
 	h := newHub(t)
@@ -422,6 +539,29 @@ func TestWordsForAThingOnAnotherDevice(t *testing.T) {
 	notes := find(a.events(t, a.boss.ID), protocol.EventSettled)
 	if len(notes) != 1 || notes[0].Settled.DeviceID != "d_box" || notes[0].Settled.Words.DeviceID != "" || notes[0].Settled.Title != "查清首页为什么慢" {
 		t.Errorf("%+v", notes)
+	}
+
+	// box asks the user whether something of desk may be done instead: the words found on desk end that question there.
+	theirs, by := b.next(t, b.app, "图片压缩更小", protocol.TodoChange{}), a.next(t, a.app, "图片全部重做", protocol.TodoChange{})
+	n := len(a.told(t, a.boss.ID))
+	if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, TodoID: theirs.ID, Text: "查一下"}); err != nil {
+		t.Fatal(err)
+	}
+	a.waitTold(t, a.boss.ID, n+1)
+	a.wait(t, a.boss.ID, protocol.TaskIdle)
+	if _, err := a.says(t, theirs.ID, protocol.TodoChange{ReplacedBy: &by.ID}); err != nil {
+		t.Fatal(err)
+	}
+	a.bids(t, "图片可以了")
+	if err := a.settles(t, theirs.ID, protocol.TodoDone, "图片可以了"); !isUserError(err) || !strings.Contains(err.Error(), "取代") {
+		t.Errorf("both are about pictures: %v", err)
+	}
+	a.bids(t, "图片压缩可以了")
+	if err := a.settles(t, theirs.ID, protocol.TodoDone, "图片压缩可以了"); err != nil {
+		t.Fatal(err)
+	}
+	if now := b.todo(t, theirs.ID); now.State != protocol.TodoDone || now.ReplaceAsk != nil || now.Settled == nil {
+		t.Errorf("%+v", now)
 	}
 
 	// One with an older Rift is not asked, so that it does not put it before the user again.

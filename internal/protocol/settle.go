@@ -53,6 +53,9 @@ type TodoWords struct {
 	// Untried is why they do not say that the user tried something and is content; empty when they do. It is only for the
 	// device that keeps the thing, which alone knows whether there was anything to try.
 	Untried string `json:"untried,omitempty"`
+	// Plain means that they are about the thing itself: they name it or say that the user tried it, and are no answer to
+	// whether another may be done instead. Only for that device as well; without it that question stays.
+	Plain bool `json:"plain,omitempty"`
 }
 
 // TodoSettled is how a thing that is done or put aside was taken away without the user's own click.

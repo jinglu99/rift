@@ -807,7 +807,7 @@ func (m *Manager) replaceHere(ctx context.Context, from protocol.Task, me kin, w
 		if t.State == protocol.TodoDoing && (busy || t.TaskID != was.TaskID) {
 			return &UserError{"做它的任务还没停。先用 stop_task 叫停，再标"}
 		}
-		ref := &protocol.TodoRef{ID: by.ID, Title: by.Title, DeviceID: by.DeviceID}
+		ref := &protocol.TodoRef{ID: by.ID, Title: by.Title, DeviceID: by.DeviceID, At: m.now().UTC().Format(time.RFC3339Nano)}
 		if note != nil {
 			ref.Why = strings.TrimSpace(*note)
 		}

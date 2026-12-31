@@ -51,7 +51,7 @@ func (m *Manager) hubSettle(ctx context.Context, from protocol.Task, me kin, req
 		if todo, err = m.visibleTodo(ctx, me, id); err != nil {
 			return "", err
 		}
-		words, err := m.wordsOn(ctx, from, me, m.thingOf(ctx, todo), *ch.Said, *ch.State)
+		words, err := m.wordsOn(ctx, from, me, m.thingOf(ctx, todo), todo.ReplaceAsk, *ch.Said, *ch.State)
 		if err != nil {
 			return "", err
 		}
@@ -84,7 +84,7 @@ func (m *Manager) hubSettle(ctx context.Context, from protocol.Task, me kin, req
 	if err != nil {
 		return "", m.unreached(d, err)
 	}
-	words, err := m.wordsOn(ctx, from, me, thingNamed{[]string{id, there.TaskID}, there.Title}, *ch.Said, *ch.State)
+	words, err := m.wordsOn(ctx, from, me, thingNamed{[]string{id, there.TaskID}, there.Title}, there.ReplaceAsk, *ch.Said, *ch.State)
 	if err != nil {
 		return "", err
 	}
@@ -104,7 +104,7 @@ func (m *Manager) hubSettle(ctx context.Context, from protocol.Task, me kin, req
 
 // settledSaid leaves in the conversation of the boss what it took away, for the user to see and take back.
 func (m *Manager) settledSaid(ctx context.Context, boss string, n protocol.SettledNote) string {
-	n.Words.Untried = ""
+	n.Words.Untried, n.Words.Plain = "", false
 	to := "已结束"
 	if n.State == protocol.TodoLater {
 		to = "暂时不做"
@@ -138,8 +138,9 @@ func (m *Manager) thingOf(ctx context.Context, t protocol.Todo) thingNamed {
 }
 
 // wordsOn finds said among what the user wrote to the boss from since it told them of the thing. Whatever leaves a doubt
-// that they said it, that it is about the thing and that it settles that is an error.
-func (m *Manager) wordsOn(ctx context.Context, from protocol.Task, me kin, about thingNamed, said string, to protocol.TodoState) (w protocol.TodoWords, err error) {
+// that they said it, that it is about the thing and that it settles that is an error. asked is what the board asks about
+// doing instead, if it does.
+func (m *Manager) wordsOn(ctx context.Context, from protocol.Task, me kin, about thingNamed, asked *protocol.TodoRef, said string, to protocol.TodoState) (w protocol.TodoWords, err error) {
 	about.keys = slices.DeleteFunc(about.keys, func(k string) bool { return k == "" })
 	said = letters(said)
 	if said == "" {
@@ -202,13 +203,17 @@ func (m *Manager) wordsOn(ctx context.Context, from protocol.Task, me kin, about
 			s.about = append(s.about, o.keys[0])
 		}
 	}
+	if asked != nil {
+		// What both are called names neither.
+		s.others = append(s.others, thingNamed{[]string{asked.ID}, asked.Title})
+	}
 	if why := s.doubt(about, to); why != "" {
 		return w, notByThat(why)
 	}
 	if why := s.unclear(about); why != "" {
 		return w, notByThat(why)
 	}
-	w = protocol.TodoWords{Text: m.hide(said), Message: m.hide(clipped(text, messageLen)), Seq: msg.Seq, TS: msg.TS, ChatID: from.ID, Chat: from.Title}
+	w = protocol.TodoWords{Text: m.hide(said), Message: m.hide(clipped(text, messageLen)), Seq: msg.Seq, TS: msg.TS, ChatID: from.ID, Chat: from.Title, Plain: s.plain(about, to)}
 	if to == protocol.TodoDone {
 		if !shown {
 			w.Untried = "你还没写明用户怎么试，或者写了以后它又接着做过"
@@ -343,8 +348,10 @@ func (m *Manager) settleHere(ctx context.Context, from protocol.Task, me kin, id
 		return "", &UserError{"这件事还没有人在做，用户说先不做的，直接写 state 和 note"}
 	case was.Kept:
 		return "", &UserError{"这件事用户拿回来过，只有他自己能结束。不要再收"}
-	case was.ReplaceAsk != nil:
-		return "", &UserError{"正在任务板上问用户，能不能由另一件取代它。等他点"}
+	case was.ReplaceAsk != nil && !words.Plain:
+		return "", notByThat("任务板上正在问用户，能不能由「" + was.ReplaceAsk.Title + "」取代它。看不出他这句说的是它本身，还是在答那个")
+	case was.ReplaceAsk != nil && !later1(words.TS, orElse(was.ReplaceAsk.At, was.UpdatedAt)):
+		return "", notByThat("用户这句是在问他能不能由「" + was.ReplaceAsk.Title + "」取代之前说的，不算")
 	case to == protocol.TodoDone && was.Major != "":
 		return "", &UserError{"这件事是重大的，要用户自己在任务板上点。他说先不做的，可以用 later 放下"}
 	case !was.Rested && was.Ready == "" || to == protocol.TodoDone && was.Ready == "":
@@ -365,13 +372,13 @@ func (m *Manager) settleHere(ctx context.Context, from protocol.Task, me kin, id
 			}
 		}
 	}
-	words.Untried = ""
+	words.Untried, words.Plain = "", false
 	now, err := m.opt.Store.ChangeTodo(ctx, id, was.Version, func(t *protocol.Todo) error {
 		t.Settled = &protocol.TodoSettled{By: protocol.SettledBySaid, Boss: from.Title, Words: &words, Ready: t.Ready, Note: t.Note}
 		if ch.Result != nil && strings.TrimSpace(*ch.Result) != "" {
 			t.Result = strings.TrimSpace(*ch.Result)
 		}
-		t.State = to
+		t.State, t.ReplaceAsk = to, nil
 		if to == protocol.TodoDone {
 			t.Ready = ""
 			return nil

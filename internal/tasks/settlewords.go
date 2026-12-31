@@ -83,7 +83,9 @@ var (
 	// asksTried and asksNext tell the questions of a boss apart.
 	asksTried = regexp.MustCompile(`试|可以了|没问题|好用|正常|能用|怎么样`)
 	asksNext  = regexp.MustCompile(`合|发布|发版|继续|接着|下一步|开始|开工|顺便|另外|要不要|派|部署|上线|删`)
-	inAll     = regexp.MustCompile(`都|全部|所有|两件|三件|几件|一起|按推荐`)
+	// swaps is about one thing done instead of another.
+	swaps = regexp.MustCompile(`取代|代替|替代|顶替|接着做|合并|并[到进入]`)
+	inAll = regexp.MustCompile(`都|全部|所有|两件|三件|几件|一起|按推荐`)
 	// pointless are letters no word that names something is made of, vague the words that could be of anything.
 	pointless = "的了是我你他她它们这那哪不没就也都在能会有可以要说看个一二三两几上下来去到和与或跟用做好先再还吗呢么怎什把被让给对行试过已经时候点些很太更最"
 	vague     = []string{"问题", "通过", "正常", "满意", "搞定", "功能", "版本", "效果", "结果", "任务", "东西", "事情", "现在", "今天", "昨天", "明天", "感觉", "觉得", "应该", "真的", "直接", "修复", "优化", "支持", "增加", "新增", "调整", "检查", "测试", "确认", "更新", "完成", "自动", "用户", "页面", "界面", "显示", "打开", "rift", "app"}
@@ -353,6 +355,20 @@ func (s spoken) untried(t thingNamed) string {
 		return ""
 	}
 	return "用户只说了可以，看不出是试过了"
+}
+
+// plain is whether s speaks of t itself while the board asks whether something else may be done instead of it. To name it
+// is enough unless the boss asked the same right before.
+func (s spoken) plain(t thingNamed, to protocol.TodoState) bool {
+	in, near := s.covered(t)
+	if swaps.MatchString(plainIn(in)) {
+		return false
+	}
+	if to == protocol.TodoDone && didTry.MatchString(plainIn(in)+plainIn(near)) {
+		return true
+	}
+	this, _ := calls(s.message, t, s.others)
+	return (this || s.quotesOnly(t)) && !slices.ContainsFunc(s.asksOf(t), func(c clause) bool { return swaps.MatchString(c.plain) })
 }
 
 // asksOf are the questions in what the boss said right before.

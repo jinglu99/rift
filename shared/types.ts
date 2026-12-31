@@ -1615,6 +1615,8 @@ export type TodoRef = {
   // Set when another device keeps it; device is what that is called.
   device_id?: string;
   device?: string;
+  // When the user was asked, for a replace_ask.
+  at?: string;
 };
 
 // The project a thing is about when the device that keeps the thing does not have it (decision 0280).
@@ -1823,6 +1825,8 @@ export type TodoWords = {
   device_id?: string;
   // Only between devices: why they do not say that the user tried something.
   untried?: string;
+  // Only between devices: they are about the thing itself, and no answer to whether another may be done instead.
+  plain?: boolean;
 };
 
 export type SettledBy = 'said' | 'seen' | 'swept';

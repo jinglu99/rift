@@ -316,6 +316,8 @@ type HubAnswer struct {
 	Found  bool   `json:"found,omitempty"`
 	TaskID string `json:"task_id,omitempty"`
 	Title  string `json:"title,omitempty"`
+	// ReplaceAsk goes with a thing that was found while the user is asked whether that may be done instead.
+	ReplaceAsk *TodoRef `json:"replace_ask,omitempty"`
 	// Why says what keeps this device from doing what was checked, empty when nothing does; Busy is how many tasks are
 	// at work there.
 	Why  string `json:"why,omitempty"`

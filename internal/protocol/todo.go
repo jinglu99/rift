@@ -47,6 +47,8 @@ type TodoRef struct {
 	// called, worked out when it is read.
 	DeviceID string `json:"device_id,omitempty"`
 	Device   string `json:"device,omitempty"`
+	// At is when the user was asked, for a ReplaceAsk; missing from one of before.
+	At string `json:"at,omitempty"`
 }
 
 // TodoHaltWhy is what stopped the task that does a thing.
