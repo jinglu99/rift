@@ -28,6 +28,12 @@ const messageLen = 500
 // stillWaits is how long something another device keeps is taken to wait for the user after its result was told.
 const stillWaits = 3 * 24 * time.Hour
 
+// endedKnown is how long, and mostEnded how many of them, what is over is still taken for something the user may speak of.
+const (
+	endedKnown = 14 * 24 * time.Hour
+	mostEnded  = 200
+)
+
 const askThem = "。没有收走，它还在等用户。请直接问用户一句，或者让他在任务板上点"
 
 // notByThat says why something stays where it is.
@@ -225,7 +231,7 @@ func (m *Manager) settlingWords(ctx context.Context, me kin, about thingNamed, a
 			return all, no
 		}
 	}
-	w, err := m.wordsOn(ctx, me, about, asked, said, to, talk)
+	w, err := m.wordsOn(ctx, me, about, asked, said, to, talk, gone)
 	if to != protocol.TodoDone || no != nil || err == nil && (asked == nil || w.Plain) {
 		return w, err
 	}
@@ -407,7 +413,7 @@ const notSaid = "没有找到用户说过这句。said 要一字不差照抄他�
 // wordsOn finds said among what the user wrote to the boss since it told them of the thing, in whichever conversation.
 // Whatever leaves a doubt that they said it, that it is about the thing and that it settles that is an error. asked is what
 // the board asks about doing instead, if it does.
-func (m *Manager) wordsOn(ctx context.Context, me kin, about thingNamed, asked *protocol.TodoRef, said string, to protocol.TodoState, talk talks) (w protocol.TodoWords, err error) {
+func (m *Manager) wordsOn(ctx context.Context, me kin, about thingNamed, asked *protocol.TodoRef, said string, to protocol.TodoState, talk talks, gone []protocol.SettledNote) (w protocol.TodoWords, err error) {
 	told, shown := lastTold(talk.evs, about)
 	if told < 0 {
 		return w, notByThat("你们的对话里都没有这件事交回来的结果，用户可能是在别处看到的")
@@ -420,7 +426,7 @@ func (m *Manager) wordsOn(ctx context.Context, me kin, about thingNamed, asked *
 		return w, notByThat(notSaid)
 	}
 	for _, i := range at {
-		x, no := m.wordsAt(ctx, me, about, asked, said, to, talk, told, shown, i)
+		x, no := m.wordsAt(ctx, me, about, asked, said, to, talk, gone, told, shown, i)
 		if no == nil {
 			return x, nil
 		}
@@ -430,7 +436,7 @@ func (m *Manager) wordsOn(ctx context.Context, me kin, about thingNamed, asked *
 }
 
 // wordsAt is that for the message at i.
-func (m *Manager) wordsAt(ctx context.Context, me kin, about thingNamed, asked *protocol.TodoRef, said string, to protocol.TodoState, talk talks, told int, shown bool, i int) (w protocol.TodoWords, err error) {
+func (m *Manager) wordsAt(ctx context.Context, me kin, about thingNamed, asked *protocol.TodoRef, said string, to protocol.TodoState, talk talks, gone []protocol.SettledNote, told int, shown bool, i int) (w protocol.TodoWords, err error) {
 	w, s, err := m.spokenAt(ctx, said, talk, i)
 	if err != nil {
 		return w, err
@@ -439,7 +445,7 @@ func (m *Manager) wordsAt(ctx context.Context, me kin, about thingNamed, asked *
 	if err != nil {
 		return w, err
 	}
-	if s.others, s.known, err = m.othersThan(ctx, me, about, talk.evs, told); err != nil {
+	if s.others, s.known, s.over, err = m.othersThan(ctx, me, about, talk, told, i, gone); err != nil {
 		return w, err
 	}
 	for _, o := range append([]thingNamed{about}, s.others...) {
@@ -452,7 +458,7 @@ func (m *Manager) wordsAt(ctx context.Context, me kin, about thingNamed, asked *
 		s.others = append(s.others, thingNamed{[]string{asked.ID}, asked.Title})
 	}
 	if boardWide(s.words) {
-		if this, _ := calls(textIn(first(s.covered(about))), about, s.others); !this {
+		if this, _ := calls(textIn(first(s.covered(about))), about, s.all()); !this {
 			return w, notByThat("用户那句说的是整个任务板，看不出包不包括这件")
 		}
 	}
@@ -465,7 +471,7 @@ func (m *Manager) wordsAt(ctx context.Context, me kin, about thingNamed, asked *
 	if !here {
 		// That the boss mentioned it here may only have been to say where the result is.
 		in, _ := s.covered(about)
-		this, _ := calls(s.message, about, s.others)
+		this, _ := calls(s.message, about, s.all())
 		if !this && !s.quotesOnly(about) && !inAll.MatchString(textIn(in)) {
 			return w, notByThat("这件事的结果是在另一段对话里说的，看不出用户说的是不是这一件")
 		}
@@ -664,40 +670,71 @@ func replyBefore(evs []protocol.Event) (reply string, about []string) {
 	return reply, about
 }
 
-// othersThan is what else the user may mean: what waits for them on this device, and what the boss heard of since told, or
-// not long before when another device keeps it, where nobody here can tell whether it still waits. known is what else is
-// on the board here.
-func (m *Manager) othersThan(ctx context.Context, me kin, about thingNamed, evs []protocol.Event, told int) (others, known []thingNamed, err error) {
+// othersThan is what else the user may mean with the message at i: what waits for them on this device, what the boss heard
+// of since told, or not long before when another device keeps it, where nobody here can tell whether it still waits. known
+// is what else is on the board here or was not long ago: a word that names it is about nothing else. over is what was only
+// settled since the boss last spoke to them, such as by this very message; gone is what it took away just now.
+func (m *Manager) othersThan(ctx context.Context, me kin, about thingNamed, talk talks, told, i int, gone []protocol.SettledNote) (others, known, over []thingNamed, err error) {
 	open, err := m.opt.Store.OpenTodos(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
+	}
+	ended, err := m.opt.Store.EndedTodos(ctx, "", mostEnded)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	add := func(to *[]thingNamed, t thingNamed) {
 		if !slices.ContainsFunc(t.keys, about.is) && !slices.ContainsFunc(*to, func(o thingNamed) bool { return slices.ContainsFunc(t.keys, o.is) }) {
 			*to = append(*to, t)
 		}
 	}
-	for _, t := range open {
+	spoke := ""
+	for j, ev := range talk.evs[:i] {
+		if talk.in[j] == talk.in[i] && ev.Type == protocol.EventAssistantText && strings.TrimSpace(ev.Text) != "" {
+			spoke = ev.TS
+		}
+	}
+	long, since := m.now().Add(-endedKnown).UTC().Format(time.RFC3339Nano), m.now().Add(-stillWaits).UTC().Format(time.RFC3339Nano)
+	past := func(t thingNamed, at string) {
+		if later1(at, spoke) {
+			add(&over, t)
+		}
+		if later1(at, long) {
+			add(&known, t)
+		}
+	}
+	for _, t := range append(open, ended...) {
 		switch {
 		case !m.looksAfter(m.categoryOf(me), t.Project):
 		case t.State == protocol.TodoDoing && t.Ready != "":
 			add(&others, m.thingOf(ctx, t))
+		case t.State == protocol.TodoDone || t.State == protocol.TodoDropped:
+			past(m.thingOf(ctx, t), t.DoneAt)
 		default:
 			add(&known, m.thingOf(ctx, t))
+			if t.State == protocol.TodoLater {
+				past(m.thingOf(ctx, t), t.UpdatedAt)
+			}
 		}
 	}
-	since, over := m.now().Add(-stillWaits).UTC().Format(time.RFC3339Nano), map[string]bool{}
-	for i := len(evs) - 1; i >= 0; i-- {
-		if n := evs[i].Settled; n != nil {
-			over[n.Title] = true
+	for _, n := range gone {
+		add(&over, thingNamed{[]string{n.ID}, n.Title})
+		add(&known, thingNamed{[]string{n.ID}, n.Title})
+	}
+	settled := map[string]bool{}
+	for j := len(talk.evs) - 1; j >= 0; j-- {
+		ev := talk.evs[j]
+		if n := ev.Settled; n != nil {
+			settled[n.Title] = true
+			past(thingNamed{[]string{n.ID}, n.Title}, ev.TS)
 		}
-		for _, f := range evs[i].From {
-			if isResult(f) && !over[f.Title] && (i >= told || f.DeviceID != "" && later1(evs[i].TS, since)) {
+		for _, f := range ev.From {
+			if isResult(f) && !settled[f.Title] && (j >= told || f.DeviceID != "" && later1(ev.TS, since)) {
 				add(&others, thingNamed{[]string{f.TaskID}, f.Title})
 			}
 		}
 	}
-	return others, known, nil
+	return others, known, over, nil
 }
 
 // settleHere ends or puts aside something this device keeps by words of the user the device of the boss from found, and

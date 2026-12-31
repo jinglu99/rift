@@ -681,3 +681,190 @@ func TestClearingWhatAnotherDeviceKeeps(t *testing.T) {
 		t.Errorf("%+v", now)
 	}
 }
+
+// twoTold is two things the user was told of one after the other, having written in between, and then of both at once.
+func (c *cleared) twoTold(t *testing.T, code bool) (pay, login protocol.Todo) {
+	t.Helper()
+	one := func(title, file string) protocol.Todo {
+		text := "查一下"
+		if code {
+			text = "[[edit " + file + " package x]]"
+		}
+		x := c.answered(t, text, title, "app")
+		if code {
+			c.invites(t, x.ID, "用一次")
+		} else {
+			c.stands(t, x.ID, protocol.ColumnYou, protocol.WaitTest)
+		}
+		c.bids(t, "好")
+		return x
+	}
+	pay, login = one("付款页改版", "pay.go"), one("登录页改版", "login.go")
+	c.happens(t, protocol.Event{Type: protocol.EventAssistantText, Text: "付款页改版和登录页改版都可以试了。"})
+	return pay, login
+}
+
+// To name one thing is no word on the other, whatever became of the one named by then.
+func TestNamingOneIsNoWordOnAnother(t *testing.T) {
+	const done, later = protocol.TodoDone, protocol.TodoLater
+	for kind, c := range map[string]struct {
+		code  bool
+		to    protocol.TodoState
+		words string
+		// said is the part the boss goes by.
+		said string
+	}{
+		"code":                    {true, done, "付款页可以了", ""},
+		"code, named before":      {true, done, "付款页试过了，可以", "可以"},
+		"code, a sentence before": {true, done, "付款页试过了。可以了", "可以了"},
+		"code, in a line before":  {true, done, "付款页。\n试过，可以了", "试过，可以了"},
+		"something to read":       {false, done, "付款页可以了", ""},
+		"put aside":               {true, later, "付款页先不做", ""},
+		"put aside, only to read": {false, later, "付款页先不做", ""},
+	} {
+		for how, do := range map[string]func(*testing.T, *cleared, func(...string) (string, error), protocol.Todo, protocol.Todo){
+			"both, it first": func(t *testing.T, _ *cleared, take func(...string) (string, error), pay, login protocol.Todo) {
+				if text, err := take(pay.ID, login.ID); err != nil || !strings.Contains(text, "收走 1 件") {
+					t.Errorf("%s %v", text, err)
+				}
+			},
+			"both, it last": func(t *testing.T, _ *cleared, take func(...string) (string, error), pay, login protocol.Todo) {
+				if text, err := take(login.ID, pay.ID); err != nil || !strings.Contains(text, "收走 1 件") {
+					t.Errorf("%s %v", text, err)
+				}
+			},
+			"one after the other": func(t *testing.T, _ *cleared, take func(...string) (string, error), pay, login protocol.Todo) {
+				if _, err := take(pay.ID); err != nil {
+					t.Error(err)
+				}
+				if _, err := take(login.ID); !isUserError(err) {
+					t.Errorf("the other: %v", err)
+				}
+			},
+		} {
+			t.Run(kind+", "+how, func(t *testing.T) {
+				x := newCleared(t)
+				pay, login := x.twoTold(t, c.code)
+				x.bids(t, c.words)
+				said := orElse(c.said, c.words)
+				do(t, x, func(ids ...string) (string, error) {
+					return x.call(x.boss.ID, protocol.AgentHubRequest{Action: protocol.HubTodoChange, TodoIDs: ids, Todo: &protocol.TodoChange{State: &c.to, Said: &said}})
+				}, pay, login)
+				if now := x.todo(t, pay.ID); now.State != c.to {
+					t.Errorf("the one named: %s", now.State)
+				}
+				if now := x.todo(t, login.ID); now.State != protocol.TodoDoing {
+					t.Errorf("the other one went: %s", now.State)
+				}
+			})
+		}
+		// The user ended the one named themselves, before the boss spoke of the other or after, and says so.
+		for _, after := range []bool{true, false} {
+			t.Run(kind+", by a click", func(t *testing.T) {
+				x := newCleared(t)
+				pay, login := x.twoTold(t, c.code)
+				if _, err := x.m.ChangeTodo(context.Background(), pay.ID, turned(c.to)); err != nil {
+					t.Fatal(err)
+				}
+				if !after {
+					x.happens(t, protocol.Event{Type: protocol.EventUserMessage, Text: "还有呢"}, protocol.Event{Type: protocol.EventAssistantText, Text: "登录页改版可以试了。"})
+				}
+				x.bids(t, c.words)
+				x.refuses(t, login.ID, c.to, orElse(c.said, c.words), "")
+			})
+		}
+	}
+}
+
+// Whatever else is said, what was not taken for a yes before is none because the other thing is over by now.
+func TestWhatIsOverMakesNothingAYes(t *testing.T) {
+	for _, c := range []struct{ words, said string }{
+		{"付款页还有点问题，登录页我晚点看。可以，先这样", "可以，先这样"},
+		{"付款页还有点问题，登录页我晚点看。可以，先这样", "可以"},
+		{"登录页试过，可以了，付款页还有点问题", "登录页试过，可以了"},
+	} {
+		for _, over := range []bool{false, true} {
+			x := newCleared(t)
+			pay, login := x.twoTold(t, true)
+			ids := []string{pay.ID, login.ID}
+			if over {
+				if _, err := x.m.ChangeTodo(context.Background(), pay.ID, turned(protocol.TodoDone)); err != nil {
+					t.Fatal(err)
+				}
+			} else if strings.HasPrefix(c.words, "登录页") {
+				// While both wait, each part is about its own.
+				continue
+			}
+			x.bids(t, c.words)
+			if text, err := x.clears(c.said, ids...); !isUserError(err) {
+				t.Errorf("%q of %q, one over %v: %s", c.said, c.words, over, text)
+			}
+			if now := x.todo(t, login.ID); now.State != protocol.TodoDoing {
+				t.Errorf("%q, one over %v: it went", c.words, over)
+			}
+		}
+	}
+}
+
+func TestWordsAboutBothStillEndBoth(t *testing.T) {
+	for _, words := range []string{"付款页和登录页都试过，可以了", "这两件都试过了，可以"} {
+		x := newCleared(t)
+		pay, login := x.twoTold(t, true)
+		x.bids(t, words)
+		if text, err := x.clears(words, pay.ID, login.ID); err != nil || !strings.Contains(text, "收走 2 件") {
+			t.Errorf("%q: %s %v", words, text, err)
+		}
+	}
+	// What was over before the boss spoke of the other does not make a mere yes unclear.
+	x := newCleared(t)
+	pay, login := x.twoTold(t, true)
+	x.bids(t, "付款页试过，可以了")
+	if err := x.settles(t, pay.ID, protocol.TodoDone, "付款页试过，可以了"); err != nil {
+		t.Fatal(err)
+	}
+	x.happens(t, protocol.Event{Type: protocol.EventAssistantText, Text: "付款页改版收走了。登录页改版可以试了，登一次看看。"})
+	x.bids(t, "试过，可以了")
+	if err := x.settles(t, login.ID, protocol.TodoDone, "试过，可以了"); err != nil {
+		t.Error(err)
+	}
+}
+
+// The same where another device keeps them.
+func TestNamingOneIsNoWordOnAnotherElsewhere(t *testing.T) {
+	l := newLan(t, "desk", "box")
+	a, b := l.devs["desk"], l.devs["box"]
+	t.Setenv("HOME", a.opt.DataDir)
+	give := func(title string) protocol.Todo {
+		n := len(a.told(t, a.boss.ID))
+		if _, err := l.boss("desk", protocol.AgentHubRequest{Action: protocol.HubStart, Text: "查一下", Title: title, Project: "app", Device: "box"}); err != nil {
+			t.Fatal(err)
+		}
+		a.waitTold(t, a.boss.ID, n+1)
+		a.wait(t, a.boss.ID, protocol.TaskIdle)
+		a.bids(t, "好")
+		list, err := b.m.Todos(context.Background(), title, 0)
+		if err != nil || len(list.Todos) != 1 {
+			t.Fatalf("%+v %v", list, err)
+		}
+		return b.stands(t, list.Todos[0].ID, protocol.ColumnYou, protocol.WaitTest)
+	}
+	pay, login, search := give("付款页改版"), give("登录页改版"), give("搜索提速")
+	a.happens(t, protocol.Event{Type: protocol.EventAssistantText, Text: "付款页改版、登录页改版和搜索提速都有结果了。"})
+	a.bids(t, "付款页可以了")
+	if text, err := a.clears("付款页可以了", pay.ID, login.ID); err != nil || !strings.Contains(text, "收走 1 件") {
+		t.Errorf("%s %v", text, err)
+	}
+	a.refuses2(t, b, search.ID, "付款页可以了")
+	a.refuses2(t, b, login.ID, "付款页可以了")
+}
+
+// refuses2 is refuses for what on keeps.
+func (h *hubEnv) refuses2(t *testing.T, on *bossed, id, words string) {
+	t.Helper()
+	if err := h.settles(t, id, protocol.TodoDone, words); !isUserError(err) {
+		t.Errorf("%q: %v", words, err)
+	}
+	if now := on.todo(t, id); now.State != protocol.TodoDoing {
+		t.Errorf("%q: it went: %+v", words, now)
+	}
+}

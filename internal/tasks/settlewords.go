@@ -148,7 +148,12 @@ type spoken struct {
 	about []string
 	// others is what else the user may mean, known what else there is on the board.
 	others, known []thingNamed
+	// over is what they may mean although it is settled by now. It only ever keeps something from being taken away: what
+	// they say of it is no word on another thing, and takes back none either.
+	over []thingNamed
 }
+
+func (s spoken) all() []thingNamed { return slices.Concat(s.others, s.over) }
 
 // letters is s without what does not tell two texts apart: how much space there is.
 func letters(s string) string { return strings.Join(strings.Fields(s), " ") }
@@ -267,7 +272,7 @@ func (s spoken) unclear(t thingNamed) string {
 	const ask = "看不出用户说的是不是这一件"
 	in, _ := s.covered(t)
 	part := textIn(in)
-	this, other := calls(part, t, s.others)
+	this, other := calls(part, t, s.all())
 	switch {
 	case this:
 		return ""
@@ -282,18 +287,21 @@ func (s spoken) unclear(t thingNamed) string {
 			return "用户引用的是另一件"
 		}
 	}
-	if this, other = calls(s.message, t, s.others); this && !other {
+	if this, other = calls(s.message, t, s.all()); this && !other {
 		return ""
 	} else if other && !this {
 		return ask
 	}
-	if _, other = calls(part, t, s.known); other {
+	// Beside the words as well: the name may stand in the part before a mere yes.
+	_, near := s.covered(t)
+	near = slices.DeleteFunc(near, func(c clause) bool { return c.asks })
+	if _, other = calls(part+textIn(near), t, s.known); other {
 		return "用户那句说的像是任务板上的另一件"
 	}
 	if !slices.ContainsFunc(s.about, t.is) {
 		return ask
 	}
-	if !s.only(t) && !inAll.MatchString(part) {
+	if !s.onlyNow(t) && !inAll.MatchString(part) {
 		return "你上一条说了几件，" + ask
 	}
 	if barely.MatchString(strings.Trim(s.message, "。.！!~ ")) {
@@ -307,6 +315,11 @@ func (s spoken) unclear(t thingNamed) string {
 // only is whether what the boss said right before is about t alone.
 func (s spoken) only(t thingNamed) bool {
 	return len(s.about) > 0 && !slices.ContainsFunc(s.about, func(k string) bool { return !t.is(k) })
+}
+
+// onlyNow is only, with what is settled since counted in.
+func (s spoken) onlyNow(t thingNamed) bool {
+	return s.only(t) && !slices.ContainsFunc(s.over, func(o thingNamed) bool { return namesIt(s.reply, o) })
 }
 
 // quoted are the tasks that what the user quoted is about.
@@ -330,11 +343,11 @@ func (s spoken) untried(t thingNamed) string {
 	in, near := s.covered(t)
 	part := plainIn(in)
 	around := part + plainIn(near)
-	if agreesOnly.MatchString(strings.Trim(s.message, "。.！!~ ")) && s.only(t) && s.askedIfTried(t) {
+	if agreesOnly.MatchString(strings.Trim(s.message, "。.！!~ ")) && s.onlyNow(t) && s.askedIfTried(t) {
 		return ""
 	}
 	tried := didTry.MatchString(around)
-	named, _ := calls(s.message, t, s.others)
+	named, _ := calls(s.message, t, s.all())
 	named = named || s.quotesOnly(t)
 	switch {
 	case !approves.MatchString(part):
@@ -351,7 +364,7 @@ func (s spoken) untried(t thingNamed) string {
 		return "用户是同意接着做，不是说试过了"
 	case s.askedElse(t, named):
 		return "你上一条还问了别的，看不出用户答的是哪个"
-	case named || worksWell.MatchString(part) || s.only(t) && s.askedIfTried(t):
+	case named || worksWell.MatchString(part) || s.onlyNow(t) && s.askedIfTried(t):
 		return ""
 	}
 	return "用户只说了可以，看不出是试过了"
@@ -367,7 +380,7 @@ func (s spoken) plain(t thingNamed, to protocol.TodoState) bool {
 	if to == protocol.TodoDone && didTry.MatchString(plainIn(in)+plainIn(near)) {
 		return true
 	}
-	this, _ := calls(s.message, t, s.others)
+	this, _ := calls(s.message, t, s.all())
 	return (this || s.quotesOnly(t)) && !slices.ContainsFunc(s.asksOf(t), func(c clause) bool { return swaps.MatchString(c.plain) })
 }
 
