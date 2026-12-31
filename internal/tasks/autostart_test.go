@@ -114,7 +114,7 @@ func TestOneAtATimeAndSoManyADay(t *testing.T) {
 	busy := b.next(t, b.blog, "[[slow 1500]]", protocol.TodoChange{})
 	_ = busy
 	b.workdir = b.app
-	mine := b.create(t, protocol.PermissionAuto, "[[slow 900]]")
+	mine := b.create(t, protocol.PermissionAuto, "[[slow 20000]]")
 	b.auto(t, "personal", true, 2)
 	still(t, "it began while the user's own task was at work", func() bool { return b.at(t, busy.ID).TaskID == "" })
 	if err := b.m.Interrupt(context.Background(), mine.ID); err != nil {
