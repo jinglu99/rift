@@ -26,6 +26,7 @@ import {
   unlistedDirs,
 } from '@shared/sameproject';
 import { seenTeller } from '@shared/seen';
+import { asSidePage, type SidePage } from '@shared/sidepages';
 import {
   asRecentHours,
   asView,
@@ -113,6 +114,9 @@ export type TaskStore = {
   setView(view: ListView): void;
   folded: string[];
   toggleFolded(key: string): void;
+  // Which page of the list shows where there are bosses (decision 0293).
+  sidePage: SidePage;
+  turnPage(page: SidePage): void;
   // Puts all of keys there, or takes them away.
   keepFolded(keys: string[], there: boolean): void;
   // How many hours a task stays among the recent ones.
@@ -319,6 +323,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   }, [state.tasks, own, reloadProjects]);
   const [view, changeView] = useStored('rift.tasklist.view', asView);
   const [folded, changeFolded] = useStored('rift.tasklist.folded', asKeys);
+  const [sidePage, changePage] = useStored('rift.tasklist.page', asSidePage);
   const [recentHours, changeRecentHours] = useStored(
     'rift.tasklist.recent_hours',
     asRecentHours,
@@ -390,6 +395,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         changeFolded((keys) =>
           keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key],
         ),
+      sidePage,
+      turnPage: (page) => changePage(() => page),
       keepFolded: (of, there) =>
         changeFolded((keys) => [
           ...keys.filter((k) => !of.includes(k)),
@@ -514,6 +521,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       changeView,
       folded,
       changeFolded,
+      sidePage,
+      changePage,
       recentHours,
       changeRecentHours,
       client,

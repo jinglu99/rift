@@ -18,6 +18,7 @@ import {
 import { DeviceList } from '@/components/device-list';
 import { Home } from '@/components/home';
 import { noPanel, panelParams } from '@/components/panels';
+import { TurnPage } from '@/components/side-pages';
 import { MustChangePassword } from '@/components/settings/must-change-password';
 import { SettingsList } from '@/components/settings-list';
 import { useNotifying } from '@/rift/notify';
@@ -188,6 +189,7 @@ export function Shell() {
   if (account?.account?.must_change_password) return <MustChangePassword />;
   return (
     <PanesContext.Provider value={panes}>
+      <TurnPage task={task} />
       <View style={[styles.row, { backgroundColor: c.bg }]}>
         {list && (
           <View

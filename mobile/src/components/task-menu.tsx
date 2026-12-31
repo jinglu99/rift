@@ -1,8 +1,9 @@
-import { changeFor, taskPlaces } from '@shared/board';
+import { changeFor, doingNow, taskPlaces } from '@shared/board';
 import { chatArchivePrompt, chatFolderUsers } from '@shared/chat';
 import { deletePrompt, runningPrompt } from '@shared/deletion';
-import { taskDir } from '@shared/sameproject';
-import { type DeviceTask, dirName } from '@shared/state';
+import { bossy, byBoss } from '@shared/bosses';
+import type { DeviceTask } from '@shared/state';
+import { knownGit, placeLine, placeTitle } from '@shared/workplace';
 import { unreadOf } from '@shared/seen';
 import { routes } from '@shared/routes';
 import { endingOf, type TaskAction, taskChoices } from '@shared/taskmenu';
@@ -28,6 +29,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import type { IconName } from '@/components/icon';
+import { PlaceSheet, usePlaceOf } from '@/components/place';
 import { RenameTask } from '@/components/rename-task';
 import { Sheet, SheetError, SheetItem, SheetSwitch } from '@/components/sheet';
 import { useSettled } from '@/components/use-settled';
@@ -40,7 +42,7 @@ import { usePalette } from '@/theme/use-palette';
 type Ask = {
   id: number;
   task: DeviceTask;
-  at: 'menu' | 'rename' | 'archive' | 'delete' | 'running' | 'note';
+  at: 'menu' | 'where' | 'rename' | 'archive' | 'delete' | 'running' | 'note';
   busy?: boolean;
   // Why what was asked for did not work.
   error?: string;
@@ -236,6 +238,7 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
   const task = store.state.tasks[ask.task.key] ?? ask.task;
   const { device, id } = task;
   const thing = taskPlaces(store.boards).get(id);
+  const placeOf = usePlaceOf();
 
   const run = async (
     act: TaskAction,
@@ -276,7 +279,20 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
 
   const tasks = () => Object.values(store.state.tasks);
   switch (ask.at) {
-    case 'menu':
+    case 'where':
+      return <PlaceSheet key="where" task={task} onClose={close} />;
+    case 'menu': {
+      const boss = byBoss(tasks()).get(task.key);
+      // Project, device and folder, as the list goes; the sheet behind it has the device first.
+      const [on, ...inside] = placeLine(placeOf(task, knownGit(task)));
+      const says = bossy(task)
+        ? `在 ${store.deviceName(device)} 上`
+        : [
+            boss && `${boss}派的`,
+            task.status === 'running' && doingNow(store.boards, id),
+          ]
+            .filter(Boolean)
+            .join('，');
       return (
         <Sheet label={`${nameOf(task)} 的操作`} onClose={close}>
           <View style={[styles.head, { borderBottomColor: c.separator }]}>
@@ -287,13 +303,27 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
             >
               {nameOf(task)}
             </Text>
-            <Text numberOfLines={1} style={[styles.note, quiet]}>
-              {task.chat ? '对话' : dirName(taskDir(task))}，在{' '}
-              {store.deviceName(device)} 上
-            </Text>
+            {says !== '' && (
+              <Text numberOfLines={2} style={[styles.note, quiet]}>
+                {says}
+              </Text>
+            )}
             <TaskOffline task={task} />
           </View>
           <SheetError>{ask.error ?? ''}</SheetError>
+          {!bossy(task) && (
+            <SheetItem
+              label={placeTitle}
+              icon="folder"
+              note={[...inside.slice(0, -1), on, inside.at(-1)]
+                .filter(Boolean)
+                .join(' · ')}
+              leads
+              onPress={() =>
+                move({ type: 'show', ask: { ...ask, at: 'where' } })
+              }
+            />
+          )}
           <TaskActions
             task={task}
             busy={ask.busy}
@@ -302,6 +332,7 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
           />
         </Sheet>
       );
+    }
     case 'rename':
       return (
         <RenameTask

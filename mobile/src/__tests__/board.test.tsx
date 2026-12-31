@@ -317,19 +317,19 @@ describe('the board', () => {
         .getAllByRole('button')
         .map((b) => b.props.accessibilityLabel);
     };
-    expect((await menu())[0]).toBe('结束');
+    expect((await menu())[1]).toBe('结束');
     expect(screen.getByText('不等检查了，不代表能用')).toBeTruthy();
     ends(f).over();
     await press('结束');
     expect(sent(f, 'PATCH')).toEqual([['/c', { version: 2, state: 'done' }]]);
-    expect((await menu())[0]).toBe('撤回结束');
+    expect((await menu())[1]).toBe('撤回结束');
     ends(f).back();
     await press('撤回结束');
     expect(sent(f, 'PATCH').at(-1)).toEqual([
       '/c',
       { version: 3, state: 'next', remind_at: '' },
     ]);
-    expect((await menu())[0]).toBe('结束');
+    expect((await menu())[1]).toBe('结束');
   });
 
   it('cannot end what is on a device that is away', async () => {

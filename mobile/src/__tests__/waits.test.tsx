@@ -90,6 +90,7 @@ const press = (name: string | RegExp) =>
 describe('the task list', () => {
   it('says below a boss what a task waits for, and counts on by itself', async () => {
     await begin('/', [job('t1', checks())]);
+    await fireEvent.press(screen.getByRole('tab', { name: '总管' }));
     await press('展开小北派出去的');
     expect(screen.getAllByText(new RegExp(said)).length).toBeGreaterThan(0);
     expect(turning()).toBe(0);
@@ -117,6 +118,7 @@ describe('the task list', () => {
 
   it('has the ring where something is at work, and as before without a word of it', async () => {
     await begin('/', [job('t1')]);
+    // On the project it is in.
     expect(turning()).toBeGreaterThan(0);
     expect(screen.queryByText(/在等/)).toBeNull();
   });
@@ -127,6 +129,7 @@ describe('the task list', () => {
       job('t2', checks({ background: true }), { background_running: 1 }),
     ]);
     await enter('w');
+    await press(/^总管派的 2 件，1 件出错/);
     expect(screen.getByText('断了')).toBeOnTheScreen();
     expect(screen.getAllByText(new RegExp(said))).toHaveLength(1);
     expect(screen.queryByText(/后台运行中/)).toBeNull();
@@ -276,7 +279,7 @@ describe('the page of a task', () => {
 
   it('is as it was for a device from before', async () => {
     await show(undefined, [...call(), queue()]);
-    expect(screen.getByText(/在 mbp 上/)).toBeOnTheScreen();
+    expect(screen.getByText(/^mbp \/ w \//)).toBeOnTheScreen();
     expect(screen.queryByText(/在等|送到/)).toBeNull();
     expect(turning()).toBeGreaterThan(0);
   });

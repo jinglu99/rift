@@ -12,17 +12,14 @@ import { cutShort, replyTurns } from '@shared/bossreply';
 import { letterOf } from '@shared/bosspage';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
-import { reposLabel } from '@shared/groupworktree';
 import { ownFiles } from '@shared/attachments';
 import { splitMessage } from '@shared/pasted';
 import { type Quote, thingQuote } from '@shared/quote';
 import { agentCalled } from '@shared/quotepick';
 import { fileOf } from '@shared/wholechat';
 import { missing } from '@shared/outofsight';
-import { projectLabels } from '@shared/projects';
 import { fileGeneration } from '@shared/mdimage';
 import { routes } from '@shared/routes';
-import { taskDir } from '@shared/sameproject';
 import {
   foldProgress,
   goesFurther,
@@ -37,7 +34,6 @@ import { jumpTarget } from '@shared/search';
 import {
   awaitingReply,
   conversation,
-  dirName,
   initPending,
   pendingRequests,
   queueOf,
@@ -97,6 +93,8 @@ import { RewindSheet } from '@/components/rewind-sheet';
 import { BrokeDown, HandoverSheet } from '@/components/switched';
 import { TaskTools } from '@/components/task-tools';
 import { settingsHref } from '@/components/settings/at';
+import { useOpenPanel } from '@/components/panels';
+import { PlaceLine, PlaceSheet } from '@/components/place';
 import { TextButton } from '@/components/text-button';
 import { after } from '@/components/draft-strip';
 import { useOpenAttachment } from '@/components/media';
@@ -162,7 +160,6 @@ export function TaskDetail(props: {
     queued,
     resumeQueue,
     act,
-    projects,
     order,
     categories,
     putCategories,
@@ -178,6 +175,8 @@ export function TaskDetail(props: {
   // Outlives the approval card, which closes as soon as the request is settled anywhere.
   const [notice, setNotice] = useState('');
   const [renaming, setRenaming] = useState(false);
+  const [atPlace, setAtPlace] = useState(false);
+  const openPanel = useOpenPanel();
   const key = taskKey(device, id);
   const task = state.tasks[key];
   const bosses = useBosses();
@@ -195,15 +194,6 @@ export function TaskDetail(props: {
     const t = setInterval(read, 10_000);
     return () => clearInterval(t);
   }, [limited, device, status, askDevice, putCategories]);
-  const project =
-    task && bossy(task)
-      ? bossFor(bosses, task)?.title || '总管'
-      : task?.chat
-        ? '对话'
-        : task
-          ? (projectLabels(projects[device] ?? []).get(taskDir(task)) ??
-            dirName(taskDir(task)))
-          : '';
   // The phone keeps no board of its own: every device goes by its id.
   const asks = useMemo(
     () => (task && bossy(task) ? asksIn(boards, task, '') : []),
@@ -576,18 +566,14 @@ export function TaskDetail(props: {
               '正在同步…'
             ) : wait ? (
               <WaitLine wait={wait} />
+            ) : bossy(task) ? (
+              `${bossFor(bosses, task)?.title || '总管'}，在 ${name} 上`
             ) : (
-              [
-                [
-                  project,
-                  git?.branch ??
-                    (git?.repos?.length ? reposLabel(git.repos) : ''),
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
-                `在 ${name} 上`,
-                task.model || agentName[task.agent],
-              ].join('，')
+              <PlaceLine
+                task={task}
+                git={git}
+                onPress={() => setAtPlace(true)}
+              />
             )
           }
           onLongPress={task ? () => setRenaming(true) : undefined}
@@ -1034,7 +1020,16 @@ export function TaskDetail(props: {
                   ? undefined
                   : '这一轮早于分叉功能，不能从这里分叉'),
           }}
+          onWhere={() => after(() => setAtPlace(true))}
           onClose={() => setTools(false)}
+        />
+      )}
+      {atPlace && task && (
+        <PlaceSheet
+          task={task}
+          git={git}
+          onOpen={(panel) => openPanel({ panel })}
+          onClose={() => setAtPlace(false)}
         />
       )}
       {forkAt !== null && task && (

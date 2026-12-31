@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { DeleteTaskResponse, Task, WorktreeStatus } from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 
@@ -588,6 +589,55 @@ it('says on an open task’s page that it was deleted, and leads back', async ()
   expect(listed()).toEqual(['# w', '任务 t2']);
 });
 
+describe('where a task works', () => {
+  it('is a step from the list, and its files another', async () => {
+    const f = await openInW();
+    await tell(f, 'nA', inWorktree('t1'));
+    await longPress('任务 t1');
+    expect(screen.getByText('w · mbp · 单独的文件夹')).toBeOnTheScreen();
+    await press('在哪里做');
+    expect(screen.getByText('/w/.rift/t1')).toBeOnTheScreen();
+    expect(screen.getByText(/合并后才进 w。$/)).toBeOnTheScreen();
+    await press('看文件');
+    expect(screen).toHavePathnameWithParams('/task/nA/t1?panel=files');
+  });
+
+  it('can be read and copied while its device is away, and not opened', async () => {
+    const f = await openInW();
+    await tell(f, 'nA', inWorktree('t1'));
+    await f.setDevices([dev('nA', 'mbp', false)]);
+    await longPress('任务 t1');
+    await press('在哪里做');
+    expect(screen.getByText('/w/.rift/t1')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: '复制路径' })).toBeEnabled();
+    expect(
+      screen.getByRole('button', {
+        name: '看文件（设备离线，连上后才能看）',
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', {
+        name: '打开终端（设备离线，连上后才能用）',
+      }),
+    ).toBeDisabled();
+  });
+
+  it('is not said of a boss, which works in no project', async () => {
+    await AsyncStorage.setItem('rift.tasklist.page', '"bosses"');
+    const f = await openInW({ group: undefined });
+    await tell(
+      f,
+      'nA',
+      task('b1', 'idle', { title: '小北', role: 'boss', category_id: 'work' }),
+    );
+    await wait();
+    await fireEvent(screen.getByRole('button', { name: /^小北/ }), 'longPress');
+    await wait();
+    expect(screen.getByRole('button', { name: '重命名' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: '在哪里做' })).toBeNull();
+  });
+});
+
 describe('on the task’s own page', () => {
   const onPage = async (t: Task) => {
     const f = await openInW();
@@ -602,7 +652,7 @@ describe('on the task’s own page', () => {
     await press('更多操作');
     expect(items('任务 t1')).toEqual(['置顶', '重命名', '归档', '删除']);
     expect(screen.getByRole('button', { name: '看改动' })).toBeOnTheScreen();
-    expect(screen.getByLabelText('设备：mbp')).toBeOnTheScreen();
+    expect(screen.getByText('mbp · w · 项目主文件夹')).toBeOnTheScreen();
     await press('置顶');
     expect(f.client.setPinned).toHaveBeenLastCalledWith('nA', 't1', true);
     expect(screen.queryByLabelText('任务 t1 的操作')).toBeNull();

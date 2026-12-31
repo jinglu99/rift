@@ -1,7 +1,7 @@
 import { archiveAll } from '@shared/archive';
 import { placeKey } from '@shared/sameproject';
 import { projectMenu } from '@shared/projectmenu';
-import type { Section } from '@shared/sessionlist';
+import { allRows, type Section } from '@shared/sessionlist';
 import { router } from 'expo-router';
 import { useState } from 'react';
 
@@ -25,11 +25,12 @@ export function ProjectMenu(props: { section: Section; onClose(): void }) {
   const places = s.places ?? [];
   const keys = places.map((p) => placeKey(p.device, p.path));
   const all = archiveAll(tasks, places, me, deviceOnline);
+  const gave = all.tasks.filter((t) => s.given?.tasks.includes(t)).length;
   if (asking)
     return (
       <Confirm
         title={`归档「${s.name}」里 ${all.tasks.length} 个没在运行的任务？`}
-        body={`${all.left ? `不会归档的：${all.left}。` : ''}归档后可以在列表最下面的“已归档”里找回。`}
+        body={`${gave ? `其中 ${gave} 件是总管派的。` : ''}${all.left ? `不会归档的：${all.left}。` : ''}归档后可以在列表最下面的“已归档”里找回。`}
         action="归档"
         danger={false}
         onYes={async () => {
@@ -58,7 +59,7 @@ export function ProjectMenu(props: { section: Section; onClose(): void }) {
         muted,
         onSettings: (p) => router.push(projectHref(p.device, p.path)),
         onNew: (p) => openNew(p.device, p.path),
-        onSearch: () => router.push(searchHref(s.rows[0]?.task.key)),
+        onSearch: () => router.push(searchHref(allRows(s)[0]?.task.key)),
         onShowInFinder: () => {},
         onCopy: (p) => void copy(p.path),
         onMute: (_, on) => {

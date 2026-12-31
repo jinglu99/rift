@@ -17,11 +17,14 @@ import {
   things,
 } from '@shared/board';
 import { askAway, offBar, talkAway } from '@shared/boardaway';
+import { bossy } from '@shared/bosses';
 import { isEnded } from '@shared/ended';
 import { askedBy, handsIn, lineActs } from '@shared/line';
 import { routes } from '@shared/routes';
 import { backNote } from '@shared/settled';
+import { taskOf } from '@shared/state';
 import type { Todo, TodoTalk } from '@shared/types';
+import { knownGit } from '@shared/workplace';
 import { router } from 'expo-router';
 import {
   type ComponentRef,
@@ -52,6 +55,7 @@ import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { Asked, type Line, LineSteps, useLine } from '@/components/line';
+import { PlaceLine, PlaceSheet } from '@/components/place';
 import { Field } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
 import { Sheet, SheetItem } from '@/components/sheet';
@@ -106,6 +110,7 @@ export function ThingPage(props: { device: string; id: string }) {
   const [problem, setProblem] = useState('');
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [atPlace, setAtPlace] = useState(false);
   const feed = useRef<ComponentRef<typeof ScrollView>>(null);
   const list = talk.data ?? [];
   const thinking = list.length > 0 && !list[list.length - 1].answer;
@@ -133,6 +138,7 @@ export function ThingPage(props: { device: string; id: string }) {
       </Page>
     );
   const place = placeOf(shown);
+  const task = taskOf(state.tasks, device, shown.task_id ?? '');
   const { more } = actsOf(shown);
   const inLine =
     place === 'lined' && online ? lineActs(shown, line.lined, line.hands) : [];
@@ -173,6 +179,13 @@ export function ThingPage(props: { device: string; id: string }) {
           >
             {shown.title}
           </Text>
+          {task && !bossy(task) && (
+            <PlaceLine
+              task={task}
+              git={knownGit(task)}
+              onPress={() => setAtPlace(true)}
+            />
+          )}
           {!!shown.text && <Markdown text={shown.text} />}
           <TakenPart t={shown} now={now} />
           {partsOf(shown).map(([name, words]) => (
@@ -417,6 +430,9 @@ export function ThingPage(props: { device: string; id: string }) {
       )}
       {editing && online && (
         <EditThing t={shown} onClose={() => setEditing(false)} />
+      )}
+      {atPlace && task && (
+        <PlaceSheet task={task} onClose={() => setAtPlace(false)} />
       )}
       {dialog}
       {waits.dialog}

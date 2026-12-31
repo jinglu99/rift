@@ -206,9 +206,7 @@ describe('the tools of a task', () => {
       context_max_tokens: 200_000,
     });
     // As it was made, until the device has told.
-    expect(
-      screen.getByText('w · fix/a，在 mbp 上，Claude Code'),
-    ).toBeOnTheScreen();
+    expect(screen.getByText('mbp / w / 单独的文件夹')).toBeOnTheScreen();
     f.reply('GET', `${on}/git`, { branch: 'fix/b', worktree: true });
     f.reply('GET', `${on}/context`, {
       tokens: 171_000,
@@ -231,16 +229,22 @@ describe('the tools of a task', () => {
       }),
     );
     await wait(1000);
-    expect(
-      screen.getByText('w · fix/b，在 mbp 上，Claude Code'),
-    ).toBeOnTheScreen();
+    expect(screen.getByText('mbp / w / 单独的文件夹')).toBeOnTheScreen();
     await press('更多操作');
     const usage = within(screen.getByLabelText('上下文用量'));
     expect(usage.getByText(/^已用 86%/)).toBeOnTheScreen();
     expect(usage.getByText(/快满了/)).toBeOnTheScreen();
     expect(usage.getByText('上次一轮结束时的用量')).toBeOnTheScreen();
-    await press('工作区：/w/.worktrees/a');
-    expect(mockCopied).toHaveBeenCalledWith('/w/.worktrees/a');
+    await press('关闭弹窗');
+    await press('在哪里做：mbp，w，单独的文件夹');
+    expect(screen.getAllByText(/worktree$/).length).toBeGreaterThan(0);
+    expect(screen.getByText('分支 fix/b')).toBeOnTheScreen();
+    await press('w，分支 fix/b');
+    expect(mockCopied).toHaveBeenLastCalledWith('fix/b');
+    await press('复制路径');
+    expect(mockCopied).toHaveBeenLastCalledWith('/w/.worktrees/a');
+    await press('看文件');
+    expect(screen).toHavePathnameWithParams('/task/nA/t1?panel=files');
   });
 
   it('name the branch of each repository of a group', async () => {
@@ -259,8 +263,8 @@ describe('the tools of a task', () => {
       }),
     );
     await wait(1000);
-    await press('更多操作');
-    await button('分支 2 个仓库 · 分支不同');
+    await press('在哪里做：mbp，w，项目主文件夹');
+    await button('w，分支 2 个仓库 · 分支不同');
     expect(screen.getByLabelText('api：dev')).toBeOnTheScreen();
     expect(
       screen.getByLabelText('web：不在分支上（abc123）'),

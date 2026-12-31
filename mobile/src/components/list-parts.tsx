@@ -4,9 +4,12 @@ import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { DeviceFilter, Drop } from '@/components/device-filter';
+import { AwaitingDot } from '@/components/awaiting-dot';
+import { DeviceFilter } from '@/components/device-filter';
 import { FirstDevice } from '@/components/first-device';
 import { Icon } from '@/components/icon';
+import { IconButton } from '@/components/icon-button';
+import { TaskRow } from '@/components/task-row';
 import type { TaskListing } from '@/components/use-task-list';
 import { ViewSheet } from '@/components/view-sheet';
 import { WaitingCard } from '@/components/waiting-card';
@@ -21,6 +24,8 @@ import { usePalette } from '@/theme/use-palette';
 export function ListLine(props: {
   listing: TaskListing;
   onOnly(device: string | undefined): void;
+  // What is below is in no groups and has an order of its own.
+  fixed?: boolean;
   // Stands at the very end of the line.
   end?: ReactNode;
 }) {
@@ -57,12 +62,6 @@ export function ListLine(props: {
             onOnly={props.onOnly}
           />
         )}
-        <Drop
-          text={viewLabel(view).replace(' · ', '，')}
-          label={`分组和排序：${viewLabel(view)}`}
-          wraps={split}
-          onPress={() => setChoosing(true)}
-        />
         {/* An empty one would still take a line where they wrap. */}
         {(!split || status !== '') && (
           <Text
@@ -77,7 +76,16 @@ export function ListLine(props: {
             {status}
           </Text>
         )}
-        {props.end && <View style={styles.end}>{props.end}</View>}
+        <View style={styles.end}>
+          {!props.fixed && (
+            <IconButton
+              icon="sort"
+              label={`分组和排序：${viewLabel(view)}`}
+              onPress={() => setChoosing(true)}
+            />
+          )}
+          {props.end}
+        </View>
       </View>
       {devicesError && (
         <Text
@@ -116,6 +124,45 @@ export function Waiting({ listing }: { listing: TaskListing }) {
       onOpen={(t) => openTask(t, 'asked')}
       onLongPress={openMenu}
     />
+  );
+}
+
+// Heading is above a part of the first screen.
+export function Heading(p: {
+  mark?: ReactNode;
+  right?: ReactNode;
+  children: string;
+}) {
+  const c = usePalette();
+  return (
+    <View style={styles.heading}>
+      {p.mark}
+      <Text
+        accessibilityRole="header"
+        numberOfLines={1}
+        style={[styles.headingText, { color: c.textSecondary }]}
+      >
+        {p.children}
+      </Text>
+      {p.right}
+    </View>
+  );
+}
+
+// WaitingRows are the same as rows, for beside a page, where there is no room for the card.
+export function WaitingRows({ listing }: { listing: TaskListing }) {
+  const { waiting } = listing.list;
+  if (!usePanes().split || !waiting.length) return null;
+  return (
+    <View style={styles.part}>
+      <Heading mark={<AwaitingDot />}>等你处理</Heading>
+      {waiting.map((row, i) => (
+        <View key={row.task.key}>
+          {i > 0 && <Line />}
+          <TaskRow {...listing.rowProps(row)} />
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -185,7 +232,15 @@ const styles = StyleSheet.create({
   wrap: { flexWrap: 'wrap', alignContent: 'center', rowGap: 0 },
   own: { flexBasis: 'auto', minHeight: 22 },
   // The sign itself is in line with what is below it; the button around it is wider.
-  end: { marginLeft: 'auto', marginRight: -10 },
+  part: { marginTop: space.lg },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 32,
+  },
+  headingText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  end: { flexDirection: 'row', marginLeft: 'auto', marginRight: -10 },
   status: { flex: 1, fontSize: 13, lineHeight: 18, textAlign: 'right' },
   p: { fontSize: 15, lineHeight: 21 },
   error: { paddingHorizontal: 20, paddingBottom: space.sm },

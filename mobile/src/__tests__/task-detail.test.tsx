@@ -36,7 +36,7 @@ it('opens a task from the list and goes back', async () => {
   await fireEvent.press(screen.getByText('任务 t1'));
   expect(screen).toHavePathname('/task/nA/t1');
   expect(screen.getByText('任务 t1')).toBeOnTheScreen();
-  expect(screen.getByText('w，在 mbp 上，Claude Code')).toBeOnTheScreen();
+  expect(screen.getByText('mbp / w / 项目主文件夹')).toBeOnTheScreen();
   await fireEvent.press(screen.getByLabelText('返回'));
   expect(screen).toHavePathname('/');
 });
@@ -444,7 +444,7 @@ describe('approval card', () => {
     expect(screen.getByText('想执行命令')).toBeOnTheScreen();
     expect(screen.getByText('任务暂停中')).toBeOnTheScreen();
     expect(screen.getByText('go test ./...')).toBeOnTheScreen();
-    expect(screen.getByText('rift，在 mbp 上，Claude Code')).toBeOnTheScreen();
+    expect(screen.getByText('mbp / rift / 项目主文件夹')).toBeOnTheScreen();
     expect(screen.queryByLabelText('消息')).toBeNull();
 
     await fireEvent.press(screen.getByText('批准'));
@@ -1355,9 +1355,7 @@ it('shows the project name of the task', async () => {
       event: ev({ status: 'waiting' }),
     });
   });
-  expect(
-    screen.getByText('Rift 仓库，在 mbp 上，Claude Code'),
-  ).toBeOnTheScreen();
+  expect(screen.getByText('mbp / Rift 仓库 / 项目主文件夹')).toBeOnTheScreen();
 });
 
 it('calls a project what its own device calls it, whatever the others do', async () => {
@@ -1389,9 +1387,7 @@ it('calls a project what its own device calls it, whatever the others do', async
       event: ev({ status: 'waiting' }),
     });
   });
-  expect(
-    screen.getByText('Rift 仓库，在 mbp 上，Claude Code'),
-  ).toBeOnTheScreen();
+  expect(screen.getByText('mbp / Rift 仓库 / 项目主文件夹')).toBeOnTheScreen();
 });
 
 it('names the project of a task that works in a worktree', async () => {
@@ -1406,9 +1402,7 @@ it('names the project of a task that works in a worktree', async () => {
       task: task('t1', 'idle', { workdir: '/w/.rift/t1', worktree_of: '/w' }),
     }),
   );
-  expect(
-    screen.getByText('Rift 仓库，在 mbp 上，Claude Code'),
-  ).toBeOnTheScreen();
+  expect(screen.getByText('mbp / Rift 仓库 / 单独的文件夹')).toBeOnTheScreen();
 });
 
 it('shows an archived chat read-only, without the message box', async () => {
@@ -1427,7 +1421,7 @@ it('shows an archived chat read-only, without the message box', async () => {
     screen.getByText('这个对话已归档，文件夹已删除，只能查看'),
   ).toBeOnTheScreen();
   expect(screen.queryByLabelText('消息')).toBeNull();
-  expect(screen.getByText('对话，在 mbp 上，Claude Code')).toBeOnTheScreen();
+  expect(screen.getByText('mbp / 对话文件夹')).toBeOnTheScreen();
 });
 
 it('keeps the message box for a chat that is not archived', async () => {

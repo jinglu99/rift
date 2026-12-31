@@ -411,8 +411,8 @@ describe('what the list shows', () => {
       task('c2', 'idle', { ...chat, updated_at: at(2) }),
     );
     expect(listed()).toEqual([
-      '# 项目',
       '> 对话，mbp，2 个任务',
+      '# 项目',
       '> w，mbp，1 个任务',
     ]);
     await enter('对话');
@@ -813,7 +813,9 @@ describe('grouping and sorting', () => {
 
     const g = await openApp({ devices: both });
     await tell(g, 'nA', task('t1', 'idle', { updated_at: at(1) }));
-    expect(screen.getByText('按设备，名称')).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('分组和排序：按设备 · 名称'),
+    ).toBeOnTheScreen();
     expect(listed()).toEqual(['# 设备', '> mbp，1 个任务']);
   });
 });

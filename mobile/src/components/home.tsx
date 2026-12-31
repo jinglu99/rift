@@ -1,4 +1,4 @@
-import type { Section } from '@shared/sessionlist';
+import { allRows, type Section } from '@shared/sessionlist';
 import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import {
@@ -19,11 +19,12 @@ import { IconButton } from '@/components/icon-button';
 import { ListLine } from '@/components/list-parts';
 import { OfflineBanner } from '@/components/offline-banner';
 import { BoardEntry, Overview } from '@/components/overview';
+import { BossPage, PageTitles, useSidePage } from '@/components/side-pages';
 import { TaskList } from '@/components/task-list';
 import { useTaskList } from '@/components/use-task-list';
 import { open, openNew } from '@/layout/go';
 import { Page } from '@/layout/page';
-import { usePanes } from '@/layout/panes';
+import { usePanes, useTight } from '@/layout/panes';
 import { useKept } from '@/rift/kept';
 import { searchHref } from '@/rift/routes';
 import { useSession } from '@/rift/session';
@@ -46,7 +47,8 @@ export function Home() {
   const { view } = useTaskStore();
   const listing = useTaskList({ only, whole: true });
   const ready = session.status === 'ready';
-  const groups = listing.list.sections.filter((s) => s.total);
+  const groups = listing.list.sections.filter((s) => allRows(s).length);
+  const { page } = useSidePage();
   // One that has lost its last task, or is not of the kind shown now, leads back to all of them.
   const recent: Section | undefined = listing.recent.length
     ? {
@@ -64,10 +66,12 @@ export function Home() {
       ? recent
       : ready && view.group !== 'none'
         ? (groups.find((s) => s.key === group?.key) ??
-          groups.find((s) => s.rows.some((r) => r.task.key === group?.task)))
+          groups.find((s) =>
+            allRows(s).some((r) => r.task.key === group?.task),
+          ))
         : undefined;
   const enter = useCallback(
-    (s: Section) => setGroup({ key: s.key, task: s.rows[0].task.key }),
+    (s: Section) => setGroup({ key: s.key, task: allRows(s)[0].task.key }),
     [setGroup],
   );
   const top = (
@@ -88,7 +92,7 @@ export function Home() {
   }, [inside, setGroup]);
   return (
     <Page as="list">
-      {!section && <HomeHead />}
+      {!section && <HomeHead only={listing.only} />}
       {ready ? (
         // Inside the edges of the screen, which the page keeps clear of by its padding.
         <View style={styles.main}>
@@ -96,7 +100,8 @@ export function Home() {
             <ListLine
               listing={listing}
               onOnly={setOnly}
-              end={<FoldAll listing={listing} />}
+              fixed={page === 'bosses'}
+              end={page === 'bosses' && <FoldAll listing={listing} />}
             />
           )}
           {section ? (
@@ -105,6 +110,8 @@ export function Home() {
               listing={listing}
               onBack={() => setGroup(undefined)}
             />
+          ) : page === 'bosses' ? (
+            <BossPage listing={listing} top={top} />
           ) : view.group === 'none' ? (
             <TaskList
               only={only}
@@ -145,49 +152,62 @@ export function Home() {
   );
 }
 
-function HomeHead() {
+function HomeHead({ only }: { only: string | undefined }) {
   const c = usePalette();
+  const { page, paged } = useSidePage();
   const { split, hideList, task } = usePanes();
+  // Two names and all of the buttons do not fit in the narrowest list.
+  const below = useTight() && paged;
+  const titles = <PageTitles page={page} only={only} split={split} />;
   return (
-    <View style={[styles.head, split && styles.beside]}>
-      {split && (
+    <>
+      <View style={[styles.head, split && styles.beside]}>
+        {split && (
+          <IconButton
+            icon="sidebar"
+            yields
+            label="收起任务列表"
+            // Without a task there would be nothing left on screen.
+            disabled={!task}
+            onPress={hideList}
+          />
+        )}
+        {below ? (
+          <View style={styles.main} />
+        ) : paged ? (
+          titles
+        ) : (
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            // Beside a page there is no more room for it than that, however large the text is.
+            maxFontSizeMultiplier={split ? 1.5 : undefined}
+            style={[split ? styles.small : styles.title, { color: c.text }]}
+          >
+            任务
+          </Text>
+        )}
         <IconButton
-          icon="sidebar"
-          yields
-          label="收起任务列表"
-          // Without a task there would be nothing left on screen.
-          disabled={!task}
-          onPress={hideList}
+          icon="search"
+          yields={split}
+          label="搜索"
+          onPress={() => open(searchHref(), split && !!task)}
         />
-      )}
-      <Text
-        accessibilityRole="header"
-        numberOfLines={1}
-        // Beside a page there is no more room for it than that, however large the text is.
-        maxFontSizeMultiplier={split ? 1.5 : undefined}
-        style={[split ? styles.small : styles.title, { color: c.text }]}
-      >
-        任务
-      </Text>
-      <IconButton
-        icon="search"
-        yields={split}
-        label="搜索"
-        onPress={() => open(searchHref(), split && !!task)}
-      />
-      <IconButton
-        icon="monitor"
-        yields={split}
-        label="设备"
-        onPress={() => router.push('/devices')}
-      />
-      <IconButton
-        icon="settings"
-        yields={split}
-        label="设置"
-        onPress={() => router.push('/settings')}
-      />
-    </View>
+        <IconButton
+          icon="monitor"
+          yields={split}
+          label="设备"
+          onPress={() => router.push('/devices')}
+        />
+        <IconButton
+          icon="settings"
+          yields={split}
+          label="设置"
+          onPress={() => router.push('/settings')}
+        />
+      </View>
+      {below && <View style={styles.own}>{titles}</View>}
+    </>
   );
 }
 
@@ -270,6 +290,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   main: { flex: 1 },
+  own: { paddingHorizontal: 20 },
   body: { padding: 20, gap: space.lg },
   p: { fontSize: 15, lineHeight: 21 },
   foot: {
