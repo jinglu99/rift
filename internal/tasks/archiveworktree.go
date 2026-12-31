@@ -51,6 +51,10 @@ func sharedText(n int) string {
 
 // worktreeBlocked says why snap's worktree must not be deleted, or "" when it may.
 func (m *Manager) worktreeBlocked(ctx context.Context, snap protocol.Task) (string, error) {
+	return m.blockedBy(ctx, nil, snap)
+}
+
+func (m *Manager) blockedBy(ctx context.Context, n *gitNotes, snap protocol.Task) (string, error) {
 	if inDir, _ := m.worktreeSharers(snap); inDir > 0 {
 		return sharedText(inDir), nil
 	}
@@ -66,9 +70,9 @@ func (m *Manager) worktreeBlocked(ctx context.Context, snap protocol.Task) (stri
 		return "worktree 目录被换成了别的东西，没有删除", nil
 	}
 	if len(snap.WorktreeRepos) > 0 {
-		return groupBlocked(ctx, snap)
+		return groupBlocked(ctx, n, snap)
 	}
-	ok, err := worktreeRegistered(ctx, snap.WorktreeOf, snap.Workdir)
+	ok, err := n.registered(ctx, snap.WorktreeOf, snap.Workdir)
 	if err != nil {
 		return "", err
 	}

@@ -486,7 +486,7 @@ func TestNothingIsMissedOfATaskWithoutThatFile(t *testing.T) {
 	if more := groupExtras(task); len(more) != 0 {
 		t.Fatalf("counted as added by the task: %v", more)
 	}
-	if h := e.m.lookInto(context.Background(), task, true); len(h.loses) != 0 {
+	if h := e.m.lookInto(context.Background(), task, true, nil); len(h.loses) != 0 {
 		t.Fatalf("cleaning would lose %v", h.loses)
 	}
 	// One the task makes itself is its own.

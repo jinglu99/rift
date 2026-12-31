@@ -21,8 +21,8 @@ const (
 	cleanEvery = 10 * time.Minute
 	// cleanSettle is how long a task stays once the user said that it is right: they may think again.
 	cleanSettle = 10 * time.Minute
-	// sizeWait bounds how long the list waits for how much space the folders take.
-	sizeWait = 20 * time.Second
+	// sizeWait bounds how long the list waits for how much space the folders take. The rest comes when it is read again.
+	sizeWait = time.Second
 )
 
 // Terminals are those the user has open for tasks (terminal.Manager in production).
@@ -83,14 +83,19 @@ func (m *Manager) idsWhere(is func(t *task) bool) []string {
 
 // judge looks at one task without changing anything. Whatever it cannot find out keeps the task from being cleaned.
 // match has the same changes in other commits count as merged.
-func (m *Manager) judge(ctx context.Context, id string, match bool) (j judged, err error) {
+func (m *Manager) judge(ctx context.Context, id string, match bool) (judged, error) {
+	return m.judgeBy(ctx, nil, id, match)
+}
+
+// judgeBy is judge for the list when there are notes, which goes by what it found before where nothing changed.
+func (m *Manager) judgeBy(ctx context.Context, n *gitNotes, id string, match bool) (j judged, err error) {
 	if j, err = m.standing(ctx, id); err != nil || j.busy != "" || j.t.WorktreeOf == "" {
 		return j, err
 	}
-	if j.busy, err = m.worktreeBlocked(ctx, j.t); err != nil || j.busy != "" {
+	if j.busy, err = m.blockedBy(ctx, n, j.t); err != nil || j.busy != "" {
 		return j, err
 	}
-	j.held = m.lookInto(ctx, j.t, match)
+	j.held = m.lookInto(ctx, j.t, match, n)
 	return j, ctx.Err()
 }
 
@@ -339,13 +344,15 @@ func spanWord(d time.Duration) string {
 	return fmt.Sprintf("%d 天", int(d.Hours()/24)+1)
 }
 
-// judgeAll looks at all that is done of a category, the latest first.
+// judgeAll looks at all that is done of a category, the latest first. It only is to be shown: before one of them is
+// cleaned it is judged by itself.
 func (m *Manager) judgeAll(ctx context.Context, category string, match bool) []judged {
 	ids := m.workDone(category)
 	out := make([]judged, len(ids))
-	eachRepo(len(ids), func(i int) {
+	n := &gitNotes{}
+	eachOf(len(ids), lookWorkers, func(i int) {
 		var err error
-		if out[i], err = m.judge(ctx, ids[i], match); err != nil && !errors.Is(err, ErrNotFound) {
+		if out[i], err = m.judgeBy(ctx, n, ids[i], match); err != nil && !errors.Is(err, ErrNotFound) {
 			log.Printf("task %s: see whether it can be cleaned: %v", ids[i], err)
 			out[i].busy = "没能核对，稍后再试"
 		}
@@ -364,11 +371,16 @@ func (m *Manager) Cleanable(ctx context.Context, category string, match bool) (p
 	}
 	c, _ := m.opt.Bosses.Get(category)
 	all := m.judgeAll(ctx, category, match || moreRules(c).Match)
+	measured := make([]*size, len(all))
+	for i, j := range all {
+		if j.t.WorktreeOf != "" && !missing(j.t.Workdir) {
+			measured[i] = m.sizeOf(j.t)
+		}
+	}
 	sctx, cancel := context.WithTimeout(ctx, sizeWait)
 	defer cancel()
 	out.Items = make([]protocol.CleanItem, len(all))
-	eachRepo(len(all), func(i int) {
-		j := all[i]
+	for i, j := range all {
 		x := protocol.CleanItem{TaskID: j.t.ID, Title: j.t.Title, Project: m.projectOf(kinOf(j.t).place), Branch: j.t.Branch, State: m.stateOf(j, c),
 			Why: append(append([]string{}, j.open...), m.unsure(j, c)...), Loses: append([]string{}, j.loses...), Unmerged: append([]string{}, j.unmerged...), Seen: j.mark, BranchUnmerged: j.onBranch, Matched: j.matched}
 		if !j.finished.IsZero() && j.t.Status == protocol.TaskIdle {
@@ -386,11 +398,12 @@ func (m *Manager) Cleanable(ctx context.Context, category string, match bool) (p
 				x.AutoAt = at.UTC().Format(time.RFC3339)
 			}
 		}
-		if j.t.WorktreeOf != "" && !missing(j.t.Workdir) {
-			x.Folder, x.Bytes = j.t.Workdir, spaceOf(sctx, j.t.Workdir)
+		if s := measured[i]; s != nil {
+			x.Folder = j.t.Workdir
+			x.Bytes, x.Sizing = s.wait(sctx)
 		}
 		out.Items[i] = x
-	})
+	}
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
@@ -589,6 +602,7 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 		}
 		m.unhook(ctx, &c)
 		m.forgetFolder(ctx, j.t.Workdir)
+		m.forgetLook(j.t.Workdir)
 	}
 	if _, err := m.saveArchived(ctx, t, true); err != nil {
 		return c, "", err

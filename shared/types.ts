@@ -1451,6 +1451,8 @@ export type CleanItem = {
   // The folder that goes with it and about how much that holds.
   folder?: string;
   bytes?: number;
+  // Bytes is still being worked out, and there when the list is read again.
+  sizing?: boolean;
   // Stands for what is shown of it; cleaning what loses something takes this back.
   seen: string;
 };

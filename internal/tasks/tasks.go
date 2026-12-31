@@ -319,6 +319,8 @@ type Manager struct {
 	bossMu sync.Mutex
 	// cleans is what was cleaned up; nil without a DataDir.
 	cleans *cleanLog
+	looked looked
+	sizes  sizes
 	// ready is set once every stored task is loaded, closing once riftd is on its way out: before and after, nobody is
 	// told of anything.
 	ready, closing atomic.Bool
