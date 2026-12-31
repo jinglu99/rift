@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>手机：跟总管说话时打 # 引用项目</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+/* 颜色、字号照 desktop/src/index.css、refer.css 和 mobile/src/theme/tokens.ts、project-list.tsx、tagged.tsx */
+* { box-sizing: border-box; }
+body { margin: 0; background: #e9e9e4; color: #0f0f0f; font-family: -apple-system, "PingFang SC", "Noto Sans SC", sans-serif; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; text-align: left; }
+.stage { padding: 32px; display: flex; gap: 32px; align-items: flex-start; }
+.cap { margin-bottom: 16px; } .cap h2 { margin: 0 0 4px; font-size: 20px; line-height: 28px; } .cap p { margin: 0; font-size: 15px; line-height: 22px; color: #4d4d4a; }
+.win { padding: 20px 38px 24px; background: #f9f9f6; border-radius: 12px; box-shadow: 0 0 0 1px #c9c9c2, 0 12px 32px rgba(15,15,15,.1); overflow: hidden; display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 22px; }
+.me { align-self: flex-end; max-width: 80%; padding: 9px 14px; border-radius: 14px; background: #eaeae6; }
+.who { display: flex; align-items: center; gap: 8px; margin: 4px 0 -6px; font-size: 13px; font-weight: 600; } .who i { width: 22px; height: 22px; border-radius: 50%; background: #0f0f0f; color: #fff; font-style: normal; font-size: 10px; line-height: 22px; text-align: center; }
+.bub { margin: 0 -14px; padding: 12px 14px 13px; border: 1px solid #ccccc8; border-radius: 14px; background: #fffffc; }
+.foot { margin: -4px 0 2px; font-size: 12px; line-height: 18px; color: #686864; }
+.ph { padding: 24px 20px; border-radius: 32px; font-size: 16px; line-height: 24px; } .ph .me { border-radius: 20px; background: #ecece7; } .ph .who { font-size: 14px; } .ph .bub { margin: 0 -8px; padding: 13px 15px 14px; border-radius: 18px; background: #fff; border-color: #dededa; } .ph .foot { font-size: 14px; }
+
+.box { margin: 0 -18px; padding: 14px 16px 10px; border: 1px solid #ccccc8; border-radius: 16px; background: #fffffc; box-shadow: 0 4px 16px rgba(0,0,0,.06); } .box .t { min-height: 44px; } .bar { display: flex; align-items: center; gap: 16px; font-size: 13px; color: #4d4d4a; } .send { display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; border-radius: 50%; background: #0f0f0f; color: #fff; }
+.pop { margin: 0 -18px -8px; border: 1px solid #ccccc8; border-radius: 12px; background: #fffffc; box-shadow: 0 8px 28px rgba(0,0,0,.07); overflow: hidden; } .h { display: flex; gap: 12px; padding: 9px 12px 5px; font-size: 12px; line-height: 16px; font-weight: 600; color: #686864; } .h a { margin-left: auto; color: #0b7269; font-weight: 500; } .h a + a { margin-left: 0; }
+.o { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 5px 12px; font-size: 13px; line-height: 18px; font-weight: 500; } .o.on { background: #eaeae6; } .o .g { flex: 1; min-width: 0; } .o small { display: block; font-size: 12px; font-weight: 400; color: #686864; } .o u { padding: 3px 9px; border-radius: 6px; background: #eaeae6; font-size: 12px; text-decoration: none; } .o.on u { background: #fffffc; }
+.ico { display: grid; flex: none; place-items: center; width: 17px; height: 17px; border-radius: 5px; color: #fff; font-size: 10px; font-weight: 600; } .b { background: #417cdd; } .r { background: #ea6b17; } .k { background: #4d4d4a; }
+.ck { display: grid; flex: none; place-items: center; width: 16px; height: 16px; border: 1.5px solid #858581; border-radius: 5px; color: #fff; } .ck.y { border-color: #0f0f0f; background: #0f0f0f; }
+.more { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding: 0 12px; border-top: 1px solid #ccccc8; font-size: 12.5px; color: #686864; } .keys { display: flex; gap: 14px; padding: 8px 12px; border-top: 1px solid #ccccc8; font-size: 11.5px; line-height: 16px; color: #686864; } .keys b { margin-right: 4px; font-weight: 500; color: #4d4d4a; }
+.find { display: flex; align-items: center; gap: 8px; height: 32px; margin: 10px 12px 6px; padding: 0 10px; border: 1px solid #858581; border-radius: 8px; font-size: 13px; color: #686864; } .acts { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid #ccccc8; } .acts span { padding: 6px 12px; border-radius: 8px; background: #eaeae6; font-size: 13px; line-height: 18px; font-weight: 600; } .acts .p { background: #0f0f0f; color: #fff; }
+.tag { padding: 1px 9px; margin: 0 5px; border-radius: 5px; background: #dde6f6; color: #274b85; font-weight: 600; white-space: nowrap; } .me .tag { padding: 1px 5px; margin: 0; }
+.card { align-self: flex-end; width: 380px; margin-top: -8px; padding: 10px 12px; border: 1px solid #ccccc8; border-radius: 12px; background: #fffffc; box-shadow: 0 8px 28px rgba(0,0,0,.07); font-size: 12.5px; line-height: 18px; color: #4d4d4a; } .card b { display: block; color: #0f0f0f; font-size: 13px; line-height: 20px; } .card code { display: block; font: 400 12px/18px ui-monospace, Menlo, monospace; }
+.sub { margin: 6px 0 -6px; font-size: 13px; font-weight: 600; color: #4d4d4a; }
+.ph .dock { margin: auto -8px 0; padding: 12px 16px 14px; border-radius: 22px; background: #fff; box-shadow: 0 2px 20px rgba(0,0,0,.09); } .ph .dock .o { min-height: 60px; gap: 12px; padding: 6px 0; font-size: 16px; line-height: 22px; border-top: 1px solid #e3e3dd; } .ph .dock .o:first-child { border-top: 0; } .ph .o small { font-size: 13px; line-height: 18px; } .ph .o u { padding: 8px 12px; border-radius: 12px; background: #edede8; font-size: 14px; line-height: 20px; }
+.ph .ico { width: 26px; height: 26px; border-radius: 8px; font-size: 14px; } .ph .b { background: #3565b5; } .ph .r { background: #b4530f; } .ph .k { background: #6b6b66; }
+.ph .t { padding: 10px 8px; } .ph .bar { min-height: 44px; font-size: 14px; } .ph .send { width: 44px; height: 44px; } .ph .tag { padding: 2px 8px; margin: 0; border-radius: 0; background: #d2def3; }
+.sheet { margin: auto -20px -24px; padding: 24px 20px; border-radius: 26px 26px 0 0; background: #f9f9f6; box-shadow: 0 -200px 0 200px rgba(0,0,0,.38); } .sheet h3 { margin: 0; font-size: 20px; line-height: 28px; } .sheet .cnt { display: flex; gap: 20px; margin: 6px 0; font-size: 14px; color: #686864; } .sheet .cnt b { font-weight: 500; color: #0f0f0f; } .sheet .cnt b:first-of-type { margin-left: auto; } .sheet .find { height: 44px; margin: 8px 0; border: 0; border-radius: 12px; background: #edede8; font-size: 16px; }
+.sheet .o { min-height: 54px; gap: 12px; padding: 6px 0; border-top: 1px solid #e3e3dd; font-size: 16px; line-height: 22px; } .sheet .ck { width: 20px; height: 20px; border-radius: 6px; } .big { margin-top: 14px; padding: 13px; border-radius: 15px; background: #0f0f0f; color: #fff; font-weight: 600; text-align: center; }
+.tall { height: 700px; }
+</style>
+</helmet>
+<div class="stage" style="width: 876px; height: 860px">
+<div style="width: 390px"><div class="cap"><h2>打 # 引用项目</h2><p>列表和输入框在一张卡片里。选好的带底色。</p></div><div class="win ph tall"><div class="me">会员页想加年付</div><div class="who"><i>北</i>小北</div><div class="bub">好，要看哪个项目？</div><div class="dock"><div class="o"><span class="ico k">W</span><span class="g">web-app<small>书房 Mac、客厅电脑</small></span></div><div class="o"><span class="ico r">商</span><span class="g">商城<small>项目组，14 个，点一下是整组</small></span><u>自选</u></div><div class="o"><span class="ico b">B</span><span class="g">blog<small>在客厅电脑上。小北能派过去</small></span></div><div class="o"><span class="ico b">D</span><span class="g">docs<small>书房 Mac</small></span></div><div class="t">看看 <span class="tag">web-app</span>，也看 #</div><div class="bar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg><span>默认模型</span><span class="send"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></span></div></div></div></div>
+<div style="width: 390px"><div class="cap"><h2>自选：组里挑几个</h2><p>从底部弹出，点着勾。</p></div><div class="win ph tall"><div class="sheet"><h3>商城</h3><div class="cnt">14 个里选了 3 个<b>全选</b><b>全不选</b></div><div class="find"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0"></path></svg>在商城里找</div><div class="o"><span class="ck y"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span class="g">admin</span></div><div class="o"><span class="ck"></span><span class="g">config</span></div><div class="o"><span class="ck y"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span class="g">coupon</span></div><div class="o"><span class="ck y"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><span class="g">image</span></div><div class="o"><span class="ck"></span><span class="g">mail-kit</span></div><div class="o"><span class="ck"></span><span class="g">order</span></div><div class="big">加这 3 个</div></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":876,"height":860}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
