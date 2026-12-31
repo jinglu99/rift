@@ -134,6 +134,8 @@ func readdressed(text string, ids map[string]string) string {
 	})
 }
 
+const picturesHead = "\n\n## 附的图"
+
 // alongside is what goes under text for the images that came with it and are not in it: which is which, and for the user
 // to see.
 func alongside(text string, refs []protocol.AttachmentRef) string {
@@ -150,10 +152,11 @@ func alongside(text string, refs []protocol.AttachmentRef) string {
 	if out == "" {
 		return ""
 	}
-	return "\n\n## 附的图" + out
+	return picturesHead + out
 }
 
-// receive gives task to, which is here, the images from sends it along with text.
+// receive gives task to, which is here, the images from sends it along with text; what goes under it for them is not in
+// it yet.
 func (m *Manager) receive(ctx context.Context, to string, from protocol.MessageFrom, text string, images []string) (string, []protocol.AttachmentRef) {
 	text, _ = m.bring(ctx, to, from, text)
 	ctx, cancel := context.WithTimeout(ctx, bringWait)
@@ -167,7 +170,7 @@ func (m *Manager) receive(ctx context.Context, to string, from protocol.MessageF
 			refs = append(refs, rec.AttachmentRef)
 		}
 	}
-	return text + alongside(text, refs), refs
+	return text, refs
 }
 
 // stage puts the images from sends along with work into the staging folder, for a task that is still to be made. It

@@ -283,7 +283,7 @@ func TestCutOffBeforeItBegan(t *testing.T) {
 	h.restart(t)
 	h.send(t, h.boss.ID, "你好")
 	h.wait(t, h.boss.ID, protocol.TaskIdle)
-	mentions(t, h.tellTo(t, child.ID, "再加这个"), "没有开始", "被打断了", "“继续”")
+	mentions(t, h.apartTo(t, child.ID, "再加这个"), "没有开始", "被打断了", "“继续”")
 	got, err := h.m.Task(context.Background(), child.ID)
 	if err != nil || got.CutOff == nil {
 		t.Fatalf("%+v %v", got, err)

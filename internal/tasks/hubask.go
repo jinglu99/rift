@@ -198,14 +198,6 @@ func (t *task) withHeard(text string) string {
 	return out
 }
 
-// quoted puts the user's own words before what a boss makes of them, so that nothing is lost on the way.
-func quoted(said, text string) string {
-	if said == "" {
-		return text
-	}
-	return "## 用户的原话\n" + clipped(said, saidLen) + "\n\n## 总管的说明\n" + text
-}
-
 // StartBossChat opens a conversation with the category's boss about one thing, beside its own: nothing else comes up in
 // it, and what it gives away comes back to it. It knows what the boss knew when it began.
 func (m *Manager) StartBossChat(ctx context.Context, category string) (protocol.Task, error) {

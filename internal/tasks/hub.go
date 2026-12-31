@@ -54,10 +54,13 @@ type kin struct {
 	// device is set for a task of another device that asks for something here.
 	device   string
 	archived bool
+	// merges is whether its agent can put one message in the place of others: with an older Rift there it cannot, and what
+	// it writes just waits.
+	merges bool
 }
 
 func kinOf(t protocol.Task) kin {
-	k := kin{parent: t.ParentTaskID, role: t.Role, owner: t.CreatedBy == "", category: t.CategoryID, parentDevice: t.ParentDeviceID, parentRole: t.ParentRole, archived: t.Archived}
+	k := kin{parent: t.ParentTaskID, role: t.Role, owner: t.CreatedBy == "", category: t.CategoryID, parentDevice: t.ParentDeviceID, parentRole: t.ParentRole, archived: t.Archived, merges: true}
 	switch {
 	case t.Chat || t.Role != "":
 	case t.WorktreeOf != "":
@@ -1005,12 +1008,8 @@ func onlyTakesBack(req protocol.AgentHubRequest) bool {
 func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (answer string, held bool, err error) {
 	text := strings.TrimSpace(req.Text)
 	switch {
-	case req.Withdraw && !me.bossy():
-		return "", false, &UserError{"只有总管能撤回发出的消息，这条没有发出"}
 	case text == "" && !req.Withdraw:
 		return "", false, &UserError{"消息不能为空"}
-	case utf8.RuneCountInString(text) > hubMessage:
-		return "", false, &UserError{fmt.Sprintf("消息太长，最多 %d 字", hubMessage)}
 	case req.TaskID == from.ID:
 		return "", false, &UserError{"不能给自己发消息"}
 	}
@@ -1038,19 +1037,44 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 			return "", false, &UserError{err.Error() + "，没有发出。要先给用户看原文，用户同意了才能发"}
 		}
 	}
-	who, first := m.stopBy(from, me), ""
+	queue, err := m.opt.Store.Queue(ctx, o.t.ID)
+	if err != nil {
+		return "", false, err
+	}
+	who, notes := m.stopBy(from, me), notesOf(queue, from.ID)
+	news := o.missed(from.ID, queue)
+	// What takes the place of several may be as long as they were.
+	longest := hubMessage
 	if req.Withdraw {
-		n, err := m.takeBack(ctx, o, who)
+		longest *= 1 + len(notes)
+	}
+	if utf8.RuneCountInString(text) > longest {
+		return "", false, &UserError{fmt.Sprintf("消息太长，最多 %d 字", longest)}
+	}
+	defer func() {
+		if queue, err := m.opt.Store.Queue(ctx, o.t.ID); err == nil {
+			o.knows(from.ID, queue)
+		}
+	}()
+	if onlyTakesBack(req) {
+		answer, err := m.takeBack(ctx, o, who, notes)
 		if err != nil {
 			return "", false, err
 		}
+		return answer + news.short(), false, nil
+	}
+	into := req.Steer && me.bossy() && o.inTurn(who)
+	if stale := req.Withdraw && (news.any() || news.unsure); me.merges && (stale || !req.Withdraw && !req.Apart && !into && len(notes) > 0) {
+		m.cleanupUnreferencedAttachments(ctx, o.t.ID, images)
+		return "", false, &UserError{handBack(news, notes)}
+	}
+	first := news.short()
+	if !req.Withdraw {
+		notes = nil
+	} else if len(notes) == 0 {
 		first = "没有可撤回的：你之前发的已经不在排队了。"
-		if n > 0 {
-			first = fmt.Sprintf("已撤回你之前发的、还排着的 %d 条，它不会看到。", n)
-		}
-		if onlyTakesBack(req) {
-			return first, false, nil
-		}
+	} else {
+		first = fmt.Sprintf("已撤回你之前发的、还排着的 %d 条，换成了这一条，它只会看到这条；那几条带的用户原话和图也在里面。", len(notes))
 	}
 	defer func() {
 		var no *UserError
@@ -1066,24 +1090,38 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 			return "", false, err
 		}
 	}
-	body := fmt.Sprintf("【来自 Rift 里的任务「%s」（%s），不是用户直接说的】\n\n%s", from.Title, from.ID, quoted(said, text))
-	sender := protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device, Asks: asks}
-	if req.Steer && me.bossy() && o.inTurn(who) {
-		answer, err = m.interject(ctx, o, sender, body, images...)
+	var words []string
+	if said != "" {
+		words = []string{clipped(said, saidLen)}
+	}
+	words, images, asked := merged(notes, words, images)
+	body := noteBody(from, words, text+alongside(text, images))
+	sender := protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device, Asks: asks || asked, Boss: me.bossy(), Said: words}
+	put := func() (string, error) { return m.place(ctx, o, notes, sender, body, images) }
+	if into {
+		answer, err = m.interject(ctx, o, from.ID, put)
 		return answer, false, err
 	}
 	busy := active(o)
-	if answer, held, err = m.pass(ctx, o, who, sender, body, images...); err != nil {
+	if answer, held, err = m.passing(ctx, o, who, put); err != nil {
 		return "", false, err
+	}
+	if _, _, ids := m.waitsFor(o); me.bossy() && !held && len(ids) > 0 {
+		answer = "它手上只是在等一条命令，几秒内就会先看到这条，那条命令转到后台接着跑，不用再插话。"
 	}
 	switch {
 	case req.Steer && !me.bossy():
 		answer = "只有总管能立即插话，这条按排队处理。" + answer
+		if busy && !held {
+			answer += m.viaBoss(me, o)
+		}
 	case req.Steer && busy && !held:
 		answer = "没能立即插话，改成了排队。" + answer
 	}
-	if mine, err := m.waitingFrom(ctx, o, from.ID); err == nil && me.bossy() && len(mine) > 1 {
-		answer += fmt.Sprintf("你更早发的 %d 条也还排着，会先做；有作废的，就带上 withdraw，把现在要做的完整再发一遍。", len(mine)-1)
+	if queue, err := m.opt.Store.Queue(ctx, o.t.ID); err == nil {
+		if n := len(notesOf(queue, from.ID)); n > 1 {
+			answer += fmt.Sprintf("你更早发的 %d 条也还排着，会先做；有作废的，就带上 withdraw，把现在要做的完整再发一遍。", n-1)
+		}
 	}
 	return answer, held, nil
 }

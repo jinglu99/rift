@@ -973,6 +973,9 @@ export type MessageFrom = {
   more?: boolean;
   // On a note whose sender gets to hear what comes of it (decision 0259).
   asks?: boolean;
+  // On a note of a boss; on one that waits and the user has changed.
+  boss?: boolean;
+  edited?: boolean;
   // The same on each copy of a report that goes to several conversations.
   report?: string;
   // The conversation that had asked for what this tells of, when another stands in for it.
@@ -1048,6 +1051,8 @@ export type AgentHubRequest = {
   // A boss's message is said into the turn that is going on; what it wrote before and was not seen yet is taken back.
   steer?: boolean;
   withdraw?: boolean;
+  // It waits behind what was written before, which has nothing to do with it (decision 0291).
+  apart?: boolean;
   // The attachments of the calling task that go along with text.
   images?: string[];
   agent?: AgentKind;

@@ -72,9 +72,10 @@ func TestMessageTaskSaysHowItIsToArrive(t *testing.T) {
 		`{"task_id":"t_1","text":"x"}`:              {Text: "x"},
 		`{"task_id":"t_1","text":"x","steer":true}`: {Text: "x", Steer: true},
 		`{"task_id":"t_1","withdraw":true}`:         {Withdraw: true},
+		`{"task_id":"t_1","text":"x","apart":true}`: {Text: "x", Apart: true},
 	} {
 		got, ok := hubRequest(protocol.HubMessage, []byte(input))
-		if !ok || got.Text != want.Text || got.Steer != want.Steer || got.Withdraw != want.Withdraw {
+		if !ok || got.Text != want.Text || got.Steer != want.Steer || got.Withdraw != want.Withdraw || got.Apart != want.Apart {
 			t.Errorf("%s: %+v %v", input, got, ok)
 		}
 	}

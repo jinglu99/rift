@@ -422,6 +422,46 @@ func TestRefusesNewerSchema(t *testing.T) {
 	}
 }
 
+func TestOneQueuedMessageTakesThePlaceOfOthers(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	from := []protocol.MessageFrom{{TaskID: "b", Said: []string{"要蓝色"}}}
+	for _, id := range []string{"q1", "q2", "q3", "q4"} {
+		if _, err := s.EnqueueFrom(ctx, "a", id, id, from, protocol.AttachmentRef{ID: "at_" + id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func() (out []string) {
+		q, err := s.Queue(ctx, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range q {
+			out = append(out, x.ID+" "+x.Text+" "+x.Attachments[0].ID)
+		}
+		return out
+	}
+	was := list()
+	one := protocol.QueuedMessage{ID: "q5", Text: "合起来", From: from, Attachments: []protocol.AttachmentRef{{ID: "at_all"}}}
+	for _, ids := range [][]string{{"q2", "q9"}, {"q9", "q2"}} {
+		if err := s.ReplaceQueued(ctx, "a", ids, one); !errors.Is(err, ErrNotFound) || !slices.Equal(list(), was) {
+			t.Fatalf("one was gone: %v, queued %q", err, list())
+		}
+	}
+	if err := s.ReplaceQueued(ctx, "b", []string{"q2"}, one); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("through another task: %v", err)
+	}
+	if err := s.ReplaceQueued(ctx, "a", []string{"q2", "q4"}, one); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{was[0], "q5 合起来 at_all", was[2]}; !slices.Equal(list(), want) {
+		t.Fatalf("queued %q, want %q", list(), want)
+	}
+	if q, err := s.Queued(ctx, "a", "q5"); err != nil || !slices.Equal(q.From[0].Said, []string{"要蓝色"}) {
+		t.Fatalf("%+v %v", q, err)
+	}
+}
+
 func TestQueueKeepsOrderEditsAndSurvivesReopen(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "riftd.db")

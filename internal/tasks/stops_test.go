@@ -95,7 +95,7 @@ func TestMessagesRightAfterTheStopAreTakenUpInOrder(t *testing.T) {
 	h.stop(t, child.ID)
 	// The turn is not over yet.
 	for _, s := range []string{"一", "二"} {
-		mentions(t, h.tellTo(t, child.ID, s), "正在停下", "不用再发")
+		mentions(t, h.apartTo(t, child.ID, s), "正在停下", "不用再发")
 	}
 	h.staysAt(t, child.ID, protocol.TaskRunning)
 	turnDone := protocol.Event{Type: protocol.EventTurnDone, IsError: true}
@@ -181,14 +181,14 @@ func TestStoppedByTheUserWaitsForTheUser(t *testing.T) {
 	}
 	h.wait(t, child.ID, protocol.TaskInterrupted)
 	mentions(t, h.tellTo(t, child.ID, "一"), "没有开始", "用户停下的", "先问用户", "“继续”")
-	mentions(t, h.tellTo(t, child.ID, "二"), "用户停下的", "2 条")
+	mentions(t, h.apartTo(t, child.ID, "二"), "用户停下的", "2 条")
 	mentions(t, h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubRead, TaskID: child.ID}), "用户停下的", "2 条消息排着")
 	h.staysAt(t, child.ID, protocol.TaskInterrupted)
 	// So it does after a restart.
 	h.restart(t)
 	h.send(t, h.boss.ID, "你好")
 	h.wait(t, h.boss.ID, protocol.TaskIdle)
-	mentions(t, h.tellTo(t, child.ID, "三"), "用户停下的", "3 条")
+	mentions(t, h.apartTo(t, child.ID, "三"), "用户停下的", "3 条")
 	h.staysAt(t, child.ID, protocol.TaskInterrupted)
 	if _, paused := h.lastQueue(t, child.ID); !paused {
 		t.Fatal("the user is not shown that the queue is held")
@@ -243,7 +243,7 @@ func TestStoppedByTheUserStaysSoWhenTheAgentGoesOnByItself(t *testing.T) {
 	end()
 	h.wait(t, child.ID, protocol.TaskIdle)
 	h.staysAt(t, child.ID, protocol.TaskIdle)
-	mentions(t, h.tellTo(t, child.ID, "二"), "用户停下的")
+	mentions(t, h.apartTo(t, child.ID, "二"), "用户停下的")
 	h.staysAt(t, child.ID, protocol.TaskIdle)
 }
 
@@ -302,7 +302,7 @@ func TestWhatWaitedBeforeTheUpdateIsNotDoneBySurprise(t *testing.T) {
 	h.queueIs(t, child.ID, true, "以前的")
 	h.send(t, h.boss.ID, "你好")
 	h.wait(t, h.boss.ID, protocol.TaskIdle)
-	mentions(t, h.tellTo(t, child.ID, "新的"), "没有开始", "由任务「", "先问用户", "2 条")
+	mentions(t, h.apartTo(t, child.ID, "新的"), "没有开始", "由任务「", "先问用户", "2 条")
 	h.staysAt(t, child.ID, protocol.TaskInterrupted)
 	if err := h.m.ResumeQueue(ctx, child.ID); err != nil {
 		t.Fatal(err)

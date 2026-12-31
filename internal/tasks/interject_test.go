@@ -60,7 +60,7 @@ func TestQueueingStaysWhatAMessageDoes(t *testing.T) {
 	ad := &scriptedAdapter{}
 	h, child := scriptedHub(t, ad)
 	mentions(t, h.tellTo(t, child.ID, "一"), "已经排队，它做完这一轮就会看到")
-	mentions(t, h.tellTo(t, child.ID, "二"), "已经排队", "更早发的 1 条")
+	mentions(t, h.apartTo(t, child.ID, "二"), "已经排队", "更早发的 1 条")
 	h.staysAt(t, child.ID, protocol.TaskRunning)
 	waitsAre(t, h, child.ID, "一", "二")
 	ad.sess.events <- protocol.Event{Type: protocol.EventTurnDone}
@@ -75,7 +75,7 @@ func TestTheBossTakesBackWhatWasNotSeen(t *testing.T) {
 	h, child := scriptedHub(t, ad)
 	h.enqueue(t, child.ID, "用户排着的")
 	h.tellTo(t, child.ID, "发错的")
-	h.tellTo(t, child.ID, "也错的")
+	h.apartTo(t, child.ID, "也错的")
 	mentions(t, h.takeBack(t, child.ID, "", false), "已撤回", "2 条")
 	waitsAre(t, h, child.ID, "用户排着的")
 	mentions(t, h.takeBack(t, child.ID, "", false), "没有可撤回的")
@@ -94,11 +94,11 @@ func TestSpeakingToATaskThatWaitsForTheUser(t *testing.T) {
 	asking := h.begin(t, protocol.PermissionAsk, "[[bash ls]]", lineage{parent: h.boss.ID})
 	rid := waitingRequest(t, h.env, asking.ID)
 	h.tellTo(t, asking.ID, "旧的")
-	out := h.steerTo(t, asking.ID, "新的")
-	mentions(t, out, "没能立即插话，改成了排队", "等用户处理", "更早发的 1 条", "withdraw")
-	leavesOut(t, out, "已经插话")
+	h.handedBack(t, h.boss.ID, protocol.AgentHubRequest{TaskID: asking.ID, Text: "新的", Steer: true}, "旧的")
 	h.staysAt(t, asking.ID, protocol.TaskWaiting)
-	mentions(t, h.takeBack(t, asking.ID, "新的", true), "已撤回", "2 条", "没能立即插话")
+	out := h.takeBack(t, asking.ID, "新的", true)
+	mentions(t, out, "已撤回", "1 条", "没能立即插话，改成了排队", "等用户处理")
+	leavesOut(t, out, "已经插话")
 	if _, err := h.m.Respond(context.Background(), asking.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestSpeakingDoesNotUndoTheUsersStop(t *testing.T) {
 	h, child := scriptedHub(t, ad)
 	held := func(text string) {
 		t.Helper()
-		out := h.steerTo(t, child.ID, text)
+		out := h.must(t, h.boss.ID, protocol.AgentHubRequest{Action: protocol.HubMessage, TaskID: child.ID, Text: text, Steer: true, Apart: true})
 		mentions(t, out, "没有开始", "用户停下的", "先问用户")
 		leavesOut(t, out, "已经插话")
 	}
@@ -209,12 +209,12 @@ func TestOnlyABossSpeaksIntoATurn(t *testing.T) {
 	mentions(t, h.must(t, other.ID, write), "只有总管能立即插话", "已经排队")
 	h.staysAt(t, child.ID, protocol.TaskRunning)
 	write.Withdraw, write.Text = true, "改成这样"
-	_, err := h.call(other.ID, write)
-	refused(t, "taking back", err, "只有总管能撤回")
-	waitsAre(t, h, child.ID, "我在改登录")
+	mentions(t, h.must(t, other.ID, write), "已撤回", "只有总管能立即插话")
+	h.staysAt(t, child.ID, protocol.TaskRunning)
+	waitsAre(t, h, child.ID, "改成这样")
 	// Nor does the boss take back what another wrote.
 	mentions(t, h.takeBack(t, child.ID, "", false), "没有可撤回的")
-	waitsAre(t, h, child.ID, "我在改登录")
+	waitsAre(t, h, child.ID, "改成这样")
 }
 
 func TestSpeakingIntoAnothersTaskNeedsItsOwnYes(t *testing.T) {

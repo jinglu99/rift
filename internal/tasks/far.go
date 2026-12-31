@@ -91,7 +91,7 @@ func (m *Manager) notFor(category string) string {
 
 func (m *Manager) callerOf(from protocol.Task, me kin, category, said string) protocol.HubCaller {
 	return protocol.HubCaller{TaskID: from.ID, Title: from.Title, Role: me.role, CategoryID: category, Agent: from.Agent, Model: from.Model,
-		ProviderID: from.ProviderID, Effort: from.Effort, Mode: from.PermissionMode, Said: said, Users: m.begunByUser(me)}
+		ProviderID: from.ProviderID, Effort: from.Effort, Mode: from.PermissionMode, Said: said, Users: m.begunByUser(me), Merges: true}
 }
 
 type reply struct {
@@ -222,11 +222,13 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 	if err != nil {
 		return "", err
 	}
-	deaf := me.bossy() && req.Action == protocol.HubMessage && !d.Info.Steers
+	// Until 0.1.9 only a boss could take back what it wrote.
+	deaf := req.Action == protocol.HubMessage && !d.Info.Merges && (!me.bossy() || !d.Info.Steers)
 	if deaf && onlyTakesBack(req) {
 		return "", &UserError{"没有撤回：「" + d.Info.Name + "」上的 Rift 是旧版，不能替你撤回。请用户在那个任务里撤回排着的那条，或者更新那台设备上的 Rift"}
 	}
 	c := protocol.HubCall{ID: "call_" + randHex(12), Caller: m.callerOf(from, me, m.categoryOf(me), said), Request: req}
+	c.Request.Withdraw = req.Withdraw && !deaf
 	if req.Action == protocol.HubAsk {
 		who := protocol.MessageFrom{TaskID: id, Title: orElse(title, id), Kind: protocol.MessageAnswer, DeviceID: d.Info.DeviceID}
 		m.pumps.Go(func() {
@@ -264,11 +266,14 @@ func (m *Manager) farDo(ctx context.Context, from protocol.Task, me kin, said, i
 	if req.Action == protocol.HubMessage && ans.Text == oldQueued {
 		ans.Text += "不过「" + d.Info.Name + "」上的 Rift 是旧版，分不清它是在做还是已经停下：停下的话它不会自己接着做。先用 read_task 看看；停着就请用户在那个任务里说一句“继续”，或者更新那台设备上的 Rift。"
 	}
-	if deaf && req.Steer {
+	if deaf && req.Steer && me.bossy() {
 		ans.Text += "「" + d.Info.Name + "」上的 Rift 是旧版，不能立即插话，这条是按排队发的。"
 	}
 	if deaf && req.Withdraw {
 		ans.Text += "「" + d.Info.Name + "」上的 Rift 是旧版，没有撤回：你更早发的要是还排着，它会先看到那些。"
+	}
+	if req.Withdraw && !deaf && !d.Info.Merges && !onlyTakesBack(req) && strings.Contains(ans.Text, "已撤回") {
+		ans.Text += "「" + d.Info.Name + "」上的 Rift 是旧版，撤回的那几条里用户的原话和图没有自动带过去：还有用的，再发一条补上。"
 	}
 	if req.Action == protocol.HubMessage && !d.Info.TellsAskers && !onlyTakesBack(req) {
 		if a, ok, err := m.opt.Store.AwayTask(ctx, id); err == nil && ok && a.ParentID != from.ID {
@@ -474,7 +479,7 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 	// The device that asks hides only the keys it has itself.
 	c.Request = m.hideRequest(c.Request)
 	from := protocol.Task{ID: w.TaskID, Title: w.Title, Role: w.Role, Agent: w.Agent, Model: w.Model, ProviderID: w.ProviderID, Effort: w.Effort, PermissionMode: w.Mode}
-	me := kin{owner: true, role: w.Role, category: w.CategoryID, device: device, users: w.Users && !w.Role.Bossy()}
+	me := kin{owner: true, role: w.Role, category: w.CategoryID, device: device, users: w.Users && !w.Role.Bossy(), merges: w.Merges}
 	if w.CategoryID != "" {
 		var cat protocol.Category
 		ok := false

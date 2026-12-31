@@ -89,8 +89,9 @@ type Options struct {
 	// StepTimeout is how long a stop, background or context usage request waits for the agent's answer.
 	StepTimeout time.Duration
 	// WaitShown is how long a task waits for a command before clients are told, and WaitLong before a message it has not
-	// seen goes in and the command on in the background (decision 0282); 0 means the usual.
-	WaitShown, WaitLong time.Duration
+	// seen goes in and the command on in the background (decision 0282), WaitBoss before one of a boss does; 0 means the
+	// usual.
+	WaitShown, WaitLong, WaitBoss time.Duration
 	// InitScriptTimeout stops a project init script that runs longer than this.
 	InitScriptTimeout time.Duration
 	// EnvInitTimeout stops an agent startup environment script that runs longer than this.
@@ -377,6 +378,8 @@ type task struct {
 	stop *store.Stop
 	// paused stops the queue from advancing after an interrupted or failed turn, until Resume.
 	paused bool
+	// wrote is, by the task that wrote it, what that takes to be waiting for this one.
+	wrote map[string][]wrote
 	// next are the queued messages the user sent while the turn was being stopped: they go out as soon as it is over.
 	next   []string
 	idle   *time.Timer
@@ -538,7 +541,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.AutoIdle == 0 {
 		opt.AutoIdle = autoIdle
 	}
-	for d, usual := range map[*time.Duration]time.Duration{&opt.LineEvery: lineEvery, &opt.LineRetry: lineRetry, &opt.AskGrace: askGrace, &opt.AwayGrace: awayGrace, &opt.AwayRest: awayRest, &opt.ReadEvery: readEvery, &opt.ReadWait: readWait, &opt.WaitShown: waitShown, &opt.WaitLong: waitLong} {
+	for d, usual := range map[*time.Duration]time.Duration{&opt.LineEvery: lineEvery, &opt.LineRetry: lineRetry, &opt.AskGrace: askGrace, &opt.AwayGrace: awayGrace, &opt.AwayRest: awayRest, &opt.ReadEvery: readEvery, &opt.ReadWait: readWait, &opt.WaitShown: waitShown, &opt.WaitLong: waitLong, &opt.WaitBoss: waitBoss} {
 		if *d == 0 {
 			*d = usual
 		}
@@ -629,6 +632,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 			return nil, err
 		}
 		t.paused = len(q) > 0
+		t.recalls(q)
 		if pt.CutOff != nil {
 			c := *pt.CutOff
 			if c.Going && c.Later {
@@ -1647,6 +1651,9 @@ func (m *Manager) emitQueue(ctx context.Context, t *task) error {
 	if len(q) == 0 {
 		t.paused = false
 	}
+	for _, x := range q {
+		withoutSaid(x.From)
+	}
 	return m.emit(ctx, t, protocol.Event{Type: protocol.EventQueue, Queue: q, QueuePaused: t.paused})
 }
 
@@ -1689,6 +1696,7 @@ func (m *Manager) deliverQueued(ctx context.Context, t *task, q protocol.QueuedM
 			return err
 		}
 	}
+	withoutSaid(q.From)
 	if err := m.deliver(ctx, t, q.Text, q.Attachments, q.From...); err != nil {
 		return errors.Join(err, m.pauseQueue(ctx, t))
 	}
@@ -1696,6 +1704,13 @@ func (m *Manager) deliverQueued(ctx context.Context, t *task, q protocol.QueuedM
 		return err
 	}
 	return m.emitQueue(ctx, t)
+}
+
+// withoutSaid leaves out what only the queue needs to know: the text has the words already.
+func withoutSaid(from []protocol.MessageFrom) {
+	for i := range from {
+		from[i].Said = nil
+	}
 }
 
 // EditQueued replaces the text of a message that is still queued.
@@ -1715,7 +1730,10 @@ func (m *Manager) EditQueued(ctx context.Context, id, qid, text string) error {
 	if text == "" && len(q.Attachments) == 0 {
 		return &UserError{"消息不能为空"}
 	}
-	if err := m.opt.Store.EditQueued(ctx, id, qid, text); errors.Is(err, store.ErrNotFound) {
+	for i := range q.From {
+		q.From[i].Edited = q.From[i].Edited || text != q.Text
+	}
+	if err := m.opt.Store.EditQueued(ctx, id, qid, text, q.From...); errors.Is(err, store.ErrNotFound) {
 		return ErrQueuedGone
 	} else if err != nil {
 		return err
@@ -1741,6 +1759,7 @@ func (m *Manager) withdraw(ctx context.Context, t *task, qid string) error {
 	} else if err != nil {
 		return err
 	}
+	t.userTook(qid)
 	m.cleanupUnreferencedAttachments(ctx, t.t.ID, q.Attachments)
 	return m.emitQueue(ctx, t)
 }
@@ -1785,7 +1804,10 @@ func (m *Manager) steer(ctx context.Context, t *task, qid string, bySender bool)
 	for i := range q.From {
 		q.From[i].Steered = bySender
 	}
-	return m.deliverQueued(ctx, t, q)
+	t.pressing = t.pressing || bySender
+	err = m.deliverQueued(ctx, t, q)
+	t.pressing = t.pressing && t.unheard
+	return err
 }
 
 // ResumeQueue lifts the pause; when no turn is running the first queued message goes out now.
@@ -2123,7 +2145,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		for _, s := range t.steps {
 			s.ended = true
 		}
-		t.unheard = false
+		t.unheard, t.pressing = false, false
 		// A command left in the background may still wait for an answer; without a turn there is nobody it could be asked for.
 		if err := m.expireAPI(ctx, t); err != nil {
 			return err

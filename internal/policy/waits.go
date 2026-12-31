@@ -85,6 +85,8 @@ func (w *waits) all(cmd string, depth int) bool {
 			only = w.all(run, depth+1) && only
 		}
 		switch {
+		case word.op && word.text != ";" && word.text != "\n" && compares(cur):
+			// Within [[ ]] these join what is compared.
 		case word.op && (word.text == ">" || word.text == "<"):
 			redirect = word.text
 		case word.op:
@@ -103,6 +105,12 @@ func (w *waits) all(cmd string, depth int) bool {
 	return only
 }
 
+// compares is whether words are the beginning of a [[ ]] that has not ended.
+func compares(words []string) bool {
+	words = opened(words)
+	return len(words) > 0 && words[0] == "[[" && !slices.Contains(words, "]]")
+}
+
 var streams = regexp.MustCompile(`^(\d|-|/dev/(null|stdout|stderr))$`)
 
 // passing is whether what is written to p is thrown away, shown, or a note in a folder for what does not last.
@@ -119,7 +127,7 @@ var (
 	// opens stand before a command and say when it runs.
 	opens = strings.Fields("while until if elif then else do ! { } done fi esac time command env")
 	// quiet change nothing but the shell they run in, or only look.
-	quiet = strings.Fields("0 : cd pushd popd [ [[ test export local set shift read break continue exit return wait sleep pgrep ps jq seq")
+	quiet = strings.Fields("0 : cd pushd popd [ [[ test export local set shift read break continue exit return wait sleep pgrep ps jq seq uptime")
 )
 
 // opened is a command without what stands before it.
@@ -237,7 +245,7 @@ func edits(args []string) bool {
 		case a == "-n" || a == "-E" || a == "-r" || a == "-e" || a == "-nE" || a == "-ne":
 		case strings.HasPrefix(a, "-"):
 			return false
-		case picks.MatchString(a) || printLines.MatchString(a) || swaps(a):
+		case picks.MatchString(a) || printLines.MatchString(a) || swapsAll(a):
 			scripts++
 		case scripts == 0:
 			return false
@@ -263,6 +271,16 @@ func swaps(s string) bool {
 		}
 	}
 	return end > 0 && strings.Trim(s[end:], "gIp0123456789") == ""
+}
+
+// swapsAll is swaps for a script of one or more of those. One that holds a semicolon itself is not taken for any.
+func swapsAll(s string) bool {
+	for _, one := range strings.Split(s, ";") {
+		if !swaps(strings.TrimSpace(one)) {
+			return false
+		}
+	}
+	return true
 }
 
 func saidWord(s string) said { return said{text: s} }

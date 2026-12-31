@@ -75,6 +75,8 @@ type Info struct {
 	HandsTodos bool `json:"hands_todos,omitempty"`
 	// EditsRules means that the rules of its project groups can be read and written (decision 0283).
 	EditsRules bool `json:"edits_rules,omitempty"`
+	// Merges means that one message takes the place of those its sender wrote before that were not seen yet (decision 0291).
+	Merges bool `json:"merges,omitempty"`
 	// TellsWork means that it says which tasks it was given it is still at (decision 0284).
 	TellsWork bool `json:"tells_work,omitempty"`
 }

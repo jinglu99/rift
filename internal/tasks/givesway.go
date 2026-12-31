@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +18,8 @@ import (
 const (
 	waitShown = time.Minute
 	waitLong  = 2 * time.Minute
+	// waitBoss is long enough for what is over in a moment anyway.
+	waitBoss = 10 * time.Second
 )
 
 // goesOnBehind goes to the agent along with a message that was let in. Claude Code itself says that the user moved the
@@ -32,6 +35,8 @@ type letIn struct {
 	spoken bool
 	// unheard is set from when something is said into a turn until the agent gets to see it.
 	unheard bool
+	// pressing is set while that is something its boss had said into the turn.
+	pressing bool
 	// aside is set while the last message that is let in is handed over, letting until its command is out of the way.
 	aside, letting bool
 	// unmoved is set once the agent refused to move a command: messages wait for the end of the turn then.
@@ -60,7 +65,7 @@ func (t *task) seesNews(s *stepRun) {
 			return
 		}
 	}
-	t.unheard = false
+	t.unheard, t.pressing = false, false
 }
 
 // waitsFor is what t does nothing but wait for, nil when it is at work, waits for the user or is done; ids are the
@@ -104,8 +109,27 @@ func (m *Manager) waitsFor(t *task) (w *protocol.TaskWait, since time.Time, ids 
 	if _, ok := t.sess.(agent.StepController); behind || !ok || !moves || t.unmoved || t.stop != nil {
 		return w, since, nil
 	}
-	w.LetsIn = since.Add(m.opt.WaitLong).UTC().Format(time.RFC3339Nano)
+	w.LetsIn = since.Add(m.patience(t)).UTC().Format(time.RFC3339Nano)
 	return w, since, ids
+}
+
+// patience is how long t waits for a command before what it was told goes in: less for its boss, who looks after more than
+// this one and has it do something else or saves it from doing the wrong thing (decision 0291). Caller holds t.mu.
+func (m *Manager) patience(t *task) time.Duration {
+	soon := t.unheard && t.pressing
+	if !soon && !t.paused {
+		queue, err := m.opt.Store.Queue(context.Background(), t.t.ID)
+		if err != nil {
+			log.Printf("task %s: %v", t.t.ID, err)
+		}
+		soon = slices.ContainsFunc(queue, func(q protocol.QueuedMessage) bool {
+			return slices.ContainsFunc(q.From, func(f protocol.MessageFrom) bool { return f.Boss && f.Kind == protocol.MessageNote })
+		})
+	}
+	if soon {
+		return min(m.opt.WaitBoss, m.opt.WaitLong)
+	}
+	return m.opt.WaitLong
 }
 
 // leftBehind is what everything t runs in the background waits for and since when, empty when there is nothing, or
@@ -142,7 +166,10 @@ func (m *Manager) looksAgain(t *task, rung bool) {
 	}
 	w, since, ids := m.waitsFor(t)
 	now := time.Now()
-	shown, long := since.Add(m.opt.WaitShown), since.Add(m.opt.WaitLong)
+	shown, long := since.Add(m.opt.WaitShown), since
+	if len(ids) > 0 {
+		long = since.Add(m.patience(t))
+	}
 	if w == nil || now.Before(shown) {
 		m.setWaits(t, nil)
 	} else {

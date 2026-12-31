@@ -115,12 +115,12 @@ func TestWritingToATaskThatSomethingElseIsEnding(t *testing.T) {
 		defer ct.mu.Unlock()
 		return ct.interrupting
 	})
-	for _, out := range []string{h.tellTo(t, child.ID, "一"), h.steerTo(t, child.ID, "二")} {
+	for _, out := range []string{h.tellTo(t, child.ID, "一"), h.apartTo(t, child.ID, "二")} {
 		mentions(t, out, "没有开始", "正在停下", "分享已经收回", "先问用户", "“继续”")
 	}
 	// Nor can the boss make it its own stop by coming later.
 	h.stop(t, child.ID)
-	mentions(t, h.tellTo(t, child.ID, "三"), "没有开始", "分享已经收回", "3 条")
+	mentions(t, h.apartTo(t, child.ID, "三"), "没有开始", "分享已经收回", "3 条")
 	_ = ad.sess.Close()
 	if x := h.wait(t, child.ID, protocol.TaskInterrupted); x.LastError != "分享已经收回" {
 		t.Errorf("it says %q", x.LastError)

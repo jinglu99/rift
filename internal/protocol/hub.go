@@ -68,6 +68,12 @@ type MessageFrom struct {
 	More bool `json:"more,omitempty"`
 	// Asks is set on a MessageNote whose sender gets to hear what comes of it (decision 0259).
 	Asks bool `json:"asks,omitempty"`
+	// Boss is set on a MessageNote of a boss, and Edited on one that waits and the user has changed: it is theirs since.
+	Boss   bool `json:"boss,omitempty"`
+	Edited bool `json:"edited,omitempty"`
+	// Said are the words of the user in a MessageNote that waits, oldest first; nil when it was queued by a Rift from
+	// before. riftd keeps them for itself, as the text has them too (decision 0291).
+	Said []string `json:"said,omitzero"`
 	// Report is the same on each copy of a report that goes to several conversations.
 	Report string `json:"report,omitempty"`
 	// AskedBy is the conversation that had asked for what this tells of, when another stands in for it.
@@ -160,10 +166,12 @@ type AgentHubRequest struct {
 	Project string `json:"project,omitempty"`
 	// Text is the message, what the new task is to do, or what the turn is for.
 	Text string `json:"text,omitempty"`
-	// Steer has a boss's message said into the turn that is going on, and Withdraw first takes back what it wrote before
-	// that was not seen yet (decision 0243).
+	// Steer has a boss's message said into the turn that is going on (decision 0243), and Withdraw has a message take the
+	// place of what its sender wrote before that was not seen yet.
 	Steer    bool `json:"steer,omitempty"`
 	Withdraw bool `json:"withdraw,omitempty"`
+	// Apart has a message wait behind those before it, which has nothing to do with them (decision 0291).
+	Apart bool `json:"apart,omitempty"`
 	// Images are the attachments of the calling task that go along with Text: riftd says which, never the agent.
 	Images []string  `json:"images,omitempty"`
 	Agent  AgentKind `json:"agent,omitempty"`
@@ -266,6 +274,8 @@ type HubCaller struct {
 	Said string `json:"said,omitempty"`
 	// Users means that no boss had it do this: the user began it, or the task it helps. Left out by a Rift that cannot tell.
 	Users bool `json:"users,omitempty"`
+	// Merges means that its agent can be handed back what it wrote before, to make one message of it (decision 0291).
+	Merges bool `json:"merges,omitempty"`
 }
 
 // HubPlace is a project as another device can tell it: by its repository, or else by its name.

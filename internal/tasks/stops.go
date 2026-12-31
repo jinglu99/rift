@@ -165,10 +165,15 @@ func (m *Manager) stillWanted(id string) {
 // held means that nothing comes of it before the user has o go on. who is the stop the sender would make; it is empty
 // when no task sends this. Caller holds o.mu.
 func (m *Manager) pass(ctx context.Context, o *task, who store.Stop, from protocol.MessageFrom, body string, images ...protocol.AttachmentRef) (text string, held bool, err error) {
+	return m.passing(ctx, o, who, func() (string, error) { return m.place(ctx, o, nil, from, body, images) })
+}
+
+// passing is pass for what put adds to the queue. Caller holds o.mu.
+func (m *Manager) passing(ctx context.Context, o *task, who store.Stop, put func() (string, error)) (text string, held bool, err error) {
 	if err := m.restoreInit(ctx, o); err != nil {
 		return "", false, err
 	}
-	if _, err := m.opt.Store.EnqueueFrom(ctx, o.t.ID, "q_"+randHex(8), body, []protocol.MessageFrom{from}, images...); err != nil {
+	if _, err := put(); err != nil {
 		return "", false, err
 	}
 	if o.stopping() && o.stop == nil {

@@ -683,9 +683,51 @@ func (s *Store) Queued(ctx context.Context, taskID, id string) (protocol.QueuedM
 	return q, nil
 }
 
-// EditQueued replaces a queued message's text in place; ErrNotFound means it is no longer queued.
-func (s *Store) EditQueued(ctx context.Context, taskID, id, text string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE queued_msgs SET text=? WHERE task_id=? AND id=?`, text, taskID, id)
+// ReplaceQueued puts q where the first of the queued messages ids is and drops them all, in one step; ErrNotFound means
+// that one of them is no longer queued, and that nothing changed.
+func (s *Store) ReplaceQueued(ctx context.Context, taskID string, ids []string, q protocol.QueuedMessage) error {
+	atts, err := jsonList(q.Attachments)
+	if err != nil {
+		return fmt.Errorf("marshal queue attachments: %w", err)
+	}
+	sender, err := jsonList(q.From)
+	if err != nil {
+		return fmt.Errorf("marshal queue sender: %w", err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("replace queued: %w", err)
+	}
+	defer tx.Rollback()
+	for i, id := range ids {
+		var res sql.Result
+		if i == 0 {
+			res, err = tx.ExecContext(ctx, `UPDATE queued_msgs SET id=?, text=?, created_at=?, attachments=?, sender=? WHERE task_id=? AND id=?`,
+				q.ID, q.Text, s.stamp(), atts, sender, taskID, id)
+		} else {
+			res, err = tx.ExecContext(ctx, `DELETE FROM queued_msgs WHERE task_id=? AND id=?`, taskID, id)
+		}
+		if err != nil {
+			return fmt.Errorf("replace queued: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("replace queued: %w", err)
+	}
+	return nil
+}
+
+// EditQueued replaces a queued message's text and what is known of its sender in place; ErrNotFound means it is no longer
+// queued.
+func (s *Store) EditQueued(ctx context.Context, taskID, id, text string, from ...protocol.MessageFrom) error {
+	sender, err := jsonList(from)
+	if err != nil {
+		return fmt.Errorf("marshal queue sender: %w", err)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE queued_msgs SET text=?, sender=? WHERE task_id=? AND id=?`, text, sender, taskID, id)
 	if err != nil {
 		return fmt.Errorf("edit queued: %w", err)
 	}

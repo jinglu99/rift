@@ -96,14 +96,16 @@ var hubTools = []map[string]any{
 	tool(CopyExtensionName, "Give a device a skill or an MCP server that another of the user's devices has, when no device has everything the work needs. It stays there, with the keys it uses, so the user is asked each time.",
 		map[string]any{"extension": text("What to copy, as list_devices writes it, such as mcp:docs"), "device": text("The device to copy it to, by name"), "text": text("Why it is needed, in one sentence for the user")}, "extension", "device", "text"),
 	tool(MessageTaskName, "Write to another task: something to add to its work, or something it should know. It sees the message once its current turn ends, marked as coming from this task; one you stopped yourself goes on with it. "+
-		"A boss may set steer to have it seen in the middle of that turn: only when the task is going the wrong way, to take back or correct what you asked for, or when later is too late. What merely adds something or tells how things stand waits its turn. "+
+		"Keep to one message that waits: while something you wrote before has not been seen, Rift sends nothing and hands you back all of that, for you to write one complete message of it and send that with withdraw, which takes the place of the others. Only what has nothing to do with them goes with apart. "+
+		"A boss may set steer to have it seen in the middle of that turn: only when the task is going the wrong way, to take back or correct what you asked for, or when later is too late. What merely adds something or tells how things stand waits its turn. A task that is no boss and cannot wait writes to its boss instead: which task, what it is to stop or change now, and why it cannot wait. "+
 		"The answer says what became of it, whether it was said into the turn or waits after all: go by that. It also says when nothing comes of it yet, as when the user stopped the task, it was cut off or it broke down: ask the user then, and do not send it again. "+
 		"Pass on what the user said in their own words. "+imageWords,
 		map[string]any{
 			"task_id":  taskID,
 			"text":     text("The message; may only be left out with withdraw"),
 			"steer":    map[string]any{"type": "boolean", "description": "Only for a boss: true to say it now, into the turn that is going on. What you wrote before and it has not seen goes in first; add withdraw when that no longer holds"},
-			"withdraw": map[string]any{"type": "boolean", "description": "Only for a boss: true to first take back everything you wrote to this task that it has not seen yet. Say in text again what still holds"},
+			"withdraw": map[string]any{"type": "boolean", "description": "True to have this message take the place of everything you wrote to this task that it has not seen yet, in one step; the user's words and images in those go along by themselves. Say in text again what still holds. Without text they are only taken back"},
+			"apart":    map[string]any{"type": "boolean", "description": "True to have it wait behind what you wrote before, as it has nothing to do with that"},
 		}, "task_id"),
 	tool(AskTaskName, "Have the task that did something answer the user's question about it. The user reads its answer here as it is, so do not retell it. "+
 		"Use this instead of explaining from what you have read.",

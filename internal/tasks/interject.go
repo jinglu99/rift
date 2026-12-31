@@ -3,7 +3,7 @@ package tasks
 import (
 	"context"
 	"fmt"
-	"slices"
+	"strings"
 
 	"rift/internal/protocol"
 	"rift/internal/store"
@@ -15,23 +15,15 @@ func (o *task) inTurn(who store.Stop) bool {
 	return o.t.Status == protocol.TaskRunning && !o.stopping() && (o.stop == nil || o.stoppedBy(who)) && initBlocked(o) == nil
 }
 
-// waitingFrom is what the task sender wrote to o and o has not seen yet, oldest first. Caller holds o.mu.
-func (m *Manager) waitingFrom(ctx context.Context, o *task, sender string) ([]protocol.QueuedMessage, error) {
-	q, err := m.opt.Store.Queue(ctx, o.t.ID)
-	return slices.DeleteFunc(q, func(x protocol.QueuedMessage) bool {
-		return len(x.From) != 1 || x.From[0].TaskID != sender || x.From[0].Kind != protocol.MessageNote
-	}), err
-}
-
-// takeBack withdraws what who wrote to o and o has not seen yet. Caller holds o.mu.
-func (m *Manager) takeBack(ctx context.Context, o *task, who store.Stop) (int, error) {
-	mine, err := m.waitingFrom(ctx, o, who.ByTask)
-	if err != nil || len(mine) == 0 {
-		return 0, err
+// takeBack withdraws notes, which who wrote to o and o has not seen yet. Caller holds o.mu.
+func (m *Manager) takeBack(ctx context.Context, o *task, who store.Stop, notes []protocol.QueuedMessage) (string, error) {
+	if len(notes) == 0 {
+		return "没有可撤回的：你之前发的已经不在排队了。", nil
 	}
-	for _, q := range mine {
+	said, _, _ := merged(notes, nil, nil)
+	for _, q := range notes {
 		if err := m.withdraw(ctx, o, q.ID); err != nil {
-			return 0, err
+			return "", err
 		}
 	}
 	if o.stop != nil && o.stop.Wanted && o.stoppedBy(who) {
@@ -39,24 +31,29 @@ func (m *Manager) takeBack(ctx context.Context, o *task, who store.Stop) (int, e
 		by := *o.stop
 		by.Wanted = false
 		if err := m.setStop(ctx, o, &by); err != nil {
-			return 0, err
+			return "", err
 		}
 	}
-	return len(mine), nil
+	out := fmt.Sprintf("已撤回你之前发的、还排着的 %d 条，它不会看到。", len(notes))
+	if len(said) > 0 {
+		out += "里面带着用户的原话，也一起撤回了，还有效的要转告它：\n" + clipped(strings.Join(said, "\n\n"), hubRead) +
+			"\n下次只是换个说法，就把 withdraw 和 text 一起发，原话和图会自动带过去。\n"
+	}
+	return out, nil
 }
 
-// interject says body into o's turn. What the sender wrote before and o has not seen goes first: seen later, it would
-// read as the newer word. Caller holds o.mu, o being inTurn.
-func (m *Manager) interject(ctx context.Context, o *task, from protocol.MessageFrom, body string, images ...protocol.AttachmentRef) (string, error) {
-	all, err := m.waitingFrom(ctx, o, from.TaskID)
+// interject says into o's turn what put adds to its queue. What the sender wrote before and o has not seen goes first:
+// seen later, it would read as the newer word. Caller holds o.mu, o being inTurn.
+func (m *Manager) interject(ctx context.Context, o *task, sender string, put func() (string, error)) (string, error) {
+	if _, err := put(); err != nil {
+		return "", err
+	}
+	queue, err := m.opt.Store.Queue(ctx, o.t.ID)
 	if err != nil {
 		return "", err
 	}
-	q, err := m.opt.Store.EnqueueFrom(ctx, o.t.ID, "q_"+randHex(8), body, []protocol.MessageFrom{from}, images...)
-	if err != nil {
-		return "", err
-	}
-	for _, x := range append(all, q) {
+	all := notesOf(queue, sender)
+	for _, x := range all {
 		if err := m.steer(ctx, o, x.ID, true); err != nil {
 			return "", &UserError{"没能插进去：" + err.Error() + "。没送到的还排着，不用再发一遍，要用户在那个任务里点“继续”才会送出"}
 		}
@@ -65,8 +62,8 @@ func (m *Manager) interject(ctx context.Context, o *task, from protocol.MessageF
 	if o.t.Agent != protocol.AgentClaudeCode {
 		text = "已经插话，交给了正在做的这一轮。它用的不是 Claude Code，不保证做到一半就看到，可能要等这一轮结束。"
 	}
-	if len(all) > 0 {
-		text += fmt.Sprintf("你更早发的、还排着的 %d 条也按先后一起送到了，排在这条前面。", len(all))
+	if n := len(all) - 1; n > 0 {
+		text += fmt.Sprintf("你更早发的、还排着的 %d 条也按先后一起送到了，排在这条前面。", n)
 	}
 	return text, nil
 }
