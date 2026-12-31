@@ -174,6 +174,10 @@ test('a boss makes a project with one click and has work done in it at once', as
   ).toBeVisible();
   expect(fs.existsSync(path.join(made, 'README.md'))).toBe(true);
   // The list knows the project by its name, although it was not there when the list was read.
+  await turnTo(page, '任务');
+  await taskGroup(page, '读书笔记')
+    .getByRole('button', { name: /^总管派的 1 件/ })
+    .click({ timeout: 20_000 });
   await expect(
     taskGroup(page, '读书笔记').locator('.item').first(),
   ).toContainText('做网页', { timeout: 20_000 });
@@ -760,6 +764,7 @@ test('in a browser as narrow as a phone the head has the name and every button',
   expect((made as Task).id).toBeTruthy();
   await page.setViewportSize({ width: 1280, height: 800 });
   await named(/^展开左侧栏/).click();
+  await turnTo(page, '任务');
   await taskGroup(page, 'proj').getByText('会员按年收多少').click();
   await expect(title).toHaveText('会员按年收多少');
   await page.getByRole('button', { name: '收起左侧栏', exact: true }).click();

@@ -75,6 +75,8 @@ test('a chat picked in 新建 starts a chat in its own folder; archiving asks, d
     '置顶',
     '重命名',
     '归档',
+    '在哪里做',
+    '复制文件夹路径',
     '删除',
   ]);
   await menu.getByRole('menuitem', { name: '归档' }).click();
@@ -101,7 +103,12 @@ test('a chat picked in 新建 starts a chat in its own folder; archiving asks, d
     .getByRole('navigation', { name: '已归档的任务' })
     .getByRole('region', { name: '对话' });
   await archived.getByText('[[pwd]]').click({ button: 'right' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['重命名', '删除']);
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    '重命名',
+    '在哪里做',
+    '复制文件夹路径',
+    '删除',
+  ]);
 });
 
 test('chats from every device gather in the top group, each with its device name', async () => {

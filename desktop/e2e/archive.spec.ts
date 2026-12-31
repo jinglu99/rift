@@ -46,6 +46,8 @@ test('archives a finished task from its menu, finds it under 已归档 and bring
     '置顶',
     '重命名',
     '归档',
+    '在哪里做',
+    '复制文件夹路径',
     '删除',
   ]);
   await menu.getByRole('menuitem', { name: '归档' }).click();
@@ -65,6 +67,8 @@ test('archives a finished task from its menu, finds it under 已归档 and bring
   await expect(menu.getByRole('menuitem')).toHaveText([
     '重命名',
     '取消归档',
+    '在哪里做',
+    '复制文件夹路径',
     '删除',
   ]);
   await menu.getByRole('menuitem', { name: '取消归档' }).click();
