@@ -723,7 +723,7 @@ describe('a new conversation', () => {
     );
     await f.setDevices([dev('nA', 'mbp', false), dev('nB', 'box', true)]);
     expect(
-      screen.getByRole('radio', { name: '小北，离线，在「mbp」上' }),
+      screen.getByRole('radio', { name: '小北，「mbp」离线' }),
     ).toBeChecked();
     expect(screen.getByText('小北在「mbp」上，那台离线了')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: '发给它' })).toBeDisabled();
@@ -732,7 +732,7 @@ describe('a new conversation', () => {
     );
     expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('登录怎么改');
     // It is still shown, but nobody can pick it now.
-    const boss = screen.getByRole('radio', { name: '小北，离线，在「mbp」上' });
+    const boss = screen.getByRole('radio', { name: '小北，「mbp」离线' });
     expect(boss).not.toBeChecked();
     expect(boss).toBeDisabled();
     await f.setDevices([dev('nA', 'mbp', true), dev('nB', 'box', true)]);

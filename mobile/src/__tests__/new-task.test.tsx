@@ -272,6 +272,22 @@ describe('a device that goes away', () => {
     );
   });
 
+  it('still says which project it is about when the page is made anew, and goes on in that one', async () => {
+    const f = await begin();
+    await f.setDevices(two(false));
+    await fireEvent.press(screen.getByLabelText('取消'));
+    await fireEvent.press(screen.getByRole('link', { name: '新建' }));
+    expect(says('设备')).toBe('家里的电脑，离线');
+    expect(says('项目')).toBe('web-app');
+    await fireEvent.press(button('换到「工作电脑」'));
+    expect(says('项目')).toBe('web-app');
+    await start();
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nA',
+      expect.objectContaining({ workdir: '/w/web' }),
+    );
+  });
+
   it('also stays when nobody picked it', async () => {
     const f = await open(two(true), {
       nA: [app('/w/web')],

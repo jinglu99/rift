@@ -437,6 +437,11 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const chat = workdir === CHAT;
   const names = projectLabels(projects ?? []);
   const project = projects?.find((p) => p.path === workdir);
+  // While the device is away it may not have been read here; what is known of it from before says which one this is.
+  const about: About | undefined =
+    project ??
+    store.projects[device]?.find((p) => p.path === workdir) ??
+    (workdir && !chat ? { name: dirName(workdir) } : undefined);
   // The phone never runs tasks itself, so the execution device is always addressed by ID.
   const providers = useProviders(device);
   const place: PickPlace = {
@@ -532,7 +537,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
         device: other.info.device_id,
         pick: form.pick && { ...form.pick, host: '' },
         // In the same project where it has that, else the user picks one.
-        about: project,
+        about,
         touched: chat,
       });
     }
@@ -675,13 +680,15 @@ export function NewTask(props: { device?: string; dir?: string }) {
   );
   const deviceText = chosen?.info.name ?? '';
   const projectText =
-    projects === null
+    projects === null && !gone
       ? '正在读取…'
       : chat
         ? '只是聊聊'
         : project
           ? (names.get(project.path) ?? project.name)
-          : '选项目';
+          : gone && about
+            ? about.name
+            : '选项目';
   const modelText = pick ? pickLabel(pick, place) : '选一个模型';
   const modeText = form.plan ? `${modeName[mode]}，先出计划` : modeName[mode];
   const treeText = worktree.on

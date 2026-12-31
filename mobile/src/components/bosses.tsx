@@ -764,6 +764,19 @@ export function Whom(props: {
       <Pressable
         key={key}
         {...says}
+        // The one chosen is in sight.
+        onLayout={
+          on
+            ? (e) => {
+                const { x, width: w } = e.nativeEvent.layout;
+                if (x + w > width - 20)
+                  strip.current?.scrollTo({
+                    x: x + w - width + 20,
+                    animated: false,
+                  });
+              }
+            : undefined
+        }
         style={[
           styles.whom,
           {
@@ -813,7 +826,7 @@ export function Whom(props: {
           b.key,
           b.name,
           (!deviceOnline(b.device)
-            ? [`离线，在「${deviceName(b.device)}」上`]
+            ? [`「${deviceName(b.device)}」离线`]
             : [
                 b.title,
                 bosses.some((o) => o !== b && o.name === b.name)
