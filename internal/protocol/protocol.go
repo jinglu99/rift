@@ -77,7 +77,8 @@ type Info struct {
 	EditsRules bool `json:"edits_rules,omitempty"`
 	// TellsWork means that it says which tasks it was given it is still at (decision 0284).
 	TellsWork bool `json:"tells_work,omitempty"`
-	// HearsCleaned means that it shows in its boss's conversation what was cleaned on another device.
+	// HearsCleaned means that it cleans in the background, and shows in its boss's conversation what was cleaned on
+	// another device (decision 0289).
 	HearsCleaned bool `json:"hears_cleaned,omitempty"`
 }
 

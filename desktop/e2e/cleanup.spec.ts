@@ -8,6 +8,7 @@ import type {
   Task,
   TodoList,
   CleanJobReply,
+  CleanRequest,
 } from '../../shared/types';
 import {
   launchWeb,
@@ -478,7 +479,10 @@ test('what is done is listed at once, and each can be picked as soon as it is lo
   await page.setViewportSize({ width: 390, height: 844 });
   through = [good.id, draft.id];
   await page.getByRole('button', { name: '清理…' }).click();
-  await expect(tick(good)).toBeChecked();
+  // What they took out before stays out.
+  await expect(tick(good)).toBeEnabled();
+  await expect(tick(good)).not.toBeChecked();
+  await tick(good).check();
   const at = await box.boundingBox();
   expect(at!.x).toBeGreaterThanOrEqual(0);
   expect(at!.x + at!.width).toBeLessThanOrEqual(390);
@@ -529,14 +533,12 @@ test('cleaning goes on with the window closed, and the conversation tells what c
   let stops = 0;
   await page.route('**/v1/categories/*/cleanup**', async (route) => {
     const url = route.request().url();
-    const method = route.request().method();
-    if (url.endsWith('/cleanup/stop')) stops++;
-    if (!url.endsWith('/cleanup/job') && !url.endsWith('/cleanup/stop')) {
-      if (method !== 'POST' || !url.endsWith('/cleanup'))
-        return route.continue();
-      // The user is told that it began before one of them is cleaned: something is saved there just then.
+    const sent = route.request().postDataJSON() as CleanRequest | null;
+    if (sent?.stop) stops++;
+    if (!sent && !url.endsWith('job=1')) return route.continue();
+    // The user is told that it began before one of them is cleaned: something is saved there just then.
+    if (sent?.background)
       fs.writeFileSync(path.join(upload.workdir, '草稿.md'), '刚想到的');
-    }
     const response = await route.fetch();
     const got = (await response.json()) as CleanJobReply;
     await route.fulfill({ json: { ...got, ...holdBack(got) } });

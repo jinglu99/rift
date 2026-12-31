@@ -537,7 +537,7 @@ export type Rift = {
     tasks: CleanPick[],
   ): Promise<Reply<CleanResponse>>;
   cleanJob(device: string, id: string): Promise<Reply<CleanJobReply>>;
-  stopCleaning(device: string, id: string): Promise<Reply<CleanJobReply>>;
+  stopCleaning(device: string, id: string): Promise<Reply<CleanResponse>>;
   restoreCleaned(
     device: string,
     id: string,

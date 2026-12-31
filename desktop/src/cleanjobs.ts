@@ -7,9 +7,13 @@ import type { CleanJob } from '../../shared/types';
 const GOING_MS = 1000;
 const IDLE_MS = 20_000;
 
+// cleansLater is whether a device cleans in the background. One from before would take the question for another one.
+export const cleansLater = (o: OwnDevice): boolean => !!o.d.info.hears_cleaned;
+
 // useCleanJobs is what the user had cleaned last of a boss's tasks, on all of their devices, and how far that is. A device
 // from before knows of no such thing and is left out.
-export function useCleanJobs(id: string, ask: OwnDevice[]) {
+export function useCleanJobs(id: string, all: OwnDevice[]) {
+  const ask = all.filter(cleansLater);
   const [jobs, setJobs] = useState<Record<string, JobAt>>({});
   // What was put here may be newer than an answer that is on its way.
   const puts = useRef(0);

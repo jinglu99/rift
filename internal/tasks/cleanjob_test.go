@@ -237,6 +237,23 @@ func TestNothingIsCleanedTwice(t *testing.T) {
 	}
 }
 
+// What would lose something goes only by a word on that, also when the window sends along what it showed of it.
+func TestWhatLosesSomethingNeedsAWordOnIt(t *testing.T) {
+	d := newTidy(t)
+	x := d.over(t, "x")
+	putFile(t, filepath.Join(x.Workdir, "draft.txt"), "草稿")
+	seen := d.item(t, x.ID).Seen
+	d.begun(t, protocol.CleanPick{TaskID: x.ID, Seen: seen})
+	if it := stepOf(t, d.ended(t), x); it.State != protocol.CleanLeft || !strings.Contains(it.Why, "draft.txt") {
+		t.Errorf("%+v", it)
+	}
+	d.intact(t, "not agreed to", x)
+	d.begun(t, protocol.CleanPick{TaskID: x.ID, Seen: seen, Lose: true})
+	if it := stepOf(t, d.ended(t), x); it.State != protocol.CleanCleaned {
+		t.Errorf("%+v", it)
+	}
+}
+
 func TestStoppingLeavesWhatIsNotBegun(t *testing.T) {
 	d := newTidy(t)
 	x, y := d.over(t, "x"), d.over(t, "y")

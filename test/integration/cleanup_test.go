@@ -90,7 +90,7 @@ func TestStoppedInTheMiddleOfCleaning(t *testing.T) {
 			job := func() protocol.CleanJob {
 				t.Helper()
 				var got protocol.CleanJobReply
-				if code := r.do("GET", "/v1/categories/work/cleanup/job", nil, &got); code != 200 || got.Job == nil {
+				if code := r.do("GET", "/v1/categories/work/cleanup?job=1", nil, &got); code != 200 || got.Job == nil {
 					t.Fatalf("the job: %d", code)
 				}
 				return *got.Job
@@ -124,7 +124,7 @@ func TestStoppedInTheMiddleOfCleaning(t *testing.T) {
 					if !now.Archived || !record {
 						t.Errorf("%s is said to be cleaned: archived %v, a record %v", x.Branch, now.Archived, record)
 					}
-				case protocol.CleanLeft:
+				case protocol.CleanLeft, protocol.CleanUntouched:
 					if it.Why == "" || now.Archived || record {
 						t.Errorf("%+v: archived %v, a record %v", it, now.Archived, record)
 					}

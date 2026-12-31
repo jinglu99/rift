@@ -536,9 +536,9 @@ export const routes = {
   cleanLater: (device: unknown, id: unknown, tasks: CleanPick[]) =>
     r('POST', category(device, id, '/cleanup'), { tasks, background: true }),
   cleanJob: (device: unknown, id: unknown) =>
-    r('GET', category(device, id, '/cleanup/job')),
+    r('GET', category(device, id, '/cleanup?job=1')),
   stopCleaning: (device: unknown, id: unknown) =>
-    r('POST', category(device, id, '/cleanup/stop')),
+    r('POST', category(device, id, '/cleanup'), { tasks: [], stop: true }),
   restoreCleaned: (device: unknown, id: unknown, record: unknown) =>
     r('POST', category(device, id, `/cleanup/${enc(record)}/restore`)),
   setTitle: (device: unknown, id: unknown, title: unknown) =>

@@ -123,8 +123,9 @@ const (
 	CleanEndCut     CleanEnd = "cut"
 )
 
-// CleanJob is what the user had cleaned in one go. It goes on by itself: GET /v1/categories/{id}/cleanup/job tells how far
-// it is, and POST /v1/categories/{id}/cleanup/stop leaves what it has not come to.
+// CleanJob is what the user had cleaned in one go. It goes on by itself: GET /v1/categories/{id}/cleanup?job=1 tells how far
+// it is (CleanJobReply), and a CleanRequest with Stop leaves what it has not come to. Only a riftd whose Info says that it
+// hears of what was cleaned knows of that.
 type CleanJob struct {
 	ID      string         `json:"id"`
 	At      string         `json:"at"`
@@ -164,6 +165,7 @@ type CleanJobReply struct {
 type CleanRequest struct {
 	Tasks      []CleanPick `json:"tasks"`
 	Background bool        `json:"background,omitempty"`
+	Stop       bool        `json:"stop,omitempty"`
 }
 
 // CleanPick is one of them. Lose is the user's word that what Seen stands for may go, and DropBranch that its branch goes

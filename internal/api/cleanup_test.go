@@ -58,9 +58,9 @@ func TestOnlyTheOwnerCleans(t *testing.T) {
 		{"POST", "/v1/categories/work/cleanup", `{"tasks":[{"task_id":"t_1","lose":true}]}`, 200},
 		{"POST", "/v1/categories/work/cleanup", `{"tasks":7}`, 400},
 		{"POST", "/v1/categories/work/cleanup", `{"background":true,"tasks":[{"task_id":"t_1"}]}`, 200},
-		{"GET", "/v1/categories/work/cleanup/job", "", 200},
-		{"GET", "/v1/categories/nope/cleanup/job", "", 404},
-		{"POST", "/v1/categories/work/cleanup/stop", "", 200},
+		{"GET", "/v1/categories/work/cleanup?job=1", "", 200},
+		{"GET", "/v1/categories/nope/cleanup?job=1", "", 404},
+		{"POST", "/v1/categories/work/cleanup", `{"stop":true}`, 200},
 		{"POST", "/v1/categories/work/cleanup/clean_1/restore", "", 400},
 	} {
 		if rec := call(owner, x.method, x.path, x.body); rec.Code != x.want {
@@ -87,7 +87,7 @@ func TestOnlyTheOwnerCleans(t *testing.T) {
 	if !usersAlone("PUT", "/v1/categories/work") {
 		t.Error("a command of an agent may change the rules")
 	}
-	if !usersAlone("POST", "/v1/categories/work/cleanup") || !usersAlone("POST", "/v1/categories/work/cleanup/stop") {
+	if !usersAlone("POST", "/v1/categories/work/cleanup") {
 		t.Error("a command of an agent may clean")
 	}
 }
