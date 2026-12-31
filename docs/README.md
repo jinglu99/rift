@@ -106,6 +106,7 @@
 | [auto-update-step2.md](plans/auto-update-step2.md) | 自动更新第 2 步的实施计划：服务器上的 riftd 空闲时自动更新，可改成手动（已完成） |
 | [auto-update-step3.md](plans/auto-update-step3.md) | 自动更新第 3 步的实施计划：安卓更新（已完成） |
 | [auto-update-step4.md](plans/auto-update-step4.md) | 自动更新第 4 步的实施计划：Mac 桌面端更新（已完成） |
+| [fewer-boss-reports.md](plans/fewer-boss-reports.md) | 总管少汇报：不用用户管的合成一行“进展”，只有要决定、可以试、解决不了的才单独发（图和方案，待负责人确认） |
 
 ## feedback
 
