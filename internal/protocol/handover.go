@@ -17,11 +17,25 @@ type TodoMove struct {
 	Agreed bool `json:"agreed,omitempty"`
 	// Later means that they had put it aside until this move.
 	Later bool `json:"later,omitempty"`
+	// ByUser means that they handed it over themselves, to begin it there.
+	ByUser bool `json:"by_user,omitempty"`
 	// Given means that the other device has fetched it. Unsure means that nobody heard what became of it: riftd looks.
 	Given  bool `json:"given,omitempty"`
 	Unsure bool `json:"unsure,omitempty"`
 	// Device is what the other one is called, worked out when it is read.
 	Device string `json:"device,omitempty"`
+}
+
+// TodoBegin is what the user asked for when they began a thing on another device than the one that kept it. That device
+// keeps it until the task is there, and goes on with it when it was stopped before.
+type TodoBegin struct {
+	Request CreateTaskRequest `json:"request"`
+	At      string            `json:"at"`
+	// Agreed and Later are as in TodoMove.
+	Agreed bool `json:"agreed,omitempty"`
+	Later  bool `json:"later,omitempty"`
+	// Again is set before it is gone on with, which happens once.
+	Again bool `json:"again,omitempty"`
 }
 
 // HandoverAsk is what a device wants of another about a thing that moves.

@@ -272,7 +272,9 @@ type Manager struct {
 	// again, by the id of that move; moveMu is a leaf.
 	moveMu   sync.Mutex
 	arriving map[string]bool
-	gone     map[string]string
+	// again are those the user began here just before riftd was stopped, under moveMu as well.
+	again []string
+	gone  map[string]string
 	// yesMu is held while what the user said of something major is acted on.
 	yesMu sync.Mutex
 	// claims has, by project, the task whose turn it is at what the project has only one of.

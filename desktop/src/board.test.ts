@@ -455,6 +455,16 @@ describe('something for a project another device has', () => {
     );
   });
 
+  it('says why something the user began elsewhere did not begin', () => {
+    const why = '没有开始：「书房电脑」没有接到。要做的话再点一次开始';
+    const t = thing({ why: '太慢', note: `${why}\n原来的备注：月底前` });
+    expect(noteOf(t, now)).toBe(why);
+    expect(startPrompt(t)).toContain('备注：月底前');
+    expect(startPrompt(t)).not.toContain('没有开始');
+    expect(startPrompt({ ...t, note: why })).not.toContain('备注');
+    expect(noteOf(thing({ why: '太慢', note: '月底前' }), now)).toBe('太慢');
+  });
+
   it('names the device of what is done instead when that is another one', () => {
     const by = { id: 'todo_9', title: '付款页改版' };
     const ask = (over: object) =>

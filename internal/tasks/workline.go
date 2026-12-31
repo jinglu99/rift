@@ -175,6 +175,7 @@ func (m *Manager) lineLoop(every time.Duration) {
 	defer tick.Stop()
 	for {
 		m.settleMoves(m.cloneCtx)
+		m.beginAgain(m.cloneCtx)
 		m.fillHands(m.cloneCtx)
 		select {
 		case <-m.cloneCtx.Done():

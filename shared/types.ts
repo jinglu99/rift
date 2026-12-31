@@ -1714,6 +1714,8 @@ export type TodoMove = {
   // The user agreed to it, or took it up again, with this very move.
   agreed?: boolean;
   later?: boolean;
+  // They handed it over themselves, to begin it there.
+  by_user?: boolean;
   given?: boolean;
   // Nobody heard what became of it: riftd looks.
   unsure?: boolean;

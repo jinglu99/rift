@@ -143,6 +143,8 @@ type Todo struct {
 	// 0278).
 	Moving *TodoMove `json:"moving,omitempty"`
 	Came   string    `json:"came,omitempty"`
+	// Begin is set while the user's task for it is being made on the device they handed it to. Clients get none.
+	Begin *TodoBegin `json:"begin,omitempty"`
 	// Place is the project when this device does not have it; Project is empty then.
 	Place *TodoPlace `json:"place,omitempty"`
 }

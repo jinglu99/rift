@@ -83,6 +83,11 @@ func (m *Manager) loadBoard(ctx context.Context) error {
 			m.board.doing[t.TaskID] = t.ID
 			continue
 		}
+		if held, err := m.cutShort(ctx, t); err != nil {
+			return err
+		} else if held {
+			continue
+		}
 		if _, err := m.opt.Store.ChangeTodo(ctx, t.ID, 0, putBack); err != nil {
 			return err
 		}
@@ -95,7 +100,7 @@ func putBack(t *protocol.Todo) error {
 		t.LastTaskID = t.TaskID
 	}
 	t.State, t.TaskID, t.Ready, t.Result, t.Rested = protocol.TodoNext, "", "", "", false
-	t.Settled, t.Kept, t.Decide, t.Unsaid = nil, false, nil, false
+	t.Settled, t.Kept, t.Decide, t.Unsaid, t.Begin = nil, false, nil, false, nil
 	return nil
 }
 
@@ -125,6 +130,7 @@ func (w doers) halt(t protocol.Task) *protocol.TodoHalt {
 
 // shown works out where t stands from what its task is at.
 func (m *Manager) shown(ctx context.Context, t protocol.Todo, at doers) (protocol.Todo, error) {
+	t.Begin = nil
 	task, there := at.tasks[t.TaskID]
 	if there && task.CategoryID != "" {
 		t.CategoryID = task.CategoryID
@@ -605,6 +611,7 @@ func takeable(t *protocol.Todo, byUser bool) error {
 		return &UserError{"这件事是重大的，要等用户批准：" + t.Major}
 	}
 	t.State, t.Ready, t.Result, t.TaskID, t.Rested, t.ReplaceAsk = protocol.TodoDoing, "", "", "", false, nil
+	t.Note = withoutWhy(t.Note)
 	t.Settled, t.Kept, t.Decide, t.Unsaid = nil, false, nil, false
 	return nil
 }
@@ -621,7 +628,7 @@ func (m *Manager) todoMoves(ctx context.Context, t *task) {
 	}
 	// It is at it again.
 	now, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {
-		x.Ready, x.Result, x.Rested, x.Kept, x.Decide, x.Unsaid = "", "", false, false, nil, false
+		x.Ready, x.Result, x.Rested, x.Kept, x.Decide, x.Unsaid, x.Begin = "", "", false, false, nil, false, nil
 		return nil
 	})
 	if err != nil {
@@ -654,6 +661,7 @@ func (m *Manager) todoRests(ctx context.Context, t *task) error {
 		if !x.Rested {
 			x.Unsaid = x.Decide == nil
 		}
+		x.Begin = nil
 		if x.Rested = true; x.Ready == "" && !given {
 			x.Ready = lookAndSay
 		}

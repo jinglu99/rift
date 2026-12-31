@@ -3,11 +3,14 @@ package tasks
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"rift/internal/agent"
 	"rift/internal/protocol"
 	"rift/internal/store"
 )
@@ -332,5 +335,130 @@ func TestWhatAnotherDeviceKeepsWaitsInLine(t *testing.T) {
 	}
 	if _, err := box.opt.Store.Todo(ctx, y.ID); errors.Is(err, store.ErrNoTodo) {
 		t.Error("it is gone from there")
+	}
+}
+
+// halting is an agent that begins nothing while armed: it says so on begun and waits for what hold has.
+type halting struct {
+	agent.Adapter
+	armed *atomic.Bool
+	begun chan struct{}
+	hold  chan error
+}
+
+func halt(a agent.Adapter) halting {
+	return halting{a, new(atomic.Bool), make(chan struct{}, 4), make(chan error)}
+}
+
+func (h halting) Start(ctx context.Context, spec agent.SessionSpec) (agent.Session, error) {
+	if h.armed.Load() {
+		h.begun <- struct{}{}
+		if err := <-h.hold; err != nil {
+			return nil, err
+		}
+	}
+	return h.Adapter.Start(ctx, spec)
+}
+
+// cutShort has the user begin x on box, which stops before the task is made and has not begun anew yet.
+func (l *lan) cutShort(x protocol.Todo) (task string) {
+	l.t.Helper()
+	box := l.devs["box"]
+	real := box.opt.Adapters
+	h := halt(real[0])
+	box.opt.Adapters, box.opt.LineEvery = []agent.Adapter{h}, 50*time.Millisecond
+	l.restart("box")
+	h.armed.Store(true)
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		_, _ = l.userBegins("desk", "box", x)
+	}()
+	<-h.begun
+	got, _ := l.stored("box", x.ID)
+	// What still hangs there ends with the test.
+	l.t.Cleanup(func() { h.hold <- errors.New("stopped"); <-gone })
+	box.opt.Adapters = real
+	return got.TaskID
+}
+
+// box is stopped while it makes the task the user began something with: once back it goes on by itself, once.
+func TestWhatTheUserBeganGoesOnAfterARestart(t *testing.T) {
+	l := movers(t)
+	desk, box := l.devs["desk"], l.devs["box"]
+	x := desk.next(t, desk.app, "删掉旧的登录方式", protocol.TodoChange{Text: ptr("先备份再删"), Major: ptr("收不回来")})
+	task := l.cutShort(x)
+	l.restart("box")
+	eventuallyTrue(t, "it is done there", func() bool {
+		got, err := box.m.Task(context.Background(), task)
+		return err == nil && got.Status == protocol.TaskIdle
+	})
+	got, there := l.stored("box", x.ID)
+	if !there || got.TaskID != task || got.State != protocol.TodoDoing || !got.Approved || got.Project != box.app {
+		t.Errorf("box has %v %+v", there, got)
+	}
+	eventuallyTrue(t, "desk lets go of it", func() bool { _, still := l.stored("desk", x.ID); return !still })
+	l.restart("box")
+	n := 0
+	for _, ev := range box.events(t, task) {
+		if ev.Type == protocol.EventUserMessage {
+			n++
+		}
+	}
+	all, err := box.m.Tasks(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || len(slices.DeleteFunc(all, func(x protocol.Task) bool { return x.Role.Bossy() })) != 1 {
+		t.Errorf("%d messages, tasks %+v", n, all)
+	}
+}
+
+// The agent does not begin on box: nothing of it stays there, so that it can be begun again.
+func TestWhatTheAgentDoesNotBeginComesBack(t *testing.T) {
+	l := movers(t)
+	desk, box := l.devs["desk"], l.devs["box"]
+	h := halt(box.opt.Adapters[0])
+	box.opt.Adapters = []agent.Adapter{h}
+	l.restart("box")
+	h.armed.Store(true)
+	x := desk.next(t, desk.app, "换个首页", protocol.TodoChange{})
+	go func() { h.hold <- errors.New("no agent") }()
+	if _, err := l.userBegins("desk", "box", x); err == nil {
+		t.Fatal("it began")
+	}
+	h.armed.Store(false)
+	eventuallyTrue(t, "it is free again", func() bool { got, there := l.stored("desk", x.ID); return there && got.Moving == nil })
+	if got, there := l.stored("box", x.ID); there {
+		t.Errorf("box has %+v", got)
+	}
+}
+
+// The other device never took it, and the client that would have asked is gone: the thing says so.
+func TestWhatNeverArrivedSaysSo(t *testing.T) {
+	ctx := context.Background()
+	l := movers(t)
+	desk := l.devs["desk"]
+	x := desk.next(t, desk.app, "换个首页", protocol.TodoChange{Note: ptr("月底前")})
+	if _, err := desk.m.HandTodo(ctx, x.ID, protocol.TodoHand{Version: x.Version, DeviceID: "d_box"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := desk.opt.Store.ChangeMoving(ctx, x.ID, 0, func(t *protocol.Todo) error {
+		mv := *t.Moving
+		mv.At = time.Now().Add(-2 * handedFor).UTC().Format(time.RFC3339Nano)
+		t.Moving = &mv
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "it is free again", func() bool { got, _ := l.stored("desk", x.ID); return got.Moving == nil && got.Note != "月底前" })
+	got := desk.at(t, x.ID)
+	mentions(t, got.Note, "没有开始", "「box」", "再点一次", "月底前")
+	// Once it begins that is over.
+	if _, err := desk.m.StartTodo(ctx, x.ID, got.Version); err != nil {
+		t.Fatal(err)
+	}
+	if got := desk.at(t, x.ID); got.Note != "月底前" {
+		t.Errorf("%q", got.Note)
 	}
 }

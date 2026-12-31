@@ -374,6 +374,14 @@ export const ends: [EndFilter, string][] = [
 export const endsAs = (t: Thing, which: EndFilter): boolean =>
   which === 'all' || (endOf(t).how === 'done') === (which === 'done');
 
+// How the note of a thing begins that the user began on another device, where nothing came of it (internal/tasks/takeover.go).
+const notBegun = '没有开始：';
+const hadNote = '\n原来的备注：';
+
+// ownWords is the note without that.
+const ownWords = (note = '') =>
+  note.startsWith(notBegun) ? (note.split(hadNote)[1] ?? '') : note;
+
 // noteOf is the line under a thing's title.
 export function noteOf(t: Thing, now: Date): string {
   switch (placeOf(t)) {
@@ -391,6 +399,7 @@ export function noteOf(t: Thing, now: Date): string {
       if (t.queue?.stuck) return t.queue.stuck;
       // It was tried and could not be begun.
       if (t.auto && t.note) return t.note;
+      if (t.note?.startsWith(notBegun)) return t.note.split(hadNote)[0];
       if (t.place) return placeText(t.place);
       return t.approved
         ? '你同意了，可以开始'
@@ -779,7 +788,7 @@ export function startPrompt(t: Thing): string {
     t.title,
     t.text,
     t.why && `为什么要做：${t.why}`,
-    t.note && `备注：${t.note}`,
+    ownWords(t.note) && `备注：${ownWords(t.note)}`,
   ]
     .filter(Boolean)
     .join('\n\n');

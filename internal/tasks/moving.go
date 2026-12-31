@@ -190,7 +190,29 @@ func (m *Manager) settleMove(ctx context.Context, t protocol.Todo) error {
 	if mv.From == "" && !mv.Unsure && m.since(mv.At) < handedFor {
 		return nil
 	}
-	return m.findMove(ctx, t)
+	if err := m.findMove(ctx, t); err != nil || !mv.ByUser {
+		return err
+	}
+	// The user was not told that nothing came of it: the client they began it with would have asked itself.
+	back, err := m.opt.Store.Todo(ctx, t.ID)
+	if err != nil || back.Moving != nil {
+		return nil
+	}
+	why := "「" + m.deviceName(mv.DeviceID) + "」没有接到"
+	if !slices.ContainsFunc(m.opt.Peers.List(), func(d protocol.Device) bool { return d.Info.DeviceID == mv.DeviceID }) {
+		why = "「" + m.deviceName(mv.DeviceID) + "」已经不在账号里"
+	}
+	now, err := m.opt.Store.ChangeTodo(ctx, t.ID, back.Version, func(t *protocol.Todo) error {
+		whyNotBegun(t, why)
+		return nil
+	})
+	if errors.Is(err, store.ErrTodoMoved) || errors.Is(err, store.ErrNoTodo) {
+		return nil
+	}
+	if err == nil {
+		m.boardChanged(now)
+	}
+	return err
 }
 
 // findMove is that without waiting for whoever may be about to fetch it.
@@ -335,7 +357,7 @@ func (m *Manager) handover(ctx context.Context, me kin, said string, h protocol.
 			return none, err
 		}
 		// What a boss wrote for the time it begins goes with the start itself.
-		t.Queue, t.Ask = nil, nil
+		t.Queue, t.Ask, t.Begin = nil, nil, nil
 		m.hideTodo(&t, talk)
 		return protocol.HubAnswer{Handover: &protocol.TodoHanded{Todo: &t, Talk: talk}}, nil
 	case protocol.HandoverLook:
@@ -453,7 +475,7 @@ func (m *Manager) takeIn(ctx context.Context, me kin, h protocol.TodoHandover, g
 	if err = begin(ctx, t); err == nil {
 		return nil
 	}
-	if _, there := m.kinship(h.TaskID); !there {
+	if there, merr := m.made(ctx, h.TaskID); merr == nil && !there {
 		gone, uerr := m.opt.Store.UntakeTodo(ctx, t)
 		if gone {
 			t.State = protocol.TodoDropped
@@ -493,8 +515,13 @@ func (m *Manager) fetchThing(ctx context.Context, me kin, h protocol.TodoHandove
 	}
 	t, talk = *ans.Handover.Todo, ans.Handover.Talk
 	m.hideTodo(&t, talk)
+	t.Note = withoutWhy(t.Note)
 	if err := written(protocol.TodoChange{Title: &t.Title, Text: &t.Text, Why: &t.Why, Major: &t.Major, Note: &t.Note}); err != nil {
 		return t, nil, err
+	}
+	t.Begin = nil
+	if mv := t.Moving; mv != nil && h.Ask == protocol.HandoverGive {
+		t.Begin = &protocol.TodoBegin{Agreed: mv.Agreed, Later: mv.Later}
 	}
 	t.Moving, t.Queue, t.Ask, t.ReplacedBy, t.Card, t.Clash, t.Halt = nil, nil, nil, nil, nil, nil, nil
 	t.Column, t.Shows, t.Wait, t.LastTaskID, t.DoneAt = "", "", "", "", ""

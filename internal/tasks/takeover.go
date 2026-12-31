@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"slices"
+	"strings"
 	"time"
 
 	"rift/internal/protocol"
@@ -46,7 +47,7 @@ func (m *Manager) HandTodo(ctx context.Context, id string, req protocol.TodoHand
 	if err := m.mayGoTo(t, req.DeviceID); err != nil {
 		return protocol.Todo{}, err
 	}
-	mv := protocol.TodoMove{DeviceID: req.DeviceID, TaskID: "t_" + randHex(12), At: m.now().UTC().Format(time.RFC3339Nano)}
+	mv := protocol.TodoMove{DeviceID: req.DeviceID, TaskID: "t_" + randHex(12), At: m.now().UTC().Format(time.RFC3339Nano), ByUser: true}
 	now, err := m.opt.Store.ChangeTodo(ctx, id, req.Version, func(t *protocol.Todo) error {
 		free := *t
 		if err := takeable(&free, true); err != nil {
@@ -161,6 +162,10 @@ func (m *Manager) createMoved(ctx context.Context, by Creator, req protocol.Crea
 	err := m.takeIn(ctx, me, h, func(ctx context.Context) (protocol.Todo, []protocol.TodoTalk, error) {
 		t, talk, err := m.fetchThing(ctx, me, h, protocol.HubCaller{TaskID: h.TaskID, Mode: protocol.PermissionAuto})
 		t.Project, t.TaskID = dir, h.TaskID
+		if t.Begin == nil {
+			t.Begin = &protocol.TodoBegin{}
+		}
+		t.Begin.Request, t.Begin.At = req, m.now().UTC().Format(time.RFC3339Nano)
 		return t, talk, err
 	}, func(ctx context.Context, _ protocol.Todo) (err error) {
 		task, err = m.create(ctx, by, req, lineage{id: h.TaskID})
@@ -179,6 +184,166 @@ func (m *Manager) createMoved(ctx context.Context, by Creator, req protocol.Crea
 	}
 	m.sayDone(ctx, me.device, protocol.HubCaller{TaskID: h.TaskID, Mode: protocol.PermissionAuto}, h)
 	return task, nil
+}
+
+const (
+	// againFor is how long after the user began something riftd goes on with it by itself. Later they may have thought better
+	// of it.
+	againFor = 10 * time.Minute
+	// notBegun begins the note on a thing the user began that did not: clients know it by that (shared/board.ts).
+	notBegun = "没有开始："
+	hadNote  = "\n原来的备注："
+)
+
+// withoutWhy is a note without why the thing did not begin.
+func withoutWhy(note string) string {
+	if !strings.HasPrefix(note, notBegun) {
+		return note
+	}
+	_, old, _ := strings.Cut(note, hadNote)
+	return old
+}
+
+func whyNotBegun(t *protocol.Todo, why string) {
+	old := withoutWhy(t.Note)
+	t.Note = notBegun + why + "。要做的话再点一次开始"
+	if old != "" {
+		t.Note += hadNote + old
+	}
+}
+
+// cutShort is whether riftd was stopped while it made the task the user began t with, and may go on with that: the agent
+// gets its first message only once the task is stored, so nothing of it was done. What it cannot go on with is put back.
+// It is called as riftd starts.
+func (m *Manager) cutShort(ctx context.Context, t protocol.Todo) (bool, error) {
+	b := t.Begin
+	if b == nil || t.TaskID != t.Came {
+		return false, nil
+	}
+	if b.Again || m.since(b.At) >= againFor {
+		return true, m.giveUp(ctx, t, "这台设备上的 Rift 当时重启了")
+	}
+	m.moveMu.Lock()
+	defer m.moveMu.Unlock()
+	// To whoever asks it is just coming in.
+	m.arriving[t.ID] = true
+	m.again = append(m.again, t.ID)
+	return true, nil
+}
+
+// giveUp puts back what the user began and riftd cannot begin. Their yes was to that one time.
+func (m *Manager) giveUp(ctx context.Context, t protocol.Todo, why string) error {
+	now, err := m.opt.Store.ChangeTodo(ctx, t.ID, 0, func(x *protocol.Todo) error {
+		b := x.Begin
+		if b == nil || x.State != protocol.TodoDoing || x.TaskID != t.TaskID {
+			return store.ErrTodoMoved
+		}
+		if err := putBack(x); err != nil {
+			return err
+		}
+		x.LastTaskID = ""
+		if b.Agreed {
+			x.Approved = false
+		}
+		if b.Later {
+			x.State = protocol.TodoLater
+		}
+		whyNotBegun(x, clipped(why, 200))
+		return nil
+	})
+	if errors.Is(err, store.ErrTodoMoved) || errors.Is(err, store.ErrNoTodo) {
+		return nil
+	}
+	if err == nil {
+		m.boardChanged(now)
+	}
+	return err
+}
+
+// beginAgain goes on with what the user began here just before riftd was stopped.
+func (m *Manager) beginAgain(ctx context.Context) {
+	m.moveMu.Lock()
+	list := m.again
+	m.again = nil
+	m.moveMu.Unlock()
+	var left []string
+	for _, id := range list {
+		if ctx.Err() != nil || m.closing.Load() {
+			return
+		}
+		t, settled, err := m.beginOnce(ctx, id)
+		if err != nil {
+			log.Printf("go on with beginning %s: %v", id, err)
+		}
+		if !settled {
+			left = append(left, id)
+			continue
+		}
+		m.moveMu.Lock()
+		delete(m.arriving, id)
+		m.moveMu.Unlock()
+		if b := t.Begin; b != nil && m.opt.Peers != nil {
+			m.sayDone(ctx, b.Request.TodoDeviceID, protocol.HubCaller{TaskID: t.Came, Mode: protocol.PermissionAuto}, protocol.TodoHandover{TodoID: id, TaskID: t.Came})
+		}
+	}
+	m.moveMu.Lock()
+	m.again = append(m.again, left...)
+	m.moveMu.Unlock()
+}
+
+// beginOnce is that for the thing with id, as it was; settled is false while it has to wait.
+func (m *Manager) beginOnce(ctx context.Context, id string) (t protocol.Todo, settled bool, err error) {
+	t, err = m.opt.Store.Todo(ctx, id)
+	if err != nil {
+		return t, errors.Is(err, store.ErrNoTodo), err
+	}
+	b := t.Begin
+	if b == nil || t.State != protocol.TodoDoing || t.TaskID != t.Came {
+		// The user did something else with it.
+		return t, true, nil
+	}
+	if m.since(b.At) >= againFor {
+		return t, true, m.giveUp(ctx, t, "这台设备上的 Rift 当时重启了")
+	}
+	if m.opt.Peers == nil || m.opt.Peers.Unlisted() || !m.agentThere(b.Request.AgentDeviceID) {
+		return t, false, nil
+	}
+	if t.Major != "" && !t.Approved {
+		return t, true, m.giveUp(ctx, t, "它是重大的，要你先同意")
+	}
+	tried := *b
+	tried.Again = true
+	if t, err = m.opt.Store.ChangeTodo(ctx, id, t.Version, func(x *protocol.Todo) error { x.Begin = &tried; return nil }); err != nil {
+		return t, false, err
+	}
+	req := b.Request
+	// The one of before is taken.
+	req.ClientMsgID = "again_" + t.Came
+	_, err = m.create(ctx, Creator{}, req, lineage{id: t.Came})
+	made, serr := m.made(ctx, t.Came)
+	switch {
+	case serr != nil:
+		return t, true, serr
+	case !made && ctx.Err() == nil:
+		err = m.giveUp(ctx, t, inWords(err, "没能建好任务"))
+	case made:
+		m.boardChanged(t)
+	}
+	return t, true, err
+}
+
+// agentThere is whether the device whose agent a task is to use can be reached; empty is this one.
+func (m *Manager) agentThere(device string) bool {
+	return device == "" || device == m.self() || slices.ContainsFunc(m.opt.Peers.List(), func(d protocol.Device) bool { return d.Online && d.Info.DeviceID == device })
+}
+
+// made is whether there is a task with that id, stored: one that failed to begin is known here for a while all the same.
+func (m *Manager) made(ctx context.Context, id string) (bool, error) {
+	_, err := m.opt.Store.Task(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // sayDone has the device something came from look for itself, so that it does not stand there as on its way for longer
