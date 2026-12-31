@@ -47,6 +47,8 @@ type judged struct {
 	// edits, that it changed files right in the project's folder.
 	approved, waits, edits bool
 	taken                  string
+	// replaced is the one of open that says another thing on the board took its place.
+	replaced string
 	// finished is when it was over. worked is when the task itself last did something, whatever the user said of it since;
 	// shown, when the user was last told that they can look at it.
 	finished, worked, shown time.Time
@@ -168,7 +170,8 @@ func (m *Manager) standingOf(ctx context.Context, t *task, helps helpers) (j jud
 		case x.State == protocol.TodoDropped && x.ReplacedBy != nil:
 			// A boss may have said so: nobody looked at what is in the folder.
 			j.finished = laterOf(j.finished, x.DoneAt)
-			j.open = append(j.open, "这件事由「"+x.ReplacedBy.Title+"」取代了，它做到一半的要不要留由你定")
+			j.replaced = "这件事由「" + x.ReplacedBy.Title + "」取代了，它做到一半的要不要留由你定"
+			j.open = append(j.open, j.replaced)
 		case x.Settled != nil && x.State == protocol.TodoDone:
 			// The user did not end it themselves: it waits as if they had not said so.
 			j.waits, j.taken, j.shown = true, saysTaken, laterOf(j.shown, x.DoneAt)
@@ -394,6 +397,10 @@ func (m *Manager) cleanList(ctx, sctx context.Context, category string, c protoc
 		if !j.finished.IsZero() && j.t.Status == protocol.TaskIdle {
 			x.FinishedAt = j.finished.UTC().Format(time.RFC3339)
 		}
+		if x.LeftNothing = m.onlyReplaced(j, c); x.LeftNothing {
+			before, _, _ := strings.Cut(j.replaced, "，")
+			x.Why = []string{before + "，它的代码都在主线里，没有落下东西"}
+		}
 		if j.busy != "" {
 			x.Why = []string{j.busy}
 		}
@@ -426,8 +433,25 @@ func (m *Manager) cleanList(ctx, sctx context.Context, category string, c protoc
 			out.Records = append(out.Records, c.CleanRecord)
 		}
 	}
-	return out, nil
+	var err error
+	out.Job, err = m.CleanJob(category)
+	return out, err
 }
+
+// leftNothing means that all a task did is in the main branch by its own commits, and that its folder holds nothing else.
+func (j judged) leftNothing() bool {
+	return j.busy == "" && j.t.WorktreeOf != "" && len(j.tips) > 0 && !j.vague && len(j.loses)+len(j.unmerged)+len(j.apart)+len(j.matched) == 0
+}
+
+// onlyReplaced means that nothing speaks against cleaning j but that another thing took its place, and that it left
+// nothing. A boss may have said that it was replaced, so neither riftd nor a boss cleans it for that; in the window the
+// user opened there is nothing left for them to decide about (decision 0289).
+func (m *Manager) onlyReplaced(j judged, c protocol.Category) bool {
+	return j.replaced != "" && len(j.open) == 1 && len(m.unsure(j, c)) == 0 && j.leftNothing()
+}
+
+// lossesOf is all that is not merged or would be gone for good.
+func lossesOf(j judged) string { return strings.Join(slices.Concat(j.loses, j.unmerged), "；") }
 
 func (m *Manager) stateOf(j judged, c protocol.Category) protocol.CleanState {
 	switch {
@@ -463,20 +487,10 @@ func (m *Manager) Clean(ctx context.Context, category string, picks []protocol.C
 	mine := m.workDone(category)
 	for _, p := range picks {
 		if !slices.Contains(mine, p.TaskID) {
-			out.Outcomes = append(out.Outcomes, protocol.CleanOutcome{TaskID: p.TaskID, Why: "它不在已结束的任务里了，看一下最新的再清"})
+			out.Outcomes = append(out.Outcomes, protocol.CleanOutcome{TaskID: p.TaskID, Why: leftGone})
 			continue
 		}
-		out.Outcomes = append(out.Outcomes, m.cleanOne(ctx, category, p.TaskID, protocol.CleanedByUser, p.DropBranch, func(j judged, c protocol.Category) string {
-			switch s := m.stateOf(j, c); {
-			case s == protocol.CleanBusy:
-				return j.busy
-			case s == protocol.CleanCareful && !p.Lose:
-				return "里面有没合并或没提交的改动，要单独勾选才清：" + strings.Join(slices.Concat(j.loses, j.unmerged), "；")
-			case s == protocol.CleanCareful && p.Seen != j.mark:
-				return "里面的改动和你刚才看到的不一样了，看一下最新的再清"
-			}
-			return ""
-		}))
+		out.Outcomes = append(out.Outcomes, m.cleanOne(ctx, category, p.TaskID, protocol.CleanedByUser, p.DropBranch, m.agreed(p, nil)))
 	}
 	return out, nil
 }
@@ -601,6 +615,12 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 		if !missing(j.t.Workdir) {
 			c.Folder, c.Aside = j.t.Workdir, filepath.Join(filepath.Dir(j.t.Workdir), ".cleaning-"+c.ID)
 		}
+		// From here on it is done as a whole, also when riftd is on its way out.
+		if err := ctx.Err(); err != nil {
+			return c, "", err
+		}
+		ctx = context.WithoutCancel(ctx)
+		c.Unsure = c.Aside != ""
 		if err := m.cleans.begin(c); err != nil {
 			return c, "", err
 		}
@@ -615,12 +635,16 @@ func (m *Manager) setAside(ctx context.Context, category, id string, by protocol
 				}
 				return c, stirred, m.cleans.drop(c.ID)
 			}
+			c.Unsure = false
+			if err := m.cleans.note(c); err != nil {
+				return c, "", errors.Join(err, os.Rename(c.Aside, c.Folder), m.cleans.drop(c.ID))
+			}
 		}
 		m.unhook(ctx, &c)
 		m.forgetFolder(ctx, j.t.Workdir)
 		m.forgetLook(j.t.Workdir)
 	}
-	if _, err := m.saveArchived(ctx, t, true); err != nil {
+	if _, err := m.saveArchived(context.WithoutCancel(ctx), t, true); err != nil {
 		return c, "", err
 	}
 	m.notePut(&c)
@@ -707,9 +731,20 @@ func dropBranch(ctx context.Context, p tip) bool {
 // throwAway deletes the folder that was set aside and writes down that all is done. What cannot be deleted is tried again
 // later.
 func (m *Manager) throwAway(c *cleaning) {
+	// Another one may be at it already.
+	if _, on := m.jobs.deleting.LoadOrStore(c.ID, true); on {
+		return
+	}
+	defer m.jobs.deleting.Delete(c.ID)
 	if c.Aside != "" && !missing(c.Aside) {
-		c.Bytes = spaceOf(context.Background(), c.Aside)
-		if err := removeTree(c.Aside); err != nil {
+		// What riftd is stopped in the middle of goes on when it is back.
+		if c.Bytes = max(c.Bytes, spaceOf(m.cloneCtx, c.Aside)); m.cloneCtx.Err() != nil {
+			return
+		}
+		if err := m.cleans.note(*c); err != nil {
+			log.Printf("task %s: note how large its folder was: %v", c.TaskID, err)
+		}
+		if err := removeTree(m.cloneCtx, c.Aside); err != nil {
 			log.Printf("task %s: cleaned, but its folder is still there: %v", c.TaskID, err)
 			return
 		}
@@ -719,10 +754,14 @@ func (m *Manager) throwAway(c *cleaning) {
 	}
 }
 
-// removeTree deletes dir, also where folders in it are read-only, as Go's module cache makes them.
-func removeTree(dir string) error {
-	if os.RemoveAll(dir) == nil {
+// removeTree deletes dir, also where folders in it are read-only, as Go's module cache makes them. It stops when ctx is
+// over.
+func removeTree(ctx context.Context, dir string) error {
+	if removeBits(ctx, dir, 4) == nil {
 		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if d != nil && d.IsDir() {
@@ -731,6 +770,29 @@ func removeTree(dir string) error {
 		return nil
 	})
 	return os.RemoveAll(dir)
+}
+
+// removeBits deletes what is in dir down to depth one by one, so that it can stop in between.
+func removeBits(ctx context.Context, dir string, depth int) error {
+	list, err := os.ReadDir(dir)
+	if err != nil || depth == 0 {
+		return os.RemoveAll(dir)
+	}
+	for _, d := range list {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		p := filepath.Join(dir, d.Name())
+		if d.IsDir() {
+			err = removeBits(ctx, p, depth-1)
+		} else {
+			err = os.Remove(p)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return os.Remove(dir)
 }
 
 // goOnCleaning finishes what riftd was at as it stopped. Before the folder was moved nothing had happened.
@@ -747,7 +809,9 @@ func (m *Manager) goOnCleaning(ctx context.Context) error {
 			m.cleanWG.Go(func() { m.throwAway(&c) })
 		}
 	}
-	return nil
+	cut, err := m.endJobs()
+	m.cutJobs = cut
+	return err
 }
 
 // carryOn does what is still to do of one under way, up to deleting its files; ok means that those may go.
@@ -770,6 +834,11 @@ func (m *Manager) carryOn(ctx context.Context, id string) (c cleaning, ok bool, 
 		return c, false, nil
 	case back || c.Put:
 		return c, true, nil
+	case c.Unsure:
+		if err := os.Rename(c.Aside, c.Folder); err != nil {
+			return c, false, fmt.Errorf("put its folder back: %w", err)
+		}
+		return c, false, m.cleans.drop(c.ID)
 	}
 	t, err := m.lock(c.TaskID)
 	if errors.Is(err, ErrNotFound) {
@@ -838,7 +907,7 @@ func (m *Manager) autoClean(ctx context.Context) {
 			if j.moved = true; err != nil || rule(j, c) != "" {
 				continue
 			}
-			o := m.cleanOne(context.WithoutCancel(ctx), c.ID, id, protocol.CleanedByRift, false, rule)
+			o := m.cleanOne(ctx, c.ID, id, protocol.CleanedByRift, false, rule)
 			if o.Done {
 				gone = append(gone, o)
 			}

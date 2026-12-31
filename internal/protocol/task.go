@@ -331,6 +331,8 @@ type Event struct {
 	// not given away, an error that ended a turn, or a request to write to a task outside it, whose Text then says what a
 	// yes means.
 	LimitOf string `json:"limit_of,omitempty"`
+	// CleanJob is what the user had cleaned that a notice in the boss's conversation is about.
+	CleanJob string `json:"clean_job,omitempty"`
 	// Settled is set on settled events.
 	Settled *SettledNote `json:"settled,omitempty"`
 	// Question is set on answer events.

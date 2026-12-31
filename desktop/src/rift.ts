@@ -94,6 +94,7 @@ import type {
   CategoryChange,
   MuteProjectsRequest,
   ProjectMarkView,
+  CleanJobReply,
   CleanList,
   CleanPick,
   CleanResponse,
@@ -528,6 +529,15 @@ export type Rift = {
     id: string,
     tasks: CleanPick[],
   ): Promise<Reply<CleanResponse>>;
+  // cleanLater has them cleaned one after the other, also with the window closed; cleanJob tells how far that is, and
+  // stopCleaning leaves what it has not come to (decision 0289).
+  cleanLater(
+    device: string,
+    id: string,
+    tasks: CleanPick[],
+  ): Promise<Reply<CleanResponse>>;
+  cleanJob(device: string, id: string): Promise<Reply<CleanJobReply>>;
+  stopCleaning(device: string, id: string): Promise<Reply<CleanJobReply>>;
   restoreCleaned(
     device: string,
     id: string,

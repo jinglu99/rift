@@ -14,6 +14,7 @@ import {
   Answer,
   Aside,
   BossHead,
+  CleanedLine,
   bossHint,
   FromOthers,
   Handed,
@@ -1359,6 +1360,12 @@ function BlockView({
             <NotGiven text={b.text} category={b.limit} />
           </div>
         );
+      if (b.cleaned)
+        return (
+          <div key={b.key} data-key={b.key}>
+            <CleanedLine text={b.text} />
+          </div>
+        );
       return (
         <div key={b.key} className="note" data-key={b.key}>
           {b.text}
@@ -1667,6 +1674,7 @@ export function TaskView(props: {
   onTodo: (device: string, t: Todo) => void;
   onBossSettings: (category?: string) => void;
   onClean?: () => void;
+  cleaning?: { at: number; of: number };
   onTalkAside: () => void;
   // The user's conversations, to quote from.
   chats: ChatsToQuote;
@@ -2742,6 +2750,7 @@ export function TaskView(props: {
                       boss={props.boss}
                       disabled={disabled}
                       onClean={props.onClean}
+                      cleaning={props.cleaning}
                       onSettings={() => props.onBossSettings()}
                     />
                   ) : (

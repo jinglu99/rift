@@ -6,7 +6,6 @@ import type {
   CleanItem,
   CleanList,
   CleanMore,
-  CleanOutcome,
   CleanPick,
   CleanRecord,
   CleanState,
@@ -108,6 +107,15 @@ export const checkingText = (left: number, done: number): string =>
 export const waitingText = (o: OwnDevice): string =>
   `${o.name} 还没回应，它上面的等它答了再列出来。`;
 
+// decided are the rows as the window shows them that the user opened to clean up: work that something else took the place of
+// is as safe as what they said yes to, once it left nothing (decision 0289). Where they turn on a rule, it waits as before.
+export const decided = (rows: CleanRow[]): CleanRow[] =>
+  rows.map((r) =>
+    r.item.state === 'open' && r.item.left_nothing
+      ? { ...r, item: { ...r.item, state: 'ready' } }
+      : r,
+  );
+
 // firstPicked are those picked before the user has said anything.
 export const firstPicked = (rows: CleanRow[]): Set<string> =>
   new Set(rows.filter((r) => r.item.state === 'ready').map((r) => r.key));
@@ -155,9 +163,13 @@ export const pickOf = (r: CleanRow, drop = false): CleanPick =>
         seen: r.item.seen,
         ...(dropping(r, drop) ? { drop_branch: true } : {}),
       }
-    : { task_id: r.item.task_id };
+    : {
+        task_id: r.item.task_id,
+        ...(r.item.seen ? { seen: r.item.seen } : {}),
+      };
 
-const project = (path?: string) => path?.split('/').filter(Boolean).pop();
+export const projectName = (path?: string) =>
+  path?.split('/').filter(Boolean).pop();
 
 const sizeText = (i: CleanItem): string => {
   if (!i.folder) return i.state === 'checking' ? '' : '只有会话';
@@ -167,7 +179,7 @@ const sizeText = (i: CleanItem): string => {
 
 export const rowMeta = (r: CleanRow, several: boolean, now: Date): string =>
   [
-    project(r.item.project),
+    projectName(r.item.project),
     several && r.own.name,
     r.item.finished_at && `${ago(r.item.finished_at, now)}结束`,
     sizeText(r.item),
@@ -232,13 +244,6 @@ export function pickedText(rows: CleanRow[]): string {
   return `已选 ${rows.length} 个${bytes ? `，能腾出${spaceText(bytes)}` : ''}${sizing ? `，还有 ${sizing} 个的大小在算` : ''}`;
 }
 
-export function doneText(list: CleanOutcome[]): string {
-  const done = list.filter((o) => o.done);
-  if (done.length === 0) return '一个也没清。';
-  const bytes = done.reduce((n, o) => n + (o.bytes ?? 0), 0);
-  return `清了 ${done.length} 个${bytes ? `，腾出${spaceText(bytes)}` : ''}。会话在“已归档”里，也能在“清理记录”里找回。`;
-}
-
 const cleanedBy: Record<CleanRecord['by'], string> = {
   rift: '自动清理',
   boss: '你让总管清的',
@@ -251,7 +256,7 @@ export const recordMeta = (
   now: Date,
 ): string =>
   [
-    project(r.record.project),
+    projectName(r.record.project),
     several && r.own.name,
     `${ago(r.record.at, now)}${cleanedBy[r.record.by]}`,
     r.record.folder ? spaceText(r.record.bytes ?? 0) : '只归档了会话',

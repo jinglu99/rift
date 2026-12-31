@@ -79,6 +79,8 @@ type Info struct {
 	Merges bool `json:"merges,omitempty"`
 	// TellsWork means that it says which tasks it was given it is still at (decision 0284).
 	TellsWork bool `json:"tells_work,omitempty"`
+	// HearsCleaned means that it shows in its boss's conversation what was cleaned on another device.
+	HearsCleaned bool `json:"hears_cleaned,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

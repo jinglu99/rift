@@ -2,7 +2,13 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import type { CleanList, Device, Task, TodoList } from '../../shared/types';
+import type {
+  CleanList,
+  Device,
+  Task,
+  TodoList,
+  CleanJobReply,
+} from '../../shared/types';
 import {
   launchWeb,
   loginWeb,
@@ -226,7 +232,8 @@ test('a rule that has more go shows what that is first, and a deleted branch com
   await match
     .getByRole('button', { name: '改成比对内容，并清理 1 个' })
     .click();
-  await expect(match).toHaveCount(0);
+  // It goes on by itself, and the window closes when all is done.
+  await expect(page.locator('.dialog.clean')).toHaveCount(0);
   expect(fs.existsSync(same.workdir)).toBe(false);
   expect(branch('feat/sort')).toBe('');
   await page.getByRole('button', { name: '都改回默认' }).click();
@@ -479,4 +486,105 @@ test('what is done is listed at once, and each can be picked as soon as it is lo
   await expect(box).toContainText('清了 1 个');
   expect(fs.existsSync(good.workdir)).toBe(false);
   expect(fs.existsSync(draft.workdir)).toBe(true);
+});
+
+test('cleaning goes on with the window closed, and the conversation tells what came of it', async () => {
+  test.setTimeout(120_000);
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page, workdir } = rig;
+  await begin(rig);
+  const made: Task[] = [];
+  for (const [n, title] of [
+    '登录页能记住账号',
+    '修好图片上传',
+    '换一版首页',
+  ].entries()) {
+    const x = await give(rig, title, `work/${n}`);
+    await shown(rig, x);
+    commit(x, `f${n}.txt`);
+    git(workdir, 'merge', '-q', '--no-edit', `work/${n}`);
+    await right(rig, x);
+    made.push(x);
+  }
+  const [login, upload, home] = made as [Task, Task, Task];
+
+  // What riftd says of the job is held back until the test lets it through.
+  let held = true;
+  const holdBack = (r: CleanJobReply): CleanJobReply =>
+    held && r.job
+      ? {
+          job: {
+            ...r.job,
+            ended: undefined,
+            items: r.job.items.map((i, n) => ({
+              ...i,
+              why: undefined,
+              bytes: undefined,
+              state: n === 0 ? 'cleaning' : 'waiting',
+            })),
+          },
+        }
+      : r;
+  let stops = 0;
+  await page.route('**/v1/categories/*/cleanup**', async (route) => {
+    const url = route.request().url();
+    const method = route.request().method();
+    if (url.endsWith('/cleanup/stop')) stops++;
+    if (!url.endsWith('/cleanup/job') && !url.endsWith('/cleanup/stop')) {
+      if (method !== 'POST' || !url.endsWith('/cleanup'))
+        return route.continue();
+      // The user is told that it began before one of them is cleaned: something is saved there just then.
+      fs.writeFileSync(path.join(upload.workdir, '草稿.md'), '刚想到的');
+    }
+    const response = await route.fetch();
+    const got = (await response.json()) as CleanJobReply;
+    await route.fulfill({ json: { ...got, ...holdBack(got) } });
+  });
+
+  await page.getByRole('button', { name: '清理', exact: true }).click();
+  const box = page.getByRole('dialog', { name: '清理小北派出去的任务' });
+  const tick = (t: Task) => rowOf(page, t.title).getByRole('checkbox');
+  await expect(tick(login)).toBeChecked();
+  await expect(tick(upload)).toBeChecked();
+  // What the user takes out stays out, also in the next window.
+  await tick(home).uncheck();
+  await box.getByRole('button', { name: '取消' }).click();
+  await page.getByRole('button', { name: '清理', exact: true }).click();
+  await expect(tick(login)).toBeChecked();
+  await expect(tick(home)).not.toBeChecked();
+  await box.getByRole('button', { name: '清理 2 个' }).click();
+  await expect(box).toContainText('正在清理 1 / 2');
+  await expect(box).not.toContainText('清好了');
+  await box.getByRole('button', { name: '停下' }).click();
+  await expect.poll(() => stops).toBe(1);
+  await box.getByRole('button', { name: '关闭' }).last().click();
+  await expect(box).toHaveCount(0);
+
+  const going = page.getByRole('button', { name: /正在清理 1 \/ 2/ });
+  await expect(going).toBeVisible();
+  await going.click();
+  await expect(box).toContainText('正在清理 1 / 2');
+  await box.getByRole('button', { name: '关闭' }).last().click();
+  held = false;
+  await expect(going).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '清理', exact: true }),
+  ).toBeVisible();
+  const line = page.locator('.note.cleaned');
+  await expect(line).toContainText('1 个没清');
+  await line.getByRole('button', { name: '看哪几个' }).click();
+  await expect(box).toContainText('清了 1 个');
+  expect(fs.existsSync(login.workdir)).toBe(false);
+  expect(fs.readFileSync(path.join(upload.workdir, '草稿.md'), 'utf8')).toBe(
+    '刚想到的',
+  );
+  expect(fs.existsSync(home.workdir)).toBe(true);
+  await expect(tick(upload)).not.toBeChecked();
+  await expect(tick(home)).not.toBeChecked();
+  await box.getByRole('radio', { name: '清理记录' }).click();
+  await expect(box).toContainText('最近一次：');
+  await box.getByRole('button', { name: `找回${login.title}` }).click();
+  await expect(page.locator('.head .title')).toHaveText(login.title);
+  expect(fs.existsSync(login.workdir)).toBe(true);
 });

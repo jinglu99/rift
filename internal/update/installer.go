@@ -41,6 +41,9 @@ type InstallOptions struct {
 	Program string
 	// Busy counts what a restart would cut off; while it fails nothing is installed by itself.
 	Busy func() (protocol.UpdateBusy, error)
+	// Hold keeps it from installing by itself a while longer for something the user should not notice being cut off; it
+	// neither shows nor stands in the way of an install the user asks for.
+	Hold func() bool
 	// Auto lets a downloaded version install itself once the device is idle.
 	Auto func() bool
 	// Restart is called once, when the new program is in place.
@@ -103,7 +106,7 @@ func (i *Installer) mayInstall() bool {
 }
 
 func (i *Installer) idle() bool {
-	if !i.opt.Auto() {
+	if !i.opt.Auto() || i.opt.Hold != nil && i.opt.Hold() {
 		return false
 	}
 	b, err := i.opt.Busy()

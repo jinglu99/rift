@@ -9,7 +9,7 @@ import {
   cleaners,
   type CleanRow,
   cleanRows,
-  doneText,
+  decided,
   dropping,
   firstPicked,
   moreClean,
@@ -36,6 +36,7 @@ import type {
 import { BossHead } from './Bosses';
 import { CleanRules } from './BossSettings';
 import { Sure } from './Cleanup';
+import { loadOut, saveOut } from './cleanout';
 import { aTask } from './testtask';
 
 const now = new Date('2026-12-28T12:00:00Z');
@@ -122,7 +123,7 @@ describe('cleaning up', () => {
     // The latest first, wherever it is.
     expect(rows.at(-1)?.key).toBe('desk/a');
     const row = (id: string) => rows.find((r) => r.item.task_id === id)!;
-    expect(pickOf(row('b'))).toEqual({ task_id: 'b' });
+    expect(pickOf(row('b'))).toEqual({ task_id: 'b', seen: 'seen-b' });
     expect(pickOf(row('c'))).toEqual({
       task_id: 'c',
       lose: true,
@@ -192,6 +193,40 @@ describe('cleaning up', () => {
     ]).toEqual(['desk/b']);
   });
 
+  it('takes replaced work that left nothing for safe, and nothing else', () => {
+    const rows = cleanRows([
+      {
+        own: at('desk'),
+        list: {
+          items: [
+            item('gone', 'open', { left_nothing: true }),
+            item('open', 'open'),
+            item('careful', 'careful', { left_nothing: true }),
+            item('busy', 'busy', { left_nothing: true }),
+          ],
+          records: [],
+        },
+      },
+    ]);
+    expect([...firstPicked(decided(rows))]).toEqual(['desk/gone']);
+    // Not where a rule is turned on.
+    expect([...firstPicked(rows)]).toEqual([]);
+  });
+
+  it('remembers what the user took out', () => {
+    const kept = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+    };
+    expect(loadOut(store, 'work').size).toBe(0);
+    saveOut(store, 'work', new Set(['desk/a']));
+    saveOut(store, 'life', new Set(['desk/b']));
+    expect([...loadOut(store, 'work')]).toEqual(['desk/a']);
+    kept.set([...kept.keys()][0]!, '{"work":7');
+    expect(loadOut(store, 'work').size).toBe(0);
+  });
+
   it('says what is not measured yet instead of guessing', () => {
     const row = (over: Partial<CleanItem>): CleanRow => ({
       key: 'desk/a',
@@ -252,15 +287,6 @@ describe('cleaning up', () => {
   });
 
   it('tells what came of it and who cleaned what', () => {
-    expect(
-      doneText([
-        { task_id: 'a', title: 'a', done: true, bytes: 5 << 20 },
-        { task_id: 'b', title: 'b', done: false, why: '在做' },
-      ]),
-    ).toMatch(/^清了 1 个，腾出约 5 MB。/);
-    expect(doneText([{ task_id: 'b', title: 'b', done: false }])).toBe(
-      '一个也没清。',
-    );
     const [r] = cleanedRows([
       {
         own: at('desk'),

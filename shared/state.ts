@@ -350,6 +350,8 @@ export type FeedItem =
       text: string;
       from?: MessageFrom;
       limit?: string;
+      // Set when it tells what the user had cleaned.
+      cleaned?: boolean;
     }
   // From here on another agent goes on (decision 0267).
   | ({ kind: 'switched' } & Switched)
@@ -368,6 +370,7 @@ const noteItem = (e: Event): Extract<FeedItem, { kind: 'note' }> => ({
   text: e.text ?? '',
   ...(e.from?.length ? { from: e.from[0] } : {}),
   ...(e.limit_of ? { limit: e.limit_of } : {}),
+  ...(e.clean_job ? { cleaned: true } : {}),
 });
 
 // noticeItem is a notice as the conversation shows it; a switch that came to nothing is not shown.

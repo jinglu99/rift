@@ -80,6 +80,9 @@ type CleanItem struct {
 	// the same.
 	Idle   bool   `json:"idle,omitempty"`
 	AutoAt string `json:"auto_at,omitempty"`
+	// LeftNothing means that it is CleanOpen only because another thing took its place, and that all of it is merged and
+	// nothing left behind.
+	LeftNothing bool `json:"left_nothing,omitempty"`
 	// Folder is the one that goes with it, and Bytes about how much that holds; empty when only the conversation goes.
 	Folder string `json:"folder,omitempty"`
 	Bytes  int64  `json:"bytes,omitempty"`
@@ -97,11 +100,70 @@ type CleanList struct {
 	Items   []CleanItem   `json:"items"`
 	Records []CleanRecord `json:"records"`
 	Since   int64         `json:"since,omitempty"`
+	// Job is what the user had cleaned last, or is having cleaned.
+	Job *CleanJob `json:"job,omitempty"`
+}
+
+// CleanStep is how far one of the tasks of a job is, and CleanEnd how the job ended: CleanEndCut when riftd stopped.
+type (
+	CleanStep string
+	CleanEnd  string
+)
+
+const (
+	CleanWaiting  CleanStep = "waiting"
+	CleanCleaning CleanStep = "cleaning"
+	CleanCleaned  CleanStep = "cleaned"
+	CleanLeft     CleanStep = "left"
+	// CleanUntouched is one that had not had its turn when the job ended.
+	CleanUntouched CleanStep = "untouched"
+
+	CleanEndDone    CleanEnd = "done"
+	CleanEndStopped CleanEnd = "stopped"
+	CleanEndCut     CleanEnd = "cut"
+)
+
+// CleanJob is what the user had cleaned in one go. It goes on by itself: GET /v1/categories/{id}/cleanup/job tells how far
+// it is, and POST /v1/categories/{id}/cleanup/stop leaves what it has not come to.
+type CleanJob struct {
+	ID      string         `json:"id"`
+	At      string         `json:"at"`
+	Ended   CleanEnd       `json:"ended,omitempty"`
+	EndedAt string         `json:"ended_at,omitempty"`
+	Items   []CleanJobItem `json:"items"`
+}
+
+// CleanJobItem is one of its tasks; Why says why it was left.
+type CleanJobItem struct {
+	TaskID  string    `json:"task_id"`
+	Title   string    `json:"title"`
+	Project string    `json:"project,omitempty"`
+	State   CleanStep `json:"state"`
+	Why     string    `json:"why,omitempty"`
+	Bytes   int64     `json:"bytes,omitempty"`
+}
+
+// CleanedNote sums up a job for the conversation of the boss whose tasks they were.
+type CleanedNote struct {
+	CategoryID string   `json:"category_id"`
+	Job        string   `json:"job"`
+	Ended      CleanEnd `json:"ended"`
+	Cleaned    int      `json:"cleaned"`
+	Left       int      `json:"left"`
+	Bytes      int64    `json:"bytes,omitempty"`
+}
+
+// CleanJobReply has no Job where the user has cleaned nothing yet.
+type CleanJobReply struct {
+	Job *CleanJob `json:"job,omitempty"`
 }
 
 // CleanRequest cleans the tasks the user picked (POST /v1/categories/{id}/cleanup).
+//
+// With Background it answers at once with a Job; a riftd that does not know that answers when all are cleaned.
 type CleanRequest struct {
-	Tasks []CleanPick `json:"tasks"`
+	Tasks      []CleanPick `json:"tasks"`
+	Background bool        `json:"background,omitempty"`
 }
 
 // CleanPick is one of them. Lose is the user's word that what Seen stands for may go, and DropBranch that its branch goes
@@ -124,6 +186,7 @@ type CleanOutcome struct {
 
 type CleanResponse struct {
 	Outcomes []CleanOutcome `json:"outcomes"`
+	Job      *CleanJob      `json:"job,omitempty"`
 }
 
 // CleanedBy is who had a task cleaned.

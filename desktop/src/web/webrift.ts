@@ -532,6 +532,10 @@ export function createWebRift(d: WebDeps): Rift {
       call(routes.cleanable(device, id, match, since)),
     cleanTasks: (device, id, tasks) =>
       call(routes.cleanTasks(device, id, tasks)),
+    cleanLater: (device, id, tasks) =>
+      call(routes.cleanLater(device, id, tasks)),
+    cleanJob: (device, id) => call(routes.cleanJob(device, id)),
+    stopCleaning: (device, id) => call(routes.stopCleaning(device, id)),
     restoreCleaned: (device, id, record) =>
       call(routes.restoreCleaned(device, id, record)),
     startBossChat: (device, id) => call(routes.startBossChat(device, id)),

@@ -21,7 +21,7 @@ import {
   type CleanRow,
   cleanRows,
   cleanText,
-  doneText,
+  decided,
   dropping,
   firstPicked,
   keptOver,
@@ -37,7 +37,20 @@ import {
   pickedAfter,
   stillPicked,
 } from '../../shared/cleanup';
-import type { CleanList, CleanOutcome } from '../../shared/types';
+import {
+  batchOf,
+  freedText,
+  type JobAt,
+  jobAt,
+  jobGoing,
+  jobMeta,
+  jobResult,
+  jobRows,
+  stepText,
+} from '../../shared/cleanjob';
+import type { CleanJob, CleanJobItem, CleanList } from '../../shared/types';
+import { loadOut, saveOut } from './cleanout';
+import { setTold, useCleanJobs, wasTold } from './cleanjobs';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { Segmented, SettingRow } from './SettingRow';
@@ -70,11 +83,16 @@ export function Cleanup(props: {
   onTurnOn?: () => Promise<string>;
   // onAgree puts the rule in force, on those devices at once.
   ask?: { rule: CleanAsk; onAgree: (on: OwnDevice[]) => Promise<string> };
+  // It was opened to see what came of the last cleaning, also when that was told before.
+  result?: boolean;
   onOpenTask: (device: string, id: string) => void;
   onClose: () => void;
 }) {
-  const { id, own, categories, now, onTurnOn } = props;
-  const rule = props.ask?.rule;
+  const { id, own, categories, now } = props;
+  // Once something is being cleaned from here, it is a window like any other.
+  const [began, setBegan] = useState(false);
+  const onTurnOn = began ? undefined : props.onTurnOn;
+  const rule = began ? undefined : props.ask?.rule;
   const said = rule && askText(rule);
   const match = !!rule && 'match' in rule;
   const titled = useId();
@@ -86,13 +104,29 @@ export function Cleanup(props: {
   const [asking, setAsking] = useState<Batch>();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const [came, setCame] = useState<CleanOutcome[]>([]);
+  const [stopping, setStopping] = useState(false);
+  // What devices from before clean goes on in this window alone.
+  const [here, setHere] = useState<Record<string, JobAt>>({});
+  const stop = useRef(false);
   // What is not merged keeps its branch unless the user says otherwise, each time anew.
   const [drop, setDrop] = useState(false);
   const { ask: all, more, away } = cleaners(own, categories, id);
   const ask = rule ? more : all;
   const devices = useRef({ ask, more });
   devices.current = { ask, more };
+  // The user opened it to clean up, rather than to turn on something for the time to come.
+  const plain = !props.onTurnOn && !props.ask;
+  const jobs = useCleanJobs(id, ask);
+  const batch = batchOf([...jobs.batch, ...Object.values(here)]);
+  const working = jobGoing(batch) && (plain || began);
+  const told =
+    !working &&
+    batch.length > 0 &&
+    !jobGoing(batch) &&
+    (plain || began) &&
+    (props.result || began || !wasTold(window.localStorage, batch));
+  const out = useRef<Set<string>>(undefined);
+  out.current ??= plain ? loadOut(window.localStorage, id) : new Set();
   const names = JSON.stringify(ask.map((o) => o.at));
   const known = useRef<ReadonlyMap<string, CleanRow>>(new Map());
   // What each device said to ask with the next time.
@@ -108,11 +142,17 @@ export function Cleanup(props: {
       const drops = devices.current.more.some((o) => o.at === own.at);
       setGot((g) => ({ ...g, [own.at]: { own, list, drops } }));
       setFailed((f) => without(f, own.at));
-      const rows = checked(cleanRows([{ own, list, drops }]));
-      // What a rule would let go is for the user to pick.
-      const first = rule ? new Set<string>() : firstPicked(rows);
+      const all = cleanRows([{ own, list, drops }]);
+      const rows = checked(plain ? decided(all) : all);
       const before = known.current;
       const others = (key: string) => !key.startsWith(`${own.at}/`);
+      for (const key of out.current!)
+        if (!others(key) && !all.some((r) => r.key === key))
+          out.current!.delete(key);
+      // What a rule would let go is for the user to pick, and so is what they took out before.
+      const first = new Set(
+        rule ? [] : [...firstPicked(rows)].filter((k) => !out.current!.has(k)),
+      );
       known.current = new Map([
         ...[...before].filter(([key]) => !anew || others(key)),
         ...rows.map((r) => [r.key, r] as const),
@@ -126,7 +166,7 @@ export function Cleanup(props: {
           : stillPicked(before, p, rows, first),
       );
     },
-    [!!rule],
+    [plain, !!rule],
   );
   // load asks every device what there is, and goes on asking while one is still at it. It resolves once all have answered,
   // and goes on from what the window had before.
@@ -178,15 +218,30 @@ export function Cleanup(props: {
   };
   useEffect(() => hold, []);
   // Devices come and go: the list follows, but not while the user is asked about it or it is being cleaned.
-  const held = !!asking || !!busy;
+  const held = !!asking || !!busy || working;
   useEffect(() => {
     if (!held && loaded.current !== names) void load(false);
   }, [held, names, load]);
 
+  // While it cleans that is what the window shows; after that the list is another one.
+  const wasWorking = useRef(false);
+  useEffect(() => {
+    if (working) hold();
+    else if (wasWorking.current) {
+      setStopping(false);
+      void load(true);
+      if (!plain && jobRows(batch).every((r) => r.item.state === 'cleaned'))
+        props.onClose();
+    }
+    wasWorking.current = working;
+  }, [working]);
+
   const close = useRef(props.onClose);
   close.current = () => {
-    // The question over it closes itself; what is under way goes on to its end.
-    if (!asking && !busy) props.onClose();
+    // The question over it closes itself; what this window does by itself goes on to its end.
+    if (asking || busy) return;
+    if (told) setTold(window.localStorage, batch);
+    props.onClose();
   };
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -205,7 +260,10 @@ export function Cleanup(props: {
     };
   }, []);
 
-  const listed = useMemo(() => cleanRows(Object.values(got)), [got]);
+  const listed = useMemo(() => {
+    const all = cleanRows(Object.values(got));
+    return plain ? decided(all) : all;
+  }, [got, plain]);
   const rows = useMemo(
     () => (rule ? askRows(rule, listed) : listed),
     [listed, rule],
@@ -224,7 +282,6 @@ export function Cleanup(props: {
     hold();
     setAsking(undefined);
     setError('');
-    const out: CleanOutcome[] = [];
     if (onTurnOn) {
       setBusy('正在打开…');
       const said = await onTurnOn();
@@ -245,29 +302,97 @@ export function Cleanup(props: {
         return;
       }
     }
-    // One at a time: a folder may take a while to delete.
-    for (const [i, r] of chosen.entries()) {
-      setBusy(`正在清理 ${i + 1} / ${chosen.length}…`);
-      const a = await window.rift.cleanTasks(r.own.at, id, [pickOf(r, drop)]);
-      out.push(
-        a.ok && a.data.outcomes[0]
-          ? { ...a.data.outcomes[0], title: r.item.title }
-          : {
-              task_id: r.item.task_id,
-              title: r.item.title,
-              done: false,
-              why: a.ok ? '没有回应' : a.error,
-            },
-      );
-    }
-    if ((onTurnOn || rule) && out.every((o) => o.done)) {
+    if (!chosen.length) {
       setBusy('');
       props.onClose();
       return;
     }
-    setCame(out);
-    await load(true);
+    setTold(window.localStorage, batch);
+    setBusy('正在开始…');
+    const errors: string[] = [];
+    const older: { own: OwnDevice; rows: CleanRow[] }[] = [];
+    for (const at of new Set(chosen.map((r) => r.own.at))) {
+      const rows = chosen.filter((r) => r.own.at === at);
+      const own = rows[0]!.own;
+      // Only a device that answers bit by bit goes on by itself.
+      if (!since.current.has(at)) {
+        older.push({ own, rows });
+        continue;
+      }
+      const r = await window.rift.cleanLater(
+        at,
+        id,
+        rows.map((x) => pickOf(x, drop)),
+      );
+      if (r.ok && r.data.job) {
+        setBegan(true);
+        jobs.put(own, r.data.job);
+      } else
+        errors.push(`${own.name} 没有开始清：${r.ok ? '没有回应' : r.error}`);
+    }
+    setError(errors.join('；'));
+    for (const { own, rows } of older) await cleanHere(own, rows, drop);
     setBusy('');
+  };
+  // cleanHere has a device from before clean one after the other, each for as long as its answer takes.
+  const cleanHere = async (own: OwnDevice, rows: CleanRow[], drop: boolean) => {
+    setBegan(true);
+    stop.current = false;
+    setBusy(`${own.name} 的 Rift 版本旧，清它上面的要开着这个窗口。`);
+    let job: CleanJob = {
+      id: `here_${own.at}_${Date.now()}`,
+      at: new Date().toISOString(),
+      items: rows.map((r) => ({
+        task_id: r.item.task_id,
+        title: r.item.title,
+        project: r.item.project,
+        state: 'waiting',
+      })),
+    };
+    const show = (n: number, over: Partial<CleanJobItem>) => {
+      job = {
+        ...job,
+        items: job.items.map((x, i) => (i === n ? { ...x, ...over } : x)),
+      };
+      setHere((h) => ({ ...h, [own.at]: { own, job } }));
+    };
+    for (const [n, r] of rows.entries()) {
+      if (stop.current) {
+        show(n, { state: 'untouched' });
+        continue;
+      }
+      show(n, { state: 'cleaning' });
+      const a = await window.rift.cleanTasks(own.at, id, [pickOf(r, drop)]);
+      const o = a.ok ? a.data.outcomes[0] : undefined;
+      show(
+        n,
+        o?.done
+          ? { state: 'cleaned', bytes: o.bytes }
+          : { state: 'left', why: a.ok ? o?.why || '没有回应' : a.error },
+      );
+    }
+    job = {
+      ...job,
+      ended: stop.current ? 'stopped' : 'done',
+      ended_at: new Date().toISOString(),
+    };
+    setHere((h) => ({ ...h, [own.at]: { own, job } }));
+  };
+  const stopAll = async () => {
+    setStopping(true);
+    stop.current = true;
+    await Promise.all(
+      batch
+        .filter((j) => !j.job.ended && !here[j.own.at])
+        .map(async ({ own }) => {
+          const r = await window.rift.stopCleaning(own.at, id);
+          if (r.ok && r.data.job) jobs.put(own, r.data.job);
+          else if (!r.ok) {
+            setStopping(false);
+            setError(`${own.name} 没能停下：${r.error}`);
+          }
+        }),
+    );
   };
   const restore = async (at: string, record: string) => {
     setBusy('正在找回…');
@@ -278,7 +403,12 @@ export function Cleanup(props: {
     await load(false);
     setBusy('');
   };
-  const pick = (keys: string[], on: boolean) =>
+  const pick = (keys: string[], on: boolean) => {
+    for (const k of keys)
+      if (on) out.current!.delete(k);
+      else if (rows.some((r) => r.key === k && r.item.state === 'ready'))
+        out.current!.add(k);
+    if (plain) saveOut(window.localStorage, id, out.current!);
     setPicked((p) => {
       const next = new Set(p);
       for (const k of keys)
@@ -286,6 +416,7 @@ export function Cleanup(props: {
         else next.delete(k);
       return next;
     });
+  };
 
   const label =
     onTurnOn || said
@@ -329,14 +460,22 @@ export function Cleanup(props: {
             </button>
           </header>
           <div className="clean-b">
-            {tab === 'todo' && (
+            {tab === 'todo' && !working && (
               <p className="clean-p">
                 {said?.text ?? cleanText(props.name, !!onTurnOn)}
               </p>
             )}
             {said?.warn && <p className="clean-warn">{said.warn}</p>}
-            {came.length > 0 && tab === 'todo' && <Came list={came} />}
-            {some && left > 0 && tab === 'todo' && (
+            {tab === 'todo' && told && <Came batch={batch} />}
+            {tab === 'todo' && working && (
+              <Job
+                batch={batch}
+                several={several}
+                stopping={stopping}
+                onStop={() => void stopAll()}
+              />
+            )}
+            {some && left > 0 && tab === 'todo' && !working && (
               <div className="clean-bar" role="status">
                 <span className="spin" />
                 <span>
@@ -345,12 +484,12 @@ export function Cleanup(props: {
                 </span>
               </div>
             )}
-            {!some && (
+            {!some && !working && (
               <div className="clean-none" role="status">
                 正在逐个核对有没有落下的改动…
               </div>
             )}
-            {some && tab === 'todo' && (
+            {some && tab === 'todo' && !working && (
               <>
                 {rows.length === 0 && whole && (
                   <div className="clean-none">
@@ -397,6 +536,9 @@ export function Cleanup(props: {
             )}
             {some && tab === 'done' && (
               <>
+                {batch.length > 0 && !jobGoing(batch) && (
+                  <Came batch={batch} last />
+                )}
                 {cleaned.length === 0 && !waiting.length && (
                   <div className="clean-none">还没有清理过。</div>
                 )}
@@ -459,7 +601,14 @@ export function Cleanup(props: {
           {(tab === 'todo' || error || busy) && (
             <footer className="clean-f">
               <span className="grow" role="status">
-                {busy || (tab === 'todo' && some ? pickedText(chosen) : '')}
+                {busy ||
+                  (tab !== 'todo'
+                    ? ''
+                    : working
+                      ? '每个动手前都会再核对一遍，和你看到的不一样就留下。'
+                      : some
+                        ? pickedText(chosen)
+                        : '')}
               </span>
               {error && (
                 <span className="form-err" role="alert">
@@ -473,24 +622,32 @@ export function Cleanup(props: {
                     disabled={!!busy}
                     onClick={() => close.current()}
                   >
-                    {came.length ? '完成' : rule ? '不改了' : '取消'}
+                    {working
+                      ? '关闭'
+                      : told
+                        ? '完成'
+                        : rule
+                          ? '不改了'
+                          : '取消'}
                   </button>
-                  <button
-                    className="btn primary"
-                    disabled={
-                      !!busy ||
-                      // What is agreed to for the time to come is seen as a whole first.
-                      (onTurnOn || rule ? !whole : chosen.length === 0)
-                    }
-                    onClick={() => {
-                      const batch = { rows: chosen, drop };
-                      if (!careful.length) return void run(batch);
-                      hold();
-                      setAsking(batch);
-                    }}
-                  >
-                    {label}
-                  </button>
+                  {!working && (
+                    <button
+                      className="btn primary"
+                      disabled={
+                        !!busy ||
+                        // What is agreed to for the time to come is seen as a whole first.
+                        (onTurnOn || rule ? !whole : chosen.length === 0)
+                      }
+                      onClick={() => {
+                        const batch = { rows: chosen, drop };
+                        if (!careful.length) return void run(batch);
+                        hold();
+                        setAsking(batch);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  )}
                 </>
               )}
             </footer>
@@ -635,22 +792,93 @@ function Row(props: {
   );
 }
 
-// Came is what has just been cleaned, and why some were not.
-function Came({ list }: { list: CleanOutcome[] }) {
-  const left = list.filter((o) => !o.done);
+// Came is what was cleaned last, and why some were not.
+function Came({ batch, last }: { batch: JobAt[]; last?: boolean }) {
+  const { title, left, next } = jobResult(batch);
   return (
     <div className="clean-came" role="status">
-      {doneText(list)}
+      <b>
+        {last && '最近一次：'}
+        {title}
+      </b>
       {left.length > 0 && (
         <ul>
-          {left.map((o) => (
-            <li key={o.task_id}>
-              「{o.title}」没清：{o.why}
-            </li>
+          {left.map((l) => (
+            <li key={l.key}>{l.text}</li>
           ))}
         </ul>
       )}
+      {next && !last && <p>{next}</p>}
     </div>
+  );
+}
+
+// Job is what is being cleaned. Of those that wait only the next one is named.
+function Job(props: {
+  batch: JobAt[];
+  several: boolean;
+  stopping: boolean;
+  onStop: () => void;
+}) {
+  const { batch } = props;
+  const rows = jobRows(batch);
+  const waits = rows.filter((r) => r.item.state === 'waiting');
+  const shown = rows.filter(
+    (r) => r.item.state !== 'waiting' || r === waits[0],
+  );
+  const { at, of } = jobAt(batch);
+  return (
+    <>
+      <div className="clean-bar job">
+        <span className="spin" />
+        <span className="grow" role="status">
+          <b>
+            正在清理 {at} / {of}
+          </b>
+          {freedText(batch)}。关掉窗口也会接着清。
+        </span>
+        <button
+          className="btn secondary sm"
+          disabled={props.stopping}
+          onClick={props.onStop}
+        >
+          {props.stopping ? '清完手上这个就停' : '停下'}
+        </button>
+        <span className="clean-prog">
+          <i style={{ width: `${((at - 1) / of) * 100}%` }} />
+        </span>
+      </div>
+      <section aria-label="这次清的">
+        <div className="gh">
+          这次清的 <small>{of} 个</small>
+        </div>
+        <div className="grp">
+          {shown.map((r) => (
+            <div
+              key={r.key}
+              className="gr clean-j"
+              role="group"
+              aria-label={r.item.title}
+            >
+              <span className="grow">
+                <b>{r.item.title}</b>
+                <small>{jobMeta(r, props.several)}</small>
+                {r.item.why && <small className="why">{r.item.why}</small>}
+              </span>
+              <span className="clean-step">
+                {r.item.state === 'cleaning' && <span className="spin" />}
+                {stepText(r.item)}
+              </span>
+            </div>
+          ))}
+          {waits.length > 1 && (
+            <div className="gr clean-rest">
+              还有 {waits.length - 1} 个等着清
+            </div>
+          )}
+        </div>
+      </section>
+    </>
   );
 }
 

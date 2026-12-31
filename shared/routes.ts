@@ -532,6 +532,13 @@ export const routes = {
     ),
   cleanTasks: (device: unknown, id: unknown, tasks: CleanPick[]) =>
     r('POST', category(device, id, '/cleanup'), { tasks }),
+  // It answers at once with a job, which goes on by itself; an older device answers when all are cleaned.
+  cleanLater: (device: unknown, id: unknown, tasks: CleanPick[]) =>
+    r('POST', category(device, id, '/cleanup'), { tasks, background: true }),
+  cleanJob: (device: unknown, id: unknown) =>
+    r('GET', category(device, id, '/cleanup/job')),
+  stopCleaning: (device: unknown, id: unknown) =>
+    r('POST', category(device, id, '/cleanup/stop')),
   restoreCleaned: (device: unknown, id: unknown, record: unknown) =>
     r('POST', category(device, id, `/cleanup/${enc(record)}/restore`)),
   setTitle: (device: unknown, id: unknown, title: unknown) =>

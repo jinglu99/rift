@@ -270,6 +270,11 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:cleanable', device, id, match, since),
   cleanTasks: (device, id, tasks) =>
     ipcRenderer.invoke('riftd:clean-tasks', device, id, tasks),
+  cleanLater: (device, id, tasks) =>
+    ipcRenderer.invoke('riftd:clean-later', device, id, tasks),
+  cleanJob: (device, id) => ipcRenderer.invoke('riftd:clean-job', device, id),
+  stopCleaning: (device, id) =>
+    ipcRenderer.invoke('riftd:stop-cleaning', device, id),
   restoreCleaned: (device, id, record) =>
     ipcRenderer.invoke('riftd:restore-cleaned', device, id, record),
   startBossChat: (device, id) =>

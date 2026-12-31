@@ -322,6 +322,9 @@ type Manager struct {
 	looked looked
 	sizes  sizes
 	sweeps sweeps
+	jobs   jobs
+	// cutJobs are those the last riftd did not come to the end of, until the user is told.
+	cutJobs []keptJob
 	// ready is set once every stored task is loaded, closing once riftd is on its way out: before and after, nobody is
 	// told of anything.
 	ready, closing atomic.Bool
@@ -715,6 +718,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		return nil, err
 	}
 	m.ready.Store(true)
+	for _, j := range m.cutJobs {
+		m.cleanWG.Go(func() { m.tellJob(m.cloneCtx, j.CategoryID, j.CleanJob) })
+	}
 	m.cleanWG.Go(func() { m.autoLoop(m.opt.AutoEvery) })
 	m.cleanWG.Go(func() { m.cleanLoop(m.opt.CleanEvery) })
 	m.cleanWG.Go(m.watchSleep)
