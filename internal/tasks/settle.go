@@ -860,7 +860,7 @@ func (m *Manager) triedWell(ctx context.Context, was protocol.Todo, task protoco
 		// It was done right in the user's own folder: there is nothing to merge.
 		return nil
 	}
-	held := m.lookInto(ctx, task, true)
+	held := m.lookInto(ctx, task, true, nil)
 	if err := ctx.Err(); err != nil {
 		return err
 	}

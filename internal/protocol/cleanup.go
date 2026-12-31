@@ -81,6 +81,8 @@ type CleanItem struct {
 	// Folder is the one that goes with it, and Bytes about how much that holds; empty when only the conversation goes.
 	Folder string `json:"folder,omitempty"`
 	Bytes  int64  `json:"bytes,omitempty"`
+	// Sizing means that Bytes is still being worked out and there when the list is read again.
+	Sizing bool `json:"sizing,omitempty"`
 	// Seen stands for what the user is shown of it: cleaning what loses something takes this back.
 	Seen string `json:"seen"`
 }

@@ -43,6 +43,8 @@ type Got = { own: OwnDevice; list: CleanList; drops: boolean };
 // Batch is what the user has cleaned, as it was when they said so.
 type Batch = { rows: CleanRow[]; drop: boolean };
 
+const SIZES_MS = 5000;
+
 // Cleanup is the window in which the user cleans up what a boss's tasks are done with, on all of their devices, and brings
 // back what was cleaned (decision 0222). With onTurnOn it also has Rift do so by itself from now on, and with ask by one
 // rule more, once they saw what that would let go (decision 0241).
@@ -135,6 +137,14 @@ export function Cleanup(props: {
   useEffect(() => {
     if (!held && loaded.current !== names) void load(false);
   }, [held, names, load]);
+
+  // How much space the folders take is not always known at first: the list is read again until it is.
+  const sizing = !!got?.some((g) => g.list.items.some((i) => i.sizing));
+  useEffect(() => {
+    if (held || !sizing) return;
+    const again = setTimeout(() => void load(false), SIZES_MS);
+    return () => clearTimeout(again);
+  }, [got, held, sizing, load]);
 
   const close = useRef(props.onClose);
   close.current = () => {

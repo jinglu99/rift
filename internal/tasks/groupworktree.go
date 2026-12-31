@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"rift/internal/protocol"
 )
@@ -23,14 +24,17 @@ type repoPlan struct {
 }
 
 // eachRepo runs f for 0..n-1, a few at a time, and waits for all of them.
-func eachRepo(n int, f func(i int)) {
-	slots := make(chan struct{}, repoWorkers)
+func eachRepo(n int, f func(i int)) { eachOf(n, repoWorkers, f) }
+
+// eachOf calls f for 0 to n-1, at most workers of them at the same time.
+func eachOf(n, workers int, f func(i int)) {
+	var next atomic.Int64
 	var wg sync.WaitGroup
-	for i := range n {
-		slots <- struct{}{}
+	for range min(n, workers) {
 		wg.Go(func() {
-			defer func() { <-slots }()
-			f(i)
+			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
+				f(i)
+			}
 		})
 	}
 	wg.Wait()
@@ -333,7 +337,7 @@ func taskDirty(ctx context.Context, t protocol.Task) (bool, error) {
 
 // groupBlocked says why a project group task's folder must not be deleted, or "" when it may: every worktree in it must
 // be one git knows, so that nothing goes unless all of it can.
-func groupBlocked(ctx context.Context, t protocol.Task) (string, error) {
+func groupBlocked(ctx context.Context, n *gitNotes, t protocol.Task) (string, error) {
 	if !ownGroupDir(t) {
 		return "这个目录不是 Rift 建的 worktree，没有删除", nil
 	}
@@ -347,7 +351,7 @@ func groupBlocked(ctx context.Context, t protocol.Task) (string, error) {
 			why[i] = folderAway
 		case missing(src), missing(dir):
 		default:
-			ok, err := worktreeRegistered(ctx, src, dir)
+			ok, err := n.registered(ctx, src, dir)
 			if err != nil {
 				errs[i] = inRepoNamed(name, err)
 			} else if !ok {

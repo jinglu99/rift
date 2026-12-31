@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -213,19 +214,28 @@ func removeWorktree(ctx context.Context, src, dst, branch string) {
 
 // worktreeRegistered reports whether git lists dir as one of project's linked worktrees.
 func worktreeRegistered(ctx context.Context, project, dir string) (bool, error) {
-	out, err := git(ctx, project, nil, "worktree", "list", "--porcelain")
+	return (*gitNotes)(nil).registered(ctx, project, dir)
+}
+
+func (n *gitNotes) registered(ctx context.Context, project, dir string) (bool, error) {
+	out, err := n.look(ctx, project, "worktree", "list", "--porcelain")
 	if err != nil {
 		return false, err
 	}
 	want := realOrClean(dir)
+	var others []string
 	for i, line := range strings.Split(out, "\n") {
 		p, ok := strings.CutPrefix(line, "worktree ")
 		// The first entry is the project's own checkout.
-		if ok && i > 0 && realOrClean(p) == want {
+		if !ok || i == 0 {
+			continue
+		}
+		if p == want {
 			return true, nil
 		}
+		others = append(others, p)
 	}
-	return false, nil
+	return slices.ContainsFunc(others, func(p string) bool { return realOrClean(p) == want }), nil
 }
 
 // realOrClean resolves the links in p, or in the nearest folder above that is still there.
