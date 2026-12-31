@@ -230,7 +230,7 @@ describe('a "#" in a message to a boss', () => {
 
   it('works on the page for something new, where a new agent has none', async () => {
     const f = await begin('/new');
-    await press(/^小北/);
+    await fireEvent.press(screen.getByRole('radio', { name: /^小北/ }));
     await type('给');
     await type('给#');
     await press(/^blog，/);
