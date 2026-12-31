@@ -72,7 +72,19 @@ type MessageFrom struct {
 	Report string `json:"report,omitempty"`
 	// AskedBy is the conversation that had asked for what this tells of, when another stands in for it.
 	AskedBy string `json:"asked_by,omitempty"`
+	// Next is whose turn it is now by the board of the device this comes from; empty when that is not known, as from an
+	// earlier Rift (decision 0289).
+	Next NextTurn `json:"next,omitempty"`
 }
+
+// NextTurn is who has something to do about work that came to rest.
+type NextTurn string
+
+const (
+	// NextBoss means that the user has nothing to do about it yet.
+	NextBoss NextTurn = "boss"
+	NextUser NextTurn = "user"
+)
 
 // Asker is a conversation that is to hear what comes of a turn; DeviceID is set when it is on another device than where
 // this is read.
@@ -148,6 +160,8 @@ const (
 	HubMakeProject HubAction = "make_project"
 	// HubClean looks at what a boss's tasks are done with, and cleans up what loses nothing.
 	HubClean HubAction = "clean"
+	// HubTell says why the turn that goes on is for the user to hear of (decision 0289).
+	HubTell HubAction = "tell"
 )
 
 // AgentHubRequest is a call of such a tool (POST /v1/agent/hub); which fields apply depends on Action.
@@ -158,6 +172,8 @@ type AgentHubRequest struct {
 	// Query and Project narrow list down; Project also says where start works.
 	Query   string `json:"query,omitempty"`
 	Project string `json:"project,omitempty"`
+	// Why is what the user is to be told for: WordDecide, WordStuck or WordAsked.
+	Why TurnWord `json:"why,omitempty"`
 	// Text is the message, what the new task is to do, or what the turn is for.
 	Text string `json:"text,omitempty"`
 	// Steer has a boss's message said into the turn that is going on, and Withdraw first takes back what it wrote before

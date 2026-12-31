@@ -928,6 +928,9 @@ export type Task = {
   category_id?: string;
   // What the task has just come to is no reason to notify the user.
   hushed?: boolean;
+  // Set with hushed when that is only because the last turn of a boss had nothing for the user in it: what it said before
+  // may still be news (decision 0289).
+  passing?: boolean;
   // Set while status is interrupted because something other than the user cut the turn off.
   cut_off?: CutOff;
   // What keeps what waits for this boss from beginning; missing while the user is not to be disturbed (decision 0270).
@@ -977,6 +980,8 @@ export type MessageFrom = {
   report?: string;
   // The conversation that had asked for what this tells of, when another stands in for it.
   asked_by?: string;
+  // Whose turn it is now by the board of the device this comes from; missing when that is not known (decision 0289).
+  next?: 'boss' | 'user';
 };
 
 // A conversation that is to hear what comes of a turn, and its device when that is another one than where this is read.
@@ -1987,6 +1992,17 @@ export type ProjectPlan = {
   boss: string;
 };
 
+// How a turn a boss was woken for reaches the user; without one, or with one that is not known here, it shows like any
+// other (decision 0289).
+export type TurnWord =
+  | 'progress'
+  | 'decide'
+  | 'ready'
+  | 'read'
+  | 'stuck'
+  | 'failed'
+  | 'asked';
+
 export type Event = {
   task_id: string;
   seq: number;
@@ -2070,6 +2086,8 @@ export type Event = {
   cut?: boolean;
   // On the user_message that has a cut off task go on: the user pressed a button and wrote nothing.
   resumed?: boolean;
+  // On the turn_done of a turn a boss was woken for.
+  word?: TurnWord;
 };
 
 export type AttachmentKind = 'image' | 'file';

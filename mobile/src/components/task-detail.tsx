@@ -23,6 +23,14 @@ import { projectLabels } from '@shared/projects';
 import { fileGeneration } from '@shared/mdimage';
 import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
+import {
+  foldProgress,
+  noneOpened,
+  openAt,
+  type Opened,
+  rowOf,
+  withoutPassed,
+} from '@shared/progress';
 import { jumpTarget } from '@shared/search';
 import {
   awaitingReply,
@@ -236,6 +244,12 @@ export function TaskDetail(props: {
     [events],
   );
   const items = useMemo(() => conversation(visible), [visible]);
+  // What a boss did that asks nothing of the user is one line each time, and no news (decision 0289).
+  const rows = useMemo(() => foldProgress(items, visible), [items, visible]);
+  const news = useMemo(() => withoutPassed(visible, rows), [visible, rows]);
+  const [openedIn, setOpenedIn] = useState({ of: '', o: noneOpened });
+  const opened = openedIn.of === key ? openedIn.o : noneOpened;
+  const setOpened = (o: Opened) => setOpenedIn({ of: key, o });
   const now = useMemo(
     () => withCarried(state.carried[key], events ?? []),
     [state.carried, key, events],
@@ -282,8 +296,8 @@ export function TaskDetail(props: {
   const unseen = useUnseen({
     task,
     events,
-    visible,
-    items,
+    visible: news,
+    items: rows,
     ready: historyReady && !!state.loaded[key],
     complete,
     failed: offline || loading.error !== '' || earlierLoading.error !== '',
@@ -301,11 +315,23 @@ export function TaskDetail(props: {
         : null,
     [items, found, hidden, visible],
   );
-  const target = unseen.target?.key ?? hit;
+  // The line of progress it is in, which opens for them, once for each time they are led there.
+  const hitRow = hit && rowOf(rows, hit);
+  const openedFor = useRef('');
+  const ledTo = `${key} ${found}/${jump?.n ?? 0}`;
+  useEffect(() => {
+    if (!hit || openedFor.current === ledTo) return;
+    openedFor.current = ledTo;
+    setOpenedIn((was) => ({
+      of: key,
+      o: openAt(was.of === key ? was.o : noneOpened, rows, Number(found)),
+    }));
+  }, [key, found, ledTo, hit, rows]);
+  const target = unseen.target?.key ?? hitRow;
   const tail = useTail(
-    items.length,
+    rows.length,
     follow.away,
-    target ? items.findIndex((b) => b.key === target) : -1,
+    target ? rows.findIndex((b) => b.key === target) : -1,
     loadEarlier,
   );
   // A search hit or notification on an older page loads pages until its message is in view.
@@ -386,7 +412,7 @@ export function TaskDetail(props: {
     if (over) setShown((s) => (s.has(over.seq) ? s : new Set(s).add(over.seq)));
   }, [wantedSeq, hidden, events]);
   // Where to go back to after a quote led somewhere else in this conversation.
-  const way = useWayBack(items, follow);
+  const way = useWayBack(rows, follow);
   const { place } = unseen;
   const { note } = way;
   const placeShown = useShown({
@@ -700,7 +726,9 @@ export function TaskDetail(props: {
                   />
                 ) : null}
                 <Blocks
-                  items={items.slice(tail.start)}
+                  items={rows.slice(tail.start)}
+                  opened={opened}
+                  onOpened={setOpened}
                   ended={ended}
                   recent={recent}
                   asking={asking}
@@ -757,8 +785,8 @@ export function TaskDetail(props: {
                   target={
                     unseen.target
                       ? { ...unseen.target, quiet: true, found: unseen.found }
-                      : hit
-                        ? { key: hit, n: jump?.n, found: lead }
+                      : hitRow
+                        ? { key: hitRow, n: jump?.n, found: lead }
                         : undefined
                   }
                 />

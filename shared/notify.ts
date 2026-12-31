@@ -49,22 +49,28 @@ const looksAt = (t: DeviceTask, ctx: Context): boolean =>
   ctx.focused && ctx.viewing === t.key;
 
 // noteFor is the notification for a task whose status went from prev to next, or null.
-// prev undefined means the task was only just seen, so it is not news.
+// prev undefined means the task was only just seen, so it is not news. missed is that a boss said something for the user
+// while nobody listened, before a turn that had nothing for them.
 export function noteFor(
   prev: TaskStatus | undefined,
   next: DeviceTask,
   ctx: Context,
+  missed = false,
 ): Note | null {
   if (prev === undefined || prev === next.status || off(next, ctx)) return null;
   const body = bodies[next.status];
-  if (!body || next.hushed || looksAt(next, ctx)) return null;
+  if (!body || (next.hushed && !(next.passing && missed)) || looksAt(next, ctx))
+    return null;
   return { key: next.key, title: next.title, body: body(next) };
 }
 
 // StatusWatcher remembers each task's last status, one notice at a time: renders batch notices, so
 // comparing renders would miss a task that starts and asks for approval at once.
 export class StatusWatcher {
-  private last = new Map<string, { status: TaskStatus; seq: number }>();
+  private last = new Map<
+    string,
+    { status: TaskStatus; seq: number; unread: number }
+  >();
 
   // startedAt is when this window started: a task created after it was seen from its start, so its
   // first status is news; older ones arrive in snapshots that are not.
@@ -82,7 +88,17 @@ export class StatusWatcher {
     const key = taskKey(n.device, n.task.id);
     const old = this.last.get(key);
     if (old && old.seq > n.task.last_seq) return null;
-    this.last.set(key, { status: n.task.status, seq: n.task.last_seq });
+    const unread = n.task.unread ?? 0;
+    // While it goes on nobody is told of what it said before.
+    const known =
+      old && n.task.status === 'running'
+        ? Math.min(old.unread, unread)
+        : unread;
+    this.last.set(key, {
+      status: n.task.status,
+      seq: n.task.last_seq,
+      unread: known,
+    });
     const fresh = Date.parse(n.task.created_at) >= this.startedAt;
     // A fork, a boss and a talk with one start out idle without having done anything.
     const first =
@@ -95,7 +111,7 @@ export class StatusWatcher {
       const note = off(task, ctx) ? null : cuts.see(task);
       return looksAt(task, ctx) ? null : note;
     }
-    return noteFor(prev, task, ctx);
+    return noteFor(prev, task, ctx, !!old && unread > old.unread);
   }
 }
 

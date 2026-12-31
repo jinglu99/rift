@@ -134,7 +134,7 @@ func (m *Manager) hubToolsOf(t *task) string {
 		names = append(names, agenttools.ViewImageName)
 	}
 	if t.kin.bossy() {
-		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName, agenttools.AskBossName, agenttools.AnswerBossName, agenttools.SettleTodosName)
+		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName, agenttools.AskBossName, agenttools.AnswerBossName, agenttools.SettleTodosName, agenttools.TellUserName)
 		if m.cleans != nil {
 			names = append(names, agenttools.CleanFinishedName)
 		}
@@ -164,7 +164,7 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 		}
 		return policy.Allow
 	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubClaim, protocol.HubRelease,
-		protocol.HubTodos, protocol.HubTodoAdd, protocol.HubTodoChange, protocol.HubTodoTake, protocol.HubDevices,
+		protocol.HubTodos, protocol.HubTodoAdd, protocol.HubTodoChange, protocol.HubTodoTake, protocol.HubDevices, protocol.HubTell,
 		// It cleans only what loses nothing, and says no by itself where the user has to.
 		protocol.HubClean:
 		return policy.Allow
@@ -345,6 +345,10 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 			}
 		}()
 	}
+	if me.bossy() {
+		asked := req
+		defer func() { m.didForUser(ctx, t, asked, out, err) }()
+	}
 	// No key goes to another task, nor comes from one: what is on record may be from before they were hidden.
 	req = m.hideRequest(req)
 	defer func() { out = m.hide(out) }()
@@ -375,6 +379,8 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		}
 	}
 	switch req.Action {
+	case protocol.HubTell:
+		return m.hubTell(t, req.Why)
 	case protocol.HubDevices:
 		return m.hubDevices(ctx, from, me, req), nil
 	case protocol.HubCopy:

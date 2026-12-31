@@ -1076,6 +1076,9 @@ func (m *Manager) sendWaiting(ctx context.Context) {
 			}
 			continue
 		}
+		if o.From.Kind == protocol.MessageDone && o.From.DeviceID == "" {
+			o.From.Next = m.nextTurn(ctx, o.From.TaskID)
+		}
 		rctx, cancel := context.WithTimeout(ctx, doWait)
 		err := m.opt.Peers.Report(rctx, o.DeviceID, o.HubReport)
 		cancel()

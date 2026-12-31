@@ -100,6 +100,22 @@ func TestSettleTodosSaysAllThereIsToKnow(t *testing.T) {
 	}
 }
 
+// The same goes for this one, which a boss from before learns all of it from.
+func TestTellUserSaysAllThereIsToKnow(t *testing.T) {
+	var out bytes.Buffer
+	if err := Serve(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`), &out, Tools{Hub: func(context.Context, protocol.AgentHubRequest) (string, error) { return "", nil }, HubTools: TellUserName}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"name":"tell_user"`, `"why"`, `"decide"`, `"stuck"`, `"asked"`, "进展", "no notification", "When in doubt, call it", "change_todo"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("it does not say %s", want)
+		}
+	}
+	if req, ok := HubRequestOf("mcp__rift__tell_user", map[string]any{"why": "stuck"}); !ok || req.Action != protocol.HubTell || req.Why != protocol.WordStuck {
+		t.Errorf("%+v %v", req, ok)
+	}
+}
+
 func TestHubActionOf(t *testing.T) {
 	for tool, want := range map[string]protocol.HubAction{"mcp__rift__start_task": protocol.HubStart, "start_task": "", "mcp__other__start_task": "", "mcp__rift__save_memory": "", "Bash": ""} {
 		if got := HubActionOf(tool); got != want {

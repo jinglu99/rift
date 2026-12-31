@@ -35,6 +35,8 @@ type board struct {
 	edits edits
 	// read is what becomes of those that are only there to be read, by their ids.
 	read map[string]protocol.TodoRead
+	// checks are the tasks at rest whose work a boss has to check first, as far as that is known.
+	checks map[string]bool
 }
 
 func (m *Manager) doingTodo(task string) string {
@@ -627,6 +629,7 @@ func (m *Manager) todoMoves(ctx context.Context, t *task) {
 		return
 	}
 	// It is at it again.
+	m.setToCheck(t.t.ID, false)
 	now, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {
 		x.Ready, x.Result, x.Rested, x.Kept, x.Decide, x.Unsaid, x.Begin = "", "", false, false, nil, false, nil
 		return nil
@@ -695,6 +698,9 @@ func (m *Manager) showOnlyRead(ctx context.Context, task string) error {
 		return err
 	}
 	if only, err := m.onlyRead(ctx, task); err != nil || !only {
+		if err == nil {
+			m.setToCheck(task, true)
+		}
 		return err
 	}
 	now, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {

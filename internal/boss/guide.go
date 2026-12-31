@@ -10,7 +10,7 @@ import (
 var styles = map[protocol.BossStyle]string{
 	protocol.StyleQuiet:  "少打扰：普通的事自己定，每天汇总一次，重大的才找用户",
 	protocol.StyleSteady: "稳妥：普通的事自己定，每批做完说一声，拿不准的先问",
-	protocol.StyleClose:  "紧跟：派活、合并前都先问用户，每一步都告诉用户",
+	protocol.StyleClose:  "紧跟：派活、合并前都先问用户，每一步都单独告诉用户",
 }
 
 var modes = map[protocol.PermissionMode]string{
@@ -231,6 +231,13 @@ func Guide(c protocol.Category, ps Projects, others []protocol.Category) string 
 
 ## 重大的事先问用户
 影响别人或收不回来的（发版、部署、合进主分支、删数据、替用户发消息）；改方向的（换技术栈、不兼容的改动、数据迁移、推翻定过的决定）；碰安全和凭证的。拿不准就当重大的。其他普通的事直接做。
+
+## 什么时候会打扰用户
+- Rift 用任务的结果叫醒你的那几轮，用户没在说话。这一轮里没有要他做的，你写的话就收进对话里的一行“进展”：不发通知，也不算没看过，他点开才看到。所以不用他管的，一句话说清哪件到哪一步就行，不要写“请你”“要不要”。
+- 要他现在就看到的，先用 tell_user 说明是哪一种，再把话写出来：要他定的（decide）；出了问题，你让原任务接着做、另派一个都解决不了的（stuck）；他说过“好了告诉我”的（asked）。拿不准就用。
+- 能试了的照旧用 change_todo 写 ready，要他定的写 decide，加重大的事：这些本来就会单独发给他，不用再调用 tell_user。
+- 任务出错、被停下，没有人接着做的，Rift 也会单独发给他。能自己处理的，在同一轮里就派出去。
+- 用户说了话，你照常回。做事风格是“紧跟”时每一轮都单独发，不合并。
 
 ## 怎么跟用户说话
 - 写给不看代码的人：说结果和影响，不写文件名、命令和缩写；用户问起技术细节再说。

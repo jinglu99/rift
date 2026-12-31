@@ -44,6 +44,26 @@ describe('what was looked at on this computer', () => {
     expect(isUnseen(t('new', 5), 'u1', later)).toBe(true);
   });
 
+  it('takes what a boss did without needing the user for no news', () => {
+    const seen = freshSeen('u1', start);
+    const boss = (over: Partial<DeviceTask>): DeviceTask => ({
+      ...t('b', 5),
+      status: 'idle',
+      role: 'boss_chat',
+      ...over,
+    });
+    expect(isUnseen(boss({}), 'u1', seen)).toBe(true);
+    expect(isUnseen(boss({ hushed: true }), 'u1', seen)).toBe(false);
+    // What it had said before that is.
+    expect(isUnseen(boss({ hushed: true, unread: 1 }), 'u1', seen)).toBe(true);
+    expect(isUnseen(boss({ hushed: true, status: 'error' }), 'u1', seen)).toBe(
+      true,
+    );
+    // Of other tasks it only says that their boss tells of them.
+    const work = boss({ hushed: true, role: undefined });
+    expect(isUnseen(work, 'u1', seen)).toBe(true);
+  });
+
   it('keeps what was marked', () => {
     const s = memory();
     const seen = openSeen(s, 'u1', start)!;

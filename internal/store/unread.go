@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -27,21 +29,21 @@ func (s *Store) SetRead(ctx context.Context, id, readTo string) (protocol.Task, 
 }
 
 // unread is how many turns that are over had the agent say something after readTo: however much it says in one, that is
-// one answer. Times are compared as such, as RFC3339Nano leaves out trailing zeros.
+// one answer. Those with nothing for the user in them do not count (decision 0289). Times are compared as such, as RFC3339Nano leaves out trailing zeros.
 func (s *Store) unread(ctx context.Context, id, readTo string) (int, error) {
 	read, _ := time.Parse(time.RFC3339Nano, readTo)
 	// The newest first, so that only what is new is looked at however long the conversation is.
-	rows, err := s.db.QueryContext(ctx, `SELECT json_extract(data, '$.type'), json_extract(data, '$.ts'), coalesce(json_extract(data, '$.text'), '')
+	rows, err := s.db.QueryContext(ctx, `SELECT json_extract(data, '$.type'), json_extract(data, '$.ts'), coalesce(json_extract(data, '$.text'), ''), coalesce(json_extract(data, '$.word'), '')
 		FROM events WHERE task_id=? AND json_extract(data, '$.type') IN ('assistant_text', 'turn_done')
 		AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = '' ORDER BY seq DESC`, id)
 	if err != nil {
 		return 0, fmt.Errorf("count unread: %w", err)
 	}
 	defer rows.Close()
-	n, over, said := 0, false, false
+	n, over, said, passing := 0, false, false, false
 	for rows.Next() {
-		var kind, ts, text string
-		if err := rows.Scan(&kind, &ts, &text); err != nil {
+		var kind, ts, text, word string
+		if err := rows.Scan(&kind, &ts, &text, &word); err != nil {
 			return 0, fmt.Errorf("count unread: %w", err)
 		}
 		if at, err := time.Parse(time.RFC3339Nano, ts); err == nil && !at.After(read) {
@@ -51,13 +53,24 @@ func (s *Store) unread(ctx context.Context, id, readTo string) (int, error) {
 			said = said || strings.TrimSpace(text) != ""
 			continue
 		}
-		if over && said {
+		if over && said && !passing {
 			n++
 		}
-		over, said = true, false
+		over, said, passing = true, false, protocol.TurnWord(word) == protocol.WordProgress
 	}
-	if over && said {
+	if over && said && !passing {
 		n++
 	}
 	return n, rows.Err()
+}
+
+// LastWord is how the last turn of task id that is over reaches the user.
+func (s *Store) LastWord(ctx context.Context, id string) (protocol.TurnWord, error) {
+	var word string
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(json_extract(data, '$.word'), '') FROM events WHERE task_id=? AND json_extract(data, '$.type')='turn_done'
+		AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = '' ORDER BY seq DESC LIMIT 1`, id).Scan(&word)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("read how a turn ended: %w", err)
+	}
+	return protocol.TurnWord(word), nil
 }

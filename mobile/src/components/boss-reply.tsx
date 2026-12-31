@@ -1,4 +1,5 @@
 import { type SaidFor, type Foot, replyParts } from '@shared/bossreply';
+import type { Mark } from '@shared/progress';
 import type { Quote } from '@shared/quote';
 import { hideTasks } from '@shared/tasklink';
 import type { AskedWords, Avatar } from '@shared/types';
@@ -9,6 +10,7 @@ import { Face, TaskButton } from '@/components/bosses';
 import { Icon } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import type { Held } from '@/components/message-menu';
+import { Marked } from '@/components/progress';
 import { AskedCards, QuoteButton } from '@/components/quotes';
 import { Markdown } from '@/markdown/markdown';
 import { useSized } from '@/theme/look';
@@ -24,6 +26,8 @@ export function BossReply(props: {
   cursor?: string;
   // Who speaks, where that has to be said.
   speaker?: Speaker;
+  // Why the user hears of it, which stands in place of who speaks.
+  mark?: Mark;
   // Quotes all of it, or a part.
   onQuote?(part?: string): void;
   onHold?(h: Held): void;
@@ -55,7 +59,8 @@ export function BossReply(props: {
       }));
   return (
     <View style={styles.reply}>
-      {speaker && (
+      {props.mark && <Marked mark={props.mark} />}
+      {speaker && !props.mark && (
         <View
           accessible
           accessibilityLabel={`${speaker.name}说`}

@@ -1,6 +1,7 @@
 import './bossreply.css';
 import { useContext, useMemo } from 'react';
 import { type SaidFor, type Foot, replyParts } from '../../shared/bossreply';
+import type { Mark } from '../../shared/progress';
 import type { Quote } from '../../shared/quote';
 import { hideTasks } from '../../shared/tasklink';
 import type { AskedWords, Avatar } from '../../shared/types';
@@ -20,6 +21,8 @@ export function BossReply(props: {
   device: string;
   // Who speaks, where that has to be said.
   speaker?: Speaker;
+  // Why the user hears of it, which stands in place of who speaks.
+  mark?: Mark;
   // Quotes one part of it.
   onQuote?: (part: string) => void;
   // What the user had asked for, and the way to where they did.
@@ -41,7 +44,8 @@ export function BossReply(props: {
     );
   return (
     <div className="say reply" data-key={props.k}>
-      {speaker && (
+      {props.mark && <Marked mark={props.mark} />}
+      {speaker && !props.mark && (
         <div className="reply-who">
           <Face name={speaker.name} avatar={speaker.avatar} size={22} />
           {speaker.name}
@@ -79,6 +83,15 @@ export function BossReply(props: {
           )}
         </section>
       ))}
+    </div>
+  );
+}
+
+function Marked({ mark }: { mark: Mark }) {
+  return (
+    <div className={`reply-mark${mark.bad ? ' bad' : ''}`}>
+      {mark.bad ? <Icon name="alert" size={14} /> : <i aria-hidden />}
+      {mark.text}
     </div>
   );
 }

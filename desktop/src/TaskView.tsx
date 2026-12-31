@@ -8,6 +8,19 @@ import {
 import { letterOf } from '../../shared/bosspage';
 import { GO_ON, halted, limitsOn } from '../../shared/sources';
 import { type Foot, replyTurns, type SaidFor } from '../../shared/bossreply';
+import {
+  foldProgress,
+  hiddenIn,
+  lineOpen,
+  type Mark,
+  noneOpened,
+  openAt,
+  type Opened,
+  toggleLine,
+  toggleTurn,
+  withoutPassed,
+} from '../../shared/progress';
+import { Progress } from './Progress';
 import { BossFoot, BossReply, type Speaker } from './BossReply';
 import { Face } from './Face';
 import {
@@ -962,6 +975,9 @@ type BlocksProps = {
     block: (key: string, part?: string) => void;
     open: (q: Quote, from: number) => void;
   };
+  // opened are the lines of progress the reader opened, and the turns in them.
+  opened?: Opened;
+  onOpened?: (o: Opened) => void;
   // boss is the one who answers here, when it is a boss.
   boss?: Speaker;
   // The block that what is new to the reader starts with, by its key.
@@ -984,7 +1000,22 @@ export function Blocks(props: BlocksProps) {
     () => (speaks ? replyTurns(items, ends ?? new Map()) : undefined),
     [speaks, items, ends],
   );
+  const opened = props.opened ?? noneOpened;
   return props.items.map((b) => {
+    if (b.kind === 'progress')
+      return (
+        <Progress
+          key={b.key}
+          block={b}
+          device={props.device ?? ''}
+          now={now}
+          open={lineOpen(opened, b)}
+          onToggle={() => props.onOpened?.(toggleLine(opened, b))}
+          whole={opened.turns}
+          onWhole={(seq) => props.onOpened?.(toggleTurn(opened, seq))}
+          all={(t) => <Blocks {...props} items={t.items} />}
+        />
+      );
     const block = (
       <BlockView
         key={b.key}
@@ -993,6 +1024,7 @@ export function Blocks(props: BlocksProps) {
         now={now}
         heads={replies?.heads}
         asks={replies?.asks.get(b.key)}
+        mark={replies?.marks.get(b.key)}
         {...props}
       />
     );
@@ -1162,6 +1194,7 @@ function BlockView({
   boss,
   heads,
   asks,
+  mark,
   onHandover,
   failed,
 }: BlocksProps & {
@@ -1172,6 +1205,8 @@ function BlockView({
   heads?: ReadonlySet<string>;
   // What the user had asked for that a reply is about.
   asks?: SaidFor;
+  // Why the user hears of a reply that nobody asked for.
+  mark?: Mark;
 }) {
   switch (b.kind) {
     case 'user': {
@@ -1297,6 +1332,7 @@ function BlockView({
             speaker={heads?.has(b.key) ? boss : undefined}
             onQuote={quoting && ((part) => quoting.block(b.key, part))}
             asks={asks}
+            mark={mark}
             taskId={taskId}
             onOpen={quoting && ((q) => quoting.open(q, Number(b.key)))}
           />
@@ -1425,6 +1461,9 @@ function BlockView({
       return <AgentRow key={b.key} card={b} onOpen={onOpen} onStep={onStep} />;
     case 'init':
       return <InitRow key={b.key} block={b} />;
+    case 'progress':
+      // Blocks has all it takes to show what is in it.
+      return null;
   }
 }
 
@@ -1731,6 +1770,12 @@ export function TaskView(props: {
     [events, complete],
   );
   const items = useMemo(() => conversation(visible), [visible]);
+  // What a boss did that asks nothing of the user is one line each time, and no news (decision 0289).
+  const rows = useMemo(() => foldProgress(items, visible), [items, visible]);
+  const loud = useMemo(() => withoutPassed(visible, rows), [visible, rows]);
+  const [openedIn, setOpenedIn] = useState({ task: '', o: noneOpened });
+  const openLines = openedIn.task === task.key ? openedIn.o : noneOpened;
+  const setOpenLines = (o: Opened) => setOpenedIn({ task: task.key, o });
   const now = useMemo(
     () => withCarried(props.carried, events),
     [props.carried, events],
@@ -2044,6 +2089,7 @@ export function TaskView(props: {
     kept: useDraft<Quote[]>(`quotes ${task.key}`, []),
     reset: task.key,
     items,
+    away: useMemo(() => hiddenIn(rows, openLines), [rows, openLines]),
     ends,
     times: sentAt,
     complete,
@@ -2136,6 +2182,19 @@ export function TaskView(props: {
       setUnfolded((s) => (s.has(over.seq) ? s : new Set(s).add(over.seq)));
   }, [focusSeq, props.focus?.n, hidden, events]);
 
+  // The same goes for what is in a line of progress, once for each time they are led there.
+  const openedFor = useRef(0);
+  useEffect(() => {
+    const f = props.focus;
+    if (!f || focusSeq === undefined || openedFor.current === f.n) return;
+    if (!visible.some((e) => e.seq === focusSeq)) return;
+    openedFor.current = f.n;
+    setOpenedIn((was) => ({
+      task: task.key,
+      o: openAt(was.task === task.key ? was.o : noneOpened, rows, focusSeq),
+    }));
+  }, [props.focus, focusSeq, visible, rows, task.key]);
+
   // Only once the conversation is there: an agent or a step it should open is looked up in it.
   const canOpen = panelsOnly && historyReady && events.length > 0;
   useEffect(() => {
@@ -2180,13 +2239,13 @@ export function TaskView(props: {
   // Once it is known it stays there, whatever comes in.
   const view = opened.current;
   if (view.line === undefined && view.key === task.key && historyReady) {
-    const at = lineAt(visible, view.until, complete, task.created_at);
+    const at = lineAt(loud, view.until, complete, task.created_at);
     if (at !== null || !view.hid) view.line = at;
   }
   const { line } = view;
   const newFrom =
-    typeof line === 'number' && visible.some((e) => e.seq === line)
-      ? items[unseenIndex(items, line)]?.key
+    typeof line === 'number' && loud.some((e) => e.seq === line)
+      ? rows[unseenIndex(rows, line)]?.key
       : undefined;
   // What came in before the history shows only once it is known where to start.
   const unplaced =
@@ -2209,7 +2268,7 @@ export function TaskView(props: {
     if (props.focus && props.focus.n !== v.hid?.focus) return over();
     if (toAsk && props.asked !== v.hid?.asked) return over();
     if (v.state === 'looking' ? !led() : v.hid && away) return over();
-    const first = firstUnseen(visible, v.until, complete, task.created_at);
+    const first = firstUnseen(loud, v.until, complete, task.created_at);
     if (!first) return v.hid ? undefined : over();
     if (first.more) {
       // It says up there that older messages are loading, or why they could not.
@@ -2221,8 +2280,8 @@ export function TaskView(props: {
     over();
     const el =
       feed.querySelector<HTMLElement>('.newline') ??
-      items
-        .slice(unseenIndex(items, first.seq))
+      rows
+        .slice(unseenIndex(rows, first.seq))
         .map((b) => blockEl(feed, b.key))
         .find((e) => e !== null);
     if (el) lead(topOf(feed, el), el);
@@ -2240,12 +2299,12 @@ export function TaskView(props: {
     if (!read || !feed?.clientHeight || v.key !== task.key) return;
     if (v.state === 'over' && document.visibilityState !== 'hidden') {
       const { bottom } = feed.getBoundingClientRect();
-      v.read = readOn(visible, items, v.read, atBottom(feed), (key) => {
+      v.read = readOn(loud, rows, v.read, atBottom(feed), (key) => {
         const el = blockEl(feed, key);
         return !el || el.getBoundingClientRect().bottom <= bottom + 1;
       });
     }
-    const last = Date.parse(visible[visible.length - 1]?.ts ?? '');
+    const last = Date.parse(loud[loud.length - 1]?.ts ?? '');
     if (v.read === Infinity || v.read >= last) read.delete(task.key);
     else read.set(task.key, v.read);
   };
@@ -2891,7 +2950,9 @@ export function TaskView(props: {
                     <EarlierRow state={earlier} />
                     <Detail.Provider value={detail}>
                       <Blocks
-                        items={items}
+                        items={rows}
+                        opened={openLines}
+                        onOpened={setOpenLines}
                         workdir={task.workdir}
                         device={task.device}
                         taskId={task.id}

@@ -4,6 +4,13 @@ import { clockTime, duration } from '@shared/format';
 import { memoryChangeText } from '@shared/memory';
 import { ownFiles } from '@shared/attachments';
 import { plainMessage, splitMessage } from '@shared/pasted';
+import {
+  lineOpen,
+  type Opened,
+  noneOpened,
+  toggleLine,
+  toggleTurn,
+} from '@shared/progress';
 import type { Quote } from '@shared/quote';
 import type { TurnEnd } from '@shared/turns';
 import type { MemoryNote, TaskWait } from '@shared/types';
@@ -60,6 +67,7 @@ import { NotGiven } from '@/components/limits';
 import { Attached } from '@/components/media';
 import type { Held } from '@/components/message-menu';
 import { PastedCards } from '@/components/pasted';
+import { Progress } from '@/components/progress';
 import { QuoteButton, QuoteCards } from '@/components/quotes';
 import { Spinner } from '@/components/spinner';
 import { SwitchedLine } from '@/components/switched';
@@ -140,6 +148,9 @@ type Ctx = {
   onHandover?(of: Switched): void;
   // The error the task stopped at is shown elsewhere.
   failed?: string;
+  // The lines of progress the reader opened, and the turns in them.
+  opened?: Opened;
+  onOpened?(o: Opened): void;
   // The one who answers here, when it is a boss, and how its replies are laid out, by all of the conversation.
   boss?: Speaker & { replies: ReturnType<typeof replyTurns> };
   memory?: {
@@ -463,6 +474,7 @@ function BlockRow({
             speaker={ctx.boss.replies.heads.has(b.key) ? ctx.boss : undefined}
             onQuote={quote}
             onHold={ctx.onHold}
+            mark={ctx.boss.replies.marks.get(b.key)}
             asks={ctx.boss.replies.asks.get(b.key)}
             taskId={ctx.taskId}
             onOpen={quoting && ((q) => quoting.open(q, Number(b.key)))}
@@ -571,6 +583,22 @@ function BlockRow({
       return <AgentRow card={b} ctx={ctx} />;
     case 'init':
       return <InitRow block={b} />;
+    case 'progress': {
+      const opened = ctx.opened ?? noneOpened;
+      // Where things are is known of the line, not of what is in it.
+      const inside = { ...ctx, onPlace: undefined, target: undefined };
+      return (
+        <Progress
+          block={b}
+          device={ctx.device ?? ''}
+          open={lineOpen(opened, b)}
+          onToggle={() => ctx.onOpened?.(toggleLine(opened, b))}
+          whole={opened.turns}
+          onWhole={(seq) => ctx.onOpened?.(toggleTurn(opened, seq))}
+          all={(t) => <Blocks {...inside} items={t.items} />}
+        />
+      );
+    }
   }
 }
 

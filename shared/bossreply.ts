@@ -1,4 +1,5 @@
 import { reportText } from './hub';
+import { type Mark, markOf } from './progress';
 import { readable } from './quote';
 import type { Block } from './state';
 import type { TurnEnd } from './turns';
@@ -129,7 +130,8 @@ function asksOf(text: string, turn: AskedFor[], own: AskedFor[]): SaidFor {
 
 // replyTurns says where the face of the boss stands, above the first it says after a turn began or someone else spoke,
 // what goes on the line at the end of each turn, by the event that ended it, and which words of the user each reply shows,
-// by its block. What a turn has shown it does not show again further down.
+// by its block. What a turn has shown it does not show again further down. marks say of what a boss says of its own accord
+// why the user hears of it, in place of its face.
 export function replyTurns(
   items: Block[],
   ends: ReadonlyMap<string, TurnEnd>,
@@ -137,10 +139,13 @@ export function replyTurns(
   heads: Set<string>;
   feet: Map<number, Foot>;
   asks: Map<string, SaidFor>;
+  marks: Map<string, Mark>;
 } {
   const heads = new Set<string>();
   const feet = new Map<number, Foot>();
   const asks = new Map<string, SaidFor>();
+  const marks = new Map<string, Mark>();
+  let first = '';
   let asked: AskedFor[] = [];
   let shown = new Set<string>();
   let speaking = false;
@@ -157,6 +162,7 @@ export function replyTurns(
     }
     if (b.kind === 'say' && b.text.trim()) {
       if (!speaking) heads.add(b.key);
+      first ||= b.key;
       speaking = true;
       parts += replyParts(b.text)?.parts.length ?? 0;
       const a = asksOf(b.text, asked, b.asked ?? []);
@@ -170,6 +176,9 @@ export function replyTurns(
     }
     const end = ends.get(b.key);
     if (!end) continue;
+    const mark = markOf(end.word);
+    if (first && mark) marks.set(first, mark);
+    first = '';
     const [task] = about;
     feet.set(
       end.endSeq,
@@ -183,7 +192,7 @@ export function replyTurns(
     asked = [];
     shown = new Set();
   }
-  return { heads, feet, asks };
+  return { heads, feet, asks, marks };
 }
 
 export type Report = { from: MessageFrom; text: string; note: string };

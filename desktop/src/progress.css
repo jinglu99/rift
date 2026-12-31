@@ -1,0 +1,110 @@
+/* What a boss does that asks nothing of the user: one line between two messages, kept up in place (decision 0289). */
+.progress {
+  margin: 4px 0 16px;
+  border-radius: 10px;
+  background: var(--color-code);
+}
+.progress-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+  text-align: left;
+}
+.progress-h .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.progress-h b {
+  margin-right: 12px;
+  font-weight: 600;
+}
+.progress-h svg {
+  flex: none;
+  color: var(--color-ink-3);
+}
+.progress-h svg:last-child {
+  transition: transform 120ms;
+}
+.progress-h[aria-expanded='true'] svg:last-child {
+  transform: rotate(90deg);
+}
+.progress time {
+  flex: none;
+  font: 400 12px/20px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-3);
+}
+.progress ol {
+  margin: 0;
+  padding: 0 14px 6px 38px;
+  list-style: none;
+}
+.progress li {
+  border-top: 0.5px solid var(--color-separator);
+}
+.progress-t {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 0;
+}
+.progress-t > time {
+  min-width: 36px;
+}
+.progress-t > button:not(.go-task) {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.progress-t > button:not(.go-task):hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+.progress-t .go-task {
+  height: 20px;
+}
+.progress-all {
+  margin-left: -24px;
+  padding: 4px 14px 8px;
+}
+
+/* Why the user hears of what a boss says of its own accord, in place of its face. */
+.reply-mark {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 10px 0 -4px;
+  font: 600 13px/20px var(--font-sans);
+  color: var(--color-awaiting-ink);
+  user-select: none;
+}
+.reply-mark i {
+  width: 8px;
+  height: 8px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: var(--color-awaiting);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--color-awaiting) 30%, transparent);
+}
+.reply-mark.bad {
+  color: var(--color-error);
+}
+.fromcard + .reply > .reply-mark {
+  margin-top: -6px;
+}

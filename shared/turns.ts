@@ -1,5 +1,5 @@
 import { type AgentCard, atRow, type Block, isLive, standalone } from './state';
-import type { Event } from './types';
+import type { Event, TurnWord } from './types';
 
 // TurnEnd is how one turn ended: a turn runs from the message (or init script) that started it
 // until its turn_done, an interruption or an error.
@@ -12,6 +12,8 @@ export type TurnEnd = {
   outcome: 'done' | 'interrupted' | 'error';
   // Set when a turn_done ended the turn: its seq, and whether the agent named the message a fork resumes at.
   fork?: { seq: number; ok: boolean };
+  // How a turn a boss was woken for reaches the user.
+  word?: TurnWord;
 };
 
 export type TurnTimes = { ended: TurnEnd[]; running?: string };
@@ -40,6 +42,7 @@ export function turnTimes(events: Event[]): TurnTimes {
       ...(e.type === 'turn_done'
         ? { fork: { seq: e.seq, ok: !!e.agent_msg_id } }
         : {}),
+      ...(e.word ? { word: e.word } : {}),
     });
     start = undefined;
   };
