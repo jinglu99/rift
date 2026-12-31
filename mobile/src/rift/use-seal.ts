@@ -13,14 +13,14 @@ import { useTaskStore } from './tasks';
 // the phone knows it; seal then sends the full text of a long one ahead as a file, or says why that cannot be.
 export function useSeal(
   here: DeviceTask,
-  // How a task stands that the message is about.
+  // How a task stands that the message is about, or what is in a project group.
   workNow: (q: Quote) => Quote,
 ) {
   const client = useRiftClient();
   const { state } = useTaskStore();
   const bosses = useBosses();
   const upToNow = (q: Quote): Quote => {
-    if (q.kind === 'work') return workNow(q);
+    if (q.kind === 'work' || q.kind === 'project') return workNow(q);
     const t =
       q.kind === 'chat' && !q.file
         ? Object.values(state.tasks).find((x) => x.id === q.task)

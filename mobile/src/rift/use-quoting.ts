@@ -1,5 +1,6 @@
 import type { Speaker } from '@shared/agentswitch';
 import { plainMessage } from '@shared/pasted';
+import { type Offer, referTo } from '@shared/projectref';
 import {
   pictures,
   type Quote,
@@ -36,6 +37,15 @@ export function useQuotes(key: string) {
     set,
     setProblem,
     add,
+    // refer has the message be about a project, or some of the repositories in a group; it says what that is called in the
+    // sentence, or null when it does not go.
+    refer: (o: Offer, some?: string[]): string | null => {
+      const got = referTo(quotes, o, some);
+      setProblem(got.problem);
+      if (got.problem) return null;
+      set(got.quotes);
+      return got.label;
+    },
     remove: (i: number) => {
       set((all) => all.filter((_, j) => j !== i));
       setProblem('');

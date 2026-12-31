@@ -1,5 +1,6 @@
 import { ownFiles } from '@shared/attachments';
 import { joinMessage, messageProblem, splitMessage } from '@shared/pasted';
+import { labelsOf, takenWhole } from '@shared/projectref';
 import { retryFrom } from '@shared/rewind';
 import { routes } from '@shared/routes';
 import type { AttachmentRef } from '@shared/types';
@@ -7,6 +8,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { useTagged } from '@/components/tagged';
 import { Attached } from '@/components/media';
 import { PastedCards } from '@/components/pasted';
 import { QuoteCards } from '@/components/quotes';
@@ -40,6 +42,8 @@ export function EditSheet(props: {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
   const { pastes, quotes } = said;
+  const labels = labelsOf(quotes);
+  const shown = useTagged(text, labels);
   const message = joinMessage({ text, pastes, quotes });
   const own = ownFiles(attachments, quotes);
   const empty = joinMessage({ text, pastes }) === '' && own.length === 0;
@@ -95,8 +99,10 @@ export function EditSheet(props: {
         autoFocus
         multiline
         editable={!busy}
-        value={text}
-        onChangeText={setText}
+        {...shown}
+        onChangeText={(next) =>
+          setText(takenWhole(text, next, labels)?.text ?? next)
+        }
         style={[styles.input, { color: c.text, backgroundColor: c.fill }]}
       />
       {!opts && !unchecked && (

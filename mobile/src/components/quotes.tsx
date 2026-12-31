@@ -28,6 +28,9 @@ import { usePalette } from '@/theme/use-palette';
 // Home is the conversation a quote is written in, which has its pictures.
 export type Home = { device: string; id: string };
 
+// The sentence itself names the projects.
+const inWords = (q: Quote) => q.kind === 'project';
+
 const iconOf = (q: Quote): IconName =>
   q.kind === 'approval'
     ? 'shield-ask'
@@ -95,31 +98,33 @@ export function QuoteStrip(props: {
 }) {
   const c = usePalette();
   const [open, setOpen] = useState<Quote | null>(null);
-  if (!props.quotes.length) return null;
+  if (props.quotes.every(inWords)) return null;
   return (
     <View accessibilityLabel="要发送的引用" style={styles.list}>
-      {props.quotes.map((q, i) => (
-        <View key={i} style={[styles.quote, { backgroundColor: c.fill }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={spoken(q)}
-            accessibilityHint="看全文"
-            onPress={() => setOpen(q)}
-            style={[styles.open, styles.beside]}
-          >
-            <Lines q={q} home={props.home} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="取消引用"
-            hitSlop={6}
-            onPress={() => props.onRemove(i)}
-            style={styles.remove}
-          >
-            <Icon name="close" size={16} color={c.textSecondary} />
-          </Pressable>
-        </View>
-      ))}
+      {props.quotes.map((q, i) =>
+        inWords(q) ? null : (
+          <View key={i} style={[styles.quote, { backgroundColor: c.fill }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={spoken(q)}
+              accessibilityHint="看全文"
+              onPress={() => setOpen(q)}
+              style={[styles.open, styles.beside]}
+            >
+              <Lines q={q} home={props.home} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="取消引用"
+              hitSlop={6}
+              onPress={() => props.onRemove(i)}
+              style={styles.remove}
+            >
+              <Icon name="close" size={16} color={c.textSecondary} />
+            </Pressable>
+          </View>
+        ),
+      )}
       {open && <QuotedText q={open} onClose={() => setOpen(null)} />}
     </View>
   );
@@ -132,10 +137,11 @@ export function QuoteCards(props: {
   onOpen?(q: Quote): void;
 }) {
   const c = usePalette();
-  if (!props.quotes?.length) return null;
+  const quotes = props.quotes?.filter((q) => !inWords(q));
+  if (!quotes?.length) return null;
   return (
     <View style={styles.list}>
-      {props.quotes.map((q, i) => (
+      {quotes.map((q, i) => (
         <Pressable
           key={i}
           accessibilityRole="button"

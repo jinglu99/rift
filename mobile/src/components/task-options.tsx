@@ -51,6 +51,8 @@ export function TaskOptions(props: {
   onQuote(): void;
   // Lists what a boss gave away, to say which of it the message is about.
   onMention?: () => void;
+  // Lists the user's projects, to say which the message is about.
+  onRefer?: () => void;
   // Opens the models at another agent, once for each new n.
   summoned?: { n: number; agent: AgentKind };
   onInterrupt(): void;
@@ -282,6 +284,17 @@ function Options(
           onPress={() => {
             onClose();
             props.onMention!();
+          }}
+        />
+      )}
+      {props.onRefer && (
+        <SheetItem
+          label="引用项目"
+          icon="folder"
+          note="项目、项目组或组里几个，和打 # 一样"
+          onPress={() => {
+            onClose();
+            props.onRefer!();
           }}
         />
       )}
