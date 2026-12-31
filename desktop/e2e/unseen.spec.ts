@@ -7,6 +7,7 @@ import {
   pick,
   riftdCall,
   taskGroup,
+  turnTo,
   type WebRig,
 } from './launch';
 import type { Task } from '../../shared/types';
@@ -457,6 +458,7 @@ test('a message that is slow to go leaves the conversation the user went on to a
     const box = page.getByLabel('消息', { exact: true });
     await box.fill('慢慢发');
     await box.press('Enter');
+    await turnTo(page, '总管');
     await boss.click();
     await expect(page.locator('.head .title')).toHaveText('小北');
   };
@@ -476,6 +478,7 @@ test('a message that is slow to go leaves the conversation the user went on to a
   await expect(count).toBeVisible();
   await expect(page.getByText('那台设备没有回应')).toHaveCount(0);
   // It is told where it was sent.
+  await turnTo(page, '任务');
   await other.first().click();
   await expect(page.getByText('那台设备没有回应')).toBeVisible();
 

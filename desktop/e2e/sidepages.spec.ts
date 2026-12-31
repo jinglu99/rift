@@ -28,7 +28,11 @@ const find = async (page: Page, words: string) => {
   await page.keyboard.press('Meta+k');
   const dialog = page.getByRole('dialog', { name: '搜索任务' });
   await dialog.getByLabel('搜索内容').fill(words);
-  await dialog.getByRole('option').first().click();
+  // The conversation of the boss has the same words in it.
+  await dialog
+    .getByRole('option')
+    .filter({ has: page.locator('.sr-title', { hasText: words }) })
+    .click();
   await expect(dialog).toHaveCount(0);
 };
 
