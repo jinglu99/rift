@@ -199,11 +199,7 @@ export function createWebRift(d: WebDeps): Rift {
     if (bad) return { ok: false, status: 400, error: bad } as const;
     const r = await client.upload<AttachmentRef>(
       routes.attachmentUpload(device, id),
-      {
-        name,
-        mime: mime || undefined,
-        data,
-      },
+      { name, mime: mime || undefined, data },
     );
     if (!r.ok && r.status === 404)
       return { ...r, error: '目标设备的 riftd 版本过旧，不支持附件' };

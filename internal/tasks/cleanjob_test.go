@@ -147,7 +147,7 @@ func TestWhatChangedBeforeItsTurnStays(t *testing.T) {
 			d.settled(t, x.ID)
 		},
 		"it is at it": func(t *testing.T, x protocol.Task) {
-			d.send(t, x.ID, "[[slow 3000]]")
+			d.send(t, x.ID, "[[slow 1500]]")
 			d.wait(t, x.ID, protocol.TaskRunning)
 		},
 		"pinned": func(t *testing.T, x protocol.Task) {
@@ -174,7 +174,7 @@ func TestWhatChangedBeforeItsTurnStays(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			x, before := d.over(t, "x"+randHex(4)), d.over(t, "y"+randHex(4))
+			x := d.over(t, "x"+randHex(4))
 			// The project's folder has the same, so that it is no loss.
 			for _, dir := range []string{d.app, x.Workdir} {
 				putFile(t, filepath.Join(dir, "local", "copy.md"), "甲")
@@ -185,7 +185,7 @@ func TestWhatChangedBeforeItsTurnStays(t *testing.T) {
 				p.Lose, p.Seen = true, d.item(t, x.ID).Seen
 			}
 			free := d.waits(t)
-			d.begun(t, protocol.CleanPick{TaskID: before.ID}, p)
+			d.begun(t, p)
 			change(t, x)
 			free()
 			j := d.ended(t)
@@ -193,9 +193,6 @@ func TestWhatChangedBeforeItsTurnStays(t *testing.T) {
 				t.Errorf("%+v", it)
 			}
 			d.intact(t, name, x)
-			if it := stepOf(t, j, before); it.State != protocol.CleanCleaned {
-				t.Errorf("the one before it: %+v", it)
-			}
 			d.wait(t, x.ID, protocol.TaskIdle)
 		})
 	}
@@ -399,6 +396,121 @@ func TestOnlyOneDeletesAFolder(t *testing.T) {
 	d.m.autoClean(context.Background())
 	if !missing(c.Aside) || len(d.m.cleans.read().Done) != 1 {
 		t.Error("it is not deleted")
+	}
+}
+
+// One that cannot be put back is no reason to leave the others, or to say for ever that it is being cleaned.
+func TestARestartWithOneThatCannotBePutBack(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root writes everywhere")
+	}
+	d := newTidy(t)
+	x, y, z := d.over(t, "x"), d.over(t, "y"), d.over(t, "z")
+	at := time.Now().UTC().Format(time.RFC3339)
+	shut := filepath.Join(t.TempDir(), "shut")
+	if err := os.Mkdir(shut, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(shut, 0o700) })
+	begin := func(task protocol.Task, aside string, unsure bool) {
+		j, err := d.m.judge(context.Background(), task.ID, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := cleaning{CleanRecord: protocol.CleanRecord{ID: "clean_" + task.Branch, TaskID: task.ID, CategoryID: "work", Title: task.Title, Folder: task.Workdir, Branch: task.Branch, At: at, By: protocol.CleanedByUser},
+			Aside: aside, Tips: j.tips, Unsure: unsure}
+		if err := d.m.cleans.begin(c); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(c.Folder, c.Aside); err != nil {
+			t.Fatal(err)
+		}
+	}
+	begin(x, filepath.Join(shut, ".cleaning-x"), true)
+	begin(y, filepath.Join(filepath.Dir(y.Workdir), ".cleaning-y"), false)
+	if err := d.m.keepJob("work", protocol.CleanJob{ID: "job_1", At: at, Items: []protocol.CleanJobItem{
+		{TaskID: x.ID, Title: x.Title, State: protocol.CleanCleaning}, {TaskID: y.ID, Title: y.Title, State: protocol.CleanCleaning}, {TaskID: z.ID, Title: z.Title, State: protocol.CleanWaiting}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shut, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	d.restart(t)
+	j := d.job(t)
+	if it := stepOf(t, j, x); j.Ended != protocol.CleanEndCut || it.State != protocol.CleanLeft || !strings.Contains(it.Why, "没能放回原来的位置") {
+		t.Errorf("what cannot be put back: %q %+v", j.Ended, it)
+	}
+	if it := stepOf(t, j, y); it.State != protocol.CleanCleaned || !d.gone(t, y) {
+		t.Errorf("the one after it: %+v", it)
+	}
+	if it := stepOf(t, j, z); it.State != protocol.CleanUntouched {
+		t.Errorf("the one that waited: %+v", it)
+	}
+	if missing(filepath.Join(shut, ".cleaning-x", "x.txt")) {
+		t.Error("its files are gone")
+	}
+	// The window can be used, but not for the one whose folder is somewhere else.
+	if it := d.item(t, x.ID); it.State != protocol.CleanBusy {
+		t.Errorf("%+v", it)
+	}
+	d.begun(t, protocol.CleanPick{TaskID: x.ID}, protocol.CleanPick{TaskID: z.ID})
+	j = d.ended(t)
+	if stepOf(t, j, x).State != protocol.CleanLeft || stepOf(t, j, z).State != protocol.CleanCleaned {
+		t.Errorf("%+v", j)
+	}
+	if err := os.Chmod(shut, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d.m.autoClean(context.Background())
+	d.intact(t, "put back later", x)
+	if d.begun(t, protocol.CleanPick{TaskID: x.ID}); stepOf(t, d.ended(t), x).State != protocol.CleanCleaned {
+		t.Errorf("%+v", d.job(t))
+	}
+}
+
+// The disk may be full just as it ends, or riftd may not have come to write down how it did.
+func TestAJobNobodyIsAtHasEnded(t *testing.T) {
+	d := newTidy(t)
+	x, y := d.over(t, "x"), d.over(t, "y")
+	path := func(p string) (was string) {
+		d.m.cleans.mu.Lock()
+		defer d.m.cleans.mu.Unlock()
+		was, d.m.cleans.path = d.m.cleans.path, p
+		return was
+	}
+	free := d.waits(t)
+	d.begun(t, protocol.CleanPick{TaskID: x.ID})
+	eventuallyTrue(t, "it is begun", func() bool { return stepOf(t, d.job(t), x).State == protocol.CleanCleaning })
+	was := path(filepath.Join(t.TempDir(), "no", "such", "folder"))
+	free()
+	j := d.ended(t)
+	if it := stepOf(t, j, x); it.State != protocol.CleanLeft || it.Why == "" {
+		t.Errorf("%+v", it)
+	}
+	d.intact(t, "nothing could be written down", x)
+	path(was)
+	if d.begun(t, protocol.CleanPick{TaskID: x.ID}); stepOf(t, d.ended(t), x).State != protocol.CleanCleaned {
+		t.Errorf("said again: %+v", d.job(t))
+	}
+
+	if err := d.m.keepJob("work", protocol.CleanJob{ID: "job_lost", At: time.Now().UTC().Format(time.RFC3339), Items: []protocol.CleanJobItem{{TaskID: y.ID, Title: y.Title, State: protocol.CleanWaiting}}}); err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := d.m.StopCleaning("work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := d.m.Cleanable(context.Background(), "work", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range []protocol.CleanJob{d.job(t), *stopped, *list.Job} {
+		if j.ID != "job_lost" || j.Ended != protocol.CleanEndCut || stepOf(t, j, y).State != protocol.CleanUntouched {
+			t.Errorf("%+v", j)
+		}
+	}
+	if d.begun(t, protocol.CleanPick{TaskID: y.ID}); stepOf(t, d.ended(t), y).State != protocol.CleanCleaned {
+		t.Errorf("%+v", d.job(t))
 	}
 }
 

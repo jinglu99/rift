@@ -60,6 +60,9 @@ func (m *Manager) blockedBy(ctx context.Context, n *gitNotes, snap protocol.Task
 	}
 	switch fi, err := os.Lstat(snap.Workdir); {
 	case folderGone(snap.Workdir):
+		if m.setAsideBefore(snap.ID) {
+			return "上次清到一半，它的文件夹还没放回原来的位置，先不动", nil
+		}
 		return "", nil
 	case errors.Is(err, fs.ErrNotExist):
 		return folderAway, nil

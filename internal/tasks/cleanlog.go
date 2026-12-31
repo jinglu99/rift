@@ -106,6 +106,13 @@ func (f cleanFile) copied() cleanFile {
 	return cleanFile{Doing: slices.Clone(f.Doing), Done: slices.Clone(f.Done), Back: slices.Clone(f.Back), Jobs: slices.Clone(f.Jobs)}
 }
 
+// setAsideBefore is whether a cleaning of the task has moved its folder away and has not come to its end.
+func (m *Manager) setAsideBefore(task string) bool {
+	return m.cleans != nil && slices.ContainsFunc(m.cleans.read().Doing, func(c cleaning) bool {
+		return c.TaskID == task && c.Aside != "" && !missing(c.Aside)
+	})
+}
+
 func (l *cleanLog) begin(c cleaning) error {
 	return l.change(func(f *cleanFile) { f.Doing = append(f.Doing, c) })
 }
@@ -137,9 +144,10 @@ func (l *cleanLog) done(c cleaning) error {
 		// Its files may have been deleted only after a restart.
 		for i := range f.Jobs {
 			for k, it := range f.Jobs[i].Items {
-				if it.TaskID == c.TaskID && it.State == protocol.CleanCleaned && it.Bytes == 0 && c.Bytes > 0 {
+				if f.Jobs[i].Ended != "" && c.of(it.TaskID, f.Jobs[i].At) && (it.State != protocol.CleanCleaned || it.Bytes == 0) {
 					f.Jobs[i].Items = slices.Clone(f.Jobs[i].Items)
-					f.Jobs[i].Items[k].Bytes = c.Bytes
+					it.State, it.Why, it.Bytes = protocol.CleanCleaned, "", c.Bytes
+					f.Jobs[i].Items[k] = it
 				}
 			}
 		}

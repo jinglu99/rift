@@ -801,9 +801,12 @@ func (m *Manager) goOnCleaning(ctx context.Context) error {
 		return nil
 	}
 	for _, c := range m.cleans.read().Doing {
-		c, ok, err := m.carryOn(ctx, c.ID)
+		id, task := c.ID, c.TaskID
+		c, ok, err := m.carryOn(ctx, id)
 		if err != nil {
-			return err
+			// It is tried again later, and is no reason to leave the others.
+			log.Printf("task %s: go on cleaning it: %v", task, err)
+			continue
 		}
 		if ok {
 			m.cleanWG.Go(func() { m.throwAway(&c) })

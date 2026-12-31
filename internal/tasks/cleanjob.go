@@ -20,6 +20,8 @@ const (
 	leftCut     = "Rift 重启了，还没轮到它，没有动"
 	leftBack    = "刚要清它时 Rift 重启了，没有清，文件都在"
 	leftMoved   = "你勾了以后它又有了动静，先留着"
+	leftAside   = "没清成：文件都在，但没能放回原来的位置。Rift 会再试，现在的位置写在 Rift 的日志里"
+	leftHalf    = "清到一半出了错，Rift 会接着清完"
 	leftGone    = "它不在已结束的任务里了，看一下最新的再清"
 
 	// holdUpdate is how long an update that installs itself waits for the next task to be cleaned: past that it is stuck.
@@ -30,6 +32,8 @@ const (
 type jobs struct {
 	mu sync.Mutex
 	on map[string]*cleaningJob
+	// over are those whose end could not be written down.
+	over map[string]protocol.CleanJob
 	// deleting are the records whose files are being deleted.
 	deleting sync.Map
 }
@@ -122,6 +126,7 @@ func (m *Manager) CleanLater(ctx context.Context, category string, picks []proto
 		s.on = map[string]*cleaningJob{}
 	}
 	s.on[category] = next
+	delete(s.over, category)
 	m.cloneWG.Go(func() { m.cleanJob(m.cloneCtx, category, next) })
 	return m.jobNow(next), nil
 }
@@ -148,10 +153,14 @@ func (m *Manager) cleanJob(ctx context.Context, category string, j *cleaningJob)
 			}
 			j.job.EndedAt = m.now().UTC().Format(time.RFC3339)
 			delete(s.on, category)
+			over := m.jobNow(j)
 			if err := m.keepJob(category, j.job); err != nil {
 				log.Printf("category %s: note what was cleaned: %v", category, err)
+				if s.over == nil {
+					s.over = map[string]protocol.CleanJob{}
+				}
+				s.over[category] = over
 			}
-			over := m.jobNow(j)
 			s.mu.Unlock()
 			m.tellJob(ctx, category, over)
 			return
@@ -248,17 +257,69 @@ func (m *Manager) StopCleaning(category string) (*protocol.CleanJob, error) {
 	return m.CleanJob(category)
 }
 
-// CleanJob is what the user had cleaned last, or is having cleaned; nil when there was nothing yet.
+// CleanJob is what the user had cleaned last, or is having cleaned; nil when there was nothing yet. One that nobody is at
+// has ended, whatever is written down: a window that waited for its end could not be used any more.
 func (m *Manager) CleanJob(category string) (*protocol.CleanJob, error) {
 	if err := m.cleanFor(category); err != nil {
 		return nil, err
 	}
-	for _, j := range m.cleans.read().Jobs {
+	s := &m.jobs
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if j := s.on[category]; j != nil {
+		now := m.jobNow(j)
+		return &now, nil
+	}
+	if j, ok := s.over[category]; ok {
+		return &j, nil
+	}
+	kept := m.cleans.read()
+	for _, j := range kept.Jobs {
 		if j.CategoryID == category {
+			m.endCut(&j.CleanJob, kept)
 			return &j.CleanJob, nil
 		}
 	}
 	return nil, nil
+}
+
+// endCut ends j if it has not, by what is written down of its tasks.
+func (m *Manager) endCut(j *protocol.CleanJob, f cleanFile) bool {
+	if j.Ended != "" {
+		return false
+	}
+	j.Items = slices.Clone(j.Items)
+	for k := range j.Items {
+		it := &j.Items[k]
+		if it.State != protocol.CleanCleaning {
+			continue
+		}
+		it.State, it.Why = protocol.CleanLeft, leftBack
+		for _, c := range f.Doing {
+			switch {
+			case !c.of(it.TaskID, j.At):
+			case c.Unsure:
+				it.Why = leftAside
+			case !c.Put:
+				it.Why = leftHalf
+			default:
+				it.State, it.Why, it.Bytes = protocol.CleanCleaned, "", c.Bytes
+			}
+		}
+		for _, c := range f.Done {
+			if c.of(it.TaskID, j.At) {
+				it.State, it.Why, it.Bytes = protocol.CleanCleaned, "", c.Bytes
+			}
+		}
+	}
+	leave(j, leftCut)
+	j.Ended, j.EndedAt = protocol.CleanEndCut, m.now().UTC().Format(time.RFC3339)
+	return true
+}
+
+// of is whether c is what came of the user's picking task in a job that began at.
+func (c cleaning) of(task, at string) bool {
+	return c.TaskID == task && c.By == protocol.CleanedByUser && c.RestoredAt == "" && !before(c.At, at)
 }
 
 // endJobs tells what became of the jobs riftd was at as it stopped, once what had begun is finished or taken back.
@@ -269,26 +330,9 @@ func (m *Manager) endJobs() (cut []keptJob, err error) {
 	}
 	err = m.cleans.change(func(f *cleanFile) {
 		for i := range f.Jobs {
-			j := &f.Jobs[i]
-			if j.Ended != "" {
-				continue
+			if m.endCut(&f.Jobs[i].CleanJob, *f) {
+				cut = append(cut, f.Jobs[i])
 			}
-			j.Items = slices.Clone(j.Items)
-			for k := range j.Items {
-				it := &j.Items[k]
-				if it.State != protocol.CleanCleaning {
-					continue
-				}
-				it.State, it.Why = protocol.CleanLeft, leftBack
-				for _, c := range slices.Concat(f.Doing, f.Done) {
-					if c.TaskID == it.TaskID && c.By == protocol.CleanedByUser && c.RestoredAt == "" && !before(c.At, j.At) {
-						it.State, it.Why, it.Bytes = protocol.CleanCleaned, "", c.Bytes
-					}
-				}
-			}
-			leave(&j.CleanJob, leftCut)
-			j.Ended, j.EndedAt = protocol.CleanEndCut, m.now().UTC().Format(time.RFC3339)
-			cut = append(cut, *j)
 		}
 	})
 	return cut, err
