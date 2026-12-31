@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>电脑：核对到一半</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/boss.css">
+<link rel="stylesheet" href="./css/new.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 760px; height: 1130px; margin: 0; overflow: hidden; }
+.ring{display:inline-block;flex:0 0 auto;box-sizing:border-box;width:12px;height:12px;border:2px solid var(--color-separator);border-top-color:var(--color-ink-2);border-radius:50%}
+.ckbar{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 14px;border-radius:10px;background:var(--color-code);color:var(--color-ink-2);font:400 13px/20px var(--font-sans)}
+.ckbar b{font-weight:600;color:var(--color-ink)}
+.clean-r.wait b{color:var(--color-ink-2);font-weight:500}
+.clean-r small.ck{display:flex;align-items:center;gap:7px}
+.grp>.gr.rest{border-radius:0;min-height:0;padding-top:10px;padding-bottom:10px;color:var(--color-ink-3);font:400 12px/18px var(--font-sans);padding-left:44px}
+.phone .grp>.gr.rest{border-radius:0;min-height:0;padding-top:10px;padding-bottom:10px;font-size:13px}.phone .clean-f{flex-wrap:wrap}.phone .clean-f>.grow{flex:1 0 100%}.phone .clean-f .btn{min-height:44px}.phone .clean-f .primary{flex:1;justify-content:center;text-align:center}
+</style>
+</helmet>
+<div class="scr" style="--zoom:1;width:760px;height:1130px"><div class="dialog clean"><header class="clean-h"><div class="dialog-title grow">清理小北派出去的任务</div><div class="pv-seg"><button class="on">已结束的</button><button>清理记录</button></div><button class="ibtn icon" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header><div class="clean-b"><p class="clean-p">清理后会话进“已归档”，随时能找回；它单独的文件夹和已经合并的分支会删掉。任务板上的记录不动。</p><div class="ckbar" role="status"><i class="ring"></i><span><b>还在核对 12 个</b>，已经看完 47 个。看完的可以先清，不用等。</span></div><section><div class="gh">可以放心清 <small>31 个</small><span class="gh-v">代码都合并了，没有落下的改动</span><button class="clean-all">都不选</button></div><div class="grp"><div class="gr clean-r"><label><input type="checkbox" checked><span class="grow"><b>登录页能记住账号</b><small>web-app · 办公 Mac · 2 小时前结束 · 约 1.9 GB</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr clean-r"><label><input type="checkbox" checked><span class="grow"><b>修好图片上传到一半就停</b><small>web-app · 办公 Mac · 5 小时前结束 · 大小还在算</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr clean-r"><label><input type="checkbox" checked><span class="grow"><b>把首页的字调大一号</b><small>web-app · 开发机 · 1 天前结束 · 约 830 MB</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr rest">还有 28 个</div></div></section><section><div class="gh">不会丢东西，但事情可能还没完 <small>9 个</small><span class="gh-v">要清就自己勾上</span><button class="clean-all">全选</button></div><div class="grp"><div class="gr clean-r"><label><input type="checkbox"><span class="grow"><b>换掉旧的通知接口</b><small>web-app · 办公 Mac · 1 天前结束 · 约 1.1 GB</small><small class="why">你还没在任务板上点“没问题”</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr rest">还有 8 个</div></div></section><section><div class="gh">还有没合并或没提交的改动 <small>7 个</small><span class="gh-v">勾之前先看清楚会丢什么</span></div><div class="grp"><div class="gr clean-r"><label><input type="checkbox"><span class="grow"><b>试一下新的图表</b><small>web-app · 办公 Mac · 2 天前结束 · 约 2.4 GB</small><small class="lost">会找不回来：没提交的新文件 2 个：chart.tsx、数据.csv</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr rest">还有 6 个</div></div></section><section><div class="gh">还在核对 <small>12 个</small><span class="gh-v">看完才能勾</span></div><div class="grp"><div class="gr clean-r wait"><label><input type="checkbox" disabled><span class="grow"><b>整理设置页的分组</b><small>web-app · 办公 Mac · 3 天前结束</small><small class="why ck"><i class="ring"></i>正在看有没有落下的改动</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr clean-r wait"><label><input type="checkbox" disabled><span class="grow"><b>搜索结果按时间排</b><small>web-app · 办公 Mac · 3 天前结束</small><small class="why ck"><i class="ring"></i>正在看有没有落下的改动</small></span></label><button class="btn ghost sm">看会话</button></div><div class="gr rest">还有 10 个</div></div></section><div class="gh-note">旧电脑 还没回应，它上面的等它答了再列出来。</div></div><footer class="clean-f"><span class="grow">已选 31 个，能腾出约 42 GB，还有 5 个的大小在算</span><button class="btn ghost">取消</button><button class="btn primary">清理 31 个</button></footer></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 760, "height": 1130}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
