@@ -776,6 +776,21 @@ func TestNamingOneIsNoWordOnAnother(t *testing.T) {
 	}
 }
 
+// What nobody ever worked on has no result the boss heard of: that it was on the board is all there is to know it by.
+func TestNamingWhatOnlyWasPutDown(t *testing.T) {
+	for _, to := range []protocol.TodoState{protocol.TodoDone, protocol.TodoDropped} {
+		c := newCleared(t)
+		pay := c.next(t, c.app, "付款页改版", protocol.TodoChange{})
+		if _, err := c.m.ChangeTodo(context.Background(), pay.ID, turned(to)); err != nil {
+			t.Fatal(err)
+		}
+		login := c.answered(t, "查一下", "登录页改版", "app")
+		c.stands(t, login.ID, protocol.ColumnYou, protocol.WaitTest)
+		c.bids(t, "付款页可以了")
+		c.refuses(t, login.ID, protocol.TodoDone, "付款页可以了", "另一件")
+	}
+}
+
 // Whatever else is said, what was not taken for a yes before is none because the other thing is over by now.
 func TestWhatIsOverMakesNothingAYes(t *testing.T) {
 	for _, c := range []struct{ words, said string }{
