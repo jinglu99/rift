@@ -2861,7 +2861,7 @@
       "y": 29618,
       "w": 760,
       "h": 954,
-      "title": "清理窗口：没合并的分支每次都从「留下」开始",
+      "title": "清理窗口：一打开就列出来，边核对边补；没核对完的不能勾",
       "page": "settings"
     },
     "clean-branch.dc.html": {
@@ -3863,6 +3863,14 @@
       "h": 720,
       "title": "选好的设备或总管离线，留在原处说一声",
       "page": "desktop"
+    },
+    "clean-going.dc.html": {
+      "x": 3160,
+      "y": 29618,
+      "w": 760,
+      "h": 640,
+      "title": "正在清理：能关掉窗口，能停下，总管对话右上角也看得到",
+      "page": "settings"
     }
   },
   "order": [
@@ -4220,6 +4228,7 @@
     "clean-ask-idle.dc.html",
     "clean-ask-match.dc.html",
     "clean-window.dc.html",
+    "clean-going.dc.html",
     "clean-branch.dc.html",
     "clean-sure.dc.html",
     "clean-records.dc.html",
@@ -5114,9 +5123,9 @@
       "kind": "section",
       "x": -40,
       "y": 29000,
-      "w": 3360,
+      "w": 4000,
       "h": 1612,
-      "name": "总管：清理规则可以自己改、清理窗口（决策 0222、0241）",
+      "name": "总管：清理规则可以自己改、清理窗口（决策 0222、0241、0289）",
       "page": "settings"
     },
     "report-m": {
