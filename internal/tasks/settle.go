@@ -153,6 +153,11 @@ func (m *Manager) settleOne(ctx context.Context, from protocol.Task, me kin, req
 	if !d.Info.Settles {
 		return n, &UserError{"这件事在「" + d.Info.Name + "」上，那里的 Rift 是旧版，不能替用户收走。请用户在任务板上点一下，或者更新那台设备上的 Rift"}
 	}
+	said := letters(*ch.Said)
+	if _, clears := (spoken{message: said, words: said}).clears(from.Title); clears && !d.Info.ClearsTodos {
+		// It does not even say whether it asks about another thing.
+		return n, tooOldToClear(d)
+	}
 	call := func(c protocol.HubCall) (protocol.HubAnswer, error) {
 		ctx, cancel := context.WithTimeout(ctx, doWait)
 		defer cancel()
@@ -170,7 +175,7 @@ func (m *Manager) settleOne(ctx context.Context, from protocol.Task, me kin, req
 	}
 	if words.Clears != "" && !d.Info.ClearsTodos {
 		// It would take it for a word about this very thing.
-		return n, &UserError{"这件事在「" + d.Info.Name + "」上，那里的 Rift 是旧版，不能跟着任务板一起清。请用户点一下，或者更新那台设备上的 Rift"}
+		return n, tooOldToClear(d)
 	}
 	words.DeviceID = m.self()
 	ans, err := call(protocol.HubCall{ID: "call_" + randHex(12), Request: req, Words: &words})
@@ -185,6 +190,10 @@ func (m *Manager) settleOne(ctx context.Context, from protocol.Task, me kin, req
 	words.DeviceID = ""
 	n.DeviceID, n.Title, n.Words = d.Info.DeviceID, orElse(ans.Title, there.Title), words
 	return settledAs(n, there.ReplaceAsk), nil
+}
+
+func tooOldToClear(d protocol.Device) error {
+	return &UserError{"这件事在「" + d.Info.Name + "」上，那里的 Rift 是旧版，不能跟着任务板一起清。请用户点一下，或者更新那台设备上的 Rift"}
 }
 
 // settledAs is n as it is told: something the board was cleared of because of another thing is not done, but replaced.

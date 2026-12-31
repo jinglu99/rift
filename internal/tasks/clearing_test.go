@@ -635,7 +635,17 @@ func TestClearingWhatAnotherDeviceKeeps(t *testing.T) {
 	if err := a.settles(t, x.ID, protocol.TodoDone, tidyUp); !isUserError(err) || !strings.Contains(err.Error(), "旧版") {
 		t.Errorf("an older one: %v", err)
 	}
+	// A yes to clearing what the boss named is the same to it.
+	a.happens(t, protocol.Event{Type: protocol.EventAssistantText, Text: "「发布前检查」和「发布新版本」重复，要收掉吗？"})
+	a.bids(t, "可以")
+	if err := a.settles(t, x.ID, protocol.TodoDone, "可以"); !isUserError(err) {
+		t.Errorf("an older one, by a yes: %v", err)
+	}
+	if now := b.todo(t, x.ID); now.State != protocol.TodoNext || now.ReplaceAsk == nil {
+		t.Errorf("%+v", now)
+	}
 	l.set(l.cluttered, "box", false)
+	a.bids(t, tidyUp)
 	text, err := a.clears(tidyUp, x.ID, y.ID, major.ID)
 	if err != nil || !strings.Contains(text, "收走 2 件") || !strings.Contains(text, "重大的") {
 		t.Fatalf("%s %v", text, err)
