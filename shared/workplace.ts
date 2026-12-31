@@ -46,15 +46,20 @@ export const kindOf = (task: DeviceTask, git: TaskGit | null): string =>
       ? '单独的文件夹'
       : '项目主文件夹';
 
+// A conversation loses its folder when it is archived; of others it only shows once they are opened.
+const isGone = (t: DeviceTask) => !!t.chat && !!t.archived;
+
 const aboutOf = (task: DeviceTask, git: TaskGit | null, project: string) =>
-  task.chat
-    ? '这段对话自己的文件夹，不属于哪个项目。'
-    : task.worktree_of
-      ? `从 ${project} 另外拿出来的一份。改动先留在这里，合并后才进 ${project}。`
-      : // The user made it one themselves: there is nothing it was taken from that Rift knows of.
-        git?.worktree
-        ? `${project} 本来就是另外拿出来的一份，直接改的就是它。`
-        : `直接改的就是 ${project} 本身，没有另外留一份。`;
+  isGone(task)
+    ? `${goneText}，归档时一起删掉的。`
+    : task.chat
+      ? '这段对话自己的文件夹，不属于哪个项目。'
+      : task.worktree_of
+        ? `从 ${project} 另外拿出来的一份。改动先留在这里，合并后才进 ${project}。`
+        : // The user made it one themselves: there is nothing it was taken from that Rift knows of.
+          git?.worktree
+          ? `${project} 本来就是另外拿出来的一份，直接改的就是它。`
+          : `直接改的就是 ${project} 本身，没有另外留一份。`;
 
 export function workplace(p: {
   task: DeviceTask;
@@ -72,7 +77,11 @@ export function workplace(p: {
 }): Workplace {
   const { task, git, online, phone } = p;
   const off = (what: string) =>
-    online ? {} : { why: phone ? `设备离线，连上后才能${what}` : '设备离线' };
+    isGone(task)
+      ? { why: goneText }
+      : online
+        ? {}
+        : { why: phone ? `设备离线，连上后才能${what}` : '设备离线' };
   // The terminal is for the device's owner only; riftd refuses anybody else.
   const own = !task.created_by || task.created_by === p.me;
   return {
@@ -97,7 +106,7 @@ export function workplace(p: {
     about: aboutOf(task, git, p.project),
     path: task.workdir,
     acts: [
-      ...(p.here
+      ...(p.here && !isGone(task)
         ? [{ act: 'finder', label: '在访达中打开', icon: 'folder' } as const]
         : []),
       {
