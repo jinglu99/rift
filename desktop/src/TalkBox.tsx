@@ -3,12 +3,7 @@ import type { Boss } from '../../shared/bosses';
 import { canSendMessage, hasUploading } from '../../shared/attachments';
 import { type Asked, unheard, unsentFiles } from '../../shared/newaway';
 import { joinMessage, messageProblem } from '../../shared/pasted';
-import {
-  labelsOf,
-  type Offer,
-  TOO_MANY_PROJECTS,
-  withProject,
-} from '../../shared/projectref';
+import { labelsOf, type Offer, referTo } from '../../shared/projectref';
 import type { Quote } from '../../shared/quote';
 import { type DraftFiles, DraftStrip } from './AttachmentViews';
 import { Icon } from './Icon';
@@ -63,10 +58,11 @@ export function TalkBox(props: {
     setText: props.onText,
     input: ref,
     onRefer: (o, some) => {
-      const next = withProject(quotes, o, some, new Date());
-      setError(next ? '' : TOO_MANY_PROJECTS);
-      if (next) props.onQuotes(next.quotes);
-      return next?.label ?? null;
+      const got = referTo(quotes, o, some);
+      setError(got.problem);
+      if (got.problem) return null;
+      props.onQuotes(got.quotes);
+      return got.label;
     },
   });
 

@@ -70,6 +70,7 @@ function useRoom() {
       const head = under.closest('.main')?.querySelector('.head');
       const from = head?.getBoundingClientRect().bottom ?? 0;
       const room = under.getBoundingClientRect().top - from - 14;
+      el.classList.toggle('low', room < 260);
       el.style.maxHeight = `${Math.max(160, Math.min(440, room))}px`;
     };
     fit();
