@@ -50,7 +50,7 @@ import {
 } from '../../shared/cleanjob';
 import type { CleanJob, CleanJobItem, CleanList } from '../../shared/types';
 import { loadOut, saveOut } from './cleanout';
-import { setTold, useCleanJobs, wasTold } from './cleanjobs';
+import { cleansLater, setTold, useCleanJobs, wasTold } from './cleanjobs';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { Segmented, SettingRow } from './SettingRow';
@@ -314,8 +314,7 @@ export function Cleanup(props: {
     for (const at of new Set(chosen.map((r) => r.own.at))) {
       const rows = chosen.filter((r) => r.own.at === at);
       const own = rows[0]!.own;
-      // Only a device that answers bit by bit goes on by itself.
-      if (!since.current.has(at)) {
+      if (!cleansLater(own)) {
         older.push({ own, rows });
         continue;
       }

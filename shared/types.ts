@@ -813,7 +813,7 @@ export type Info = {
   tells_work?: boolean;
   // One message takes the place of those its sender wrote before that were not seen yet (decision 0291).
   merges?: boolean;
-  // It shows in its boss's conversation what was cleaned on another device.
+  // It cleans in the background, and shows in its boss's conversation what was cleaned on another device.
   hears_cleaned?: boolean;
   hub?: boolean;
 };
@@ -1486,6 +1486,8 @@ export type CleanRequest = {
   tasks: CleanPick[];
   // Answered at once with a job; an older device answers when all are cleaned.
   background?: boolean;
+  // Leaves what is being cleaned and has not had its turn.
+  stop?: boolean;
 };
 
 export type CleanOutcome = {
