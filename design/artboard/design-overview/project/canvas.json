@@ -3847,6 +3847,22 @@
       "h": 1010,
       "title": "任务页、任务和单独聊、任务板",
       "page": "mobile"
+    },
+    "gone-phone.dc.html": {
+      "x": 0,
+      "y": 32553,
+      "w": 1298,
+      "h": 960,
+      "title": "选好的设备或总管离线，留在原处说一声；正在打字时只留一行",
+      "page": "mobile"
+    },
+    "gone-desktop.dc.html": {
+      "x": 0,
+      "y": 53634,
+      "w": 1816,
+      "h": 720,
+      "title": "选好的设备或总管离线，留在原处说一声",
+      "page": "desktop"
     }
   },
   "order": [
@@ -4326,7 +4342,9 @@
     "waits-d-task.dc.html",
     "waits-d-cases.dc.html",
     "waits-d-board.dc.html",
-    "waits-p-all.dc.html"
+    "waits-p-all.dc.html",
+    "gone-phone.dc.html",
+    "gone-desktop.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -5370,6 +5388,24 @@
       "h": 1090,
       "name": "写明在等什么、等了多久（决策 0282）",
       "page": "mobile"
+    },
+    "g-gone-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 32513,
+      "w": 1378,
+      "h": 1040,
+      "name": "新建：选好的设备或总管离线了（决策 0286）",
+      "page": "mobile"
+    },
+    "g-gone-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 53594,
+      "w": 1896,
+      "h": 800,
+      "name": "新建：选好的设备或总管离线了（决策 0286）",
+      "page": "desktop"
     }
   },
   "designSystems": []
