@@ -1,0 +1,82 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-31T06:00:00Z"
+ },
+ "title": "新建时选好的设备离线了",
+ "launch": {
+  "view": "canvas",
+  "page": "desk"
+ },
+ "pages": [
+  {
+   "id": "desk",
+   "name": "电脑"
+  },
+  {
+   "id": "phone",
+   "name": "手机"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1816,
+   "h": 720,
+   "title": "推荐（电脑）：选好的留在原处，写明离线了",
+   "page": "desk"
+  },
+  "d-now.dc.html": {
+   "x": 0,
+   "y": 840,
+   "w": 1816,
+   "h": 640,
+   "title": "现在（电脑）：悄悄换掉，附件没了",
+   "page": "desk"
+  },
+  "d-more.dc.html": {
+   "x": 1896,
+   "y": 0,
+   "w": 1216,
+   "h": 800,
+   "title": "其他几种情况怎么说",
+   "page": "desk"
+  },
+  "d-alt.dc.html": {
+   "x": 1896,
+   "y": 920,
+   "w": 924,
+   "h": 660,
+   "title": "没推荐：照旧自动换，但说一声",
+   "page": "desk"
+  },
+  "p-rec.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1298,
+   "h": 960,
+   "title": "推荐（手机）：选好的留在原处，写明离线了",
+   "page": "phone"
+  },
+  "p-now.dc.html": {
+   "x": 1378,
+   "y": 0,
+   "w": 1298,
+   "h": 960,
+   "title": "现在（手机）：悄悄换掉",
+   "page": "phone"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "d-now.dc.html",
+  "d-more.dc.html",
+  "d-alt.dc.html",
+  "p-rec.dc.html",
+  "p-now.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}
