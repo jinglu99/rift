@@ -904,6 +904,13 @@
 .gr.clean-rest {
   min-height: 0;
 }
+.clean-h > .dialog-title {
+  flex: 1 1 130px;
+}
+.clean-came + .grp,
+.clean-came + .clean-none {
+  margin-top: 14px;
+}
 .clean-came p {
   margin: 4px 0 0;
   color: var(--color-ink-2);
@@ -1028,7 +1035,7 @@
   .clean-bar.job > .btn {
     min-height: 44px;
   }
-  .hbtn.cleaning > .long {
+  .hbtn.cleaning .long {
     display: none;
   }
 }

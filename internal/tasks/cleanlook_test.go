@@ -285,8 +285,11 @@ func TestSixtyToClean(t *testing.T) {
 	writeFile(t, filepath.Join(d.app, ".gitignore"), "node_modules/\n/bin/\n")
 	d.git(t, d.app, "add", "-A")
 	d.git(t, d.app, "commit", "-qm", "忽略")
+	var all []protocol.Task
 	for i := range 60 {
-		x := d.over(t, fmt.Sprintf("x%d", i))
+		all = append(all, d.over(t, fmt.Sprintf("x%d", i)))
+	}
+	for i, x := range all {
 		for k := range deps {
 			p := filepath.Join(x.Workdir, "node_modules", fmt.Sprintf("p%d", k/10), fmt.Sprintf("f%d.js", k))
 			if k%10 == 0 {
