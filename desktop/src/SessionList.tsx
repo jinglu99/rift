@@ -4,6 +4,7 @@ import { moreText } from '../../shared/bosswork';
 import { relativeTime } from '../../shared/format';
 import { unreadText } from '../../shared/seen';
 import {
+  type Given,
   isPinned,
   type Row,
   rowNote,
@@ -22,9 +23,12 @@ export const Unchecked = createContext<ReadonlySet<string>>(new Set());
 export function StatusIcon({
   task,
   offline,
+  yours,
 }: {
   task: DeviceTask;
   offline?: boolean;
+  // It is at rest, but there to be looked at.
+  yours?: boolean;
 }) {
   // What it was doing when last seen is not news any more.
   const background = onlyBackground(task);
@@ -44,7 +48,7 @@ export function StatusIcon({
         <WaitIcon />
       </span>
     );
-  switch (task.status) {
+  switch (yours && task.status === 'idle' ? 'waiting' : task.status) {
     case 'waiting':
       return (
         <span className="ic">
@@ -150,10 +154,24 @@ export function RowNotes({
   const t = row.task;
   const wait = waitNow(t, () => !row.offline);
   const sub =
-    note ?? (wait ? <Waited wait={wait} /> : rowNote(t, c.me, row.offline));
+    note ??
+    (wait ? (
+      <Waited wait={wait} />
+    ) : row.brief && t.status === 'running' ? (
+      ''
+    ) : (
+      rowNote(t, c.me, row.offline)
+    ));
   let parts: [string, ReactNode][] = [];
-  if (row.project !== undefined) parts.push(['project', row.project]);
-  if (row.device !== undefined)
+  const place = [
+    row.project,
+    row.device === undefined ? undefined : c.deviceName(row.device),
+  ].filter(Boolean);
+  // One text, which is cut as a whole where there is no room for it.
+  if (row.brief && place.length) parts.push(['place', place.join(' · ')]);
+  if (row.project !== undefined && !row.brief)
+    parts.push(['project', row.project]);
+  if (row.device !== undefined && !row.brief)
     parts.push([
       'device',
       <DeviceTag
@@ -161,7 +179,7 @@ export function RowNotes({
         online={c.deviceOnline(row.device)}
       />,
     ]);
-  if (t.branch)
+  if (t.branch && !row.brief)
     parts.push([
       'branch',
       <span className="t-branch" title={`分支 ${t.branch}`}>
@@ -169,7 +187,7 @@ export function RowNotes({
         {t.branch}
       </span>,
     ]);
-  if (row.boss)
+  if (row.boss && !row.brief)
     parts.push([
       'boss',
       <span className="bosstag" title={`${row.boss}派出的`}>
@@ -184,9 +202,9 @@ export function RowNotes({
   if (c.deleting.has(t.key)) parts = [['sub', '正在删除…']];
   if (parts.length === 0) return null;
   const line = (list: [string, ReactNode][]) => (
-    <span className="s">
+    <span className={`s${row.brief ? ' brief' : ''}`}>
       {list.map(([key, part], i) => (
-        <span key={key} className="sp">
+        <span key={key} className={`sp${key === 'sub' ? ' how' : ''}`}>
           {i > 0 && <span className="sep"> · </span>}
           {part}
         </span>
@@ -207,9 +225,12 @@ export function RowNotes({
 export function SessionRow({
   row,
   note,
+  yours,
   c,
 }: {
   row: Row;
+  // The board has it wait for the user, whatever its own state is.
+  yours?: boolean;
   // Said instead of its state.
   note?: ReactNode;
   c: RowContext;
@@ -229,7 +250,8 @@ export function SessionRow({
       </div>
     );
   const finished =
-    (t.status === 'idle' && !onlyBackground(t)) || t.status === 'interrupted';
+    (t.status === 'idle' && !yours && !onlyBackground(t)) ||
+    t.status === 'interrupted';
   const from = c.forkedFrom(t);
   const going = c.deleting.has(t.key);
   return (
@@ -242,7 +264,7 @@ export function SessionRow({
         c.onMenu(t, e.clientX, e.clientY);
       }}
     >
-      <StatusIcon task={t} offline={row.offline} />
+      <StatusIcon task={t} offline={row.offline} yours={yours} />
       <div style={{ minWidth: 0 }}>
         <div className="t">
           {from !== undefined && (
@@ -341,6 +363,8 @@ export function SectionRows(props: {
   expanded: boolean;
   onExpand: () => void;
   c: RowContext;
+  // Stands below them.
+  children?: ReactNode;
 }) {
   const { section: s } = props;
   return (
@@ -359,6 +383,80 @@ export function SectionRows(props: {
             收起
           </button>
         )
+      )}
+      {props.children}
+    </>
+  );
+}
+
+// GivenRows is the one line of a group for what bosses gave away in it, which opens in place (decision 0293).
+export function GivenRows(props: {
+  given: Given;
+  // From givenLine.
+  line: { text: string; failed: string; yours: boolean };
+  open: boolean;
+  onToggle: () => void;
+  // All of them show, and not only the first.
+  expanded: boolean;
+  onExpand: () => void;
+  // What a row says instead of its state, and whether it waits for the user.
+  note: (t: DeviceTask) => string | undefined;
+  yours: (t: DeviceTask) => boolean;
+  c: RowContext;
+}) {
+  const { given: g, line, open, c } = props;
+  const here = g.tasks.some((t) => t.key === c.selected);
+  return (
+    <>
+      <button
+        className={`given${here && !open ? ' here' : ''}`}
+        aria-expanded={open}
+        onClick={props.onToggle}
+      >
+        <span className="ic">
+          <Icon name="bot" size={14} />
+        </span>
+        <span>
+          {line.text}
+          {line.failed && (
+            <>
+              {' · '}
+              <span className="er">{line.failed}</span>
+            </>
+          )}
+        </span>
+        {line.yours ? (
+          <i className="aw" role="img" aria-label="有等你的" />
+        ) : (
+          g.unseen && !open && <UnseenDot />
+        )}
+        <span className="chev">
+          <Icon name="chevron" size={12} />
+        </span>
+      </button>
+      {open && (
+        <div className="given-in">
+          {g.rows.map((r) => (
+            <SessionRow
+              key={r.task.key}
+              row={r}
+              note={props.note(r.task)}
+              yours={props.yours(r.task)}
+              c={c}
+            />
+          ))}
+          {g.more > 0 ? (
+            <button className="rest" onClick={props.onExpand}>
+              {moreText(g.more, '件')}
+            </button>
+          ) : (
+            props.expanded && (
+              <button className="rest" onClick={props.onExpand}>
+                收起
+              </button>
+            )
+          )}
+        </div>
       )}
     </>
   );

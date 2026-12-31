@@ -615,6 +615,13 @@ export const taskGroup = (page: Page, name: string) =>
     .getByRole('navigation', { name: '任务' })
     .getByRole('region', { name, exact: true });
 
+// turnTo shows one of the two pages of the sidebar, which are there once there is a boss.
+export const turnTo = (page: Page, name: '任务' | '总管') =>
+  page
+    .getByRole('tablist', { name: '任务和总管' })
+    .getByRole('tab', { name: new RegExp(`^${name}`) })
+    .click();
+
 // openProjectMenu opens the menu of a project's group, whose buttons only show under the mouse.
 export async function openProjectMenu(page: Page, name: string) {
   const group = taskGroup(page, name);

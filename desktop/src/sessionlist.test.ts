@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  givenKey,
   type ListInput,
   type ListView,
   needsYou,
@@ -466,5 +467,82 @@ describe('byName', () => {
   it('goes by character where the platform cannot, as on some phones', async () => {
     vi.stubGlobal('Intl', {});
     expect(await sorted()).toEqual(['b10', 'b2', '周', '安']);
+  });
+});
+
+describe('what bosses gave away in a project', () => {
+  const lead = t('b', {
+    role: 'boss',
+    category_id: 'work',
+    title: '小北',
+    workdir: '/data',
+  });
+  const given = (id: string, day: number, over: Over = {}) =>
+    t(id, { parent_task_id: 'b', updated_at: at(day), ...over });
+  const many = Array.from({ length: 7 }, (_, i) => given(`g${i}`, 22 - i));
+  const mine = [t('m1', { updated_at: at(3) }), t('m2', { updated_at: at(2) })];
+  const rift = (l: SessionList<DeviceTask>) =>
+    l.sections.find((s) => s.name === 'rift')!;
+
+  it('is behind a line of its own, and takes no place from what the user began', () => {
+    const s = rift(list([lead, ...many, ...mine]));
+    expect(ids(s.rows)).toEqual(['m1', 'm2']);
+    expect(s).toMatchObject({ total: 2, more: 0 });
+    expect(s.given?.tasks).toHaveLength(7);
+    expect(ids(s.given!.rows)).toEqual(['g0', 'g1', 'g2', 'g3', 'g4']);
+    expect(s.given?.more).toBe(2);
+    expect(s.given?.rows.every((r) => r.brief)).toBe(true);
+  });
+
+  it('shows all of it when asked for, and always the one on screen', () => {
+    const all = rift(
+      list([lead, ...many], { expanded: new Set([givenKey('repo:x/rift#')]) }),
+    );
+    expect(all.given).toMatchObject({ more: 0 });
+    expect(all.given?.rows).toHaveLength(7);
+    expect(
+      ids(rift(list([lead, ...many], { open: 'g6' })).given!.rows),
+    ).toContain('g6');
+  });
+
+  it('keeps a project that has nothing else, and one that waits in the number', () => {
+    const s = rift(list([lead, given('a', 22, { status: 'waiting' })]));
+    expect(s).toMatchObject({ rows: [], total: 0 });
+    expect(s.given?.tasks).toHaveLength(1);
+  });
+
+  it('takes along what such a task gave away in turn', () => {
+    const s = rift(
+      list([lead, given('a', 22), t('h', { parent_task_id: 'a' })]),
+    );
+    expect(s.given?.tasks.map((x) => x.id)).toEqual(['a', 'h']);
+  });
+
+  it('is as any other task once the boss is gone, in the archive and by time alone', () => {
+    const gone = rift(list([{ ...lead, archived: true }, ...many.slice(0, 2)]));
+    expect(ids(gone.rows)).toEqual(['g0', 'g1']);
+    expect(gone.given).toBe(undefined);
+    const put = many.slice(0, 2).map((x) => ({ ...x, archived: true }));
+    expect(
+      ids(rift(list([lead, ...put], { archived: true })).rows),
+    ).toHaveLength(2);
+    const days = list([lead, ...many.slice(0, 2)], {
+      view: { group: 'none', sort: 'activity' },
+    });
+    expect(days.sections.flatMap((s) => ids(s.rows))).toEqual(['g0', 'g1']);
+  });
+
+  it('is behind a line by device too, with its project named', () => {
+    const [s] = list([lead, many[0], mine[0]], {
+      view: { group: 'device', sort: 'activity' },
+    }).sections;
+    expect(ids(s.rows)).toEqual(['m1']);
+    expect(s.given?.rows[0]).toMatchObject({ project: 'rift' });
+  });
+
+  it('tells the heading that there is something new in it', () => {
+    const seen = { user: 'u_me', since: Date.parse(at(1)), at: {} };
+    const s = rift(list([lead, many[0]], { seen }));
+    expect(s).toMatchObject({ unseen: true, given: { unseen: true } });
   });
 });

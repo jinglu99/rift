@@ -1,7 +1,9 @@
+import { bossy } from '../../shared/bosses';
 import type { DeviceTask } from '../../shared/state';
 import { type TaskAction as Choice, taskChoices } from '../../shared/taskmenu';
+import { placeTitle } from '../../shared/workplace';
 import type { IconName } from './Icon';
-import type { MenuEntry } from './Menu';
+import type { MenuEntry, MenuItem } from './Menu';
 
 export type TaskAction = Exclude<Choice, 'rename'>;
 
@@ -28,6 +30,8 @@ export function taskMenu(
     ending?: 'end' | 'unend';
     // Missing where the title cannot be changed in place.
     onRename?: () => void;
+    // Given where the menu also says where the task works, which its page has at its top.
+    onCopyPath?: () => void;
     onAct: (a: TaskAction) => void;
   },
 ): MenuEntry[] {
@@ -44,5 +48,15 @@ export function taskMenu(
       onPick: () => (act === 'rename' ? p.onRename?.() : p.onAct(act)),
     }),
   );
+  if (p.onCopyPath && !bossy(t)) {
+    const last = choices.findIndex((c) => c.act === 'delete');
+    items.splice(
+      last,
+      1,
+      { label: placeTitle, icon: 'folder', apart: true },
+      { label: '复制文件夹路径', icon: 'copy', onPick: p.onCopyPath },
+      { ...(items[last] as MenuItem), apart: true },
+    );
+  }
   return p.online ? items : [{ note: '设备离线，现在不能操作' }, ...items];
 }

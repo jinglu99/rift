@@ -113,6 +113,8 @@ describe('the number at the face of a boss', () => {
         expanded={new Set(expanded)}
         onExpand={nothing}
         onOlder={nothing}
+        project={() => 'app'}
+        names={() => false}
       />,
     );
   };

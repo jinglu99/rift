@@ -252,24 +252,84 @@ button:disabled {
 .lhead:has(> .sec-act:first-child) {
   padding-left: 8px;
 }
-.lhead .disp {
+.lhead > .ends {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.lhead .sec-act {
+  width: 24px;
+  height: 24px;
+}
+/* The two pages of the list are words, not a switch (decision 0293). The room to click is larger than they are. */
+.pages {
+  display: flex;
+  margin-left: -8px;
+}
+.pages button {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 24px;
-  margin-left: auto;
-  padding: 0 6px;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  font: 500 12px/16px var(--font-sans);
-  color: var(--color-ink-2);
-  white-space: nowrap;
+  font: 500 13px/20px var(--font-sans);
+  color: var(--color-ink-3);
 }
-.lhead .disp:hover,
-.lhead .disp[aria-expanded='true'] {
-  background: var(--color-fill);
+.pages button:hover {
+  color: var(--color-ink-2);
+}
+.pages button[aria-selected='true'] {
+  font-weight: 600;
   color: var(--color-ink);
+}
+.pages .aw {
+  flex: none;
+  width: 7px;
+  height: 7px;
+}
+/* The line of a group for what bosses gave away. */
+.given {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+  text-align: left;
+}
+.given:hover {
+  color: var(--color-ink);
+}
+.given.here {
+  background: var(--color-fill);
+}
+.given .er {
+  color: var(--color-error);
+}
+.given .aw,
+.given .unseen {
+  flex: none;
+}
+.given .chev {
+  display: grid;
+  margin-left: auto;
+  transition: transform 120ms;
+}
+.given[aria-expanded='true'] .chev {
+  transform: rotate(90deg);
+}
+.given-in {
+  margin: 0 0 4px 15px;
+  padding-left: 4px;
+  border-left: 1px solid var(--color-separator);
 }
 .side-list {
   flex: 1;
@@ -549,6 +609,24 @@ button.sec:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* How it stands is told whole; where it is gives way. */
+.item .s.brief {
+  display: flex;
+}
+.item .s.brief .sp {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.item .s.brief .how {
+  flex-shrink: 0;
+  max-width: 75%;
+}
+.item .s.brief .how:first-child {
+  max-width: 100%;
 }
 .item .s:has(.held) {
   white-space: normal;
@@ -882,9 +960,6 @@ button.sec:hover {
 .route {
   gap: 10px;
 }
-.route .wp-dev {
-  flex: none;
-}
 .wp-t {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -905,13 +980,6 @@ button.sec:hover {
 }
 .wp-dir:disabled {
   cursor: default;
-}
-.wp-tag {
-  flex: none;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--color-fill);
-  font: 500 11px/16px var(--font-sans);
 }
 .hbtn {
   display: inline-flex;

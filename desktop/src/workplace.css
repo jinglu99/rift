@@ -1,0 +1,232 @@
+/* Where a task works: the button at the top of it, and the card with all of it (decision 0293). */
+.route {
+  container-type: inline-size;
+}
+.wp-where {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+/* The head cuts off what is around it. */
+.wp-where:focus-visible {
+  outline-offset: -2px;
+}
+.wp-where:hover,
+.wp-where[aria-expanded='true'] {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.wp-where svg {
+  flex: none;
+  color: var(--color-ink-3);
+}
+.wp-where i {
+  font-style: normal;
+  color: var(--color-border-strong);
+}
+.wp-where > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wp-where > .wp-dev,
+.wp-where > .wp-proj {
+  min-width: 0;
+}
+.wp-where > .wp-kind {
+  flex: none;
+}
+.wp-down svg {
+  transform: rotate(90deg);
+}
+.route > .wp-branch {
+  flex: 0 1 auto;
+}
+/* The branch goes first, then the device: the card has both. */
+@container (max-width: 400px) {
+  .route > .wp-branch {
+    display: none;
+  }
+}
+@container (max-width: 270px) {
+  .wp-where > .wp-dev {
+    display: none;
+  }
+}
+@container (max-width: 180px) {
+  .wp-where > .wp-proj {
+    display: none;
+  }
+}
+@container (max-width: 116px) {
+  .wp-where > .wp-kind {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+.wp-float {
+  position: fixed;
+  z-index: 21;
+  width: 400px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  border-radius: 12px;
+  -webkit-app-region: no-drag;
+}
+.wcard {
+  padding: 14px 6px 6px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 12px;
+  background: var(--color-surface);
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink);
+}
+.wp-float:has(.wcard) {
+  box-shadow: 0 8px 28px var(--color-shadow);
+}
+.wcard .ln {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 10px;
+}
+.wcard .ln > svg {
+  flex: none;
+  color: var(--color-ink-3);
+}
+.wcard .ln > span:not(.pico) {
+  overflow-wrap: anywhere;
+}
+.wcard small {
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.wcard .ln .br {
+  flex: 1;
+  min-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wcard button {
+  border: 0;
+  color: var(--color-ink);
+}
+.wcard .cp {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink-3);
+}
+.wcard .cp:hover,
+.wcard .cp:focus-visible {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.wcard .kd {
+  margin-top: 8px;
+  padding: 0 10px;
+}
+.wcard .kd b {
+  display: block;
+  font-weight: 600;
+}
+.wcard .kd code {
+  margin-left: 6px;
+  font: 400 11px/18px var(--font-mono);
+  color: var(--color-ink-3);
+}
+.wcard .kd span {
+  display: block;
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.wcard .pth {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 10px 6px;
+  padding: 8px 6px 8px 10px;
+  border-radius: 8px;
+  background: var(--color-code);
+  font: 400 12px/18px var(--font-mono);
+}
+.wcard .pth span {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.wcard .pth button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--color-surface);
+  font: 500 12px/16px var(--font-sans);
+  white-space: nowrap;
+}
+.wcard .no {
+  margin: 0;
+  padding: 2px 10px;
+  color: var(--color-error);
+}
+.wcard hr {
+  margin: 8px 10px;
+  border: 0;
+  border-top: 0.5px solid var(--color-separator);
+}
+.wcard .do {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: transparent;
+  font: 400 13px/19px var(--font-sans);
+  text-align: left;
+}
+.wcard .do svg {
+  color: var(--color-ink-3);
+}
+.wcard .do:not(:disabled):hover,
+.wcard .do:focus-visible,
+.wcard .pth button:hover,
+.wcard .pth button:focus-visible {
+  background: var(--color-fill);
+  outline: none;
+}
+.wcard .do:disabled {
+  color: var(--color-ink-3);
+}
+.wcard .do small {
+  margin-left: auto;
+}
+.bd-in > .bd-where {
+  margin: -4px 0 12px -8px;
+}

@@ -10,6 +10,7 @@ import {
   reloadToTasks,
   riftdCall,
   taskGroup,
+  turnTo,
 } from './launch';
 import type { Event, Task, TodoList } from '../../shared/types';
 
@@ -83,10 +84,17 @@ test('a boss gives work away, hears when it is done, and changes its ways only w
     page.getByRole('button', { name: '打开「修好登录」' }),
   ).toBeVisible();
 
-  // The work is under the boss and in its project, there with the boss's name.
+  // The work is under the boss, and in its project behind a line on the other page.
   const bosses = taskGroup(page, '总管');
-  await expect(bosses.locator('.boss-under .item')).toHaveText(/修好登录/);
-  await expect(taskGroup(page, 'proj').locator('.item')).toContainText('小北');
+  await expect(bosses.locator('.boss-under .item')).toHaveText(
+    /修好登录proj · 等你看/,
+  );
+  await turnTo(page, '任务');
+  const project = taskGroup(page, 'proj');
+  await expect(project.locator('.item')).toHaveCount(0);
+  await project.getByRole('button', { name: /^总管派的 1 件/ }).click();
+  await expect(project.locator('.item')).toContainText('修好登录');
+  await turnTo(page, '总管');
   await bosses.getByRole('button', { name: '收起小北派出去的' }).click();
   await expect(bosses.locator('.boss-under')).toHaveCount(0);
 
@@ -125,6 +133,7 @@ test('any agent makes a boss when asked to, once the user agreed', async () => {
   await expect(card).toContainText('负责：热点系列');
   await expect(taskGroup(page, '总管')).toHaveCount(0);
   await card.getByRole('button', { name: /^建好它/ }).click();
+  await turnTo(page, '总管');
   await expect(taskGroup(page, '总管')).toContainText('小南', {
     timeout: 20_000,
   });
@@ -1249,12 +1258,33 @@ test('the work below a boss begins with three, and one button folds the whole li
   await expect(under).toHaveCount(8);
   await expect(under.nth(3)).toContainText('等你批准');
 
-  // The task on screen folds away as well; its project tells where it is.
-  await taskGroup(page, 'proj').locator('.item').first().click();
   await page.getByRole('button', { name: '全部收起' }).click();
-  await expect(page.locator('.side-list .item:not(.with-face)')).toHaveCount(0);
+  await expect(under).toHaveCount(0);
+
+  // In its project all of it is behind one line, from which it is opened without turning the page.
+  await turnTo(page, '任务');
+  const rows = taskGroup(page, 'proj').locator('.item');
+  const line = page.getByRole('button', { name: /^总管派的 8 件/ });
+  await expect(line.getByLabel('有等你的')).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  await line.click();
+  await expect(rows).toHaveCount(5);
+  await page.getByRole('button', { name: '查看更多，还有 3 件' }).click();
+  await expect(rows).toHaveCount(8);
+  await rows.first().click();
+  await expect(page.getByRole('tab', { name: /^任务/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+
+  // The task on screen folds away as well; its project tells where it is.
+  await page.getByRole('button', { name: '全部收起' }).click();
+  await expect(page.locator('.side-list .item')).toHaveCount(0);
   await expect(taskGroup(page, 'proj').locator('.sec-row.here')).toBeVisible();
   await page.reload();
+  await page.getByRole('button', { name: '全部展开' }).click();
+  await expect(rows).toHaveCount(5);
+  await turnTo(page, '总管');
   await page.getByRole('button', { name: '全部展开' }).click();
   await expect(under).toHaveCount(3);
 });

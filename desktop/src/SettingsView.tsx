@@ -202,8 +202,8 @@ function RootSections({ online }: { online: boolean }) {
         reset={() => window.rift.setChatRoot('', '')}
       />
       <RootSection
-        title="工作区位置"
-        note="新建的工作区（git worktree）放在这里。换位置不会搬动已有的工作区。不能选项目里面或对话文件夹里面的文件夹。"
+        title="单独的文件夹"
+        note="任务另外拿一份项目出来改时（git worktree），新的都放在这里。换位置不会搬动已有的。不能选项目里面或对话文件夹里面的文件夹。"
         online={online}
         load={worktreeRoot}
         pick={() => window.rift.pickWorktreeRoot()}

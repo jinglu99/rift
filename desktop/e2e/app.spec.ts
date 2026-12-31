@@ -1652,7 +1652,7 @@ test('a task shows its folder and the branch it is on now', async () => {
   const head = page.locator('main .head');
   await expect(
     head.getByRole('button', {
-      name: `打开项目目录 ${path.basename(workdir)}`,
+      name: new RegExp(`^在哪里做：.*${path.basename(workdir)}，项目主文件夹$`),
     }),
   ).toBeVisible();
   await expect(head.getByTitle('当前分支：dev')).toBeVisible();

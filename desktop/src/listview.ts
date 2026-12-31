@@ -7,12 +7,14 @@ import {
   type Sorting,
   sortings,
 } from '../../shared/sessionlist';
+import { asSidePage, type SidePage } from '../../shared/sidepages';
 import type { MenuEntry } from './Menu';
 
 // How this client groups and sorts the sidebar, and which groups are folded; other clients keep their own.
 export const VIEW_KEY = 'rift.sidebar.view';
 export const FOLDED_KEY = 'rift.sidebar.folded';
 export const RECENT_KEY = 'rift.sidebar.recent_hours';
+export const PAGE_KEY = 'rift.sidebar.page';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -37,6 +39,13 @@ export const loadView = (s: Store) => asView(readJSON(s, VIEW_KEY));
 export function saveView(s: Store, v: ListView): ListView {
   writeJSON(s, VIEW_KEY, v);
   return v;
+}
+
+export const loadPage = (s: Store) => asSidePage(readJSON(s, PAGE_KEY));
+
+export function savePage(s: Store, page: SidePage): SidePage {
+  writeJSON(s, PAGE_KEY, page);
+  return page;
 }
 
 export const loadRecentHours = (s: Store) =>

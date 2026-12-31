@@ -414,12 +414,12 @@ test('a waiting task shows on the way back, and a narrow window folds the naviga
   await expect(search).toBeHidden();
 });
 
-test('工作区位置 shows where new worktrees go, follows a change and goes back to the default', async () => {
+test('单独的文件夹 shows where new worktrees go, follows a change and goes back to the default', async () => {
   const r = await launch();
   rig = r;
   const { page } = r;
   await openSettings(page, '通用');
-  const sec = page.getByRole('region', { name: '工作区位置' });
+  const sec = page.getByRole('region', { name: '单独的文件夹', exact: true });
   await expect(sec).toContainText('/Rift/worktrees');
   await expect(sec).toContainText('默认');
 

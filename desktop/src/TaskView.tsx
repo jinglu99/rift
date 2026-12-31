@@ -1723,6 +1723,9 @@ export function TaskView(props: {
   bossSide?: BossSide;
   // A task that what is written here is to be about, by its id; n counts how often that was asked for.
   about?: { task: string; n: number };
+  // What of its folder is to be opened beside it; onFolder says that it was.
+  folder?: 'files' | 'terminal';
+  onFolder?: () => void;
   // How wide the columns of the conversation are, in px.
   chatWidth: number;
   // All bosses as the task's device knows them, and what each device is called.
@@ -1913,7 +1916,6 @@ export function TaskView(props: {
   const [previewAtt, setPreviewAtt] = useState<AttachmentRef | null>(null);
   const mdImages = useTaskImages(task, events, setPreviewAtt);
   const git = useTaskGit(task, online, mdImages.gen);
-  const here = task.device === '' && !isWeb();
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [visit, setVisit] = useState<string | null>(null);
   const carryOut = useCallback(
@@ -2066,13 +2068,14 @@ export function TaskView(props: {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const openAgent = (path: string[]) => openPanel({ kind: 'agents', path });
+  const { folder, onFolder } = props;
+  useEffect(() => {
+    if (!folder) return;
+    openPanel({ kind: folder });
+    onFolder?.();
+  }, [folder, onFolder, openPanel]);
 
-  const openFolder = async () => {
-    if (!here) return openPanel({ kind: 'files' });
-    const r = await window.rift.openTaskFolder(task.id);
-    setError(r.ok ? '' : `没能打开目录：${r.error}`);
-  };
+  const openAgent = (path: string[]) => openPanel({ kind: 'agents', path });
 
   const openBackground = (key: string) =>
     openPanel({ kind: 'background', key });
@@ -2853,11 +2856,8 @@ export function TaskView(props: {
                       <span className="chip">{agentShort[task.agent]}</span>
                       <Workplace
                         task={task}
-                        deviceName={props.deviceName}
                         git={git}
-                        here={here}
-                        disabled={!online}
-                        onOpen={() => void openFolder()}
+                        onOpen={(kind) => openPanel({ kind })}
                       />
                     </>
                   )}
