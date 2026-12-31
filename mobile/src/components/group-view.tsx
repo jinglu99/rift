@@ -38,11 +38,9 @@ export function startIn(s: Section): [device?: string, dir?: string] {
     : [task.device, task.chat ? CHAT : taskDir(task)];
 }
 
-// countsOf says how much in a project the user began and how much bosses gave away.
+// countsOf says how much in a project the user began: what bosses gave away is told by the line for it.
 const countsOf = (s: Section): string =>
-  [s.total && `你开的 ${s.total} 个`, s.given && givenText(s.given)]
-    .filter(Boolean)
-    .join('，');
+  s.total || !s.given ? `你开的 ${s.total} 个` : givenText(s.given);
 
 // What a row of the page is: a task, the line for what bosses gave away, or a task behind that.
 type Item = { key: string; row?: Row; below?: boolean };

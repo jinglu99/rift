@@ -276,7 +276,7 @@ describe('what a boss gave away in a project', () => {
     expect(group.getByText('3 个')).toBeTruthy();
     expect(group.queryByText('付款页')).toBeNull();
     await fireEvent.press(screen.getAllByTestId('group')[0]);
-    expect(screen.getByText('你开的 1 个，总管派的 2 件')).toBeTruthy();
+    expect(screen.getByText('你开的 1 个')).toBeTruthy();
     expect(screen.queryByText('付款页')).toBeNull();
     expect(line()).toHaveProp(
       'accessibilityLabel',
