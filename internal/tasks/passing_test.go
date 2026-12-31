@@ -319,6 +319,7 @@ func TestWhatOfABossReachesTheUser(t *testing.T) {
 			p.must(p.t, p.work.ID, protocol.AgentHubRequest{Action: protocol.HubStatus, Blocked: ptr("缺一个账号")})
 			w.says("先这样").ends()
 		}, says: fixed, want: ""},
+		"nor for what is not on the board": {off: true, result: func(p *play) { p.turn(p.t, "修好白屏").says("合好了").ends() }, do: func(p *play) { p.m.forgetOnly(p.work.ID) }, says: fixed, want: ""},
 		"nobody knows yet whether to look": {result: done, do: func(p *play) { p.m.forgetOnly(p.work.ID) }, says: fixed, want: ""},
 		"something else can be tried": {result: done, do: func(p *play) {
 			other := p.gives(p.t, p.id, "首页提速", false)
@@ -483,6 +484,27 @@ func TestWorkThatLostWhatItLeftRunningShows(t *testing.T) {
 				t.Errorf("it reaches the user as %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// Killed, riftd writes nothing down of what went with it: that it never ended has to be enough.
+func TestWhatNeverEndedCountsAsLost(t *testing.T) {
+	p := newPlay(t, false, false)
+	ctx := context.Background()
+	step := func(ev protocol.Event) {
+		t.Helper()
+		ev.TaskID, ev.ToolUseID, ev.AgentTaskID = p.work.ID, "bg", "a1"
+		if _, err := p.st.AppendEvent(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step(protocol.Event{Type: protocol.EventTaskStarted, Background: true})
+	if !p.m.lostHalfway(ctx, p.work.ID) {
+		t.Error("what never ended counts as done")
+	}
+	step(protocol.Event{Type: protocol.EventTaskFinished, StepStatus: protocol.StepCompleted})
+	if p.m.lostHalfway(ctx, p.work.ID) {
+		t.Error("what ended counts as lost")
 	}
 }
 
@@ -721,7 +743,7 @@ func TestWhatTheUserAskedToKnowElsewhereShows(t *testing.T) {
 // What a task writes to its boss speaks to the boss, and means the user as often as not.
 func TestWhatATaskLeavesToThem(t *testing.T) {
 	for text, want := range map[string]bool{
-		"改好了。用哪种颜色要用户定": true, "两种都行，要你定": true, "请你决定用哪个": true, "等你确认后再合": true, "需要您批准": true, "方案写好了，请确认": true, "你来选一个": true,
+		"改好了。用哪种颜色要用户定": true, "两种都行，要你定": true, "请你决定用哪个": true, "等你确认后再合": true, "需要您批准": true, "等你点头再合": true, "要您同意才能删": true, "方案写好了，请确认": true, "你来选一个": true,
 		"改好了，测试都过了": false, "已合并，没有冲突": false, "这一步不需要你确认": false, "没有要你定的": false, "代码里写的是 `要你定`": false,
 	} {
 		if got := leavesToThem(text); got != want {
