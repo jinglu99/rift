@@ -112,7 +112,7 @@ describe('what a boss does that asks nothing of the user', () => {
   });
 
   it('hides nothing that is not made to go out of sight, whatever riftd says', () => {
-    const result = ev('user_message', { text: '结果', from: [login] });
+    const result = () => ev('user_message', { text: '结果', from: [login] });
     const over = () => ev('turn_done', { word: 'progress' });
     const cases: Record<string, () => Event[]> = {
       'what the user wrote': () => [
@@ -122,21 +122,21 @@ describe('what a boss does that asks nothing of the user', () => {
       'word of a task': () => [
         ev('user_message', { text: 'x', from: [{ ...login, kind: 'note' }] }),
       ],
-      'an error': () => [result, ev('error', { text: '模型忙' })],
+      'an error': () => [result(), ev('error', { text: '模型忙' })],
       'an answer of a task': () => [
-        result,
+        result(),
         ev('answer', { text: '因为到期了', from: [login] }),
       ],
       'a line for the user': () => [
-        result,
+        result(),
         ev('notice', { text: '没有加载记忆' }),
       ],
       'a question to the user': () => [
-        result,
+        result(),
         ev('tool_call', { tool: 'AskUserQuestion', tool_use_id: 'q' }),
       ],
       'what went from the board': () => [
-        result,
+        result(),
         ev('settled', { settled: { todos: [] } } as unknown as Partial<Event>),
       ],
     };
