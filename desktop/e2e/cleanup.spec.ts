@@ -83,6 +83,9 @@ async function shown(rig: WebRig, t: Task) {
     .toBeTruthy();
 }
 
+// Deleting takes as long as the machine needs for it.
+const CLEANED = { timeout: 30_000 };
+
 // begin has 小北 at work on a repository.
 async function begin(rig: WebRig) {
   const { page, workdir } = rig;
@@ -120,7 +123,7 @@ test('the user cleans up what is done with, loses only what they agreed to, and 
   await expect(risky).toContainText('会找不回来：没提交的新文件 1 个：草稿.md');
   await expect(risky).toContainText('分支 feat/home 会留着');
   await box.getByRole('button', { name: '清理 1 个' }).click();
-  await expect(box).toContainText('清了 1 个');
+  await expect(box).toContainText('清了 1 个', CLEANED);
   expect(fs.existsSync(good.workdir)).toBe(false);
   expect(git(workdir, 'branch', '--list', 'fix/login')).toBe('');
   expect(fs.existsSync(draft.workdir)).toBe(true);
@@ -234,7 +237,7 @@ test('a rule that has more go shows what that is first, and a deleted branch com
     .getByRole('button', { name: '改成比对内容，并清理 1 个' })
     .click();
   // It goes on by itself, and the window closes when all is done.
-  await expect(page.locator('.dialog.clean')).toHaveCount(0);
+  await expect(page.locator('.dialog.clean')).toHaveCount(0, CLEANED);
   expect(fs.existsSync(same.workdir)).toBe(false);
   expect(branch('feat/sort')).toBe('');
   await page.getByRole('button', { name: '都改回默认' }).click();
@@ -249,7 +252,7 @@ test('a rule that has more go shows what that is first, and a deleted branch com
   const sure = page.getByRole('alertdialog');
   await expect(sure).toContainText('留底 30 天');
   await sure.getByRole('button', { name: '清理，分支也删' }).click();
-  await expect(box).toContainText('清了 1 个');
+  await expect(box).toContainText('清了 1 个', CLEANED);
   expect(branch('feat/home')).toBe('');
   await box.getByRole('radio', { name: '清理记录' }).click();
   await expect(box).toContainText('没合并的分支也删了，留底到');
@@ -367,7 +370,7 @@ test('what the user agreed to is what is cleaned, whatever devices come and go m
   rack = false;
   await readAgain();
   await sure.getByRole('button', { name: '清理，分支也删' }).click();
-  await expect(dialog).toContainText('清了 1 个');
+  await expect(dialog).toContainText('清了 1 个', CLEANED);
   expect(git(workdir, 'branch', '--list', 'feat/home')).toBe('');
   expect(fs.existsSync(draft.workdir)).toBe(false);
   expect(fs.existsSync(other.workdir)).toBe(true);
@@ -492,7 +495,7 @@ test('what is done is listed at once, and each can be picked as soon as it is lo
   expect(at!.x).toBeGreaterThanOrEqual(0);
   expect(at!.x + at!.width).toBeLessThanOrEqual(390);
   await box.getByRole('button', { name: '清理 1 个' }).click();
-  await expect(box).toContainText('清了 1 个');
+  await expect(box).toContainText('清了 1 个', CLEANED);
   expect(fs.existsSync(good.workdir)).toBe(false);
   expect(fs.existsSync(draft.workdir)).toBe(true);
 });
@@ -563,6 +566,17 @@ test('cleaning goes on with the window closed, and the conversation tells what c
   await box.getByRole('button', { name: '清理 2 个' }).click();
   await expect(box).toContainText('正在清理 1 / 2');
   await expect(box).not.toContainText('清好了');
+  // The window is held back, riftd is not: it has to be through with both before it hears of the stop.
+  await expect
+    .poll(async () => {
+      const { data } = await riftdCall(
+        rig.box.socket,
+        'GET',
+        '/v1/categories/work/cleanup?job=1',
+      );
+      return (data as CleanJobReply).job?.ended;
+    }, CLEANED)
+    .toBe('done');
   await box.getByRole('button', { name: '停下' }).click();
   await expect.poll(() => stops).toBe(1);
   await box.getByRole('button', { name: '关闭' }).last().click();
@@ -581,7 +595,7 @@ test('cleaning goes on with the window closed, and the conversation tells what c
   const line = page.locator('.note.cleaned');
   await expect(line).toContainText('1 个没清');
   await line.getByRole('button', { name: '看哪几个' }).click();
-  await expect(box).toContainText('清了 1 个');
+  await expect(box).toContainText('清了 1 个', CLEANED);
   expect(fs.existsSync(login.workdir)).toBe(false);
   expect(fs.readFileSync(path.join(upload.workdir, '草稿.md'), 'utf8')).toBe(
     '刚想到的',
