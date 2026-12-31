@@ -115,6 +115,11 @@ func TestWhateverEndedElsewhereGivesUpItsPlace(t *testing.T) {
 
 func TestWhatWaitsForTheUserElsewhereKeepsItsPlace(t *testing.T) {
 	e := newFarJob(t)
+	e.box.m.Close()
+	e.box.opt.AskGrace = time.Nanosecond
+	e.restart("box")
+	// Where its agent has the conversation from.
+	t.Setenv("HOME", e.desk.opt.DataDir)
 	e.left(t)
 	e.box.send(t, e.job.ID, "[[bash rm -rf x]]")
 	e.box.wait(t, e.job.ID, protocol.TaskWaiting)
