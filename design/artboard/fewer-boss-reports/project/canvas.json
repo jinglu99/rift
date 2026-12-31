@@ -1,0 +1,67 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-31T04:00:00Z"
+ },
+ "title": "总管少汇报：不用你管的合成一行",
+ "launch": {
+  "view": "canvas",
+  "page": "desk"
+ },
+ "pages": [
+  {
+   "id": "desk",
+   "name": "电脑"
+  },
+  {
+   "id": "phone",
+   "name": "手机"
+  },
+  {
+   "id": "rules",
+   "name": "规则"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1236,
+   "h": 890,
+   "title": "电脑：总管的对话，现在和改后",
+   "page": "desk"
+  },
+  "d-open.dc.html": {
+   "x": 1316,
+   "y": 0,
+   "w": 1236,
+   "h": 720,
+   "title": "电脑：点开进展；三种会单独发的消息",
+   "page": "desk"
+  },
+  "p-chat.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1322,
+   "h": 1040,
+   "title": "手机：总管的对话，现在和改后",
+   "page": "phone"
+  },
+  "r-rules.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 900,
+   "h": 520,
+   "title": "什么时候发新消息",
+   "page": "rules"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "d-open.dc.html",
+  "p-chat.dc.html",
+  "r-rules.dc.html"
+ ],
+ "notes": {}
+}
