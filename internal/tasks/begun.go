@@ -209,8 +209,9 @@ func (m *Manager) knownBefore(ctx context.Context, t protocol.Task) (source prot
 	return source, end, err
 }
 
-// withUnsaid puts what the agent never got before what it is told now. Caller holds t.mu.
-func (t *task) withUnsaid(text string, files []protocol.AttachmentRef) (string, []protocol.AttachmentRef) {
+// withUnsaid puts what the agent never got before what it is told now, the user's words as check has them. Caller holds
+// t.mu.
+func (t *task) withUnsaid(text string, files []protocol.AttachmentRef, check func(string) string) (string, []protocol.AttachmentRef) {
 	if len(t.unsaid) == 0 {
 		return text, files
 	}
@@ -219,7 +220,7 @@ func (t *task) withUnsaid(text string, files []protocol.AttachmentRef) (string, 
 	var all []protocol.AttachmentRef
 	for _, ev := range t.unsaid {
 		if byUser(ev.From) {
-			b.WriteString(protocol.QuotesForAgent(ev.Text))
+			b.WriteString(protocol.QuotesForAgent(check(ev.Text)))
 		} else {
 			b.WriteString(protocol.NoQuotes(ev.Text))
 		}

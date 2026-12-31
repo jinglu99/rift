@@ -337,7 +337,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	var quotes []protocol.Quote
 	var words []protocol.AskedWords
 	if me.bossy() && !byOthers {
-		said, sent, quotes = saidWith(t.said), t.sent, protocol.Quotes(t.said)
+		said, sent, quotes = saidWith(m.checkRefs(t.kin, t.said)), t.sent, protocol.Quotes(t.said)
 		words = t.asks
 	}
 	// What it gives away of its own accord is noted as well, for it to be known that nobody asked.

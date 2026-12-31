@@ -1873,7 +1873,7 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	if len(from) == 0 {
 		t.said, t.sent = text, refs
 	}
-	told := protocol.QuotesForAgent(text)
+	told := protocol.QuotesForAgent(m.checkRefs(t.kin, text))
 	if len(from) > 0 {
 		told = protocol.NoQuotes(text)
 	}
@@ -1920,7 +1920,7 @@ func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text str
 	t.hearing = false
 	t.silent, t.leftover, t.told = true, false, false
 	into := active(t)
-	text, refs := t.withUnsaid(text, ev.Attachments)
+	text, refs := t.withUnsaid(text, ev.Attachments, func(msg string) string { return m.checkRefs(t.kin, msg) })
 	atts, err := m.agentAttachments(ctx, t.t.ID, refs)
 	if err != nil {
 		return err

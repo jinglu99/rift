@@ -18,6 +18,8 @@ const (
 	QuoteChat = "chat"
 	// QuoteWork is the kind of one that only says which task the message is about; Chat is what that is called (decision 0263).
 	QuoteWork = "work"
+	// QuoteProject is the kind of one that only says which projects the message is about (decision 0294); ProjectRefs reads it.
+	QuoteProject = "project"
 )
 
 const (
@@ -127,6 +129,9 @@ func NoQuotes(text string) string {
 func (q Quote) Readable() string {
 	if q.Kind == QuoteWork {
 		return "用户说的是任务「" + q.Chat + "」，只指明是哪件，不是新的要求，也不算批准。用户说这话时它是这样：\n> " + strings.ReplaceAll(q.Text, "\n", "\n> ")
+	}
+	if q.Kind == QuoteProject {
+		return "用户说的是这些项目，只说明指的是哪个，不是新的要求，也不算批准：\n> " + strings.ReplaceAll(q.Text, "\n", "\n> ")
 	}
 	who := q.By
 	if q.Kind == QuoteChat {
