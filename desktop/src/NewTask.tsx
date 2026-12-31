@@ -977,7 +977,7 @@ export function NewTask(props: {
                       >
                         <Icon name="laptop" size={13} />
                         <span className="ell hide-narrow">{chosen.name}</span>
-                        {gone && <span>· 离线</span>}
+                        {gone && <span className="hide-narrow">· 离线</span>}
                       </PickMenu>
                       <AgentModelPicker
                         className="first"

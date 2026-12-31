@@ -154,7 +154,7 @@
 
 .whom {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -184,6 +184,7 @@
   border-color: var(--color-ink-2);
 }
 .whom button.away:disabled {
+  opacity: 1;
   cursor: default;
 }
 .whom button.away .face {

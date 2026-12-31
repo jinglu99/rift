@@ -4435,7 +4435,7 @@ button.dch > svg:last-child {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  max-width: 240px;
+  max-width: min(240px, 100%);
   padding: 5px 8px;
   border: 0.5px solid var(--color-separator);
   border-radius: 10px;
