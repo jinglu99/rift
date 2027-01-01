@@ -470,9 +470,16 @@ describe('how a work stands', () => {
       { column: 'you', wait: 'stopped', error: '连不上' },
     ]);
     const { shown, folds } = foldPieces(rows(many));
-    expect(shown.map((r) => r.look)).toEqual(['bad', 'goes', 'goes', 'lined']);
+    expect(shown.map((r) => r.look)).toEqual(['bad', 'goes', 'goes']);
     expect(shown[0].note).toBe('连不上');
-    expect(folds.map((f) => f.text)).toEqual(['还有 2 个在做', '2 个做好了']);
+    // A single one keeps its place among the lines.
+    expect(folds.map((f) => [f.look, f.rows.length])).toEqual([
+      ['goes', 2],
+      ['lined', 1],
+      ['done', 2],
+    ]);
+    expect(folds[0].text).toBe('还有 2 个在做');
+    expect(folds[2].text).toBe('2 个做好了');
     // All of what the user has to see to shows, however much that is.
     const see = made(
       Array.from({ length: 5 }, () => ({

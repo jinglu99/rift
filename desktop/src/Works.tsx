@@ -457,17 +457,21 @@ export function WorkPanel(props: {
               )}
             </h3>
             {tasks.shown.map(piece)}
-            {tasks.folds.map((f) => (
-              <div key={f.look}>
-                <FoldLine
-                  look={f.look}
-                  text={f.text}
-                  open={unfolded.has(`t:${f.look}`)}
-                  onFlip={() => flip(`t:${f.look}`)}
-                />
-                {unfolded.has(`t:${f.look}`) && f.rows.map(piece)}
-              </div>
-            ))}
+            {tasks.folds.map((f) =>
+              f.rows.length === 1 ? (
+                piece(f.rows[0])
+              ) : (
+                <div key={f.look}>
+                  <FoldLine
+                    look={f.look}
+                    text={f.text}
+                    open={unfolded.has(`t:${f.look}`)}
+                    onFlip={() => flip(`t:${f.look}`)}
+                  />
+                  {unfolded.has(`t:${f.look}`) && f.rows.map(piece)}
+                </div>
+              ),
+            )}
           </section>
         )}
         {!w.archived_at && places.length > 0 && (

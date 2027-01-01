@@ -481,6 +481,7 @@ function WorkSheet(props: { w: HereWork; onWrite(): void; onClose(): void }) {
           </Head>
           {tasks.shown.map(piece)}
           {tasks.folds.map((f) => {
+            if (f.rows.length === 1) return piece(f.rows[0]);
             const key = `t:${f.look}`;
             return (
               <View key={key}>

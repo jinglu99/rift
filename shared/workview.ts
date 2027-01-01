@@ -330,6 +330,7 @@ export function pieceRows(w: HereWork, online: Online): PieceRow[] {
 export const WORK_FIRST = 3;
 export const WORKS_FIRST = 5;
 
+// Fold is a line for some of them. Of a single one nothing is folded: it shows as it is, in that place.
 export type Fold<R> = { look?: PieceLook; text: string; rows: R[] };
 
 // foldPieces is what shows of the tasks of a work: what the user has to see to always, then what goes on; what is through
@@ -352,9 +353,7 @@ export function foldPieces(rows: PieceRow[]): {
     rows: PieceRow[],
     text: (n: number) => string,
   ) => {
-    // One of them says more by its name.
-    if (rows.length === 1) shown.push(rows[0]);
-    else if (rows.length) folds.push({ look, text: text(rows.length), rows });
+    if (rows.length) folds.push({ look, text: text(rows.length), rows });
   };
   fold('goes', goes.slice(first.length), (n) =>
     first.length ? `还有 ${n} 个在做` : `${n} 个在做`,
