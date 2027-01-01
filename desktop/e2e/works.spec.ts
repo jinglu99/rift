@@ -49,6 +49,8 @@ const work = async (rig: WebRig) =>
 // begin has 小北 look after two repositories, and make a work of both.
 async function begin(rig: WebRig) {
   const { page } = rig;
+  // Wide enough for what is beside the conversation to show by itself.
+  await page.setViewportSize({ width: 1600, height: 900 });
   repo(rig.workdir);
   const other = path.join(path.dirname(rig.workdir), 'shop-api');
   repo(other);
