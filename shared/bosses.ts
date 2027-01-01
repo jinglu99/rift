@@ -218,24 +218,49 @@ export function underBosses(tasks: DeviceTask[]): Map<string, string> {
   return out;
 }
 
+// onlyThose is a boss with only what keep has of what it gave away and of the talks with it; itself is whether what it asks
+// by itself counts as well.
+function onlyThose(
+  b: Boss,
+  keep: (t: DeviceTask) => boolean,
+  online: (device: string) => boolean,
+  itself = true,
+): Boss {
+  const asking = b.asking.filter(keep);
+  const work = b.work.filter(keep);
+  return {
+    ...b,
+    talks: b.talks.filter(keep),
+    under: b.under.filter(keep),
+    work,
+    asking,
+    // It may ask for something itself, which is no row below it.
+    waiting: asking.length + (itself ? b.waiting - b.asking.length : 0),
+    running: work.filter((t) => online(t.device) && atWork(t)).length,
+  };
+}
+
 // onDevice is a boss with only what is done on that device: it is listed whichever one the user looks at (decision 0293).
-export function onDevice(
+export const onDevice = (
   b: Boss,
   device: string,
   online: (device: string) => boolean,
-): Boss {
-  const there = (t: DeviceTask) => t.device === device;
-  const asking = b.asking.filter(there);
-  // It may ask for something itself, which is no row below it.
-  const itself = b.waiting - b.asking.length;
-  const work = b.work.filter(there);
-  return {
-    ...b,
-    talks: b.talks.filter(there),
-    under: b.under.filter(there),
-    work,
-    asking,
-    waiting: asking.length + (b.device === device ? itself : 0),
-    running: online(device) ? work.filter(atWork).length : 0,
-  };
-}
+): Boss =>
+  onlyThose(b, (t) => t.device === device, online, b.device === device);
+
+// apart is a boss without what is done in works and the conversations of those, which are listed by themselves; within
+// has nothing but what is done in one (decision 0296).
+export const apart = (
+  b: Boss,
+  inWorks: (t: DeviceTask) => boolean,
+  online: (device: string) => boolean,
+): Boss => onlyThose(b, (t) => !inWorks(t), online);
+
+export const within = (
+  b: Boss,
+  its: (t: DeviceTask) => boolean,
+  online: (device: string) => boolean,
+): Boss => ({
+  ...onlyThose(b, (t) => !bossy(t) && its(t), online, false),
+  talks: [],
+});

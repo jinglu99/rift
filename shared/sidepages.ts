@@ -5,6 +5,7 @@ import { placeKey, taskDir } from './sameproject';
 import { isUnseen, type Seen, unreadOf } from './seen';
 import { asksToGoOn, BOSSES, type Given, needsYou } from './sessionlist';
 import type { DeviceTask } from './state';
+import { type HereWork, inWorks, markOfWork } from './workview';
 
 // The two pages of the task list (decision 0293): what the user began themselves, and the bosses with what they gave
 // away. Where there is no boss there is only the first, and nothing to turn.
@@ -26,9 +27,15 @@ type Listed = Pick<Boss, 'key' | 'talks'> & {
 };
 const below = (b: Listed): BossRow[] => [...b.shown.first, ...b.shown.rest];
 
-// pageOf is the page a task is found on: the bosses, the talks with them and what is listed below them on theirs. What a
-// boss gave away that is no longer listed there is in its project, behind the line for such things.
-export const pageOf = (t: DeviceTask, bosses: Listed[]): SidePage =>
+// pageOf is the page a task is found on: the bosses, the talks with them and what is listed below them on theirs, as are the
+// works with all that is done in them. What a boss gave away that is no longer listed there is in its project, behind the
+// line for such things.
+export const pageOf = (
+  t: DeviceTask,
+  bosses: Listed[],
+  works: HereWork[] = [],
+): SidePage =>
+  inWorks(works)(t) ||
   bosses.some(
     (b) =>
       b.key === t.key ||
@@ -53,9 +60,13 @@ export function turnTo(
   t: DeviceTask,
   bosses: Listed[],
   told: boolean,
+  // Read is whether the devices that keep works have told of them.
+  works: { list: HereWork[]; read: boolean } = { list: [], read: true },
 ): SidePage | undefined {
-  const page = pageOf(t, bosses);
-  return page === 'bosses' || told || !(bossy(t) || t.parent_task_id)
+  const page = pageOf(t, bosses, works.list);
+  return page === 'bosses' ||
+    (told && (works.read || !t.work)) ||
+    !(bossy(t) || t.parent_task_id || t.work)
     ? page
     : undefined;
 }
@@ -67,6 +78,7 @@ export function pageMarks(p: {
   tasks: DeviceTask[];
   // With only what shows of them.
   bosses: (Listed & Pick<Boss, 'waiting' | 'task'>)[];
+  works?: HereWork[];
   // The one device to show, if any.
   device?: string;
   me: string;
@@ -75,7 +87,8 @@ export function pageMarks(p: {
   // Projects not to show, by placeKey.
   hidden: ReadonlySet<string>;
 }): Record<SidePage, PageMark | undefined> {
-  const { bosses, me, online, seen } = p;
+  const { bosses, works = [], me, online, seen } = p;
+  const inside = inWorks(works);
   const mark = (you: boolean, fresh: boolean) =>
     you ? 'you' : fresh ? 'new' : undefined;
   const gave = underBosses(p.tasks);
@@ -84,7 +97,8 @@ export function pageMarks(p: {
       !t.archived &&
       !bossy(t) &&
       (p.device === undefined || t.device === p.device) &&
-      pageOf(t, bosses) === 'tasks',
+      pageOf(t, bosses) === 'tasks' &&
+      !inside(t),
   );
   return {
     tasks: mark(
@@ -98,12 +112,13 @@ export function pageMarks(p: {
       ),
     ),
     bosses: mark(
-      bosses.some((b) => b.waiting > 0),
+      bosses.some((b) => b.waiting > 0) ||
+        works.some((w) => markOfWork(w) === 'you'),
       bosses.some(
         (b) =>
           [b.task, ...b.talks].some((t) => unreadOf(t, seen) > 0) ||
           below(b).some((r) => isUnseen(r.task, me, seen)),
-      ),
+      ) || works.some((w) => !!w.talkTask && unreadOf(w.talkTask, seen) > 0),
     ),
   };
 }

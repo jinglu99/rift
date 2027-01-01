@@ -20,6 +20,7 @@ import type {
   TodoRef,
   TodoWait,
 } from './types';
+import type { HereWork } from './workview';
 
 // A thing on the board of a device ('' is this one).
 export type Thing = Todo & {
@@ -30,6 +31,8 @@ export type Thing = Todo & {
   // Its device is away: this is how it was, and nothing can be done about it. kind is whose it was then (decision 0279).
   off?: Off;
   kind?: string;
+  // It stands for all that is done in this work, which is one thing to the user (decision 0296).
+  whole?: HereWork;
 };
 
 // When a board was last seen. back is that its device is there, or may be, and has yet to say how it is now, and long that

@@ -15,7 +15,9 @@ export type Notice =
   // The device's board changed, and is to be read again.
   | { kind: 'todos' }
   // What the user set for projects changed there, and is to be read again.
-  | { kind: 'projects' };
+  | { kind: 'projects' }
+  // Something changed in the works the device keeps, which are to be read again (decision 0296).
+  | { kind: 'works' };
 
 // device is '' for the device the client talks to directly, otherwise a device ID.
 export type DeviceNotice = Notice & { device: string };

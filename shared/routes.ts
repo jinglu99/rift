@@ -4,6 +4,7 @@ import type {
   AddReposRequest,
   AgentKind,
   CategoryChange,
+  ChangeWorkRequest,
   CleanPick,
   CreateTaskRequest,
   DeviceAgentEnv,
@@ -70,6 +71,8 @@ const todo = (device: unknown, id: unknown, what = '') =>
   devicePath(s(device), `/v1/todos/${enc(id)}${what}`);
 const category = (device: unknown, id: unknown, what = '') =>
   devicePath(s(device), `/v1/categories/${enc(id)}${what}`);
+const work = (device: unknown, id: unknown, what = '') =>
+  devicePath(s(device), `/v1/works/${enc(id)}${what}`);
 const provider = (id: unknown) => `/v1/providers/${enc(id)}`;
 const ext = (device: unknown, rest: string) =>
   devicePath(s(device), `/v1/extensions${rest}`);
@@ -502,6 +505,30 @@ export const routes = {
     r('GET', todo(device, id, '/talk')),
   askTodo: (device: unknown, id: unknown, text: unknown) =>
     r('POST', todo(device, id, '/talk'), { text: s(text) }),
+  // What the device keeps of works; archived has those that are put away as well (decision 0296).
+  works: (device: unknown, archived?: unknown) =>
+    r(
+      'GET',
+      devicePath(s(device), `/v1/works${archived === true ? '?archived=1' : ''}`),
+    ),
+  changeWork: (device: unknown, id: unknown, req: ChangeWorkRequest) =>
+    r('PATCH', work(device, id), req),
+  endWork: (device: unknown, id: unknown, version: unknown) =>
+    r('POST', work(device, id, '/end'), { version: Number(version) }),
+  // Without confirm it only says what would become of each folder.
+  archiveWork: (
+    device: unknown,
+    id: unknown,
+    version: unknown,
+    confirm?: unknown,
+  ) =>
+    r('POST', work(device, id, '/archive'), {
+      version: Number(version),
+      ...(confirm === true ? { confirm: true } : {}),
+    }),
+  // Stops a task that stands still half way with a folder others wait for, and lets those go first.
+  letOthers: (device: unknown, id: unknown) =>
+    r('POST', `${taskPath(device, id)}/let-others`),
   capabilities: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/capabilities')),
   categories: (device: unknown) =>

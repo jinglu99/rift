@@ -33,6 +33,7 @@ import type {
   StepStatus,
   Task,
   TaskStatus,
+  WorkNote,
 } from './types';
 
 // A task as the desktop sees it: which device runs it ('' is this one) and its key across devices.
@@ -103,6 +104,8 @@ export type State = {
   boards: Record<string, number>;
   // Counts how often what is set for the projects of a device changed, or may have while it was not heard.
   marked: Record<string, number>;
+  // The same for its works.
+  works: Record<string, number>;
 };
 
 export const initialState: State = {
@@ -117,6 +120,7 @@ export const initialState: State = {
   heard: {},
   boards: {},
   marked: {},
+  works: {},
 };
 
 // ofDevice says whether a task key belongs to device.
@@ -180,6 +184,11 @@ const gone = (s: State, keys: string[]): State =>
 const boardMoved = (s: State, device: string): State => ({
   ...s,
   boards: { ...s.boards, [device]: (s.boards[device] ?? 0) + 1 },
+});
+
+const worksMoved = (s: State, device: string): State => ({
+  ...s,
+  works: { ...s.works, [device]: (s.works[device] ?? 0) + 1 },
 });
 
 const markedAgain = (s: State, device: string): State => ({
@@ -249,8 +258,9 @@ export function reduce(s: State, a: Action): State {
   if (n.kind === 'removed') return gone(s, [taskKey(n.device, n.task_id)]);
   if (n.kind === 'todos') return boardMoved(s, n.device);
   if (n.kind === 'projects') return markedAgain(s, n.device);
+  if (n.kind === 'works') return worksMoved(s, n.device);
   if (n.kind === 'synced') {
-    s = boardMoved(s, n.device);
+    s = worksMoved(boardMoved(s, n.device), n.device);
     // Whoever connects for the first time reads them anyway.
     s =
       s.marked[n.device] === undefined
@@ -359,7 +369,9 @@ export type FeedItem =
   // What the agent changed in its memory; undone once the user took it back.
   | { kind: 'memory'; key: string; note: MemoryNote; undone: boolean }
   // Why the task goes on with the memory of Claude Code itself.
-  | { kind: 'legacy'; key: string; text: string };
+  | { kind: 'legacy'; key: string; text: string }
+  // What a boss made a work of, or that it is put away (decision 0296).
+  | { kind: 'work'; key: string; note: WorkNote };
 
 // forkedNote marks where a forked task's copied history ends; turns counts the source's turns before it.
 const forkedNote = (e: Event, turns: number) =>
@@ -538,6 +550,9 @@ export function feed(events: Event[]): FeedItem[] {
       }
       case 'memory_saved':
         noteMemory(items, e);
+        break;
+      case 'work':
+        if (e.work) items.push({ kind: 'work', key: key(e), note: e.work });
         break;
       case 'legacy_memory':
         items.push({ kind: 'legacy', key: key(e), text: e.text ?? '' });
@@ -1048,6 +1063,10 @@ export function conversation(events: Event[]): Block[] {
         break;
       case 'settled':
         if (e.settled) taken.push(e.settled);
+        break;
+      case 'work':
+        if (e.work)
+          main.items.push({ kind: 'work', key: key(e), note: e.work });
         break;
       case 'legacy_memory':
         main.items.push({ kind: 'legacy', key: key(e), text: e.text ?? '' });
