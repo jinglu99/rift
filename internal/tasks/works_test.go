@@ -557,7 +557,7 @@ func TestAnAgentWokenByWhatItLeftGoesOnFirst(t *testing.T) {
 		}
 	})
 	tell(protocol.Event{Type: protocol.EventTaskFinished, ToolUseID: id, StepStatus: protocol.StepCompleted})
-	still(t, "the second began before the first was heard", func() bool { return w.task(t, two.ID).Status == protocol.TaskIdle })
+	still(t, "the second began before the first was heard", func() bool { return w.firstWords(t, two.ID) == "" })
 	tell(protocol.Event{Type: protocol.EventAssistantText, Text: "跑完了"})
 	w.runs(t, one.ID)
 	tell(protocol.Event{Type: protocol.EventTurnDone, AgentMsgID: "m_1"})
