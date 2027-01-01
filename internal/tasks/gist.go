@@ -21,6 +21,13 @@ const (
 	gistWorth = 600
 	// smallGap is what is not worth leaving out by itself.
 	smallGap = 60
+	// shortAlone is how wide a paragraph between longer ones may be to stay whatever it says, shortItem the same for an item
+	// of a list, and mostAlone how many such may follow each other: more are a way of writing and not a remark.
+	shortAlone = 60
+	shortItem  = 30
+	mostAlone  = 3
+	// remark is how wide a sentence with a word of maybe may be to count.
+	remark = 30
 	// aroundAsk is how long the part around a question may be and still stays whole.
 	aroundAsk = 3000
 )
@@ -35,13 +42,30 @@ var (
 	shownFile = regexp.MustCompile(`!?\[[^\]\n]*\]\(` + attachmentURL.String() + `\)`)
 
 	// matters is in what may leave something to do, or says that something is not as it should be. It is broad on purpose.
-	matters = regexp.MustCompile(`没|未|无法|失败|出错|报错|错误|有错|异常|崩|坏[了掉]|漏|丢|卡[住在死]|阻塞|冲突|` +
-		`不(对|行|能|通|了|到|确定|清楚|知道|支持|兼容|一致|同|稳|足|够|齐|全|敢|过|建议|保证)|(做|修|查|跑|看|装|连|合|改|说|认)不|` +
-		`风险|警告|注意|小心|当心|问题|疑|隐患|待|等(你|您|用户|他|她|批准|确认|合并|发布|回)|需要|必须|务必|记得|建议|推荐|拿主意|拍板|` +
-		`是否|要不要|能不能|可不可以|还(差|剩|缺|要|有|得)|剩下|遗留|接下来|下一步|后续|之后要|暂时|先放|除了|除外|例外|但|可惜|` +
-		`超时|跳过|退回|回退|撤|中断|打断|停[在下]|手动|手工|密钥|令牌|密码|凭证|泄露|危险|误|偏差|偶发|只(在|能|验|测|跑|看|做)|` +
-		`[?？❌✗✘⚠🔴🚫⛔]|\[ \]|` +
-		`(?i:\b(not|never|none|fail\w*|error\w*|wrong|broken|break\w*|bugs?|issues?|problems?|risk\w*|warn\w*|conflict\w*|block\w*|stuck|miss\w*|skip\w*|todo|pending|un(verified|tested|able|clear|sure|known|resolved|finished)|cannot|need\w*|must|should|please|you|your|decide\w*|decision|choose|question\w*|remain\w*|but|however|except|time(d)? ?out\w*|crash\w*|revert\w*|abort\w*|without|flaky|incomplete)\b|n't\b)`)
+	matters = regexp.MustCompile(strings.Join([]string{
+		// It did not work, or not as it should.
+		`没|未|无法|失败|出错|报错|错误|有错|异常|崩|坏[了掉]|漏|丢|卡[住在死顿]|阻塞|冲突|误|偏差|偶发|超时|溢出|泄|耗尽|用完|占满|闪退|白屏|黑屏|乱码|错位|重叠|遮住|挡住|糊了|发糊|歪|有点`,
+		`不(对|行|能|通|了|到|确定|清楚|知道|支持|兼容|一致|同|稳|足|够|齐|全|敢|过|建议|保证|准)|(做|修|查|跑|看|装|连|合|改|说|认|打|传|拉|推)不`,
+		`挂了|挂掉|红[的了]|飘红|变红|标红|拒|驳回|取消|中止|终止|中断|打断|停[在下了掉]|过期|失效|作废|吊销|限流|跳过|退回|回退|回滚|撤|退化|下降|变(慢|差|大|长|少|坏)|慢了|太(大|慢|长|多|小|少|高|低)|过(大|长|慢|高)|超[出限]`,
+		// It was not done or looked at, or not yet.
+		`缺|少了|[欠差](了|一|两|着|几)|还(没|差|剩|缺|欠|要|有|得|不|未)|尚|待|等(你|您|用户|他|她|人|批准|确认|合并|发布|回|着|候)|排查|重跑|重试|重来|剩|遗留|留[给到待着]|接下来|下一步|下次|下一版|后续|(之后|以后)[要再补合会想得做看改]|改天|晚点|稍后|延期|推迟|搁置|暂|先放|只(在|能|验|测|跑|看|做|支持)|仅|[：:|]\s*(无|否|空)`,
+		// It may not be so, or only within bounds.
+		`问题|疑|隐患|可能|也许|大概|估计|应该|推测|猜|不详|风险|警告|注意|小心|当心|危险|限制|上限|除了|除外|例外|但|可惜|临时|绕过|写死|假的|手动|手工`,
+		// Somebody has to do, pay or settle something.
+		`需要|必须|务必|须|记得|建议|推荐|拿主意|拍板|[决选]定|是否|要不要|能不能|可不可以|批准|审批|授权|权限|同意|确认|核实|签字|验收|花钱|要钱|收费|付费|费用|额度|每[月年天]|密钥|令牌|密码|凭证`,
+		`[?？❌✗✘✖⚠🔴🟡⏳🚫⛔❓]|\[ \]`,
+		`(?i:\b(not|never|none|nothing|fail\w*|errors?|wrong|broken|break\w*|bugs?|issues?|problems?|crash\w*|hang\w*|hung|red|slow\w*|worse|regress\w*|leak\w*|den(y|ied)|reject\w*|refus\w*|cancel\w*|abort\w*|stopp?\w*|expired?|invalid|revoked?|revert\w*|roll\w* back|throttl\w*|timed? ?out\w*|conflict\w*|block\w*|stuck|flaky)\b)`,
+		`(?i:\b(miss\w*|lack\w*|skip\w*|todo|pending|wait\w*|await\w*|defer\w*|postpon\w*|later|still|yet|remain\w*|left|incomplete|partial\w*|only|without|un(verified|tested|able|clear|sure|known|resolved|finished|signed|reviewed|checked)|n/a)\b|n't\b)`,
+		`(?i:\b(risk\w*|warn\w*|caution|careful|may|might|maybe|perhaps|probably|likely|assum\w*|guess\w*|limit\w*|but|however|except|although|workaround|temporar\w*|manual\w*|cannot|need\w*|must|should|decide\w*|decision|choose|question\w*|approv\w*|confirm\w*|sign-?off|review|permission|costs?|pay|paid|secrets?|tokens?|passwords?|credentials?)\b)`,
+	}, "|"))
+	// people is in what speaks of the user, or to somebody.
+	people = regexp.MustCompile(`(留给|交给|等|要|请|得|让|由|需|问|给|靠).{0,4}用户|用户.{0,6}(点|看|定|试|选|挑|批|确认|同意|决定|提供|登录|插|授权|付|装|更新|重启|验|测|反馈|投诉)([^的]|$)|负责人|老板|管理员|大家|谁|人工|[你您请]|麻烦|劳[烦驾]|拜托|帮忙|(?i:\b(users?|owners?|you|your|yours|please|somebody|someone|anyone|who)\b)`)
+	// maybe is in what matters in a remark, and in a longer sentence mostly tells how something works.
+	maybe = regexp.MustCompile(`用户|正在|[还仍等]|依然|只有|超过`)
+	// sentenceEnd is where one sentence ends and the next begins.
+	sentenceEnd = regexp.MustCompile(`[。！？；;\n]|[.!?]\s`)
+	// counts is two numbers of the same things, as how many there are and how many of them went well.
+	counts = regexp.MustCompile(`(\d+)\s*\p{Han}{0,3}\s*(?:里|中|/|／|[，,；;]?\s*(?:一?共|总共|总计|合计)|(?i:(?:out )?of\b))\D{0,12}?(\d+)`)
 	// concludes is in what sums up.
 	concludes = regexp.MustCompile(`结论|结果(是|[：:])|^\W*结果$|总结|小结|总的来说|总之|一句话|做完了|已完成|完成了|都完成|搞定|(?i:\b(conclusions?|summary|results?|in short|tl;?dr|done)\b)`)
 	// handles is in what one goes on with: a commit, a branch, an address.
@@ -55,7 +79,7 @@ var (
 		"衝", "冲", "無", "无", "敗", "败", "風", "风", "險", "险", "問", "问", "題", "题", "請", "请", "選", "选", "決", "决", "確", "确", "認", "认",
 		"還", "还", "個", "个", "結", "结", "論", "论", "總", "总", "議", "议", "後", "后", "續", "续", "暫", "暂", "時", "时", "須", "须", "務", "务",
 		"記", "记", "單", "单", "讓", "让", "們", "们", "會", "会", "對", "对", "僅", "仅", "隻", "只", "鑰", "钥", "憑", "凭", "證", "证", "動", "动", "寫", "写", "帶", "带",
-		"嗎", "吗", "麼", "么", "這", "这", "樣", "样", "處", "处", "點", "点", "劃", "划", "試", "试", "聯", "联", "齊", "齐", "穩", "稳", "夠", "够", "補", "补", "點頭", "点头")
+		"嗎", "吗", "麼", "么", "這", "这", "樣", "样", "處", "处", "點", "点", "劃", "划", "試", "试", "聯", "联", "齊", "齐", "穩", "稳", "夠", "够", "補", "补", "證書", "证书", "據", "据", "慮", "虑", "慢", "慢", "拒絕", "拒绝", "絕", "绝", "過期", "过期", "煩", "烦", "誰", "谁", "應", "应", "該", "该", "終", "终", "歸", "归")
 )
 
 // block is a part of a text that stays or goes as a whole: a paragraph, one item of a list with what is under it, a
@@ -66,7 +90,9 @@ type block struct {
 	level int
 	// apart means that an empty line is before it.
 	apart bool
-	keep  bool
+	// prose is a paragraph, item one thing of a list.
+	prose, item bool
+	keep        bool
 }
 
 const leadLevel = 7
@@ -104,6 +130,7 @@ func blocksOf(text string) (out []block) {
 			}
 		case listItem.MatchString(l):
 			own := indent(l)
+			b.item = true
 			for j < len(lines) {
 				k := j
 				for k < len(lines) && blank(k) {
@@ -123,6 +150,7 @@ func blocksOf(text string) (out []block) {
 			for j < len(lines) && !blank(j) && !fenceLine.MatchString(lines[j]) && !headingLine.MatchString(lines[j]) && !listItem.MatchString(lines[j]) && !strings.HasPrefix(strings.TrimSpace(lines[j]), "|") {
 				j++
 			}
+			b.prose = true
 			if leads(strings.Join(lines[i:j], "\n")) {
 				b.level = leadLevel
 			}
@@ -158,6 +186,34 @@ func sizeOf(all []block) (n int) {
 		n += utf8.RuneCountInString(b.text) + 1
 	}
 	return n
+}
+
+// widthOf is about how much there is in s to read: a letter is half of a Chinese character.
+func widthOf(s string) int {
+	n := 0
+	for _, r := range s {
+		if n++; r >= 0x2e80 {
+			n++
+		}
+	}
+	return n / 2
+}
+
+// short is whether b is too little to be worth leaving out when it stands between longer ones.
+func (b block) short() bool {
+	return b.prose && widthOf(b.text) <= shortAlone || b.item && widthOf(b.text) <= shortItem
+}
+
+// uneven is whether s counts the same things twice and the numbers differ: not all of them went well.
+func uneven(s string) bool {
+	return slices.ContainsFunc(counts.FindAllStringSubmatch(s, -1), func(m []string) bool { return m[1] != m[2] })
+}
+
+// mayMatter is whether s may leave something to do, says that something is not as it should be, or speaks to somebody.
+func mayMatter(s string) bool {
+	return matters.MatchString(s) || people.MatchString(s) || uneven(s) || slices.ContainsFunc(sentenceEnd.Split(s, -1), func(x string) bool {
+		return widthOf(strings.TrimSpace(x)) <= remark && maybe.MatchString(x)
+	})
 }
 
 // asksSomebody is whether what s says is for the user to settle, or for whoever reads it.
@@ -210,13 +266,24 @@ func gist(text string) (short string, left int) {
 			all[i].keep = true
 		}
 	}
+	// A remark by itself is there for a reason, whatever words it has.
+	for i := 0; i < len(all); {
+		j := i
+		for j < len(all) && all[j].short() {
+			j++
+		}
+		if j-i <= mostAlone {
+			keep(i, j)
+		}
+		i = j + 1
+	}
 	for i, b := range all {
 		plain := simpler.Replace(b.text)
 		end := i + 1
 		if b.level > 0 {
 			end = under(all, i)
 		}
-		if matters.MatchString(plain) {
+		if mayMatter(plain) {
 			all[i].keep = true
 			// The title of the whole says nothing of its parts.
 			if sizeOf(all[i:end])*10 < total*6 {

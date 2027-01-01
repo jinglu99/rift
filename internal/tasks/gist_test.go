@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -60,32 +61,73 @@ func TestGistCutsWhatLeavesNothingToDo(t *testing.T) {
 // Whatever may be left to do is there, wherever it stands and whatever is around it.
 func TestGistKeepsWhatIsLeftToDo(t *testing.T) {
 	for _, line := range []string{
-		"要你定：按钮放左边还是右边", "请你确认颜色", "等用户点头再合", "三张图二选一", "这样可以吗？", "由负责人拍板",
+		"要你定：按钮放左边还是右边", "请你确认颜色", "等用户点头再合", "三张图二选一，要用户挑", "这样可以吗？", "由负责人拍板",
 		"安卓的流程测试没过", "macOS 没有跑", "没验的：折叠屏", "登录那条失败了", "跑到一半卡住", "报错：连接被拒绝", "和旧版不兼容", "合并时会冲突",
 		"结果和预期不一致", "偶发，十次里有一次", "手动改过数据库", "这一步跳过了", "建议下一版再做", "还差一张图", "风险：要停服务", "注意先备份", "密钥要换",
-		"接下来合进主线", "只在电脑上看过", "❌ 安卓", "- [ ] 手机上看一遍", "沒過的有兩條", "這裡有個問題", "超时了两次", "已回退到旧的那份", "用户那边待确认",
+		"接下来合进主线", "只在电脑上看过", "❌ 安卓", "[ ] 手机上看一遍", "沒過的有兩條", "這裡有個問題", "超时了两次", "已回退到旧的那份", "用户那边待确认",
+		// It did not go well.
+		"Mac 那轮挂了，重跑中。", "e2e 是红的。", "发布申请被拒绝。", "拒绝访问。", "合并已取消。", "构建中止。", "证书已过期。", "签名失效。", "服务被限流。",
+		"238 条里过了 237 条。", "过了 237 条，共 238 条。", "237 条过了，一共 238 条", "通过 237/238", "審批被拒絕",
+		// It was not looked at, or not yet.
+		"缺 Mac 的结果。", "尚缺文案。", "安卓的截图少了两张。", "正在等 CI 出结果。", "尚在排查。", "真机：无。", "下次再补", "还等一轮", "正在跑 Mac 的", "仍在看", "只有电脑上的", "之后补图",
+		// The user has to do something.
+		"得用户点批准。", "请看一下图。", "麻烦点一下同意。", "iOS 真机留给用户看。", "扫码那一步要等用户把手机插上、在系统设置里把调试打开，再从首页点两下进到那个页面里去", "这一步留给负责人。",
+		// They should know.
+		"已知限制：只支持 10 个。", "性能变慢了一倍。", "上线要花钱，每月 20 元。", "手机上看着有点歪。", "这里可能会闪一下",
 	} {
-		text := "首页改好了，两端一致。\n\n" + plainWork(60) + "\n" + line + "\n\n## 后来\n\n" + plainWork(60)
-		short, left := gist(text)
-		if left == 0 || !strings.Contains(short, "\n"+line+"\n") {
-			t.Errorf("%q: %d left out, there is %v", line, left, strings.Contains(short, "\n"+line+"\n"))
-		}
+		stays(t, line, "首页改好了，两端一致。\n\n", "- 又一处：列表的间距改成和设计稿一样，颜色用主题里的变量，圆角统一成八。", plainWork(60), "\n## 后来\n\n")
 	}
 	for _, line := range []string{
 		"The Android test failed", "This was not tested on a phone", "Please choose one of the two", "It doesn't build on Windows", "Two steps were skipped", "TODO: the tablet",
 		"You have to restart it", "There is a known issue", "One check is still pending", "It conflicts with the other branch", "I could not reach the server, unresolved",
+		"Mac run is red.", "Tests were cancelled.", "Waiting for approval.", "Awaiting sign-off.", "Only checked on Linux.", "iOS: deferred.", "237 of 238 passed", "It costs 20 a month",
 	} {
-		text := "The first page is done, and it is the same on both.\n\n" + plainEnglish(40) + "\n" + line + "\n\n## Later on\n\n" + plainEnglish(40)
-		short, left := gist(text)
-		if left == 0 || !strings.Contains(short, "\n"+line+"\n") {
-			t.Errorf("%q: %d left out, there is %v", line, left, strings.Contains(short, "\n"+line+"\n"))
+		stays(t, line, "The first page is done, and it is the same on both.\n\n", "- Another part: the spacing of the list is the same as in the drawing, and the colours come from the theme. ", plainEnglish(40), "\n## More of it\n\n")
+	}
+}
+
+// stays is that line is there as a paragraph, as an item between others, and where only its words tell: in the middle of a
+// long list of short items, and at the end of a long item.
+func stays(t *testing.T, line, head, item, plain, next string) {
+	t.Helper()
+	few := strings.Repeat("- "+string([]rune(item)[2:12])+"\n", 6)
+	for name, c := range map[string]struct{ text, want string }{
+		"a paragraph":             {"\n" + line + "\n", "\n" + line + "\n"},
+		"an item":                 {"- " + line + "\n", "\n- " + line + "\n"},
+		"among short ones":        {few + "- " + line + "\n" + few, "\n- " + line + "\n"},
+		"the end of a longer one": {item + line + "\n", item + line + "\n"},
+	} {
+		short, left := gist(head + plain + c.text + next + plain)
+		if left == 0 || !strings.Contains(short, c.want) {
+			t.Errorf("%q as %s: %d left out, there is %v", line, name, left, strings.Contains(short, c.want))
 		}
+	}
+}
+
+// Words always miss some: what stands by itself between longer parts stays without any.
+func TestGistKeepsARemarkByItself(t *testing.T) {
+	const line, other = "Mac 那边比较玄。", "平板那边随缘。"
+	for name, text := range map[string]string{
+		"a paragraph":   "\n" + line + "\n\n" + other + "\n",
+		"an item":       "- " + line + "\n- " + other + "\n",
+		"between prose": "\n" + strings.Repeat("间距、颜色、圆角统一。", 20) + "\n\n" + line + "\n\n" + other + "\n\n" + strings.Repeat("间距、颜色、圆角统一。", 20) + "\n",
+	} {
+		short, left := gist("首页改好了，两端一致。\n\n" + plainWork(60) + text + "\n## 后来\n\n" + plainWork(60))
+		if left == 0 || !strings.Contains(short, line) || !strings.Contains(short, other) {
+			t.Errorf("%s: %d left out, %v %v", name, left, strings.Contains(short, line), strings.Contains(short, other))
+		}
+	}
+	// A long list of short things is no remark.
+	if short, _ := gist("首页改好了。\n\n" + plainWork(60) + strings.Repeat("- 圆角八\n", 100) + plainWork(60)); strings.Contains(short, "圆角八\n- 圆角八") {
+		t.Error("all of a long list stays")
 	}
 }
 
 // What stands under such a line, or has to be chosen from, need not say so itself.
 func TestGistKeepsWhatGoesWithIt(t *testing.T) {
 	head, more := "首页改好了，两端一致。\n\n## 改了什么\n\n"+plainWork(60), "\n## 数据怎么放\n\n"+plainWork(60)
+	// It is longer than a remark, and has no word that counts.
+	const usual = "，间距、颜色、圆角都照着设计稿来，电脑和手机用同一份，深色和浅色各一套，字号跟着系统走，图标用同一套线条，标题在上面，时间在右边，数字等宽"
 	fence := "```\nPASS a\nPASS b\n--- FAIL: TestLogin\nPASS c\n```"
 	for name, c := range map[string]struct {
 		text string
@@ -95,14 +137,14 @@ func TestGistKeepsWhatGoesWithIt(t *testing.T) {
 		"a list under a line": {"\n下面这些没验：\n" + plainWork(3) + "- 折叠屏\n- 平板\n", []string{"- 折叠屏", "- 平板"}},
 		"a bold line":         {"\n**没验的**\n\n折叠屏、平板、窗口很窄的电脑\n", []string{"折叠屏、平板、窗口很窄的电脑"}},
 		"a short line":        {"\n没验的\n\n1. 折叠屏\n2. 平板\n", []string{"1. 折叠屏", "2. 平板"}},
-		"choices after":       {"\n## 按钮\n\n放哪边，要你定。\n\n左边：和别的页面一样。\n\n右边：拇指够得着。\n", []string{"左边：和别的页面一样。", "右边：拇指够得着。"}},
-		"choices before":      {"\n## 按钮\n\n左边：和别的页面一样。\n\n右边：拇指够得着。\n\n选哪个？\n", []string{"左边：和别的页面一样。", "右边：拇指够得着。"}},
+		"choices after":       {"\n## 按钮\n\n放哪边，要你定。\n\n左边：和别的页面一样" + usual + "。\n\n右边：拇指够得着" + usual + "。\n", []string{"左边：和别的页面一样" + usual + "。", "右边：拇指够得着" + usual + "。"}},
+		"choices before":      {"\n## 按钮\n\n左边：和别的页面一样" + usual + "。\n\n右边：拇指够得着" + usual + "。\n\n选哪个？\n", []string{"左边：和别的页面一样" + usual + "。", "右边：拇指够得着" + usual + "。"}},
 		"a table":             {"\n| 哪里 | 怎样 |\n|---|---|\n| 电脑 | 好 |\n| 安卓 | ❌ |\n", []string{"| 哪里 | 怎样 |", "| 电脑 | 好 |", "| 安卓 | ❌ |"}},
 		"a piece of code":     {"\n" + fence + "\n", []string{fence}},
 		"below an item":       {"\n- 登录页\n  - 电脑上看过\n  - 安卓上没看\n\n    因为模拟器打不开\n", []string{"- 登录页\n  - 电脑上看过\n  - 安卓上没看", "因为模拟器打不开"}},
 		"under what it is":    {"\n## 检查\n\n### 手机\n\n全都好。\n\n- 安卓没跑\n", []string{"## 检查", "### 手机", "- 安卓没跑"}},
-		"what it comes to":    {"\n## 结论\n\n两端一致，能合。\n", []string{"## 结论", "两端一致，能合。"}},
-		"what to go on with":  {"\n推到 feat/home，最后一次是 ab12cd34ef。\n", []string{"feat/home，最后一次是 ab12cd34ef"}},
+		"what it comes to":    {"\n## 结论\n\n两端一致，能合" + usual + "。\n", []string{"## 结论", "两端一致，能合" + usual + "。"}},
+		"what to go on with":  {"\n- 推到 feat/home，最后一次是 ab12cd34ef" + usual + "。\n", []string{"feat/home，最后一次是 ab12cd34ef"}},
 	} {
 		short, left := gist(head + c.text + more)
 		if left == 0 {
@@ -162,6 +204,30 @@ func TestGistLeavesWholeWhatItCannotTell(t *testing.T) {
 		}
 		if short, left := gist(text); left != 0 || short != strings.TrimSpace(text) {
 			t.Errorf("%s: %d characters left out", name, left)
+		}
+	}
+}
+
+// How a thing works takes up most of a report: much of that goes, though it has words that count in a short remark.
+func TestGistOfAReport(t *testing.T) {
+	b, err := os.ReadFile("testdata/report.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	short, left := gist(text)
+	if n, whole := utf8.RuneCountInString(short), utf8.RuneCountInString(text); left == 0 || n*10 > whole*7 {
+		t.Errorf("%d of %d characters stay", n, whole)
+	}
+	for _, want := range []string{"还没合并", "`feat/same-order`（`4f1c22d9`）", "Mac 流程测试没跑", "平板横竖屏切换的瞬间", "Safari", "要不要也移到置顶的第一行？", "- 现在的做法：", "- 另一种：", "`desktop/src/Sidebar.tsx`",
+		"rift-attachment://a_10", "rift-attachment://a_11"} {
+		if !strings.Contains(short, want) {
+			t.Errorf("no %q in\n%s", want, short)
+		}
+	}
+	for _, gone := range []string{"按钮里的字只有两种粗细", "标题跟着用户选的字号走"} {
+		if !strings.Contains(text, gone) || strings.Contains(short, gone) {
+			t.Errorf("%q is still there", gone)
 		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"rift/internal/protocol"
@@ -124,7 +125,7 @@ func TestTheListLeavesOutOnlyWhatIsOver(t *testing.T) {
 		ones = b.openOnes(t, st, "")
 		// Ended on the board, it needs nobody.
 		b.put(t, st, protocol.Task{ID: "t_ended", Title: "停下又收走的", Status: protocol.TaskInterrupted})
-		b.stand(t, st, protocol.Todo{ID: "todo_0e", Title: "停下又收走的", State: protocol.TodoDone, TaskID: "t_ended"})
+		b.stand(t, st, protocol.Todo{ID: "todo_0e", Title: "停下又收走的", State: protocol.TodoDone, TaskID: "t_ended", DoneAt: time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano)})
 		b.oldOnes(t, st, "", 30)
 		b.stand(t, st, protocol.Todo{ID: "todo_0f", Title: "排着队的一件", State: protocol.TodoNext, Queue: &protocol.TodoQueue{At: 1, Start: protocol.KeptStart{Caller: protocol.HubCaller{TaskID: b.boss.ID, CategoryID: "work", Mode: protocol.PermissionAuto}}}})
 	})
@@ -167,6 +168,63 @@ func TestTheListLeavesOutOnlyWhatIsOver(t *testing.T) {
 	has(t, "all", all, "t_ended", "t_stuck")
 	hasNot(t, "all", all, "又做了那个", "没列出")
 	has(t, "nothing", b.list(t, protocol.AgentHubRequest{Query: "没有这样的"}), "没有符合的任务")
+}
+
+// What was ended long ago does not settle what went wrong since.
+func TestWhatWentWrongSinceItWasEndedIsListed(t *testing.T) {
+	b := newBossed(t)
+	now := time.Now().UTC()
+	at := func(d time.Duration) string { return now.Add(d).Format(time.RFC3339Nano) }
+	cases := map[string]struct {
+		status protocol.TaskStatus
+		state  protocol.TodoState
+		done   string
+		open   bool
+	}{
+		"t_errsince": {protocol.TaskError, protocol.TodoDone, "2020-01-01T00:00:00Z", true}, "t_errbefore": {protocol.TaskError, protocol.TodoDone, at(time.Hour), false},
+		"t_cutsince": {protocol.TaskInterrupted, protocol.TodoDone, "2020-01-01T00:00:00Z", true}, "t_cutbefore": {protocol.TaskInterrupted, protocol.TodoDone, at(time.Hour), false},
+		"t_stucksince": {protocol.TaskIdle, protocol.TodoDropped, "2020-01-01T00:00:00Z", true}, "t_stuckbefore": {protocol.TaskIdle, protocol.TodoDropped, at(time.Hour), false},
+		// To put it down is what stopped it, a moment later.
+		"t_cutbythat": {protocol.TaskInterrupted, protocol.TodoDropped, at(-20 * time.Second), false}, "t_errafter": {protocol.TaskError, protocol.TodoDropped, at(-20 * time.Second), true},
+		"t_unknown": {protocol.TaskError, protocol.TodoDone, "", true},
+	}
+	b.refill(t, func(st *store.Store) {
+		n := 0
+		for id, c := range cases {
+			n++
+			b.put(t, st, protocol.Task{ID: id, Title: "一件", Status: c.status})
+			b.stand(t, st, protocol.Todo{ID: fmt.Sprintf("todo_%02x", n), Title: "一件", State: c.state, TaskID: id, DoneAt: c.done})
+			if c.status == protocol.TaskIdle {
+				if _, err := st.SetCard(context.Background(), id, protocol.TaskCard{Blocked: "没有账号"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		b.oldOnes(t, st, "", recentDone)
+	})
+	open := between(b.list(t, protocol.AgentHubRequest{}), "还没了结的")
+	for id, c := range cases {
+		if got := strings.Contains(open, id+"「"); got != c.open {
+			t.Errorf("%s is listed as open: %v", id, got)
+		}
+	}
+}
+
+// Taken up again, what a task did before is its own once more, though it has begun another: both are said.
+func TestATaskWithTwoThingsSaysBoth(t *testing.T) {
+	b := newBossed(t)
+	b.refill(t, func(st *store.Store) {
+		b.put(t, st, protocol.Task{ID: "t_two", Title: "两件的", ParentTaskID: b.boss.ID})
+		b.stand(t, st, protocol.Todo{ID: "todo_0a", Title: "先做的图", State: protocol.TodoDone, TaskID: "t_two", DoneAt: "2020-01-01T00:00:00Z", Decide: ptr("用哪张图")})
+		b.stand(t, st, protocol.Todo{ID: "todo_0b", Title: "后做的字", State: protocol.TodoDoing, TaskID: "t_two", Ready: "看看", Decide: ptr("用哪种字")})
+	})
+	if _, err := b.m.ChangeTodo(context.Background(), "todo_0a", protocol.TodoChange{State: ptr(protocol.TodoNext)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.m.ChangeTodo(context.Background(), "todo_0a", protocol.TodoChange{Ready: ptr("看三张图")}); err != nil {
+		t.Fatal(err)
+	}
+	has(t, "both", b.list(t, protocol.AgentHubRequest{}), "「先做的图」等用户看或测，要用户定：用哪张图", "「后做的字」等用户看或测，要用户定：用哪种字")
 }
 
 // More than are listed in full are there by name, and more than that are counted by how they are.

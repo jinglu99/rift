@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"rift/internal/protocol"
@@ -172,15 +173,16 @@ func tally(rows []row) string {
 }
 
 // boardOf is what the board says of the tasks that do what is on it, and what waits there for room.
-func (m *Manager) boardOf(ctx context.Context) (at map[string]protocol.Todo, inLine []protocol.Todo, err error) {
+func (m *Manager) boardOf(ctx context.Context) (at map[string][]protocol.Todo, inLine []protocol.Todo, err error) {
 	list, err := m.Board(ctx, "", 1, false)
 	if err != nil {
 		return nil, nil, err
 	}
-	at = map[string]protocol.Todo{}
+	at = map[string][]protocol.Todo{}
 	for _, t := range list.Todos {
 		if t.TaskID != "" && t.State == protocol.TodoDoing {
-			at[t.TaskID] = t
+			// Two, when what it did before was taken up again after it had begun another.
+			at[t.TaskID] = append(at[t.TaskID], t)
 		}
 		if t.State == protocol.TodoNext && lined(t) {
 			inLine = append(inLine, t)
@@ -208,7 +210,7 @@ func boardWord(t protocol.Todo) string {
 }
 
 // rowOf is what a list has to say of t.
-func (m *Manager) rowOf(ctx context.Context, from protocol.Task, me kin, t protocol.Task, board map[string]protocol.Todo) (row, error) {
+func (m *Manager) rowOf(ctx context.Context, from protocol.Task, me kin, t protocol.Task, board map[string][]protocol.Todo) (row, error) {
 	r := row{id: t.ID, title: t.Title, state: statusWord(t)}
 	c, err := m.opt.Store.Card(ctx, t.ID)
 	if err != nil {
@@ -233,11 +235,11 @@ func (m *Manager) rowOf(ctx context.Context, from protocol.Task, me kin, t proto
 		r.open = true
 		r.more, r.brief = r.more+"；"+s, r.brief+"；"+s
 	}
-	thing, onBoard := board[t.ID]
+	things := board[t.ID]
 	ended := false
-	if !onBoard {
+	if len(things) == 0 {
 		x, err := m.opt.Store.TodoOf(ctx, t.ID)
-		ended = err == nil && (x.State == protocol.TodoDone || x.State == protocol.TodoDropped)
+		ended = err == nil && endedSince(x, t)
 	}
 	switch t.Status {
 	case protocol.TaskIdle:
@@ -250,8 +252,12 @@ func (m *Manager) rowOf(ctx context.Context, from protocol.Task, me kin, t proto
 	default:
 		r.open = true
 	}
-	if w := boardWord(thing); onBoard && w != "" {
-		also(w)
+	for _, x := range things {
+		if w := boardWord(x); w != "" && len(things) > 1 {
+			also("「" + x.Title + "」" + w)
+		} else if w != "" {
+			also(w)
+		}
 	}
 	if !atWorkNow(t.Status) && t.BackgroundRunning > 0 {
 		also("后台还在跑")
@@ -274,6 +280,26 @@ func (m *Manager) rowOf(ctx context.Context, from protocol.Task, me kin, t proto
 	}
 	r.card = briefCard(m.cardText(c, "  "), shown)
 	return r, nil
+}
+
+// stopsWithin is how long it may take a task to stop once the user does not want what it does.
+const stopsWithin = time.Minute
+
+// endedSince is whether x, which t did, was ended after all that t was at: what came later is not settled by that.
+func endedSince(x protocol.Todo, t protocol.Task) bool {
+	if x.State != protocol.TodoDone && x.State != protocol.TodoDropped {
+		return false
+	}
+	over, err := time.Parse(time.RFC3339Nano, x.DoneAt)
+	last, lerr := time.Parse(time.RFC3339Nano, t.ActiveAt)
+	if err != nil || lerr != nil {
+		return false
+	}
+	if x.State == protocol.TodoDropped && t.Status == protocol.TaskInterrupted {
+		// That itself is what stopped it.
+		over = over.Add(stopsWithin)
+	}
+	return !over.Before(last)
 }
 
 func atWorkNow(s protocol.TaskStatus) bool {
