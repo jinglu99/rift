@@ -4,7 +4,20 @@ G,R,H,F,T,O,B,D='gist.go','readless.go','hub.go','far.go','todos.go','hubreport.
 P='internal/tasks/'
 M=[
  ('head',G,'n < gistHead; i++ {\n		all[i].keep = true','n < gistHead; i++ {\n		_ = i'),
- ('matters',G,'if matters.MatchString(plain) {','if false {'),
+ ('matters',G,'return matters.MatchString(s) ||','return false ||'),
+ ('people',G,'|| people.MatchString(s) ','|| false '),
+ ('uneven',G,'|| uneven(s) ||','|| false ||'),
+ ('maybe',G,'<= remark && maybe.MatchString(x)','<= remark && false'),
+ ('maybe: only remarks',G,'widthOf(strings.TrimSpace(x)) <= remark && ',''),
+ ('alone',G,'if j-i <= mostAlone {','if false {'),
+ ('alone: not many',G,'if j-i <= mostAlone {','if true {'),
+ ('alone: prose',G,'return b.prose && ','return false && '),
+ ('alone: item',G,'|| b.item && ','|| false && '),
+ ('ended since',R,'return !over.Before(last)','return !over.Before(last) || true'),
+ ('ended by stopping',R,'over = over.Add(stopsWithin)','_ = stopsWithin'),
+ ('ended by stopping: only that',R,'if x.State == protocol.TodoDropped && t.Status == protocol.TaskInterrupted {','if true {'),
+ ('ended: unknown',R,'if err != nil || lerr != nil {\n		return false','if err != nil || lerr != nil {\n		return true'),
+ ('two things',R,'at[t.TaskID] = append(at[t.TaskID], t)','at[t.TaskID] = []protocol.Todo{t}'),
  ('section',G,'sizeOf(all[i:end])*10 < total*6','false'),
  ('concludes',G,'if concludes.MatchString(plain) {','if false {'),
  ('asks',G,'if asksSomebody(plain) {','if false {'),
@@ -21,7 +34,7 @@ M=[
  ('open: error',R,'r.open = !ended','r.open = false'),
  ('open: ended',R,'r.open = !ended','r.open = true'),
  ('open: stuck',R,'if c.Blocked != "" && !ended {','if false {'),
- ('open: board',R,'if w := boardWord(thing); onBoard && w != "" {','if w := boardWord(thing); false && w != "" {'),
+ ('open: board',R,'		} else if w != "" {\n			also(w)','		} else if false {\n			also(w)'),
  ('open: queue',R,'} else if len(q) > 0 {\n		also','} else if false {\n		also'),
  ('board: finished',R,'	case protocol.ColumnFinished:\n		return "还没检查，用户还不能用"\n',''),
  ('board: decide',R,'if t.Decide != nil && *t.Decide != "" {','if false {'),
@@ -66,7 +79,7 @@ M=[
  ('pages',R,'	if page < len(pages) {','	if false {'),
 ]
 only=sys.argv[1].split(',') if len(sys.argv)>1 and sys.argv[1] else None
-go='go test ./internal/tasks -count=1 -timeout 10m -run "TestGist|TestWhatItCame|TestPages|TestTheList|TestMany|TestSearchCounts|TestWhatAn|TestWhatATaskIsStuck|TestTheBoard|TestMoreThan|TestALong|TestOnlyResults|TestReading|TestOlderDevices|TestWhatIsShort|TestWhatWasNotHeard|TestLongAnswer|TestReportText"'
+go='go test ./internal/tasks -count=1 -timeout 10m -run "TestGist|TestWhatWent|TestATaskWith|TestWhatItCame|TestPages|TestTheList|TestMany|TestSearchCounts|TestWhatAn|TestWhatATaskIsStuck|TestTheBoard|TestMoreThan|TestALong|TestOnlyResults|TestReading|TestOlderDevices|TestWhatIsShort|TestWhatWasNotHeard|TestLongAnswer|TestReportText"'
 def run(): return subprocess.run(go,shell=True,capture_output=True,text=True)
 r=run()
 if r.returncode: print('RED BEFORE',r.stdout[-3000:]); sys.exit(1)
