@@ -62,11 +62,9 @@ export function worksHere(p: {
   const byId = new Map(p.tasks.map((t) => [t.id, t]));
   const all = things(p.boards);
   const onBoard = new Map<string, Thing>();
-  for (const t of all)
-    if (!onBoard.has(t.id) || !t.off) onBoard.set(t.id, t);
+  for (const t of all) if (!onBoard.has(t.id) || !t.off) onBoard.set(t.id, t);
   const newest = (a: Work, b: Work) =>
-    Date.parse(b.active_at) - Date.parse(a.active_at) ||
-    (a.id < b.id ? -1 : 1);
+    Date.parse(b.active_at) - Date.parse(a.active_at) || (a.id < b.id ? -1 : 1);
   return Object.entries(p.seen)
     .flatMap(([device, { list, live }]) =>
       list.works.map((w): HereWork => {
@@ -104,7 +102,8 @@ export function worksHere(p: {
         const parts = pieces.flatMap((x) => x.part ?? []);
         // Of what is not all here the device that keeps it knows best.
         const sure =
-          live && pieces.every((x) => x.part && !x.thing?.off && !w.archived_at);
+          live &&
+          pieces.every((x) => x.part && !x.thing?.off && !w.archived_at);
         return {
           ...w,
           device,
@@ -133,28 +132,32 @@ export function inWorks(
   return (t) => tasks.has(t.id) || (!!t.work && ids.has(t.work.id));
 }
 
-// boardsApart are the boards without what belongs to these works.
-export function boardsApart(boards: Boards, works: HereWork[]): Boards {
-  if (works.length === 0) return boards;
-  const ids = new Set(works.map((w) => w.id));
-  return Object.fromEntries(
-    Object.entries(boards).map(([d, list]) => [
-      d,
-      list && {
-        ...list,
-        todos: list.todos.filter((t) => !t.work || !ids.has(t.work.id)),
-      },
-    ]),
-  );
+// standsApart is whether a task is in no list of its boss: also one of a work that is not here yet, or was put away by now,
+// which is in its project.
+export function standsApart(
+  works: HereWork[],
+): (t: { id: string; work?: WorkRef }) => boolean {
+  const has = inWorks(works);
+  return (t) => !!t.work || has(t);
 }
+
+// boardsApart are the boards without what belongs to any work.
+export const boardsApart = (boards: Boards): Boards =>
+  Object.values(boards).some((list) => list?.todos.some((t) => t.work))
+    ? Object.fromEntries(
+        Object.entries(boards).map(([d, list]) => [
+          d,
+          list && { ...list, todos: list.todos.filter((t) => !t.work) },
+        ]),
+      )
+    : boards;
 
 // workOf is the work a task belongs to or is the conversation of.
 export const workOf = (
   works: HereWork[],
   t: { id: string; work?: WorkRef } | undefined,
 ): HereWork | undefined =>
-  t &&
-  works.find((w) => w.id === t.work?.id || w.talk.task_id === t.id);
+  t && works.find((w) => w.id === t.work?.id || w.talk.task_id === t.id);
 
 // talkOf is the work whose conversation that is.
 export const talkOf = (
@@ -171,7 +174,8 @@ export const worksOn = (
     ? works
     : works.filter(
         (w) =>
-          w.device === device || w.pieces.some((p) => p.task?.device === device),
+          w.device === device ||
+          w.pieces.some((p) => p.task?.device === device),
       );
 
 export type WorkBoss = {
@@ -185,9 +189,7 @@ export function bossOfWork(
   categories: DeviceCategories,
 ): WorkBoss {
   const lists = Object.values(categories).filter((l) => !!l?.length);
-  const c = lists
-    .flatMap((l) => l ?? [])
-    .find((c) => c.id === w.category_id);
+  const c = lists.flatMap((l) => l ?? []).find((c) => c.id === w.category_id);
   return {
     name: c?.ways.name || '总管',
     off: c ? !!c.off : lists.length > 0,
@@ -217,8 +219,6 @@ export type PieceRow = {
   aside?: string;
   hint?: string;
   wait?: TaskWait;
-  // How many wait for it while it stands still half way: the user may let them go first.
-  keeps?: number;
   // It waits for one that stands still half way.
   stuck?: boolean;
   place?: WorkPlace;
@@ -227,7 +227,7 @@ export type PieceRow = {
 // waitsText says what something waits for that is to change a folder another task is changing.
 export const waitsText = (w: PlaceWait): string =>
   w.halfway
-    ? `「${w.title}」停在半路，还占着 ${w.place}，处理好它才轮到`
+    ? `「${w.title}」停在半路，处理好它才轮到`
     : `在等「${w.title}」改完 ${w.place}，它一停就开始`;
 
 // heldText is the same for what the user said to a task.
@@ -258,13 +258,11 @@ const yours = (l: PieceLook) => l === 'asks' || l === 'bad' || l === 'still';
 export function pieceRows(w: HereWork, online: Online): PieceRow[] {
   return w.pieces.map((p): PieceRow => {
     const { task: t, thing, part } = p;
-    const keeps = keepsOthers(t);
     const base = {
       key: p.key,
       piece: p,
       name: p.title,
       place: w.places.find((x) => x.id === p.changes[0]),
-      ...(keeps && !w.away && online(t!.device) ? { keeps } : {}),
     };
     const over =
       !part ||
@@ -398,8 +396,10 @@ export function placeRows(w: HereWork, rows: PieceRow[]): PlaceRow[] {
     const base = {
       place,
       rows: its,
-      last: (its.findLast((r) => r.piece.task?.id === place.task_id) ??
-        its.findLast((r) => r.piece.task))?.piece.task,
+      last: (
+        its.findLast((r) => r.piece.task?.id === place.task_id) ??
+        its.findLast((r) => r.piece.task)
+      )?.piece.task,
     };
     if (place.state)
       return {
@@ -423,11 +423,7 @@ export function placeRows(w: HereWork, rows: PieceRow[]): PlaceRow[] {
     if (lined) return { ...base, note: `${lined} 个任务在排队` };
     return {
       ...base,
-      note: place.merged_at
-        ? '合进项目了'
-        : its.length
-          ? '改好了'
-          : '还没开始',
+      note: place.merged_at ? '合进项目了' : its.length ? '改好了' : '还没开始',
     };
   });
 }
@@ -437,8 +433,7 @@ export function foldPlaces(
   rows: PlaceRow[],
   first = WORK_FIRST,
 ): { shown: PlaceRow[]; folds: Fold<PlaceRow>[] } {
-  const sees = (r: PlaceRow) =>
-    !!r.bad || r.rows.some((x) => yours(x.look));
+  const sees = (r: PlaceRow) => !!r.bad || r.rows.some((x) => yours(x.look));
   const looks = (r: PlaceRow) => r.place.how === 'look' && !r.bad;
   if (rows.length <= first) return { shown: rows, folds: [] };
   const see = rows.filter(sees);
@@ -515,8 +510,9 @@ export function workSum(
 function saysOf(w: HereWork, rows: PieceRow[], boss: WorkBoss): WorkSum {
   const count = (is: (l: PieceLook) => boolean) =>
     rows.filter((r) => is(r.look)).length;
-  const goes = count(atWork);
-  const lined = count((l) => l === 'lined');
+  // Of what is not here its device has said how much of it there is.
+  const goes = count(atWork) || w.stand.doing || 0;
+  const lined = count((l) => l === 'lined') || w.stand.waiting || 0;
   const done = count((l) => l === 'done');
   switch (w.stand.column) {
     case 'ended':
@@ -610,6 +606,8 @@ const changed = (w: Work) => w.places.filter((p) => p.how !== 'look');
 
 // shortOf is how a work stands where there is room for a few words only.
 export function shortOf(w: HereWork, rows: PieceRow[]): string {
+  if (w.archived_at)
+    return w.left?.length ? `${w.left.length} 份没清掉` : '文件夹都清掉了';
   if (w.away) return '离线';
   const { column, wait, doing = 0, waiting = 0 } = w.stand;
   switch (column) {
@@ -683,7 +681,9 @@ export function sidePieces(
 ): { rows: PieceRow[]; more: number; yours: boolean } {
   const at = (r: PieceRow) => {
     const t = r.piece.task;
-    return t && r.look !== 'lined' ? Date.parse(t.active_at || t.updated_at) : 0;
+    return t && r.look !== 'lined'
+      ? Date.parse(t.active_at || t.updated_at)
+      : 0;
   };
   const all = pieceRows(w, p.online).sort((a, b) => at(b) - at(a));
   const rows = all.filter(
@@ -896,9 +896,11 @@ export function workCard(w: HereWork, p: { online: Online }): WorkCard {
         ? '都做好了，检查完叫你试'
         : w.record.goal || ''
       : wait === 'test'
-        ? ready
-          ? `做好了，要你亲手试：${ready}`
-          : '做好了，你看一下'
+        ? stepsIn(ready).length
+          ? `做好了，要你亲手试，一共 ${stepsIn(ready).length} 步`
+          : ready
+            ? `做好了，要你亲手试：${ready}`
+            : '做好了，你看一下'
         : [
             where > 1
               ? `${where} 个项目要你看一下`
@@ -1011,9 +1013,7 @@ export function orderText(w: Work): string {
     (id) => w.places.find((p) => p.id === id)?.name ?? [],
   );
   return names.length > 1
-    ? names
-        .map((n, i) => `${i === 0 ? '先合' : '再合'} ${n}`)
-        .join('，')
+    ? names.map((n, i) => `${i === 0 ? '先合' : '再合'} ${n}`).join('，')
     : '';
 }
 
@@ -1032,3 +1032,11 @@ export const noteLine = (n: WorkNote): string =>
   n.did === 'archived'
     ? `工作「${n.title}」归档了`
     : `建了一个工作「${n.title}」`;
+
+export const workReadOnly = '这个工作已归档，只能查看';
+
+// talkHint is what the message box of a work asks for.
+export const talkHint = (w: HereWork, boss: WorkBoss): string =>
+  w.stand.column === 'you' && w.stand.wait === 'test'
+    ? `只聊这个工作：试过哪里不对，写在这里，${boss.name}安排接着改`
+    : '只聊这个工作：要改什么、先做哪个';

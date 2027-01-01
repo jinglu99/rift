@@ -41,10 +41,7 @@ describe('what a device says of its works', () => {
   it('has a place of its own in the conversation of the boss', () => {
     const made = JSON.parse(
       readFileSync(
-        new URL(
-          '../../shared/examples/works/event-made.json',
-          import.meta.url,
-        ),
+        new URL('../../shared/examples/works/event-made.json', import.meta.url),
         'utf8',
       ),
     ) as Event;

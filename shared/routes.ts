@@ -509,7 +509,10 @@ export const routes = {
   works: (device: unknown, archived?: unknown) =>
     r(
       'GET',
-      devicePath(s(device), `/v1/works${archived === true ? '?archived=1' : ''}`),
+      devicePath(
+        s(device),
+        `/v1/works${archived === true ? '?archived=1' : ''}`,
+      ),
     ),
   changeWork: (device: unknown, id: unknown, req: ChangeWorkRequest) =>
     r('PATCH', work(device, id), req),

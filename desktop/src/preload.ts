@@ -256,6 +256,15 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:ask-todo', device, id, text),
   projectMarks: () => ipcRenderer.invoke('riftd:project-marks'),
   muteProjects: (req) => ipcRenderer.invoke('riftd:mute-projects', req),
+  works: (device, archived) =>
+    ipcRenderer.invoke('riftd:works', device, archived),
+  changeWork: (device, id, req) =>
+    ipcRenderer.invoke('riftd:change-work', device, id, req),
+  endWork: (device, id, version) =>
+    ipcRenderer.invoke('riftd:end-work', device, id, version),
+  archiveWork: (device, id, version, confirm) =>
+    ipcRenderer.invoke('riftd:archive-work', device, id, version, confirm),
+  letOthers: (device, id) => ipcRenderer.invoke('riftd:let-others', device, id),
   categories: (device) => ipcRenderer.invoke('riftd:categories', device),
   makeCategory: (device, req) =>
     ipcRenderer.invoke('riftd:make-category', device, req),
@@ -293,6 +302,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:set-provider', device, id, provider, model),
   taskGit: (device, id) => ipcRenderer.invoke('riftd:task-git', device, id),
   openTaskFolder: (id) => ipcRenderer.invoke('rift:open-task-folder', id),
+  openWorkFolder: (work, place) =>
+    ipcRenderer.invoke('rift:open-work-folder', work, place),
   worktreeStatus: (device, id) =>
     ipcRenderer.invoke('riftd:worktree-status', device, id),
   setPinned: (device, id, pinned) =>

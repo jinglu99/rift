@@ -1,0 +1,500 @@
+/* Works: in the sidebar, beside their conversation, in that of the boss and on the board (decision 0296). */
+.wk-flag {
+  position: relative;
+  display: flex;
+  color: var(--color-ink-2);
+}
+.wk-flag .aw {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
+.wk-flag .aw::after {
+  width: 7px;
+  height: 7px;
+}
+.item.on .wk-flag .aw {
+  box-shadow: 0 0 0 2px var(--color-fill);
+}
+.wk-side .item:disabled {
+  color: var(--color-ink-3);
+}
+.wk-boss {
+  border: 0;
+  font-family: var(--font-sans);
+}
+.wk-boss:hover,
+.wk-in-work:hover {
+  color: var(--color-ink);
+}
+.wk-in-work {
+  flex: 0 1 auto;
+  gap: 4px;
+  min-width: 0;
+  max-width: 180px;
+  border: 0;
+  font-family: var(--font-sans);
+}
+.wk-in-work svg {
+  flex: none;
+}
+.wk-in-work span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The page beside the conversation. */
+.wk {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.wk button {
+  text-align: left;
+  color: var(--color-ink);
+}
+.wk .btn.primary {
+  color: var(--color-on-ink);
+}
+.wk-in {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 18px;
+  overflow: hidden auto;
+}
+.wk-sum {
+  padding: 18px 16px 4px;
+}
+.wk-sum > b {
+  display: block;
+  font: 650 16px/24px var(--font-sans);
+}
+.wk-sum > small {
+  display: block;
+  font: 400 12.5px/20px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.wk-sum .md {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-ink-2);
+}
+.wk-sum ol {
+  margin: 0;
+  padding: 6px 0 0 20px;
+  list-style: decimal;
+  color: var(--color-ink-2);
+}
+.wk-sum li {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.wk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.wk-foot {
+  flex: none;
+  padding: 12px 16px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.wk-foot .wk-acts {
+  margin-top: 0;
+}
+.wk h3 {
+  display: flex;
+  margin: 0;
+  padding: 20px 16px 6px;
+  font: 500 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.wk h3 i {
+  margin-left: auto;
+  font-style: normal;
+}
+.wk .ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+}
+.wk-ln {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+  width: calc(100% - 16px);
+  min-width: 0;
+  min-height: 30px;
+  margin: 0 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+}
+.wk-ln.two {
+  min-height: 46px;
+}
+.wk-ln.p {
+  min-height: 34px;
+}
+.wk-ln.p .n {
+  font-weight: 500;
+}
+.wk-ln.looks .n,
+.wk-fold .n {
+  font-weight: 400;
+  color: var(--color-ink-2);
+}
+.wk-ln.looks .ic {
+  color: var(--color-ink-3);
+}
+.wk-ln:not(:disabled):hover,
+.wk-ln:focus-visible,
+.wk-ln.on {
+  background: var(--color-fill);
+  outline: none;
+}
+.wk-ln .n {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A long name takes what room it needs; how it stands is never pushed out. */
+.wk-ln.p .n,
+.wk-ln .n:has(small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wk-ln small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.wk-ln em {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+  white-space: nowrap;
+}
+.wk .bad {
+  color: var(--color-error);
+}
+.wk .chev,
+.wk-made .chev,
+.wk-fates .chev {
+  display: grid;
+  place-items: center;
+  color: var(--color-ink-3);
+  transition: transform 120ms;
+}
+.wk .chev.open,
+.wk-made .chev.open,
+.wk-fates .chev.open {
+  transform: rotate(90deg);
+}
+.wk-open {
+  margin: 4px 16px 10px 46px;
+  font: 400 12.5px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.wk-open p,
+.wk-left p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wk code {
+  display: block;
+  margin: 4px 0 6px;
+  font: 400 11.5px/18px var(--font-mono);
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.wk-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.wk .wk-links button,
+.wk-dec .words,
+.wk-waits button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 500 12.5px/20px var(--font-sans);
+  color: var(--color-awaiting-ink);
+}
+.wk-links button:hover,
+.wk-dec .words:hover,
+.wk-waits button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.wk-how {
+  white-space: nowrap;
+}
+.wk-how small {
+  font: 400 11px/16px var(--font-mono);
+  color: var(--color-ink-3);
+}
+.wk-left {
+  display: flex;
+  gap: 10px;
+  padding: 4px 16px 8px;
+}
+.wk-left .ic {
+  height: 20px;
+}
+.wk-left > div {
+  min-width: 0;
+  font: 400 12.5px/20px var(--font-sans);
+}
+.wk-left b {
+  font: 500 13px/20px var(--font-sans);
+}
+.wk-rec {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+  padding: 2px 16px 8px;
+}
+.wk-rec dt {
+  color: var(--color-ink-3);
+}
+.wk-rec dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wk-dec + .wk-dec {
+  margin-top: 4px;
+}
+.wk-dec > button {
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.wk-dec.open > button {
+  display: block;
+}
+.wk-dec p {
+  margin: 0 0 4px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.wk-dec .words {
+  margin-left: 8px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* What a boss says it made. */
+.wk-made,
+.wk-fates {
+  margin: 8px 0 16px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 14px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.wk-made header {
+  padding: 13px 16px 10px;
+  overflow-wrap: anywhere;
+}
+.wk-made header b {
+  display: block;
+  font: 650 15px/22px var(--font-sans);
+}
+.wk-made header small {
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.wk-made-r {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 10px;
+  padding: 9px 16px;
+  border-top: 0.5px solid var(--color-separator);
+  font: 400 13px/19px var(--font-sans);
+}
+.wk-made-r .ic {
+  display: grid;
+  place-items: center;
+  height: 19px;
+  color: var(--color-ink-3);
+}
+.wk-made-r .n {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wk-made-r b {
+  display: block;
+  font-weight: 600;
+}
+.wk-made-r .n small {
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.wk-made-r .wk-how {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--color-fill);
+  font-size: 12px;
+}
+.wk-made-more {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-top: 0.5px solid var(--color-separator);
+  background: transparent;
+  font: 400 12.5px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  text-align: left;
+}
+.wk-made-more .ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+}
+.wk-made-more .grow {
+  flex: 1;
+}
+.wk-made footer {
+  display: flex;
+  gap: 8px;
+  padding: 11px 16px 13px;
+  border-top: 0.5px solid var(--color-separator);
+}
+
+/* Before one is put away: all that stays is in sight, and the buttons below it. */
+.wk-fates {
+  display: flex;
+  flex-direction: column;
+  max-height: min(46vh, 420px);
+  margin: 12px 0 4px;
+  overflow: hidden auto;
+  text-align: left;
+}
+.wk-fate {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 0 10px;
+  padding: 8px 14px;
+  font: 400 13px/18px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.wk-fate + .wk-fate,
+div + div > .wk-fate:first-child {
+  border-top: 0.5px solid var(--color-separator);
+}
+.wk-fate .ic {
+  display: grid;
+  place-items: center;
+  height: 18px;
+}
+.wk-fate b {
+  font-weight: 500;
+}
+.wk-fate small {
+  grid-column: 2;
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.wk-fate small.bad {
+  color: var(--color-error);
+}
+.wk-checking {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.wk-waits {
+  max-width: var(--chat-width, 720px);
+  margin: 0 auto 8px;
+  padding: 0 4px;
+  font: 400 12.5px/20px var(--font-sans);
+  color: var(--color-ink-3);
+}
+
+/* On the board. */
+.bd-parts {
+  margin: 10px 0 0;
+  padding: 0;
+  border-top: 0.5px solid var(--color-separator);
+  list-style: none;
+}
+.bd-parts li {
+  display: grid;
+  grid-template-columns: 16px fit-content(55%) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font: 400 12.5px/18px var(--font-sans);
+}
+.bd-parts li + li {
+  border-top: 0.5px solid var(--color-separator);
+}
+.bd-parts b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-parts small {
+  overflow: hidden;
+  font: inherit;
+  color: var(--color-ink-3);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-parts .bad,
+.bd-rest .bad {
+  color: var(--color-error);
+}
+.bd-rest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  margin: 0;
+  padding-left: 24px;
+  font: 400 12.5px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.bd-rest:has(.aw) {
+  padding-left: 1px;
+}
+.bd-row .wk-flag {
+  height: 20px;
+  align-items: center;
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type SidePage, turnTo } from '../../shared/sidepages';
 import type { DeviceTask } from '../../shared/state';
+import type { HereWork } from '../../shared/workview';
 import type { SideBoss } from './Bosses';
 import { loadPage, savePage } from './listview';
 
@@ -13,6 +14,8 @@ export function useSidePage(p: {
   bosses: SideBoss[];
   // Every device that is there has told of its tasks.
   told: boolean;
+  // Read is whether those that keep works have told of them.
+  works: { list: HereWork[]; read: boolean };
 }) {
   const [page, setPage] = useState(() => loadPage(window.localStorage));
   const set = useCallback(
@@ -37,16 +40,17 @@ export function useSidePage(p: {
     setCame((n) => n + 1);
   }, []);
   const { key, open, bosses, told } = p;
+  const { list, read } = p.works;
   useEffect(() => {
     due.current = own.current === key ? null : key;
     own.current = null;
   }, [key, came]);
   useEffect(() => {
     if (!open || due.current !== open.key) return;
-    const to = turnTo(open, bosses, told);
+    const to = turnTo(open, bosses, told, { list, read });
     if (!to) return;
     due.current = null;
     set(to);
-  }, [key, came, open, bosses, told, set]);
+  }, [key, came, open, bosses, told, list, read, set]);
   return { page, turn, opened, came };
 }

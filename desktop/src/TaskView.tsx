@@ -32,6 +32,18 @@ import {
 import { Progress } from './Progress';
 import { BossFoot, BossReply, type Speaker } from './BossReply';
 import { Face } from './Face';
+import { type HereWork, talkHint, workReadOnly } from '../../shared/workview';
+import {
+  HeldDock,
+  InWork,
+  WaitsForFolder,
+  workCall,
+  WorkHead,
+  WorkMade,
+  workMenu,
+  WorkPanel,
+  Works,
+} from './Works';
 import {
   Answer,
   Aside,
@@ -1341,6 +1353,10 @@ function BlockView({
           onQuote={quoting && (() => quoting.block(b.key))}
         />
       );
+    case 'work':
+      return (
+        <WorkMade key={b.key} k={b.key} n={b.note} device={device ?? ''} />
+      );
     case 'handed':
       return (
         <Handed key={b.key} ids={b.ids} lined={b.lined} device={device ?? ''} />
@@ -1737,12 +1753,17 @@ export function TaskView(props: {
   boss?: Boss;
   // The page beside it.
   bossSide?: BossSide;
+  // The work whose conversation this is (decision 0296).
+  whole?: HereWork;
+  // Counts up each time the user is to write here at once.
+  attend?: number;
+  onArchiveWork?: () => void;
   // The projects a message to a boss can be about.
   offers?: Offer[];
   // A task that what is written here is to be about, by its id; n counts how often that was asked for.
   about?: { task: string; n: number };
   // What of its folder is to be opened beside it; onFolder says that it was.
-  folder?: 'files' | 'terminal';
+  folder?: 'files' | 'terminal' | 'review';
   onFolder?: () => void;
   // How wide the columns of the conversation are, in px.
   chatWidth: number;
@@ -1885,6 +1906,7 @@ export function TaskView(props: {
   );
   const panels = isBoss ? { ...kept, open: beside.open } : kept;
   const others = useContext(OtherTasks);
+  const { bossOf: bossOfIt } = useContext(Works);
   const { online: onlineOf } = others;
   const panelsNow = useRef(panels);
   panelsNow.current = panels;
@@ -2159,9 +2181,9 @@ export function TaskView(props: {
     stay,
   });
   // What the message being written can be about, and how it stands (decision 0263).
-  const { bossSide } = props;
+  const { bossSide, whole, attend } = props;
   const facts: About | undefined = bossSide && {
-    boss: bossSide.boss,
+    boss: bossSide.all.boss,
     online: onlineOf,
     deviceName: others.deviceName,
     doing: (id) => others.doing?.(id) ?? '',
@@ -2183,12 +2205,20 @@ export function TaskView(props: {
   const handled = useRef(0);
   const { about } = props;
   useEffect(() => {
-    const r = about && bossSide && rowOf(bossSide.work, about.task);
+    const r = about && bossSide && rowOf(bossSide.all.work, about.task);
     if (!r || handled.current === about.n) return;
     handled.current = about.n;
     quoteWork(r);
   });
   const [picking, setPicking] = useState(false);
+  // What is still wrong with a work is said to its boss.
+  const write = () => {
+    showChat();
+    inputRef.current?.focus();
+  };
+  useEffect(() => {
+    if (attend) inputRef.current?.focus();
+  }, [attend, task.key]);
   const [quoted, setQuoted] = useState<{ q: Quote; why?: string } | null>(null);
   const closeQuoted = useCallback(() => setQuoted(null), []);
   const openQuote = (q: Quote, from: number) => {
@@ -2506,7 +2536,7 @@ export function TaskView(props: {
 
   // All of a conversation goes as it is when the message is sent, as far as it is known here; so does how a task stands.
   const upToNow = (q: Quote): Quote => {
-    if (q.kind === 'work') return workNow(q, bossSide?.work, facts);
+    if (q.kind === 'work') return workNow(q, bossSide?.all.work, facts);
     if (q.kind === 'project') return asOfNow(q, props.offers ?? []);
     const { chats } = props;
     const t =
@@ -2591,7 +2621,7 @@ export function TaskView(props: {
   );
 
   const mention = useMention({
-    work: online && !req ? bossSide?.work : undefined,
+    work: online && !req ? bossSide?.all.work : undefined,
     offers: online && !req && bossSide ? props.offers : undefined,
     onRefer: quoting.refer,
     text,
@@ -2728,9 +2758,11 @@ export function TaskView(props: {
       ],
     });
   const call =
-    isBoss && !panels.open && props.bossSide
-      ? bossCall(props.bossSide, task.key, onlineOf)
-      : null;
+    isBoss && !panels.open && whole
+      ? workCall(whole, onlineOf)
+      : isBoss && !panels.open && props.bossSide
+        ? bossCall(props.bossSide, task.key, onlineOf)
+        : null;
   // The buttons that unfold the sidebar take some of it.
   const headWidth =
     sideWidth.beside -
@@ -2844,7 +2876,7 @@ export function TaskView(props: {
               <main className="main">
                 <div className={`head${tight ? ' tight' : ''}`}>
                   {props.lead}
-                  {isBoss && props.boss && (
+                  {isBoss && props.boss && !whole && (
                     <Face
                       name={props.boss.name}
                       avatar={props.boss.avatar}
@@ -2854,7 +2886,7 @@ export function TaskView(props: {
                   {editingTitle ? (
                     <TitleEditor
                       className="title-input"
-                      value={task.title}
+                      value={whole?.title ?? task.title}
                       onSave={props.onRename}
                       onClose={() => setEditingTitle(false)}
                     />
@@ -2863,13 +2895,32 @@ export function TaskView(props: {
                       className="title"
                       title="双击改名"
                       onDoubleClick={() =>
-                        props.deviceOnline && setEditingTitle(true)
+                        (whole
+                          ? !whole.away && !whole.archived_at
+                          : props.deviceOnline) && setEditingTitle(true)
                       }
                     >
-                      {task.title}
+                      {whole?.title ?? task.title}
                     </span>
                   )}
-                  {isBoss ? (
+                  {whole ? (
+                    <>
+                      {props.boss && (
+                        <Face
+                          name={props.boss.name}
+                          avatar={props.boss.avatar}
+                          size={20}
+                        />
+                      )}
+                      <WorkHead
+                        w={whole}
+                        onBoss={
+                          props.boss && (() => others.open(props.boss!.key))
+                        }
+                      />
+                      <span className="grow" />
+                    </>
+                  ) : isBoss ? (
                     <BossHead
                       task={task}
                       boss={props.boss}
@@ -2881,6 +2932,7 @@ export function TaskView(props: {
                   ) : (
                     <>
                       <span className="chip">{agentShort[task.agent]}</span>
+                      <InWork task={task} />
                       <Workplace
                         task={task}
                         git={git}
@@ -3144,7 +3196,9 @@ export function TaskView(props: {
                     </div>
                   )}
                   {chatReadOnly(task) ? (
-                    <div className="chat-ro meta">{chatReadOnlyNote}</div>
+                    <div className="chat-ro meta">
+                      {whole ? workReadOnly : chatReadOnlyNote}
+                    </div>
                   ) : (
                     <>
                       {thinking && (
@@ -3210,10 +3264,21 @@ export function TaskView(props: {
                         onOpenAll={() => openBackground('')}
                         onStop={(id) => void onStep(id, 'stop')}
                       />
+                      <HeldDock
+                        tasks={
+                          whole
+                            ? whole.pieces.flatMap((p) => p.task ?? [])
+                            : [task]
+                        }
+                        own={!whole}
+                        disabled={disabled}
+                      />
+                      <WaitsForFolder task={task} />
                       <QueueList
                         queue={queue}
                         home={task}
                         wait={wait}
+                        held={!!task.waits_for}
                         disabled={disabled}
                         actions={queueActions}
                       />
@@ -3491,9 +3556,11 @@ export function TaskView(props: {
                                       ? '哪里要改写在这里，再点「再改改」'
                                       : req
                                         ? '拒绝时可以在这里说明原因'
-                                        : isBoss
-                                          ? bossHint(task, props.boss)
-                                          : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
+                                        : whole
+                                          ? talkHint(whole, bossOfIt(whole))
+                                          : isBoss
+                                            ? bossHint(task, props.boss)
+                                            : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
                             }
                             aria-label="消息"
                             {...mention.input}
@@ -3701,9 +3768,17 @@ export function TaskView(props: {
           key={task.key}
           panels={panels}
           onChange={setPanels}
+          bossName={whole && '这个工作'}
           boss={
             isBoss &&
-            (props.bossSide ? (
+            (whole ? (
+              <WorkPanel
+                key={whole.key}
+                w={whole}
+                onWrite={write}
+                onLeave={showChat}
+              />
+            ) : props.bossSide ? (
               <BossPanel
                 side={props.bossSide}
                 onTodo={props.onTodo}
@@ -3877,12 +3952,19 @@ export function TaskView(props: {
           x={menuAt.x}
           y={menuAt.y}
           label="任务操作"
-          items={taskMenu(task, {
-            me: props.me,
-            online: props.deviceOnline,
-            onRename: () => setEditingTitle(true),
-            onAct: props.onAct,
-          })}
+          items={
+            whole
+              ? workMenu(whole, {
+                  onRename: () => setEditingTitle(true),
+                  onArchive: () => props.onArchiveWork?.(),
+                })
+              : taskMenu(task, {
+                  me: props.me,
+                  online: props.deviceOnline,
+                  onRename: () => setEditingTitle(true),
+                  onAct: props.onAct,
+                })
+          }
           onClose={() => setMenuAt(null)}
         />
       )}

@@ -32,6 +32,8 @@ import './bosspanel.css';
 export type BossSide = {
   boss: Boss;
   work: BossWork;
+  // All that a message here can be about: what is done in works as well, or in the one whose conversation this is only.
+  all: { boss: Boss; work: BossWork };
   me: string;
   now: Date;
   unseen: (t: DeviceTask) => boolean;

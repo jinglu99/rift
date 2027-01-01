@@ -437,6 +437,7 @@ describe('the board', () => {
       wrap(
         <BoardPage
           boards={all}
+          works={[]}
           justEnded={{}}
           online={online}
           self

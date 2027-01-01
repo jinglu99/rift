@@ -119,6 +119,19 @@ import { useBosses } from './categories';
 import { Cleanup } from './Cleanup';
 import { useCleanJobs } from './cleanjobs';
 import { TaskFacts, withWork } from './Bosses';
+import { ArchiveWork, Works } from './Works';
+import { useWorks } from './useworks';
+import {
+  asWorks,
+  boardsApart,
+  bossOfWork,
+  type HereWork,
+  inWorks,
+  standsApart,
+  talkOf,
+  worksNotes,
+  worksOn,
+} from '../../shared/workview';
 import { deviceIcon } from './Devices';
 import { allTold } from '../../shared/sidepages';
 import { useSidePage } from './sidepage';
@@ -143,10 +156,12 @@ import {
   UNLISTED,
 } from '../../shared/outofsight';
 import {
+  apart,
   bossFor,
   bossy,
   type DeviceCategories,
   onDevice,
+  within,
 } from '../../shared/bosses';
 import { ownDevices } from '../../shared/bosspage';
 import { jobAt } from '../../shared/cleanjob';
@@ -673,7 +688,29 @@ export function App(props: { onAppearance: () => void }) {
     }
   }, [tasks, projects, loadProjects]);
   const machines = useMemo(() => ownMachines(devices), [devices]);
-  const boardWaiting = useMemo(() => waitingIn(things(boards)), [boards]);
+  // The works of all devices, which stand by themselves: what is done in one is in no list of its boss (decision 0296).
+  const {
+    seen: seenWorks,
+    works: wholes,
+    read: worksRead,
+    put: putWork,
+    again: readWorks,
+    archived: archivedWorks,
+    loadArchived,
+  } = useWorks({
+    connected: online,
+    devices,
+    keeps: !!info?.keeps_works,
+    moved: state.works,
+    user,
+    boards,
+    tasks,
+  });
+  const ownBoards = useMemo(() => boardsApart(boards), [boards]);
+  const boardWaiting = useMemo(
+    () => waitingIn(asWorks(things(boards), wholes)),
+    [boards, wholes],
+  );
   const unchecked = useMemo(() => uncheckedTasks(boards), [boards]);
   const thingsBy = useMemo(() => taskPlaces(boards), [boards]);
   // settle ends something: what is there to be looked at is fine, or the check is not waited for. Or it takes that back.
@@ -706,7 +743,7 @@ export function App(props: { onAppearance: () => void }) {
     select(null);
   };
   const {
-    bosses: living,
+    bosses: withWholes,
     categories,
     put: putCategories,
   } = useBosses({
@@ -719,13 +756,17 @@ export function App(props: { onAppearance: () => void }) {
     open: selected ? state.tasks[selected] : undefined,
   });
   categoriesNow.current = categories;
+  const living = useMemo(
+    () => withWholes.map((b) => apart(b, standsApart(wholes), deviceOnline)),
+    [withWholes, wholes, deviceOnline],
+  );
   // How much waits is the same below the boss, beside its conversation and on the phone (decision 0228).
   const works = useMemo(
     () =>
       new Map(
-        living.map((b) => [b.key, bossWork(b, boards, deviceOnline, ended)]),
+        living.map((b) => [b.key, bossWork(b, ownBoards, deviceOnline, ended)]),
       ),
-    [living, boards, deviceOnline, ended],
+    [living, ownBoards, deviceOnline, ended],
   );
   const bosses = useMemo(
     () => living.map((b) => withWork(b, works.get(b.key)!)),
@@ -826,9 +867,9 @@ export function App(props: { onAppearance: () => void }) {
         ? bosses
         : living.map((all) => {
             const b = onDevice(all, only, deviceOnline);
-            return withWork(b, bossWork(b, boards, deviceOnline, ended));
+            return withWork(b, bossWork(b, ownBoards, deviceOnline, ended));
           }),
-    [only, bosses, living, boards, deviceOnline, ended],
+    [only, bosses, living, ownBoards, deviceOnline, ended],
   );
 
   // The device list can be short right after riftd starts, so rift-server is asked before anything is forgotten.
@@ -942,6 +983,8 @@ export function App(props: { onAppearance: () => void }) {
       setNotice(`没能改名：${c.error}`);
       return;
     }
+    const w = talkOf(wholes, t);
+    if (w) return renameWork(w, c.title);
     if (c.title === t.title) return;
     looked.changing(t);
     // A boss is called what its settings say.
@@ -952,6 +995,21 @@ export function App(props: { onAppearance: () => void }) {
           })
         : await window.rift.setTitle(t.device, t.id, c.title);
     if (!r.ok) setNotice(`没能改名：${r.error}`);
+  };
+
+  const renameWork = async (w: HereWork, raw: string) => {
+    const c = checkTitle(raw);
+    if ('error' in c) return setNotice(`没能改名：${c.error}`);
+    if (c.title === w.title) return;
+    const r = await window.rift.changeWork(w.device, w.id, {
+      version: w.version,
+      title: c.title,
+    });
+    if (r.ok) putWork(w.device, r.data);
+    else {
+      setNotice(`没能改名：${r.error}`);
+      readWorks(w.device);
+    }
   };
 
   const actions = useTaskActions({
@@ -995,12 +1053,13 @@ export function App(props: { onAppearance: () => void }) {
     open: task,
     bosses,
     told: devices.length > 0 && allTold(order, deviceOnline, state.marked),
+    works: { list: wholes, read: worksRead },
   });
   opened.current = sidePage.opened;
   // A folder of a task to be opened beside its conversation, asked for where that is not on screen.
   const [folder, setFolder] = useState<{
     key: string;
-    act: 'files' | 'terminal';
+    act: 'files' | 'terminal' | 'review';
   }>();
   const folderShown = useCallback(() => setFolder(undefined), []);
   const called = useMemo(() => projectNamer(listed), [listed]);
@@ -1021,6 +1080,50 @@ export function App(props: { onAppearance: () => void }) {
       select(t.key);
       setFolder({ key: t.key, act });
     },
+  };
+  // The work whose conversation is on screen; those put away are read once one of them is.
+  const whole = talkOf(wholes, task) ?? talkOf(archivedWorks, task);
+  const lookingBack =
+    !!task?.archived && task.role === 'boss_chat' && !whole && online;
+  useEffect(() => {
+    if (lookingBack) loadArchived();
+  }, [lookingBack, loadArchived]);
+  const [archiving, setArchiving] = useState<HereWork | null>(null);
+  // The conversation the user is to write in at once, and how often that was asked for.
+  const [attend, setAttend] = useState({ key: '', n: 0 });
+  const forWorks = {
+    works: wholes,
+    bossOf: (w: HereWork) => bossOfWork(w, categories),
+    keeps: (device: string) =>
+      device === '' || device === self
+        ? info
+          ? !!info.keeps_works
+          : undefined
+        : ((d) => d && !!d.info.keeps_works)(
+            devices.find((d) => d.info.device_id === device),
+          ),
+    open: (w: HereWork, write?: boolean) => {
+      const key = w.talkTask?.key;
+      if (!key) return;
+      otherTasks.open(key);
+      if (write) setAttend((a) => ({ key, n: a.n + 1 }));
+    },
+    review: (t: DeviceTask) => {
+      select(t.key);
+      setFolder({ key: t.key, act: 'review' });
+    },
+    end: async (w: HereWork) => {
+      const r = await window.rift.endWork(w.device, w.id, w.version);
+      if (r.ok) putWork(w.device, r.data);
+      // It is not how it was when it was read.
+      else readWorks(w.device);
+      return r.ok ? null : r.error;
+    },
+    letOthers: async (t: DeviceTask) => {
+      const r = await window.rift.letOthers(t.device, t.id);
+      return r.ok ? null : r.error;
+    },
+    archive: setArchiving,
   };
   const cleansOf = task?.role === 'boss' ? (task.category_id ?? '') : '';
   const cleanJobs = useCleanJobs(
@@ -1219,6 +1322,17 @@ export function App(props: { onAppearance: () => void }) {
       me={me}
       devices={devices}
       bosses={listedBosses}
+      works={worksOn(wholes, only)}
+      worksNotes={worksNotes({
+        seen: seenWorks,
+        works: wholes,
+        devices,
+        deviceName,
+      })}
+      archivedWorks={worksOn(archivedWorks, only)}
+      onArchived={loadArchived}
+      onRenameWork={(w, title) => void renameWork(w, title)}
+      onArchiveWork={setArchiving}
       page={sidePage.page}
       onPage={sidePage.turn}
       came={sidePage.came}
@@ -1333,6 +1447,13 @@ export function App(props: { onAppearance: () => void }) {
     [boards, task, self],
   );
   const boss = task && bossy(task) ? bossFor(bosses, task) : undefined;
+  // What a message to it can be about: all it gave away, or in the conversation of a work what is done in that.
+  const aboutAll = useMemo(() => {
+    const b = boss && withWholes.find((x) => x.key === boss.key);
+    if (!b) return undefined;
+    const of = whole ? within(b, inWorks([whole]), deviceOnline) : b;
+    return { boss: of, work: bossWork(of, boards, deviceOnline, ended) };
+  }, [boss, withWholes, whole, boards, deviceOnline, ended]);
   const offers = useMemo(() => boss && offersFor(boss), [boss, offersFor]);
   const toLimit = (boss: string) => openSettings({ cat: 'bosses', boss });
   openCleaned.current = () => {
@@ -1379,9 +1500,11 @@ export function App(props: { onAppearance: () => void }) {
         }
         boss={boss}
         bossSide={
-          boss && {
+          boss &&
+          aboutAll && {
             boss,
             work: works.get(boss.key)!,
+            all: aboutAll!,
             me,
             now,
             unseen: (t) => isUnseen(t, me, looked.seen),
@@ -1395,6 +1518,9 @@ export function App(props: { onAppearance: () => void }) {
           }
         }
         offers={boss && offers}
+        whole={whole}
+        attend={attend.key === task.key ? attend.n : 0}
+        onArchiveWork={() => whole && setArchiving(whole)}
         about={about?.key === task.key ? about : undefined}
         folder={folder?.key === task.key ? folder.act : undefined}
         onFolder={folderShown}
@@ -1488,23 +1614,25 @@ export function App(props: { onAppearance: () => void }) {
             showPorts={showPorts}
             places={placed}
           >
-            <div className={`win panelwin${isWeb() ? '' : ' lights'}`}>
-              {taskView ?? (
-                <main className="main">
-                  <div className="drag" />
-                  <div className="task-gone">
-                    <p>{deleted ? '这个任务已经删除' : '正在加载…'}</p>
+            <Works.Provider value={forWorks}>
+              <div className={`win panelwin${isWeb() ? '' : ' lights'}`}>
+                {taskView ?? (
+                  <main className="main">
+                    <div className="drag" />
+                    <div className="task-gone">
+                      <p>{deleted ? '这个任务已经删除' : '正在加载…'}</p>
+                    </div>
+                  </main>
+                )}
+                {actions.dialog}
+                {portsPanel}
+                {notice && (
+                  <div className="toast" role="alert">
+                    {notice}
                   </div>
-                </main>
-              )}
-              {actions.dialog}
-              {portsPanel}
-              {notice && (
-                <div className="toast" role="alert">
-                  {notice}
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            </Works.Provider>
           </TaskFacts>
         </SendKeys.Provider>
       </DiffViews.Provider>
@@ -1519,243 +1647,258 @@ export function App(props: { onAppearance: () => void }) {
           showPorts={showPorts}
           places={placed}
         >
-          <div
-            className={`win${inSettings ? ' set' : side.folded ? ' folded' : ''}${isWeb() ? '' : ' lights'}`}
-            style={
-              inSettings
-                ? undefined
-                : ({ '--side': `${leftWidth}px` } as React.CSSProperties)
-            }
-          >
-            <ServerBanner
-              banner={banner(
-                account,
-                now,
-                devices.some((d) => d.path === 'server_relay'),
-              )}
-            />
-            {inSettings && settings && account ? (
-              <SettingsView
-                at={settings}
-                onGo={goSettings}
-                onClose={closeSettings}
-                nav={nav()}
-                waiting={waiting}
-                hidden={hidden}
-                onUnhide={(p) => hide(wholeProject(same, p), false)}
-                notify={notifyOn}
-                onNotify={(on) =>
-                  setNotifyOn(saveEnabled(window.localStorage, on))
-                }
-                dock={dockOn}
-                onDock={(on) => setDockOn(saveDock(window.localStorage, on))}
-                sendKey={sendKey}
-                onSendKey={(k) => {
-                  setSendKey(k);
-                  saveSendKey(window.localStorage, k);
-                }}
-                defaultMode={defaultMode}
-                onDefaultMode={(m) => {
-                  setDefaultMode(m);
-                  saveDefaultMode(window.localStorage, m);
-                }}
-                recentHours={recentHours}
-                onRecentHours={(h) =>
-                  setRecentHours(saveRecentHours(window.localStorage, h))
-                }
-                appearance={appearance}
-                onAppearance={(a) => {
-                  setAppearance(a);
-                  saveAppearance(window.localStorage, a);
-                  props.onAppearance();
-                }}
-                info={info}
-                online={online}
-                service={service}
-                devices={devices}
-                now={now}
-                account={account}
-                onAccountChanged={() => window.location.reload()}
-                onLogin={() => useLocally('login')}
-                projects={projects}
-                categories={categories}
-                tasks={state.tasks}
-                onCategories={putCategories}
-                onOpenTask={select}
-                listed={listed}
-                order={order}
-                self={self}
-                deviceName={deviceName}
-                onProjects={loadProjects}
-                sessions={{
-                  tasks,
-                  me,
+          <Works.Provider value={forWorks}>
+            <div
+              className={`win${inSettings ? ' set' : side.folded ? ' folded' : ''}${isWeb() ? '' : ' lights'}`}
+              style={
+                inSettings
+                  ? undefined
+                  : ({ '--side': `${leftWidth}px` } as React.CSSProperties)
+              }
+            >
+              <ServerBanner
+                banner={banner(
+                  account,
                   now,
-                  order,
-                  deviceName,
-                  deviceOnline,
-                  owns,
-                  same,
-                  bulk,
-                  events: state.events,
-                  loaded: state.loaded,
-                  complete: state.complete,
-                  onOpenTask: select,
-                }}
+                  devices.some((d) => d.path === 'server_relay'),
+                )}
               />
-            ) : (
-              <>
-                {sidebar}
-                <SidebarHandle state={side} onChange={changeSide} />
-                {portsPanel}
-              </>
-            )}
-            {board && !inSettings && (
-              <BoardPage
-                key={boardEnded}
-                ended={boardEnded > 0}
-                boards={boards}
-                justEnded={ended}
-                online={deviceOnline}
-                self={!isWeb()}
-                computers={machines.length}
-                allAway={isWeb() && noneThere(machines)}
-                categories={categories}
-                devices={Object.keys(boards).filter(deviceOnline)}
-                deviceName={deviceName}
-                notes={(of, failed = boardsFailed) =>
-                  boardNotes({
-                    devices,
-                    boards: of,
-                    failed,
-                    unlisted: cutOffServer,
-                  })
-                }
-                projects={listed}
-                moved={state.boards}
-                onTodo={putTodo}
-                now={now}
-                lead={lead}
-                onOpenTask={(device, id) =>
-                  select(
-                    taskOf(state.tasks, device, id)?.key ?? taskKey(device, id),
-                    'asked',
-                  )
-                }
-                onSetup={setupThing}
-                onCategories={putCategories}
-                onSettings={() => openSettings({ cat: 'bosses' })}
-              />
-            )}
-            {!inSettings && !board && taskView}
-            {deleted && !inSettings && !board && (
-              <main className="main">
-                {lead && <div className="head">{lead}</div>}
-                <div className="task-gone">
-                  <Icon name="trash" size={20} />
-                  <p>这个任务已经删除</p>
-                  <button className="btn secondary" onClick={newTaskHere}>
-                    新建任务
-                  </button>
-                </div>
-              </main>
-            )}
-            {/* Kept mounted behind the other pages for as long as something is written on it. */}
-            {(drafted || (!task && !deleted)) && (
-              <div style={{ display: onNew ? 'contents' : 'none' }}>
-                <NewTask
-                  key={added}
-                  initial={draft}
-                  info={info}
-                  devices={devices}
-                  online={online}
-                  shown={onNew}
-                  onDraft={setDrafted}
-                  lead={lead}
-                  defaultMode={defaultMode}
-                  projects={projects}
-                  tasks={tasks}
-                  bosses={bosses}
-                  offersFor={offersFor}
-                  away={away}
-                  onBoss={(b) => {
-                    setDrafted(false);
-                    select(b.key);
+              {inSettings && settings && account ? (
+                <SettingsView
+                  at={settings}
+                  onGo={goSettings}
+                  onClose={closeSettings}
+                  nav={nav()}
+                  waiting={waiting}
+                  hidden={hidden}
+                  onUnhide={(p) => hide(wholeProject(same, p), false)}
+                  notify={notifyOn}
+                  onNotify={(on) =>
+                    setNotifyOn(saveEnabled(window.localStorage, on))
+                  }
+                  dock={dockOn}
+                  onDock={(on) => setDockOn(saveDock(window.localStorage, on))}
+                  sendKey={sendKey}
+                  onSendKey={(k) => {
+                    setSendKey(k);
+                    saveSendKey(window.localStorage, k);
                   }}
+                  defaultMode={defaultMode}
+                  onDefaultMode={(m) => {
+                    setDefaultMode(m);
+                    saveDefaultMode(window.localStorage, m);
+                  }}
+                  recentHours={recentHours}
+                  onRecentHours={(h) =>
+                    setRecentHours(saveRecentHours(window.localStorage, h))
+                  }
+                  appearance={appearance}
+                  onAppearance={(a) => {
+                    setAppearance(a);
+                    saveAppearance(window.localStorage, a);
+                    props.onAppearance();
+                  }}
+                  info={info}
+                  online={online}
+                  service={service}
+                  devices={devices}
+                  now={now}
+                  account={account}
+                  onAccountChanged={() => window.location.reload()}
+                  onLogin={() => useLocally('login')}
+                  projects={projects}
+                  categories={categories}
+                  tasks={state.tasks}
+                  onCategories={putCategories}
+                  onOpenTask={select}
+                  listed={listed}
+                  order={order}
+                  self={self}
                   deviceName={deviceName}
                   onProjects={loadProjects}
-                  onCreated={(t, device) => {
-                    setDraft({});
-                    // Sent: the page goes as the conversation comes, not a moment later.
-                    setDrafted(false);
-                    void loadProjects(device);
-                    select(taskKey(device, t.id));
+                  sessions={{
+                    tasks,
+                    me,
+                    now,
+                    order,
+                    deviceName,
+                    deviceOnline,
+                    owns,
+                    same,
+                    bulk,
+                    events: state.events,
+                    loaded: state.loaded,
+                    complete: state.complete,
+                    onOpenTask: select,
                   }}
-                  onManageProjects={() => openSettings({ cat: 'projects' })}
-                  prefs={prefsList(prefs.state)}
-                  onManageAgent={(agent) =>
-                    openSettings({ cat: 'agents', agent })
-                  }
                 />
-              </div>
-            )}
-            {cleaning && (
-              <Cleanup
-                id={cleaning}
-                name={
-                  bosses.find((b) => b.task.category_id === cleaning)?.name ??
-                  '总管'
-                }
-                own={ownDevices(devices, '')}
-                categories={categories}
-                now={now}
-                result={cleanedShown}
-                onOpenTask={(device, id) => {
-                  setCleaning('');
-                  select(taskKey(device, id));
-                }}
-                onClose={() => {
-                  setCleaning('');
-                  void cleanJobs.read();
-                }}
-              />
-            )}
-            {search && (
-              <SearchDialog
-                key={search.n}
-                scope={search.scope}
-                devices={order.map((id) => ({
-                  id,
-                  online: deviceOnline(id),
-                }))}
-                deviceName={deviceName}
-                projectName={projectNamer(listed)}
-                note={cutOffServer ? `${UNLISTED}任务` : undefined}
-                onClose={() => setSearch(null)}
-                onOpen={(key, seq) => {
-                  setSearch(null);
-                  select(key, seq || undefined);
-                }}
-              />
-            )}
-            {actions.dialog}
-            {kept && (
-              <KeptDialog
-                kept={kept}
-                onDone={(done) => {
-                  setKept(null);
-                  if (!done) return;
-                  setAdded((n) => n + 1);
-                  void reloadPrefs();
-                }}
-              />
-            )}
-            {notice && (
-              <div className="toast" role="alert">
-                {notice}
-              </div>
-            )}
-          </div>
+              ) : (
+                <>
+                  {sidebar}
+                  <SidebarHandle state={side} onChange={changeSide} />
+                  {portsPanel}
+                </>
+              )}
+              {board && !inSettings && (
+                <BoardPage
+                  key={boardEnded}
+                  ended={boardEnded > 0}
+                  boards={boards}
+                  works={wholes}
+                  justEnded={ended}
+                  online={deviceOnline}
+                  self={!isWeb()}
+                  computers={machines.length}
+                  allAway={isWeb() && noneThere(machines)}
+                  categories={categories}
+                  devices={Object.keys(boards).filter(deviceOnline)}
+                  deviceName={deviceName}
+                  notes={(of, failed = boardsFailed) =>
+                    boardNotes({
+                      devices,
+                      boards: of,
+                      failed,
+                      unlisted: cutOffServer,
+                    })
+                  }
+                  projects={listed}
+                  moved={state.boards}
+                  onTodo={putTodo}
+                  now={now}
+                  lead={lead}
+                  onOpenTask={(device, id) =>
+                    select(
+                      taskOf(state.tasks, device, id)?.key ??
+                        taskKey(device, id),
+                      'asked',
+                    )
+                  }
+                  onSetup={setupThing}
+                  onCategories={putCategories}
+                  onSettings={() => openSettings({ cat: 'bosses' })}
+                />
+              )}
+              {!inSettings && !board && taskView}
+              {deleted && !inSettings && !board && (
+                <main className="main">
+                  {lead && <div className="head">{lead}</div>}
+                  <div className="task-gone">
+                    <Icon name="trash" size={20} />
+                    <p>这个任务已经删除</p>
+                    <button className="btn secondary" onClick={newTaskHere}>
+                      新建任务
+                    </button>
+                  </div>
+                </main>
+              )}
+              {/* Kept mounted behind the other pages for as long as something is written on it. */}
+              {(drafted || (!task && !deleted)) && (
+                <div style={{ display: onNew ? 'contents' : 'none' }}>
+                  <NewTask
+                    key={added}
+                    initial={draft}
+                    info={info}
+                    devices={devices}
+                    online={online}
+                    shown={onNew}
+                    onDraft={setDrafted}
+                    lead={lead}
+                    defaultMode={defaultMode}
+                    projects={projects}
+                    tasks={tasks}
+                    bosses={bosses}
+                    offersFor={offersFor}
+                    away={away}
+                    onBoss={(b) => {
+                      setDrafted(false);
+                      select(b.key);
+                    }}
+                    deviceName={deviceName}
+                    onProjects={loadProjects}
+                    onCreated={(t, device) => {
+                      setDraft({});
+                      // Sent: the page goes as the conversation comes, not a moment later.
+                      setDrafted(false);
+                      void loadProjects(device);
+                      select(taskKey(device, t.id));
+                    }}
+                    onManageProjects={() => openSettings({ cat: 'projects' })}
+                    prefs={prefsList(prefs.state)}
+                    onManageAgent={(agent) =>
+                      openSettings({ cat: 'agents', agent })
+                    }
+                  />
+                </div>
+              )}
+              {cleaning && (
+                <Cleanup
+                  id={cleaning}
+                  name={
+                    bosses.find((b) => b.task.category_id === cleaning)?.name ??
+                    '总管'
+                  }
+                  own={ownDevices(devices, '')}
+                  categories={categories}
+                  now={now}
+                  result={cleanedShown}
+                  onOpenTask={(device, id) => {
+                    setCleaning('');
+                    select(taskKey(device, id));
+                  }}
+                  onClose={() => {
+                    setCleaning('');
+                    void cleanJobs.read();
+                  }}
+                />
+              )}
+              {search && (
+                <SearchDialog
+                  key={search.n}
+                  scope={search.scope}
+                  devices={order.map((id) => ({
+                    id,
+                    online: deviceOnline(id),
+                  }))}
+                  deviceName={deviceName}
+                  projectName={projectNamer(listed)}
+                  note={cutOffServer ? `${UNLISTED}任务` : undefined}
+                  onClose={() => setSearch(null)}
+                  onOpen={(key, seq) => {
+                    setSearch(null);
+                    select(key, seq || undefined);
+                  }}
+                />
+              )}
+              {actions.dialog}
+              {archiving && (
+                <ArchiveWork
+                  w={wholes.find((w) => w.key === archiving.key) ?? archiving}
+                  onDone={(r) => {
+                    putWork(archiving.device, r.work);
+                    setArchiving(null);
+                    if (archivedWorks.length || whole) loadArchived();
+                  }}
+                  onClose={() => setArchiving(null)}
+                />
+              )}
+              {kept && (
+                <KeptDialog
+                  kept={kept}
+                  onDone={(done) => {
+                    setKept(null);
+                    if (!done) return;
+                    setAdded((n) => n + 1);
+                    void reloadPrefs();
+                  }}
+                />
+              )}
+              {notice && (
+                <div className="toast" role="alert">
+                  {notice}
+                </div>
+              )}
+            </div>
+          </Works.Provider>
         </TaskFacts>
       </SendKeys.Provider>
     </DiffViews.Provider>

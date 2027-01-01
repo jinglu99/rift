@@ -45,6 +45,8 @@ export function QueueList(props: {
   home: Home;
   // What the task does nothing but wait for meanwhile.
   wait?: TaskWait;
+  // It waits for another task to be done with the folder, which is said above this.
+  held?: boolean;
   disabled: boolean;
   actions: QueueActions;
 }) {
@@ -73,6 +75,8 @@ export function QueueList(props: {
         <span className="grow tnum">
           {queue.paused ? (
             '排队的消息已暂停'
+          ) : props.held ? (
+            `排队中 ${queue.items.length} 条`
           ) : (
             <>
               {`排队中 ${queue.items.length} 条，`}
@@ -179,13 +183,16 @@ export function QueueList(props: {
             >
               <Icon name="pen" size={13} />
             </button>
-            <button
-              className="qbtn text"
-              onClick={() => actions.steer(q.id)}
-              disabled={disabled}
-            >
-              立即插话
-            </button>
+            {/* There is no turn to say it into before the folder is free. */}
+            {!props.held && (
+              <button
+                className="qbtn text"
+                onClick={() => actions.steer(q.id)}
+                disabled={disabled}
+              >
+                立即插话
+              </button>
+            )}
             <button
               className="qbtn"
               aria-label="撤回"

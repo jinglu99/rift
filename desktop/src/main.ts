@@ -86,12 +86,14 @@ import type {
   UpdateProjectRequest,
   UpdateStatus,
   CategoryChange,
+  ChangeWorkRequest,
   MuteProjectsRequest,
   CleanPick,
   StartBossRequest,
   TodoChange,
   TodoHand,
   MoveTodoRequest,
+  WorkList,
 } from '../../shared/types';
 
 if (started) {
@@ -931,6 +933,34 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:mute-projects', (_e, req: MuteProjectsRequest) =>
     call(routes.muteProjects('', req)),
   );
+  ipcMain.handle(
+    'riftd:works',
+    (_e, device: string, archived: boolean | undefined) =>
+      call(routes.works(device, archived)),
+  );
+  ipcMain.handle(
+    'riftd:change-work',
+    (_e, device: string, id: string, req: ChangeWorkRequest) =>
+      call(routes.changeWork(device, id, req)),
+  );
+  ipcMain.handle(
+    'riftd:end-work',
+    (_e, device: string, id: string, version: number) =>
+      call(routes.endWork(device, id, version)),
+  );
+  ipcMain.handle(
+    'riftd:archive-work',
+    (
+      _e,
+      device: string,
+      id: string,
+      version: number,
+      confirm: boolean | undefined,
+    ) => call(routes.archiveWork(device, id, version, confirm)),
+  );
+  ipcMain.handle('riftd:let-others', (_e, device: string, id: string) =>
+    call(routes.letOthers(device, id)),
+  );
   ipcMain.handle('riftd:categories', (_e, device: string) =>
     call(routes.categories(device)),
   );
@@ -1018,20 +1048,35 @@ app.whenReady().then(() => {
     call(routes.taskGit(device, id)),
   );
   // The folder comes from riftd's own record of the task, so the renderer cannot point the file manager anywhere.
+  const openFolder = (dir: string): Reply<null> => {
+    const at = folderTarget(dir);
+    if (!at) return { ok: false, status: 404, error: `目录已经不在了：${dir}` };
+    shell.showItemInFolder(at);
+    return { ok: true, status: 200, data: null };
+  };
   ipcMain.handle(
     'rift:open-task-folder',
     async (_e, id: string): Promise<Reply<null>> => {
       const r = await riftdRequest<Task>('GET', routes.task('', id).path);
+      return r.ok ? openFolder(r.data.workdir) : r;
+    },
+  );
+  // Only a folder riftd names is opened, never one the window does.
+  ipcMain.handle(
+    'rift:open-work-folder',
+    async (_e, work: string, place: string): Promise<Reply<null>> => {
+      const r = await riftdRequest<WorkList>(
+        'GET',
+        routes.works('', true).path,
+      );
       if (!r.ok) return r;
-      const at = folderTarget(r.data.workdir);
-      if (!at)
-        return {
-          ok: false,
-          status: 404,
-          error: `目录已经不在了：${r.data.workdir}`,
-        };
-      shell.showItemInFolder(at);
-      return { ok: true, status: 200, data: null };
+      const w = r.data.works.find((w) => w.id === work);
+      const dir =
+        w?.places.find((p) => p.id === place)?.dir ??
+        w?.left?.find((f) => f.place_id === place)?.dir;
+      return dir
+        ? openFolder(dir)
+        : { ok: false, status: 404, error: '这个文件夹已经不在了' };
     },
   );
   ipcMain.handle('riftd:worktree-status', (_e, device: string, id: string) =>

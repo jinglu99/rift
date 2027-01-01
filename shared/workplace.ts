@@ -54,12 +54,14 @@ const aboutOf = (task: DeviceTask, git: TaskGit | null, project: string) =>
     ? `${goneText}，归档时一起删掉的。`
     : task.chat
       ? '这段对话自己的文件夹，不属于哪个项目。'
-      : task.worktree_of
-        ? `从 ${project} 另外拿出来的一份。改动先留在这里，合并后才进 ${project}。`
-        : // The user made it one themselves: there is nothing it was taken from that Rift knows of.
-          git?.worktree
-          ? `${project} 本来就是另外拿出来的一份，直接改的就是它。`
-          : `直接改的就是 ${project} 本身，没有另外留一份。`;
+      : task.worktree_of && task.work
+        ? `工作「${task.work.title}」里改 ${project} 的那一份，几个任务共用，一次只有一个在改。合并后才进 ${project}。`
+        : task.worktree_of
+          ? `从 ${project} 另外拿出来的一份。改动先留在这里，合并后才进 ${project}。`
+          : // The user made it one themselves: there is nothing it was taken from that Rift knows of.
+            git?.worktree
+            ? `${project} 本来就是另外拿出来的一份，直接改的就是它。`
+            : `直接改的就是 ${project} 本身，没有另外留一份。`;
 
 export function workplace(p: {
   task: DeviceTask;

@@ -14,8 +14,10 @@ import type {
   AddReposRequest,
   AgentInstallState,
   AgentKind,
+  ArchiveWorkResponse,
   AttachmentRef,
   BranchSort,
+  ChangeWorkRequest,
   ChatRoot,
   ContextUsage,
   CreateTaskRequest,
@@ -106,6 +108,8 @@ import type {
   TodoTalk,
   BossHands,
   MoveTodoRequest,
+  Work,
+  WorkList,
 } from '../../shared/types';
 
 export type { Connection, DeviceNotice, Reply, ServiceState, TerminalEvent };
@@ -497,6 +501,21 @@ export type Rift = {
   // What the user set for projects on all of their devices, as far as this one knows (decision 0272).
   projectMarks(): Promise<Reply<ProjectMarkView[]>>;
   muteProjects(req: MuteProjectsRequest): Promise<Reply<ProjectMarkView[]>>;
+  // The works a device keeps, and what can be done with them (decision 0296). Of an archive nothing is done without confirm.
+  works(device: string, archived?: boolean): Promise<Reply<WorkList>>;
+  changeWork(
+    device: string,
+    id: string,
+    req: ChangeWorkRequest,
+  ): Promise<Reply<Work>>;
+  endWork(device: string, id: string, version: number): Promise<Reply<Work>>;
+  archiveWork(
+    device: string,
+    id: string,
+    version: number,
+    confirm?: boolean,
+  ): Promise<Reply<ArchiveWorkResponse>>;
+  letOthers(device: string, id: string): Promise<Reply<Task>>;
   // What the user's business on a device is sorted into, each with its boss (decision 0204).
   categories(device: string): Promise<Reply<Category[]>>;
   makeCategory(device: string, req: CategoryChange): Promise<Reply<Category>>;
@@ -571,6 +590,8 @@ export type Rift = {
   taskGit(device: string, id: string): Promise<Reply<TaskGit>>;
   // Opens the folder a task on this computer works in, in the file manager.
   openTaskFolder(id: string): Promise<Reply<null>>;
+  // Opens the folder a work on this computer has for one of its places.
+  openWorkFolder(work: string, place: string): Promise<Reply<null>>;
   worktreeStatus(device: string, id: string): Promise<Reply<WorktreeStatus>>;
   setPinned(device: string, id: string, pinned: boolean): Promise<Reply<Task>>;
   setSeen(

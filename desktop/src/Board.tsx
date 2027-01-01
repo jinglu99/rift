@@ -111,6 +111,17 @@ import { bossy } from '../../shared/bosses';
 import { knownGit } from '../../shared/workplace';
 import { Waited, WaitIcon } from './Waits';
 import { LongRead, TakenPart } from './Took';
+import { Works } from './Works';
+import {
+  asWorks,
+  type CardAct,
+  type HereWork,
+  markOfWork,
+  pieceRows,
+  shortOf,
+  workCard,
+} from '../../shared/workview';
+import { LookIcon } from './panels/BossPanel';
 
 const VIEW = 'rift.board.view';
 const TAB = 'rift.board.tab';
@@ -139,6 +150,8 @@ type Asking = {
 
 export function BoardPage(props: {
   boards: Boards;
+  // Those of one work are one thing here (decision 0296).
+  works: HereWork[];
   // What the user ended unchecked since the app began.
   justEnded: Ended;
   online: (device: string) => boolean;
@@ -170,7 +183,12 @@ export function BoardPage(props: {
   onSetup: (t: Thing) => void;
 }) {
   const { boards, categories, now } = props;
-  const all = useMemo(() => things(boards), [boards]);
+  const single = useMemo(() => things(boards), [boards]);
+  const all = useMemo(
+    () => asWorks(single, props.works),
+    [single, props.works],
+  );
+  const { open: openWork } = useContext(Works);
   const tabs = tabsOf(all, categories);
   const [tab, setTab] = useState(() => remembered(TAB) ?? ALL);
   const at = tabs.some((t) => t.name === tab) ? tab : ALL;
@@ -198,7 +216,10 @@ export function BoardPage(props: {
   // What takes a place and is no thing on the board.
   const extra = offBoard(hands, boards, props.deviceName);
   const line: Line = {
-    lined: counted(cols.lined),
+    // Each waits for a place of its own, also those of one work.
+    lined: counted(columnsOf(single).lined).filter(
+      (t) => at === ALL || kindOf(t, categories) === at,
+    ),
     hands,
     online: props.online,
     deviceName: props.deviceName,
@@ -222,8 +243,10 @@ export function BoardPage(props: {
   const inOrder = (
     ['you', 'now', 'finished', 'lined', 'next'] as const
   ).flatMap((c) => cols[c]);
-  const first = inOrder.find((t) => !t.off) ?? inOrder[0];
-  const byKey = (key?: string | null) => thingAt(all, key);
+  const alone = inOrder.filter((t) => !t.whole);
+  const first = alone.find((t) => !t.off) ?? alone[0];
+  const byKey = (key?: string | null) =>
+    thingAt(all, key) ?? thingAt(single, key);
   // On the web nothing is kept of a device that went, not even of what is on screen.
   const from = picked?.includes('/')
     ? picked.slice(0, picked.lastIndexOf('/'))
@@ -432,6 +455,16 @@ export function BoardPage(props: {
   const handWait = (x: Extra) =>
     waitNow(find(x.device, x.task_id), props.online);
   const row = (t: Thing) => {
+    if (t.whole)
+      return (
+        <WorkRow
+          key={t.key}
+          w={t.whole}
+          where={whereIs({ ...t, device: t.whole.device })}
+          online={props.online}
+          onOpen={() => openWork(t.whole!)}
+        />
+      );
     const lined = !t.off && placeOf(t) === 'lined' && lineSays(t, line);
     const where = whereIs(t);
     const wait = waitOf(t);
@@ -474,7 +507,17 @@ export function BoardPage(props: {
     );
   };
   const card = (t: Thing) =>
-    t.off && !t.ended ? (
+    t.whole ? (
+      <WorkCard
+        key={t.key}
+        w={t.whole}
+        where={whereIs({ ...t, device: t.whole.device })}
+        now={now}
+        online={props.online}
+        onGoOn={(x) => act(x, 'resume')}
+        onOpenTask={props.onOpenTask}
+      />
+    ) : t.off && !t.ended ? (
       <OffCard
         key={t.key}
         t={t}
@@ -1072,6 +1115,152 @@ function Card(props: {
           {[props.where, props.kind, originOf(t)].filter(Boolean).join(' · ')}
         </span>
         <time>{relativeTime(t.updated_at, now)}</time>
+      </footer>
+    </article>
+  );
+}
+
+// WorkRow and WorkCard are a whole work among the things on the board; they lead to its conversation.
+function WorkRow(props: {
+  w: HereWork;
+  where: string;
+  online: (device: string) => boolean;
+  onOpen: () => void;
+}) {
+  const { w, where } = props;
+  const mark = markOfWork(w);
+  return (
+    <button
+      className={`bd-row${w.away ? ' off' : ''}`}
+      disabled={!w.talkTask}
+      onClick={props.onOpen}
+    >
+      <span className="ic">
+        {mark === 'you' ? (
+          <i className="aw" />
+        ) : mark === 'goes' ? (
+          <span className="spin" />
+        ) : (
+          <Icon name="flag" size={14} />
+        )}
+      </span>
+      <span>
+        <b>{w.title}</b>
+        <small>
+          {[
+            where && `在「${where}」上`,
+            `工作，${shortOf(w, pieceRows(w, props.online))}`,
+          ]
+            .filter(Boolean)
+            .join('，')}
+        </small>
+      </span>
+    </button>
+  );
+}
+
+function WorkCard(props: {
+  w: HereWork;
+  where: string;
+  now: Date;
+  online: (device: string) => boolean;
+  // Has what stopped go on.
+  onGoOn: (t: Thing) => void;
+  onOpenTask: (device: string, id: string) => void;
+}) {
+  const { w } = props;
+  const { open, end, bossOf } = useContext(Works);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const card = workCard(w, { online: props.online });
+  const run = async (a: CardAct) => {
+    setError('');
+    switch (a.act) {
+      case 'fine': {
+        setBusy(true);
+        setError((await end(w)) ?? '');
+        return setBusy(false);
+      }
+      case 'back':
+        return open(w, true);
+      case 'open':
+        return open(w);
+      case 'goOn':
+        return a.piece.thing && props.onGoOn(a.piece.thing);
+      case 'see':
+        return (
+          a.piece.task && props.onOpenTask(a.piece.task.device, a.piece.task.id)
+        );
+    }
+  };
+  return (
+    <article className={`bd-card wk-card${w.away ? ' off' : ''}`}>
+      <button
+        className="bd-card-open"
+        disabled={!w.talkTask}
+        onClick={() => open(w)}
+      >
+        <b>{w.title}</b>
+        {card.text && <span>{card.text}</span>}
+      </button>
+      {card.rows.length > 0 && (
+        <ul className="bd-parts">
+          {card.rows.map((r) => (
+            <li key={r.key}>
+              {r.look === 'lined' ? (
+                <span className="ic">
+                  <i className="bd-dash" />
+                </span>
+              ) : (
+                <LookIcon look={r.look} />
+              )}
+              <b title={r.name}>{r.name}</b>
+              <small className={r.bad ? 'bad' : undefined} title={r.note}>
+                {r.note}
+              </small>
+            </li>
+          ))}
+        </ul>
+      )}
+      {card.more && (
+        <p className="bd-rest">
+          {card.more.yours && (
+            <i className="aw" role="img" aria-label="有等你的" />
+          )}
+          <span>
+            {card.more.text}
+            {card.more.bad && <span className="bad">{card.more.bad}</span>}
+            {card.more.bad && card.more.rest && '，'}
+            {card.more.rest}
+          </span>
+        </p>
+      )}
+      {error && (
+        <div className="form-err" role="alert">
+          {error}
+        </div>
+      )}
+      {card.acts.length > 0 && !bossOf(w).off && (
+        <div className="bd-acts">
+          {card.acts.map((a, i) => (
+            <button
+              key={a.act}
+              className={`btn ${i === 0 ? 'primary' : 'secondary'}`}
+              disabled={busy}
+              onClick={() => void run(a)}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <footer>
+        <span className="grow">
+          {[card.foot, props.where, w.away && '离线']
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+        <time>{relativeTime(w.active_at, props.now)}</time>
       </footer>
     </article>
   );

@@ -29,20 +29,18 @@ export function tookWork(seen: SeenWorks, device: string, w: Work): SeenWorks {
   return { ...seen, [device]: { ...was, list: { ...was.list, works } } };
 }
 
-// wentAway marks what devices that are not online any more had said, and takes it out where nothing is kept.
+// wentAway marks what devices that are not online any more had said.
 export function wentAway(
   seen: SeenWorks,
   online: (device: string) => boolean,
-  keeps: boolean,
 ): SeenWorks {
-  const gone = Object.keys(seen).filter(
-    (d) => !online(d) && (seen[d].live || !keeps),
-  );
+  const gone = Object.keys(seen).filter((d) => !online(d) && seen[d].live);
   if (gone.length === 0) return seen;
   return Object.fromEntries(
-    Object.entries(seen).flatMap(([d, x]) =>
-      !gone.includes(d) ? [[d, x]] : keeps ? [[d, { ...x, live: false }]] : [],
-    ),
+    Object.entries(seen).map(([d, x]) => [
+      d,
+      gone.includes(d) ? { ...x, live: false } : x,
+    ]),
   );
 }
 

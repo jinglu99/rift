@@ -517,6 +517,12 @@ export function createWebRift(d: WebDeps): Rift {
     askTodo: (device, id, text) => call(routes.askTodo(device, id, text)),
     projectMarks: () => marks((d) => routes.projectMarks(d)),
     muteProjects: (req) => marks((d) => routes.muteProjects(d, req)),
+    works: (device, archived) => call(routes.works(device, archived)),
+    changeWork: (device, id, req) => call(routes.changeWork(device, id, req)),
+    endWork: (device, id, version) => call(routes.endWork(device, id, version)),
+    archiveWork: (device, id, version, confirm) =>
+      call(routes.archiveWork(device, id, version, confirm)),
+    letOthers: (device, id) => call(routes.letOthers(device, id)),
     categories: (device) => call(routes.categories(device)),
     makeCategory: (device, req) => call(routes.makeCategory(device, req)),
     updateCategory: (device, id, req) =>
@@ -546,6 +552,7 @@ export function createWebRift(d: WebDeps): Rift {
       call(routes.setProvider(device, id, provider, model)),
     taskGit: (device, id) => call(routes.taskGit(device, id)),
     openTaskFolder: async () => noLocal,
+    openWorkFolder: async () => noLocal,
     worktreeStatus: (device, id) => call(routes.worktreeStatus(device, id)),
     setPinned: (device, id, pinned) =>
       call(routes.setPinned(device, id, pinned)),

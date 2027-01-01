@@ -29,6 +29,8 @@ export function SidePanels(props: {
   onChange: (f: (p: Panels) => Panels) => void;
   // The page of the boss whose conversation this is beside; it cannot be closed (decision 0228).
   boss?: ReactNode;
+  // What that page is called.
+  bossName?: string;
   files: ReviewFile[];
   // Set while the task's full history is still loading for the review panel.
   reviewLoading?: boolean;
@@ -84,7 +86,7 @@ export function SidePanels(props: {
     t === 'detail'
       ? props.detailName
       : t === 'boss'
-        ? bossPanelName
+        ? (props.bossName ?? bossPanelName)
         : panelName(t);
   const counts: Record<PanelKind, number | null> = {
     boss: null,
@@ -198,7 +200,7 @@ export function SidePanels(props: {
         <AddPanel onPick={(k) => onChange((p) => showPanel(p, k))} />
       )}
       {panels.active === 'boss' && (
-        <div className="ppanel" role="tabpanel" aria-label={bossPanelName}>
+        <div className="ppanel" role="tabpanel" aria-label={name('boss')}>
           {props.boss}
         </div>
       )}

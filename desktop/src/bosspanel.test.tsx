@@ -515,6 +515,7 @@ describe('BossPanel', () => {
           side={{
             boss: b,
             work: w,
+            all: { boss: b, work: w },
             me: '',
             now,
             unseen: () => false,

@@ -35,6 +35,7 @@ import {
   heldText,
   type HereWork,
   inWorks,
+  keepsOthers,
   keepsText,
   orderText,
   pieceNote,
@@ -43,6 +44,7 @@ import {
   shortOf,
   sidePieces,
   sideWorks,
+  standsApart,
   stepsIn,
   workCard,
   workNote,
@@ -187,11 +189,7 @@ function made(
     },
     tasks: parts.map((p, i) =>
       task(`a${i}`, {
-        status: p.error
-          ? 'error'
-          : p.column === 'now'
-            ? 'running'
-            : 'idle',
+        status: p.error ? 'error' : p.column === 'now' ? 'running' : 'idle',
         last_error: p.error ?? '',
         active_at: `2027-01-01T0${i}:00:00Z`,
         ...p.task,
@@ -255,8 +253,9 @@ describe('works as a client has them', () => {
       'archive',
     ]);
     const cat = (off: boolean) =>
-      ({ '': [{ id: 'work', name: '网店', ways: { name: '小北' }, off }] }) as
-        unknown as Record<string, Category[]>;
+      ({
+        '': [{ id: 'work', name: '网店', ways: { name: '小北' }, off }],
+      }) as unknown as Record<string, Category[]>;
     expect(bossOfWork(logo, cat(true))).toEqual(off);
     expect(bossOfWork(logo, cat(false)).off).toBe(false);
     expect(bossOfWork({ category_id: 'x' }, cat(false)).off).toBe(true);
@@ -279,18 +278,20 @@ describe('what is listed where', () => {
     });
     const [b] = bosses;
     expect(b.work).toHaveLength(5);
-    const own = apart(b, has, online);
+    const own = apart(b, standsApart(works), online);
     expect(own.work.map((t) => t.id)).toEqual(['t_alone']);
     expect(own.talks).toEqual([]);
     expect(own.running).toBe(1);
     const its = within(b, has, online);
     expect(its.work.map((t) => t.id)).not.toContain('t_alone');
     expect(its.talks).toEqual([]);
-    expect(things(boardsApart(board, works)).map((t) => t.id)).toEqual([
-      'todo_alone',
-    ]);
+    expect(things(boardsApart(board)).map((t) => t.id)).toEqual(['todo_alone']);
     // Without a work nothing is another.
-    expect(boardsApart(board, [])).toBe(board);
+    const none = { '': { todos: [todo('x')] } };
+    expect(boardsApart(none)).toBe(none);
+    // One of a work that was put away does not turn up below the boss again.
+    expect(standsApart([])({ id: 'x', ...inMember })).toBe(true);
+    expect(standsApart([])({ id: 'x' })).toBe(false);
   });
 
   it('turns to the page of the bosses, and waits until works were told of', () => {
@@ -397,12 +398,7 @@ describe('how a work stands', () => {
       '1 个出错，1 个在做',
       '别的不受影响，照常在做',
     ],
-    [
-      'one asks',
-      [{ column: 'you', wait: 'ask' }],
-      '1 个等你',
-      undefined,
-    ],
+    ['one asks', [{ column: 'you', wait: 'ask' }], '1 个等你', undefined],
     [
       'many to see to',
       [
@@ -531,9 +527,10 @@ describe('how a work stands', () => {
           },
         },
       ]);
-    expect(rows(holds({ halfway: true, waiting: 1 }))[0].keeps).toBe(1);
-    expect(rows(holds({ halfway: true }))[0].keeps).toBeUndefined();
-    expect(rows(holds({ waiting: 1 }))[0].keeps).toBeUndefined();
+    const keeps = (more: object) => keepsOthers(holds(more).pieces[0].task);
+    expect(keeps({ halfway: true, waiting: 1 })).toBe(1);
+    expect(keeps({ halfway: true })).toBe(0);
+    expect(keeps({ waiting: 1 })).toBe(0);
     const t = holds({ halfway: true, waiting: 1 }).pieces[0].task!;
     expect(keepsText(t)).toBe(
       '在等你批准，后面有 1 个任务等它。让别的先做会先停下它',
@@ -691,10 +688,9 @@ describe('what is kept of works', () => {
   const seen = tookWorks({}, 'd1', list);
 
   it('is there as it was while a device is away, without what was said', () => {
-    const away = wentAway(seen, () => false, true);
+    const away = wentAway(seen, () => false);
     expect(away.d1).toMatchObject({ live: false, list });
-    expect(wentAway(seen, () => false, false)).toEqual({});
-    expect(wentAway(away, () => false, true)).toBe(away);
+    expect(wentAway(away, () => false)).toBe(away);
     const back = unpackWorks(packWorks('u1', away), 'u1')!;
     expect(back.d1.live).toBe(false);
     expect(back.d1.list.works).toHaveLength(3);

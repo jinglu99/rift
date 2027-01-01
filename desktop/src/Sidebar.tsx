@@ -73,6 +73,8 @@ import {
   UnseenDot,
 } from './SessionList';
 import { type TaskAction, taskMenu } from './taskmenu';
+import { SideWorks, workMenu } from './Works';
+import type { HereWork } from '../../shared/workview';
 import { type Asked, type Decide, Waiting } from './Waiting';
 import { PlaceBeside } from './Workplace';
 import { placeTitle } from '../../shared/workplace';
@@ -83,6 +85,7 @@ const LIMIT = 5;
 type Open =
   | { kind: 'task'; key: string; recent: boolean; x: number; y: number }
   | { kind: 'project'; key: string; x: number; y: number }
+  | { kind: 'work'; key: string; x: number; y: number }
   | { kind: 'view'; x: number; y: number };
 
 export function Sidebar(props: {
@@ -92,6 +95,14 @@ export function Sidebar(props: {
   devices: Device[];
   // All of them, with what of their work is to show.
   bosses: SideBoss[];
+  // The works something of which is on the devices that show, and what there is to say where they are listed.
+  works: HereWork[];
+  worksNotes: string[];
+  // Those that were put away, as far as onArchived had them read.
+  archivedWorks: HereWork[];
+  onArchived: () => void;
+  onRenameWork: (w: HereWork, title: string) => void;
+  onArchiveWork: (w: HereWork) => void;
   // The page that shows where there are bosses.
   page: SidePage;
   onPage: (page: SidePage) => void;
@@ -166,10 +177,14 @@ export function Sidebar(props: {
   const [confirm, setConfirm] = useState<Section | null>(null);
 
   const { same, hidden, order, selected, recentHours, seen, now } = props;
+  // The conversation of a work that was put away is with the work.
+  const putAway = new Set(
+    props.archivedWorks.flatMap((w) => w.talkTask?.key ?? []),
+  );
   // The app draws itself anew for every piece of an answer; the list only changes with what it is made of.
   const lay = (inArchive: boolean): SessionList =>
     sessionList({
-      tasks,
+      tasks: inArchive ? tasks.filter((t) => !putAway.has(t.key)) : tasks,
       archived: inArchive,
       view,
       device: only,
@@ -201,10 +216,13 @@ export function Sidebar(props: {
     recentHours,
     seen,
     now,
+    props.archivedWorks,
   ];
   const list = useMemo(() => lay(archived), [archived, ...made]);
   const archivedCount = useMemo(
-    () => lay(true).sections.reduce((n, s) => n + s.total, 0),
+    () =>
+      lay(true).sections.reduce((n, s) => n + s.total, 0) +
+      props.archivedWorks.length,
     made,
   );
   const several = props.order.length > 1;
@@ -249,13 +267,14 @@ export function Sidebar(props: {
       pageMarks({
         tasks,
         bosses: props.bosses,
+        works: props.works,
         device: only,
         me,
         online,
         seen,
         hidden,
       }),
-    [tasks, props.bosses, only, me, online, seen, hidden],
+    [tasks, props.bosses, props.works, only, me, online, seen, hidden],
   );
   // All on the page that folds; days do not.
   const folds: Fold[] =
@@ -417,11 +436,16 @@ export function Sidebar(props: {
   }));
   const empty =
     page === 'tasks' &&
+    !(archived && props.archivedWorks.length) &&
     list.waiting.length + list.pinned.length + list.sections.length === 0;
   // The app keeps what it saw of a device that is off; a browser does not, and its tasks would go without a word.
   const away = empty || isWeb() ? tasksAway(props.devices, tasks, only) : [];
   const menuTask =
     menu?.kind === 'task' ? tasks.find((t) => t.key === menu.key) : undefined;
+  const menuWork =
+    menu?.kind === 'work'
+      ? [...props.works, ...props.archivedWorks].find((w) => w.key === menu.key)
+      : undefined;
   const menuProject =
     menu?.kind === 'project'
       ? list.sections.find((s) => s.key === menu.key)
@@ -575,6 +599,26 @@ export function Sidebar(props: {
             onDismiss={props.onDismiss}
           />
         )}
+        {(archived || page === 'bosses') && (
+          <SideWorks
+            works={archived ? props.archivedWorks : props.works}
+            notes={archived ? [] : props.worksNotes}
+            several={props.bosses.length > 1}
+            selected={selected}
+            now={now}
+            online={online}
+            unread={c.unread}
+            unseen={c.unseen}
+            editing={editing?.key ?? null}
+            expanded={expanded}
+            onExpand={(key) => setExpanded((e) => toggled(e, key))}
+            onSelect={props.onSelectHere}
+            onMenu={(w, x, y) => setMenu({ kind: 'work', key: w.key, x, y })}
+            onTaskMenu={c.onMenu}
+            onRename={props.onRenameWork}
+            onEdited={() => setEditing(null)}
+          />
+        )}
         {page === 'tasks' && list.sections.map(section)}
         {away.map((n) => (
           <div key={n} className="empty-hint" role="note">
@@ -617,6 +661,18 @@ export function Sidebar(props: {
               />
             ),
           }}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {menu?.kind === 'work' && menuWork && (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          label="工作的操作"
+          items={workMenu(menuWork, {
+            onRename: () => setEditing({ key: menuWork.key, recent: false }),
+            onArchive: () => props.onArchiveWork(menuWork),
+          })}
           onClose={() => setMenu(null)}
         />
       )}
@@ -668,7 +724,10 @@ export function Sidebar(props: {
           <button
             className={`foot-row${archived ? ' on' : ''}`}
             aria-pressed={archived}
-            onClick={() => setArchived((v) => !v)}
+            onClick={() => {
+              if (!archived) props.onArchived();
+              setArchived((v) => !v);
+            }}
           >
             <Icon name="archive" />
             已归档
