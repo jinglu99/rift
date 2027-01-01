@@ -151,6 +151,10 @@ func usersAlone(method, path string) bool {
 		// Once shared, what is remembered cannot be called back.
 		return true
 	}
+	if len(part) > 1 && part[1] == "works" {
+		// What they made is for the user to call right and to clear away; a boss has tools for its part of a work.
+		return true
+	}
 	if len(part) < 4 || part[0] != "v1" {
 		return false
 	}
@@ -158,7 +162,8 @@ func usersAlone(method, path string) bool {
 	switch part[1] {
 	case "tasks":
 		// What they have read ends things on the board (decision 0271).
-		return part[3] == "permissions" || part[3] == "terminal" || !reads && (part[3] == "permission_mode" || part[3] == "plan" || part[3] == "agent" || part[3] == "seen")
+		// Nor may one agent push another out of a folder they share (decision 0296).
+		return part[3] == "permissions" || part[3] == "terminal" || part[3] == "let-others" || !reads && (part[3] == "permission_mode" || part[3] == "plan" || part[3] == "agent" || part[3] == "seen")
 	case "agents":
 		return part[3] == "login"
 	}
@@ -169,7 +174,7 @@ var callThings = []struct{ prefix, name string }{
 	{"/v1/tasks", "任务"}, {"/v1/providers", "模型供应商"}, {"/v1/env-var", "环境变量"}, {"/v1/memor", "记忆"},
 	{"/v1/legacy-memories", "记忆"}, {"/v1/extensions", "技能和 MCP"}, {"/v1/device-settings", "设备设置"},
 	{"/v1/workdirs", "项目"}, {"/v1/project", "项目"}, {"/v1/devices", "设备"}, {"/v1/account", "账号"},
-	{"/v1/categories", "总管"}, {"/v1/todos", "任务板"}, {"/v1/login", "登录"}, {"/v1/logout", "登录"}, {"/v1/update", "Rift 的更新"}, {"/v1/port", "本机网页的开放设置"},
+	{"/v1/categories", "总管"}, {"/v1/todos", "任务板"}, {"/v1/works", "工作"}, {"/v1/login", "登录"}, {"/v1/logout", "登录"}, {"/v1/update", "Rift 的更新"}, {"/v1/port", "本机网页的开放设置"},
 }
 
 // whatCall says in the user's words what a call is about.

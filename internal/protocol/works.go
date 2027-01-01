@@ -249,6 +249,8 @@ type WorkAsk struct {
 	Title  string         `json:"title,omitempty"`
 	Goal   string         `json:"goal,omitempty"`
 	Places []WorkAskPlace `json:"places,omitempty"`
+	// Anyway means that the user was told how little space is left, and wants it made all the same.
+	Anyway bool `json:"anyway,omitempty"`
 	// Change is the project the new task is to change, by its name in the work; without it the task only looks, and works in
 	// Look if that is given.
 	Change string `json:"change,omitempty"`

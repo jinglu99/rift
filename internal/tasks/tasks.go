@@ -28,6 +28,7 @@ import (
 	"rift/internal/store"
 	"rift/internal/wake"
 	"rift/internal/workdirs"
+	reg "rift/internal/works"
 )
 
 // UserError carries a message meant for the person using the app (HTTP 400).
@@ -62,6 +63,8 @@ type Notice struct {
 	Removed *protocol.Task
 	// Todos means that the board changed, Projects that what the user set for projects did.
 	Todos, Projects bool
+	// Works means that something about the works did.
+	Works bool
 }
 
 type Options struct {
@@ -69,6 +72,8 @@ type Options struct {
 	Bosses Bosses
 	// Marks is what the user set for projects on all of their devices; nil leaves each device its own.
 	Marks *projectmarks.Store
+	// Works keeps the works, and who may change which of their folders; nil means there are none.
+	Works *reg.Store
 	// Guard keeps every task from the files riftd has credentials in; nil keeps them from nothing.
 	Guard *policy.Guard
 	// Keys are the credentials riftd keeps, as value to what the user calls them: what an agent shows is recorded without
@@ -99,6 +104,11 @@ type Options struct {
 	// ReportDelay is how long a resting task is left alone after its last background step ended, before the one that gave
 	// it its work is told.
 	ReportDelay time.Duration
+	// FreeSpace is how much is left on the disk a folder is on; nil looks.
+	FreeSpace func(dir string) (uint64, error)
+	// WakeGrace is how long a task keeps its folder of a work after its last background step ended: its agent is woken by
+	// that and goes on, but is not heard of before its model answers.
+	WakeGrace time.Duration
 	// SideTimeout is how long a side question may wait for its answer.
 	SideTimeout time.Duration
 	// DataDir holds riftd's data including the attachments/ directory; empty disables attachment storage.
@@ -291,6 +301,9 @@ type Manager struct {
 	readings readings
 	readCall chan struct{}
 	talks    bossTalks
+	// workMu is held while a task is made in a work, and while it is settled what becomes of the folders of one. Taken before
+	// any task's mu.
+	workMu sync.Mutex
 	// handMu is held while a task gives work away, over the count of how much it has given already.
 	handMu sync.Mutex
 	// placeMu is held while the order of what waits for room changes; handMu may be held then.
@@ -481,6 +494,11 @@ type task struct {
 	// row that had happened before; see lostwait.go.
 	lost []lostStep
 	vain int
+	// taking is set from when t took a folder of a work until its turn has begun there, waitsPlace while it waits for one,
+	// and endingBehind while what it left in the background is ended for others to go first; see workplace.go.
+	taking, waitsPlace, endingBehind bool
+	// woken is until when its agent may still go on by itself, woken by what it had left in the background.
+	woken time.Time
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -569,6 +587,12 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.ReportDelay == 0 {
 		opt.ReportDelay = 15 * time.Second
 	}
+	if opt.FreeSpace == nil {
+		opt.FreeSpace = freeSpace
+	}
+	if opt.WakeGrace == 0 {
+		opt.WakeGrace = time.Minute
+	}
 	if opt.SideTimeout == 0 {
 		opt.SideTimeout = 5 * time.Minute
 	}
@@ -631,6 +655,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		return nil, err
 	}
 	var due []string
+	var turns []turn
 	for _, pt := range all {
 		t := &task{t: pt, started: true, checkInit: true, pending: map[string]pendingReq{}}
 		if by, ok := stops[pt.ID]; ok {
@@ -687,7 +712,10 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 			if ended && end.status == protocol.TaskIdle {
 				m.holdNext(t, evs, end)
 			}
-			if !t.paused {
+			if t.paused && m.stillWaits(t, evs) {
+				t.paused = false
+				turns = append(turns, turn{pt.ID, q[0].CreatedAt})
+			} else if !t.paused {
 				due = append(due, pt.ID)
 			} else if err := m.showPaused(ctx, t); err != nil {
 				return nil, err
@@ -721,6 +749,11 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 			}
 		}
 	}
+	loaded := make([]*task, 0, len(all))
+	for _, pt := range all {
+		loaded = append(loaded, m.tasks[pt.ID])
+	}
+	m.findPlaces(loaded)
 	missed := m.missedBefore(ctx, all)
 	if err := m.goOnCleaning(ctx); err != nil {
 		log.Printf("go on cleaning: %v", err)
@@ -730,6 +763,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if err := m.loadBoard(ctx); err != nil {
 		return nil, err
 	}
+	halfDone := m.opt.Works.All()
 	m.ready.Store(true)
 	for _, j := range m.cutJobs {
 		m.cleanWG.Go(func() { m.tellJob(m.cloneCtx, j.CategoryID, j.CleanJob) })
@@ -740,12 +774,29 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	for _, id := range due {
 		m.pumps.Go(func() { m.sendNext(id) })
 	}
+	m.cleanWG.Go(func() {
+		// Nobody begins in a work that is being taken back or archived.
+		m.recoverWorks(m.cloneCtx, halfDone)
+		m.goOnInTurn(turns)
+	})
 	err = m.catchUp(ctx)
 	for _, id := range missed {
 		m.rested(id)
 	}
 	m.cleanWG.Go(func() { m.lineLoop(m.opt.LineEvery) })
 	m.cleanWG.Go(func() { m.readLoop(m.opt.ReadEvery) })
+	m.cleanWG.Go(func() {
+		tick := time.NewTicker(m.opt.LineEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-m.cloneCtx.Done():
+				return
+			case <-tick.C:
+				m.followWorks(m.cloneCtx)
+			}
+		}
+	})
 	m.cleanWG.Go(func() { m.awayLoop(m.opt.LineEvery) })
 	return m, err
 }
@@ -805,6 +856,7 @@ func (m *Manager) broadcast(n Notice) {
 		t := *n.Task
 		m.quieted(&t)
 		t.KeptBy, t.LineStop = m.keptBy(kinOf(t)), m.lineStop(t)
+		t = m.withWork(context.Background(), t)
 		n.Task = &t
 	}
 	m.subMu.Lock()
@@ -857,10 +909,14 @@ func (m *Manager) countBackground(t *task) {
 	if n == t.t.BackgroundRunning {
 		return
 	}
+	if n == 0 && !active(t) {
+		m.maySayMore(t)
+	}
 	t.t.BackgroundRunning = n
 	t.inBackground.Store(int32(n))
 	snap := t.t
 	m.broadcast(Notice{Task: &snap})
+	m.settlePlace(t)
 	m.fillSoon()
 }
 
@@ -872,6 +928,9 @@ func (m *Manager) setStatus(ctx context.Context, t *task, s protocol.TaskStatus,
 // setState also says what cut the turn off, if anything did. Caller holds t.mu.
 func (m *Manager) setState(ctx context.Context, t *task, s protocol.TaskStatus, lastErr string, cut *protocol.CutOff) error {
 	lastErr = m.hide(lastErr)
+	if s == protocol.TaskRunning {
+		m.begunIn(t)
+	}
 	if t.t.Status == s && t.t.LastError == lastErr && t.t.CutOff == nil && cut == nil {
 		return nil
 	}
@@ -910,6 +969,7 @@ func (m *Manager) stored(t *task, saved protocol.Task) {
 	saved.BackgroundRunning, saved.Waits = t.t.BackgroundRunning, t.t.Waits
 	t.t = saved
 	m.broadcast(Notice{Task: &saved})
+	m.settlePlace(t)
 }
 
 func (m *Manager) get(id string) (*task, error) {
@@ -971,6 +1031,7 @@ func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
 	defer func() {
 		for i := range list {
 			list[i].KeptBy = m.keptBy(kinOf(list[i]))
+			list[i] = m.withWork(ctx, list[i])
 		}
 	}()
 	m.mu.Lock()
@@ -994,7 +1055,7 @@ func (m *Manager) Task(ctx context.Context, id string) (protocol.Task, error) {
 	defer t.mu.Unlock()
 	got := t.t
 	got.KeptBy = m.keptBy(t.kin)
-	return got, nil
+	return m.withWork(ctx, got), nil
 }
 
 func (m *Manager) Events(ctx context.Context, id string, since int64, limit int) ([]protocol.Event, error) {
@@ -1039,7 +1100,7 @@ func (m *Manager) taskAllows(t *task, p string) bool {
 	if t.t.Chat && m.ownAgent(t) {
 		return true
 	}
-	if t.t.Chat && workdirs.Within(p, t.t.Workdir, []string{t.t.Workdir}) {
+	if t.t.Chat && workdirs.Within(p, t.t.Workdir, []string{t.t.Workdir}) || m.seesPlace(t, p) {
 		return true
 	}
 	return m.inOwnWorktree(t.t, p, t.t.Workdir) || m.allowed(t.t.CreatedBy, p, t.t.Workdir)
@@ -1089,6 +1150,8 @@ type lineage struct {
 	title string
 	// id is the one it is to have, when that was settled before.
 	id string
+	// at is where in a work it is to be.
+	at *workSpot
 }
 
 func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTaskRequest, born lineage) (protocol.Task, error) {
@@ -1182,12 +1245,14 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	}
 	// abandon fails a request that never became a task: the same client_msg_id may try again.
 	undo := func() {}
+	id := cmp.Or(born.id, "t_"+randHex(12))
 	abandon := func(err error) (protocol.Task, error) {
 		undo()
+		m.letPlace(id)
 		return protocol.Task{}, errors.Join(err, m.opt.Store.ReleaseClientMsg(ctx, "", req.ClientMsgID))
 	}
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
-		ID: cmp.Or(born.id, "t_"+randHex(12)), Title: cmp.Or(title(born.title), taskTitle(prompt, staged)), Agent: req.Agent, Workdir: req.Workdir,
+		ID: id, Title: cmp.Or(title(born.title), taskTitle(prompt, staged)), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice, ProviderID: providerID,
 		Effort: req.Effort, ParentTaskID: born.parent, ParentDeviceID: born.device, ParentRole: born.giver, Role: born.role, CategoryID: works.category,
@@ -1214,7 +1279,15 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 			t.t.WorktreeRepos = append(t.t.WorktreeRepos, protocol.TaskRepo{Name: r.name, Base: r.base})
 		}
 	}
+	if p := born.at; p != nil {
+		if t.t.Workdir = p.place.Project; p.place.How == protocol.WorkCopy {
+			t.t.Workdir, t.t.WorktreeOf, t.t.Branch, t.t.WorktreeBase, t.t.WorktreeRepos = p.place.Dir, p.place.Project, p.place.Branch, p.place.Base, p.place.Repos
+		}
+	}
 	m.know(t)
+	if w := m.opt.Works.Take(id, realOrClean(t.t.Workdir)); w != nil {
+		return m.createWaiting(ctx, t, prompt, staged, born.from, abandon)
+	}
 	if proj, script := m.taskInitScript(t.t); !t.t.Chat && script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, staged, proj, script, abandon)
 	}
@@ -1270,8 +1343,47 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	m.noteMemory(ctx, t, true)
 	m.attach(t, sess, release)
 	if err := m.send(ctx, t, prompt, refs, born.from...); err != nil {
+		var held *heldError
+		if errors.As(err, &held) {
+			// Its folder became one of a work in this very moment.
+			if err := m.setStatus(ctx, t, protocol.TaskIdle, ""); err != nil {
+				return protocol.Task{}, err
+			}
+			err = m.queueFirst(ctx, t, prompt, refs, born.from)
+			return t.t, err
+		}
 		return protocol.Task{}, err
 	}
+	return t.t, nil
+}
+
+// createWaiting stores a task whose folder another task is changing: what it is to begin with is queued for it.
+func (m *Manager) createWaiting(ctx context.Context, t *task, prompt string, staged []store.AttachmentRecord, from []protocol.MessageFrom, abandon func(error) (protocol.Task, error)) (protocol.Task, error) {
+	t.t.Status = protocol.TaskIdle
+	created, err := m.store(ctx, t)
+	if err != nil {
+		return abandon(err)
+	}
+	refs, err := m.claimStagingAttachments(ctx, staged, created.ID)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.t, t.waitsPlace = created, true
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	m.mu.Lock()
+	m.tasks[t.t.ID] = t
+	m.mu.Unlock()
+	snap := t.t
+	m.broadcast(Notice{Task: &snap})
+	if err := m.queueFirst(ctx, t, prompt, refs, from); err != nil {
+		return protocol.Task{}, err
+	}
+	if w := m.opt.Works.WaitOf(t.t.ID); w != nil {
+		m.pumps.Go(func() { m.sayAgainOf(w.By) })
+	}
+	// The folder may have become free before anyone knew of t.
+	m.pumps.Go(m.takeTurns)
 	return t.t, nil
 }
 
@@ -1346,6 +1458,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	// A turn that is being stopped would take it down with it: it waits for the end of that, and goes out then.
 	ending := t.interrupting
 	queue := ending || req.Mode == protocol.SendQueue && (active(t) || initPending)
+	waits := false
 	if !queue {
 		if err := initBlocked(t); err != nil {
 			return none, err
@@ -1353,6 +1466,14 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 		if t.t.Status == protocol.TaskWaiting {
 			return none, ErrWaiting
 		}
+		defer m.notBegunIn(t)
+		free, err := m.inPlace(ctx, t)
+		if err != nil {
+			return none, err
+		}
+		// Another task is changing its folder: it goes out as soon as that is over.
+		waits = !free
+		queue = waits
 	}
 	refs, err := m.resolveTaskAttachments(ctx, id, req.AttachmentIDs)
 	if err != nil {
@@ -1378,7 +1499,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 		if initPending && !active(t) {
 			t.paused = true
 		}
-		if ending {
+		if ending || waits {
 			t.next = append(t.next, q.ID)
 		}
 		return protocol.SendMessageResponse{Queued: &q}, m.emitQueue(ctx, t)
@@ -1594,6 +1715,9 @@ func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
 	}
 	if t.kin.bossy() {
 		spec.DisallowedTools = bossNever
+	} else if m.opt.Works.Needs(t.t.ID, realOrClean(t.t.Workdir)) {
+		// With these Claude Code goes on by itself later, when the folder may be another task's.
+		spec.DisallowedTools = append(slices.Clone(spec.DisallowedTools), "ScheduleWakeup", "CronCreate")
 	}
 	return spec
 }
@@ -1604,6 +1728,10 @@ func active(t *task) bool {
 
 // deliver starts a turn with text and attachments, restarting the agent when its process is gone. Caller holds t.mu.
 func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef, from ...protocol.MessageFrom) error {
+	defer m.notBegunIn(t)
+	if err := m.occupy(ctx, t); err != nil {
+		return err
+	}
 	// Checked for a process that is still up, too: the rule may have changed since it started.
 	if err := m.stays(t); err != nil {
 		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error(), LimitOf: offLimits(err)})
@@ -1678,6 +1806,7 @@ func (m *Manager) emitQueue(ctx context.Context, t *task) error {
 	}
 	if len(q) == 0 {
 		t.paused = false
+		m.noLongerWaits(t)
 	}
 	for _, x := range q {
 		withoutSaid(x.From)
@@ -1708,6 +1837,11 @@ func (m *Manager) advance(ctx context.Context, t *task) error {
 	if err != nil || len(q) == 0 {
 		return err
 	}
+	defer m.notBegunIn(t)
+	// One that waits for its folder keeps its queue as it is, not paused: takeTurns has it go on.
+	if ok, err := m.inPlace(ctx, t); !ok {
+		return err
+	}
 	return m.deliverQueued(ctx, t, q[0])
 }
 
@@ -1715,6 +1849,18 @@ func (m *Manager) advance(ctx context.Context, t *task) error {
 // agent does not take stays where it was, and the queue is paused as after any turn that did not end well.
 // Caller holds t.mu.
 func (m *Manager) deliverQueued(ctx context.Context, t *task, q protocol.QueuedMessage) error {
+	defer m.notBegunIn(t)
+	if ok, err := m.inPlace(ctx, t); err != nil {
+		return err
+	} else if !ok {
+		if !slices.Contains(t.next, q.ID) {
+			t.next = append(t.next, q.ID)
+		}
+		return m.emitQueue(ctx, t)
+	}
+	if begun, err := m.beginQueued(ctx, t, q); begun || err != nil {
+		return err
+	}
 	// What was owed for it may have been settled while it waited for the user, with word that the task was stopped.
 	if by := t.askersIn(q.From); len(by) > 0 {
 		if err := m.reportFirst(ctx, t, by); err != nil {
@@ -1897,6 +2043,11 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 // hand starts a turn with ev, which the conversation shows, and text, which the agent gets. Caller holds t.mu; t.sess is
 // set.
 func (m *Manager) hand(ctx context.Context, t *task, ev protocol.Event, text string) error {
+	defer m.notBegunIn(t)
+	// Whoever calls it asked before, so as not to start an agent for nothing; this is what counts.
+	if err := m.occupy(ctx, t); err != nil {
+		return err
+	}
 	before, files, err := m.tellBefore(ctx, t)
 	if err != nil {
 		if t.sess != nil && !active(t) {
@@ -2083,7 +2234,9 @@ func (m *Manager) endSteps(ctx context.Context, t *task) error {
 
 func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
 	t.hideMemory(&ev)
-	if err := m.goesOn(ctx, t, ev); err != nil {
+	if err := m.goesOn(ctx, t, ev); errors.Is(err, errNotItsTurn) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	m.watch(t, ev)
@@ -2273,6 +2426,9 @@ func (m *Manager) ownAgent(t *task) bool {
 // decide is what the task's settings say about a tool call. Caller holds t.mu.
 func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Outcome, string) {
 	if why := m.guarded(t, tool, input); why != "" {
+		return policy.Deny, why
+	}
+	if why := m.notItsPlace(t, tool, input); why != "" {
 		return policy.Deny, why
 	}
 	if t.t.CreatedBy != "" && !policy.Confined(tool) {
@@ -2580,6 +2736,12 @@ func (m *Manager) interrupt(ctx context.Context, id string, by store.Stop) error
 		}
 		t.scriptCancel()
 		return nil
+	}
+	if !active(t) && t.waitsPlace {
+		// It has not begun: what it was to begin with is held, as after any stop.
+		t.next = nil
+		m.noLongerWaits(t)
+		return errors.Join(m.noteStop(ctx, t, by), m.pauseQueue(ctx, t))
 	}
 	if t.sess == nil || (t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting) {
 		return ErrNotRunning
@@ -3061,6 +3223,9 @@ func (m *Manager) Purge(ctx context.Context) error {
 		return err
 	}
 	m.forgetTold()
+	if err := m.opt.Works.Reset(); err != nil {
+		return err
+	}
 	if m.opt.DataDir != "" {
 		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "attachments"))
 		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "agent-tools"))

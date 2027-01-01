@@ -629,6 +629,16 @@ func TestForwardableAgentEnvRoutes(t *testing.T) {
 		{http.MethodPut, "/v1/env-var/ev_1", false},
 		{http.MethodGet, "/v1/env-vars-sole", false},
 		{http.MethodPost, "/v1/agent/env", false},
+		{"GET", "/v1/works", true},
+		{"POST", "/v1/works", false},
+		{"GET", "/v1/works/w_1", true},
+		{"PATCH", "/v1/works/w_1", true},
+		{"DELETE", "/v1/works/w_1", false},
+		{"POST", "/v1/works/w_1/end", true},
+		{"POST", "/v1/works/w_1/archive", true},
+		{"GET", "/v1/works/w_1/archive", false},
+		{"POST", "/v1/works//archive", false},
+		{"POST", "/v1/tasks/t_1/let-others", true},
 	} {
 		if got := forwardable(tc.method, tc.path); got != tc.want {
 			t.Errorf("forwardable(%s, %s) = %v, want %v", tc.method, tc.path, got, tc.want)

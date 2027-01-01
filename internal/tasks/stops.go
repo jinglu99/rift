@@ -252,6 +252,9 @@ func (m *Manager) passing(ctx context.Context, o *task, who store.Stop, put func
 		if err := m.takeUp(ctx, o); err != nil {
 			return "", false, &UserError{"它没能开始：" + err.Error() + "。这条消息还排着，不用再发一遍"}
 		}
+		if w := m.opt.Works.WaitOf(o.t.ID); o.waitsPlace && w != nil {
+			return "已经排队：" + (&heldError{m.placeWait(ctx, *w)}).Error() + "。轮到它就自动开始，不用再发一遍。", false, nil
+		}
 		return text, false, nil
 	}
 	return "已经排队。它连续自动处理了很多次，要等用户说话才会继续。", true, nil

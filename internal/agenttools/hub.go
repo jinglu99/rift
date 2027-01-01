@@ -39,6 +39,9 @@ const (
 	CleanFinishedName = "clean_finished"
 	CreateProjectName = "create_project"
 	TellUserName      = "tell_user"
+	MakeWorkName      = "make_work"
+	StartInWorkName   = "start_in_work"
+	ChangeWorkName    = "change_work"
 )
 
 // Hub sends one call of such a tool to riftd and returns the text for the agent.
@@ -53,6 +56,7 @@ var hubActions = map[string]protocol.HubAction{
 	ListDevicesName: protocol.HubDevices, CopyExtensionName: protocol.HubCopy,
 	AskBossName: protocol.HubAskBoss, AnswerBossName: protocol.HubAnswerBoss, CreateBossName: protocol.HubMakeBoss,
 	CleanFinishedName: protocol.HubClean, CreateProjectName: protocol.HubMakeProject, TellUserName: protocol.HubTell,
+	MakeWorkName: protocol.HubMakeWork, StartInWorkName: protocol.HubStartInWork, ChangeWorkName: protocol.HubChangeWork,
 }
 
 // HubActionOf is the action of a tool named as agents know it, mcp__rift__start_task; empty for any other tool.
@@ -92,6 +96,43 @@ var hubTools = []map[string]any{
 			"first":     map[string]any{"type": "boolean", "description": "Only for a boss: true to have it go before everything else that waits in line, for what others wait for, such as a merge or a conflict"},
 			"off_board": map[string]any{"type": "boolean", "description": "True for work that is no thing of its own for the user, such as merging, checking or looking something up"},
 		}, "text"),
+	// Tools of their own and not more of the one above: a conversation that goes on never learns of a new field (decision 0287).
+	tool(MakeWorkName, "Put a few projects together in one work, when what the user asked for changes more than one of them, or is several steps in the same one that build on each other. Each project to be changed gets a folder of its own there, which the tasks share one after another; the user tries the whole once. "+
+		"Make it at once when the user asked for such a thing, without asking again; when it is your own idea, ask first. What changes one project in one go is no work: give that away with "+StartTaskName+".",
+		map[string]any{
+			"title": text("What the work is called, for the user: a few plain words about the result"),
+			"goal":  text("What is to come of it, in one or two sentences. Each task in it is told"),
+			"projects": map[string]any{"type": "array", "description": "The projects that go in, all on the same device", "items": map[string]any{"type": "object", "required": []string{"project", "how"}, "properties": map[string]any{
+				"project": text("Its name or path"),
+				"how":     map[string]any{"type": "string", "enum": []string{string(protocol.WorkCopy), string(protocol.WorkLook), string(protocol.WorkDirect)}, "description": "copy to change it, in a worktree and on a branch of its own; look only to read it; direct to change a folder that is no repository right where it is"},
+				"base":    text("Only for copy: the branch to start from; without it, the project's usual one"),
+			}}},
+			"device": text("Only when it has to be a certain device, by name; without it, one that has all the projects"),
+			"anyway": map[string]any{"type": "boolean", "description": "Only after this tool said that little space is left, and the user, told so, wants it all the same"},
+		}, "title", "projects"),
+	tool(StartInWorkName, "Give work to a new agent in one of your works. Like "+StartTaskName+", and it is told what the work is about and what the user settled. It changes one project of the work or none. "+
+		"Only one task at a time changes the same project: when one is at it, the new one is made all the same and begins by itself once that stops, so give away what follows right away, in order. Tasks that change different projects go on side by side. "+
+		"For changes in two projects that have to fit, give two tasks one after the other and write in the second what the first is to settle. What comes of it is told in the conversation of the work.",
+		map[string]any{
+			"work":      text("The work, such as w_1a2b, as " + ListTasksName + " shows it"),
+			"text":      text("What the new agent is to do"),
+			"change":    text("The project it is to change, by its name in the work. Leave it out for work that only looks: it can write no files then"),
+			"look":      text("Only without change: the project it is to start in"),
+			"agent":     map[string]any{"type": "string", "enum": agentNames, "description": "claude-code is Claude Code, agy is Antigravity; without it, the usual one"},
+			"model":     text("Only when the user asked for a certain model: its name as your list of models has it"),
+			"todo_id":   text("The thing on the board it is to do, as list_todos shows it"),
+			"title":     text("What is to be done, as the board shows it to the user: one plain sentence about the result, without names of files or commands"),
+			"first":     map[string]any{"type": "boolean", "description": "True to have it go before everything else that waits for room"},
+			"off_board": map[string]any{"type": "boolean", "description": "True for work that is no thing of its own for the user, such as merging, checking or looking something up"},
+		}, "work", "text"),
+	tool(ChangeWorkName, "Write down something about one of your works: what the user settled, in which order its projects are to be merged, what it is called. Each task that begins in it later is told. Look at it as it is with "+ReadTaskName+" and its id.",
+		map[string]any{
+			"work":    text("The work, such as w_1a2b"),
+			"decided": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "What the user settled in what they just said, each in one sentence. Rift keeps their own words with it. Never anything they did not say"},
+			"order":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Its projects in the order in which they are to be merged, first what does no harm on its own"},
+			"title":   text("A better name for it"),
+			"goal":    text("What is to come of it, when that changed"),
+		}, "work"),
 	tool(ListDevicesName, "See the user's devices: which are there, how much each has to do, which projects are on it and what it has: skills, MCP servers, commands, and what the user says of it. Look here when work needs something this device may not have.",
 		map[string]any{"query": text("Only skills, MCP servers and commands whose name or description contains these words; without it you get how many there are")}),
 	tool(CopyExtensionName, "Give a device a skill or an MCP server that another of the user's devices has, when no device has everything the work needs. It stays there, with the keys it uses, so the user is asked each time.",
@@ -268,13 +309,63 @@ func hubRequest(action protocol.HubAction, arguments []byte) (req protocol.Agent
 		req.Device, req.NewProject.Path = strings.TrimSpace(where.Device), ""
 		return req, ok
 	}
+	if action == protocol.HubMakeWork || action == protocol.HubStartInWork || action == protocol.HubChangeWork {
+		return workRequest(action, arguments)
+	}
 	if action != protocol.HubWays {
 		ok = json.Unmarshal(arguments, &req) == nil
-		req.Action, req.Ways, req.Todo, req.Boss, req.NewProject, req.Asked, req.Shown, req.NewID = action, nil, nil, nil, nil, false, false, ""
+		req.Action, req.Ways, req.Todo, req.Boss, req.NewProject, req.Work, req.Asked, req.Shown, req.NewID = action, nil, nil, nil, nil, nil, false, false, ""
 		return req, ok
 	}
 	req.Action, req.Ways = action, &protocol.WaysChange{}
 	return req, json.Unmarshal(arguments, req.Ways) == nil
+}
+
+// workRequest reads what the tools for works are called with. What of it riftd itself is to say is left out.
+func workRequest(action protocol.HubAction, arguments []byte) (req protocol.AgentHubRequest, ok bool) {
+	var in struct {
+		Work     string `json:"work"`
+		Title    string `json:"title"`
+		Goal     string `json:"goal"`
+		Device   string `json:"device"`
+		Projects []struct {
+			Project string           `json:"project"`
+			How     protocol.WorkHow `json:"how"`
+			Base    string           `json:"base"`
+		} `json:"projects"`
+		Anyway  bool     `json:"anyway"`
+		Change  string   `json:"change"`
+		Look    string   `json:"look"`
+		Decided []string `json:"decided"`
+		Order   []string `json:"order"`
+	}
+	ok = json.Unmarshal(arguments, &in) == nil
+	a := &protocol.WorkAsk{ID: strings.TrimSpace(in.Work)}
+	if action == protocol.HubStartInWork {
+		// To the agent work is the id of one; the request has more to say of it.
+		var rest map[string]json.RawMessage
+		if json.Unmarshal(arguments, &rest) != nil {
+			return req, false
+		}
+		delete(rest, "work")
+		b, err := json.Marshal(rest)
+		ok = err == nil && json.Unmarshal(b, &req) == nil && ok
+		req.Action, req.Ways, req.Todo, req.Boss, req.NewProject, req.Asked, req.Shown, req.NewID = action, nil, nil, nil, nil, false, false, ""
+		req.Device, req.Project, req.Branch, req.Base = "", "", "", ""
+		a.Change, a.Look = strings.TrimSpace(in.Change), strings.TrimSpace(in.Look)
+		req.Work = a
+		return req, ok
+	}
+	a.Title, a.Goal = in.Title, in.Goal
+	if action == protocol.HubChangeWork {
+		a.Decided, a.Order = in.Decided, in.Order
+	} else {
+		a.ID, a.Anyway = "", in.Anyway
+		for _, p := range in.Projects {
+			a.Places = append(a.Places, protocol.WorkAskPlace{Project: p.Project, How: p.How, Base: p.Base})
+		}
+	}
+	return protocol.AgentHubRequest{Action: action, Device: strings.TrimSpace(in.Device), Work: a}, ok
 }
 
 // HubRequestOf is the request a call of tool with input makes; ok is false for any other tool.

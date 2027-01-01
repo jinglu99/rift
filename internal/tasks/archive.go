@@ -178,6 +178,14 @@ func (m *Manager) saveArchived(ctx context.Context, t *task, archived bool) (pro
 	if err != nil {
 		return protocol.Task{}, err
 	}
+	if archived && t.waitsPlace {
+		// It is not to begin out of the archive.
+		t.next = nil
+		m.noLongerWaits(t)
+		if err := m.pauseQueue(ctx, t); err != nil {
+			return protocol.Task{}, err
+		}
+	}
 	m.stored(t, saved)
 	m.know(t)
 	if archived && t.kin.role == protocol.RoleBossChat {

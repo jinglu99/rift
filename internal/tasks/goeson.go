@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"log"
 	"slices"
 	"time"
@@ -25,6 +26,10 @@ func (m *Manager) goesOn(ctx context.Context, t *task, ev protocol.Event) error 
 	if active(t) {
 		return nil
 	}
+	defer m.notBegunIn(t)
+	if err := m.occupy(ctx, t); err != nil {
+		return m.stopsAgain(ctx, t, err)
+	}
 	if t.idle != nil {
 		t.idle.Stop()
 	}
@@ -37,6 +42,23 @@ func (m *Manager) goesOn(ctx context.Context, t *task, ev protocol.Event) error 
 		t.told, t.askers = false, slices.Clone(t.askedLast)
 	}
 	return m.setStatus(ctx, t, protocol.TaskRunning, "")
+}
+
+// stopsAgain ends the process of t, whose agent went on by itself while its folder was another task's. What it does not
+// know of are commands in the background, for which it would have kept the folder: Claude Code can also set itself a time to
+// go on at. Caller holds t.mu.
+func (m *Manager) stopsAgain(ctx context.Context, t *task, why error) error {
+	var held *heldError
+	if !errors.As(why, &held) {
+		return why
+	}
+	m.opt.Works.Unwait(t.t.ID)
+	t.waitsPlace = false
+	if sess := m.retire(ctx, t); sess != nil {
+		go sess.Close()
+	}
+	return errors.Join(errNotItsTurn, m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice,
+		Text: "它想自己接着做，先停下了：" + held.Error() + "。要它接着做，等那边停下再发一句"}))
 }
 
 // onlyLeftovers is whether the turn that ended was about steps an earlier process left behind and not about the message

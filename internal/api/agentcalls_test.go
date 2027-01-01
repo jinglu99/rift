@@ -41,6 +41,11 @@ func TestWhatOnlyTheUserMayDo(t *testing.T) {
 		{"POST", "/v1/todos/todo_1/hand", true},
 		{"POST", "/v1/categories/work/queue", true},
 		{"GET", "/v1/todos", false},
+		{"GET", "/v1/works", true},
+		{"PATCH", "/v1/works/w_1", true},
+		{"POST", "/v1/works/w_1/end", true},
+		{"POST", "/v1/works/w_1/archive", true},
+		{"POST", "/v1/tasks/t_1/let-others", true},
 		{"GET", "/v1/project-rules", true},
 		{"PUT", "/v1/project-rules", true},
 		// Making a port of another device reachable here stays something the user may approve (decision 0203).

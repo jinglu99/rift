@@ -201,6 +201,10 @@ func (t *task) withHeard(text string) string {
 // StartBossChat opens a conversation with the category's boss about one thing, beside its own: nothing else comes up in
 // it, and what it gives away comes back to it. It knows what the boss knew when it began.
 func (m *Manager) StartBossChat(ctx context.Context, category string) (protocol.Task, error) {
+	return m.bossChat(ctx, category, "t_"+randHex(12), "")
+}
+
+func (m *Manager) bossChat(ctx context.Context, category, id, title string) (protocol.Task, error) {
 	main, err := m.StartBoss(ctx, category, protocol.StartBossRequest{})
 	if err != nil {
 		return protocol.Task{}, err
@@ -214,7 +218,7 @@ func (m *Manager) StartBossChat(ctx context.Context, category string) (protocol.
 		return protocol.Task{}, err
 	}
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
-		ID: "t_" + randHex(12), Title: "和" + c.Ways.Name + "聊", Agent: main.Agent, Workdir: main.Workdir, PermissionMode: protocol.PermissionAuto,
+		ID: id, Title: orElse(title, "和"+c.Ways.Name+"聊"), Agent: main.Agent, Workdir: main.Workdir, PermissionMode: protocol.PermissionAuto,
 		Status: protocol.TaskIdle, AgentSessionID: newUUID(), Role: protocol.RoleBossChat, CategoryID: category,
 		Model: main.Model, ProviderID: main.ProviderID, Effort: main.Effort,
 	}}

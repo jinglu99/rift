@@ -200,6 +200,14 @@ func (m *Manager) shown(ctx context.Context, t protocol.Todo, at doers) (protoco
 	if t.ReplaceAsk != nil && t.Column != protocol.ColumnDone {
 		shows = protocol.ColumnYou
 	}
+	t.Work = m.workOfTodo(t)
+	if there && task.WaitsFor != nil && t.State == protocol.TodoDoing && task.Status != protocol.TaskRunning {
+		t.WaitsFor = task.WaitsFor
+		if t.Column == protocol.ColumnNow {
+			// It has yet to begin, or to go on.
+			shows = protocol.ColumnNext
+		}
+	}
 	t.Shows = protocol.TodoColumn(orElse(string(shows), string(t.Column)))
 	for _, ref := range []**protocol.TodoRef{&t.ReplacedBy, &t.ReplaceAsk} {
 		if *ref != nil && (*ref).DeviceID != "" {
@@ -392,6 +400,7 @@ func (m *Manager) AddTodo(ctx context.Context, ch protocol.TodoChange) (protocol
 
 // ChangeTodo changes something for the user.
 func (m *Manager) ChangeTodo(ctx context.Context, id string, ch protocol.TodoChange) (protocol.Todo, error) {
+	before, _ := m.opt.Store.Todo(ctx, id)
 	if err := written(ch); err != nil {
 		return protocol.Todo{}, err
 	}
@@ -481,6 +490,9 @@ func (m *Manager) ChangeTodo(ctx context.Context, id string, ch protocol.TodoCha
 	}
 	m.answerSoon(t)
 	m.lookAgain(ctx, t)
+	if t.State == protocol.TodoDone {
+		m.oneRight(ctx, before, nil)
+	}
 	if left {
 		m.outOfLine(ctx, lineOwner, t)
 	}
@@ -712,6 +724,10 @@ func (m *Manager) showOnlyRead(ctx context.Context, task string) error {
 		return err
 	}
 	if m.setOnly(task, only); !only {
+		return nil
+	}
+	if m.inWork(task) {
+		// The user looks at a work once, as a whole: its boss says when.
 		return nil
 	}
 	now, err := m.opt.Store.ChangeTodo(ctx, id, 0, func(x *protocol.Todo) error {
@@ -1222,7 +1238,9 @@ func (m *Manager) settledTalk(ctx context.Context, id string) string {
 	return b.String()
 }
 
-func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin, id string, ch *protocol.TodoChange) (string, error) {
+// hubTodoChange changes something for an agent; lined are the works for which something waits in line on the device of the
+// boss that asks, when that is another one.
+func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin, id string, ch *protocol.TodoChange, lined []string) (string, error) {
 	if ch == nil {
 		return "", &UserError{"请写要改什么"}
 	}
@@ -1254,6 +1272,11 @@ func (m *Manager) hubTodoChange(ctx context.Context, from protocol.Task, me kin,
 	if checked && tells {
 		// It may still change code after it said so.
 		return "", &UserError{"能不能给用户看，由总管检查后决定。把结果和怎么试写进结论就行；没改代码的，你停下来以后 Rift 会直接给用户看"}
+	}
+	if me.bossy() && doer && (tells || over) {
+		if err := m.wholeWork(ctx, was, lined); err != nil {
+			return "", err
+		}
 	}
 	if doer && me.bossy() && over && !tells && was.Ready == "" {
 		if only, err := m.onlyRead(ctx, was.TaskID); err != nil && !errors.Is(err, ErrNotFound) {

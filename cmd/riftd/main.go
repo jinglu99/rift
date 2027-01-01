@@ -67,6 +67,7 @@ import (
 	"rift/internal/variant"
 	"rift/internal/wake"
 	"rift/internal/workdirs"
+	"rift/internal/works"
 )
 
 // version is set by `make build` from the VERSION file.
@@ -672,9 +673,14 @@ func up(v variant.Variant, args []string) error {
 	}
 	hubTools := &hub.Tools{Home: home, Library: extSvc.List, Scan: extSvc.Scan, Host: devSettings.HostAllowed, Own: devSettings.OwnTools}
 	agentProcs := &auth.Processes{}
+	// One that cannot be read must not keep riftd from starting: the works say so themselves.
+	together, err := works.Open(filepath.Join(*dataDir, "works.json"))
+	if err != nil {
+		return err
+	}
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
-	tm, err := tasks.New(ctx, tasks.Options{Guard: policy.NewGuard(home, *dataDir), AgentProcess: agentProcs.Track, Bosses: bosses, Marks: marks, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
+	tm, err := tasks.New(ctx, tasks.Options{Guard: policy.NewGuard(home, *dataDir), AgentProcess: agentProcs.Track, Bosses: bosses, Works: together, Marks: marks, Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions: extSvc.Provider,
 		EnvVars:    envSvc,
 		Keys: func() (map[string]string, error) {
@@ -883,6 +889,7 @@ func up(v variant.Variant, args []string) error {
 			TellsWork:       true,
 			Merges:          true,
 			HearsCleaned:    true,
+			KeepsWorks:      true,
 			Protocol:        protocol.MinVersion,
 			ProtocolLatest:  protocol.Version,
 			Workdirs:        wd.All(),

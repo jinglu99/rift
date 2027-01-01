@@ -144,6 +144,9 @@ func (m *Manager) hubToolsOf(t *task) string {
 		if m.opt.Bosses != nil && m.opt.Home != "" && m.opt.GroupRoot != "" {
 			names = append(names, agenttools.CreateProjectName)
 		}
+		if m.keepsWorks() {
+			names = append(names, agenttools.MakeWorkName, agenttools.StartInWorkName, agenttools.ChangeWorkName)
+		}
 	} else {
 		names = append(names, agenttools.ClaimSharedName, agenttools.ReleaseSharedName, agenttools.TakeTodoName)
 	}
@@ -198,7 +201,10 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 			return policy.Allow
 		}
 		return policy.Ask
-	case protocol.HubStart:
+	case protocol.HubMakeWork, protocol.HubChangeWork:
+		// What the user did not bring up is refused below; a work that was made can be taken away again.
+		return policy.Allow
+	case protocol.HubStart, protocol.HubStartInWork:
 		if c, ok := m.bossOf(t.kin); isBoss && ok && c.Ways.Style == protocol.StyleClose {
 			break
 		}
@@ -341,13 +347,13 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		words = t.asks
 	}
 	// What it gives away of its own accord is noted as well, for it to be known that nobody asked.
-	own := me.bossy() && byOthers && req.Action == protocol.HubStart
+	own := me.bossy() && byOthers && starts(req.Action)
 	woken := t.wakeTurn
 	t.mu.Unlock()
 	if own {
 		words = m.handsOn(woken)
 	}
-	if (own || len(words) > 0) && (req.Action == protocol.HubStart || req.Action == protocol.HubMessage && !onlyTakesBack(req)) {
+	if (own || len(words) > 0) && (starts(req.Action) || req.Action == protocol.HubMessage && !onlyTakesBack(req)) {
 		defer func() {
 			if err == nil {
 				m.noteAsked(ctx, t, words, req, out)
@@ -362,7 +368,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	req = lessOf(m.hideRequest(req))
 	defer func() { out = m.hide(out) }()
 	req.Images, req.NewID = nil, ""
-	if req.Action == protocol.HubStart || req.Action == protocol.HubMessage && !onlyTakesBack(req) {
+	if starts(req.Action) || req.Action == protocol.HubMessage && !onlyTakesBack(req) {
 		var short string
 		req.Text, req.Images, short = m.gather(ctx, from.ID, sent, quotes, req.Text)
 		defer func() {
@@ -370,6 +376,9 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 				out += short
 			}
 		}()
+	}
+	if req.Action == protocol.HubRead && workID.MatchString(req.TaskID) && me.bossy() {
+		return m.readWork(ctx, from, me, req.TaskID)
 	}
 	if req.Action == protocol.HubRead && req.Part != "" && !slices.Contains([]string{partAsk, partLast, partAnswer}, req.Part) {
 		return m.readGiven(ctx, from, me, req)
@@ -403,8 +412,15 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		text, err := m.hubRead(ctx, me, req)
 		text, _ = m.bring(ctx, from.ID, protocol.MessageFrom{TaskID: req.TaskID}, text)
 		return text, err
-	case protocol.HubStart:
+	case protocol.HubStart, protocol.HubStartInWork:
+		if req.Action == protocol.HubStartInWork && (req.Work == nil || req.Work.ID == "") {
+			return "", &UserError{"请在 work 里写派进哪个工作"}
+		}
 		return m.hubStart(ctx, from, me, said, req)
+	case protocol.HubMakeWork:
+		return m.hubMakeWork(ctx, from, me, byOthers, words, req)
+	case protocol.HubChangeWork:
+		return m.hubChangeWork(ctx, from, me, byOthers, inThis(from.ID, words), req)
 	case protocol.HubMessage:
 		out, _, err := m.hubWrite(ctx, from, me, said, req)
 		return out, err
@@ -419,7 +435,7 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	case protocol.HubTodoAdd:
 		return m.hubTodoAdd(ctx, from, me, byOthers, req.Todo)
 	case protocol.HubTodoChange:
-		return m.hubTodoChange(ctx, from, me, req.TodoID, req.Todo)
+		return m.hubTodoChange(ctx, from, me, req.TodoID, req.Todo, nil)
 	case protocol.HubTodoTake:
 		return m.hubTodoTake(ctx, from, me, req.TodoID)
 	case protocol.HubClaim:
@@ -445,6 +461,15 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	return "", &UserError{"没有这个操作"}
 }
 
+// inThis has words say which conversation they are in, for others to find them.
+func inThis(conv string, words []protocol.AskedWords) []protocol.AskedWords {
+	words = slices.Clone(words)
+	for i := range words {
+		words[i].ChatID = orElse(words[i].ChatID, conv)
+	}
+	return words
+}
+
 func statusWord(t protocol.Task) string {
 	switch t.Status {
 	case protocol.TaskRunning:
@@ -464,6 +489,9 @@ func statusWord(t protocol.Task) string {
 
 func (m *Manager) hubList(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest) (string, error) {
 	here, err := m.hubListHere(ctx, from, me, req)
+	if err == nil {
+		here += m.worksOf(ctx, me)
+	}
 	var no *UserError
 	if err != nil && (m.opt.Peers == nil || !errors.As(err, &no)) {
 		return "", err
@@ -752,10 +780,27 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 	}
 	dir := m.projectOf(me.place)
 	var lost error
+	at, err := m.spotOf(ctx, me, &req)
+	if err != nil {
+		return "", err
+	}
+	if at == nil && me.bossy() && req.TodoID != "" {
+		if t, err := m.opt.Store.Todo(ctx, req.TodoID); err == nil && linedWork(t) != "" {
+			return "", &UserError{"这件事是工作里的，用 start_in_work 带上 todo_id 派，work 写 " + linedWork(t)}
+		}
+	}
+	if at != nil && at.device != "" {
+		if err := m.onKeeper(at.device); err != nil {
+			return "", err
+		}
+	}
+	if at != nil {
+		dir = at.place.Project
+	}
 	if req.Project != "" {
 		dir, lost = m.findMine(me, req.Project)
 	}
-	if dir == "" && lost == nil && req.TodoID == "" {
+	if dir == "" && lost == nil && req.TodoID == "" && at == nil {
 		var names []string
 		for _, p := range m.reach(me) {
 			names = append(names, p.Name)
@@ -765,6 +810,9 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 	}
 	// Work that waits in line is kept as it was asked for: which model it goes to is settled anew when its turn comes.
 	as, plain := from, req
+	if at != nil {
+		plain.Device = trapFor(at.title, *req.Work)
+	}
 	// off is what becomes of a model outside the limit. For what waits in line the board says why, each time it is tried.
 	off := func(err error) error {
 		if how == inLine {
@@ -839,6 +887,9 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 			return "", err
 		}
 	}
+	if at != nil {
+		only, here = at.device, at.device == ""
+	}
 	if req.TodoID != "" {
 		todo, err := m.visibleTodo(ctx, me, req.TodoID)
 		switch {
@@ -892,6 +943,10 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 		return "", &UserError{"请用 project 说明在哪个项目里做"}
 	}
 	if wait != "" {
+		if at != nil {
+			// A Rift from before 0.1.9 knows of no line: the user could begin it there, right in the project.
+			dir = ""
+		}
 		out, err := m.lineUp(ctx, from, me, said, dir, mode, wait, plain)
 		if err != nil {
 			return "", err
@@ -912,7 +967,7 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 				// The boss the project belongs to may have a limit of its own.
 				return "", off(err)
 			}
-			return handedText(child, "") + unchecked, nil
+			return handedText(child, "") + m.waitNote(ctx, child.ID) + unchecked, nil
 		case here || m.opt.Peers == nil || len(m.opt.Peers.List()) == 0 && !m.opt.Peers.Unlisted():
 			if beyond := m.beyondLimit(me, as.Agent, as.ProviderID); beyond != nil && lost == nil {
 				return "", off(beyond)
@@ -946,6 +1001,22 @@ func (m *Manager) giveAway(ctx context.Context, from protocol.Task, me kin, said
 func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir string, mode protocol.PermissionMode, said string, req protocol.AgentHubRequest) (protocol.Task, error) {
 	text, title := strings.TrimSpace(req.Text), ""
 	placed := func(string) {}
+	at, err := m.spotOf(ctx, me, &req)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	if at != nil {
+		if at.device != "" {
+			return protocol.Task{}, &UserError{"这个工作在另一台设备上"}
+		}
+		// Its folders must not be done away with before it is known to be there.
+		m.workMu.Lock()
+		defer m.workMu.Unlock()
+		if err := m.bringPlaceBack(ctx, at.work, at.place); err != nil {
+			return protocol.Task{}, err
+		}
+		text += toldOfWork(at)
+	}
 	if req.TodoID != "" {
 		todo, err := m.visibleTodo(ctx, me, req.TodoID)
 		if err != nil {
@@ -961,6 +1032,12 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 		}
 		text += "\n\n## 任务板上的这件事\n" + todoText1(todo) + m.settledTalk(ctx, todo.ID)
 		title = todo.Title
+		if at != nil && todo.Project == "" && todo.Place == nil {
+			if _, err := m.opt.Store.ChangeTodo(ctx, todo.ID, 0, func(t *protocol.Todo) error { t.Project = at.place.Project; return nil }); err != nil {
+				placed("")
+				return protocol.Task{}, todoErr(err)
+			}
+		}
 	}
 	if req.NewID != "" {
 		if !newTaskID.MatchString(req.NewID) {
@@ -969,6 +1046,14 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 		}
 		if req.Branch != "" {
 			text += m.freshen(ctx, dir, req.Base)
+		}
+	}
+	if at != nil {
+		// What it may change has to be known before it is there.
+		req.NewID = orElse(req.NewID, "t_"+randHex(12))
+		if err := m.enter(at, req.NewID, orElse(title, strings.TrimSpace(req.Title))); err != nil {
+			placed("")
+			return protocol.Task{}, err
 		}
 	}
 	text, shown, images := m.stage(ctx, m.categoryOf(me), protocol.MessageFrom{TaskID: from.ID, DeviceID: me.device}, text, req.Images)
@@ -983,7 +1068,10 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	if req.Branch != "" {
 		cr.Worktree = &protocol.NewWorktree{Branch: req.Branch, Base: req.Base}
 	}
-	born := lineage{category: m.categoryOf(me), parent: from.ID, title: title, id: req.NewID, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
+	if at != nil {
+		from = m.giver(at, from, me)
+	}
+	born := lineage{at: at, category: m.categoryOf(me), parent: from.ID, title: title, id: req.NewID, from: []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote, DeviceID: me.device}}}
 	if me.device != "" {
 		born.device = me.device
 	}
@@ -1000,7 +1088,13 @@ func (m *Manager) startHere(ctx context.Context, from protocol.Task, me kin, dir
 	child, err := m.create(ctx, Creator{}, cr, born)
 	placed(child.ID)
 	if err != nil {
+		if at != nil && child.ID == "" {
+			m.leaveWork(at, req.NewID)
+		}
 		return child, err
+	}
+	if at != nil {
+		m.worksChanged()
 	}
 	if req.TodoID == "" && !req.OffBoard && (me.bossy() || me.device != "" && req.Title != "") {
 		return child, m.boardWork(ctx, from, me, child, dir, req.Title)

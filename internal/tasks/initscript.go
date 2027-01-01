@@ -232,6 +232,9 @@ func (m *Manager) initScript(workdir string) (protocol.Project, string) {
 
 // taskInitScript is the init script t runs before its first message: a worktree runs its project's, in the worktree.
 func (m *Manager) taskInitScript(t protocol.Task) (protocol.Project, string) {
+	if m.noScriptIn(t) {
+		return protocol.Project{}, ""
+	}
 	if t.WorktreeOf == "" {
 		return m.initScript(t.Workdir)
 	}
@@ -282,6 +285,9 @@ func (m *Manager) restoreInit(ctx context.Context, t *task) error {
 			// Deleting the source wrote down which kind this one is.
 			t.forkInit, _ = m.opt.Store.ForkInit(ctx, t.t.ID)
 		}
+	} else if forked < 0 && !t.t.Chat && !t.t.Role.Bossy() {
+		// It was made while another task was changing its folder, and has not begun yet.
+		t.forkInit = true
 	}
 	return nil
 }
@@ -332,6 +338,10 @@ func (m *Manager) RetryInitScript(ctx context.Context, id string) error {
 // beginFirst has t start on the message it was made with, after the project's init script as it is now. Caller holds
 // t.mu; t.firstPending is set.
 func (m *Manager) beginFirst(ctx context.Context, t *task) error {
+	defer m.notBegunIn(t)
+	if err := m.occupy(ctx, t); err != nil {
+		return m.notNow(t, err)
+	}
 	proj, script := m.taskInitScript(t.t)
 	if script == "" {
 		return m.deliverFirst(ctx, t)
@@ -341,6 +351,11 @@ func (m *Manager) beginFirst(ctx context.Context, t *task) error {
 
 // startInit logs the start of a run and launches the script. Caller holds t.mu; t.firstPending is set.
 func (m *Manager) startInit(ctx context.Context, t *task, proj protocol.Project, script string) error {
+	// The script changes the folder as well.
+	defer m.notBegunIn(t)
+	if err := m.occupy(ctx, t); err != nil {
+		return err
+	}
 	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventInitScriptStart, Text: t.firstPrompt, Attachments: t.firstAttachments}); err != nil {
 		return err
 	}
@@ -464,6 +479,7 @@ func (m *Manager) finishInit(ctx context.Context, t *task, failure string, inter
 		}
 		return m.setStatus(ctx, t, protocol.TaskError, failure)
 	}
+	m.wasSetUp(t.t)
 	return m.deliverFirst(ctx, t)
 }
 

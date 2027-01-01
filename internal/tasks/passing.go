@@ -238,6 +238,8 @@ func (m *Manager) boardAsks(ctx context.Context, conv string, h *wakeTurn, f pro
 		h.has(protocol.WordRead)
 	case x.Ready != "":
 		h.has(protocol.WordReady)
+	case m.inWork(f.TaskID):
+		// They look at a work once, as a whole, when its boss says so.
 	default:
 		// Rift may be about to have them look at it.
 		only, known := m.isOnly(f.TaskID)
@@ -266,6 +268,9 @@ func (m *Manager) nextTurn(ctx context.Context, task string) protocol.NextTurn {
 	case waitsForYes(x), x.State == protocol.TodoDoing && (x.Ready != "" || x.ReplaceAsk != nil):
 		return protocol.NextUser
 	case x.State != protocol.TodoDoing:
+		return protocol.NextBoss
+	}
+	if m.inWork(task) {
 		return protocol.NextBoss
 	}
 	// It may have yet to say so on the board.
@@ -333,18 +338,18 @@ func (m *Manager) handsOn(h wakeTurn) []protocol.AskedWords {
 func (m *Manager) didForUser(ctx context.Context, t *task, req protocol.AgentHubRequest, out string, err error) {
 	var h wakeTurn
 	switch req.Action {
-	case protocol.HubStart, protocol.HubMessage, protocol.HubTodoAdd, protocol.HubTodoChange:
+	case protocol.HubStart, protocol.HubStartInWork, protocol.HubMessage, protocol.HubTodoAdd, protocol.HubTodoChange:
 	default:
 		return
 	}
 	set := func(s *string) bool { return s != nil && strings.TrimSpace(*s) != "" }
 	if err != nil {
 		h.alone = strings.Contains(err.Error(), "批准")
-	} else if req.Action == protocol.HubStart || req.Action == protocol.HubMessage {
+	} else if starts(req.Action) || req.Action == protocol.HubMessage {
 		switch {
 		case strings.Contains(out, "等用户批准"):
 			h.has(protocol.WordDecide)
-		case req.Action == protocol.HubStart:
+		case starts(req.Action):
 			h.acted = true
 		case !onlyTakesBack(req):
 			// One that broke down or was stopped takes nothing up before the user has it go on.

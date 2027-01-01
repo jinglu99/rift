@@ -3436,6 +3436,8 @@ export type WorkAsk = {
   title?: string;
   goal?: string;
   places?: WorkAskPlace[];
+  // The user was told how little space is left, and wants it made all the same.
+  anyway?: boolean;
   change?: string;
   look?: string;
   decided?: string[];

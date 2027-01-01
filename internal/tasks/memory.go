@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"rift/internal/agent"
+	"rift/internal/boss"
 	"rift/internal/memory"
 	"rift/internal/policy"
 	"rift/internal/protocol"
@@ -351,6 +352,9 @@ func (m *Manager) offerBrief(ctx context.Context, t *task, spec *agent.SessionSp
 		return release
 	}
 	guide, remembered := m.guide(t), ""
+	if t.kin.bossy() && m.keepsWorks() {
+		guide = strings.TrimSpace(guide + "\n\n" + boss.WorksGuide + "\n\n" + m.workBrief(t))
+	}
 	if t.remembers {
 		spec.RiftTools = true
 		remembered = m.memoryBrief(ctx, t)

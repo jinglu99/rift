@@ -814,6 +814,9 @@ func (m *Manager) settleHere(ctx context.Context, from protocol.Task, me kin, id
 		return "", todoErr(err)
 	}
 	m.boardChanged(now)
+	if to == protocol.TodoDone {
+		m.oneRight(ctx, was, &words)
+	}
 	return orElse(now.Title, task.Title), nil
 }
 

@@ -46,6 +46,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/envrun` | `rift-env`：按需取值运行一条命令并给输出打码，也用来保存已有的凭证（决策 0180） |
 | `internal/boss` | 分类和总管：每个分类管哪些项目、总管的名字和做法、交给总管的说明（决策 0204）；每个分类能在哪些设备上做，在自己的设备之间核对（决策 0207）；是否自动清理做完的任务、还多清哪些（决策 0222、0241，核对和清理在 `internal/tasks`） |
 | `internal/projectmarks` | 归哪位总管、名字、免打扰：按“同一个项目”记，在自己的设备之间合并（决策 0272）；怎样落到本机的项目上在 `internal/tasks/projectmarks.go` |
+| `internal/works` | 工作：登记哪些项目、任务和对话放在一起，谁占着哪份文件夹，建和归档做到哪一步，存 `works.json`（决策 0296）；起任务、跑 git、总管的工具在 `internal/tasks` 的 `work*.go`，界面和后台共用的状态规则在 `shared/works.ts` |
 | `internal/hub` | 跨设备派活：调用自己的其他电脑和服务器、列出本机有什么工具（决策 0208）；选设备和把关在 `internal/tasks` |
 | `internal/memory` | 记忆：归属范围、存取、凭证检查、交给 Agent 的规则和目录、导入 Claude Code 以前的记忆、在设备之间合并和交接（决策 0185）；项目的记忆该放在哪几台、传之前的核对、开始前的清单（决策 0277，归属怎么判断在 `internal/tasks/memoryplaces.go`） |
 | `internal/deviceaddr` | 设备上报的自己的地址：tailnet 地址在前，然后是各网卡和 VPN 的 IPv4 地址（决策 0121） |

@@ -113,6 +113,7 @@ func (m *Manager) Delete(ctx context.Context, id string, opt DeleteOptions) (pro
 		}
 	}
 	m.letGo(ctx, id)
+	m.letPlace(id)
 	m.todoLoses(id)
 	m.forgetEdits(id)
 	m.deleteFiles(ctx, snap, switches)

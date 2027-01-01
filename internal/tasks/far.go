@@ -537,6 +537,9 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		ans.Project = &plan
 		return ans, nil
 	}
+	if c.Check && c.Request.Action == protocol.HubMakeWork && c.Request.Work != nil {
+		return m.makeWorkFor(ctx, me, *c.Request.Work, true)
+	}
 	if c.Check {
 		ans := none
 		var err error
@@ -551,7 +554,7 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 		return ans, nil
 	}
 	switch c.Request.Action {
-	case protocol.HubStart, protocol.HubMessage, protocol.HubCopy, protocol.HubMakeProject:
+	case protocol.HubStart, protocol.HubStartInWork, protocol.HubMakeWork, protocol.HubMessage, protocol.HubCopy, protocol.HubMakeProject:
 		if c.ID == "" {
 			return none, &UserError{"请求格式不对"}
 		}
@@ -577,8 +580,25 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 	switch req.Action {
 	case protocol.HubList:
 		// The project is one of the other device's; what is not here has no tasks here.
-		ans.Text, err = m.hubListHere(ctx, from, me, req)
+		if ans.Text, err = m.hubListHere(ctx, from, me, req); err == nil {
+			ans.Text += m.worksOf(ctx, me)
+		}
+	case protocol.HubMakeWork:
+		if req.Work == nil {
+			return ans, &UserError{"请求格式不对"}
+		}
+		return m.makeWorkFor(ctx, me, *req.Work, false)
+	case protocol.HubChangeWork:
+		if ans.Text, err = m.hubChangeWork(ctx, from, me, false, nil, req); err != nil {
+			return ans, err
+		}
+		w, werr := m.Work(ctx, req.Work.ID)
+		ans.Work, err = &w, werr
 	case protocol.HubRead:
+		if workID.MatchString(req.TaskID) {
+			ans.Text, err = m.readWork(ctx, from, me, req.TaskID)
+			return ans, err
+		}
 		ans.Text, err = m.hubRead(ctx, me, req)
 	case protocol.HubMessage:
 		ans.Text, ans.Held, err = m.hubWrite(ctx, from, me, c.Caller.Said, req)
@@ -596,7 +616,7 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 			ans.Text, err = m.replaceFor(ctx, from, me, req, *c.Ref)
 			return ans, err
 		}
-		ans.Text, err = m.hubTodoChange(ctx, from, me, req.TodoID, req.Todo)
+		ans.Text, err = m.hubTodoChange(ctx, from, me, req.TodoID, req.Todo, c.WorksLined)
 	case protocol.HubDevices:
 		tools := m.tools(ctx)
 		ans.Tools, ans.Text = &tools, m.describeHere(ctx, me, req.Query)
@@ -629,7 +649,7 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		}
 		defer free()
 		ans.Text, err = answer(ctx)
-	case protocol.HubStart:
+	case protocol.HubStart, protocol.HubStartInWork:
 		dir, perr := m.placeFor(ctx, me, c)
 		if perr != nil {
 			return ans, perr
@@ -656,7 +676,7 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		if ans.Images, err = m.opt.Store.AttachmentCount(ctx, child.ID); err != nil {
 			return ans, err
 		}
-		ans.TaskID, ans.Title, ans.Text = child.ID, child.Title, handedText(child, m.deviceName(m.self()))
+		ans.TaskID, ans.Title, ans.Text = child.ID, child.Title, handedText(child, m.deviceName(m.self()))+m.waitNote(ctx, child.ID)
 		if child.PermissionMode != c.Caller.Mode {
 			ans.Text += "它的权限是「" + modeNames[child.PermissionMode] + "」，比这里设的严：那台设备上存的设置更严，或者还没核对到你是这里的总管。要批准的会照常问用户。"
 		}
@@ -695,6 +715,17 @@ func (m *Manager) farMode(w protocol.HubCaller, me kin) protocol.PermissionMode 
 // placeFor is the project here that a start from another device is for: that of the thing on the board, or the one it
 // names.
 func (m *Manager) placeFor(ctx context.Context, me kin, c protocol.HubCall) (string, error) {
+	if id, _ := trapped(c.Request); id != "" || c.Request.Action == protocol.HubStartInWork {
+		req := c.Request
+		at, err := m.spotOf(ctx, me, &req)
+		if err == nil && (at == nil || at.device != "") {
+			err = &UserError{"这台设备上没有这个工作"}
+		}
+		if err != nil {
+			return "", err
+		}
+		return at.place.Project, nil
+	}
 	if c.Request.TodoID != "" {
 		if t, err := m.visibleTodo(ctx, me, c.Request.TodoID); err == nil && t.Project != "" {
 			return t.Project, nil
@@ -709,6 +740,10 @@ func (m *Manager) placeFor(ctx context.Context, me kin, c protocol.HubCall) (str
 func (m *Manager) hasHere(ctx context.Context, me kin, id string) protocol.HubAnswer {
 	if t, err := m.ownersTask(ctx, me, id); err == nil {
 		return protocol.HubAnswer{Found: true, Title: t.Title}
+	}
+	if w, err := m.opt.Works.Get(id); err == nil && m.seesWork(me, w) == nil {
+		shown, err := m.Work(ctx, id)
+		return protocol.HubAnswer{Found: err == nil, Title: w.Title, Work: &shown}
 	}
 	if t, err := m.visibleTodo(ctx, me, id); err == nil {
 		return protocol.HubAnswer{Found: true, Title: m.thingOf(ctx, t).title, TaskID: t.TaskID, ReplaceAsk: t.ReplaceAsk}

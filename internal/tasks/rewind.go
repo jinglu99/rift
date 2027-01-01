@@ -210,6 +210,13 @@ func (m *Manager) Rewind(ctx context.Context, by Creator, id string, req protoco
 			go old.Close()
 		}
 	}()
+	if req.Code {
+		// Files are put back without a turn.
+		defer m.notBegunIn(t)
+		if err := m.occupy(ctx, t); err != nil {
+			return protocol.Task{}, m.notRestored(t, err)
+		}
+	}
 	p, err := m.pointOf(ctx, by, t, req.AtSeq)
 	if err != nil {
 		return protocol.Task{}, err
@@ -264,6 +271,16 @@ func (m *Manager) Rewind(ctx context.Context, by Creator, id string, req protoco
 		return protocol.Task{}, err
 	}
 	return t.t, nil
+}
+
+// notRestored says that files cannot be put back while another task is changing them. Caller holds t.mu.
+func (m *Manager) notRestored(t *task, err error) error {
+	var held *heldError
+	if !errors.As(err, &held) {
+		return err
+	}
+	m.waitsOnlyWithWords(t)
+	return &ConflictError{Msg: "现在不能恢复文件：" + held.Error()}
 }
 
 // fileRewind asks the agent to put back, or with dryRun list, the files it changed since msgID, starting it when its

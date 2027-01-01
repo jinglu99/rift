@@ -196,6 +196,15 @@ func forwardable(method, path string) bool {
 			return id != "" && (method == http.MethodGet || method == http.MethodPost)
 		}
 		return id != "" && (what == "back" || what == "start" || what == "queue" || what == "hand") && method == http.MethodPost
+	case path == "/v1/works":
+		// What belongs together there; the peer lets only its owner through (decision 0296).
+		return method == http.MethodGet
+	case strings.HasPrefix(path, "/v1/works/"):
+		id, what, _ := strings.Cut(strings.TrimPrefix(path, "/v1/works/"), "/")
+		if what == "" {
+			return id != "" && (method == http.MethodGet || method == http.MethodPatch)
+		}
+		return id != "" && method == http.MethodPost && (what == "end" || what == "archive")
 	case path == "/v1/env-vars":
 		// Only the read: values are typed in on the device that keeps them (decision 0180).
 		return method == http.MethodGet

@@ -878,6 +878,7 @@ func (m *Manager) cleanLoop(every time.Duration) {
 
 // autoClean cleans, for each boss that is to, what the rules let go.
 func (m *Manager) autoClean(ctx context.Context) {
+	m.archiveEnded(ctx)
 	if m.opt.Bosses == nil || m.cleans == nil {
 		return
 	}

@@ -73,7 +73,7 @@ func wordsOf(ev protocol.Event, seq int64, ts string) protocol.AskedWords {
 // out is what it was told of that.
 func (m *Manager) noteAsked(ctx context.Context, t *task, words []protocol.AskedWords, req protocol.AgentHubRequest, out string) {
 	a := protocol.AskedFor{TaskID: req.TaskID, Words: words}
-	if req.Action == protocol.HubStart {
+	if starts(req.Action) {
 		if got := handed.FindStringSubmatch(out); got != nil {
 			a.TaskID = got[1]
 		} else {

@@ -292,6 +292,10 @@ func (m *Manager) pickUp(ctx context.Context, t *task, c protocol.CutOff) error 
 	if err := m.restoreInit(ctx, t); err != nil {
 		return err
 	}
+	defer m.notBegunIn(t)
+	if err := m.occupy(ctx, t); err != nil {
+		return m.notNow(t, err)
+	}
 	if t.firstPending {
 		if t.paused && c.HeldQueue {
 			t.paused = false
@@ -334,6 +338,23 @@ func (m *Manager) pickUp(ctx context.Context, t *task, c protocol.CutOff) error 
 		return m.emitQueue(ctx, t)
 	}
 	return nil
+}
+
+// notNow is what the user reads when they have t go on while its folder is another task's: nothing begins by itself later, as
+// nothing of theirs is queued. Caller holds t.mu.
+func (m *Manager) notNow(t *task, err error) error {
+	var held *heldError
+	if !errors.As(err, &held) {
+		return err
+	}
+	m.waitsOnlyWithWords(t)
+	if held.wait.TaskID == "" {
+		return &UserError{"现在不能继续：" + held.Error()}
+	}
+	if held.wait.Halfway {
+		return &UserError{"现在不能继续：" + held.Error()}
+	}
+	return &UserError{fmt.Sprintf("现在不能继续：「%s」正在改 %s。等它停下再点", held.wait.Title, held.wait.Place)}
 }
 
 // lastTurn is the message the last turn was about, and the steps nothing came back from in it.

@@ -169,6 +169,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		svc.mountCleanup(mux)
 		svc.mountHub(mux)
 		svc.mountTodos(mux)
+		svc.mountWorks(mux)
 	}
 	if svc.Extensions != nil {
 		svc.mountExtensions(mux)
@@ -898,6 +899,10 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 				if p.Owner && !onlyTasks && !sse(w, "todos", struct{}{}) {
 					return
 				}
+			case n.Works:
+				if p.Owner && !onlyTasks && !sse(w, "works", struct{}{}) {
+					return
+				}
 			case n.Projects:
 				if p.Owner && !sse(w, "projects", struct{}{}) {
 					return
@@ -1151,7 +1156,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 	case errors.As(err, &folder):
 		log.Printf("api: %v", err)
 		writeError(w, http.StatusInternalServerError, folder.Error())
-	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, store.ErrNoTodo), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject),
+	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrNoWork), errors.Is(err, store.ErrNoTodo), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject),
 		errors.Is(err, tasks.ErrFileNotFound), errors.Is(err, tasks.ErrAttachmentNotFound), errors.Is(err, tasks.ErrImageGone), errors.Is(err, tasks.ErrChatFolderGone):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),

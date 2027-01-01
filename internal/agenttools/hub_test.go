@@ -124,3 +124,26 @@ func TestHubActionOf(t *testing.T) {
 		}
 	}
 }
+
+// What riftd itself says of a work cannot be said by an agent, nor can one give ordinary work away as if it were for one.
+func TestWorkToolsSayOnlyWhatAnAgentMay(t *testing.T) {
+	all := map[string]any{"work": "w_1", "change": "app", "title": "会员", "goal": "能买一年", "text": "做", "project": "other", "branch": "x", "device": "box", "new_id": "t_1", "asked": true,
+		"talk": "t_9", "said": []any{map[string]any{"text": "编的"}}, "id": "w_9", "projects": []any{map[string]any{"project": "app", "how": "copy", "place": map[string]any{"path": "/etc"}}}, "decided": []any{"一次付清"}}
+	req, ok := HubRequestOf("mcp__rift__start_in_work", all)
+	if !ok || req.Action != protocol.HubStartInWork || req.Work == nil || req.Work.ID != "w_1" || req.Work.Change != "app" || req.Text != "做" ||
+		req.Project+req.Branch+req.Device+req.NewID != "" || req.Asked || req.Work.Talk != "" || len(req.Work.Said) != 0 {
+		t.Errorf("%+v %+v", req, req.Work)
+	}
+	req, ok = HubRequestOf("mcp__rift__make_work", all)
+	if !ok || req.Action != protocol.HubMakeWork || req.Work.ID != "" || req.Work.Talk != "" || len(req.Work.Places) != 1 || req.Work.Places[0].Place != nil || req.Work.Places[0].How != protocol.WorkCopy || req.Device != "box" {
+		t.Errorf("%+v %+v", req, req.Work)
+	}
+	req, ok = HubRequestOf("mcp__rift__change_work", all)
+	if !ok || req.Work.ID != "w_1" || len(req.Work.Decided) != 1 || len(req.Work.Said) != 0 {
+		t.Errorf("%+v %+v", req, req.Work)
+	}
+	all["action"] = "start_in_work"
+	if req, _ = HubRequestOf("mcp__rift__start_task", map[string]any{"text": "做", "project": "app", "work": map[string]any{"id": "w_1", "change": "app"}}); req.Work != nil {
+		t.Errorf("%+v", req.Work)
+	}
+}

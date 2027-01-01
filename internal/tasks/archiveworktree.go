@@ -28,6 +28,10 @@ func (m *Manager) worktreeSharers(snap protocol.Task) (inDir, onBranch int) {
 		list = append(list, t)
 	}
 	m.mu.Unlock()
+	if snap.WorktreeOf != "" && m.opt.Works.Keeps(realOrClean(snap.Workdir)) {
+		// Only archiving the work does away with it (decision 0296).
+		return keptByWork, keptByWork
+	}
 	for _, t := range list {
 		t.mu.Lock()
 		o := t.t
@@ -45,7 +49,13 @@ func (m *Manager) worktreeSharers(snap protocol.Task) (inDir, onBranch int) {
 	return inDir, onBranch
 }
 
+// keptByWork is what worktreeSharers counts for a folder that belongs to a work, or may do so.
+const keptByWork = 1 << 20
+
 func sharedText(n int) string {
+	if n >= keptByWork {
+		return "这个文件夹是一个工作的，归档那个工作时才清理"
+	}
 	return fmt.Sprintf("还有 %d 个任务在用这个 worktree，不能删除", n)
 }
 
