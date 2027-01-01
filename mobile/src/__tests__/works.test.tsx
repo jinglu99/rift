@@ -220,10 +220,16 @@ describe('works on the phone', () => {
       [`/works/${logo.id}/archive`, { version: 12 }],
     ]);
     expect(screen.getByText('有 3 处改动没合，留着不删')).toBeTruthy();
+    // Its conversation is told of it later.
+    const gone = { ...logo, archived_at: '2027-01-01T10:00:00Z' };
+    f.reply('GET', `${AT}/works?archived=1`, { works: [member, gone] });
+    f.reply('GET', `${AT}/works`, { works: [member] });
+    f.reply('POST', `${AT}/works/${logo.id}/archive`, { work: gone, fates });
     await fireEvent.press(
       screen.getByRole('button', { name: '归档，留下没合的' }),
     );
     await wait();
+    expect(screen.getByText('这个工作已归档，只能查看')).toBeTruthy();
     expect(asked(f, 'POST').at(-1)).toEqual([
       `/works/${logo.id}/archive`,
       { version: 12, confirm: true },

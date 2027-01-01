@@ -458,7 +458,9 @@ function BlockRow({
         />
       );
     case 'work':
-      return <WorkMade n={b.note} device={ctx.device ?? ''} />;
+      return (
+        <WorkMade n={b.note} device={ctx.device ?? ''} here={ctx.taskId} />
+      );
     case 'handed':
       return <Handed ids={b.ids} lined={b.lined} device={ctx.device ?? ''} />;
     case 'settled':

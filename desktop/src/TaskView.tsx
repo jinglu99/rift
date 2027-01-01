@@ -1355,7 +1355,13 @@ function BlockView({
       );
     case 'work':
       return (
-        <WorkMade key={b.key} k={b.key} n={b.note} device={device ?? ''} />
+        <WorkMade
+          key={b.key}
+          k={b.key}
+          n={b.note}
+          device={device ?? ''}
+          here={taskId}
+        />
       );
     case 'handed':
       return (
@@ -3195,7 +3201,8 @@ export function TaskView(props: {
                       )}
                     </div>
                   )}
-                  {chatReadOnly(task) ? (
+                  {/* Its conversation may be on another device, which hears of it a little later. */}
+                  {chatReadOnly(task) || whole?.archived_at ? (
                     <div className="chat-ro meta">
                       {whole ? workReadOnly : chatReadOnlyNote}
                     </div>

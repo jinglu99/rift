@@ -814,14 +814,23 @@ function Settled({ d }: { d: WorkDecided }) {
 }
 
 // WorkMade is what the conversation of the boss says of a work: a card with the way there while it goes on.
-export function WorkMade({ n, device }: { n: WorkNote; device: string }) {
+export function WorkMade(props: {
+  n: WorkNote;
+  device: string;
+  // The conversation it stands in, which needs no way to itself.
+  here?: string;
+}) {
+  const { n, device } = props;
   const c = usePalette();
   const { devices, deviceName, state, works } = useTaskStore();
   const [more, setMore] = useState<ReadonlySet<string>>(new Set());
   const w = works.list.find((x) => x.id === n.id);
   const quiet = { color: c.textTertiary };
   if (n.did !== 'made' || !w) {
-    const talk = Object.values(state.tasks).find((t) => t.id === n.talk_id);
+    const talk =
+      n.talk_id === props.here
+        ? undefined
+        : Object.values(state.tasks).find((t) => t.id === n.talk_id);
     const at = devices?.find(
       (d) => d.info.device_id === (n.device_id ?? device),
     );

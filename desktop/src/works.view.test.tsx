@@ -195,6 +195,27 @@ describe('what else says something of a work', () => {
     expect(made([])).toContain('上的 Rift 要更新，才能看这个工作');
   });
 
+  it('leads to the conversation, but not from there', () => {
+    const line = (here?: string) =>
+      text(
+        draw(
+          <WorkMade
+            k="1"
+            n={{
+              id: 'w_gone',
+              title: '退款页',
+              did: 'archived',
+              talk_id: 't_talk1',
+            }}
+            device=""
+            here={here}
+          />,
+        ),
+      );
+    expect(line('t_boss')).toContain('看对话');
+    expect(line('t_talk1')).toBe('工作「退款页」归档了');
+  });
+
   it('lets others go first only where some wait', () => {
     const holds = { work_id: member.id, place: 'web-app', halfway: true };
     const dock = (waiting?: number) =>

@@ -596,7 +596,7 @@ export function TaskDetail(props: {
             ) : wait ? (
               <WaitLine wait={wait} />
             ) : whole ? (
-              `${bossOf(whole).name}${bossOf(whole).off ? '停用了' : '在管'} · ${shortOf(whole, pieceRows(whole, deviceOnline))}`
+              `${bossOf(whole).name}${whole.archived_at ? '，已归档' : bossOf(whole).off ? '停用了' : '在管'} · ${shortOf(whole, pieceRows(whole, deviceOnline))}`
             ) : bossy(task) ? (
               `${bossFor(bosses, task)?.title || '总管'}，在 ${name} 上`
             ) : (
@@ -960,7 +960,8 @@ export function TaskDetail(props: {
                   {...card}
                 />
               )
-            ) : chatReadOnly(task) ? (
+            ) : // Its conversation may be on another device, which hears of it a little later.
+            chatReadOnly(task) || whole?.archived_at ? (
               <Text style={[styles.readOnly, quiet]}>
                 {whole ? workReadOnly : chatReadOnlyNote}
               </Text>

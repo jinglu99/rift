@@ -133,6 +133,7 @@ test('a work is made, done by two tasks one after the other, tried once and put 
   await dialog.getByRole('button', { name: '归档，留下没合的' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(list).toHaveCount(0);
+  await expect(page.getByText('这个工作已归档，只能查看')).toBeVisible();
   await expect(panel).toContainText('留下的文件夹');
   await expect(panel).toContainText(places[0].dir);
   expect(fs.existsSync(path.join(places[0].dir, 'new.txt'))).toBe(true);
