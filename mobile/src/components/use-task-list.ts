@@ -54,10 +54,17 @@ export function useTaskList(p: {
   const only =
     p.only !== undefined && order.includes(p.only) ? p.only : undefined;
   const tasks = useMemo(() => Object.values(state.tasks), [state.tasks]);
+  // The conversation of a work that was put away is with the work.
+  const { archived: old } = store.works;
+  const shownTasks = useMemo(() => {
+    if (!archived || !old.length) return tasks;
+    const away = new Set(old.map((w) => w.talk.task_id));
+    return tasks.filter((t) => !away.has(t.id));
+  }, [tasks, archived, old]);
   const list = useMemo(
     () =>
       sessionList({
-        tasks,
+        tasks: shownTasks,
         archived,
         view,
         device: only,
@@ -75,7 +82,7 @@ export function useTaskList(p: {
         now,
       }),
     [
-      tasks,
+      shownTasks,
       archived,
       view,
       only,

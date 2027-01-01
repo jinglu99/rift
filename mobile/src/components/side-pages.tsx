@@ -8,6 +8,7 @@ import {
   turnTo,
 } from '@shared/sidepages';
 import { taskKey } from '@shared/state';
+import { worksOn } from '@shared/workview';
 import { useRootNavigationState } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
@@ -25,6 +26,7 @@ import { CutOffCard } from '@/components/cut-off';
 import { ArchiveLink, Waiting, WaitingRows } from '@/components/list-parts';
 import { BoardEntry } from '@/components/overview';
 import { UnseenDot } from '@/components/unseen-dot';
+import { WorkRows } from '@/components/works';
 import { OPENED, type TaskListing } from '@/components/use-task-list';
 import { drop, keep, peekKept } from '@/rift/kept';
 import { hiddenProjects } from '@/rift/marks';
@@ -34,8 +36,10 @@ import { usePalette } from '@/theme/use-palette';
 
 // useSidePage is which page of the first screen shows: without a boss there is only that of the tasks (decision 0293).
 export function useSidePage(): { page: SidePage; paged: boolean } {
-  const { sidePage } = useTaskStore();
-  const paged = useBossesOn(undefined).length > 0;
+  const { sidePage, works } = useTaskStore();
+  const bosses = useBossesOn(undefined).length > 0;
+  // The works of a boss that was given up are still there to be looked at.
+  const paged = bosses || works.list.length > 0;
   return { page: paged ? sidePage : 'tasks', paged };
 }
 
@@ -47,11 +51,12 @@ export function PageTitles(props: {
   split: boolean;
 }) {
   const c = usePalette();
-  const { state, me, seen, deviceOnline, turnPage } = useTaskStore();
+  const { state, me, seen, deviceOnline, turnPage, works } = useTaskStore();
   const hidden = hiddenProjects.useAll();
   const marks = pageMarks({
     tasks: Object.values(state.tasks),
     bosses: useBossesOn(props.only),
+    works: worksOn(works.list, props.only),
     device: props.only,
     me,
     online: deviceOnline,
@@ -146,7 +151,9 @@ function pageKey(level: Level | undefined): string {
 // TurnPage turns to the page of the task that was opened from anywhere but the list itself, so that it is found there.
 // It stands where it is there on every page, as the list is not.
 export function TurnPage({ task }: { task: string | undefined }) {
-  const { state, devices, order, deviceOnline, turnPage } = useTaskStore();
+  const { state, devices, order, deviceOnline, turnPage, works } =
+    useTaskStore();
+  const { list, read } = works;
   const bosses = useBossesOn(undefined);
   const opening = useOpening(task);
   useEffect(() => {
@@ -159,11 +166,11 @@ export function TurnPage({ task }: { task: string | undefined }) {
   latest.current = turnPage;
   useEffect(() => {
     if (!open || peekKept<string>(DUE) !== open.key) return;
-    const to = turnTo(open, bosses, told);
+    const to = turnTo(open, bosses, told, { list, read });
     if (!to) return;
     drop(DUE);
     latest.current(to);
-  }, [opening, open, bosses, told]);
+  }, [opening, open, bosses, told, list, read]);
   return null;
 }
 
@@ -186,6 +193,7 @@ export function BossPage(props: { listing: TaskListing; top?: ReactNode }) {
       <WaitingRows listing={listing} />
       <CutOffCard listing={listing} />
       <BossRows listing={listing} />
+      <WorkRows listing={listing} />
       <ArchiveLink listing={listing} />
     </ScrollView>
   );

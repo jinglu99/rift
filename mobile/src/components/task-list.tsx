@@ -17,6 +17,7 @@ import {
 import { ProjectIcon } from '@/components/project-icon';
 import { TaskRow } from '@/components/task-row';
 import { useTaskList } from '@/components/use-task-list';
+import { WorkRows } from '@/components/works';
 import { usePanes } from '@/layout/panes';
 import { keep, peekKept } from '@/rift/kept';
 import { useTaskStore } from '@/rift/tasks';
@@ -50,7 +51,7 @@ export function TaskList(props: {
   top?: ReactNode;
 }) {
   const archived = !!props.archived;
-  const { devices, deviceName, deviceOnline, folded, toggleFolded } =
+  const { devices, deviceName, deviceOnline, folded, toggleFolded, works } =
     useTaskStore();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const listing = useTaskList({
@@ -138,12 +139,14 @@ export function TaskList(props: {
         ListHeaderComponent={
           <>
             {props.top}
+            {archived && <WorkRows listing={listing} archived />}
             {!archived && <Waiting listing={listing} />}
             {!archived && <CutOffCard listing={listing} />}
           </>
         }
         ListEmptyComponent={
-          list.waiting.length > 0 && !split ? undefined : (
+          (list.waiting.length > 0 && !split) ||
+          (archived && works.archived.length > 0) ? undefined : (
             <NoTasks archived={archived} only={only} />
           )
         }

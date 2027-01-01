@@ -8,6 +8,7 @@ import { isUnseen } from '@shared/seen';
 import { givenText } from '@shared/sidepages';
 import { activeAt, onlyBackground } from '@shared/state';
 import { waitNow } from '@shared/waits';
+import { asWorks } from '@shared/workview';
 import {
   allRows,
   isPinned,
@@ -185,11 +186,11 @@ export function Overview(props: {
 // BoardEntry leads to the board, and says how much of it waits.
 export function BoardEntry() {
   const c = usePalette();
-  const { boards, categories, deviceName, deviceOnline, devices } =
+  const { boards, categories, deviceName, deviceOnline, devices, works } =
     useTaskStore();
   const { split } = usePanes();
   const tight = useTight();
-  const all = things(boards);
+  const all = asWorks(things(boards), works.list);
   const hands = handsIn({ boards, categories, online: deviceOnline, tab: ALL });
   const waiting = waitingIn(all);
   const sure = counted(all);

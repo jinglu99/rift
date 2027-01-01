@@ -74,6 +74,7 @@ import { PastedCards } from '@/components/pasted';
 import { Progress } from '@/components/progress';
 import { QuoteButton, QuoteCards } from '@/components/quotes';
 import { Spinner } from '@/components/spinner';
+import { WorkMade } from '@/components/works';
 import { SwitchedLine } from '@/components/switched';
 import { Waited, WaitMark } from '@/components/waits';
 import { Took } from '@/components/took';
@@ -456,6 +457,8 @@ function BlockRow({
           onQuote={b.isError ? undefined : quote}
         />
       );
+    case 'work':
+      return <WorkMade n={b.note} device={ctx.device ?? ''} />;
     case 'handed':
       return <Handed ids={b.ids} lined={b.lined} device={ctx.device ?? ''} />;
     case 'settled':

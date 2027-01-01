@@ -72,6 +72,7 @@ import { useProjects } from './use-projects';
 import { useResumeGrace } from './use-resume-grace';
 import { type SeenStore, useSeen } from './use-seen';
 import { useTasks } from './use-tasks';
+import { useWorks, type Works } from './use-works';
 
 // Each action resolves with an error message to show, or null when it was accepted.
 type Done = Promise<string | null>;
@@ -108,6 +109,8 @@ export type TaskStore = {
   putTodo(device: string, t: Todo, was?: Thing): void;
   // What the user ended unchecked since the app began (decision 0273).
   ended: Ended;
+  // Several tasks in several projects that are one thing to the user (decision 0296).
+  works: Works;
   // How the task list is grouped and sorted, and which of its groups are folded, by key. A boss is there while it is
   // open, by openedBoss (decision 0237).
   view: ListView;
@@ -230,6 +233,14 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     moved: state.boards,
     user,
     kind: (t) => kindOf(t, categories),
+  });
+  const works = useWorks({
+    client,
+    devices,
+    moved: state.works,
+    user,
+    boards,
+    tasks: state.tasks,
   });
   const account = useAccount();
   const me = account?.account?.user_id ?? '';
@@ -387,6 +398,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       boards,
       boardsFailed,
       ended,
+      works,
       putTodo,
       view,
       setView: (v) => changeView(() => v),
@@ -516,6 +528,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       boards,
       boardsFailed,
       ended,
+      works,
       putTodo,
       view,
       changeView,

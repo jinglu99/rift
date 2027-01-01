@@ -60,6 +60,13 @@ import type {
   PermissionDecisionRequest,
   Task,
 } from '@shared/types';
+import {
+  pieceRows,
+  shortOf,
+  talkHint,
+  talkOf,
+  workReadOnly,
+} from '@shared/workview';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -83,6 +90,14 @@ import { Blocks, Elapsed, Thinking } from '@/components/feed-row';
 import { ForkSheet } from '@/components/fork-sheet';
 import { IconButton } from '@/components/icon-button';
 import { EditSheet } from '@/components/edit-sheet';
+import {
+  HeldDock,
+  WaitsForFolder,
+  useWorkBoss,
+  WorkButton,
+  WorkMenu,
+  WRITE,
+} from '@/components/works';
 import { type Held, MessageMenu } from '@/components/message-menu';
 import { HaltedDock } from '@/components/limits';
 import { CutOffDock } from '@/components/cut-off';
@@ -110,7 +125,7 @@ import { useWayBack } from '@/components/use-way-back';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
-import { useKept } from '@/rift/kept';
+import { drop, peekKept, useKept } from '@/rift/kept';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useAsk } from '@/rift/use-ask';
@@ -171,6 +186,7 @@ export function TaskDetail(props: {
     earlierHistory,
     openEarlier,
     retryEarlierHistory,
+    works,
   } = useTaskStore();
   // Outlives the approval card, which closes as soon as the request is settled anywhere.
   const [notice, setNotice] = useState('');
@@ -180,6 +196,14 @@ export function TaskDetail(props: {
   const key = taskKey(device, id);
   const task = state.tasks[key];
   const bosses = useBosses();
+  // The work whose conversation this is (decision 0296); those put away are read once one of them is opened.
+  const whole = talkOf(works.list, task) ?? talkOf(works.archived, task);
+  const bossOf = useWorkBoss();
+  const lookingBack = !!task?.archived && task.role === 'boss_chat' && !whole;
+  const { loadArchived } = works;
+  useEffect(() => {
+    if (lookingBack) loadArchived();
+  }, [lookingBack, loadArchived]);
   // It may be held to a limit on models (decision 0268), which can change on any device and comes with no notice; a task
   // it stops changes its status.
   const limited = !!task?.kept_by?.length;
@@ -475,6 +499,11 @@ export function TaskDetail(props: {
   const [held, setHeld] = useState<Held | null>(null);
   // How often something was put into the message box that is to be written on.
   const [attend, setAttend] = useState(0);
+  useEffect(() => {
+    if (peekKept<string>(WRITE) !== key) return;
+    drop(WRITE);
+    setAttend((n) => n + 1);
+  }, [key]);
   const [tools, setTools] = useState(false);
   const [rewindAt, setRewindAt] = useState<number | null>(null);
   const [editAt, setEditAt] = useState<number | null>(null);
@@ -560,12 +589,14 @@ export function TaskDetail(props: {
       <KeyboardAvoidingView style={styles.root} behavior="padding">
         <PageHead
           small
-          title={task ? task.title || '未命名任务' : '任务'}
+          title={whole?.title ?? (task ? task.title || '未命名任务' : '任务')}
           sub={
             !task ? undefined : syncing.includes(device) ? (
               '正在同步…'
             ) : wait ? (
               <WaitLine wait={wait} />
+            ) : whole ? (
+              `${bossOf(whole).name}${bossOf(whole).off ? '停用了' : '在管'} · ${shortOf(whole, pieceRows(whole, deviceOnline))}`
             ) : bossy(task) ? (
               `${bossFor(bosses, task)?.title || '总管'}，在 ${name} 上`
             ) : (
@@ -576,7 +607,11 @@ export function TaskDetail(props: {
               />
             )
           }
-          onLongPress={task ? () => setRenaming(true) : undefined}
+          onLongPress={
+            task
+              ? () => (whole ? setTools(true) : setRenaming(true))
+              : undefined
+          }
           right={
             task && (
               <>
@@ -593,7 +628,13 @@ export function TaskDetail(props: {
                     onTalkAside={() => void talkAside()}
                   />
                 )}
-                {task.role === 'boss_chat' && boss && (
+                {whole && (
+                  <WorkButton
+                    w={whole}
+                    onWrite={() => setAttend((n) => n + 1)}
+                  />
+                )}
+                {task.role === 'boss_chat' && boss && !whole && (
                   <TextButton
                     label="回主对话"
                     onPress={() =>
@@ -920,7 +961,9 @@ export function TaskDetail(props: {
                 />
               )
             ) : chatReadOnly(task) ? (
-              <Text style={[styles.readOnly, quiet]}>{chatReadOnlyNote}</Text>
+              <Text style={[styles.readOnly, quiet]}>
+                {whole ? workReadOnly : chatReadOnlyNote}
+              </Text>
             ) : (
               <>
                 <HaltedDock
@@ -933,9 +976,18 @@ export function TaskDetail(props: {
                   disabled={!!blocked}
                   onFail={(why) => setNotice(why ? `没能继续：${why}` : '')}
                 />
+                <HeldDock
+                  tasks={
+                    whole ? whole.pieces.flatMap((p) => p.task ?? []) : [task]
+                  }
+                  own={!whole}
+                  disabled={!!blocked}
+                />
+                <WaitsForFolder task={task} />
                 <QueueList
                   queue={queue}
                   wait={wait}
+                  held={!!task.waits_for}
                   disabled={!!blocked}
                   onOp={async (qid, op) => {
                     const err = await queued(device, id, qid, op);
@@ -950,16 +1002,19 @@ export function TaskDetail(props: {
                   task={task}
                   boss={boss}
                   attend={attend}
+                  whole={whole}
                   restore={restore}
                   active={active}
                   blocked={blocked}
                   firstPending={firstPending}
                   hint={
-                    !isBoss
-                      ? undefined
-                      : task.role === 'boss'
-                        ? `告诉${boss?.name ?? task.title}要做什么`
-                        : '接着说'
+                    whole
+                      ? talkHint(whole, bossOf(whole))
+                      : !isBoss
+                        ? undefined
+                        : task.role === 'boss'
+                          ? `告诉${boss?.name ?? task.title}要做什么`
+                          : '接着说'
                   }
                   onSend={(text, mode, files) => {
                     way.forget();
@@ -1006,7 +1061,16 @@ export function TaskDetail(props: {
         />
       )}
       {held && <MessageMenu of={held} onClose={() => setHeld(null)} />}
-      {tools && task && (
+      {tools && whole && (
+        <WorkMenu
+          w={whole}
+          onBoss={
+            boss && (() => router.push(taskHref(boss.device, boss.task.id)))
+          }
+          onClose={() => setTools(false)}
+        />
+      )}
+      {tools && task && !whole && (
         <TaskTools
           task={task}
           git={git}

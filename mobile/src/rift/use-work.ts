@@ -1,8 +1,14 @@
 import { doingNow } from '@shared/board';
-import type { Boss } from '@shared/bosses';
+import { apart, type Boss, within } from '@shared/bosses';
 import type { About } from '@shared/bosspanel';
 import { type BossWork, bossWork } from '@shared/bosswork';
 import { pendingRequests } from '@shared/state';
+import {
+  boardsApart,
+  type HereWork,
+  inWorks,
+  standsApart,
+} from '@shared/workview';
 import { useMemo } from 'react';
 
 import { useTaskStore } from './tasks';
@@ -16,8 +22,12 @@ export type Work = {
   away: string[];
 };
 
-// useWork is what a boss gave away, by the rules all clients share (decision 0228); nothing without one.
-export function useWork(boss: Boss | undefined): Work | undefined {
+// useWork is what a boss gave away, by the rules all clients share (decision 0228); nothing without one. Listed leaves out
+// what is done in works, which stand by themselves; with a work there is only what is done in that (decision 0296).
+export function useWork(
+  all: Boss | undefined,
+  of?: 'listed' | HereWork,
+): Work | undefined {
   const {
     boards,
     deviceName,
@@ -25,12 +35,27 @@ export function useWork(boss: Boss | undefined): Work | undefined {
     ended,
     order,
     state,
+    works,
   } = useTaskStore();
   const now = useNow();
+  const boss = useMemo(
+    () =>
+      !all || !of
+        ? all
+        : of === 'listed'
+          ? apart(all, standsApart(works.list), online)
+          : within(all, inWorks([of]), online),
+    [all, of, works.list, online],
+  );
   return useMemo(
     () =>
       boss && {
-        work: bossWork(boss, boards, online, ended),
+        work: bossWork(
+          boss,
+          of === 'listed' ? boardsApart(boards) : boards,
+          online,
+          ended,
+        ),
         facts: {
           boss,
           online,
@@ -41,6 +66,6 @@ export function useWork(boss: Boss | undefined): Work | undefined {
         },
         away: order.filter((d) => !online(d)).map(deviceName),
       },
-    [boss, boards, online, ended, deviceName, state.events, now, order],
+    [boss, of, boards, online, ended, deviceName, state.events, now, order],
   );
 }

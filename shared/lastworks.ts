@@ -12,11 +12,29 @@ export type SeenWorks = Record<
   }
 >;
 
+// filled has every list there, as riftd leaves out what is empty in some of them.
+const filled = (w: Work): Work => ({
+  ...w,
+  places: w.places ?? [],
+  tasks: (w.tasks ?? []).map((t) => ({ ...t, changes: t.changes ?? [] })),
+  record: {
+    ...w.record,
+    decided: w.record?.decided ?? [],
+    order: w.record?.order ?? [],
+  },
+});
+
 export const tookWorks = (
   seen: SeenWorks,
   device: string,
   list: WorkList,
-): SeenWorks => ({ ...seen, [device]: { list, live: true } });
+): SeenWorks => ({
+  ...seen,
+  [device]: {
+    list: { ...list, works: (list.works ?? []).map(filled) },
+    live: true,
+  },
+});
 
 // tookWork is after a device answered a change with how the work is now; one that is put away is in no list.
 export function tookWork(seen: SeenWorks, device: string, w: Work): SeenWorks {
@@ -24,7 +42,7 @@ export function tookWork(seen: SeenWorks, device: string, w: Work): SeenWorks {
   const old = was?.list.works.find((x) => x.id === w.id);
   if (!was || !old || old.version > w.version) return seen;
   const works = was.list.works.flatMap((x) =>
-    x !== old ? [x] : w.archived_at ? [] : [w],
+    x !== old ? [x] : w.archived_at ? [] : [filled(w)],
   );
   return { ...seen, [device]: { ...was, list: { ...was.list, works } } };
 }

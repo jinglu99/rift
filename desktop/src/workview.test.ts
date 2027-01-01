@@ -700,6 +700,19 @@ describe('what is kept of works', () => {
     expect(forgotWorks(seen, ['d1'])).toEqual({});
   });
 
+  it('goes without what riftd leaves out of an empty one', () => {
+    const bare = { ...member, places: null, tasks: null, record: {} };
+    const got = tookWorks({}, 'd1', {
+      works: [bare as unknown as Work],
+    });
+    const [w] = worksHere({ seen: got, boards: {}, tasks: [] });
+    expect(sum(w).title).toBe('刚建好');
+    expect(decidedOf(w).last).toEqual([]);
+    expect(
+      tookWorks({}, 'd1', { works: null as unknown as Work[] }).d1.list.works,
+    ).toEqual([]);
+  });
+
   it('takes in an answer, unless it is older than what is there', () => {
     const named = { ...member, version: 8, title: '新名字' };
     expect(tookWork(seen, 'd1', named).d1.list.works[0].title).toBe('新名字');

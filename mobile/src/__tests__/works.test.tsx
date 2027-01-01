@@ -1,0 +1,316 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type {
+  ArchiveWorkResponse,
+  Category,
+  Task,
+  Todo,
+  Work,
+  WorkList,
+} from '@shared/types';
+import type { Route } from '@shared/routes';
+import { act, fireEvent, screen, within } from 'expo-router/testing-library';
+
+import listed from '../../../shared/examples/works/list.json';
+import preview from '../../../shared/examples/works/archive-preview.json';
+import { dev, task } from '@/test-utils/fixtures';
+import { openApp, wait } from '@/test-utils/open-app';
+import { phone } from '@/test-utils/pages';
+
+beforeEach(() => void jest.useFakeTimers());
+afterEach(() => void jest.useRealTimers());
+
+const [member, logo] = (listed as WorkList).works;
+const fates = (preview as ArchiveWorkResponse).fates;
+const AT = '/v1/devices/nA/v1';
+const ref = (w: Work, over = {}) => ({
+  work: { id: w.id, title: w.title, ...over },
+});
+const keeps = (id: string, name: string, on = true) => {
+  const d = dev(id, name, on);
+  return { ...d, info: { ...d.info, keeps_works: true } };
+};
+const category = (over: Partial<Category> = {}) =>
+  ({
+    id: 'work',
+    name: '网店',
+    projects: [],
+    ways: { name: '小北' },
+    ...over,
+  }) as unknown as Category;
+const todo = (id: string, over: Partial<Todo>): Todo => ({
+  id,
+  title: id,
+  state: 'doing',
+  created_at: '2027-01-01T07:00:00Z',
+  updated_at: '2027-01-01T07:00:00Z',
+  version: 1,
+  column: 'now',
+  category_id: 'work',
+  ...over,
+});
+const boss = task('t_boss', 'idle', {
+  title: '小北',
+  role: 'boss',
+  category_id: 'work',
+});
+const talk = (id: string, w: Work) =>
+  task(id, 'idle', {
+    title: w.title,
+    role: 'boss_chat',
+    chat: true,
+    category_id: 'work',
+    ...ref(w, { talk: true }),
+  });
+const given = (id: string, status: Task['status'], w: Work, over = {}) =>
+  task(id, status, { parent_task_id: w.talk.task_id, ...ref(w), ...over });
+const tasks = [
+  boss,
+  talk('t_talk1', member),
+  talk('t_talk2', logo),
+  given('t_web1', 'running', member, { title: '会员页加上年付价格' }),
+  given('t_shop1', 'running', member),
+  given('t_web2', 'idle', member),
+  given('t_look1', 'idle', member),
+  given('t_r1', 'idle', logo),
+  given('t_r2', 'idle', logo),
+];
+const todos = [
+  todo('todo_web1', { ...ref(member), task_id: 't_web1' }),
+  todo('todo_shop1', { ...ref(member), task_id: 't_shop1' }),
+  todo('todo_web2', {
+    ...ref(member),
+    task_id: 't_web2',
+    title: '账单页显示年付',
+    shows: 'next',
+    waits_for: {
+      work_id: member.id,
+      place: 'web-app',
+      task_id: 't_web1',
+      title: '会员页加上年付价格',
+    },
+  }),
+  todo('todo_look1', { ...ref(member), task_id: 't_look1', shows: 'finished' }),
+  todo('todo_mail1', { ...ref(member), state: 'next', column: 'next' }),
+  todo('todo_r1', { ...ref(logo), task_id: 't_r1', shows: 'finished' }),
+  todo('todo_r2', {
+    ...ref(logo),
+    task_id: 't_r2',
+    column: 'you',
+    wait: 'test',
+    ready: '打开首页和最近一封通知邮件',
+  }),
+];
+
+type Begin = {
+  works?: WorkList;
+  devices?: ReturnType<typeof keeps>[];
+  url?: string;
+  list?: Category[];
+  more?: Task[];
+};
+async function begin(p: Begin = {}) {
+  await AsyncStorage.setItem('rift.tasklist.page', JSON.stringify('bosses'));
+  const f = await openApp({
+    size: phone,
+    devices: p.devices ?? [keeps('nA', '书房 Mac')],
+    url: p.url,
+    prep: (f) => {
+      f.reply('GET', `${AT}/categories`, p.list ?? [category()]);
+      f.reply('GET', `${AT}/works`, p.works ?? { works: [member, logo] });
+      f.reply('GET', `${AT}/todos?q=&ended=1`, { todos });
+    },
+  });
+  await act(async () => {
+    for (const t of [...tasks, ...(p.more ?? [])])
+      f.emit('nA', { kind: 'task', task: t });
+    f.emit('nA', { kind: 'synced', task_ids: tasks.map((t) => t.id) });
+  });
+  await wait();
+  return f;
+}
+const asked = (f: Awaited<ReturnType<typeof begin>>, method: string) =>
+  (f.client.run.mock.calls as [Route][])
+    .map(([r]) => r)
+    .filter((r) => r.method === method)
+    .map((r) => [r.path.replace(AT, ''), r.body]);
+
+describe('works on the phone', () => {
+  it('stand below the bosses, with what is done in them nowhere else', async () => {
+    await begin();
+    const part = within(screen.getByLabelText('工作'));
+    expect(
+      part.getByRole('button', {
+        name: /^会员能买年付，2 个项目 · 2 个任务在做/,
+      }),
+    ).toBeTruthy();
+    expect(
+      part.getByRole('button', { name: /^首页换新标志，有等你的，.*可以试了/ }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /^小北，网店，没有在做的事/ }),
+    ).toBeTruthy();
+    expect(screen.queryByText('会员页加上年付价格')).toBeNull();
+    // On the board one counts once.
+    expect(
+      screen.getByRole('button', { name: /^任务板，1 件等你，1 件在做/ }),
+    ).toBeTruthy();
+  });
+
+  it('ask nothing of a device that keeps none, and then show nothing', async () => {
+    const f = await begin({ devices: [dev('nA', '书房 Mac', true) as never] });
+    expect(asked(f, 'GET').map(([p]) => p)).not.toContain('/works');
+    expect(screen.queryByLabelText('工作')).toBeNull();
+  });
+
+  it('say why they cannot be read', async () => {
+    await begin({ works: { works: [], broken: '工作的登记读不出来' } });
+    expect(screen.getByText('工作的登记读不出来')).toBeTruthy();
+  });
+
+  it('show their tasks, projects and what was settled in one sheet', async () => {
+    await begin();
+    await fireEvent.press(
+      screen.getByRole('button', { name: /^会员能买年付/ }),
+    );
+    await wait();
+    expect(screen).toHavePathname('/task/nA/t_talk1');
+    expect(screen.getByText(/^小北在管 · 2 个任务在做/)).toBeTruthy();
+    expect(
+      screen.getByPlaceholderText('只聊这个工作：要改什么、先做哪个'),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '工作区' }));
+    expect(screen.getByRole('header', { name: '2 个任务在做' })).toBeTruthy();
+    expect(screen.getByText('先合 shop-api，再合 web-app')).toBeTruthy();
+    // Two projects show, the one that is left by its name.
+    expect(screen.getByRole('button', { name: '设计文档，只看' })).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'web-app，1 个任务在改，1 个在等' }),
+    );
+    expect(screen.getByText(member.places[0].dir)).toBeTruthy();
+    await fireEvent.press(screen.getByText('一次付清，不做分期'));
+    expect(screen.getByText(/你说“一次付清就行，不要分期”/)).toBeTruthy();
+  });
+
+  it('are ended as a whole by one tap', async () => {
+    const f = await begin({ url: '/task/nA/t_talk2' });
+    f.reply('POST', `${AT}/works/${logo.id}/end`, {
+      ...logo,
+      version: 13,
+      ended_at: '2027-01-01T09:00:00Z',
+      stand: { column: 'ended', done: 2 },
+    });
+    await fireEvent.press(
+      screen.getByRole('button', { name: '工作区，可以试了' }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: '没问题' }));
+    await wait();
+    expect(asked(f, 'POST')).toContainEqual([
+      `/works/${logo.id}/end`,
+      { version: 12 },
+    ]);
+  });
+
+  it('are put away only after what would stay was shown', async () => {
+    const f = await begin({ url: '/task/nA/t_talk2' });
+    f.reply('POST', `${AT}/works/${logo.id}/archive`, { work: logo, fates });
+    await fireEvent.press(screen.getByRole('button', { name: '更多操作' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^归档/ }));
+    await wait();
+    expect(asked(f, 'POST')).toEqual([
+      [`/works/${logo.id}/archive`, { version: 12 }],
+    ]);
+    expect(screen.getByText('有 3 处改动没合，留着不删')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', { name: '归档，留下没合的' }),
+    );
+    await wait();
+    expect(asked(f, 'POST').at(-1)).toEqual([
+      `/works/${logo.id}/archive`,
+      { version: 12, confirm: true },
+    ]);
+  });
+
+  it('are given another name as works, not as conversations', async () => {
+    const f = await begin({ url: '/task/nA/t_talk1' });
+    f.reply('PATCH', `${AT}/works/${member.id}`, {
+      ...member,
+      version: 8,
+      title: '按年买会员',
+    });
+    await fireEvent.press(screen.getByRole('button', { name: '更多操作' }));
+    await fireEvent.press(screen.getByRole('button', { name: '重命名' }));
+    await fireEvent.changeText(screen.getByLabelText('工作名称'), '按年买会员');
+    await fireEvent.press(screen.getByRole('button', { name: '保存' }));
+    await wait();
+    expect(asked(f, 'PATCH')).toEqual([
+      [`/works/${member.id}`, { version: 7, title: '按年买会员' }],
+    ]);
+  });
+
+  it('can only be looked at once their boss is given up', async () => {
+    await begin({
+      url: '/task/nA/t_talk2',
+      list: [category({ off: true })],
+    });
+    await fireEvent.press(
+      screen.getByRole('button', { name: '工作区，可以试了' }),
+    );
+    expect(screen.queryByRole('button', { name: '没问题' })).toBeNull();
+    expect(screen.getByRole('button', { name: '归档' })).toBeTruthy();
+  });
+
+  it('are as they were while their device is away', async () => {
+    const f = await begin({ url: '/task/nA/t_talk2' });
+    await f.setDevices([keeps('nA', '书房 Mac', false)]);
+    await fireEvent.press(screen.getByRole('button', { name: '工作区' }));
+    expect(screen.getByText(/离线了，这是它离线前的样子/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '没问题' })).toBeNull();
+  });
+});
+
+describe('a folder one task at a time changes', () => {
+  const held = {
+    work_id: member.id,
+    place: 'web-app',
+    waiting: 1,
+    halfway: true,
+  };
+
+  it('is given to the others when the user says so', async () => {
+    const f = await begin({
+      url: '/task/nA/t_web1',
+      more: [
+        given('t_web1', 'interrupted', member, { holds: held, last_seq: 2 }),
+      ],
+    });
+    f.reply('POST', `${AT}/tasks/t_web1/let-others`, tasks[3]);
+    expect(screen.getByText(/后面有 1 个任务等它/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '让别的先做' }));
+    await wait();
+    expect(asked(f, 'POST')).toContainEqual([
+      '/tasks/t_web1/let-others',
+      undefined,
+    ]);
+  });
+
+  it('is what a message waits for', async () => {
+    await begin({
+      url: '/task/nA/t_web2',
+      more: [
+        given('t_web2', 'idle', member, {
+          last_seq: 2,
+          waits_for: {
+            work_id: member.id,
+            place: 'web-app',
+            task_id: 't_web1',
+            title: '会员页加上年付价格',
+          },
+        }),
+      ],
+    });
+    expect(
+      screen.getByText('在等「会员页加上年付价格」改完 web-app，它一停就发。'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/后面有/)).toBeNull();
+  });
+});

@@ -24,6 +24,8 @@ type Props = {
   queue: Queue;
   // What the task does nothing but wait for meanwhile.
   wait?: TaskWait;
+  // It waits for another task to be done with the folder, which is said above this.
+  held?: boolean;
   disabled: boolean;
   // Each resolves with an error message to show, or null on success.
   onOp(qid: string, op: QueueOp): Promise<string | null>;
@@ -39,7 +41,14 @@ type Shown = {
 
 // QueueList shows the messages riftd holds until the running turn ends; each can be sent into the turn now, and a tap
 // on one offers to edit or withdraw it.
-export function QueueList({ queue, wait, disabled, onOp, onResume }: Props) {
+export function QueueList({
+  queue,
+  wait,
+  held,
+  disabled,
+  onOp,
+  onResume,
+}: Props) {
   const c = usePalette();
   const [shown, setShown] = useState<Shown | null>(null);
   const n = queue.items.length;
@@ -89,11 +98,14 @@ export function QueueList({ queue, wait, disabled, onOp, onResume }: Props) {
                 quotes={splitMessage(q.text).quotes}
               />
             </Text>
-            <TextButton
-              label="现在就说"
-              disabled={disabled}
-              onPress={() => void onOp(q.id, 'steer')}
-            />
+            {/* There is no turn to say it into before the folder is free. */}
+            {!held && (
+              <TextButton
+                label="现在就说"
+                disabled={disabled}
+                onPress={() => void onOp(q.id, 'steer')}
+              />
+            )}
           </View>
         ))}
       </ScrollView>

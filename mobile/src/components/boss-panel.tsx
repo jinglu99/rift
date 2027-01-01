@@ -67,11 +67,11 @@ import { usePalette } from '@/theme/use-palette';
 
 // useBossPanel is what there is to show about a boss beside its conversation, by the rules all clients share (decision
 // 0228).
-function useBossPanel(boss: Boss, fits?: number) {
+function useBossPanel(all: Boss, fits?: number) {
   const store = useTaskStore();
   const { deviceOnline: online, me, seen } = store;
-  const { work, facts } = useWork(boss)!;
-  const { now } = facts;
+  const { work, facts } = useWork(all, 'listed')!;
+  const { now, boss } = facts;
   const talks = panelTalks(boss, {
     online,
     unseen: (t) => isUnseen(t, me, seen),

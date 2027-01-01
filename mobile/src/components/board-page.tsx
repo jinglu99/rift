@@ -49,6 +49,7 @@ import { readLong } from '@shared/settled';
 import { routes } from '@shared/routes';
 import type { Category, TaskWait, Todo, TodoList } from '@shared/types';
 import { boardNotes } from '@shared/outofsight';
+import { asWorks } from '@shared/workview';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
@@ -82,6 +83,7 @@ import { Spinner } from '@/components/spinner';
 import { useWaited, WaitLine, WaitMark, useWaits } from '@/components/waits';
 import { TextButton } from '@/components/text-button';
 import { LongRead } from '@/components/took';
+import { WorkCard, WorkRow } from '@/components/works';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { thingHref } from '@/rift/routes';
@@ -110,10 +112,12 @@ export function BoardPage() {
     devices,
     ended: justEnded,
     putCategories,
+    works,
   } = useTaskStore();
   const ask = useAsk();
   const now = useNow();
-  const all = useMemo(() => things(boards), [boards]);
+  const single = useMemo(() => things(boards), [boards]);
+  const all = useMemo(() => asWorks(single, works.list), [single, works.list]);
   const tabs = tabsOf(all, categories);
   const [tab, setTab] = useState(() => local.getItem(TAB) ?? ALL);
   const at = tabs.some((t) => t.name === tab) ? tab : ALL;
@@ -140,7 +144,11 @@ export function BoardPage() {
   // What takes a place and is no thing on the board.
   const extra = offBoard(hands, boards, deviceName);
   const waits = useWaits();
-  const line: Line = { lined: counted(cols.lined), hands };
+  // Each waits for a place of its own, also those of one work.
+  const line: Line = {
+    lined: counted(columnsOf(single.filter(keep)).lined),
+    hands,
+  };
   const lineSays = useSays(hands);
   const openHand = useOpenHand();
   const machines = ownMachines(devices ?? []);
@@ -189,6 +197,20 @@ export function BoardPage() {
     return <History keep={keep} now={now} onBack={() => setHistory(false)} />;
   const long = readLong(cols.you, deviceOnline);
   const show = (t: Thing) => {
+    if (t.whole) {
+      const where = whereIs({ ...t, device: t.whole.device });
+      return view === 'cards' ? (
+        <WorkCard
+          key={t.key}
+          w={t.whole}
+          where={where}
+          now={now}
+          onGoOn={({ piece }) => piece.thing && act(piece.thing, 'resume')}
+        />
+      ) : (
+        <WorkRow key={t.key} w={t.whole} where={where} />
+      );
+    }
     const col = placeOf(t);
     const cards = view === 'cards' && col !== 'later';
     if (t.off && !t.ended)

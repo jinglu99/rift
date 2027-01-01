@@ -259,7 +259,8 @@ export function Sidebar(props: {
   const shut = (folds: Fold[], on: boolean) =>
     setFolded((f) => saveFolded(window.localStorage, withFolds(f, folds, on)));
   const toggle = (fold: Fold) => shut([fold], !isFolded(folded, fold));
-  const paged = !archived && props.bosses.length > 0;
+  // The works of a boss that was given up are still there to be looked at.
+  const paged = !archived && props.bosses.length + props.works.length > 0;
   const page = paged ? props.page : 'tasks';
   const about = useMemo(() => aboutRows(props.bosses), [props.bosses]);
   const marks = useMemo(

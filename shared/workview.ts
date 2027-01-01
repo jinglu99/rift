@@ -143,7 +143,7 @@ export function standsApart(
 
 // boardsApart are the boards without what belongs to any work.
 export const boardsApart = (boards: Boards): Boards =>
-  Object.values(boards).some((list) => list?.todos.some((t) => t.work))
+  things(boards).some((t) => t.work)
     ? Object.fromEntries(
         Object.entries(boards).map(([d, list]) => [
           d,
@@ -789,7 +789,8 @@ export type CardRow = {
 // to the one that asks, or to the work.
 export type CardAct =
   | { act: 'fine' | 'back' | 'open'; label: string }
-  | { act: 'goOn' | 'see'; label: string; piece: WorkPiece };
+  | { act: 'goOn'; label: string; piece: WorkPiece }
+  | { act: 'see'; label: string; piece: WorkPiece };
 
 export type WorkCard = {
   text: string;

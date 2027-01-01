@@ -1,3 +1,4 @@
+import type { HereWork } from '@shared/workview';
 import { MAX_ATTACHMENTS } from '@shared/attachments';
 import { joinMessage, messageProblem } from '@shared/pasted';
 import { asOfNow, inSentence, labelsOf } from '@shared/projectref';
@@ -58,6 +59,8 @@ type Props = {
   boss?: Boss;
   // Something was put in from elsewhere, by its count: the user goes on writing.
   attend?: number;
+  // The work whose conversation this is: a message can be about what is done in it.
+  whole?: HereWork;
   // The agent is working, so a message becomes an interjection and the stop button shows.
   active: boolean;
   // Why nothing can be sent right now; replaces the placeholder and locks the input.
@@ -91,6 +94,7 @@ export function Composer({
   restore,
   boss,
   attend = 0,
+  whole,
   active,
   blocked,
   firstPending = false,
@@ -104,7 +108,7 @@ export function Composer({
   const [text, setText] = useKept(`draft:${task.key}`, () => '');
   const [pastes, setPastes] = useKept<string[]>(`pastes:${task.key}`, () => []);
   const quoting = useQuotes(task.key);
-  const its = useWork(boss);
+  const its = useWork(boss, whole);
   const theirs = useOffers(boss);
   const labels = labelsOf(quoting.quotes);
   const shown = useTagged(text, labels);

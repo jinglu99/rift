@@ -1,6 +1,14 @@
 import { faceOf } from '@shared/avatar';
 import { ALL, placeOf, taskPlaces, thingKey, things } from '@shared/board';
-import { type Boss, bossesOf, bossNote, bossy, onDevice } from '@shared/bosses';
+import {
+  apart,
+  type Boss,
+  bossesOf,
+  bossNote,
+  bossy,
+  onDevice,
+} from '@shared/bosses';
+import { boardsApart, standsApart } from '@shared/workview';
 import { sentLine, sentRows } from '@shared/bosspanel';
 import { type Report, reportsOf, taskIn } from '@shared/bossreply';
 import {
@@ -114,19 +122,20 @@ export function Face(props: { name?: string; avatar?: Avatar; size: number }) {
 export type ListedBoss = Boss & { shown: BossWork };
 
 // useBossesOn are all bosses with what of their work is to show: that on the one device to show, or all of it
-// (decision 0293).
+// (decision 0293). What is done in works is listed with those.
 export function useBossesOn(only: string | undefined): ListedBoss[] {
   const bosses = useBosses();
-  const { boards, deviceOnline } = useTaskStore();
-  return useMemo(
-    () =>
-      bosses.map((all) => {
-        const b = only === undefined ? all : onDevice(all, only, deviceOnline);
-        const shown = bossWork(b, boards, deviceOnline);
-        return { ...b, waiting: shown.waiting, shown };
-      }),
-    [bosses, only, boards, deviceOnline],
-  );
+  const { boards, deviceOnline, works } = useTaskStore();
+  return useMemo(() => {
+    const own = boardsApart(boards);
+    const elsewhere = standsApart(works.list);
+    return bosses.map((every) => {
+      const all = apart(every, elsewhere, deviceOnline);
+      const b = only === undefined ? all : onDevice(all, only, deviceOnline);
+      const shown = bossWork(b, own, deviceOnline);
+      return { ...b, waiting: shown.waiting, shown };
+    });
+  }, [bosses, only, boards, works.list, deviceOnline]);
 }
 
 // FoldAll shuts the work of all bosses, or opens it once all of it is shut. Projects do not open in the list here

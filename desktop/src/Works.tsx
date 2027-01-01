@@ -1078,7 +1078,7 @@ export function ArchiveWork(props: {
       onConfirm={() => void confirm()}
       onCancel={props.onClose}
     >
-      {told && !told.busy && told.fates.length > 0 && (
+      {told && !told.busy && shown.length + folds.length > 0 && (
         <div className="wk-fates">
           <div>{shown.map(row)}</div>
           {folds.map((f) => (
