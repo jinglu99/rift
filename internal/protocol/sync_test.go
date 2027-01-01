@@ -42,6 +42,7 @@ var protocolTypes = []any{
 	ProbeProviderRequest{}, ProviderModelsResponse{}, ProviderTestResult{},
 	ContextUsage{}, ContextUsageCategory{}, ForkOptions{}, ForkTaskRequest{}, ForkWorktree{}, RewindInfo{}, RewindOptions{}, RewindRequest{},
 	ExtensionSource{}, MCPSummary{}, Extension{}, FoundExtension{}, ExtensionsResponse{}, ScanExtensionsResponse{},
+	Work{}, WorkStand{}, WorkPlace{}, WorkTask{}, WorkRecord{}, WorkDecided{}, WorkRef{}, PlaceWait{}, PlaceHold{}, WorkList{}, ChangeWorkRequest{}, EndWorkRequest{}, ArchiveWorkRequest{}, ArchiveWorkResponse{}, WorkFate{}, WorkNote{}, WorkAsk{}, WorkAskPlace{},
 	ImportExtensionsRequest{}, ImportFromDeviceRequest{}, SetExtensionRequest{}, ExportFile{}, ExtensionExport{},
 }
 

@@ -173,6 +173,11 @@ const (
 	HubClean HubAction = "clean"
 	// HubTell says why the turn that goes on is for the user to hear of (decision 0290).
 	HubTell HubAction = "tell"
+	// HubMakeWork puts a few projects in one work, HubStartInWork has a new task work there, and HubChangeWork changes what is
+	// written of it (decision 0296). A Rift from before refuses them: it would take a field on another call for nothing.
+	HubMakeWork    HubAction = "make_work"
+	HubStartInWork HubAction = "start_in_work"
+	HubChangeWork  HubAction = "change_work"
 )
 
 // AgentHubRequest is a call of such a tool (POST /v1/agent/hub); which fields apply depends on Action.
@@ -248,6 +253,8 @@ type AgentHubRequest struct {
 	// Shown means that the user has read these very words and let them go to a model outside the boss's limit: riftd says
 	// so, never the agent.
 	Shown bool `json:"shown,omitempty"`
+	// Work is what the call wants of a work, or of a task in one.
+	Work *WorkAsk `json:"work,omitempty"`
 }
 
 // NewBoss is a boss an agent makes for the user: what it is called, what it looks after in a line, and which projects.
@@ -348,6 +355,8 @@ type HubCall struct {
 	// Ref is what is done instead of the thing Request is about, when another device than the one that is asked keeps it: as
 	// the device that calls found it, never as an agent wrote it.
 	Ref *TodoRef `json:"ref,omitempty"`
+	// WorksLined are the works for which something still waits in line on the device that calls: they are not done yet.
+	WorksLined []string `json:"works_lined,omitempty"`
 }
 
 // HubAnswer is what came of a HubCall.
@@ -386,6 +395,10 @@ type HubAnswer struct {
 	// Memories answers HubMemory: without their text unless one was asked for by its id. More is how many did not fit.
 	Memories []Memory `json:"memories,omitempty"`
 	More     int      `json:"more,omitempty"`
+	// Work is the one that was made or changed. WaitsFor means that a task could not begin there as another is changing that
+	// folder: it waits for its turn, which is no failure.
+	Work     *Work      `json:"work,omitempty"`
+	WaitsFor *PlaceWait `json:"waits_for,omitempty"`
 }
 
 // ProjectHold is what a boss has to do with a project.

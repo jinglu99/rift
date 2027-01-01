@@ -21,6 +21,8 @@ type TodoQueue struct {
 
 	// Ahead is how many go before it, worked out when it is read.
 	Ahead int `json:"ahead,omitempty"`
+	// WaitsFor is set while it waits for another task to be done with a folder of a work, room or not (decision 0296).
+	WaitsFor *PlaceWait `json:"waits_for,omitempty"`
 }
 
 // QueueMove is what the user does with something in the line.

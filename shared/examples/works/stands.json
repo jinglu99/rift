@@ -1,0 +1,405 @@
+[
+  {
+    "name": "还没有任务",
+    "ended": false,
+    "parts": [],
+    "stand": {
+      "column": "empty"
+    }
+  },
+  {
+    "name": "两个都在做",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "now"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "now"
+      }
+    ],
+    "stand": {
+      "column": "now",
+      "doing": 2
+    }
+  },
+  {
+    "name": "一个好了，一个在做：不叫用户",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "finished"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "now"
+      }
+    ],
+    "stand": {
+      "column": "now",
+      "doing": 1,
+      "done": 1
+    }
+  },
+  {
+    "name": "旧版先写了怎么试，另一个还在做：不叫用户",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "you",
+        "wait": "test",
+        "ready": "打开会员页"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "now"
+      }
+    ],
+    "stand": {
+      "column": "now",
+      "doing": 1,
+      "done": 1
+    }
+  },
+  {
+    "name": "一个在等前一个改完",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "now"
+      },
+      {
+        "todo_id": "todo_b",
+        "column": "next"
+      }
+    ],
+    "stand": {
+      "column": "now",
+      "doing": 1,
+      "waiting": 1
+    }
+  },
+  {
+    "name": "一个好了，一个还在排队",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "finished"
+      },
+      {
+        "todo_id": "todo_b",
+        "column": "next"
+      }
+    ],
+    "stand": {
+      "column": "now",
+      "waiting": 1,
+      "done": 1
+    }
+  },
+  {
+    "name": "一个要批准，另一个照常",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "you",
+        "wait": "ask"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "now"
+      }
+    ],
+    "stand": {
+      "column": "you",
+      "wait": "ask",
+      "task_ids": [
+        "t_a"
+      ],
+      "todo_ids": [
+        "todo_a"
+      ],
+      "doing": 1
+    }
+  },
+  {
+    "name": "一个出错，一个要批准：先说要批准的",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "you",
+        "wait": "stopped"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "you",
+        "wait": "ask"
+      }
+    ],
+    "stand": {
+      "column": "you",
+      "wait": "ask",
+      "task_ids": [
+        "t_a",
+        "t_b"
+      ],
+      "todo_ids": [
+        "todo_a",
+        "todo_b"
+      ]
+    }
+  },
+  {
+    "name": "一个出错，一个可以试：先说出错的",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "you",
+        "wait": "stopped"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "you",
+        "wait": "test",
+        "ready": "打开会员页"
+      }
+    ],
+    "stand": {
+      "column": "you",
+      "wait": "stopped",
+      "task_ids": [
+        "t_a"
+      ],
+      "todo_ids": [
+        "todo_a"
+      ],
+      "done": 1
+    }
+  },
+  {
+    "name": "还没开始的那个是重大的，要先批准",
+    "ended": false,
+    "parts": [
+      {
+        "todo_id": "todo_a",
+        "column": "you",
+        "wait": "major"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "now"
+      }
+    ],
+    "stand": {
+      "column": "you",
+      "wait": "major",
+      "todo_ids": [
+        "todo_a"
+      ],
+      "doing": 1
+    }
+  },
+  {
+    "name": "都好了，总管写了怎么试",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "finished"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "you",
+        "wait": "test",
+        "ready": "打开会员页，点“年付”"
+      }
+    ],
+    "stand": {
+      "column": "you",
+      "wait": "test",
+      "ready": "打开会员页，点“年付”",
+      "task_ids": [
+        "t_b"
+      ],
+      "todo_ids": [
+        "todo_b"
+      ],
+      "done": 2
+    }
+  },
+  {
+    "name": "都好了，总管还没检查",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "finished"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "finished"
+      }
+    ],
+    "stand": {
+      "column": "checking",
+      "done": 2
+    }
+  },
+  {
+    "name": "一个不做了，剩下的好了",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "done",
+        "dropped": true
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "you",
+        "wait": "test",
+        "ready": "打开会员页"
+      }
+    ],
+    "stand": {
+      "column": "you",
+      "wait": "test",
+      "ready": "打开会员页",
+      "task_ids": [
+        "t_b"
+      ],
+      "todo_ids": [
+        "todo_b"
+      ],
+      "done": 1
+    }
+  },
+  {
+    "name": "一个暂时不做，另一个在做",
+    "ended": false,
+    "parts": [
+      {
+        "todo_id": "todo_a",
+        "column": "later"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "now"
+      }
+    ],
+    "stand": {
+      "column": "now",
+      "doing": 1
+    }
+  },
+  {
+    "name": "不在任务板上的合并还在做",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "finished"
+      },
+      {
+        "task_id": "t_m",
+        "column": "now"
+      }
+    ],
+    "stand": {
+      "column": "now",
+      "doing": 1,
+      "done": 1
+    }
+  },
+  {
+    "name": "不在任务板上的合并做完了，等总管检查",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "finished"
+      },
+      {
+        "task_id": "t_m",
+        "column": "done"
+      }
+    ],
+    "stand": {
+      "column": "checking",
+      "done": 2
+    }
+  },
+  {
+    "name": "逐件都结束了",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "done"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "done"
+      }
+    ],
+    "stand": {
+      "column": "ended",
+      "done": 2
+    }
+  },
+  {
+    "name": "用户说没问题，后来的合并还在做",
+    "ended": true,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "done"
+      },
+      {
+        "task_id": "t_m",
+        "column": "now"
+      }
+    ],
+    "stand": {
+      "column": "ended",
+      "doing": 1,
+      "done": 1
+    }
+  }
+]

@@ -82,6 +82,8 @@ type Info struct {
 	// HearsCleaned means that it cleans in the background, and shows in its boss's conversation what was cleaned on
 	// another device (decision 0289).
 	HearsCleaned bool `json:"hears_cleaned,omitempty"`
+	// KeepsWorks means that it keeps works, and lets only one task at a time change a folder of one (decision 0296).
+	KeepsWorks bool `json:"keeps_works,omitempty"`
 }
 
 // DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).

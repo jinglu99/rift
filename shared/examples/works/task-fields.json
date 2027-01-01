@@ -1,0 +1,101 @@
+[
+  {
+    "name": "工作的对话",
+    "task": {
+      "id": "t_talk1",
+      "work": {
+        "id": "w_3f1a5c20",
+        "title": "会员能买年付",
+        "talk": true
+      }
+    }
+  },
+  {
+    "name": "正在改 web-app，后面有一个等它",
+    "task": {
+      "id": "t_web1",
+      "work": {
+        "id": "w_3f1a5c20",
+        "title": "会员能买年付",
+        "changes": [
+          "p1"
+        ],
+        "names": [
+          "web-app"
+        ]
+      },
+      "holds": {
+        "work_id": "w_3f1a5c20",
+        "place": "web-app",
+        "waiting": 1
+      }
+    }
+  },
+  {
+    "name": "停在半路占着，用户可以点“让别的先做”",
+    "task": {
+      "id": "t_web1",
+      "work": {
+        "id": "w_3f1a5c20",
+        "title": "会员能买年付",
+        "changes": [
+          "p1"
+        ],
+        "names": [
+          "web-app"
+        ]
+      },
+      "holds": {
+        "work_id": "w_3f1a5c20",
+        "place": "web-app",
+        "waiting": 1,
+        "halfway": true
+      }
+    }
+  },
+  {
+    "name": "用户给做完的任务又发了话，在等别的任务改完",
+    "task": {
+      "id": "t_web0",
+      "work": {
+        "id": "w_3f1a5c20",
+        "title": "会员能买年付",
+        "changes": [
+          "p1"
+        ],
+        "names": [
+          "web-app"
+        ]
+      },
+      "waits_for": {
+        "work_id": "w_3f1a5c20",
+        "place": "web-app",
+        "task_id": "t_web1",
+        "title": "会员页加上年付价格"
+      }
+    }
+  },
+  {
+    "name": "不改项目的",
+    "task": {
+      "id": "t_look1",
+      "work": {
+        "id": "w_3f1a5c20",
+        "title": "会员能买年付"
+      }
+    }
+  },
+  {
+    "name": "从工作里的任务分叉出来的，不算工作的任务，但要等同一个文件夹",
+    "task": {
+      "id": "t_fork1",
+      "waits_for": {
+        "work_id": "w_3f1a5c20",
+        "place": "web-app",
+        "task_id": "t_web1",
+        "title": "会员页加上年付价格",
+        "halfway": true
+      }
+    }
+  }
+]

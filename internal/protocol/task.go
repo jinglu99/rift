@@ -142,6 +142,11 @@ type Task struct {
 	// LineStop is what keeps what waits for this boss from beginning, for the user to be told; it is left out in the boss's
 	// quiet hours (decision 0270).
 	LineStop *QueueStop `json:"line_stop,omitempty"`
+	// Work is the work the task belongs to. WaitsFor is what its messages wait for, and Holds that others wait, or would, for
+	// it (decision 0296). None of them is stored.
+	Work     *WorkRef   `json:"work,omitempty"`
+	WaitsFor *PlaceWait `json:"waits_for,omitempty"`
+	Holds    *PlaceHold `json:"holds,omitempty"`
 }
 
 // WaitKind is what a task waits for; one a client does not know reads like WaitCommand.
@@ -232,6 +237,8 @@ const (
 	EventAsked EventType = "asked"
 	// EventSettled says, in the conversation of a boss, what it just took from the board by the user's words (Settled).
 	EventSettled EventType = "settled"
+	// EventWork says, in the conversation of a boss, what became of a work (Work).
+	EventWork EventType = "work"
 )
 
 // TurnWord says how a turn a boss was woken for reaches the user. Without one, or with one a client does not know, it is
@@ -300,6 +307,8 @@ type Event struct {
 	EnvVars []EnvVarRef `json:"env_vars,omitempty"`
 	// EnvSaves is set on a request to run a command that saves a variable; HasValue means it replaces the value here.
 	EnvSaves []EnvVarRef `json:"env_saves,omitempty"`
+	// Work is set on work.
+	Work *WorkNote `json:"work,omitempty"`
 	// NewProject is what a permission_request would make, and where; the user agrees to just that.
 	NewProject *ProjectPlan `json:"new_project,omitempty"`
 	// Auto is set on a permission_request riftd settles itself: nobody is asked.

@@ -147,6 +147,8 @@ type Todo struct {
 	Begin *TodoBegin `json:"begin,omitempty"`
 	// Place is the project when this device does not have it; Project is empty then.
 	Place *TodoPlace `json:"place,omitempty"`
+	// Work is the work it belongs to, worked out when it is read; clients show those of one work as one (decision 0296).
+	Work *WorkRef `json:"work,omitempty"`
 }
 
 // TodoAsk is how a boss brought something major to the user: its card shows in that conversation too, not only on the

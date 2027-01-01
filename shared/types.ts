@@ -47,7 +47,8 @@ export type EventType =
   | 'memory_saved'
   | 'legacy_memory'
   | 'asked'
-  | 'settled';
+  | 'settled'
+  | 'work';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
@@ -815,6 +816,8 @@ export type Info = {
   merges?: boolean;
   // It cleans in the background, and shows in its boss's conversation what was cleaned on another device.
   hears_cleaned?: boolean;
+  // It keeps works, and lets only one task at a time change a folder of one (decision 0296).
+  keeps_works?: boolean;
   hub?: boolean;
 };
 
@@ -939,6 +942,10 @@ export type Task = {
   cut_off?: CutOff;
   // What keeps what waits for this boss from beginning; missing while the user is not to be disturbed (decision 0270).
   line_stop?: QueueStop;
+  // The work the task belongs to, what its messages wait for, and that others wait, or would, for it (decision 0296).
+  work?: WorkRef;
+  waits_for?: PlaceWait;
+  holds?: PlaceHold;
 };
 
 // The last two are only ever a parent_role: work from another device for a task the user began themselves, and work begun
@@ -1040,6 +1047,9 @@ export type HubAction =
   | 'status'
   | 'ways'
   | 'tell'
+  | 'make_work'
+  | 'start_in_work'
+  | 'change_work'
   | 'ask'
   | 'claim'
   | 'release'
@@ -1111,6 +1121,7 @@ export type AgentHubRequest = {
   asked?: boolean;
   // The user has read these words and let them go outside the boss's limit; for riftd to say.
   shown?: boolean;
+  work?: WorkAsk;
 };
 
 // A boss an agent makes for the user.
@@ -1178,6 +1189,8 @@ export type HubCall = {
   ref?: TodoRef;
   from_device_id?: string;
   extension_id?: string;
+  // The works for which something still waits in line on the device that calls.
+  works_lined?: string[];
 };
 
 export type HubAnswer = {
@@ -1204,6 +1217,9 @@ export type HubAnswer = {
   taken?: string;
   memories?: Memory[];
   more?: number;
+  work?: Work;
+  // A task could not begin as another is changing that folder: it waits for its turn.
+  waits_for?: PlaceWait;
 };
 
 export type ProjectHold = 'main' | 'also' | 'none';
@@ -1800,6 +1816,8 @@ export type Todo = {
   begin?: TodoBegin;
   // Set instead of project when this device does not have that.
   place?: TodoPlace;
+  // The work it belongs to; those of one work show as one (decision 0296).
+  work?: WorkRef;
 };
 
 export type TodoMove = {
@@ -1868,6 +1886,8 @@ export type TodoQueue = {
   device_id?: string;
   asked_at?: string;
   unsure?: boolean;
+  // Another task has yet to be done with a folder of a work that it is to change, room or not (decision 0296).
+  waits_for?: PlaceWait;
 };
 
 export type QueueMove = 'first' | 'up' | 'down' | 'off' | 'on';
@@ -2107,6 +2127,8 @@ export type Event = {
   // permission_request to run a command that saves variables; has_value means it replaces the value here.
   env_saves?: EnvVarRef[];
   // permission_request to make a new project: where it goes, which is what the user agrees to (decision 0261).
+  // Set on work.
+  work?: WorkNote;
   new_project?: ProjectPlan;
   // permission_request riftd settles itself: nobody is asked.
   auto?: boolean;
@@ -3225,4 +3247,208 @@ export type ExtensionExport = {
   description?: string;
   files?: ExportFile[];
   mcp_config?: string;
+};
+
+// A work is a conversation with a boss, the folders of a few projects, and the tasks that are done in them (decision 0296).
+// The device the folders are on keeps it; the boss may live on another one.
+
+// copy is a git worktree of its own, look a link to the project that is only looked at, direct a link to a folder that is
+// no repository and is changed right there.
+export type WorkHow = 'copy' | 'look' | 'direct';
+
+// What is the matter with a folder; empty when nothing is. away: its disk is not connected; gone: it was deleted, and is
+// made again for the next task that needs it unless why says what was lost; lost: its project is not where it was.
+export type WorkPlaceState = '' | 'away' | 'gone' | 'lost';
+
+// Where a work stands as a whole. checking: all tasks are through and the boss has yet to say how to try it; empty: no task
+// yet, or none that is still to be done. Any other value reads like now.
+export type WorkColumn = 'you' | 'now' | 'checking' | 'empty' | 'ended';
+
+export type Work = {
+  id: string;
+  title: string;
+  // That of what the user and the boss change; a change names the one it was made on.
+  version: number;
+  category_id: string;
+  // The conversation with the boss.
+  talk: Asker;
+  created_at: string;
+  // When something last happened in it, which lists go by.
+  active_at: string;
+  // The folder that holds those of the places.
+  root: string;
+  places: WorkPlace[];
+  tasks: WorkTask[];
+  record: WorkRecord;
+  // When the user said that it is right, and when its folders were done away with.
+  ended_at?: string;
+  archived_at?: string;
+  // The folders that are still there although it is archived, and why.
+  left?: WorkFate[];
+  // Worked out when it is read.
+  stand: WorkStand;
+};
+
+export type WorkStand = {
+  column: WorkColumn;
+  // With you: what for, and whom or what to see to; all of them with test.
+  wait?: TodoWait;
+  task_ids?: string[];
+  todo_ids?: string[];
+  // How to try it.
+  ready?: string;
+  // How many of its tasks are at work, have yet to begin, and are through.
+  doing?: number;
+  waiting?: number;
+  done?: number;
+};
+
+export type WorkPlace = {
+  id: string;
+  name: string;
+  how: WorkHow;
+  // The path of the project, and where the work has it: a folder of its own for copy, else a link.
+  project: string;
+  dir: string;
+  branch?: string;
+  base?: string;
+  // When riftd saw that all there is in a copy is in its project; missing while that is not so or not known.
+  merged_at?: string;
+  // Worked out when it is read: what is the matter with the folder, and the task that may change it now.
+  state?: WorkPlaceState;
+  why?: string;
+  task_id?: string;
+};
+
+// One task of a work, or what is to become one. What it is at is for the task and the thing on the board to say.
+export type WorkTask = {
+  // task_id is missing for one that has yet to begin, todo_id for one that is not on the board.
+  task_id?: string;
+  todo_id?: string;
+  title: string;
+  // The places it may change: none, or one by now.
+  changes: string[];
+};
+
+export type WorkRecord = {
+  goal?: string;
+  decided: WorkDecided[];
+  // The places in the order in which they are to be merged into their projects.
+  order: string[];
+};
+
+// Something the user settled: in a line, and in their own words when riftd found those, with where they said so.
+export type WorkDecided = {
+  text: string;
+  at: string;
+  said?: string;
+  task_id?: string;
+  seq?: number;
+};
+
+export type WorkRef = {
+  id: string;
+  title: string;
+  // Set when another device than the one this is read on keeps the work.
+  device_id?: string;
+  // The places it may change, and what those are called.
+  changes?: string[];
+  names?: string[];
+  // Set on the conversation of the work, which is none of its tasks.
+  talk?: boolean;
+};
+
+// What something waits for that is to change a folder another task (task_id) is changing. halfway: that one stopped half
+// way, so nothing goes on before the user sees to it.
+export type PlaceWait = {
+  work_id: string;
+  // The folder by the name of its project.
+  place: string;
+  task_id: string;
+  title: string;
+  halfway?: boolean;
+};
+
+// On a task that keeps others from changing a folder of a work. halfway: the user may let the others go first.
+export type PlaceHold = {
+  work_id: string;
+  place: string;
+  waiting?: number;
+  halfway?: boolean;
+};
+
+export type WorkList = {
+  works: Work[];
+  // Why what was kept of works could not be read; nothing of them can be changed or cleaned up then.
+  broken?: string;
+};
+
+export type ChangeWorkRequest = {
+  version: number;
+  title?: string;
+};
+
+// What the work made is right: all of it is over then.
+export type EndWorkRequest = {
+  version: number;
+};
+
+// Without confirm nothing changes and the answer says what would become of each folder.
+export type ArchiveWorkRequest = {
+  version: number;
+  confirm?: boolean;
+};
+
+// goes: all of it is in the project, it is deleted; stays: some is not, or may not be; link: only the link goes.
+export type WorkFateKind = 'goes' | 'stays' | 'link';
+
+export type WorkFate = {
+  place_id: string;
+  name: string;
+  kind: WorkFateKind;
+  // For one that stays: what would be lost, and where the folder is.
+  why?: string;
+  dir?: string;
+  // The tasks that changed it.
+  task_ids?: string[];
+};
+
+export type ArchiveWorkResponse = {
+  work: Work;
+  fates: WorkFate[];
+  // Why it cannot be archived now.
+  busy?: string;
+};
+
+// What a line in the conversation of a boss says of a work.
+export type WorkNote = {
+  id: string;
+  title: string;
+  did: WorkNoteDid;
+  // The device that keeps the work, when that is another one than where this is read, and the work's conversation.
+  device_id?: string;
+  talk_id?: string;
+};
+
+export type WorkNoteDid = 'made' | 'archived';
+
+// What a boss wants of a work, or a task in it; only the bosses' tools send it.
+export type WorkAsk = {
+  id?: string;
+  title?: string;
+  goal?: string;
+  places?: WorkAskPlace[];
+  change?: string;
+  look?: string;
+  decided?: string[];
+  order?: string[];
+  said?: AskedWords[];
+  talk?: string;
+};
+
+export type WorkAskPlace = {
+  project: string;
+  place?: HubPlace;
+  how: WorkHow;
+  base?: string;
 };

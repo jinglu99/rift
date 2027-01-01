@@ -1,0 +1,85 @@
+{
+  "works": [
+    {
+      "id": "w_1122aabb",
+      "title": "退款页改版",
+      "version": 20,
+      "category_id": "work",
+      "talk": {
+        "task_id": "t_talk1"
+      },
+      "created_at": "2027-01-01T06:02:00Z",
+      "active_at": "2027-01-01T08:20:00Z",
+      "root": "/Users/lin/Rift/worktrees/works/member-3f1a",
+      "places": [
+        {
+          "id": "p1",
+          "name": "web-app",
+          "how": "copy",
+          "project": "/Users/lin/code/web-app",
+          "dir": "/Users/lin/Rift/worktrees/works/member-3f1a/web-app",
+          "branch": "work/3f1a",
+          "base": "origin/dev"
+        },
+        {
+          "id": "p2",
+          "name": "shop-api",
+          "how": "copy",
+          "project": "/Users/lin/code/shop-api",
+          "dir": "/Users/lin/Rift/worktrees/works/member-3f1a/shop-api",
+          "branch": "work/3f1a",
+          "base": "origin/dev",
+          "merged_at": "2026-12-30T12:00:00Z"
+        }
+      ],
+      "tasks": [
+        {
+          "task_id": "t_x1",
+          "todo_id": "todo_x1",
+          "title": "退款页",
+          "changes": [
+            "p1"
+          ]
+        }
+      ],
+      "record": {
+        "goal": "会员页能买一年，一次付清，账单看得懂",
+        "decided": [
+          {
+            "text": "一次付清，不做分期",
+            "at": "2027-01-01T06:03:00Z",
+            "said": "一次付清就行，不要分期",
+            "task_id": "t_boss",
+            "seq": 41
+          },
+          {
+            "text": "价格写每月约多少",
+            "at": "2027-01-01T07:10:00Z"
+          }
+        ],
+        "order": [
+          "p2",
+          "p1"
+        ]
+      },
+      "stand": {
+        "column": "ended",
+        "done": 1
+      },
+      "ended_at": "2026-12-30T10:00:00Z",
+      "archived_at": "2026-12-31T02:00:00Z",
+      "left": [
+        {
+          "place_id": "p1",
+          "name": "web-app",
+          "kind": "stays",
+          "why": "有 3 处改动没合",
+          "dir": "/Users/lin/Rift/worktrees/works/member-3f1a/web-app",
+          "task_ids": [
+            "t_x1"
+          ]
+        }
+      ]
+    }
+  ]
+}

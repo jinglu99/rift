@@ -1,0 +1,12 @@
+{
+  "task_id": "t_boss",
+  "seq": 42,
+  "ts": "2027-01-01T06:02:10Z",
+  "type": "work",
+  "work": {
+    "id": "w_3f1a5c20",
+    "title": "会员能买年付",
+    "did": "made",
+    "talk_id": "t_talk1"
+  }
+}
