@@ -521,7 +521,7 @@ function saysOf(w: HereWork, rows: PieceRow[], boss: WorkBoss): WorkSum {
     case 'ended':
       return {
         title: '已结束',
-        sub: '归档后不再列在这里',
+        sub: '都合进项目后自动归档，也可以现在归档',
         acts: ['archive'],
       };
     case 'empty':

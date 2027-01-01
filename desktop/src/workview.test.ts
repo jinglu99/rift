@@ -225,6 +225,15 @@ describe('works as a client has them', () => {
     expect(w.stand.waiting).toBe(2);
   });
 
+  it('leaves out what is not to be done any more', () => {
+    const w = made([
+      { column: 'now' },
+      { column: 'done', more: { state: 'dropped' } },
+    ]);
+    expect(rows(w).map((r) => r.name)).toEqual(['事0']);
+    expect(sum(w).title).toBe('1 个任务在做');
+  });
+
   it('goes by what its device says while something of it is not here', () => {
     const w = here(logo, {}, []);
     expect(w.stand).toEqual(logo.stand);
@@ -513,6 +522,13 @@ describe('how a work stands', () => {
     expect(shown.map((r) => r.place.id)).toEqual(['p1', 'p2', 'q0']);
     expect(folds.map((f) => f.text)).toEqual(['还有 4 个项目，2 个只看的']);
     expect(foldPlaces(placeRows(w, rows(w)), 2).shown).toHaveLength(2);
+    // The only one left says more by its name.
+    const four = made([{ column: 'now' }], {}, [
+      ...['p1', 'p2', 'p3', 'p4'].map((id) => ({ id })),
+    ]);
+    const all = foldPlaces(placeRows(four, rows(four)));
+    expect(all.shown.map((r) => r.place.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
+    expect(all.folds).toEqual([]);
   });
 
   it('offers to let others go first only while some wait for one that stands still', () => {
