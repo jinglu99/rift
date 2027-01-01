@@ -147,7 +147,10 @@ export const boardsApart = (boards: Boards): Boards =>
     ? Object.fromEntries(
         Object.entries(boards).map(([d, list]) => [
           d,
-          list && { ...list, todos: list.todos.filter((t) => !t.work) },
+          list && {
+            ...list,
+            todos: (list.todos ?? []).filter((t) => !t.work),
+          },
         ]),
       )
     : boards;
