@@ -523,9 +523,11 @@ describe('how a work stands', () => {
     expect(folds.map((f) => f.text)).toEqual(['还有 4 个项目，2 个只看的']);
     expect(foldPlaces(placeRows(w, rows(w)), 2).shown).toHaveLength(2);
     // The only one left says more by its name.
-    const four = made([{ column: 'now' }], {}, [
-      ...['p1', 'p2', 'p3', 'p4'].map((id) => ({ id })),
-    ]);
+    const four = made(
+      [{ column: 'now' }],
+      {},
+      ['p1', 'p2', 'p3', 'p4'].map((id) => ({ id })),
+    );
     const all = foldPlaces(placeRows(four, rows(four)));
     expect(all.shown.map((r) => r.place.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
     expect(all.folds).toEqual([]);
@@ -624,8 +626,8 @@ describe('works on the board', () => {
       '去看看',
     ]);
     expect(one.more).toMatchObject({
-      text: '还有 2 个：',
-      rest: '2 个做好了',
+      text: '还有 2 个',
+      rest: '做好了',
       yours: false,
     });
     expect(one.foot).toBe('工作 · 5 个项目，5 个任务');
@@ -642,7 +644,12 @@ describe('works on the board', () => {
     const card = workCard(w, { online });
     expect(card.text).toBe('5 个项目要你看一下');
     expect(card.acts).toEqual([{ act: 'open', label: '去看看' }]);
-    expect(card.more).toMatchObject({ bad: '2 个出错', yours: true });
+    expect(card.more).toMatchObject({
+      text: '还有 2 个',
+      bad: '出错',
+      rest: '',
+      yours: true,
+    });
   });
 
   it('asks once about all of it when it can be tried', () => {

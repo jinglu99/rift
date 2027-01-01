@@ -20,6 +20,7 @@ import {
 } from '@shared/bosspanel';
 import type { BossRow } from '@shared/bosswork';
 import { workAt, workQuote } from '@shared/workquote';
+import { busyInWorks } from '@shared/workview';
 import { isCut } from '@shared/cutoff';
 import { endedSince } from '@shared/ended';
 import { routes } from '@shared/routes';
@@ -169,7 +170,12 @@ function Parts(props: PanelProps & { has: SheetRoom }) {
   const [allTalks, setAllTalks] = useState(false);
   // What had ended before is with what is over.
   const [before] = useState(ended);
-  const tasks = panelTasks(work, endedSince(ended, before), store.deviceOnline);
+  const tasks = panelTasks(
+    work,
+    endedSince(ended, before),
+    store.deviceOnline,
+    busyInWorks(work, store.works.list),
+  );
   const line: Line = {
     lined: tasks.lined,
     hands: work.hands ? [work.hands] : [],

@@ -10,6 +10,9 @@ import type {
 // The tools with which an agent reaches other tasks.
 const hubTool = (name: string) => `mcp__rift__${name}`;
 export const startTaskTool = hubTool('start_task');
+// The three of a boss for works (decision 0296).
+export const makeWorkTool = hubTool('make_work');
+export const startInWorkTool = hubTool('start_in_work');
 export const changeWaysTool = hubTool('change_my_ways');
 export const askBossTool = hubTool('ask_boss');
 export const answerBossTool = hubTool('answer_boss');
@@ -21,6 +24,12 @@ const hubTools: Record<string, { label: string; asks?: string }> = {
   [hubTool('list_tasks')]: { label: '查看有哪些任务' },
   [hubTool('read_task')]: { label: '了解一个任务的进展' },
   [startTaskTool]: { label: '派出一件事', asks: '想派出一件事' },
+  [makeWorkTool]: { label: '建一个工作', asks: '想建一个工作' },
+  [startInWorkTool]: {
+    label: '在工作里派出一件事',
+    asks: '想在工作里派出一件事',
+  },
+  [hubTool('change_work')]: { label: '更新工作的记录' },
   [hubTool('message_task')]: {
     label: '给另一个任务带话',
     asks: '想给另一个任务带话',
@@ -172,6 +181,21 @@ export function hubDetail(
     ]
       .filter(Boolean)
       .join('\n');
+  if (tool === makeWorkTool) {
+    const named = (how: (h: unknown) => boolean) =>
+      (Array.isArray(input.projects) ? input.projects : [])
+        .filter((p) => how((p as { how?: string }).how))
+        .map((p) => (p as { project?: string }).project)
+        .join('、');
+    return [
+      say('title'),
+      say('goal'),
+      named((h) => h !== 'look') && `要改：${named((h) => h !== 'look')}`,
+      named((h) => h === 'look') && `只看：${named((h) => h === 'look')}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
   if (tool === copyTool) {
     const [kind, name = ''] = say('extension').split(/:(.*)/s);
     return [
@@ -217,6 +241,17 @@ export const declineText = (tool = ''): string =>
   betweenBosses(tool)
     ? '再改改'
     : '拒绝并说明…';
+
+// givesWork is whether a call of that tool has a new task do something.
+export const givesWork = (tool: string): boolean =>
+  tool === startTaskTool || tool === startInWorkTool;
+
+// waitingText is a message that waits, for a line of its own: of what a boss gave away what it asks for, without all that
+// Rift tells the agent besides.
+export const waitingText = (q: {
+  text: string;
+  from?: MessageFrom[];
+}): string => (q.from?.length ? q.text.split('\n\n## ')[0] : q.text);
 
 // handedOut is the task a call of start_task made, by its answer.
 export const handedOut = (result: string | undefined): string | undefined =>

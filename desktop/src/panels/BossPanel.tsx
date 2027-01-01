@@ -17,7 +17,9 @@ import { type Ended, endedSince } from '../../../shared/ended';
 import { notTakenBack } from '../../../shared/settled';
 import type { DeviceTask } from '../../../shared/state';
 import type { Event, Todo } from '../../../shared/types';
+import { busyInWorks } from '../../../shared/workview';
 import { OtherTasks } from '../Bosses';
+import { Works } from '../Works';
 import { Waited, WaitIcon } from '../Waits';
 import { Icon } from '../Icon';
 import { type Line, LineMore, lineSays, StopCards, useLine } from '../Line';
@@ -100,7 +102,12 @@ export function BossPanel(props: {
   const split = useSplit(boss.talks.length);
   // What had ended before is with what is over.
   const [before] = useState(side.ended);
-  const tasks = panelTasks(work, endedSince(side.ended, before), online);
+  const tasks = panelTasks(
+    work,
+    endedSince(side.ended, before),
+    online,
+    busyInWorks(work, useContext(Works).works),
+  );
   const talks = panelTalks(boss, {
     online,
     unseen: side.unseen,

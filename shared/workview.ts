@@ -7,7 +7,7 @@ import {
   waitsFor,
 } from './board';
 import type { DeviceCategories } from './bosses';
-import { moreText } from './bosswork';
+import { type BossWork, moreText } from './bosswork';
 import { ownMachines } from './devices';
 import type { SeenWorks } from './lastworks';
 import { type DeviceTask, taskKey } from './state';
@@ -140,6 +140,12 @@ export function standsApart(
   const has = inWorks(works);
   return (t) => !!t.work || has(t);
 }
+
+// busyInWorks is how much of what a boss has at work is done in works.
+export const busyInWorks = (w: BossWork, works: HereWork[]): number => {
+  const has = inWorks(works);
+  return (w.hands?.busy ?? []).filter((x) => has({ id: x.task_id })).length;
+};
 
 // boardsApart are the boards without what belongs to any work.
 export const boardsApart = (boards: Boards): Boards =>
@@ -923,9 +929,13 @@ export function workCard(w: HereWork, p: { online: Online }): WorkCard {
     ...(left.length
       ? {
           more: {
-            text: `还有 ${left.length} 个：`,
-            bad: bad ? `${bad} 个出错` : '',
-            rest: words.join('，'),
+            text: `还有 ${left.length} 个${(bad ? 1 : 0) + words.length > 1 ? '：' : ''}`,
+            bad: bad ? (words.length ? `${bad} 个出错` : '出错') : '',
+            // All of one kind: the number is said already.
+            rest:
+              !bad && words.length === 1
+                ? `${words[0]}`.replace(/^\d+ 个/, '')
+                : words.join('，'),
             yours: bad + ask > 0,
           },
         }

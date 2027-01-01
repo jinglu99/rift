@@ -1,3 +1,4 @@
+import { waitingText } from '@shared/hub';
 import {
   joinMessage,
   messageLine,
@@ -90,7 +91,7 @@ export function QueueList({
               {i === 0 ? `排队 ${n} 条：` : ''}
               <TagWords
                 text={[
-                  messageLine(q.text),
+                  messageLine(waitingText(q)),
                   ...(q.attachments ?? []).map((a) => a.name),
                 ]
                   .filter(Boolean)

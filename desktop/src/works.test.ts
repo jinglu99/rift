@@ -1,10 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import {
+  hubDetail,
+  hubToolLabel,
+  makeWorkTool,
+  startInWorkTool,
+  waitingText,
+} from '../../shared/hub';
 import type { Notice } from '../../shared/notice';
 import { routes } from '../../shared/routes';
 import { EventCursor } from '../../shared/sse';
 import { conversation, initialState, reduce } from '../../shared/state';
-import type { Event, WorkStand } from '../../shared/types';
+import type { Event, MessageFrom, WorkStand } from '../../shared/types';
 import { standOf, type WorkPart } from '../../shared/works';
 
 const cases = JSON.parse(
@@ -70,5 +77,47 @@ describe('what a device says of its works', () => {
     expect(routes.letOthers('d1', 't_1').path).toBe(
       '/v1/devices/d1/v1/tasks/t_1/let-others',
     );
+  });
+});
+
+describe('what a boss does with works', () => {
+  const call = (seq: number, tool: string, input: object, result: string) =>
+    [
+      { type: 'tool_call', seq, tool, input, tool_use_id: `u${seq}` },
+      {
+        type: 'tool_result',
+        seq: seq + 1,
+        tool_use_id: `u${seq}`,
+        text: result,
+      },
+    ] as unknown as Event[];
+
+  it('is told in words, and what it gives away there as anywhere', () => {
+    const made = conversation([
+      ...call(1, startInWorkTool, {}, '已派出：t_0a1b「会员页」。'),
+      { type: 'turn_done', seq: 3 } as Event,
+    ]);
+    expect(made.at(-1)).toMatchObject({ kind: 'handed', ids: ['t_0a1b'] });
+    for (const t of [makeWorkTool, startInWorkTool, 'mcp__rift__change_work'])
+      expect(hubToolLabel(t)).toMatch(/工作/);
+    expect(
+      hubDetail(makeWorkTool, {
+        title: '会员能买年付',
+        goal: '能买一年',
+        projects: [
+          { project: 'web-app', how: 'copy' },
+          { project: '设计文档', how: 'look' },
+        ],
+      }),
+    ).toBe('会员能买年付\n\n能买一年\n\n要改：web-app\n\n只看：设计文档');
+  });
+
+  it('shows of what waits only what it asks for', () => {
+    const text =
+      '账单页加年付\n\n## 这件事在工作「会员能买年付」里\n- 要做成：x';
+    const from = [{ task_id: 't_talk1', title: '小北' }] as MessageFrom[];
+    expect(waitingText({ text, from })).toBe('账单页加年付');
+    // What the user wrote is theirs.
+    expect(waitingText({ text })).toBe(text);
   });
 });

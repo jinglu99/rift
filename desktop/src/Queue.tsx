@@ -8,6 +8,7 @@ import {
   splitMessage,
 } from '../../shared/pasted';
 import type { Queue } from '../../shared/state';
+import { waitingText } from '../../shared/hub';
 import { Icon } from './Icon';
 import { PastedStrip } from './Pasted';
 import { type Home, QuoteStrip } from './Quotes';
@@ -158,7 +159,7 @@ export function QueueList(props: {
             <span className="qn tnum">{i + 1}</span>
             <span className="qt grow" title={plainMessage(q.text)}>
               <Words
-                text={messageLine(q.text)}
+                text={messageLine(waitingText(q))}
                 labels={labelsOf(splitMessage(q.text).quotes)}
               />
               {q.attachments && q.attachments.length > 0 && (

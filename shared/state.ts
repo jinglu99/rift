@@ -6,6 +6,7 @@ import {
   askBossTool,
   betweenBosses,
   createProjectTool,
+  givesWork,
   handedOut,
   hubDetail,
   hubToolAsks,
@@ -14,7 +15,6 @@ import {
   itsTurn,
   linedUp,
   planText,
-  startTaskTool,
 } from './hub';
 import { memoryToolLabel } from './memory';
 import type { Connection, DeviceNotice } from './notice';
@@ -980,9 +980,9 @@ export function conversation(events: Event[]): Block[] {
           break;
         c.result = e.text ?? '';
         c.isError = e.is_error;
-        const made = c.tool === startTaskTool && handedOut(c.result);
+        const made = givesWork(c.tool) && handedOut(c.result);
         if (made) handed.push(made);
-        const waits = c.tool === startTaskTool && linedUp(c.result);
+        const waits = givesWork(c.tool) && linedUp(c.result);
         if (waits) {
           // Written again, it is still one thing in one place.
           if (!handed.includes(waits.id)) handed.push(waits.id);
@@ -1207,7 +1207,7 @@ const stepKinds: [(tool: string) => boolean, (n: number) => string][] = [
   [(t) => t === 'Write', (n) => `写入 ${n} 个文件`],
   [(t) => t === 'WebFetch' || t === 'WebSearch', (n) => `访问 ${n} 次网页`],
   [(t) => t === 'Skill', (n) => `使用 ${n} 个技能`],
-  [(t) => t === startTaskTool, (n) => `派出 ${n} 件事`],
+  [givesWork, (n) => `派出 ${n} 件事`],
   [(t) => t === createProjectTool, (n) => `新建项目 ${n} 次`],
   [isHubTool, (n) => `和其他任务沟通 ${n} 次`],
 ];

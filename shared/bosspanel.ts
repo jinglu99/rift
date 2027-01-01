@@ -214,6 +214,8 @@ export function panelTasks(
   w: BossWork,
   here: Ended = {},
   online: (device: string) => boolean = () => true,
+  // How much of what goes on is done in works, which are listed by themselves.
+  elsewhere = 0,
 ): {
   open: BossRow[];
   // What of that the user has read long ago, which shows in one line (readLong).
@@ -241,7 +243,7 @@ export function panelTasks(
   const queued = counted(lined).length;
   const counts = hands && (hands.busy.length || queued) ? hands : undefined;
   const going = counts
-    ? `${share(counts)} 在做`
+    ? `${share(counts)} 在做${elsewhere ? `，其中 ${elsewhere} 件在工作里` : ''}`
     : w.running && `${w.running} 件在做`;
   const busy = counts && new Set(counts.busy.map((x) => x.task_id));
   const waiting = all.filter(
