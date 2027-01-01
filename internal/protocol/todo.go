@@ -149,6 +149,9 @@ type Todo struct {
 	Place *TodoPlace `json:"place,omitempty"`
 	// Work is the work it belongs to, worked out when it is read; clients show those of one work as one (decision 0296).
 	Work *WorkRef `json:"work,omitempty"`
+	// WaitsFor is set while its task, which is there already, waits for another to be done with a folder of the work. Shows
+	// has it among what is next then.
+	WaitsFor *PlaceWait `json:"waits_for,omitempty"`
 }
 
 // TodoAsk is how a boss brought something major to the user: its card shows in that conversation too, not only on the

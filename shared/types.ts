@@ -1218,8 +1218,6 @@ export type HubAnswer = {
   memories?: Memory[];
   more?: number;
   work?: Work;
-  // A task could not begin as another is changing that folder: it waits for its turn.
-  waits_for?: PlaceWait;
 };
 
 export type ProjectHold = 'main' | 'also' | 'none';
@@ -1818,6 +1816,8 @@ export type Todo = {
   place?: TodoPlace;
   // The work it belongs to; those of one work show as one (decision 0296).
   work?: WorkRef;
+  // Its task, which is there already, waits for another to be done with a folder of the work; shows is next then.
+  waits_for?: PlaceWait;
 };
 
 export type TodoMove = {
@@ -1886,8 +1886,6 @@ export type TodoQueue = {
   device_id?: string;
   asked_at?: string;
   unsure?: boolean;
-  // Another task has yet to be done with a folder of a work that it is to change, room or not (decision 0296).
-  waits_for?: PlaceWait;
 };
 
 export type QueueMove = 'first' | 'up' | 'down' | 'off' | 'on';

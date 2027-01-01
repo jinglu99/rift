@@ -395,10 +395,8 @@ type HubAnswer struct {
 	// Memories answers HubMemory: without their text unless one was asked for by its id. More is how many did not fit.
 	Memories []Memory `json:"memories,omitempty"`
 	More     int      `json:"more,omitempty"`
-	// Work is the one that was made or changed. WaitsFor means that a task could not begin there as another is changing that
-	// folder: it waits for its turn, which is no failure.
-	Work     *Work      `json:"work,omitempty"`
-	WaitsFor *PlaceWait `json:"waits_for,omitempty"`
+	// Work is the one that was made or changed.
+	Work *Work `json:"work,omitempty"`
 }
 
 // ProjectHold is what a boss has to do with a project.

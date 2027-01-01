@@ -2,43 +2,13 @@
   "id": "todo_web2",
   "title": "账单页显示年付",
   "project": "/Users/lin/code/web-app",
-  "state": "next",
+  "state": "doing",
   "created_at": "2027-01-01T07:00:00Z",
   "updated_at": "2027-01-01T07:00:00Z",
   "version": 1,
   "category_id": "work",
-  "column": "next",
+  "column": "now",
   "shows": "next",
-  "queue": {
-    "at": 1,
-    "queued_at": "2027-01-01T07:00:00Z",
-    "start": {
-      "caller": {
-        "task_id": "t_talk1",
-        "title": "会员能买年付",
-        "role": "boss_chat",
-        "category_id": "work",
-        "agent": "claude-code",
-        "mode": "auto"
-      },
-      "request": {
-        "action": "start_in_work",
-        "text": "账单页把年付显示成一行",
-        "title": "账单页显示年付",
-        "device": "工作「会员能买年付」(w_3f1a5c20 p1)",
-        "work": {
-          "id": "w_3f1a5c20",
-          "change": "p1"
-        }
-      }
-    },
-    "waits_for": {
-      "work_id": "w_3f1a5c20",
-      "place": "web-app",
-      "task_id": "t_web1",
-      "title": "会员页加上年付价格"
-    }
-  },
   "work": {
     "id": "w_3f1a5c20",
     "title": "会员能买年付",
@@ -48,5 +18,12 @@
     "names": [
       "web-app"
     ]
+  },
+  "task_id": "t_web2",
+  "waits_for": {
+    "work_id": "w_3f1a5c20",
+    "place": "web-app",
+    "task_id": "t_web1",
+    "title": "会员页加上年付价格"
   }
 }

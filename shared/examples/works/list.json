@@ -62,13 +62,21 @@
           "title": "账单页显示年付",
           "changes": [
             "p1"
-          ]
+          ],
+          "task_id": "t_web2"
         },
         {
           "task_id": "t_look1",
           "todo_id": "todo_look1",
           "title": "查一下别家怎么卖年付",
           "changes": []
+        },
+        {
+          "todo_id": "todo_mail1",
+          "title": "邮件里的价格也改",
+          "changes": [
+            "p2"
+          ]
         }
       ],
       "record": {
@@ -94,7 +102,7 @@
       "stand": {
         "column": "now",
         "doing": 2,
-        "waiting": 1,
+        "waiting": 2,
         "done": 1
       }
     },

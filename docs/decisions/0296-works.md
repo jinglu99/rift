@@ -66,12 +66,14 @@
 读的时候填在现有数据上的字段：
 
 - `Task.work`、`Todo.work`：属于哪个工作、改哪几份。`talk` 为真的那个任务是工作的对话，不算它的任务。
-- `Task.waits_for`、`Todo.queue.waits_for`：在等谁改完哪个项目；`halfway` 为真时那一个停在半路，用户不管它就不会动。
+- `Task.waits_for`、`Todo.waits_for`：在等谁改完哪个项目；`halfway` 为真时那一个停在半路，用户不管它就不会动。
 - `Task.holds`：它占着哪份、后面有几个在等；`halfway` 为真时才给“让别的先做”。
 - 对话里的 `work` 事件：建好了、归档了（示例 `event-made.json`）。
 - `Work.stand`：整个工作现在算什么。规则两边各写一份（`internal/works/stand.go`、`shared/works.ts`），用同一份 `stands.json` 测。排队没开始的记在总管那台，总管在别的设备上时，界面用 `standOf` 把它们加进去再算。
 
-还没开始的任务在 `Work.tasks` 里没有 `task_id`。总管住在另一台时，保管的那台不知道它们，只在总管那台的任务板上有（`Todo.work`）。
+等文件夹的任务是已经建好的，有 `task_id`，要做的那句话排在它自己的消息队列里，前一个一停就发；任务板上 `shows` 是 `next`（示例 `todo-waiting.json`）。
+
+同时做的满了、还在总管的队里等空位的（0270），在 `Work.tasks` 里没有 `task_id`，只有 `todo_id`。总管住在另一台时，保管的那台不知道它们，只在总管那台的任务板上有（`Todo.work`）。
 
 ## 开工前试的
 
