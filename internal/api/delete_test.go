@@ -324,13 +324,15 @@ func TestEventStreamOutlivesATaskDeletedDuringReplay(t *testing.T) {
 	}
 	// Snapshots and replays go newest first, so the deleted task's turn comes before the other's.
 	kept, doomed := ids[0], ids[1]
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	w := &deletingWriter{ResponseRecorder: httptest.NewRecorder(), delete: func() {
 		if _, err := m.Delete(ctx, doomed, tasks.DeleteOptions{}); err != nil {
 			t.Error(err)
 		}
+		// Only now: on a busy machine the process of the deleted task takes longer to end than the stream is watched.
+		time.AfterFunc(400*time.Millisecond, cancel)
 	}}
-	sctx, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
-	defer cancel()
 	h.ServeHTTP(w, asOwner(httptest.NewRequest("GET", "/v1/events?since="+kept+":0,"+doomed+":0", nil).WithContext(sctx)))
 	got := w.Body.String()
 	if !strings.Contains(got, `"task_id":"`+kept+`"`) || strings.Contains(got, `"task_id":"`+doomed+`"`) {
