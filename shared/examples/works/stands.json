@@ -130,12 +130,8 @@
     "stand": {
       "column": "you",
       "wait": "ask",
-      "task_ids": [
-        "t_a"
-      ],
-      "todo_ids": [
-        "todo_a"
-      ],
+      "task_ids": ["t_a"],
+      "todo_ids": ["todo_a"],
       "doing": 1
     }
   },
@@ -159,14 +155,8 @@
     "stand": {
       "column": "you",
       "wait": "ask",
-      "task_ids": [
-        "t_a",
-        "t_b"
-      ],
-      "todo_ids": [
-        "todo_a",
-        "todo_b"
-      ]
+      "task_ids": ["t_a", "t_b"],
+      "todo_ids": ["todo_a", "todo_b"]
     }
   },
   {
@@ -190,12 +180,8 @@
     "stand": {
       "column": "you",
       "wait": "stopped",
-      "task_ids": [
-        "t_a"
-      ],
-      "todo_ids": [
-        "todo_a"
-      ],
+      "task_ids": ["t_a"],
+      "todo_ids": ["todo_a"],
       "done": 1
     }
   },
@@ -217,9 +203,7 @@
     "stand": {
       "column": "you",
       "wait": "major",
-      "todo_ids": [
-        "todo_a"
-      ],
+      "todo_ids": ["todo_a"],
       "doing": 1
     }
   },
@@ -244,12 +228,8 @@
       "column": "you",
       "wait": "test",
       "ready": "打开会员页，点“年付”",
-      "task_ids": [
-        "t_b"
-      ],
-      "todo_ids": [
-        "todo_b"
-      ],
+      "task_ids": ["t_b"],
+      "todo_ids": ["todo_b"],
       "done": 2
     }
   },
@@ -295,12 +275,8 @@
       "column": "you",
       "wait": "test",
       "ready": "打开会员页",
-      "task_ids": [
-        "t_b"
-      ],
-      "todo_ids": [
-        "todo_b"
-      ],
+      "task_ids": ["t_b"],
+      "todo_ids": ["todo_b"],
       "done": 1
     }
   },

@@ -44,24 +44,18 @@
         "task_id": "t_web1",
         "todo_id": "todo_web1",
         "title": "会员页加上年付价格",
-        "changes": [
-          "p1"
-        ]
+        "changes": ["p1"]
       },
       {
         "task_id": "t_shop1",
         "todo_id": "todo_shop1",
         "title": "下单和扣款支持年付",
-        "changes": [
-          "p2"
-        ]
+        "changes": ["p2"]
       },
       {
         "todo_id": "todo_web2",
         "title": "账单页显示年付",
-        "changes": [
-          "p1"
-        ]
+        "changes": ["p1"]
       },
       {
         "task_id": "t_look1",
@@ -85,10 +79,7 @@
           "at": "2027-01-01T07:10:00Z"
         }
       ],
-      "order": [
-        "p2",
-        "p1"
-      ]
+      "order": ["p2", "p1"]
     },
     "stand": {
       "column": "now",

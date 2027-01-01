@@ -35,17 +35,13 @@
         "task_id": "t_r1",
         "todo_id": "todo_r1",
         "title": "网页换标志",
-        "changes": [
-          "p1"
-        ]
+        "changes": ["p1"]
       },
       {
         "task_id": "t_r2",
         "todo_id": "todo_r2",
         "title": "邮件换标志",
-        "changes": [
-          "p2"
-        ]
+        "changes": ["p2"]
       }
     ],
     "record": {
@@ -63,21 +59,14 @@
           "at": "2027-01-01T07:10:00Z"
         }
       ],
-      "order": [
-        "p2",
-        "p1"
-      ]
+      "order": ["p2", "p1"]
     },
     "stand": {
       "column": "you",
       "wait": "test",
       "ready": "打开首页和最近一封通知邮件，看标志是不是新的",
-      "task_ids": [
-        "t_r2"
-      ],
-      "todo_ids": [
-        "todo_r2"
-      ],
+      "task_ids": ["t_r2"],
+      "todo_ids": ["todo_r2"],
       "done": 2
     }
   },
@@ -93,9 +82,7 @@
       "kind": "stays",
       "why": "有 3 处改动没合",
       "dir": "/Users/lin/Rift/worktrees/works/member-3f1a/web-app",
-      "task_ids": [
-        "t_r1"
-      ]
+      "task_ids": ["t_r1"]
     },
     {
       "place_id": "p3",

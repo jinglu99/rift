@@ -12,12 +12,8 @@
   "work": {
     "id": "w_3f1a5c20",
     "title": "会员能买年付",
-    "changes": [
-      "p1"
-    ],
-    "names": [
-      "web-app"
-    ]
+    "changes": ["p1"],
+    "names": ["web-app"]
   },
   "task_id": "t_web2",
   "waits_for": {

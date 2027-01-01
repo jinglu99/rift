@@ -45,24 +45,18 @@
           "task_id": "t_web1",
           "todo_id": "todo_web1",
           "title": "会员页加上年付价格",
-          "changes": [
-            "p1"
-          ]
+          "changes": ["p1"]
         },
         {
           "task_id": "t_shop1",
           "todo_id": "todo_shop1",
           "title": "下单和扣款支持年付",
-          "changes": [
-            "p2"
-          ]
+          "changes": ["p2"]
         },
         {
           "todo_id": "todo_web2",
           "title": "账单页显示年付",
-          "changes": [
-            "p1"
-          ],
+          "changes": ["p1"],
           "task_id": "t_web2"
         },
         {
@@ -74,9 +68,7 @@
         {
           "todo_id": "todo_mail1",
           "title": "邮件里的价格也改",
-          "changes": [
-            "p2"
-          ]
+          "changes": ["p2"]
         }
       ],
       "record": {
@@ -94,10 +86,7 @@
             "at": "2027-01-01T07:10:00Z"
           }
         ],
-        "order": [
-          "p2",
-          "p1"
-        ]
+        "order": ["p2", "p1"]
       },
       "stand": {
         "column": "now",
@@ -142,17 +131,13 @@
           "task_id": "t_r1",
           "todo_id": "todo_r1",
           "title": "网页换标志",
-          "changes": [
-            "p1"
-          ]
+          "changes": ["p1"]
         },
         {
           "task_id": "t_r2",
           "todo_id": "todo_r2",
           "title": "邮件换标志",
-          "changes": [
-            "p2"
-          ]
+          "changes": ["p2"]
         }
       ],
       "record": {
@@ -170,21 +155,14 @@
             "at": "2027-01-01T07:10:00Z"
           }
         ],
-        "order": [
-          "p2",
-          "p1"
-        ]
+        "order": ["p2", "p1"]
       },
       "stand": {
         "column": "you",
         "wait": "test",
         "ready": "打开首页和最近一封通知邮件，看标志是不是新的",
-        "task_ids": [
-          "t_r2"
-        ],
-        "todo_ids": [
-          "todo_r2"
-        ],
+        "task_ids": ["t_r2"],
+        "todo_ids": ["todo_r2"],
         "done": 2
       }
     },
@@ -226,9 +204,7 @@
           "task_id": "t_far1",
           "todo_id": "todo_far1",
           "title": "按年份分好",
-          "changes": [
-            "p1"
-          ]
+          "changes": ["p1"]
         }
       ],
       "record": {
@@ -238,12 +214,8 @@
       "stand": {
         "column": "you",
         "wait": "stopped",
-        "task_ids": [
-          "t_far1"
-        ],
-        "todo_ids": [
-          "todo_far1"
-        ]
+        "task_ids": ["t_far1"],
+        "todo_ids": ["todo_far1"]
       }
     }
   ]

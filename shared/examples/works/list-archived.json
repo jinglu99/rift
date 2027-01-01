@@ -37,9 +37,7 @@
           "task_id": "t_x1",
           "todo_id": "todo_x1",
           "title": "退款页",
-          "changes": [
-            "p1"
-          ]
+          "changes": ["p1"]
         }
       ],
       "record": {
@@ -57,10 +55,7 @@
             "at": "2027-01-01T07:10:00Z"
           }
         ],
-        "order": [
-          "p2",
-          "p1"
-        ]
+        "order": ["p2", "p1"]
       },
       "stand": {
         "column": "ended",
@@ -75,9 +70,7 @@
           "kind": "stays",
           "why": "有 3 处改动没合",
           "dir": "/Users/lin/Rift/worktrees/works/member-3f1a/web-app",
-          "task_ids": [
-            "t_x1"
-          ]
+          "task_ids": ["t_x1"]
         }
       ]
     }
