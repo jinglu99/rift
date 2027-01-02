@@ -793,6 +793,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 			case <-m.cloneCtx.Done():
 				return
 			case <-tick.C:
+				m.callForgotten(m.cloneCtx)
 				m.followWorks(m.cloneCtx)
 			}
 		}
@@ -1329,6 +1330,7 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	if err != nil {
 		_ = sess.Close()
 		release()
+		m.letPlace(id)
 		return protocol.Task{}, err
 	}
 	t.t = created
@@ -1368,6 +1370,7 @@ func (m *Manager) createWaiting(ctx context.Context, t *task, prompt string, sta
 	}
 	refs, err := m.claimStagingAttachments(ctx, staged, created.ID)
 	if err != nil {
+		m.letPlace(created.ID)
 		return protocol.Task{}, err
 	}
 	t.t, t.waitsPlace = created, true
@@ -1384,8 +1387,8 @@ func (m *Manager) createWaiting(ctx context.Context, t *task, prompt string, sta
 	if w := m.opt.Works.WaitOf(t.t.ID); w != nil {
 		m.pumps.Go(func() { m.sayAgainOf(w.By) })
 	}
-	// The folder may have become free before anyone knew of t.
-	m.pumps.Go(m.takeTurns)
+	// The folder may have become free before anyone knew of t, and those that waited been called then.
+	m.pumps.Go(func() { m.tryTurn(created.ID) })
 	return t.t, nil
 }
 
@@ -1406,6 +1409,7 @@ func (m *Manager) createWithInit(ctx context.Context, t *task, prompt string, st
 	}
 	refs, err := m.claimStagingAttachments(ctx, staged, created.ID)
 	if err != nil {
+		m.letPlace(created.ID)
 		return protocol.Task{}, err
 	}
 	t.t, t.firstPending, t.firstPrompt, t.firstAttachments = created, true, prompt, refs

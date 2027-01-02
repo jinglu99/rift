@@ -348,6 +348,9 @@ func TestNoTwoChangeOnePlaceWhateverHappens(t *testing.T) {
 					if q, err := w.st.Queue(ctx, id); err == nil && len(q) > 0 && !x.paused && x.t.Status == protocol.TaskIdle {
 						t.Errorf("%s is free and has %d messages that nobody sends", id, len(q))
 					}
+					if evs, err := w.st.Events(ctx, id, 0, 0); err == nil && !x.paused && len(find(evs, protocol.EventUserMessage)) == 0 && len(find(evs, protocol.EventForked)) == 0 {
+						t.Errorf("%s was made and never began", id)
+					}
 				})
 			}
 			if c.began < 20 {

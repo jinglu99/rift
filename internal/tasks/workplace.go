@@ -192,7 +192,8 @@ func (m *Manager) takeTurns() {
 		}
 		t, err := m.lock(id)
 		if err != nil {
-			m.opt.Works.Unwait(id)
+			// Not known yet: it is just being made, and looks for its turn itself once it is. One that is deleted is taken from the
+			// list by that.
 			continue
 		}
 		if err := m.takeTurn(context.Background(), t); err != nil {
@@ -200,6 +201,49 @@ func (m *Manager) takeTurns() {
 		}
 		t.mu.Unlock()
 	}
+}
+
+// tryTurn has one task see whether it is its turn.
+func (m *Manager) tryTurn(id string) {
+	t, err := m.lock(id)
+	if err != nil {
+		return
+	}
+	defer t.mu.Unlock()
+	if m.closing.Load() {
+		return
+	}
+	if err := m.takeTurn(context.Background(), t); err != nil {
+		log.Printf("task %s: begin where it waited for a folder: %v", id, err)
+	}
+}
+
+// callForgotten has the tasks of works begin that have something to begin with, wait for nobody and were not called. There
+// should be none: whoever lets go of a folder calls those that wait. Were one missed all the same, nothing else would ever
+// get it going, and nobody could see why it stands still.
+func (m *Manager) callForgotten(ctx context.Context) {
+	if len(m.opt.Works.All()) == 0 {
+		return
+	}
+	for _, id := range m.idsWhere(func(t *task) bool { return m.forgotten(ctx, t) }) {
+		log.Printf("task %s: has something to begin with and was not called", id)
+		m.tryTurn(id)
+	}
+}
+
+// forgotten is whether t, of a work or in a folder of one, would go on by itself and does not. What holds a queue elsewhere
+// holds this one too. Caller holds t.mu.
+func (m *Manager) forgotten(ctx context.Context, t *task) bool {
+	if active(t) || t.paused || t.t.Archived || t.t.CutOff != nil || t.interrupting || t.firstPending || t.scriptCancel != nil ||
+		t.stop != nil && len(t.next) == 0 || t.t.Status != protocol.TaskIdle && len(t.next) == 0 {
+		return false
+	}
+	if !m.inWork(t.t.ID) && !m.opt.Works.Needs(t.t.ID, realOrClean(t.t.Workdir)) || m.opt.Works.WaitOf(t.t.ID) != nil {
+		return false
+	}
+	q, err := m.opt.Store.Queue(ctx, t.t.ID)
+	// After many turns in a row without a word of the user it is for them to have it go on: see wake.
+	return err == nil && len(q) > 0 && (byUser(q[0].From) || t.wakes < maxWakes)
 }
 
 // takeTurn has t, which waited for a folder, go on with what is queued for it. Caller holds t.mu.

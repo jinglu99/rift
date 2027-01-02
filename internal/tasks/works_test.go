@@ -17,6 +17,7 @@ import (
 
 	"rift/internal/policy"
 	"rift/internal/protocol"
+	"rift/internal/store"
 	reg "rift/internal/works"
 )
 
@@ -955,6 +956,83 @@ func TestWhatIsForAWorkWaitsForRoom(t *testing.T) {
 	if out, err := w.call(w.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "好", Project: "api", TodoID: got[1]}); !isUserError(err) || !strings.Contains(err.Error(), "start_in_work") {
 		t.Errorf("%q %v", out, err)
 	}
+}
+
+// The folder may become free after a task found it taken and before anyone knows of that task: who is called then are those
+// known.
+func TestOneThatIsJustBeingMadeIsNotForgotten(t *testing.T) {
+	w := newWorking(t, 8)
+	ctx := context.Background()
+	x := w.make(t, "会员", putIn(protocol.WorkCopy, "app")...)
+	one := w.into(t, x.ID, "app", "一", "好")
+	w.wait(t, one.ID, protocol.TaskIdle)
+	dir := realOrClean(one.Workdir)
+	eventuallyTrue(t, "it is free", func() bool { return w.opt.Works.Holder(dir) == "" })
+	two := one
+	two.ID, two.Title, two.AgentSessionID = "t_"+randHex(12), "二", newUUID()
+	if _, err := w.opt.Works.Change(x.ID, 0, func(y *reg.Work) (bool, error) {
+		y.Tasks = append(y.Tasks, protocol.WorkTask{TaskID: two.ID, Changes: []string{"p1"}})
+		return false, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Held by nobody riftd knows, so that nobody is called but by the test.
+	if w.opt.Works.Take("t_other", dir, false) != nil || w.opt.Works.Take(two.ID, dir, false) == nil {
+		t.Fatal("it does not wait")
+	}
+	w.opt.Works.Release("t_other")
+	w.m.takeTurns()
+	made := &task{t: two, pending: map[string]pendingReq{}}
+	w.m.know(made)
+	if _, err := w.m.createWaiting(ctx, made, "第二件", nil, nil, func(err error) (protocol.Task, error) { return protocol.Task{}, err }); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, "it begins", func() bool { return strings.Contains(w.firstWords(t, two.ID), "第二件") })
+}
+
+// Should one be missed all the same, it is found; what stands still for a reason is left alone.
+func TestWhoWasNotCalledIsFound(t *testing.T) {
+	w := newWorking(t, 8, func(o *Options) { o.LineEvery = 50 * time.Millisecond })
+	ctx := context.Background()
+	x := w.make(t, "会员", putIn(protocol.WorkCopy, "app", "api")...)
+	ids := map[string]string{}
+	for what, in := range map[string]string{"missed": "app", "paused": "api", "stopped": "api", "often": "api"} {
+		y := w.into(t, x.ID, in, what, "好")
+		eventuallyTrue(t, what+" had its turn", func() bool { return w.firstWords(t, y.ID) != "" && w.task(t, y.ID).Status == protocol.TaskIdle })
+		ids[what] = y.ID
+	}
+	ids["of no work"] = w.in(t, w.design, "好").ID
+	for what, id := range ids {
+		var from []protocol.MessageFrom
+		if what == "often" {
+			from = []protocol.MessageFrom{{TaskID: w.boss.ID, Kind: protocol.MessageNote}}
+		}
+		w.lockTask(t, id, func(y *task) {
+			y.paused = what == "paused"
+			if what == "often" {
+				y.wakes = maxWakes
+			}
+			if what == "stopped" {
+				if err := w.m.setStop(ctx, y, &store.Stop{}); err != nil {
+					t.Error(err)
+				}
+			}
+			if _, err := w.st.EnqueueFrom(ctx, id, "q_"+randHex(8), "漏掉的", from); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	told := func(id string) bool { return strings.Contains(fmt.Sprint(w.events(t, id)), "漏掉的") }
+	eventuallyTrue(t, "the one that was missed goes on", func() bool { return told(ids["missed"]) })
+	still(t, "one went on that was held", func() bool {
+		for what, id := range ids {
+			if what != "missed" && told(id) {
+				t.Log(what)
+				return false
+			}
+		}
+		return true
+	})
 }
 
 func TestStoppingOrDroppingWhatWaitsForAPlace(t *testing.T) {
