@@ -43,16 +43,18 @@ export function useWork(
       !all || !of
         ? all
         : of === 'listed'
-          ? apart(all, standsApart(works.list), online)
+          ? apart(all, standsApart(works.list, works.lost), online)
           : within(all, inWorks([of]), online),
-    [all, of, works.list, online],
+    [all, of, works.list, works.lost, online],
   );
   return useMemo(
     () =>
       boss && {
         work: bossWork(
           boss,
-          of === 'listed' ? boardsApart(boards) : boards,
+          of === 'listed'
+            ? boardsApart(boards, standsApart(works.list, works.lost))
+            : boards,
           online,
           ended,
         ),
@@ -66,6 +68,18 @@ export function useWork(
         },
         away: order.filter((d) => !online(d)).map(deviceName),
       },
-    [boss, of, boards, online, ended, deviceName, state.events, now, order],
+    [
+      boss,
+      of,
+      boards,
+      works.list,
+      works.lost,
+      online,
+      ended,
+      deviceName,
+      state.events,
+      now,
+      order,
+    ],
   );
 }

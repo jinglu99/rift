@@ -128,7 +128,10 @@ export function BoardPage() {
   const { ended } = useLocalSearchParams<{ ended?: string }>();
   const [history, setHistory] = useState(!!ended);
   const [adding, setAdding] = useState(false);
-  const { act, dialog, error } = useBoardActs();
+  const { act, dialog, error: notDone } = useBoardActs();
+  // Why something was not done with a work as a whole.
+  const [failed, setFailed] = useState('');
+  const error = failed || notDone;
   const keep = (t: Thing) => at === ALL || kindOf(t, categories) === at;
   // What was ended before the user came here is where it belongs; the rest stays in its place until they leave.
   const [before, setBefore] = useState(justEnded);
@@ -206,6 +209,7 @@ export function BoardPage() {
           where={where}
           now={now}
           onGoOn={({ piece }) => piece.thing && act(piece.thing, 'resume')}
+          onError={setFailed}
         />
       ) : (
         <WorkRow key={t.key} w={t.whole} where={where} />

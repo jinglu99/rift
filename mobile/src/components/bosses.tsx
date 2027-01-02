@@ -127,15 +127,15 @@ export function useBossesOn(only: string | undefined): ListedBoss[] {
   const bosses = useBosses();
   const { boards, deviceOnline, works } = useTaskStore();
   return useMemo(() => {
-    const own = boardsApart(boards);
-    const elsewhere = standsApart(works.list);
+    const elsewhere = standsApart(works.list, works.lost);
+    const own = boardsApart(boards, elsewhere);
     return bosses.map((every) => {
       const all = apart(every, elsewhere, deviceOnline);
       const b = only === undefined ? all : onDevice(all, only, deviceOnline);
       const shown = bossWork(b, own, deviceOnline);
       return { ...b, waiting: shown.waiting, shown };
     });
-  }, [bosses, only, boards, works.list, deviceOnline]);
+  }, [bosses, only, boards, works.list, works.lost, deviceOnline]);
 }
 
 // FoldAll shuts the work of all bosses, or opens it once all of it is shut. Projects do not open in the list here

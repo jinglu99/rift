@@ -245,12 +245,14 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const account = useAccount();
   const me = account?.account?.user_id ?? '';
   const { seen, see, dismiss, changing } = useSeen(user);
+  const { forget: forgetWorks } = works;
   const forgetAll = useCallback(
     (left: string[]) => {
       forget(left);
       forgetBoards(left);
+      forgetWorks(left);
     },
-    [forget, forgetBoards],
+    [forget, forgetBoards, forgetWorks],
   );
   const { names, listed } = useLastSeen({
     user,
@@ -267,6 +269,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     },
     dispatch,
     boards,
+    works: works.seen,
     forget: forgetAll,
   });
   const deviceName = useCallback(

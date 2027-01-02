@@ -12,6 +12,7 @@ import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
 import listed from '../../../shared/examples/works/list.json';
 import preview from '../../../shared/examples/works/archive-preview.json';
+import { RiftError } from '@/rift/client';
 import { dev, task } from '@/test-utils/fixtures';
 import { openApp, wait } from '@/test-utils/open-app';
 import { phone } from '@/test-utils/pages';
@@ -107,7 +108,9 @@ type Begin = {
   url?: string;
   list?: Category[];
   more?: Task[];
+  prep?: (f: Parameters<NonNullable<Opts['prep']>>[0]) => void;
 };
+type Opts = NonNullable<Parameters<typeof openApp>[0]>;
 async function begin(p: Begin = {}) {
   await AsyncStorage.setItem('rift.tasklist.page', JSON.stringify('bosses'));
   const f = await openApp({
@@ -118,12 +121,16 @@ async function begin(p: Begin = {}) {
       f.reply('GET', `${AT}/categories`, p.list ?? [category()]);
       f.reply('GET', `${AT}/works`, p.works ?? { works: [member, logo] });
       f.reply('GET', `${AT}/todos?q=&ended=1`, { todos });
+      p.prep?.(f);
     },
   });
   await act(async () => {
     for (const t of [...tasks, ...(p.more ?? [])])
       f.emit('nA', { kind: 'task', task: t });
-    f.emit('nA', { kind: 'synced', task_ids: tasks.map((t) => t.id) });
+    f.emit('nA', {
+      kind: 'synced',
+      task_ids: [...tasks, ...(p.more ?? [])].map((t) => t.id),
+    });
   });
   await wait();
   return f;
@@ -319,4 +326,251 @@ describe('a folder one task at a time changes', () => {
     ).toBeTruthy();
     expect(screen.queryByText(/后面有/)).toBeNull();
   });
+});
+
+const BT = '/v1/devices/nB/v1';
+// The boss and the conversation are on nB, the work and its tasks on nA.
+const split: Work = {
+  ...logo,
+  talk: { task_id: 't_talk2', device_id: 'nB' },
+};
+const inSplit = [given('t_r1', 'idle', logo), given('t_r2', 'waiting', logo)];
+const splitTodos = [
+  todos[5],
+  todo('todo_r2', {
+    ...ref(logo),
+    task_id: 't_r2',
+    title: '邮件换标志',
+    column: 'you',
+    wait: 'ask',
+  }),
+];
+async function beginSplit(
+  p: {
+    prep?: Begin['prep'];
+    there?: boolean;
+    talk?: Partial<Task>;
+  } = {},
+) {
+  const { there = true } = p;
+  await AsyncStorage.setItem('rift.tasklist.page', JSON.stringify('bosses'));
+  const f = await openApp({
+    size: phone,
+    devices: [keeps('nA', '书房 Mac'), keeps('nB', '客厅电脑', there)],
+    prep: (f) => {
+      for (const at of [AT, BT])
+        f.reply('GET', `${at}/categories`, [category()]);
+      f.reply('GET', `${AT}/works`, { works: [split] });
+      f.reply('GET', `${BT}/works`, { works: [] });
+      f.reply('GET', `${AT}/todos?q=&ended=1`, { todos: splitTodos });
+      f.reply('GET', `${BT}/todos?q=&ended=1`, { todos: [] });
+      p.prep?.(f);
+    },
+  });
+  await act(async () => {
+    for (const t of inSplit) f.emit('nA', { kind: 'task', task: t });
+    f.emit('nA', { kind: 'synced', task_ids: inSplit.map((t) => t.id) });
+    if (!there) return;
+    const own = [
+      boss,
+      {
+        ...talk('t_talk2', logo),
+        ...ref(logo, { talk: true, device_id: 'nA' }),
+        ...p.talk,
+      },
+    ];
+    for (const t of own) f.emit('nB', { kind: 'task', task: t });
+    f.emit('nB', { kind: 'synced', task_ids: own.map((t) => t.id) });
+  });
+  await wait();
+  return f;
+}
+// The page that is not on screen says by its name that something waits there.
+const marked = async () => {
+  await fireEvent.press(screen.getByRole('tab', { name: '任务' }));
+  await fireEvent.press(screen.getByRole('tab', { name: '总管，有等你的' }));
+  await wait();
+};
+const reads = (f: Awaited<ReturnType<typeof beginSplit>>, at: string) =>
+  f.sent(`GET ${at}/works`).length;
+const fails = new RiftError(502, '连不上这台设备');
+
+describe('a work on another device than its boss', () => {
+  it('is read again by itself, and hides nobody who waits until then', async () => {
+    const f = await beginSplit({
+      prep: (f) => f.reply('GET', `${AT}/works`, fails),
+    });
+    // Nothing is known of it: its tasks are below the boss, and the page says that one waits.
+    expect(screen.queryByLabelText('工作')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /^小北，网店，1 件等你/ }),
+    ).toBeTruthy();
+    await marked();
+    const before = reads(f, AT);
+    f.reply('GET', `${AT}/works`, { works: [split] });
+    await wait(6_000);
+    expect(reads(f, AT)).toBe(before + 1);
+    expect(
+      screen.getByRole('button', {
+        name: /^首页换新标志，有等你的，.*1 个等你/,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /^小北，网店，没有在做的事/ }),
+    ).toBeTruthy();
+    // Once it answered it is left alone.
+    await wait(120_000);
+    expect(reads(f, AT)).toBe(before + 1);
+  });
+
+  it('goes by the board where what was read is old', async () => {
+    const f = await beginSplit();
+    f.reply('GET', `${AT}/works`, fails);
+    f.reply('GET', `${AT}/todos?q=&ended=1`, {
+      todos: [
+        splitTodos[0],
+        {
+          ...splitTodos[1],
+          wait: 'stopped',
+          halt: { why: 'error' },
+        },
+      ],
+    });
+    await act(async () => {
+      f.emit('nA', {
+        kind: 'task',
+        task: { ...inSplit[1], status: 'error', last_error: '冲突' },
+      });
+      f.emit('nA', { kind: 'works' });
+      f.emit('nA', { kind: 'todos' });
+    });
+    await wait();
+    expect(
+      screen.getByRole('button', {
+        name: /^首页换新标志，有等你的，.*1 个出错/,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText(/没读到「书房 Mac」上的工作现在怎样/)).toBeTruthy();
+  });
+
+  it('calls the user for what its conversation asks', async () => {
+    await beginSplit({
+      talk: { status: 'waiting' },
+      prep: (f) =>
+        f.reply('GET', `${AT}/todos?q=&ended=1`, {
+          todos: [
+            splitTodos[0],
+            { ...splitTodos[1], column: 'now', wait: undefined },
+          ],
+        }),
+    });
+    expect(
+      screen.getByRole('button', {
+        name: /^首页换新标志，有等你的，.*对话里有一步要你批准/,
+      }),
+    ).toBeTruthy();
+    await marked();
+  });
+
+  it('can be looked at while its conversation is out of reach', async () => {
+    await beginSplit({ there: false });
+    await fireEvent.press(
+      screen.getByRole('button', { name: /^首页换新标志/ }),
+    );
+    expect(
+      screen.getByText('和总管的对话在「客厅电脑」上，它现在离线'),
+    ).toBeTruthy();
+    expect(screen.getByRole('header', { name: '1 个等你' })).toBeTruthy();
+    // What the user says to it has nowhere to go.
+    expect(screen.queryByRole('button', { name: '还有问题' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '去任务板处理' }));
+    await wait();
+    expect(screen).toHavePathname('/thing/nA/todo_r2');
+  });
+
+  it('goes with its device, and is nobody else’s', async () => {
+    const f = await beginSplit();
+    f.client.accessibleDevices.mockResolvedValue([
+      { device_id: 'nB', name: '客厅电脑' },
+    ] as never);
+    await f.setDevices([keeps('nB', '客厅电脑')]);
+    await wait();
+    expect(screen.queryByRole('button', { name: /^首页换新标志/ })).toBeNull();
+  });
+});
+
+describe('a work that changed since it was read', () => {
+  const stale = new RiftError(409, '工作刚刚被改过，请再看一下');
+
+  it('is renamed by the second try, from the same dialog', async () => {
+    const f = await begin();
+    await fireEvent(
+      screen.getByRole('button', { name: /^会员能买年付/ }),
+      'longPress',
+    );
+    await fireEvent.press(screen.getByRole('button', { name: '重命名' }));
+    f.reply('PATCH', `${AT}/works/${member.id}`, stale);
+    const now = { ...member, version: 9 };
+    f.reply('GET', `${AT}/works`, { works: [now, logo] });
+    await fireEvent.changeText(screen.getByLabelText('工作名称'), '按年买会员');
+    await fireEvent.press(screen.getByRole('button', { name: '保存' }));
+    await wait();
+    expect(screen.getByText(stale.message)).toBeTruthy();
+    f.reply('PATCH', `${AT}/works/${member.id}`, { ...now, version: 10 });
+    await fireEvent.press(screen.getByRole('button', { name: '保存' }));
+    await wait();
+    expect(asked(f, 'PATCH').map(([, b]) => b)).toEqual([
+      { version: 7, title: '按年买会员' },
+      { version: 9, title: '按年买会员' },
+    ]);
+  });
+
+  it('says why it was not ended also when there is nothing to end any more', async () => {
+    const f = await begin({ url: '/task/nA/t_talk2' });
+    f.reply('POST', `${AT}/works/${logo.id}/end`, stale);
+    f.reply('GET', `${AT}/todos?q=&ended=1`, {
+      todos: [
+        ...todos.slice(0, 6),
+        todo('todo_r2', { ...ref(logo), task_id: 't_r2' }),
+      ],
+    });
+    await fireEvent.press(
+      screen.getByRole('button', { name: '工作区，可以试了' }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: '没问题' }));
+    await act(async () => f.emit('nA', { kind: 'todos' }));
+    await wait();
+    expect(screen.queryByRole('button', { name: '没问题' })).toBeNull();
+    expect(screen.getByText(stale.message)).toBeTruthy();
+  });
+});
+
+it('puts away what is not on the board and holds its work up', async () => {
+  const f = await begin({
+    url: '/task/nA/t_talk2',
+    more: [
+      given('t_merge', 'error', logo, {
+        title: '合进主线',
+        last_error: '冲突',
+      }),
+    ],
+  });
+  f.reply('POST', `${AT}/tasks/t_merge/archive`, {});
+  await fireEvent.press(
+    screen.getByRole('button', { name: '工作区，1 个出错' }),
+  );
+  await fireEvent.press(screen.getByRole('button', { name: '不要它了' }));
+  await wait();
+  expect(asked(f, 'POST')).toContainEqual([
+    '/tasks/t_merge/archive',
+    { delete_chat_folder: true },
+  ]);
+});
+
+it('has the works of another account nowhere', async () => {
+  const f = await begin();
+  f.reply('GET', `${AT}/works`, { works: [] });
+  await f.login('u2');
+  await wait();
+  expect(screen.queryByRole('button', { name: /^会员能买年付/ })).toBeNull();
 });
