@@ -56,14 +56,6 @@
       "title": "文档 · agent-profiles",
       "page": "history"
     },
-    "home-offline.dc.html": {
-      "x": 1928,
-      "y": 11986,
-      "w": 402,
-      "h": 874,
-      "title": "旧版 · 断线时的首页",
-      "page": "history"
-    },
     "empty.dc.html": {
       "x": 2410,
       "y": 11986,
@@ -88,14 +80,6 @@
       "title": "旧版 · 权限审批",
       "page": "history"
     },
-    "new-task.dc.html": {
-      "x": 964,
-      "y": 14598,
-      "w": 402,
-      "h": 874,
-      "title": "旧版 · 新建任务",
-      "page": "history"
-    },
     "detail-dark.dc.html": {
       "x": 1446,
       "y": 14598,
@@ -118,14 +102,6 @@
       "w": 402,
       "h": 874,
       "title": "旧版 · 计划卡片",
-      "page": "history"
-    },
-    "m-task-rename.dc.html": {
-      "x": 2410,
-      "y": 13292,
-      "w": 402,
-      "h": 874,
-      "title": "旧版 · 长按任务 · 重命名",
       "page": "history"
     },
     "m-think-wait.dc.html": {
@@ -584,14 +560,6 @@
       "title": "添加子网服务器（V1.1）",
       "page": "settings"
     },
-    "d-devices-path.dc.html": {
-      "x": 0,
-      "y": 5000,
-      "w": 1280,
-      "h": 800,
-      "title": "设置 · 我的设备：每台显示“直连 / 中转”，悬停看说明；版本不兼容、身份变了",
-      "page": "history"
-    },
     "d-devices-offline.dc.html": {
       "x": 2720,
       "y": 5300,
@@ -623,14 +591,6 @@
       "h": 800,
       "title": "设置 · 账号：服务端支持的连接方式、中转说明；本机后台服务里的“尝试直连”",
       "page": "settings"
-    },
-    "d-ap-list.dc.html": {
-      "x": 1360,
-      "y": 5000,
-      "w": 1280,
-      "h": 800,
-      "title": "设置 · Agent 配置列表（用不了的写明原因）",
-      "page": "history"
     },
     "pv-list.dc.html": {
       "x": 2720,
@@ -694,14 +654,6 @@
       "w": 1280,
       "h": 900,
       "title": "在借用的设备上编辑（旧的借用方式，已被转发和自动同步密钥取代）",
-      "page": "history"
-    },
-    "home-node.dc.html": {
-      "x": 0,
-      "y": 416,
-      "w": 402,
-      "h": 874,
-      "title": "B · 按设备分组（Shioji 式）",
       "page": "history"
     },
     "pv-edit-textarea.dc.html": {
@@ -1191,14 +1143,6 @@
       "h": 800,
       "title": "左侧栏 · 拖右边线改宽度，⌘B 收起（收起按钮现在在左上角，见「后退和前进」）",
       "page": "desktop"
-    },
-    "d-lay-folded.dc.html": {
-      "x": 1410,
-      "y": 28030,
-      "w": 1280,
-      "h": 800,
-      "title": "旧版 · 左侧栏收起：左上角只有展开和新建",
-      "page": "history"
     },
     "d-lay-panel.dc.html": {
       "x": 1360,
@@ -3791,21 +3735,66 @@
       "h": 867,
       "title": "点进项目：先列自己开的，总管派的收成一行，点开就地展开",
       "page": "mobile"
+    },
+    "works-d-open.dc.html": {
+      "x": 0,
+      "y": 58624,
+      "w": 1280,
+      "h": 960,
+      "title": "打开一个工作：对话、任务、项目和记录；停在半路又有人等时，可以让别的先做",
+      "page": "desktop"
+    },
+    "works-d-try.dc.html": {
+      "x": 1360,
+      "y": 58624,
+      "w": 1280,
+      "h": 960,
+      "title": "全部做好才叫你试，“没问题”一次结束整个工作",
+      "page": "desktop"
+    },
+    "works-d-board.dc.html": {
+      "x": 2720,
+      "y": 58624,
+      "w": 1280,
+      "h": 960,
+      "title": "任务板上一个工作一张卡片，每个项目一行，要你管的在前",
+      "page": "desktop"
+    },
+    "works-d-archive.dc.html": {
+      "x": 4080,
+      "y": 58624,
+      "w": 1280,
+      "h": 960,
+      "title": "归档前先列出每个文件夹会怎样，没合的留着",
+      "page": "desktop"
+    },
+    "works-p-open.dc.html": {
+      "x": 0,
+      "y": 37993,
+      "w": 812,
+      "h": 867,
+      "title": "首页“总管”下面单独一段“工作”；点“工作区”看任务、项目和记录",
+      "page": "mobile"
+    },
+    "works-p-try.dc.html": {
+      "x": 892,
+      "y": 37993,
+      "w": 812,
+      "h": 867,
+      "title": "能试了写明步骤；任务板上一个工作一张卡片",
+      "page": "mobile"
     }
   },
   "order": [
     "doc-pure-chat.dc.html",
     "doc-agent-install.dc.html",
     "doc-agent-profiles.dc.html",
-    "home-offline.dc.html",
     "empty.dc.html",
     "detail.dc.html",
     "approval.dc.html",
-    "new-task.dc.html",
     "detail-dark.dc.html",
     "m-ask.dc.html",
     "m-plan.dc.html",
-    "m-task-rename.dc.html",
     "m-think-wait.dc.html",
     "m-think-live.dc.html",
     "m-think-done.dc.html",
@@ -3863,12 +3852,10 @@
     "d-set-projects-dark.dc.html",
     "d-set-project-dark.dc.html",
     "d-subnet.dc.html",
-    "d-devices-path.dc.html",
     "d-devices-offline.dc.html",
     "d-set-account.dc.html",
     "d-set-users.dc.html",
     "d-settings-server.dc.html",
-    "d-ap-list.dc.html",
     "s-agents-v1.dc.html",
     "pv-list.dc.html",
     "pv-edit-list.dc.html",
@@ -3881,7 +3868,6 @@
     "pv-st-keyheader.dc.html",
     "pv-proxy.dc.html",
     "pv-st-remote.dc.html",
-    "home-node.dc.html",
     "pv-edit-textarea.dc.html",
     "ext-local.dc.html",
     "ext-other.dc.html",
@@ -3945,7 +3931,6 @@
     "d-set-group.dc.html",
     "d-new-worktree-old.dc.html",
     "d-lay-side.dc.html",
-    "d-lay-folded.dc.html",
     "d-lay-panel.dc.html",
     "d-lay-full.dc.html",
     "d-lay-window.dc.html",
@@ -4263,7 +4248,13 @@
     "pages-p-home.dc.html",
     "pages-p-given.dc.html",
     "refer-desktop.dc.html",
-    "refer-phone.dc.html"
+    "refer-phone.dc.html",
+    "works-d-open.dc.html",
+    "works-d-try.dc.html",
+    "works-d-board.dc.html",
+    "works-d-archive.dc.html",
+    "works-p-open.dc.html",
+    "works-p-try.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -5360,6 +5351,24 @@
       "w": 956,
       "h": 940,
       "name": "跟总管说话时打 # 引用项目（决策 0294）",
+      "page": "mobile"
+    },
+    "g-works-d": {
+      "kind": "section",
+      "x": -40,
+      "y": 58584,
+      "w": 5440,
+      "h": 1040,
+      "name": "工作：几个项目、几个任务放在一起做，一起试（决策 0296、0297）",
+      "page": "desktop"
+    },
+    "g-works-m": {
+      "kind": "section",
+      "x": -40,
+      "y": 37953,
+      "w": 1784,
+      "h": 947,
+      "name": "工作：几个项目、几个任务放在一起做，一起试（决策 0296、0297）",
       "page": "mobile"
     }
   },
