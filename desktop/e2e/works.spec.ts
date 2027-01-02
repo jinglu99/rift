@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import {
+  launch,
   launchWeb,
   loginWeb,
   openSettings,
@@ -179,4 +180,41 @@ test('a work is renamed, and a task that stands still half way lets the others g
   await turnTo(page, '任务');
   await turnTo(page, '总管');
   await expect(taskGroup(page, '工作')).toContainText('后改的');
+});
+
+// Only the app can open a folder, and only one that riftd names.
+test('the folder of a work is opened from the app, and one that is gone is said to be', async () => {
+  const rig = await launch({ setup: repo });
+  close = rig.close;
+  const { page, socket } = rig;
+  await openSettings(page, '总管');
+  await page.getByRole('button', { name: '让小北开始工作' }).click();
+  await expect(page.locator('.head .title')).toHaveText('小北');
+  const made = await riftdCall(socket, 'PUT', '/v1/categories/work', {
+    projects: [fs.realpathSync(rig.workdir)],
+  });
+  expect(made.status).toBe(200);
+  await say(
+    page,
+    '[[rift make_work {"title":"会员能买年付","projects":[{"project":"proj","how":"copy"}]}]]',
+  );
+  await page
+    .getByRole('region', { name: '工作：会员能买年付' })
+    .getByRole('button', { name: '打开这个工作' })
+    .click({ timeout: 20_000 });
+  const panel = page.getByRole('tabpanel', { name: '这个工作' });
+  if (!(await panel.isVisible()))
+    await page.getByRole('button', { name: /^右侧栏/ }).click();
+  await panel.getByRole('button', { name: /^proj/ }).click();
+  const open = panel.getByRole('button', { name: '打开文件夹' });
+  const list = (await riftdCall(socket, 'GET', '/v1/works')).data as WorkList;
+  const { dir } = list.works[0].places[0];
+  await expect(panel).toContainText(dir);
+  await open.click();
+  await expect(open).toBeEnabled();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+
+  fs.renameSync(dir, `${dir}-moved`);
+  await open.click();
+  await expect(panel.getByRole('alert')).toContainText('目录已经不在了');
 });
