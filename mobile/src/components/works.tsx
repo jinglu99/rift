@@ -54,7 +54,13 @@ import {
 } from '@shared/workview';
 import { router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { LookMark } from '@/components/boss-panel';
@@ -83,6 +89,10 @@ import { usePalette } from '@/theme/use-palette';
 
 // The phone shows two projects of a work before the rest is behind a line (decision 0296).
 const PLACES = 2;
+// Wide enough for the three characters that stand before what is recorded.
+const NAMES = 50;
+// From this text size on two buttons go below each other.
+const LARGE = 1.3;
 
 // The conversation the user is to write in as soon as it opens, by its key.
 export const WRITE = 'work.write';
@@ -703,6 +713,7 @@ function Piece(props: {
       <View style={styles.settle}>
         <TextButton
           label={settleText[r.settles ?? 'board'].label}
+          quiet
           onPress={() => void onSettle()}
         />
       </View>
@@ -833,6 +844,7 @@ function FolderPath(props: { dir: string; onReview?(): void }) {
 // Recorded is what the work is to come to, what the user settled and in which order it is to be merged.
 function Recorded({ w }: { w: HereWork }) {
   const c = usePalette();
+  const { fontScale } = useWindowDimensions();
   const [all, setAll] = useState(false);
   const { goal } = w.record;
   const { last, before } = decidedOf(w);
@@ -840,7 +852,14 @@ function Recorded({ w }: { w: HereWork }) {
   if (!goal && !order && last.length === 0) return null;
   const part = (name: string, said: ReactNode) => (
     <View style={styles.rec}>
-      <Text style={[styles.recName, { color: c.textTertiary }]}>{name}</Text>
+      <Text
+        style={[
+          styles.recName,
+          { width: NAMES * Math.max(1, fontScale), color: c.textTertiary },
+        ]}
+      >
+        {name}
+      </Text>
       <View style={styles.grow}>{said}</View>
     </View>
   );
@@ -1017,6 +1036,8 @@ export function HeldDock(props: {
   disabled: boolean;
 }) {
   const c = usePalette();
+  const large = useWindowDimensions().fontScale >= LARGE;
+  const wide = large ? undefined : styles.grow;
   const ask = useAsk();
   const { works } = useTaskStore();
   const [busy, setBusy] = useState('');
@@ -1050,11 +1071,11 @@ export function HeldDock(props: {
         >
           {failed[t.key] || keepsText(t)}
         </Text>
-        <View style={styles.pair}>
+        <View testID="held-acts" style={[styles.pair, large && styles.stack]}>
           {!props.own && (
             <Button
               label="去看看"
-              style={styles.grow}
+              style={wide}
               onPress={() => router.push(taskHref(t.device, t.id, 'asked'))}
             />
           )}
@@ -1062,7 +1083,7 @@ export function HeldDock(props: {
             label={LET_OTHERS}
             busy={busy === t.key}
             disabled={props.disabled}
-            style={styles.grow}
+            style={wide}
             onPress={() => {
               setBusy(t.key);
               void ask(routes.letOthers(t.device, t.id)).then((r) => {
@@ -1492,11 +1513,12 @@ const styles = StyleSheet.create({
   settle: { flexDirection: 'row', paddingLeft: 30 - space.md },
   left: { flexDirection: 'row', gap: 10, paddingVertical: space.xs },
   rec: { flexDirection: 'row', gap: space.md, paddingVertical: 4 },
-  recName: { width: 50, fontSize: 14, lineHeight: 21 },
+  recName: { fontSize: 14, lineHeight: 21 },
   recText: { fontSize: 14, lineHeight: 21 },
   dec: { paddingBottom: 4 },
   acts: { gap: space.sm, paddingTop: space.md },
   pair: { flexDirection: 'row', gap: space.sm },
+  stack: { flexDirection: 'column' },
   made: {
     marginVertical: space.xs,
     borderWidth: 1,

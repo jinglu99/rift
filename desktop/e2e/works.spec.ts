@@ -200,11 +200,12 @@ test('works that could not be read are read again, and why one was not ended sta
   await page.reload();
   await turnTo(page, '总管');
   const bosses = taskGroup(page, '总管');
-  await expect(bosses).toContainText('会员页加上年付', { timeout: 20_000 });
+  // There it goes by what it was asked to do.
+  await expect(bosses).toContainText('第一件', { timeout: 20_000 });
   await expect(list).toHaveCount(0);
   await page.unroute(works);
   await expect(row).toBeVisible({ timeout: 30_000 });
-  await expect(bosses).not.toContainText('会员页加上年付');
+  await expect(bosses).not.toContainText('第一件');
 
   await row.click();
   const { todos } = await ask<TodoList>(rig, 'GET', '/v1/todos');

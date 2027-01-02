@@ -9,13 +9,14 @@ import type {
 } from '@shared/types';
 import type { Route } from '@shared/routes';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
+import { StyleSheet } from 'react-native';
 
 import listed from '../../../shared/examples/works/list.json';
 import preview from '../../../shared/examples/works/archive-preview.json';
 import { RiftError } from '@/rift/client';
 import { dev, task } from '@/test-utils/fixtures';
 import { openApp, wait } from '@/test-utils/open-app';
-import { phone } from '@/test-utils/pages';
+import { phone, resize } from '@/test-utils/pages';
 
 beforeEach(() => void jest.useFakeTimers());
 afterEach(() => void jest.useRealTimers());
@@ -421,6 +422,11 @@ describe('a work on another device than its boss', () => {
     // Once it answered it is left alone.
     await wait(120_000);
     expect(reads(f, AT)).toBe(before + 1);
+    // The next time it is asked again as soon as the first.
+    f.reply('GET', `${AT}/works`, fails);
+    await act(async () => f.emit('nA', { kind: 'works' }));
+    await wait(6_000);
+    expect(reads(f, AT)).toBe(before + 3);
   });
 
   it('goes by the board where what was read is old', async () => {
@@ -569,8 +575,30 @@ it('puts away what is not on the board and holds its work up', async () => {
 
 it('has the works of another account nowhere', async () => {
   const f = await begin();
-  f.reply('GET', `${AT}/works`, { works: [] });
+  f.reply('GET', `${AT}/works`, fails);
   await f.login('u2');
   await wait();
   expect(screen.queryByRole('button', { name: /^会员能买年付/ })).toBeNull();
+});
+
+it('leaves room for large text', async () => {
+  const held = {
+    work_id: logo.id,
+    place: 'web-app',
+    waiting: 1,
+    halfway: true,
+  };
+  await begin({
+    url: '/task/nA/t_talk2',
+    more: [given('t_r1', 'waiting', logo, { holds: held })],
+  });
+  const flow = () =>
+    StyleSheet.flatten(screen.getByTestId('held-acts').props.style)
+      .flexDirection;
+  expect(flow()).toBe('row');
+  await resize(phone, 2);
+  expect(flow()).toBe('column');
+  await fireEvent.press(screen.getByRole('button', { name: /^工作区/ }));
+  const name = screen.getByText('要做成');
+  expect(StyleSheet.flatten(name.props.style).width).toBe(100);
 });
