@@ -83,7 +83,8 @@ func TestNobodyBeginsWhereArchivingGoesOn(t *testing.T) {
 	})
 	for _, id := range []string{one.ID, eye.ID, x.Talk.TaskID} {
 		q, err := w.st.Queue(ctx, id)
-		if err != nil || len(q) != 1 || q[0].Text != goesOn {
+		// Its conversation may have had a result waiting already.
+		if err != nil || !slices.ContainsFunc(q, func(x protocol.QueuedMessage) bool { return x.Text == goesOn }) {
 			t.Errorf("what %s was told: %+v %v", id, q, err)
 		}
 	}
