@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -145,20 +146,32 @@ type Store struct {
 	table
 }
 
-// Open reads the works at path. One that cannot be read is kept under another name, and one of a later Rift where it is;
-// until the user has seen to it nothing is written and no folder may be cleaned up.
-func Open(path string) (*Store, error) {
+// What the user can do about a file that cannot be read goes with what is wrong with it. The file is in the data folder.
+const (
+	meanwhile = "弄好之前不能新建或修改工作，也不会清理任何任务的文件夹；里面的东西都还在"
+	putBack   = "想接着用：把它修好，改回 works.json，再重启 Rift。不要了：把它移到别的地方，再重启 Rift，原来的工作就不再列出来，文件夹和分支留在原处"
+)
+
+// Open reads the works at path, and never fails: what has nothing to do with works goes on whatever is the matter with the
+// file. One that cannot be read is kept, under another name if it could be read at all but made no sense; until the user
+// has seen to it nothing is written and no folder may be cleaned up. Broken says so.
+func Open(path string) *Store {
 	s := &Store{path: path, now: time.Now, f: file{Format: format}, table: newTable()}
+	aside := func(name string) string {
+		return "工作的登记读不出来，原来的文件改名留着：" + name + "。" + putBack + "。" + meanwhile
+	}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		// One put aside before is still to be seen to.
 		if old, _ := filepath.Glob(path + ".broken-*"); len(old) > 0 {
-			s.broken = "工作的登记读不出来，原来的文件改名留着（" + filepath.Base(old[len(old)-1]) + "）。处理之前，不能新建工作，也不会清理任何文件夹"
+			s.broken = aside(old[len(old)-1])
 		}
-		return s, nil
+		return s
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read works: %w", err)
+		log.Printf("read works: %v", err)
+		s.broken = "工作的登记打不开：" + path + "。看一下这个文件的权限和磁盘是不是正常，弄好再重启 Rift。" + meanwhile
+		return s
 	}
 	var head struct {
 		Format int `json:"format"`
@@ -166,18 +179,20 @@ func Open(path string) (*Store, error) {
 	var f file
 	switch err := json.Unmarshal(b, &head); {
 	case err == nil && head.Format > format:
-		s.broken = "工作的登记是更新的 Rift 写的，这一版读不全。更新 Rift 之前，不能改工作，也不会清理任何文件夹"
-		return s, nil
+		s.broken = "工作的登记是更新的 Rift 写的，这一版读不全。把这台设备上的 Rift 更新到最新就好。" + meanwhile
+		return s
 	case err != nil, json.Unmarshal(b, &f) != nil, head.Format < 1:
-		aside := path + ".broken-" + s.now().UTC().Format("20060102150405")
-		if err := os.Rename(path, aside); err != nil {
-			return nil, fmt.Errorf("put the works that cannot be read aside: %w", err)
+		to := path + ".broken-" + s.now().UTC().Format("20060102150405")
+		if err := os.Rename(path, to); err != nil {
+			log.Printf("put the works that cannot be read aside: %v", err)
+			s.broken = "工作的登记读不出来：" + path + "。想接着用：把它修好，再重启 Rift。不要了：把它移到别的地方，再重启 Rift，原来的工作就不再列出来，文件夹和分支留在原处。" + meanwhile
+			return s
 		}
-		s.broken = "工作的登记读不出来，原来的文件改名留着（" + filepath.Base(aside) + "）。处理之前，不能新建工作，也不会清理任何文件夹"
-		return s, nil
+		s.broken = aside(to)
+		return s
 	}
 	s.f = f
-	return s, nil
+	return s
 }
 
 // Broken says why what was kept could not be read; empty when it could.

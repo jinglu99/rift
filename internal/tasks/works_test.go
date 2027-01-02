@@ -30,10 +30,7 @@ func worksFile(o Options) string { return filepath.Join(o.DataDir, "works.json")
 
 func openWorks(t *testing.T, o *Options) {
 	t.Helper()
-	var err error
-	if o.Works, err = reg.Open(worksFile(*o)); err != nil {
-		t.Fatal(err)
-	}
+	o.Works = reg.Open(worksFile(*o))
 }
 
 func newWorking(t *testing.T, hands int, change ...func(*Options)) *working {
@@ -1189,5 +1186,39 @@ func TestWhereATaskOffTheBoardStands(t *testing.T) {
 	}
 	if len(cases) < 9 {
 		t.Errorf("only %d examples were read", len(cases))
+	}
+}
+
+// riftd begins whatever is the matter with the file, and says what the user can do.
+func TestWorksThatCannotEvenBeOpened(t *testing.T) {
+	w := newWorking(t, 8)
+	x := w.make(t, "会员", putIn(protocol.WorkCopy, "app")...)
+	one := w.into(t, x.ID, "app", "一", "好")
+	w.wait(t, one.ID, protocol.TaskIdle)
+	path := worksFile(w.opt)
+	// A folder in its place fails to be read for root as well.
+	w.againWith(t, func() {
+		if err := os.Rename(path, path+".mine"); err != nil {
+			t.Fatal(err)
+		}
+		mkdir(t, filepath.Join(path, "in"))
+	})
+	list, err := w.m.Works(context.Background(), true)
+	if err != nil || !strings.Contains(list.Broken, "重启 Rift") || len(list.Works) != 0 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if _, err := w.m.ArchiveWithWorktree(context.Background(), one.ID); err == nil || missing(x.Places[0].Dir) {
+		t.Error("its folder went")
+	}
+	w.againWith(t, func() {
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".mine", path); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if got := w.works(t); len(got) != 1 || got[0].ID != x.ID {
+		t.Errorf("put back as it says: %+v", got)
 	}
 }
