@@ -964,19 +964,17 @@ func TestOneThatIsJustBeingMadeIsNotForgotten(t *testing.T) {
 	w := newWorking(t, 8)
 	ctx := context.Background()
 	x := w.make(t, "会员", putIn(protocol.WorkCopy, "app")...)
-	one := w.into(t, x.ID, "app", "一", "好")
-	w.wait(t, one.ID, protocol.TaskIdle)
-	dir := realOrClean(one.Workdir)
-	eventuallyTrue(t, "it is free", func() bool { return w.opt.Works.Holder(dir) == "" })
-	two := one
-	two.ID, two.Title, two.AgentSessionID = "t_"+randHex(12), "二", newUUID()
+	p := x.Places[0]
+	dir := realOrClean(p.Dir)
+	two := protocol.Task{ID: "t_" + randHex(12), Title: "二", Agent: protocol.AgentClaudeCode, AgentSessionID: newUUID(), PermissionMode: protocol.PermissionAuto,
+		Workdir: p.Dir, WorktreeOf: p.Project, Branch: p.Branch, WorktreeBase: p.Base}
 	if _, err := w.opt.Works.Change(x.ID, 0, func(y *reg.Work) (bool, error) {
 		y.Tasks = append(y.Tasks, protocol.WorkTask{TaskID: two.ID, Changes: []string{"p1"}})
 		return false, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Held by nobody riftd knows, so that nobody is called but by the test.
+	// Held by nobody riftd knows, and nobody was there before: whoever lets go of a folder calls once more a little later.
 	if w.opt.Works.Take("t_other", dir, false) != nil || w.opt.Works.Take(two.ID, dir, false) == nil {
 		t.Fatal("it does not wait")
 	}
