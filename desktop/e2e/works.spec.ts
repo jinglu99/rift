@@ -180,3 +180,59 @@ test('a work is renamed, and a task that stands still half way lets the others g
   await turnTo(page, '总管');
   await expect(taskGroup(page, '工作')).toContainText('后改的');
 });
+
+test('works that could not be read are read again, and why one was not ended stays', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  await begin(rig);
+  const list = taskGroup(page, '工作');
+  const row = list.locator('.item', { hasText: '会员能买年付' });
+  await row.click();
+  const panel = page.getByRole('tabpanel', { name: '这个工作' });
+  const { id } = await work(rig);
+  await say(page, give(id, 'proj', '会员页加上年付', '第一件'));
+  await expect(panel).toContainText('都做好了', { timeout: 40_000 });
+
+  // On the web nothing of them is left after that; what is done in them is below the boss meanwhile.
+  const works = '**/v1/works';
+  await page.route(works, (r) => r.fulfill({ status: 502, body: '{}' }));
+  await page.reload();
+  await turnTo(page, '总管');
+  const bosses = taskGroup(page, '总管');
+  await expect(bosses).toContainText('会员页加上年付', { timeout: 20_000 });
+  await expect(list).toHaveCount(0);
+  await page.unroute(works);
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(bosses).not.toContainText('会员页加上年付');
+
+  await row.click();
+  const { todos } = await ask<TodoList>(rig, 'GET', '/v1/todos');
+  const made = todos.find((t) => t.title === '会员页加上年付')!;
+  await say(
+    page,
+    `[[rift change_todo ${JSON.stringify({ todo_id: made.id, result: '好了', ready: '打开会员页' })}]]`,
+  );
+  const fine = panel.getByRole('button', { name: '没问题' });
+  await expect(fine).toBeVisible({ timeout: 20_000 });
+
+  // Somebody else renames it just before, so what the page names is not how it is any more.
+  const end = '**/works/*/end';
+  await page.route(end, async (r) => {
+    const w = await work(rig);
+    await ask(rig, 'PATCH', `/v1/works/${id}`, {
+      version: w.version,
+      title: '按年买会员',
+    });
+    await r.continue();
+  });
+  await fine.click();
+  const alert = panel.getByRole('alert');
+  await expect(alert).toBeVisible();
+  await expect(page.locator('.head .title')).toHaveText('按年买会员');
+  await expect(alert).toBeVisible();
+  await page.unroute(end);
+  await fine.click();
+  await expect(panel).toContainText('已结束', { timeout: 20_000 });
+  await expect(alert).toHaveCount(0);
+});

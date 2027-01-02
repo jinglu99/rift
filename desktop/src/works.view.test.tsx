@@ -14,6 +14,7 @@ import {
   WorkMade,
   workMenu,
   WorkPanel,
+  WorkPeek,
   Works,
 } from './Works';
 
@@ -68,17 +69,29 @@ const boards = {
   },
 };
 const here = (works: Work[] = [member, logo], live = true) =>
-  worksHere({ seen: { '': { list: { works }, live } }, boards, tasks });
+  worksHere({
+    seen: { '': { list: { works }, live } },
+    boards,
+    tasks,
+    online: () => live,
+  });
 const online = () => true;
 
-const draw = (el: ReactNode, works: HereWork[] = here(), off = false) =>
+const draw = (
+  el: ReactNode,
+  works: HereWork[] = here(),
+  off = false,
+  // Those that are there.
+  on: (device: string) => boolean = online,
+) =>
   renderToStaticMarkup(
     <OtherTasks.Provider
       value={{
         find: (_, id) => tasks.find((t) => t.id === id),
         deviceName: () => '书房 Mac',
-        online,
+        online: on,
         open: () => {},
+        openThing: () => {},
       }}
     >
       <Works.Provider
@@ -90,6 +103,7 @@ const draw = (el: ReactNode, works: HereWork[] = here(), off = false) =>
           review: () => {},
           end: async () => null,
           letOthers: async () => null,
+          putAway: async () => null,
           archive: () => {},
         }}
       >
@@ -256,5 +270,98 @@ describe('what else says something of a work', () => {
       '复制文件夹路径',
     ]);
     expect(labels({ ...w, archived_at: at })).toEqual(['复制文件夹路径']);
+  });
+});
+
+describe('a work whose conversation is out of reach', () => {
+  const [w] = worksHere({
+    seen: {
+      '': {
+        list: {
+          works: [{ ...member, talk: { task_id: 't_talk9', device_id: 'd2' } }],
+        },
+        live: true,
+      },
+    },
+    boards,
+    tasks,
+    online: (d) => d !== 'd2',
+  });
+
+  it('can be opened all the same', () => {
+    const html = side([w], null);
+    expect(html).not.toContain('disabled');
+    expect(html).not.toContain('不在了');
+    const made = draw(
+      <WorkMade
+        k="1"
+        n={{ id: member.id, title: member.title, did: 'made' }}
+        device=""
+      />,
+      [w],
+    );
+    expect(made).not.toContain('disabled');
+  });
+
+  it('says where that is, and shows the rest', () => {
+    const said = text(
+      draw(<WorkPeek w={w} onClose={() => {}} />, [w], false, (d) => !d),
+    );
+    expect(said).toContain('和总管的对话在「书房 Mac」上，它现在离线');
+    expect(said).toContain('会员页加上年付价格');
+  });
+});
+
+describe('what the user can do about a task of a work', () => {
+  it('is on the board, or to put it away where it is not there', () => {
+    const [w] = worksHere({
+      seen: {
+        '': {
+          list: {
+            works: [
+              {
+                ...member,
+                tasks: [
+                  ...member.tasks,
+                  { task_id: 't_merge', title: '合进主线', changes: [] },
+                ],
+              },
+            ],
+          },
+          live: true,
+        },
+      },
+      boards: {
+        '': {
+          todos: boards[''].todos.map((t) =>
+            t.id === 'todo_web1'
+              ? { ...t, column: 'you' as const, wait: 'stopped' as const }
+              : t,
+          ),
+        },
+      },
+      tasks: [...tasks, task('t_merge', { status: 'error' })],
+      online,
+    });
+    const html = text(panel(w));
+    expect(html.match(/去任务板处理/g)).toHaveLength(1);
+    expect(html.match(/不要它了/g)).toHaveLength(1);
+    expect(text(panel(here()[0]))).not.toContain('去任务板处理');
+  });
+
+  it('draws a way to have a project that a later version brings', () => {
+    const odd = {
+      ...member,
+      places: [{ ...member.places[0], how: 'fork' as never }],
+    };
+    const card = draw(
+      <WorkMade
+        k="1"
+        n={{ id: member.id, title: member.title, did: 'made' }}
+        device=""
+      />,
+      here([odd]),
+    );
+    expect(text(card)).toContain('更新 Rift 才看得懂的用法 fork');
   });
 });

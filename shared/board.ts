@@ -385,6 +385,12 @@ const hadNote = '\n原来的备注：';
 const ownWords = (note = '') =>
   note.startsWith(notBegun) ? (note.split(hadNote)[1] ?? '') : note;
 
+// whyNotBegun is why something did not begin when that was tried.
+export const whyNotBegun = (t: Todo): string | undefined =>
+  t.queue?.stuck ||
+  (t.auto && t.note) ||
+  (t.note?.startsWith(notBegun) ? t.note.split(hadNote)[0] : undefined);
+
 // noteOf is the line under a thing's title.
 export function noteOf(t: Thing, now: Date): string {
   switch (placeOf(t)) {
@@ -399,10 +405,7 @@ export function noteOf(t: Thing, now: Date): string {
       return lineNote(t);
     case 'next':
       if (t.moving) return movingText(t)?.now ?? '';
-      if (t.queue?.stuck) return t.queue.stuck;
-      // It was tried and could not be begun.
-      if (t.auto && t.note) return t.note;
-      if (t.note?.startsWith(notBegun)) return t.note.split(hadNote)[0];
+      if (whyNotBegun(t)) return whyNotBegun(t)!;
       if (t.place) return placeText(t.place);
       return t.approved
         ? '你同意了，可以开始'

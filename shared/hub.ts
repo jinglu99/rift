@@ -246,12 +246,15 @@ export const declineText = (tool = ''): string =>
 export const givesWork = (tool: string): boolean =>
   tool === startTaskTool || tool === startInWorkTool;
 
-// waitingText is a message that waits, for a line of its own: of what a boss gave away what it asks for, without all that
-// Rift tells the agent besides.
+// What riftd puts behind what a boss gives away in a work (internal/tasks/workhub.go).
+const ofWork = '\n\n## 这件事在工作「';
+
+// waitingText is a message that waits, for a line of its own: of what a boss gave away in a work what it asks for, without
+// what Rift tells the agent of that work besides.
 export const waitingText = (q: {
   text: string;
   from?: MessageFrom[];
-}): string => (q.from?.length ? q.text.split('\n\n## ')[0] : q.text);
+}): string => (q.from?.length ? q.text.split(ofWork)[0] : q.text);
 
 // handedOut is the task a call of start_task made, by its answer.
 export const handedOut = (result: string | undefined): string | undefined =>

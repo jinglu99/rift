@@ -17,6 +17,7 @@ import type {
 } from '../../shared/types';
 import {
   archiveText,
+  callsIn,
   decidedOf,
   type FateRow,
   fateRow,
@@ -25,6 +26,7 @@ import {
   foldPlaces,
   heldText,
   type HereWork,
+  howNote,
   howOf,
   keepsOthers,
   keepsText,
@@ -39,10 +41,12 @@ import {
   pieceRows,
   type PlaceRow,
   placeRows,
+  settleText,
   shortOf,
   sidePieces,
   sideWorks,
   stepsIn,
+  talkAway,
   WORK_FIRST,
   WORKS_FIRST,
   workActs,
@@ -70,13 +74,15 @@ export const Works = createContext<{
   bossOf: (w: HereWork) => WorkBoss;
   // Whether a device keeps works; undefined while that is not known.
   keeps: (device: string) => boolean | undefined;
-  // Opens its conversation; write has the user write there at once.
+  // Opens its conversation, or what there is to see of it without; write has the user write there at once.
   open: (w: HereWork, write?: boolean) => void;
   // Opens what was changed by a task, beside its conversation.
   review: (t: DeviceTask) => void;
   // Each resolves with why it was not done, or null.
   end: (w: HereWork) => Promise<string | null>;
   letOthers: (t: DeviceTask) => Promise<string | null>;
+  // Puts a task away that the work is not to wait for any more.
+  putAway: (t: DeviceTask) => Promise<string | null>;
   // Asks what would become of its folders, and then puts it away.
   archive: (w: HereWork) => void;
 }>({
@@ -87,6 +93,7 @@ export const Works = createContext<{
   review: () => {},
   end: async () => null,
   letOthers: async () => null,
+  putAway: async () => null,
   archive: () => {},
 });
 
@@ -175,7 +182,7 @@ export function SideWorks(props: {
   onEdited: () => void;
 }) {
   const { works, notes, selected, now, online, expanded } = props;
-  const { bossOf } = useContext(Works);
+  const { bossOf, open: openWork } = useContext(Works);
   const { openThing } = useContext(OtherTasks);
   if (works.length + notes.length === 0) return null;
   const all = expanded.has('works');
@@ -198,11 +205,8 @@ export function SideWorks(props: {
     return (
       <button
         className={`item${key && key === selected ? ' on' : ''}${w.away ? ' off' : ''}`}
-        title={
-          key ? (w.away ? `${w.title}（设备离线）` : w.title) : '它的对话不在了'
-        }
-        disabled={!key}
-        onClick={() => key && props.onSelect(key)}
+        title={w.away ? `${w.title}（设备离线）` : w.title}
+        onClick={() => (key ? props.onSelect(key) : openWork(w))}
         onContextMenu={(e) => {
           e.preventDefault();
           props.onMenu(w, e.clientX, e.clientY);
@@ -236,14 +240,15 @@ export function SideWorks(props: {
       <div className="boss-under">
         {rows.map((r) => {
           const { task: t, thing } = r.piece;
+          const onBoard = thing && openThing && r.opens === 'thing';
           return (
             <button
               key={r.key}
               className={`item${t?.key === selected ? ' on' : ''}${r.look === 'done' ? ' muted' : ''}`}
               title={r.hint ?? r.name}
-              disabled={!t && !(thing && openThing)}
+              disabled={!t && !onBoard}
               onClick={() =>
-                t ? props.onSelect(t.key) : thing && openThing?.(thing)
+                onBoard ? openThing(thing) : t && props.onSelect(t.key)
               }
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -327,7 +332,7 @@ export function workCall(
   w: HereWork,
   online: (device: string) => boolean,
 ): { text: string; waits: number } | null {
-  return markOfWork(w) === 'you'
+  return callsIn(w)
     ? { text: shortOf(w, pieceRows(w, online)), waits: 1 }
     : null;
 }
@@ -352,8 +357,8 @@ const FoldLine = (props: {
 // WorkPanel is the page beside the conversation of a work: how it stands, its tasks, its projects and what was settled.
 export function WorkPanel(props: {
   w: HereWork;
-  // The user says what is still wrong, in the conversation.
-  onWrite: () => void;
+  // The user says what is still wrong, in the conversation where there is one.
+  onWrite?: () => void;
   // The user goes elsewhere from here.
   onLeave: () => void;
 }) {
@@ -363,10 +368,6 @@ export function WorkPanel(props: {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => {
-    setBusy(false);
-    setError('');
-  }, [w.version, w.stand.column]);
   const flip = (k: string) =>
     setUnfolded((s) => {
       const next = new Set(s);
@@ -397,7 +398,7 @@ export function WorkPanel(props: {
             a === 'fine'
               ? void fine()
               : a === 'back'
-                ? props.onWrite()
+                ? props.onWrite?.()
                 : archive(w)
           }
         >
@@ -529,10 +530,22 @@ function Piece(props: { r: PieceRow; w: HereWork; onLeave: () => void }) {
   const { r } = props;
   const { task, thing } = r.piece;
   const { open, openThing } = useContext(OtherTasks);
+  const { putAway } = useContext(Works);
+  const [failed, setFailed] = useState('');
+  const onBoard = thing && openThing && (() => openThing(thing));
+  const settle =
+    r.settles === 'archive' && task
+      ? () => void putAway(task).then((why) => setFailed(why ?? ''))
+      : r.settles === 'board' && onBoard
+        ? () => {
+            props.onLeave();
+            onBoard();
+          }
+        : undefined;
   const go = () => {
     props.onLeave();
-    if (task) open(task.key, 'asked');
-    else if (thing) openThing?.(thing);
+    if (onBoard && r.opens === 'thing') onBoard();
+    else if (task) open(task.key, 'asked');
   };
   const { note } = r;
   return (
@@ -540,7 +553,7 @@ function Piece(props: { r: PieceRow; w: HereWork; onLeave: () => void }) {
       <button
         className={`wk-ln${note || r.wait ? ' two' : ''}`}
         title={r.hint ?? r.name}
-        disabled={!task && !(thing && openThing)}
+        disabled={!task && !onBoard}
         onClick={go}
       >
         <PieceIcon look={r.look} />
@@ -571,6 +584,18 @@ function Piece(props: { r: PieceRow; w: HereWork; onLeave: () => void }) {
           )}
         </em>
       </button>
+      {r.settles && settle && (
+        <div className="wk-links wk-settle">
+          <button title={settleText[r.settles].hint} onClick={settle}>
+            {settleText[r.settles].label}
+          </button>
+          {failed && (
+            <span className="bad" role="alert">
+              没能归档：{failed}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -624,12 +649,7 @@ function Folder(props: {
           </p>
           {(r.why || r.bad) && <p className="bad">{r.why || r.note}</p>}
           {!r.bad && !looks && (
-            <p>
-              {r.note}
-              {place.how === 'copy'
-                ? '。几个任务共用这一份，一次只有一个在改。'
-                : '。改了马上生效。'}
-            </p>
+            <p>{[r.note, howNote(place)].filter(Boolean).join('。')}</p>
           )}
           <FolderPath
             w={w}
@@ -902,11 +922,7 @@ export function WorkMade(props: {
           looks,
         )}
       <footer>
-        <button
-          className="btn primary"
-          disabled={!w.talkTask}
-          onClick={() => open(w)}
-        >
+        <button className="btn primary" onClick={() => open(w)}>
           打开这个工作
         </button>
       </footer>
@@ -1000,6 +1016,25 @@ export function InWork({ task }: { task: { work?: WorkRef } }) {
         <span>{w.title}</span>
       </button>
     )
+  );
+}
+
+// WorkPeek is all there is to see and do of a work while its conversation is out of reach.
+export function WorkPeek({ w, onClose }: { w: HereWork; onClose: () => void }) {
+  const { deviceName, online } = useContext(OtherTasks);
+  return (
+    <ConfirmDialog
+      title={w.title}
+      body={`${talkAway(w, { deviceName, online })}。工作本身还能看。`}
+      confirmLabel="关闭"
+      only
+      onConfirm={onClose}
+      onCancel={onClose}
+    >
+      <div className="wk-peek">
+        <WorkPanel w={w} onLeave={onClose} />
+      </div>
+    </ConfirmDialog>
   );
 }
 

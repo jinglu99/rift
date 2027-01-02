@@ -11,8 +11,15 @@ import type { Notice } from '../../shared/notice';
 import { routes } from '../../shared/routes';
 import { EventCursor } from '../../shared/sse';
 import { conversation, initialState, reduce } from '../../shared/state';
-import type { Event, MessageFrom, WorkStand } from '../../shared/types';
-import { standOf, type WorkPart } from '../../shared/works';
+import type {
+  Event,
+  MessageFrom,
+  Task,
+  TodoColumn,
+  TodoWait,
+  WorkStand,
+} from '../../shared/types';
+import { joined, partOfTask, standOf, type WorkPart } from '../../shared/works';
 
 const cases = JSON.parse(
   readFileSync(
@@ -24,6 +31,44 @@ const cases = JSON.parse(
 describe('where a work stands, as riftd has it', () => {
   it.each(cases)('$name', ({ ended, parts, stand }) => {
     expect(standOf(ended, parts)).toEqual(stand);
+  });
+});
+
+const columns = JSON.parse(
+  readFileSync(
+    new URL('../../shared/examples/works/columns.json', import.meta.url),
+    'utf8',
+  ),
+) as { name: string; task: Task; column: TodoColumn; wait?: TodoWait }[];
+
+describe('where a task that is not on the board stands, as riftd has it', () => {
+  it.each(columns)('$name', ({ task, column, wait }) => {
+    expect(partOfTask(task)).toMatchObject({ column, wait });
+  });
+});
+
+describe('two parts of a work that different devices know', () => {
+  it.each<[string, WorkStand, WorkStand, WorkStand]>([
+    [
+      'it goes on with what waits for room',
+      { column: 'you', wait: 'test', ready: '打开首页', done: 2 },
+      { column: 'now', waiting: 1 },
+      { column: 'now', waiting: 1, done: 2 },
+    ],
+    [
+      'what the user has to see to comes first',
+      { column: 'now', doing: 1 },
+      { column: 'you', wait: 'major', todo_ids: ['x'] },
+      { column: 'you', wait: 'major', todo_ids: ['x'], doing: 1 },
+    ],
+    [
+      'of both the more urgent',
+      { column: 'you', wait: 'stopped', task_ids: ['a'] },
+      { column: 'you', wait: 'ask', task_ids: ['b'] },
+      { column: 'you', wait: 'ask', task_ids: ['a', 'b'] },
+    ],
+  ])('%s', (_, a, b, both) => {
+    expect(joined(a, b)).toEqual(both);
   });
 });
 
@@ -119,5 +164,14 @@ describe('what a boss does with works', () => {
     expect(waitingText({ text, from })).toBe('账单页加年付');
     // What the user wrote is theirs.
     expect(waitingText({ text })).toBe(text);
+    // So is any other part of what another task wrote.
+    const parts = '账单页加年付\n\n## 要求\n别动旧的价格';
+    expect(waitingText({ text: parts, from })).toBe(parts);
+    expect(
+      waitingText({
+        text: `${parts}\n\n## 这件事在工作「会员能买年付」里\n- 要做成：x`,
+        from,
+      }),
+    ).toBe(parts);
   });
 });

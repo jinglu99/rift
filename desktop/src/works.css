@@ -19,9 +19,6 @@
 .item.on .wk-flag .aw {
   box-shadow: 0 0 0 2px var(--color-fill);
 }
-.wk-side .item:disabled {
-  color: var(--color-ink-3);
-}
 .wk-boss {
   border: 0;
   font-family: var(--font-sans);
@@ -246,6 +243,28 @@
 .wk-waits button:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+/* It may name a file by its path. */
+.wk-side .empty-hint {
+  overflow-wrap: anywhere;
+}
+.wk-settle {
+  margin: -2px 16px 6px 46px;
+}
+.dialog:has(.wk-peek) {
+  width: min(460px, calc(100vw - 48px));
+}
+.wk-peek {
+  display: flex;
+  max-height: min(480px, 55vh);
+  margin: 12px -20px 0;
+  border-block: 0.5px solid var(--color-separator);
+}
+.wk-peek > .wk {
+  min-width: 0;
+}
+.wk .form-err {
+  margin-top: 8px;
 }
 .wk-how {
   white-space: nowrap;

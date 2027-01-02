@@ -516,6 +516,8 @@ export function BoardPage(props: {
         online={props.online}
         onGoOn={(x) => act(x, 'resume')}
         onOpenTask={props.onOpenTask}
+        onThing={(x) => setPicked(x.key)}
+        onError={setError}
       />
     ) : t.off && !t.ended ? (
       <OffCard
@@ -1130,11 +1132,7 @@ function WorkRow(props: {
   const { w, where } = props;
   const mark = markOfWork(w);
   return (
-    <button
-      className={`bd-row${w.away ? ' off' : ''}`}
-      disabled={!w.talkTask}
-      onClick={props.onOpen}
-    >
+    <button className={`bd-row${w.away ? ' off' : ''}`} onClick={props.onOpen}>
       <span className="ic">
         {mark === 'you' ? (
           <i className="aw" />
@@ -1167,18 +1165,21 @@ function WorkCard(props: {
   // Has what stopped go on.
   onGoOn: (t: Thing) => void;
   onOpenTask: (device: string, id: string) => void;
+  // Opens one thing of it in full.
+  onThing: (t: Thing) => void;
+  // Says on the page why something was not done: read again, the card may stand in another place.
+  onError: (why: string) => void;
 }) {
-  const { w } = props;
+  const { w, onError } = props;
   const { open, end, bossOf } = useContext(Works);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const card = workCard(w, { online: props.online });
   const run = async (a: CardAct) => {
-    setError('');
+    onError('');
     switch (a.act) {
       case 'fine': {
         setBusy(true);
-        setError((await end(w)) ?? '');
+        onError((await end(w)) ?? '');
         return setBusy(false);
       }
       case 'back':
@@ -1187,6 +1188,8 @@ function WorkCard(props: {
         return open(w);
       case 'goOn':
         return a.piece.thing && props.onGoOn(a.piece.thing);
+      case 'thing':
+        return a.piece.thing && props.onThing(a.piece.thing);
       case 'see':
         return (
           a.piece.task && props.onOpenTask(a.piece.task.device, a.piece.task.id)
@@ -1195,11 +1198,7 @@ function WorkCard(props: {
   };
   return (
     <article className={`bd-card wk-card${w.away ? ' off' : ''}`}>
-      <button
-        className="bd-card-open"
-        disabled={!w.talkTask}
-        onClick={() => open(w)}
-      >
+      <button className="bd-card-open" onClick={() => open(w)}>
         <b>{w.title}</b>
         {card.text && <span>{card.text}</span>}
       </button>
@@ -1234,11 +1233,6 @@ function WorkCard(props: {
             {card.more.rest}
           </span>
         </p>
-      )}
-      {error && (
-        <div className="form-err" role="alert">
-          {error}
-        </div>
       )}
       {card.acts.length > 0 && !bossOf(w).off && (
         <div className="bd-acts">

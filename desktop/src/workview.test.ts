@@ -1,16 +1,20 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Boards, columnsOf, things, waitingIn } from '../../shared/board';
 import { apart, bossesOf, within } from '../../shared/bosses';
 import {
   forgotWorks,
+  lostWorks,
+  missedWorks,
   packWorks,
+  restoredWorks,
+  Retry,
   tookWork,
   tookWorks,
   unpackWorks,
   wentAway,
 } from '../../shared/lastworks';
-import { pageOf, turnTo } from '../../shared/sidepages';
+import { pageMarks, pageOf, turnTo } from '../../shared/sidepages';
 import type { DeviceTask } from '../../shared/state';
 import type {
   ArchiveWorkResponse,
@@ -27,6 +31,7 @@ import {
   asWorks,
   boardsApart,
   bossOfWork,
+  callsIn,
   decidedOf,
   fateRow,
   foldFates,
@@ -34,9 +39,12 @@ import {
   foldPlaces,
   heldText,
   type HereWork,
+  howNote,
+  howOf,
   inWorks,
   keepsOthers,
   keepsText,
+  markOfWork,
   orderText,
   pieceNote,
   pieceRows,
@@ -46,6 +54,7 @@ import {
   sideWorks,
   standsApart,
   stepsIn,
+  talkAway,
   workCard,
   workNote,
   worksHere,
@@ -136,7 +145,9 @@ const here = (
   boards: Boards = board,
   of: DeviceTask[] = tasks,
 ): HereWork =>
-  worksHere({ seen: seenOf(w), boards, tasks: of }).find((x) => x.id === w.id)!;
+  worksHere({ seen: seenOf(w), boards, tasks: of, online }).find(
+    (x) => x.id === w.id,
+  )!;
 
 // A work with tasks that stand as given, each in a project of its own unless it says otherwise.
 type Is = {
@@ -151,6 +162,8 @@ function made(
   parts: Is[],
   of: Partial<Work> = {},
   places?: Partial<WorkPlace>[],
+  // How the conversation is, and what else there is.
+  more: { talk?: Partial<DeviceTask>; tasks?: DeviceTask[] } = {},
 ): HereWork {
   const ids = parts.map((p, i) => p.place ?? `p${i + 1}`);
   return worksHere({
@@ -187,14 +200,19 @@ function made(
         ),
       },
     },
-    tasks: parts.map((p, i) =>
-      task(`a${i}`, {
-        status: p.error ? 'error' : p.column === 'now' ? 'running' : 'idle',
-        last_error: p.error ?? '',
-        active_at: `2027-01-01T0${i}:00:00Z`,
-        ...p.task,
-      }),
-    ),
+    tasks: [
+      task(member.talk.task_id, more.talk),
+      ...parts.map((p, i) =>
+        task(`a${i}`, {
+          status: p.error ? 'error' : p.column === 'now' ? 'running' : 'idle',
+          last_error: p.error ?? '',
+          active_at: `2027-01-01T0${i}:00:00Z`,
+          ...p.task,
+        }),
+      ),
+      ...(more.tasks ?? []),
+    ],
+    online,
   })[0];
 }
 const rows = (w: HereWork) => pieceRows(w, online);
@@ -245,6 +263,7 @@ describe('works as a client has them', () => {
       seen: { d1: { list: { works: [logo] }, live: false } },
       boards: {},
       tasks: [],
+      online: () => false,
     });
     expect(sum(w)).toEqual({
       title: '可以试了',
@@ -299,8 +318,8 @@ describe('what is listed where', () => {
     const none = { '': { todos: [todo('x')] } };
     expect(boardsApart(none)).toBe(none);
     // One of a work that was put away does not turn up below the boss again.
-    expect(standsApart([])({ id: 'x', ...inMember })).toBe(true);
-    expect(standsApart([])({ id: 'x' })).toBe(false);
+    expect(standsApart([])({ id: 'x', device: '', ...inMember })).toBe(true);
+    expect(standsApart([])({ id: 'x', device: '' })).toBe(false);
   });
 
   it('turns to the page of the bosses, and waits until works were told of', () => {
@@ -631,6 +650,7 @@ describe('works on the board', () => {
     expect(one.acts.map((a) => a.label)).toEqual([
       '让 项目p2 接着做',
       '去看看',
+      '其他处理',
     ]);
     expect(one.more).toMatchObject({
       text: '还有 2 个',
@@ -735,7 +755,7 @@ describe('what is kept of works', () => {
     const got = tookWorks({}, 'd1', {
       works: [bare as unknown as Work],
     });
-    const [w] = worksHere({ seen: got, boards: {}, tasks: [] });
+    const [w] = worksHere({ seen: got, boards: {}, tasks: [], online });
     expect(sum(w).title).toBe('刚建好');
     expect(decidedOf(w).last).toEqual([]);
     expect(
@@ -749,5 +769,583 @@ describe('what is kept of works', () => {
     expect(tookWork(seen, 'd1', { ...named, version: 1 })).toBe(seen);
     const put = tookWork(seen, 'd1', { ...named, archived_at: at });
     expect(put.d1.list.works).toHaveLength(2);
+  });
+});
+
+describe('what came after the user said that it is right', () => {
+  const ended = (more: Partial<DeviceTask>) =>
+    made([{ column: 'done' }], { ended_at: at }, undefined, {
+      tasks: [
+        task('t_merge', {
+          title: '合进主线',
+          work: { id: member.id, title: member.title },
+          ...more,
+        }),
+      ],
+    });
+
+  it.each<[string, Partial<DeviceTask>, string, string | undefined]>([
+    ['failed', { status: 'error', last_error: '冲突' }, '1 个出错', 'you'],
+    ['stopped', { status: 'interrupted' }, '1 个停下了', 'you'],
+    ['asks', { status: 'waiting' }, '1 个等你', 'you'],
+    ['is at work', { status: 'running' }, '1 个任务在做', 'goes'],
+    ['is through', {}, '已结束', undefined],
+    ['was put away', { status: 'error', archived: true }, '已结束', undefined],
+  ])('is not over while it %s', (_, more, said, mark) => {
+    const w = ended(more);
+    expect(shortOf(w, rows(w))).toBe(said);
+    expect(markOfWork(w)).toBe(mark);
+    expect(callsIn(w)).toBe(mark === 'you');
+    const marks = pageMarks({
+      tasks: [],
+      bosses: [],
+      works: [w],
+      me: 'u',
+      online,
+      hidden: new Set(),
+    });
+    expect(marks.bosses).toBe(mark === 'you' ? 'you' : undefined);
+  });
+
+  it('can be put away where it is not on the board, so that nothing waits for it', () => {
+    const [, row] = rows(ended({ status: 'error' }));
+    expect(row).toMatchObject({ look: 'bad', settles: 'archive' });
+    expect(rows(ended({ status: 'waiting' }))[1].settles).toBeUndefined();
+  });
+
+  it('waits in line for its folder, and is not through', () => {
+    const w = ended({
+      waits_for: {
+        work_id: member.id,
+        place: 'web-app',
+        task_id: 'a0',
+        title: '会员页',
+      },
+    });
+    expect(rows(w)[1]).toMatchObject({ look: 'lined', aside: '等上一个' });
+    expect(w.stand).toMatchObject({ column: 'now', waiting: 1 });
+  });
+});
+
+describe('what the board has no more', () => {
+  // Only the last of what is over is read, so the one of t_r1 is not there.
+  const old = (stand: Work['stand'], own: Partial<DeviceTask> = {}) =>
+    worksHere({
+      seen: seenOf({
+        ...logo,
+        stand,
+        tasks: [
+          { task_id: 't_r1', todo_id: 'todo_r1', title: '一', changes: [] },
+          { task_id: 't_r2', todo_id: 'todo_r2', title: '二', changes: [] },
+        ],
+      }),
+      boards: {
+        '': {
+          todos: [
+            todo('todo_r2', {
+              task_id: 't_r2',
+              column: 'you',
+              wait: 'test',
+              work: { id: logo.id, title: logo.title },
+            }),
+          ],
+        },
+      },
+      tasks: [task('t_r1', own), task('t_r2')],
+      online,
+    })[0];
+  const test = { column: 'you', wait: 'test', done: 2 } as Work['stand'];
+
+  it('goes by what its device says, not by how its task came to rest', () => {
+    for (const status of ['error', 'interrupted'] as const) {
+      const w = old(test, { status });
+      expect(sum(w).title).toBe('可以试了');
+      expect(rows(w)[0]).toMatchObject({ look: 'done', aside: '已结束' });
+    }
+  });
+
+  it.each<[string, Partial<Work['stand']>]>([
+    ['what is on the board', { todo_ids: ['todo_r1'] }],
+    ['the task', { task_ids: ['t_r1'] }],
+  ])('is still to be seen to where its device names %s', (_, named) => {
+    const w = old(
+      { column: 'you', wait: 'stopped', ...named },
+      { status: 'error', last_error: '连不上' },
+    );
+    expect(rows(w)[0]).toMatchObject({ look: 'bad', note: '连不上' });
+    expect(sum(w).title).toBe('1 个出错');
+  });
+
+  it('has what waits for room on another device added to that', () => {
+    const w = worksHere({
+      seen: { d1: { list: { works: [{ ...logo, stand: test }] }, live: true } },
+      boards: {
+        d1: { todos: [] },
+        d2: {
+          todos: [
+            todo('todo_new', {
+              state: 'next',
+              column: 'next',
+              work: { id: logo.id, title: logo.title, device_id: 'd1' },
+            }),
+          ],
+        },
+      },
+      tasks: [],
+      online,
+    })[0];
+    expect(w.stand).toEqual({ column: 'now', waiting: 1, done: 2 });
+  });
+});
+
+// The boss is on d2, the work on d1.
+describe('a device that could not say how its works are', () => {
+  const ref = { id: member.id, title: member.title, device_id: 'd1' };
+  const two = [
+    task('t_boss', { device: 'd2', role: 'boss', category_id: 'work' }),
+    task('t_talk1', {
+      device: 'd2',
+      role: 'boss_chat',
+      category_id: 'work',
+      parent_task_id: 't_boss',
+      work: { ...ref, talk: true },
+    }),
+    task('t_web1', {
+      device: 'd1',
+      status: 'waiting',
+      parent_task_id: 't_talk1',
+      work: { id: member.id, title: member.title },
+    }),
+  ];
+  const boards: Boards = {
+    d1: {
+      todos: [
+        todo('todo_web1', {
+          task_id: 't_web1',
+          column: 'you',
+          wait: 'ask',
+          work: { id: member.id, title: member.title },
+        }),
+      ],
+    },
+    d2: { todos: [] },
+  };
+  const talk = { task_id: 't_talk1', device_id: 'd2' };
+  const was: Work = {
+    ...member,
+    talk,
+    tasks: [member.tasks[0]],
+    stand: { column: 'now', doing: 1 },
+  };
+  const lostIn = (seen: Parameters<typeof lostWorks>[0]['seen']) =>
+    lostWorks({ seen, has: ['d1', 'd2'], self: '' });
+  const page = (seen: Parameters<typeof lostWorks>[0]['seen']) => {
+    const works = worksHere({ seen, boards, tasks: two, online });
+    const aside = standsApart(works, lostIn(seen));
+    const bosses = bossesOf({
+      tasks: two,
+      categories: {},
+      order: ['d1', 'd2'],
+      online,
+      now: new Date(at),
+    }).map((b) => apart(b, aside, online));
+    return {
+      works,
+      bosses,
+      board: things(boardsApart(boards, aside)),
+      mark: pageMarks({
+        tasks: two,
+        bosses: bosses.map((b) => ({
+          ...b,
+          shown: { first: [], rest: [] },
+        })),
+        works,
+        me: 'u',
+        online,
+        hidden: new Set(),
+      }).bosses,
+    };
+  };
+
+  it('says nothing over what the board has by now', () => {
+    const { works, mark } = page(
+      missedWorks(tookWorks({}, 'd1', { works: [was] }), 'd1'),
+    );
+    expect(works[0].away).toBe(false);
+    expect(rows(works[0]).map((r) => r.look)).toEqual(['asks']);
+    expect(sum(works[0]).title).toBe('1 个等你');
+    expect(mark).toBe('you');
+    const list = asWorks(things(boards), works);
+    expect(waitingIn(list)).toBe(1);
+  });
+
+  it('adds a task that began since', () => {
+    const before = { ...was, tasks: [] };
+    const { works } = page(
+      missedWorks(tookWorks({}, 'd1', { works: [before] }), 'd1'),
+    );
+    expect(works[0].pieces.map((p) => p.task_id)).toEqual(['t_web1']);
+    expect(markOfWork(works[0])).toBe('you');
+  });
+
+  it('has its tasks below the boss where nothing was known of them', () => {
+    const got = page(missedWorks({}, 'd1'));
+    expect(got.works).toEqual([]);
+    expect(got.bosses[0].work.map((t) => t.id)).toEqual(['t_web1']);
+    expect(got.bosses[0].talks.map((t) => t.id)).toEqual(['t_talk1']);
+    expect(got.bosses[0].waiting).toBe(1);
+    expect(got.board.map((t) => t.id)).toEqual(['todo_web1']);
+    expect(got.mark).toBe('you');
+  });
+
+  it('is waited for before that, and not once it answered', () => {
+    expect(page({}).bosses[0].work).toEqual([]);
+    const empty = tookWorks({}, 'd1', { works: [] });
+    expect(page(empty).bosses[0].work).toEqual([]);
+    const t = two[1];
+    expect(lostWorks({ seen: {}, has: undefined, self: '' })({ ...t })).toBe(
+      false,
+    );
+    // Its device is away and nothing is kept of it.
+    expect(lostWorks({ seen: {}, has: ['d2'], self: '' })(t)).toBe(true);
+    // What it keeps of them cannot be read.
+    const broken = tookWorks({}, 'd1', { works: [], broken: '读不出来' });
+    expect(lostIn(broken)(t)).toBe(true);
+    // The id of this device and '' are the same.
+    expect(
+      lostWorks({
+        seen: missedWorks({}, ''),
+        has: ['', 'd2'],
+        self: 'd1',
+      })(t),
+    ).toBe(true);
+  });
+
+  it('is said to be asked again, only to who has works there', () => {
+    const p = { works: [], devices: [], deviceName: () => '书房 Mac' };
+    expect(worksNotes({ ...p, seen: missedWorks({}, 'd1') })).toEqual([]);
+    const seen = missedWorks(tookWorks({}, 'd1', { works: [was] }), 'd1');
+    expect(worksNotes({ ...p, seen })).toEqual([
+      '没读到「书房 Mac」上的工作现在怎样，正在重试',
+    ]);
+  });
+
+  it('keeps what was stored, and drops that it was missed once it is away', () => {
+    const kept = { d1: { list: { works: [was] }, live: false } };
+    const got = restoredWorks(missedWorks({}, 'd1'), kept);
+    expect(got.d1).toMatchObject({ missed: true, list: kept.d1.list });
+    expect(wentAway(got, () => false).d1).toEqual(kept.d1);
+    expect(tookWorks(got, 'd1', list).d1.missed).toBeUndefined();
+  });
+
+  it('is asked again by itself, after longer each time', () => {
+    vi.useFakeTimers();
+    try {
+      const retry = new Retry();
+      let n = 0;
+      const ask = () => {
+        n++;
+        retry.failed('d1', ask);
+      };
+      retry.failed('d1', ask);
+      vi.advanceTimersByTime(1_000);
+      retry.failed('d1', ask);
+      vi.advanceTimersByTime(3_999);
+      expect(n).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(n).toBe(1);
+      vi.advanceTimersByTime(9_999);
+      expect(n).toBe(1);
+      vi.advanceTimersByTime(1);
+      expect(n).toBe(2);
+      // No longer than a minute.
+      vi.advanceTimersByTime(20_000 + 40_000 + 60_000 + 60_000);
+      expect(n).toBe(6);
+      retry.came('d1');
+      vi.advanceTimersByTime(600_000);
+      expect(n).toBe(6);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the conversation of a work', () => {
+  const talks = (talk: Partial<DeviceTask>, parts: Is[] = []) =>
+    made(parts, {}, undefined, { talk });
+
+  it('calls the user when it asks or failed', () => {
+    const asks = talks({ status: 'waiting' }, [{ column: 'now' }]);
+    expect(markOfWork(asks)).toBe('you');
+    expect(shortOf(asks, rows(asks))).toBe('对话里有一步要你批准');
+    expect(sum(asks)).toMatchObject({
+      title: '对话里有一步要你批准',
+      sub: '1 个任务照常在做',
+    });
+    // The page beside it has nothing more for the user.
+    expect(callsIn(asks)).toBe(false);
+    const bad = talks({ status: 'error' });
+    expect(sum(bad).title).toBe('对话出错停下了');
+    expect(sum(bad).sub).toBeUndefined();
+    expect(markOfWork(talks({ status: 'error', archived: true }))).toBe(
+      undefined,
+    );
+    expect(markOfWork(talks({ status: 'running' }))).toBeUndefined();
+  });
+
+  it('has its card among what waits for the user', () => {
+    const w = talks({ status: 'waiting' }, [{ column: 'now' }]);
+    const [card] = asWorks(
+      [
+        {
+          ...todo('b0', { work: { id: member.id, title: member.title } }),
+          device: '',
+          key: 'b0',
+        },
+      ],
+      [w],
+    );
+    expect(card).toMatchObject({ column: 'you', wait: 'ask' });
+    expect(workCard(w, { online })).toMatchObject({
+      text: '对话里有一步要你批准',
+      acts: [{ act: 'open', label: '去看看' }],
+    });
+  });
+
+  it('leaves what all of it can be tried for, and how it ended', () => {
+    const test = talks({ status: 'error' }, [{ column: 'you', wait: 'test' }]);
+    expect(sum(test)).toMatchObject({
+      title: '可以试了',
+      sub: '对话出错停下了',
+      acts: ['fine', 'back'],
+    });
+    const over = made([{ column: 'done' }], { ended_at: at }, undefined, {
+      talk: { status: 'error' },
+    });
+    expect(sum(over)).toMatchObject({ title: '已结束', acts: ['archive'] });
+    expect(sum(over).sub).toContain('对话出错停下了');
+  });
+
+  it('calls also while the device of the work is away, not when its own is', () => {
+    const on = (away: string) =>
+      worksHere({
+        seen: {
+          d1: {
+            list: {
+              works: [
+                { ...member, talk: { task_id: 't_talk1', device_id: 'd2' } },
+              ],
+            },
+            live: false,
+          },
+        },
+        boards: {},
+        tasks: [task('t_talk1', { device: 'd2', status: 'waiting' })],
+        online: (d) => d !== away,
+      })[0];
+    expect(markOfWork(on('d1'))).toBe('you');
+    expect(shortOf(on('d1'), [])).toBe('对话里有一步要你批准');
+    expect(on('d2').calls).toBeUndefined();
+    // Looked at by device it is also on that of its conversation.
+    expect(worksOn([on('d1')], 'd2')).toHaveLength(1);
+    expect(worksOn([on('d1')], 'd3')).toEqual([]);
+  });
+
+  it('is said to be on a device that is away, not to be gone', () => {
+    const p = {
+      deviceName: () => '客厅电脑',
+      online: (d: string) => d !== 'd2',
+    };
+    const w = {
+      ...made([{ column: 'you', wait: 'test' }]),
+      talkTask: undefined,
+      talk: { task_id: 't_talk1', device_id: 'd2' },
+    };
+    expect(talkAway(w, p)).toBe('和总管的对话在「客厅电脑」上，它现在离线');
+    expect(talkAway(w, { ...p, online })).toBe('没有找到和总管的对话');
+    expect(talkAway(made([]), p)).toBe('');
+    // What is still wrong would be said there.
+    expect(sum(w).acts).toEqual(['fine']);
+    expect(workCard(w, { online }).acts.map((a) => a.act)).toEqual(['fine']);
+  });
+});
+
+describe('what does not get on', () => {
+  const blocked = { more: { card: { blocked: '缺测试账号' } } };
+  const failed = {
+    column: 'next' as const,
+    more: {
+      queue: { stuck: '「客厅电脑」上没有这个项目' },
+    } as unknown as Partial<Todo>,
+  };
+
+  it('is said of the work, its tasks and its folders', () => {
+    const w = made([
+      { column: 'now', ...blocked },
+      { column: 'now' },
+      { column: 'now' },
+      { column: 'now' },
+      failed,
+    ]);
+    expect(shortOf(w, rows(w))).toBe('4 个任务在做，1 个卡住了，1 个没能开始');
+    expect(sum(w).sub).toBe('其中 1 个卡住了，1 个没能开始');
+    const { shown } = foldPieces(rows(w));
+    expect(shown.map((r) => r.note).filter(Boolean)).toEqual([
+      '卡住了：缺测试账号',
+      '「客厅电脑」上没有这个项目',
+    ]);
+    expect(
+      placeRows(w, rows(w))
+        .map((r) => r.note)
+        .filter((n) => n.startsWith('有任务')),
+    ).toEqual(['有任务卡住了', '有任务没能开始']);
+    // It is in the list also where that is long.
+    const long = made([
+      { column: 'now', ...blocked },
+      ...Array.from({ length: 5 }, () => ({ column: 'now' as const })),
+    ]);
+    expect(
+      sidePieces(long, { all: false, online }).rows.map((r) => r.key),
+    ).toContain('a0');
+  });
+
+  it('is on the card before what goes on, with why', () => {
+    const w = made([
+      { column: 'now' },
+      { column: 'now' },
+      { column: 'now' },
+      { column: 'now', ...blocked },
+      failed,
+    ]);
+    const { rows: shown, more } = workCard(w, { online });
+    expect(shown.map((r) => [r.name, r.note]).slice(0, 2)).toEqual([
+      ['项目p4', '卡住了：缺测试账号'],
+      ['项目p5', '没能开始：「客厅电脑」上没有这个项目'],
+    ]);
+    expect(more?.rest).toBe('在做');
+  });
+
+  it('is named behind the line with why, or how many', () => {
+    const asks = Array.from({ length: 3 }, () => ({
+      column: 'you' as const,
+      wait: 'ask' as const,
+    }));
+    const one = workCard(made([...asks, { column: 'now', ...blocked }]), {
+      online,
+    });
+    expect(one.more?.rest).toBe('项目p4 卡住了：缺测试账号，1 个在做');
+    const two = workCard(
+      made([...asks, { column: 'now', ...blocked }, failed]),
+      { online },
+    );
+    expect(two.more?.rest).toContain('2 个有卡住或没能开始的');
+  });
+
+  it('hides none of two in the same project', () => {
+    const w = made([
+      { column: 'you', wait: 'stopped', error: '连不上', place: 'p1' },
+      { column: 'you', wait: 'ask', place: 'p1' },
+      { column: 'now', place: 'p1', ...blocked },
+    ]);
+    expect(workCard(w, { online }).text).toBe(
+      '有 2 件要你看一下，别的不受影响',
+    );
+    expect(workCard(w, { online }).rows).toMatchObject([
+      {
+        note: '3 件要看一下：连不上；有一步要你批准；卡住了：缺测试账号',
+        bad: true,
+      },
+    ]);
+  });
+});
+
+describe('a way out of what holds a work up', () => {
+  it('leads to the board, where something can be dropped or put off', () => {
+    const w = made([
+      { column: 'you', wait: 'stopped', error: '连不上' },
+      { column: 'now' },
+    ]);
+    expect(rows(w).map((r) => [r.opens, r.settles])).toEqual([
+      ['task', 'board'],
+      ['task', undefined],
+    ]);
+    expect(workCard(w, { online }).acts.at(-1)).toMatchObject({
+      act: 'thing',
+      piece: { todo_id: 'b0' },
+    });
+  });
+
+  it.each<[string, Is, string]>([
+    [
+      'whether something else takes its place',
+      {
+        column: 'now',
+        more: {
+          shows: 'you',
+          replace_ask: { id: 'todo_x', title: '新做法' },
+        },
+      },
+      '「新做法」接着做了，这件可以结束吗？',
+    ],
+    [
+      'that while it stands still',
+      {
+        column: 'you',
+        wait: 'stopped',
+        error: 'x',
+        more: { replace_ask: { id: 'todo_x', title: '新做法' } },
+      },
+      '「新做法」接着做了，这件可以结束吗？',
+    ],
+    [
+      'that while it could be tried',
+      {
+        column: 'you',
+        wait: 'test',
+        more: { ready: '打开首页', replace_ask: { id: 'x', title: '新做法' } },
+      },
+      '「新做法」接着做了，这件可以结束吗？',
+    ],
+    [
+      'whether it is time',
+      { column: 'you', wait: 'remind', more: { state: 'later' } },
+      '到了你说的日子',
+    ],
+  ])('asks %s in its own words, on the board', (_, part, note) => {
+    const w = made([part]);
+    expect(rows(w)).toMatchObject([{ look: 'asks', note, opens: 'thing' }]);
+    expect(workCard(w, { online }).acts).toMatchObject([
+      { act: 'thing', label: '去处理' },
+    ]);
+  });
+});
+
+describe('what a later version may say', () => {
+  it('has a word for a way to have a project that is not known here', () => {
+    const odd = { how: 'fork' as unknown as WorkPlace['how'] };
+    expect(howOf(odd)).toEqual({
+      name: '更新 Rift 才看得懂的用法',
+      tag: 'fork',
+    });
+    expect(howNote(odd)).toBe('');
+    expect(howNote({ how: 'copy' })).toContain('一次只有一个在改');
+    expect(howNote({ how: 'direct' })).toContain('马上生效');
+  });
+
+  it('leaves out no folder whose fate is not known here', () => {
+    const { work, fates } = example<ArchiveWorkResponse>('archive-preview');
+    const odd = [
+      ...fates,
+      { place_id: 'px', name: '别处的', kind: 'moves' as never },
+    ];
+    const { shown } = foldFates(odd.map((f) => fateRow(f, () => undefined)));
+    expect(shown.find((r) => r.name === '别处的')).toMatchObject({
+      kind: 'stays',
+      note: '要更新 Rift 才看得懂会怎么处理',
+    });
+    expect(archiveText(work, odd)).toMatchObject({
+      body: '有 1 个文件夹，这个版本的 Rift 看不懂会怎么处理。建议更新后再归档。',
+      confirm: '仍然归档',
+    });
   });
 });

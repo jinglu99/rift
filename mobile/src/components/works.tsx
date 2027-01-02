@@ -13,6 +13,7 @@ import type {
 import {
   archiveText,
   bossOfWork,
+  callsIn,
   type CardAct,
   decidedOf,
   type FateRow,
@@ -22,6 +23,7 @@ import {
   foldPlaces,
   heldText,
   type HereWork,
+  howNote,
   howOf,
   keepsOthers,
   keepsText,
@@ -35,9 +37,11 @@ import {
   pieceRows,
   type PlaceRow,
   placeRows,
+  settleText,
   shortOf,
   sideWorks,
   stepsIn,
+  talkAway,
   WORK_FIRST,
   workActs,
   type WorkBoss,
@@ -88,6 +92,24 @@ export function useWorkBoss(): (w: HereWork) => WorkBoss {
   return useCallback((w) => bossOfWork(w, categories), [categories]);
 }
 
+// useOpenWork leads to the conversation of a work; write has the user write there at once. Where that is out of reach, sheet
+// has what there is to see of the work all the same.
+function useOpenWork(w: HereWork) {
+  const { deviceName, deviceOnline } = useTaskStore();
+  const [shown, setShown] = useState(false);
+  const close = () => setShown(false);
+  return {
+    open: (write = false) => (w.talkTask ? openWork(w, write) : setShown(true)),
+    sheet: shown && (
+      <WorkSheet
+        w={w}
+        note={talkAway(w, { deviceName, online: deviceOnline })}
+        onClose={close}
+      />
+    ),
+  };
+}
+
 // useEndWork says that all of a work is right; it resolves with why that was not taken, or null.
 function useEndWork(): (w: HereWork) => Promise<string | null> {
   const ask = useAsk();
@@ -126,11 +148,14 @@ export function WorkRows(props: { listing: TaskListing; archived?: boolean }) {
   const now = useNow();
   const [all, setAll] = useState(false);
   const [menu, setMenu] = useState<HereWork | null>(null);
+  // The one looked at without its conversation, by its key.
+  const [peek, setPeek] = useState('');
   const { loadArchived } = works;
   useEffect(() => {
     if (archived) loadArchived();
   }, [archived, loadArchived]);
   const list = worksOn(archived ? works.archived : works.list, listing.only);
+  const peeked = list.find((w) => w.key === peek);
   const notes = archived
     ? []
     : worksNotes({
@@ -174,9 +199,8 @@ export function WorkRows(props: { listing: TaskListing; archived?: boolean }) {
                 ]
                   .filter(Boolean)
                   .join('，')}
-                accessibilityState={{ selected: on, disabled: !talk }}
-                disabled={!talk}
-                onPress={() => talk && listing.openTask(talk)}
+                accessibilityState={{ selected: on }}
+                onPress={() => (talk ? listing.openTask(talk) : setPeek(w.key))}
                 onLongPress={() => setMenu(w)}
                 style={({ pressed }) => [
                   styles.row,
@@ -239,6 +263,13 @@ export function WorkRows(props: { listing: TaskListing; archived?: boolean }) {
         </Text>
       ))}
       {menu && <WorkMenu w={menu} onClose={() => setMenu(null)} />}
+      {peeked && (
+        <WorkSheet
+          w={peeked}
+          note={talkAway(peeked, { deviceName, online: deviceOnline })}
+          onClose={() => setPeek('')}
+        />
+      )}
     </View>
   );
 }
@@ -256,9 +287,13 @@ export function WorkMenu(props: {
   onBoss?(): void;
   onClose(): void;
 }) {
-  const { w, onClose, onBoss } = props;
+  const { onClose, onBoss } = props;
   const ask = useAsk();
   const { works } = useTaskStore();
+  // As it is now: a change names the version it was made on.
+  const w =
+    [...works.list, ...works.archived].find((x) => x.key === props.w.key) ??
+    props.w;
   const boss = useWorkBoss()(w);
   const [at, setAt] = useState<'rename' | 'archive'>();
   const why = w.away ? '设备离线' : undefined;
@@ -339,7 +374,7 @@ export function WorkButton(props: {
   const { w } = props;
   const { deviceOnline } = useTaskStore();
   const [open, setOpen] = useState(false);
-  const calls = markOfWork(w) === 'you';
+  const calls = callsIn(w);
   return (
     <>
       <Pressable
@@ -372,12 +407,20 @@ export function WorkButton(props: {
 }
 
 // WorkSheet is how a work stands, its tasks, its projects and what was settled.
-function WorkSheet(props: { w: HereWork; onWrite(): void; onClose(): void }) {
+function WorkSheet(props: {
+  w: HereWork;
+  // Why there is no way to its conversation.
+  note?: string;
+  // The user says what is still wrong, in the conversation where there is one.
+  onWrite?(): void;
+  onClose(): void;
+}) {
   const c = usePalette();
   const { w, onClose } = props;
   const { deviceName, deviceOnline } = useTaskStore();
   const boss = useWorkBoss()(w);
   const end = useEndWork();
+  const ask = useAsk();
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -397,12 +440,35 @@ function WorkSheet(props: { w: HereWork; onWrite(): void; onClose(): void }) {
   const go = (r: PieceRow) => {
     const { task, thing } = r.piece;
     onClose();
-    if (task) router.push(taskHref(task.device, task.id, 'asked'));
-    else if (thing) router.push(thingHref(thing.device, thing.id));
+    if (thing && r.opens === 'thing')
+      router.push(thingHref(thing.device, thing.id));
+    else if (task) router.push(taskHref(task.device, task.id, 'asked'));
   };
-  const piece = (r: PieceRow) => (
-    <Piece key={r.key} r={r} onPress={() => go(r)} />
-  );
+  const piece = (r: PieceRow) => {
+    const { task, thing } = r.piece;
+    return (
+      <Piece
+        key={r.key}
+        r={r}
+        onPress={() => go(r)}
+        onSettle={
+          r.settles === 'archive' && task
+            ? async () => {
+                const got = await ask(
+                  routes.setArchived(task.device, task.id, true),
+                );
+                setError(got.ok ? '' : `没能归档：${got.error}`);
+              }
+            : r.settles === 'board' && thing
+              ? () => {
+                  onClose();
+                  router.push(thingHref(thing.device, thing.id));
+                }
+              : undefined
+        }
+      />
+    );
+  };
   const place = (r: PlaceRow) => (
     <Folder
       key={r.place.id}
@@ -419,7 +485,8 @@ function WorkSheet(props: { w: HereWork; onWrite(): void; onClose(): void }) {
       label="工作区"
       onClose={onClose}
       foot={
-        sum.acts.length > 0 && (
+        // Why something was not done stays, also when that can no longer be done.
+        (sum.acts.length > 0 || error !== '') && (
           <View style={styles.acts}>
             <SheetError>{error}</SheetError>
             <View style={styles.pair}>
@@ -432,9 +499,10 @@ function WorkSheet(props: { w: HereWork; onWrite(): void; onClose(): void }) {
                   disabled={busy}
                   style={styles.grow}
                   onPress={() => {
-                    if (a === 'back') return props.onWrite();
+                    if (a === 'back') return props.onWrite?.();
                     if (a === 'archive') return setArchiving(true);
                     setBusy(true);
+                    setError('');
                     void end(w).then((why) => {
                       setBusy(false);
                       setError(why ?? '');
@@ -453,6 +521,7 @@ function WorkSheet(props: { w: HereWork; onWrite(): void; onClose(): void }) {
       >
         {sum.title}
       </Text>
+      {!!props.note && <Text style={[styles.sub, quiet]}>{props.note}</Text>}
       {(!!sum.sub || steps.length > 0) && (
         <Text style={[styles.sub, quiet]}>
           {sum.sub ?? `一共 ${steps.length} 步`}
@@ -581,11 +650,17 @@ function Fold(props: {
   );
 }
 
-function Piece({ r, onPress }: { r: PieceRow; onPress(): void }) {
+function Piece(props: {
+  r: PieceRow;
+  onPress(): void;
+  // Leads to where it can also be said that it is not to be done.
+  onSettle?(): unknown;
+}) {
+  const { r, onPress, onSettle } = props;
   const c = usePalette();
   const waits = useWaited(r.wait);
   const note = r.note || waits;
-  return (
+  const row = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[
@@ -621,6 +696,19 @@ function Piece({ r, onPress }: { r: PieceRow; onPress(): void }) {
       )}
       {r.place && <ProjectIcon name={r.place.name} size={18} />}
     </Pressable>
+  );
+  return onSettle ? (
+    <View>
+      {row}
+      <View style={styles.settle}>
+        <TextButton
+          label={settleText[r.settles ?? 'board'].label}
+          onPress={() => void onSettle()}
+        />
+      </View>
+    </View>
+  ) : (
+    row
   );
 }
 
@@ -712,12 +800,8 @@ function Folder(props: {
           {r.bad && !!r.why && (
             <Text style={[styles.small, { color: c.textError }]}>{r.why}</Text>
           )}
-          {!r.bad && !look && (
-            <Text style={said}>
-              {place.how === 'copy'
-                ? '几个任务共用这一份，一次只有一个在改。'
-                : '改了马上生效。'}
-            </Text>
+          {!r.bad && !look && !!howNote(place) && (
+            <Text style={said}>{howNote(place)}</Text>
           )}
           <FolderPath
             dir={place.dir}
@@ -822,7 +906,8 @@ export function WorkMade(props: {
 }) {
   const { n, device } = props;
   const c = usePalette();
-  const { devices, deviceName, state, works } = useTaskStore();
+  const { devices, deviceName, deviceOnline, state, works } = useTaskStore();
+  const [peek, setPeek] = useState(false);
   const [more, setMore] = useState<ReadonlySet<string>>(new Set());
   const w = works.list.find((x) => x.id === n.id);
   const quiet = { color: c.textTertiary };
@@ -910,13 +995,16 @@ export function WorkMade(props: {
         <Button
           label="打开这个工作"
           primary
-          disabled={!w.talkTask}
-          onPress={() =>
-            w.talkTask &&
-            router.push(taskHref(w.talkTask.device, w.talkTask.id))
-          }
+          onPress={() => (w.talkTask ? openWork(w) : setPeek(true))}
         />
       </View>
+      {peek && (
+        <WorkSheet
+          w={w}
+          note={talkAway(w, { deviceName, online: deviceOnline })}
+          onClose={() => setPeek(false)}
+        />
+      )}
     </View>
   );
 }
@@ -1015,18 +1103,18 @@ export function WorkRow({ w, where }: { w: HereWork; where: string }) {
   const c = usePalette();
   const { deviceOnline } = useTaskStore();
   const mark = markOfWork(w);
+  const { open, sheet } = useOpenWork(w);
   const note = [
     where && `在「${where}」上`,
     `工作，${shortOf(w, pieceRows(w, deviceOnline))}`,
   ]
     .filter(Boolean)
     .join('，');
-  return (
+  const row = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${w.title}，${note}`}
-      disabled={!w.talkTask}
-      onPress={() => openWork(w)}
+      onPress={() => open()}
       style={({ pressed }) => [
         styles.boardRow,
         pressed && { backgroundColor: c.selected },
@@ -1059,6 +1147,12 @@ export function WorkRow({ w, where }: { w: HereWork; where: string }) {
       </View>
     </Pressable>
   );
+  return (
+    <>
+      {row}
+      {sheet}
+    </>
+  );
 }
 
 // openWork leads to the conversation of a work; write has the user write there at once.
@@ -1075,28 +1169,35 @@ export function WorkCard(props: {
   now: Date;
   // Has what stopped go on.
   onGoOn(a: Extract<CardAct, { act: 'goOn' }>): void;
+  // Says on the page why something was not done: read again, the card may stand in another place.
+  onError(why: string): void;
 }) {
   const c = usePalette();
-  const { w } = props;
+  const { w, onError } = props;
   const { deviceOnline } = useTaskStore();
   const boss = useWorkBoss()(w);
   const end = useEndWork();
+  const { open, sheet } = useOpenWork(w);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const card = workCard(w, { online: deviceOnline });
   const run = (a: CardAct) => {
-    setError('');
+    onError('');
     switch (a.act) {
       case 'fine':
         setBusy(true);
         return void end(w).then((why) => {
           setBusy(false);
-          setError(why ?? '');
+          onError(why ?? '');
         });
       case 'back':
-        return openWork(w, true);
+        return open(true);
       case 'open':
-        return openWork(w);
+        return open();
+      case 'thing':
+        return (
+          a.piece.thing &&
+          router.push(thingHref(a.piece.thing.device, a.piece.thing.id))
+        );
       case 'goOn':
         return props.onGoOn(a);
       case 'see':
@@ -1119,8 +1220,7 @@ export function WorkCard(props: {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[w.title, card.text].filter(Boolean).join('，')}
-        disabled={!w.talkTask}
-        onPress={() => openWork(w)}
+        onPress={() => open()}
       >
         <Text style={[styles.name, { color: c.text }]}>{w.title}</Text>
         {!!card.text && (
@@ -1173,7 +1273,7 @@ export function WorkCard(props: {
           </View>
         )}
       </View>
-      <SheetError>{error}</SheetError>
+      {sheet}
       {card.acts.length > 0 && !boss.off && (
         <View style={styles.cardActs}>
           {card.acts.map((a, i) => (
@@ -1389,6 +1489,7 @@ const styles = StyleSheet.create({
   tag: { fontFamily: 'monospace', fontSize: 11 },
   path: { fontFamily: 'monospace', fontSize: 13, lineHeight: 19 },
   links: { flexDirection: 'row', marginLeft: -space.md },
+  settle: { flexDirection: 'row', paddingLeft: 30 - space.md },
   left: { flexDirection: 'row', gap: 10, paddingVertical: space.xs },
   rec: { flexDirection: 'row', gap: space.md, paddingVertical: 4 },
   recName: { width: 50, fontSize: 14, lineHeight: 21 },

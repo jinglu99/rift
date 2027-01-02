@@ -4,10 +4,14 @@ import {
   placeOf,
   type Thing,
   things,
+  waitOf,
   waitsFor,
+  waitText,
+  whyNotBegun,
 } from './board';
 import type { DeviceCategories } from './bosses';
 import { type BossWork, moreText } from './bosswork';
+import { remindsOf } from './cutoff';
 import { ownMachines } from './devices';
 import type { SeenWorks } from './lastworks';
 import { type DeviceTask, taskKey } from './state';
@@ -25,7 +29,13 @@ import type {
   WorkTask,
 } from './types';
 import { waitNow } from './waits';
-import { partOfTask, partOfTodo, standOf, type WorkPart } from './works';
+import {
+  joined,
+  partOfTask,
+  partOfTodo,
+  standOf,
+  type WorkPart,
+} from './works';
 
 // What both clients say of works, and in which order (decision 0296).
 
@@ -36,58 +46,136 @@ export type WorkPiece = WorkTask & {
   key: string;
   task?: DeviceTask;
   thing?: Thing;
-  // How it stands; missing when neither its task nor the board is here.
+  // How it stands; missing when that is not known here.
   part?: WorkPart;
+  // The board of its device has it no more: it was done or dropped a while ago, and only that device knows which.
+  gone?: boolean;
 };
+
+// What the conversation of a work itself needs of the user.
+export type TalkCall = { look: 'asks' | 'bad' | 'still'; text: string };
 
 export type HereWork = Work & {
   // The device that keeps it ('' is this one), and its key across devices.
   device: string;
   key: string;
-  // That device is away, or has yet to say how it is now.
+  // That device is away.
   away: boolean;
   pieces: WorkPiece[];
   // The conversation with the boss, as far as it is here.
   talkTask?: DeviceTask;
+  calls?: TalkCall;
 };
 
+// callOf is what a conversation needs of the user, while they can do something about it.
+function callOf(
+  t: DeviceTask | undefined,
+  online: Online,
+): TalkCall | undefined {
+  if (!t || t.archived || !online(t.device)) return undefined;
+  if (t.status === 'waiting')
+    return { look: 'asks', text: '对话里有一步要你批准' };
+  if (remindsOf(t)) return { look: 'still', text: '对话断开了，没做完' };
+  return t.status === 'error'
+    ? { look: 'bad', text: '对话出错停下了' }
+    : undefined;
+}
+
+// partHere is how something of a work stands that the board does not have: by its task alone only where that leaves no
+// doubt, as one that came to rest may be over, and else by what the device that keeps the work names.
+function partHere(
+  w: Work,
+  t: WorkTask,
+  task: DeviceTask | undefined,
+  gone: boolean,
+  live: boolean,
+): WorkPart | undefined {
+  const own = task && partOfTask(task);
+  if (!t.todo_id) return own;
+  const { column, wait, task_ids, todo_ids } = w.stand;
+  if (
+    live &&
+    column === 'you' &&
+    wait !== 'test' &&
+    (todo_ids?.includes(t.todo_id) ||
+      (!!t.task_id && task_ids?.includes(t.task_id)))
+  )
+    return {
+      task_id: t.task_id,
+      todo_id: t.todo_id,
+      column,
+      wait: own?.column === 'you' ? own.wait : wait,
+    };
+  return !gone && (task?.status === 'running' || task?.status === 'waiting')
+    ? own
+    : undefined;
+}
+
+// standHere is where a work stands by what its device said, the boards and the tasks. While all of it is here they know
+// best, as they come by themselves with each change; of what is not, that device does. What it said before it could not
+// be asked any more goes for nothing else.
+function standHere(
+  w: Work,
+  p: { live: boolean; away: boolean; its: WorkPiece[]; more: WorkPiece[] },
+): Work['stand'] {
+  const { live, its, more } = p;
+  const parts = (of: WorkPiece[]) => of.flatMap((x) => x.part ?? []);
+  if (w.archived_at) return w.stand;
+  const all = standOf(!!w.ended_at, parts([...its, ...more]));
+  if (!p.away) {
+    if (live && its.every((x) => x.part && !x.thing?.off)) return all;
+    if (!live && its.every((x) => (x.part || x.gone) && !x.thing?.off))
+      return standOf(!!w.ended_at, [
+        ...parts([...its, ...more]),
+        ...its.flatMap((x) =>
+          x.gone ? { todo_id: x.todo_id, column: 'done' as const } : [],
+        ),
+      ]);
+    if (!live && all.column === 'you' && all.wait !== 'test') return all;
+  }
+  return more.length
+    ? joined(w.stand, standOf(!!w.ended_at, parts(more)))
+    : w.stand;
+}
+
 // worksHere are the works of all devices, the one something happened in last at the top. What waits for room is only on the
-// board of the boss's device, so it is added here.
+// board of the boss's device, and what began since a device was asked is among the tasks, so both are added here.
 export function worksHere(p: {
   seen: SeenWorks;
   boards: Boards;
   tasks: DeviceTask[];
+  online: Online;
 }): HereWork[] {
   if (Object.values(p.seen).every((x) => x.list.works.length === 0)) return [];
   const byId = new Map(p.tasks.map((t) => [t.id, t]));
   const all = things(p.boards);
   const onBoard = new Map<string, Thing>();
   for (const t of all) if (!onBoard.has(t.id) || !t.off) onBoard.set(t.id, t);
+  const tasksOf = new Map<string, DeviceTask[]>();
+  for (const t of p.tasks)
+    if (t.work && !t.work.talk && !t.archived)
+      tasksOf.set(t.work.id, [...(tasksOf.get(t.work.id) ?? []), t]);
   const newest = (a: Work, b: Work) =>
     Date.parse(b.active_at) - Date.parse(a.active_at) || (a.id < b.id ? -1 : 1);
   return Object.entries(p.seen)
     .flatMap(([device, { list, live }]) =>
       list.works.map((w): HereWork => {
+        const away = !p.online(device);
+        const board = p.boards[device];
         const has = new Set(w.tasks.flatMap((t) => t.todo_id ?? []));
-        const more = all.filter(
+        const lined = all.filter(
           (t) =>
             t.work?.id === w.id &&
             !t.work.talk &&
             !has.has(t.id) &&
             !w.tasks.some((x) => x.task_id && x.task_id === t.task_id),
         );
-        const pieces = [
-          ...w.tasks,
-          ...more.map(
-            (t): WorkTask => ({
-              task_id: t.task_id,
-              todo_id: t.id,
-              title: t.title,
-              changes: t.work?.changes ?? [],
-            }),
-          ),
-        ].map((t): WorkPiece => {
+        const known = new Set(
+          [...w.tasks, ...lined].flatMap((t) => t.task_id ?? []),
+        );
+        const piece = (t: WorkTask): WorkPiece => {
           const thing = t.todo_id ? onBoard.get(t.todo_id) : undefined;
+          const gone = !!t.todo_id && !thing && !!board && !board.off;
           const id = t.task_id ?? thing?.task_id;
           const task = id ? byId.get(id) : undefined;
           return {
@@ -96,22 +184,39 @@ export function worksHere(p: {
             key: task?.key ?? thing?.key ?? t.task_id ?? t.todo_id ?? '',
             task,
             thing,
-            part: thing ? partOfTodo(thing) : task && partOfTask(task),
+            part: thing
+              ? partOfTodo(thing)
+              : partHere(w, t, task, gone, live && !away),
+            ...(gone ? { gone } : {}),
           };
-        });
-        const parts = pieces.flatMap((x) => x.part ?? []);
-        // Of what is not all here the device that keeps it knows best.
-        const sure =
-          live &&
-          pieces.every((x) => x.part && !x.thing?.off && !w.archived_at);
+        };
+        const its = w.tasks.map(piece);
+        const more = [
+          ...lined.map((t) => ({
+            task_id: t.task_id,
+            todo_id: t.id,
+            title: t.title,
+            changes: t.work?.changes ?? [],
+          })),
+          ...(w.archived_at ? [] : (tasksOf.get(w.id) ?? []))
+            .filter((t) => !known.has(t.id))
+            .map((t) => ({
+              task_id: t.id,
+              title: t.title,
+              changes: t.work?.changes ?? [],
+            })),
+        ].map(piece);
+        const talkTask = byId.get(w.talk.task_id);
+        const calls = w.archived_at ? undefined : callOf(talkTask, p.online);
         return {
           ...w,
           device,
           key: taskKey(device, w.id),
-          away: !live,
-          pieces: pieces.filter((x) => !x.part?.dropped),
-          talkTask: byId.get(w.talk.task_id),
-          stand: sure || more.length ? standOf(!!w.ended_at, parts) : w.stand,
+          away,
+          pieces: [...its, ...more].filter((x) => !x.part?.dropped),
+          talkTask,
+          ...(calls ? { calls } : {}),
+          stand: standHere(w, { live, away, its, more }),
         };
       }),
     )
@@ -132,13 +237,18 @@ export function inWorks(
   return (t) => tasks.has(t.id) || (!!t.work && ids.has(t.work.id));
 }
 
+// A task, or what is on the board by the id of its task, as far as it takes to tell where it is listed.
+type Listed = { id: string; device: string; work?: WorkRef };
+
 // standsApart is whether a task is in no list of its boss: also one of a work that is not here yet, or was put away by now,
-// which is in its project.
+// which is in its project. One whose work cannot be known of (lost, in lastworks.ts) is listed there, so that it is
+// somewhere.
 export function standsApart(
   works: HereWork[],
-): (t: { id: string; work?: WorkRef }) => boolean {
+  lost: (t: Listed) => boolean = () => false,
+): (t: Listed) => boolean {
   const has = inWorks(works);
-  return (t) => !!t.work || has(t);
+  return (t) => has(t) || (!!t.work && !lost(t));
 }
 
 // busyInWorks is how much of what a boss has at work is done in works.
@@ -147,15 +257,22 @@ export const busyInWorks = (w: BossWork, works: HereWork[]): number => {
   return (w.hands?.busy ?? []).filter((x) => has({ id: x.task_id })).length;
 };
 
-// boardsApart are the boards without what belongs to any work.
-export const boardsApart = (boards: Boards): Boards =>
+// boardsApart are the boards without what stands with its work.
+export const boardsApart = (
+  boards: Boards,
+  apart: (t: Listed) => boolean = (t) => !!t.work,
+): Boards =>
   things(boards).some((t) => t.work)
     ? Object.fromEntries(
         Object.entries(boards).map(([d, list]) => [
           d,
           list && {
             ...list,
-            todos: (list.todos ?? []).filter((t) => !t.work),
+            todos: (list.todos ?? []).filter(
+              (t) =>
+                !t.work ||
+                !apart({ id: t.task_id ?? '', device: d, work: t.work }),
+            ),
           },
         ]),
       )
@@ -184,6 +301,7 @@ export const worksOn = (
     : works.filter(
         (w) =>
           w.device === device ||
+          w.talkTask?.device === device ||
           w.pieces.some((p) => p.task?.device === device),
       );
 
@@ -228,8 +346,13 @@ export type PieceRow = {
   aside?: string;
   hint?: string;
   wait?: TaskWait;
-  // It waits for one that stands still half way.
-  stuck?: boolean;
+  // It does not get on by itself: it waits for one that stands still half way, its agent says it is stuck, or it could not
+  // begin.
+  stuck?: 'held' | 'blocked' | 'failed';
+  // Where the user sees to it: in its conversation, or on the board, where that has the answer or there is no task yet.
+  opens?: 'task' | 'thing';
+  // Where they can also say that it is not to be done: on the board, or by putting away a task that is not there.
+  settles?: 'board' | 'archive';
   place?: WorkPlace;
 };
 
@@ -249,6 +372,15 @@ export const heldText = (w: PlaceWait): string =>
 export const keepsOthers = (t: DeviceTask | undefined): number =>
   (t?.holds?.halfway && t.holds.waiting) || 0;
 
+// What is said of ways to be through with a task that holds up its work.
+export const settleText = {
+  board: { label: '去任务板处理', hint: '可以接着做、暂时不做，或者不做了' },
+  archive: {
+    label: '不要它了',
+    hint: '归档它，工作就不再等它。对话还在，随时能取消归档',
+  },
+};
+
 export const LET_OTHERS = '让别的先做';
 
 // keepsText says so of a task, and what comes of letting them go first.
@@ -264,7 +396,32 @@ export const keepsText = (t: DeviceTask): string =>
 const atWork = (l: PieceLook) => l === 'goes' || l === 'waits' || l === 'away';
 const yours = (l: PieceLook) => l === 'asks' || l === 'bad' || l === 'still';
 
-export function pieceRows(w: HereWork, online: Online): PieceRow[] {
+// warns is whether the user should know of it although it does not wait for them.
+const warns = (r: PieceRow) => r.stuck === 'blocked' || r.stuck === 'failed';
+
+// What the board asks about a thing, and the conversation of its task knows nothing of.
+const onBoardOnly = (t: Thing | undefined): boolean =>
+  !!t && ['replaced', 'remind', 'major'].includes(waitOf(t));
+
+export const pieceRows = (w: HereWork, online: Online): PieceRow[] =>
+  rowsOf(w, online).map((r) => {
+    const { task, thing } = r.piece;
+    return {
+      ...r,
+      ...(task && !(r.look === 'asks' && onBoardOnly(thing))
+        ? { opens: 'task' as const }
+        : thing
+          ? { opens: 'thing' as const }
+          : {}),
+      ...(thing && !thing.off && (yours(r.look) || warns(r))
+        ? { settles: 'board' as const }
+        : task && !r.piece.todo_id && (r.look === 'bad' || r.look === 'still')
+          ? { settles: 'archive' as const }
+          : {}),
+    };
+  });
+
+function rowsOf(w: HereWork, online: Online): PieceRow[] {
   return w.pieces.map((p): PieceRow => {
     const { task: t, thing, part } = p;
     const base = {
@@ -277,20 +434,22 @@ export function pieceRows(w: HereWork, online: Online): PieceRow[] {
       !part ||
       part.column === 'done' ||
       part.column === 'finished' ||
-      (part.column === 'you' && part.wait === 'test' && !thing?.decide);
+      (part.column === 'you' &&
+        part.wait === 'test' &&
+        !thing?.decide &&
+        !thing?.replace_ask);
     if (w.away || (t ? !online(t.device) : thing?.off))
       return over
         ? { ...base, look: 'done' }
         : { ...base, look: 'away', aside: '离线' };
     if (part?.column === 'you' && !over) {
-      if (part.wait !== 'stopped')
+      if (part.wait !== 'stopped' || thing?.replace_ask)
         return {
           ...base,
           look: 'asks',
           note:
-            part.wait === 'test'
-              ? `要你定：${thing?.decide}`
-              : waitsFor[part.wait ?? 'ask'],
+            (thing ? waitText(thing) : waitsFor[part.wait ?? 'ask']) ??
+            '等你处理',
         };
       const bad = t?.status === 'error' || thing?.halt?.why === 'error';
       return bad
@@ -300,27 +459,30 @@ export function pieceRows(w: HereWork, online: Online): PieceRow[] {
     const held = t?.waits_for ?? thing?.waits_for;
     if (held && part?.column !== 'now')
       return held.halfway
-        ? { ...base, look: 'lined', note: waitsText(held), stuck: true }
+        ? { ...base, look: 'lined', note: waitsText(held), stuck: 'held' }
         : {
             ...base,
             look: 'lined',
             aside: '等上一个',
             hint: waitsText(held),
           };
-    if (over) return { ...base, look: 'done' };
+    if (over)
+      return { ...base, look: 'done', ...(p.gone ? { aside: '已结束' } : {}) };
     if (part.column === 'later')
       return { ...base, look: 'lined', aside: '暂时不做' };
-    if (part.column === 'next')
-      return thing?.queue?.stuck
-        ? { ...base, look: 'lined', note: thing.queue.stuck }
+    if (part.column === 'next') {
+      const why = thing && whyNotBegun(thing);
+      return why
+        ? { ...base, look: 'lined', note: why, stuck: 'failed' }
         : { ...base, look: 'lined', aside: '在排队' };
+    }
     const wait = waitNow(t, online);
     return {
       ...base,
       look: wait ? 'waits' : 'goes',
       ...(wait ? { wait } : {}),
       ...(thing?.card?.blocked
-        ? { note: `卡住了：${thing.card.blocked}` }
+        ? { note: `卡住了：${thing.card.blocked}`, stuck: 'blocked' as const }
         : {}),
     };
   });
@@ -372,12 +534,22 @@ export function foldPieces(rows: PieceRow[]): {
   return { shown, folds };
 }
 
-const howText: Record<WorkHow, { name: string; tag: string }> = {
+const howText: Partial<Record<WorkHow, { name: string; tag: string }>> = {
   copy: { name: '单独改', tag: 'worktree' },
   look: { name: '只看', tag: '软链' },
   direct: { name: '直接改原文件夹', tag: '软链' },
 };
-export const howOf = (p: Pick<WorkPlace, 'how'>) => howText[p.how];
+// howOf is how a work has a project; a later version may have ways this one does not know.
+export const howOf = (p: Pick<WorkPlace, 'how'>) =>
+  howText[p.how] ?? { name: '更新 Rift 才看得懂的用法', tag: p.how };
+
+// howNote is what a change in such a folder comes to.
+export const howNote = (p: Pick<WorkPlace, 'how'>): string =>
+  p.how === 'copy'
+    ? '几个任务共用这一份，一次只有一个在改。'
+    : p.how === 'direct'
+      ? '改了马上生效。'
+      : '';
 
 export type PlaceRow = {
   place: WorkPlace;
@@ -416,11 +588,17 @@ export function placeRows(w: HereWork, rows: PieceRow[]): PlaceRow[] {
         bad: true,
         why: place.why,
       };
-    if (place.how === 'look') return { ...base, note: howText.look.name };
+    if (place.how === 'look') return { ...base, note: howOf(place).name };
     if (count((r) => r.look === 'bad'))
       return { ...base, note: '出错停下了', bad: true };
     if (count((r) => r.look === 'asks')) return { ...base, note: '等你处理' };
     if (count((r) => r.look === 'still')) return { ...base, note: '停下了' };
+    const warn = its.find(warns)?.stuck;
+    if (warn)
+      return {
+        ...base,
+        note: warn === 'blocked' ? '有任务卡住了' : '有任务没能开始',
+      };
     const goes = count((r) => atWork(r.look));
     const lined = count((r) => r.look === 'lined');
     if (goes)
@@ -519,14 +697,33 @@ function saysOf(w: HereWork, rows: PieceRow[], boss: WorkBoss): WorkSum {
   const count = (is: (l: PieceLook) => boolean) =>
     rows.filter((r) => is(r.look)).length;
   // Of what is not here its device has said how much of it there is.
+  const call = w.calls?.text;
+  const stuck = stuckText(rows);
   const goes = count(atWork) || w.stand.doing || 0;
   const lined = count((l) => l === 'lined') || w.stand.waiting || 0;
   const done = count((l) => l === 'done');
-  switch (w.stand.column) {
+  const { column } = w.stand;
+  if (call && column !== 'you' && column !== 'ended')
+    return {
+      title: call,
+      sub:
+        [
+          goes && `${goes} 个任务照常在做`,
+          ...stuck,
+          !goes && lined && `${lined} 个任务在排队`,
+          column === 'checking' && '任务都做好了，处理好才接着检查',
+        ]
+          .filter(Boolean)
+          .join('，') || undefined,
+      acts: [],
+    };
+  switch (column) {
     case 'ended':
       return {
         title: '已结束',
-        sub: '都合进项目后自动归档，也可以现在归档',
+        sub: [call, '都合进项目后自动归档，也可以现在归档']
+          .filter(Boolean)
+          .join('。'),
         acts: ['archive'],
       };
     case 'empty':
@@ -541,21 +738,31 @@ function saysOf(w: HereWork, rows: PieceRow[], boss: WorkBoss): WorkSum {
       if (w.stand.wait === 'test')
         return {
           title: '可以试了',
+          ...(call ? { sub: call } : {}),
           ready: w.stand.ready,
-          acts: ['fine', 'back'],
+          // What is still wrong is said in the conversation.
+          acts: w.talkTask ? ['fine', 'back'] : ['fine'],
         };
       const see = count(yours);
       if (see > WORK_FIRST) {
-        const others = [goes && `${goes} 个在做`, done && `${done} 个做好了`];
+        const others = [
+          ...stuck,
+          goes && `${goes} 个在做`,
+          done && `${done} 个做好了`,
+        ].filter(Boolean);
         return {
           title: `${see} 件要你管`,
-          ...(goes + done
-            ? { sub: `另外 ${others.filter(Boolean).join('，')}` }
+          ...(others.length || call
+            ? {
+                sub: [call, others.length && `另外 ${others.join('，')}`]
+                  .filter(Boolean)
+                  .join('。'),
+              }
             : {}),
           acts: [],
         };
       }
-      const title = [...seeText(rows), goes && `${goes} 个在做`]
+      const title = [...seeText(rows), call, ...stuck, goes && `${goes} 个在做`]
         .filter(Boolean)
         .join('，');
       return {
@@ -569,6 +776,12 @@ function saysOf(w: HereWork, rows: PieceRow[], boss: WorkBoss): WorkSum {
       };
     }
     default: {
+      if (stuck.length)
+        return {
+          title: goes ? `${goes} 个任务在做` : `${lined} 个任务在排队`,
+          sub: `其中 ${stuck.join('，')}`,
+          acts: [],
+        };
       if (goes === 1 && lined && done)
         return {
           title: `第 ${done + 1} 个任务在做`,
@@ -600,6 +813,15 @@ function seeText(rows: PieceRow[]): string[] {
   ].filter((x): x is string => !!x);
 }
 
+// stuckText is what does not get on by itself although nobody waits for the user.
+function stuckText(rows: PieceRow[]): string[] {
+  const n = (s: PieceRow['stuck']) => rows.filter((r) => r.stuck === s).length;
+  return [
+    n('blocked') && `${n('blocked')} 个卡住了`,
+    n('failed') && `${n('failed')} 个没能开始`,
+  ].filter((x): x is string => !!x);
+}
+
 // stepsIn are the steps of how to try something, where it is written as some.
 export function stepsIn(ready: string | undefined): string[] {
   const lines = (ready ?? '').split('\n').filter((l) => l.trim());
@@ -616,8 +838,9 @@ const changed = (w: Work) => w.places.filter((p) => p.how !== 'look');
 export function shortOf(w: HereWork, rows: PieceRow[]): string {
   if (w.archived_at)
     return w.left?.length ? `${w.left.length} 份没清掉` : '文件夹都清掉了';
-  if (w.away) return '离线';
   const { column, wait, doing = 0, waiting = 0 } = w.stand;
+  if (w.calls && (w.away || column !== 'you')) return w.calls.text;
+  if (w.away) return '离线';
   switch (column) {
     case 'you':
       return wait === 'test' ? '可以试了' : seeText(rows)[0] || '等你处理';
@@ -628,21 +851,41 @@ export function shortOf(w: HereWork, rows: PieceRow[]): string {
     case 'ended':
       return '已结束';
     default:
-      return doing || !waiting
-        ? `${doing} 个任务在做`
-        : `${waiting} 个任务在排队`;
+      return [
+        doing || !waiting ? `${doing} 个任务在做` : `${waiting} 个任务在排队`,
+        ...stuckText(rows),
+      ].join('，');
   }
 }
 
-// What stands at the icon of a work: it waits for the user, or goes on.
+// What stands at the icon of a work: it or its conversation waits for the user, or it goes on.
 export const markOfWork = (w: HereWork): 'you' | 'goes' | undefined =>
-  w.away
-    ? undefined
-    : w.stand.column === 'you'
-      ? 'you'
-      : w.stand.column === 'now' && w.stand.doing
-        ? 'goes'
-        : undefined;
+  w.calls
+    ? 'you'
+    : w.away
+      ? undefined
+      : w.stand.column === 'you'
+        ? 'you'
+        : w.stand.column === 'now' && w.stand.doing
+          ? 'goes'
+          : undefined;
+
+// callsIn is whether the page beside its conversation has something for the user; what the conversation itself needs is
+// before them there.
+export const callsIn = (w: HereWork): boolean =>
+  !w.away && w.stand.column === 'you';
+
+// talkAway says why there is no way to the conversation of a work, '' while there is one.
+export const talkAway = (
+  w: HereWork,
+  p: { online: Online; deviceName: (device: string) => string },
+): string => {
+  if (w.talkTask) return '';
+  const at = w.talk.device_id ?? w.device;
+  return p.online(at)
+    ? '没有找到和总管的对话'
+    : `和总管的对话在「${p.deviceName(at)}」上，它现在离线`;
+};
 
 // workNote is the line below the name of a work in a list: whose it is where there are several bosses, and how it stands.
 export const workNote = (
@@ -695,7 +938,7 @@ export function sidePieces(
   };
   const all = pieceRows(w, p.online).sort((a, b) => at(b) - at(a));
   const rows = all.filter(
-    (r, i) => p.all || i < WORK_FIRST || r.piece.task?.key === p.on,
+    (r, i) => p.all || i < WORK_FIRST || warns(r) || r.piece.task?.key === p.on,
   );
   const left = all.filter((r) => !rows.includes(r));
   return {
@@ -720,14 +963,18 @@ export function worksNotes(p: {
   deviceName: (device: string) => string;
 }): string[] {
   const { works, devices } = p;
-  const broken = Object.entries(p.seen).flatMap(([d, { list }]) =>
-    list.broken
-      ? [
-          Object.keys(p.seen).length > 1
-            ? `「${p.deviceName(d)}」：${list.broken}`
-            : list.broken,
-        ]
-      : [],
+  const broken = Object.entries(p.seen).flatMap(([d, { list, missed }]) =>
+    missed
+      ? list.works.length
+        ? [`没读到「${p.deviceName(d)}」上的工作现在怎样，正在重试`]
+        : []
+      : list.broken
+        ? [
+            Object.keys(p.seen).length > 1
+              ? `「${p.deviceName(d)}」：${list.broken}`
+              : list.broken,
+          ]
+        : [],
   );
   const old = works.length
     ? ownMachines(devices).filter((d) => d.online && !d.info.keeps_works)
@@ -749,6 +996,9 @@ const columnOf: Partial<Record<Work['stand']['column'], TodoColumn>> = {
   checking: 'finished',
 };
 
+const columnFor = (w: HereWork): TodoColumn | undefined =>
+  w.calls && w.stand.column !== 'ended' ? 'you' : columnOf[w.stand.column];
+
 // asWorks puts one thing in the place of those of each work that is not over; the user put aside what stays by itself.
 export function asWorks(list: Thing[], works: HereWork[]): Thing[] {
   if (works.length === 0) return list;
@@ -756,7 +1006,7 @@ export function asWorks(list: Thing[], works: HereWork[]): Thing[] {
   const wholes = new Map<string, Thing[]>();
   const out = list.filter((t) => {
     const w = t.work && byId.get(t.work.id);
-    if (!w || !columnOf[w.stand.column]) return true;
+    if (!w || !columnFor(w)) return true;
     if (t.state === 'dropped' || placeOf(t) === 'later') return true;
     wholes.set(w.id, [...(wholes.get(w.id) ?? []), t]);
     return false;
@@ -764,7 +1014,10 @@ export function asWorks(list: Thing[], works: HereWork[]): Thing[] {
   for (const [id, its] of wholes) {
     const w = byId.get(id)!;
     // All that is over by itself says nothing of a work that goes on.
-    const off = its.every((t) => t.off) ? its[0].off : undefined;
+    const off = !w.calls && its.every((t) => t.off) ? its[0].off : undefined;
+    const wait =
+      w.stand.wait ??
+      (w.calls && (w.calls.look === 'asks' ? 'ask' : 'stopped'));
     out.push({
       id,
       key: `work:${w.key}`,
@@ -775,8 +1028,8 @@ export function asWorks(list: Thing[], works: HereWork[]): Thing[] {
       updated_at: w.active_at,
       version: w.version,
       category_id: w.category_id,
-      column: columnOf[w.stand.column]!,
-      ...(w.stand.wait ? { wait: w.stand.wait } : {}),
+      column: columnFor(w)!,
+      ...(wait ? { wait } : {}),
       ...(off ? { off } : {}),
       ...(its[0].kind ? { kind: its[0].kind } : {}),
       whole: w,
@@ -791,14 +1044,16 @@ export type CardRow = {
   name: string;
   note: string;
   bad?: boolean;
+  // Why something there does not get on by itself.
+  stuck?: string;
 };
 
 // What a button on the card of a work does besides what goes for the work as a whole: has the one that stopped go on, leads
-// to the one that asks, or to the work.
+// to the one that asks, to what there is to say of it on the board, or to the work.
 export type CardAct =
   | { act: 'fine' | 'back' | 'open'; label: string }
   | { act: 'goOn'; label: string; piece: WorkPiece }
-  | { act: 'see'; label: string; piece: WorkPiece };
+  | { act: 'see' | 'thing'; label: string; piece: WorkPiece };
 
 export type WorkCard = {
   text: string;
@@ -819,11 +1074,24 @@ const urgent: PieceLook[] = [
   'lined',
   'done',
 ];
-const byNeed = (a: { look: PieceLook }, b: { look: PieceLook }) => {
-  const rank = (l: PieceLook) =>
-    yours(l) ? 0 : atWork(l) ? 1 : urgent.indexOf(l);
-  return rank(a.look) - rank(b.look);
+type Needs = { look: PieceLook; stuck?: string };
+const byNeed = (a: Needs, b: Needs) => {
+  const rank = ({ look, stuck }: Needs) =>
+    yours(look)
+      ? 0
+      : stuck && stuck !== 'held'
+        ? 1
+        : atWork(look)
+          ? 2
+          : urgent.indexOf(look);
+  return rank(a) - rank(b);
 };
+
+// stuckNote is why something does not get on, where that it has yet to begin is not said beside it.
+const stuckNote = (r: PieceRow): string =>
+  r.stuck === 'failed' && !/^没[能有]开始/.test(r.note ?? '')
+    ? `没能开始：${r.note}`
+    : (r.note ?? '');
 
 // workCard is a work on the board: a line for each project something is done in, those the user has to see to first.
 export function workCard(w: HereWork, p: { online: Online }): WorkCard {
@@ -831,13 +1099,22 @@ export function workCard(w: HereWork, p: { online: Online }): WorkCard {
   const rowFor = (key: string, name: string, its: PieceRow[]): CardRow => {
     const top = [...its].sort(byNeed)[0];
     const goes = its.filter((r) => atWork(r.look));
+    // None of what the user should know of is behind another.
+    const says = its
+      .filter((r) => yours(r.look) || warns(r))
+      .sort(byNeed)
+      .map((r) => (warns(r) ? stuckNote(r) : (r.note ?? '')));
+    const stuck = its.filter(warns).map(stuckNote);
     return {
       key,
       name,
       look: top.look,
-      ...(top.look === 'bad' ? { bad: true } : {}),
-      note: yours(top.look)
-        ? (top.note ?? '')
+      ...(its.some((r) => r.look === 'bad') ? { bad: true } : {}),
+      ...(stuck.length ? { stuck: stuck.join('；') } : {}),
+      note: says.length
+        ? says.length > 1
+          ? `${says.length} 件要看一下：${says.join('；')}`
+          : says[0]
         : goes.length > 1
           ? `${goes.length} 个任务在做`
           : goes.length
@@ -854,7 +1131,7 @@ export function workCard(w: HereWork, p: { online: Online }): WorkCard {
     }),
     // What changes no project has no line of its own, unless the user has to see to it.
     ...pieces
-      .filter((r) => !r.piece.changes.length && yours(r.look))
+      .filter((r) => !r.piece.changes.length && (yours(r.look) || warns(r)))
       .map((r) => rowFor(r.key, r.name, [r])),
   ].sort(byNeed);
   const rows = all.slice(0, WORK_FIRST);
@@ -863,8 +1140,12 @@ export function workCard(w: HereWork, p: { online: Online }): WorkCard {
     left.filter((r) => is(r.look)).length;
   const bad = count((l) => l === 'bad');
   const ask = count((l) => l === 'asks' || l === 'still');
+  const stuck = left.filter((r) => r.stuck);
   const words = [
     ask && `${ask} 个等你`,
+    stuck.length === 1
+      ? `${stuck[0].name} ${stuck[0].stuck}`
+      : stuck.length && `${stuck.length} 个有卡住或没能开始的`,
     count(atWork) && `${count(atWork)} 个在做`,
     count((l) => l === 'lined') && `${count((l) => l === 'lined')} 个在排队`,
     count((l) => l === 'done') && `${count((l) => l === 'done')} 个做好了`,
@@ -875,32 +1156,46 @@ export function workCard(w: HereWork, p: { online: Online }): WorkCard {
   const goes = pieces.some((r) => atWork(r.look));
   const look: CardAct = { act: 'open', label: '去看看' };
   const one = see.length === 1 ? see[0] : undefined;
-  const acts: CardAct[] =
-    w.away || column !== 'you'
+  // What the conversation needs is not among the tasks.
+  const calls = w.calls && (w.away || column !== 'you') ? w.calls : undefined;
+  const settle = one?.settles === 'board' && {
+    act: 'thing' as const,
+    label: '其他处理',
+    piece: one.piece,
+  };
+  const acts: CardAct[] = calls
+    ? [look]
+    : w.away || column !== 'you'
       ? []
       : wait === 'test'
         ? [
             { act: 'fine', label: workActs.fine },
-            { act: 'back', label: workActs.back },
+            ...(w.talkTask
+              ? [{ act: 'back' as const, label: workActs.back }]
+              : []),
           ]
         : !one
           ? [look]
-          : [
-              ...(one.look !== 'asks' && one.piece.thing
-                ? [
-                    {
-                      act: 'goOn' as const,
-                      label: `让 ${one.place?.name ?? '它'} 接着做`,
-                      piece: one.piece,
-                    },
-                  ]
-                : []),
-              one.piece.task
-                ? { act: 'see', label: '去看看', piece: one.piece }
-                : look,
-            ];
-  const text =
-    column !== 'you'
+          : one.opens === 'thing' && settle
+            ? [{ ...settle, label: '去处理' }]
+            : [
+                ...(one.look !== 'asks' && one.piece.thing
+                  ? [
+                      {
+                        act: 'goOn' as const,
+                        label: `让 ${one.place?.name ?? '它'} 接着做`,
+                        piece: one.piece,
+                      },
+                    ]
+                  : []),
+                one.piece.task
+                  ? { act: 'see', label: '去看看', piece: one.piece }
+                  : look,
+                ...(settle ? [settle] : []),
+              ];
+  const text = calls
+    ? calls.text
+    : column !== 'you'
       ? column === 'checking'
         ? '都做好了，检查完叫你试'
         : w.record.goal || ''
@@ -913,11 +1208,13 @@ export function workCard(w: HereWork, p: { online: Online }): WorkCard {
         : [
             where > 1
               ? `${where} 个项目要你看一下`
-              : one?.look === 'bad'
-                ? '一个项目出错停下了'
-                : one?.look === 'still'
-                  ? '一个项目停下了'
-                  : '有一处等你',
+              : see.length > 1
+                ? `有 ${see.length} 件要你看一下`
+                : one?.look === 'bad'
+                  ? '一个项目出错停下了'
+                  : one?.look === 'still'
+                    ? '一个项目停下了'
+                    : '有一处等你',
             goes && '别的不受影响',
           ]
             .filter(Boolean)
@@ -958,14 +1255,20 @@ export type FateRow = {
   dir?: string;
 };
 
+// knownFate is whether this version knows what such a fate means; a later one may have more.
+const knownFate = (f: WorkFate): boolean =>
+  f.kind === 'goes' || f.kind === 'stays' || f.kind === 'link';
+
 export function fateRow(
   f: WorkFate,
   titleOf: (task: string) => string | undefined,
 ): FateRow {
   const by = (f.task_ids ?? []).flatMap((id) => titleOf(id) ?? []);
+  const known = knownFate(f);
   return {
     key: f.place_id,
-    kind: f.kind,
+    // What would become of it is not known here, so it is not to be overlooked.
+    kind: known ? f.kind : 'stays',
     name:
       f.kind === 'stays' && by.length
         ? `${f.name}，${by[by.length - 1]}${by.length > 1 ? ` 等 ${by.length} 个任务` : ''}`
@@ -975,7 +1278,11 @@ export function fateRow(
         ? '都合进项目了，会删掉'
         : f.kind === 'link'
           ? '用的是原来的那份，不会动'
-          : `${f.why || '查不清有没有合'}，留着不删`,
+          : known
+            ? `${f.why || '查不清有没有合'}，留着不删`
+            : [f.why, '要更新 Rift 才看得懂会怎么处理']
+                .filter(Boolean)
+                .join('，'),
     ...(f.dir ? { dir: f.dir } : {}),
   };
 }
@@ -1008,14 +1315,17 @@ export function archiveText(
 ): { title: string; body: string; confirm: string; cancel: string } {
   const stays = fates.filter((f) => f.kind === 'stays').length;
   const goes = fates.some((f) => f.kind === 'goes');
+  const odd = fates.filter((f) => !knownFate(f)).length;
   return {
     title: `归档“${w.title}”？`,
-    body: stays
-      ? `有 ${stays} 份改动没合，会留着不删。对话和记录也留着。`
-      : goes
-        ? '会删掉工作区里已经合好的几份。对话和记录留着，随时能看。'
-        : '对话和记录留着，随时能看。',
-    confirm: stays ? '归档，留下没合的' : '归档',
+    body: odd
+      ? `有 ${odd} 个文件夹，这个版本的 Rift 看不懂会怎么处理。建议更新后再归档。`
+      : stays
+        ? `有 ${stays} 份改动没合，会留着不删。对话和记录也留着。`
+        : goes
+          ? '会删掉工作区里已经合好的几份。对话和记录留着，随时能看。'
+          : '对话和记录留着，随时能看。',
+    confirm: odd ? '仍然归档' : stays ? '归档，留下没合的' : '归档',
     cancel: '先不归档',
   };
 }

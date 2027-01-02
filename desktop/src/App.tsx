@@ -119,7 +119,7 @@ import { useBosses } from './categories';
 import { Cleanup } from './Cleanup';
 import { useCleanJobs } from './cleanjobs';
 import { TaskFacts, withWork } from './Bosses';
-import { ArchiveWork, Works } from './Works';
+import { ArchiveWork, WorkPeek, Works } from './Works';
 import { useWorks } from './useworks';
 import {
   asWorks,
@@ -693,20 +693,30 @@ export function App(props: { onAppearance: () => void }) {
     seen: seenWorks,
     works: wholes,
     read: worksRead,
+    lost: lostWork,
     put: putWork,
     again: readWorks,
+    forget: forgetWorks,
     archived: archivedWorks,
     loadArchived,
   } = useWorks({
     connected: online,
     devices,
     keeps: !!info?.keeps_works,
+    self,
     moved: state.works,
     user,
     boards,
     tasks,
   });
-  const ownBoards = useMemo(() => boardsApart(boards), [boards]);
+  const elsewhere = useMemo(
+    () => standsApart(wholes, lostWork),
+    [wholes, lostWork],
+  );
+  const ownBoards = useMemo(
+    () => boardsApart(boards, elsewhere),
+    [boards, elsewhere],
+  );
   const boardWaiting = useMemo(
     () => waitingIn(asWorks(things(boards), wholes)),
     [boards, wholes],
@@ -757,8 +767,8 @@ export function App(props: { onAppearance: () => void }) {
   });
   categoriesNow.current = categories;
   const living = useMemo(
-    () => withWholes.map((b) => apart(b, standsApart(wholes), deviceOnline)),
-    [withWholes, wholes, deviceOnline],
+    () => withWholes.map((b) => apart(b, elsewhere, deviceOnline)),
+    [withWholes, elsewhere, deviceOnline],
   );
   // How much waits is the same below the boss, beside its conversation and on the phone (decision 0228).
   const works = useMemo(
@@ -878,7 +888,11 @@ export function App(props: { onAppearance: () => void }) {
   const cutOffServer =
     !!account?.logged_in && !serverOnline && devices.every((d) => d.local);
   useEffect(() => {
-    const ids = unlisted(state.tasks, { ...listed, ...boards }, devices);
+    const ids = unlisted(
+      state.tasks,
+      { ...listed, ...boards, ...seenWorks },
+      devices,
+    );
     if (!serverOnline || ids.length === 0) return;
     let live = true;
     void window.rift
@@ -895,6 +909,7 @@ export function App(props: { onAppearance: () => void }) {
         setProjects(others);
         setLastProjects(others);
         forgetBoards(left);
+        forgetWorks(left);
       });
     return () => {
       live = false;
@@ -1089,6 +1104,12 @@ export function App(props: { onAppearance: () => void }) {
     if (lookingBack) loadArchived();
   }, [lookingBack, loadArchived]);
   const [archiving, setArchiving] = useState<HereWork | null>(null);
+  // The work that is looked at without its conversation, by its key.
+  const [peeking, setPeeking] = useState('');
+  const peeked =
+    wholes.find((w) => w.key === peeking) ??
+    archivedWorks.find((w) => w.key === peeking);
+  const peek = peeked && <WorkPeek w={peeked} onClose={() => setPeeking('')} />;
   // The conversation the user is to write in at once, and how often that was asked for.
   const [attend, setAttend] = useState({ key: '', n: 0 });
   const forWorks = {
@@ -1104,7 +1125,7 @@ export function App(props: { onAppearance: () => void }) {
           ),
     open: (w: HereWork, write?: boolean) => {
       const key = w.talkTask?.key;
-      if (!key) return;
+      if (!key) return setPeeking(w.key);
       otherTasks.open(key);
       if (write) setAttend((a) => ({ key, n: a.n + 1 }));
     },
@@ -1123,6 +1144,7 @@ export function App(props: { onAppearance: () => void }) {
       const r = await window.rift.letOthers(t.device, t.id);
       return r.ok ? null : r.error;
     },
+    putAway: async (t: DeviceTask) => (await actions.archive(t)) || null,
     archive: setArchiving,
   };
   const cleansOf = task?.role === 'boss' ? (task.category_id ?? '') : '';
@@ -1625,6 +1647,7 @@ export function App(props: { onAppearance: () => void }) {
                   </main>
                 )}
                 {actions.dialog}
+                {peek}
                 {portsPanel}
                 {notice && (
                   <div className="toast" role="alert">
@@ -1870,6 +1893,7 @@ export function App(props: { onAppearance: () => void }) {
                 />
               )}
               {actions.dialog}
+              {peek}
               {archiving && (
                 <ArchiveWork
                   w={wholes.find((w) => w.key === archiving.key) ?? archiving}
