@@ -323,6 +323,9 @@ type Manager struct {
 	awayMu    sync.Mutex
 	awayGiven int
 	oldLooks  map[string]oldLook
+	// awayWaits are the tasks on other devices that are said to wait for a folder of a work, each with its device: they take no
+	// place. Whatever is not known to wait counts as at work.
+	awayWaits map[string]string
 	// untold are the categories whose line stopped by itself while the user was not to be disturbed.
 	untold map[string]bool
 	// there are the devices that were online last.
@@ -608,7 +611,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	m := &Manager{naps: wake.New(opt.Clock), began: time.Now().UTC().Format(time.RFC3339Nano), opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: opt.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
 		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, passes: map[string]bool{}, claims: map[string]*claim{}, calls: map[string]*called{}, told: loadTold(opt.DataDir), arriving: map[string]bool{}, gone: loadLeft(opt.DataDir), board: board{doing: map[string]string{}, only: map[string]bool{}},
-		lineCall: make(chan struct{}, 1), readCall: make(chan struct{}, 1), awayCall: make(chan struct{}, 1), oldLooks: map[string]oldLook{}, tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, untold: map[string]bool{}, agentTemp: claudeTempDirs()}
+		lineCall: make(chan struct{}, 1), readCall: make(chan struct{}, 1), awayCall: make(chan struct{}, 1), oldLooks: map[string]oldLook{}, awayWaits: map[string]string{}, tried: map[string]time.Time{}, begun: map[string]time.Time{}, fails: map[string][]protocol.HandTask{}, wentOff: map[string]time.Time{}, untold: map[string]bool{}, agentTemp: claudeTempDirs()}
 	var err error
 	if m.cleans, err = openCleanLog(opt.DataDir); err != nil {
 		return nil, err

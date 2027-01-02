@@ -90,6 +90,7 @@ func (m *Manager) moveAway(ctx context.Context, from protocol.Task, d protocol.D
 	switch {
 	case err == nil:
 		m.hasMoved(ctx, t, ans.TaskID, ans.Title)
+		m.waitsAway(d.Info.DeviceID, -1, []string{ans.TaskID}, ans.AtWait)
 		return ans.Text + leftBehind(d, len(c.Request.Images), ans.Images), nil
 	case errors.As(err, &no):
 		if _, err := m.moveBack(ctx, id, 0); err != nil {

@@ -433,6 +433,7 @@ func (m *Manager) sendAway(ctx context.Context, from protocol.Task, me kin, said
 	if err := m.opt.Store.PutAway(ctx, store.Away{TaskID: ans.TaskID, ParentID: from.ID, DeviceID: d.Info.DeviceID, Title: ans.Title}); err != nil {
 		return "", err
 	}
+	m.waitsAway(d.Info.DeviceID, -1, []string{ans.TaskID}, ans.AtWait)
 	if moved {
 		if err := m.DeleteTodo(ctx, todo); err != nil {
 			log.Printf("drop %s, which is on another device now: %v", todo, err)
@@ -473,8 +474,8 @@ func (m *Manager) HubCall(ctx context.Context, device string, c protocol.HubCall
 	}
 	if len(c.AtWork) > 0 {
 		// Before the rules of a boss: which of these are at work tells nothing else, and must not depend on them.
-		at, err := m.atWorkOf(ctx, c.AtWork)
-		return protocol.HubAnswer{AtWork: at}, err
+		at, waits, err := m.atWorkOf(ctx, c.AtWork)
+		return protocol.HubAnswer{AtWork: at, AtWait: waits}, err
 	}
 	if c.Cleaned != nil {
 		return none, m.sayJob(ctx, *c.Cleaned, device)
@@ -675,6 +676,9 @@ func (m *Manager) farCalled(ctx context.Context, from protocol.Task, me kin, c p
 		}
 		if ans.Images, err = m.opt.Store.AttachmentCount(ctx, child.ID); err != nil {
 			return ans, err
+		}
+		if m.opt.Works.WaitOf(child.ID) != nil {
+			ans.AtWait = []string{child.ID}
 		}
 		ans.TaskID, ans.Title, ans.Text = child.ID, child.Title, handedText(child, m.deviceName(m.self()))+m.waitNote(ctx, child.ID)
 		if child.PermissionMode != c.Caller.Mode {
@@ -963,6 +967,7 @@ func (m *Manager) TakeReport(ctx context.Context, device string, r protocol.HubR
 		return nil
 	}
 	defer m.fillSoon()
+	m.mayHaveBegun(device)
 	// Before its place is free: see cameToRest.
 	m.endedAway(ctx, giver, r)
 	if r.From.Kind == protocol.MessageCut {

@@ -1210,8 +1210,9 @@ export type HubAnswer = {
   handover?: TodoHanded;
   projects?: BossProject[];
   read?: ReadOf[];
-  // Those of HubCall.at_work it is still at.
+  // Those of HubCall.at_work it is still at, and which of them only wait for a folder of a work (decision 0296).
   at_work?: string[];
+  at_wait?: string[];
   // The project that would be made, or was; taken says which one here goes by its name already.
   project?: ProjectPlan;
   taken?: string;
