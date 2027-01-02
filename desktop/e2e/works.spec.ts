@@ -217,6 +217,7 @@ test('the folder of a work is opened from the app, and one that is gone is said 
   fs.renameSync(dir, `${dir}-moved`);
   await open.click();
   await expect(panel.getByRole('alert')).toContainText('目录已经不在了');
+});
 
 test('works that could not be read are read again, and why one was not ended stays', async () => {
   const rig = await launchWeb();
