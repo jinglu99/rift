@@ -1132,3 +1132,62 @@ func TestWhereverATurnBeginsThePlaceIsTakenFirst(t *testing.T) {
 		t.Errorf("%d functions begin turns, want hand and goesOn: look whether the new one takes the folder first", seen)
 	}
 }
+
+// What is given away after the user said that it is right is not over because of that, on the board or not.
+func TestWhatComesAfterTheEndCounts(t *testing.T) {
+	w := newWorking(t, 8)
+	ctx := context.Background()
+	x := w.make(t, "会员", putIn(protocol.WorkCopy, "app")...)
+	one := w.into(t, x.ID, "app", "网页", "好")
+	w.wait(t, one.ID, protocol.TaskIdle)
+	eventuallyTrue(t, "it is through", func() bool { return w.work(t, x.ID).Stand.Column == protocol.WorkChecking })
+	if _, err := w.m.EndWork(ctx, x.ID, w.work(t, x.ID).Version); err != nil {
+		t.Fatal(err)
+	}
+	stand := func() protocol.WorkStand { return w.work(t, x.ID).Stand }
+	if got := stand(); got.Column != protocol.WorkEnded {
+		t.Fatalf("%+v", got)
+	}
+	off := func(r *protocol.AgentHubRequest) { r.OffBoard = true }
+	merge := w.into(t, x.ID, "app", "合并", goesOn, off)
+	check := w.into(t, x.ID, "app", "检查", "[[bash make check]]", off)
+	w.runs(t, merge.ID)
+	w.waits(t, check.ID, merge.ID)
+	if got := stand(); got.Column != protocol.WorkNow || got.Doing != 1 || got.Waiting != 1 {
+		t.Errorf("while it is merged: %+v", got)
+	}
+	w.halt(t, merge.ID)
+	w.wait(t, check.ID, protocol.TaskWaiting)
+	if got := stand(); got.Column != protocol.WorkYou || got.Wait != protocol.WaitAsk || !slices.Equal(got.TaskIDs, []string{merge.ID, check.ID}) {
+		t.Errorf("one stopped, one asks: %+v", got)
+	}
+	w.setNow(func() time.Time { return time.Now().Add(2 * cleanSettle) })
+	w.m.archiveEnded(ctx)
+	if w.work(t, x.ID).ArchivedAt != "" {
+		t.Error("archived although it is not over")
+	}
+}
+
+func TestWhereATaskOffTheBoardStands(t *testing.T) {
+	b, err := os.ReadFile("../../shared/examples/works/columns.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name   string
+		Task   protocol.Task
+		Column protocol.TodoColumn
+		Wait   protocol.TodoWait
+	}
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if got, wait := columnOf(c.Task); got != c.Column || wait != c.Wait {
+			t.Errorf("%s: %s %s, want %s %s", c.Name, got, wait, c.Column, c.Wait)
+		}
+	}
+	if len(cases) < 9 {
+		t.Errorf("only %d examples were read", len(cases))
+	}
+}

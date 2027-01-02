@@ -111,7 +111,7 @@ func (m *Manager) thingOfTask(ctx context.Context, b workBoard, task string) (pr
 }
 
 // partsOf are the tasks of w and what is to become one, and how each of them stands.
-func (m *Manager) partsOf(ctx context.Context, w reg.Work, b workBoard) (tasks []protocol.WorkTask, parts []reg.Part, openThings int) {
+func (m *Manager) partsOf(ctx context.Context, w reg.Work, b workBoard) (tasks []protocol.WorkTask, parts []reg.Part) {
 	tasks = []protocol.WorkTask{}
 	for _, x := range w.Tasks {
 		task, there := b.tasks[x.TaskID]
@@ -128,12 +128,9 @@ func (m *Manager) partsOf(ctx context.Context, w reg.Work, b workBoard) (tasks [
 			x.TodoID, x.Title = thing.ID, orElse(thing.Title, x.Title)
 			part.TodoID, part.Ready, part.Wait = thing.ID, thing.Ready, thing.Wait
 			part.Column, part.Dropped = protocol.TodoColumn(orElse(string(thing.Shows), string(thing.Column))), thing.State == protocol.TodoDropped
-			if thing.State == protocol.TodoDoing || thing.State == protocol.TodoNext {
-				openThings++
-			}
 		} else {
 			x.Title = orElse(task.Title, x.Title)
-			part.Column, part.Wait = m.columnOf(task)
+			part.Column, part.Wait = columnOf(task)
 		}
 		if x.Changes == nil {
 			x.Changes = []string{}
@@ -145,11 +142,10 @@ func (m *Manager) partsOf(ctx context.Context, w reg.Work, b workBoard) (tasks [
 		if _, change := trapped(requestOf(t)); change != "" {
 			x.Changes = []string{change}
 		}
-		openThings++
 		tasks = append(tasks, x)
 		parts = append(parts, reg.Part{TodoID: t.ID, Column: protocol.TodoColumn(orElse(string(t.Shows), string(t.Column))), Wait: t.Wait})
 	}
-	return tasks, parts, openThings
+	return tasks, parts
 }
 
 func requestOf(t protocol.Todo) protocol.AgentHubRequest {
@@ -159,17 +155,19 @@ func requestOf(t protocol.Todo) protocol.AgentHubRequest {
 	return t.Ask.Start.Request
 }
 
-// columnOf is where a task that is not on the board would stand there. shared/works.ts has the same.
-func (m *Manager) columnOf(t protocol.Task) (protocol.TodoColumn, protocol.TodoWait) {
+// columnOf is where a task that is not on the board would stand there. shared/works.ts has the same, and both go by
+// shared/examples/works/columns.json.
+func columnOf(t protocol.Task) (protocol.TodoColumn, protocol.TodoWait) {
 	switch {
 	case t.Status == protocol.TaskWaiting:
 		return protocol.ColumnYou, protocol.WaitAsk
-	case t.CutOff != nil && t.CutOff.Going, works(t):
+	case works(t):
 		return protocol.ColumnNow, ""
+	case t.WaitsFor != nil:
+		// Also of one that had stopped: what it was told since goes out by itself once the folder is free.
+		return protocol.ColumnNext, ""
 	case t.Status == protocol.TaskError, t.Status == protocol.TaskInterrupted:
 		return protocol.ColumnYou, protocol.WaitStopped
-	case t.WaitsFor != nil:
-		return protocol.ColumnNext, ""
 	}
 	return protocol.ColumnDone, ""
 }
@@ -188,8 +186,7 @@ func (m *Manager) workShown(ctx context.Context, w reg.Work, b workBoard) protoc
 		out.Places = append(out.Places, x)
 	}
 	var parts []reg.Part
-	var open int
-	out.Tasks, parts, open = m.partsOf(ctx, w, b)
+	out.Tasks, parts = m.partsOf(ctx, w, b)
 	for _, x := range out.Tasks {
 		if t, ok := b.tasks[x.TaskID]; ok {
 			out.ActiveAt = max(out.ActiveAt, t.ActiveAt)
@@ -198,7 +195,7 @@ func (m *Manager) workShown(ctx context.Context, w reg.Work, b workBoard) protoc
 	if t, ok := b.tasks[w.Talk.TaskID]; ok {
 		out.ActiveAt = max(out.ActiveAt, t.ActiveAt)
 	}
-	out.Stand = reg.Stand(w.EndedAt != "" && open == 0, parts)
+	out.Stand = reg.Stand(w.EndedAt != "", parts)
 	return out
 }
 
@@ -284,7 +281,7 @@ func (m *Manager) unfinished(ctx context.Context, w reg.Work, but string, lined 
 	if err != nil {
 		return nil, err
 	}
-	tasks, parts, _ := m.partsOf(ctx, w, b)
+	tasks, parts := m.partsOf(ctx, w, b)
 	var out []string
 	for i, p := range parts {
 		if p.Dropped || p.TodoID != "" && p.TodoID == but {

@@ -710,7 +710,7 @@ func (m *Manager) readWork(ctx context.Context, from protocol.Task, me kin, id s
 	if err != nil {
 		return "", err
 	}
-	_, parts, _ := m.partsOf(ctx, kept, b)
+	_, parts := m.partsOf(ctx, kept, b)
 	var out strings.Builder
 	fmt.Fprintf(&out, "工作「%s」%s\n", w.Title, standText(w))
 	out.WriteString(recordText(kept, "") + "\n## 项目\n" + placesText(w.Places))

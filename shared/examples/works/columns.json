@@ -1,0 +1,92 @@
+[
+  {
+    "name": "在做",
+    "task": {
+      "status": "running"
+    },
+    "column": "now"
+  },
+  {
+    "name": "等用户批准",
+    "task": {
+      "status": "waiting"
+    },
+    "column": "you",
+    "wait": "ask"
+  },
+  {
+    "name": "做完了",
+    "task": {
+      "status": "idle"
+    },
+    "column": "done"
+  },
+  {
+    "name": "做完了，后台还有命令",
+    "task": {
+      "status": "idle",
+      "background_running": 1
+    },
+    "column": "now"
+  },
+  {
+    "name": "出错了",
+    "task": {
+      "status": "error"
+    },
+    "column": "you",
+    "wait": "stopped"
+  },
+  {
+    "name": "被打断了",
+    "task": {
+      "status": "interrupted",
+      "cut_off": {
+        "id": "cut_1",
+        "at": "2027-01-01T00:00:00Z",
+        "break": "b"
+      }
+    },
+    "column": "you",
+    "wait": "stopped"
+  },
+  {
+    "name": "被打断了，连上网就接着做",
+    "task": {
+      "status": "interrupted",
+      "cut_off": {
+        "id": "cut_1",
+        "at": "2027-01-01T00:00:00Z",
+        "break": "b",
+        "going": true
+      }
+    },
+    "column": "now"
+  },
+  {
+    "name": "还没开始，在等文件夹",
+    "task": {
+      "status": "idle",
+      "waits_for": {
+        "work_id": "w_1",
+        "place": "web-app",
+        "task_id": "t_o",
+        "title": "账单页"
+      }
+    },
+    "column": "next"
+  },
+  {
+    "name": "停下过，后来又发了话，那句在等文件夹",
+    "task": {
+      "status": "interrupted",
+      "waits_for": {
+        "work_id": "w_1",
+        "place": "web-app",
+        "task_id": "t_o",
+        "title": "账单页"
+      }
+    },
+    "column": "next"
+  }
+]

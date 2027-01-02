@@ -61,7 +61,7 @@ func (m *Manager) workBusy(ctx context.Context, w reg.Work) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	tasks, parts, _ := m.partsOf(ctx, w, b)
+	tasks, parts := m.partsOf(ctx, w, b)
 	for i, p := range parts {
 		t, there := b.tasks[p.TaskID]
 		switch {

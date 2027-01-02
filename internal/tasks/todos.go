@@ -203,6 +203,10 @@ func (m *Manager) shown(ctx context.Context, t protocol.Todo, at doers) (protoco
 	t.Work = m.workOfTodo(t)
 	if there && task.WaitsFor != nil && t.State == protocol.TodoDoing && task.Status != protocol.TaskRunning {
 		t.WaitsFor = task.WaitsFor
+		if t.Wait == protocol.WaitStopped {
+			// It had stopped, and was told something since: that goes out by itself.
+			t.Column, t.Wait, t.Halt = protocol.ColumnNow, "", nil
+		}
 		if t.Column == protocol.ColumnNow {
 			// It has yet to begin, or to go on.
 			shows = protocol.ColumnNext
