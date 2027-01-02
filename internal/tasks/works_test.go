@@ -325,6 +325,23 @@ func TestAWorkIsMadeWholeOrNotAtAll(t *testing.T) {
 	}
 }
 
+// What another work has, or left behind, is not used again.
+func TestAWorkIsNotNamedAsAnotherWas(t *testing.T) {
+	w := newWorking(t, 8)
+	p := workPlan{title: "yearly", places: []placePlan{{dir: w.app, how: protocol.WorkCopy}, {dir: w.design, how: protocol.WorkLook}}}
+	mkdir(t, filepath.Join(w.m.worktreeRoot(), worksDir, "yearly-aaaa"))
+	gitIn(t, w.app, "branch", "work/bbbb")
+	tags := []string{"aaaa", "bbbb", "cccc", "dddd"}
+	draw := func() string {
+		tag := tags[0]
+		tags = tags[1:]
+		return tag
+	}
+	if got := w.m.freeTag(context.Background(), p, draw); got != "cccc" {
+		t.Errorf("it is %s", got)
+	}
+}
+
 func TestTheUserIsToldFirstWhenThereIsLittleSpace(t *testing.T) {
 	left := uint64(3 << 30)
 	w := newWorking(t, 4, func(o *Options) { o.FreeSpace = func(string) (uint64, error) { return left, nil } })

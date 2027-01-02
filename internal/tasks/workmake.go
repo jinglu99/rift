@@ -167,7 +167,7 @@ func (m *Manager) planWork(ctx context.Context, p workPlan) (reg.Work, []worktre
 	case len(p.places) > maxPlaces:
 		return none, nil, &UserError{fmt.Sprintf("一个工作最多放 %d 个项目", maxPlaces)}
 	}
-	tag := randHex(2)
+	tag := m.freeTag(ctx, p, func() string { return randHex(2) })
 	w := reg.Work{ID: p.id, Title: p.title, CategoryID: p.category, Talk: p.talk, Making: true,
 		Root:   filepath.Join(m.worktreeRoot(), worksDir, slug(p.title)+"-"+tag),
 		Record: protocol.WorkRecord{Goal: p.goal, Decided: []protocol.WorkDecided{}, Order: []string{}}, Tasks: []protocol.WorkTask{}}
@@ -217,6 +217,22 @@ func (m *Manager) planWork(ctx context.Context, p workPlan) (reg.Work, []worktre
 		}
 	}
 	return w, plans, nil
+}
+
+// freeTag is what the folder and the branches of a new work are told apart by: short, so one may be in use already, also by
+// what an archived work left behind. Should none be found, whoever asked is told of the one that is taken.
+func (m *Manager) freeTag(ctx context.Context, p workPlan, draw func() string) (tag string) {
+	for range 20 {
+		tag = draw()
+		taken := !missing(filepath.Join(m.worktreeRoot(), worksDir, slug(p.title)+"-"+tag))
+		for _, x := range p.places {
+			taken = taken || x.how == protocol.WorkCopy && hasLocalBranch(ctx, x.dir, "work/"+tag)
+		}
+		if !taken {
+			break
+		}
+	}
+	return tag
 }
 
 // slug is what of a title can go into the name of a folder that scripts have to cope with.
