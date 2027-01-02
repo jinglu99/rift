@@ -112,7 +112,7 @@ func (m *Manager) fateOf(ctx context.Context, w reg.Work, p reg.Place) (protocol
 	}
 	// One that forked off a task of it may go on there by itself.
 	if n := m.othersIn(w, p); n > 0 {
-		return stays(fmt.Sprintf("还有 %d 个不属于这个工作的任务在用它", n))
+		return stays(othersText(n))
 	}
 	if !ownPlace(w, p) {
 		return stays("登记的路径不对，没有动")
@@ -133,6 +133,10 @@ func (m *Manager) fateOf(ctx context.Context, w reg.Work, p reg.Place) (protocol
 		return stays(orElse(why, "查不清合没合好"))
 	}
 	return protocol.WorkFateGoes, ""
+}
+
+func othersText(n int) string {
+	return fmt.Sprintf("还有 %d 个不属于这个工作的任务在用它", n)
 }
 
 // taskAt is p as a task that works in it would have it, for what looks into the folders of tasks.
@@ -175,6 +179,9 @@ func (m *Manager) archiveWork(ctx context.Context, w reg.Work, whole bool) ([]pr
 func (m *Manager) beginClosing(ctx context.Context, w reg.Work, whole bool) ([]protocol.WorkFate, error) {
 	m.workMu.Lock()
 	defer m.workMu.Unlock()
+	// One that took its folder just before that was shut may still be starting its agent, and looks idle until it has: with the
+	// lock of each had once, all of them are through with that.
+	m.idsWhere(func(*task) bool { return false })
 	if busy, err := m.workBusy(ctx, w); err != nil {
 		return nil, err
 	} else if busy != "" {
@@ -303,6 +310,10 @@ func (m *Manager) putAside(ctx context.Context, w reg.Work, p reg.Place) string 
 	m.dirMu.Lock()
 	defer m.dirMu.Unlock()
 	if aside := asideOf(w, p); missing(aside) && !missing(p.Dir) {
+		// Somebody may have done so since it was looked at.
+		if n := m.othersIn(w, p); n > 0 {
+			return othersText(n)
+		}
 		if err := os.Rename(p.Dir, aside); err != nil {
 			log.Printf("work %s: move %s aside: %v", w.ID, p.Dir, err)
 			return "文件夹没能删掉"

@@ -1285,7 +1285,7 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 		}
 	}
 	m.know(t)
-	if w := m.opt.Works.Take(id, realOrClean(t.t.Workdir)); w != nil {
+	if w := m.opt.Works.Take(id, realOrClean(t.t.Workdir), false); w != nil {
 		return m.createWaiting(ctx, t, prompt, staged, born.from, abandon)
 	}
 	if proj, script := m.taskInitScript(t.t); !t.t.Chat && script != "" && !req.SkipInitScript {
@@ -1342,6 +1342,8 @@ func (m *Manager) create(ctx context.Context, by Creator, req protocol.CreateTas
 	m.noteSkipped(ctx, t, spec.Extensions)
 	m.noteMemory(ctx, t, true)
 	m.attach(t, sess, release)
+	// It took its folder above.
+	t.taking = true
 	if err := m.send(ctx, t, prompt, refs, born.from...); err != nil {
 		var held *heldError
 		if errors.As(err, &held) {
@@ -1511,7 +1513,18 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 			return none, untaken(m.startInit(ctx, t, proj, script))
 		}
 	}
-	return none, untaken(m.deliver(ctx, t, text, refs))
+	err = m.deliver(ctx, t, text, refs)
+	var held *heldError
+	if errors.As(err, &held) {
+		// It was let in, and the folder was shut before it got anywhere.
+		q, err := m.opt.Store.Enqueue(ctx, id, "q_"+randHex(8), text, refs...)
+		if err != nil {
+			return none, untaken(err)
+		}
+		t.next = append(t.next, q.ID)
+		return protocol.SendMessageResponse{Queued: &q}, m.emitQueue(ctx, t)
+	}
+	return none, untaken(err)
 }
 
 // adapterOf picks the local adapter, or one that hosts the agent on deviceID.
@@ -1872,6 +1885,13 @@ func (m *Manager) deliverQueued(ctx context.Context, t *task, q protocol.QueuedM
 	}
 	withoutSaid(q.From)
 	if err := m.deliver(ctx, t, q.Text, q.Attachments, q.From...); err != nil {
+		var held *heldError
+		if errors.As(err, &held) {
+			if !slices.Contains(t.next, q.ID) {
+				t.next = append(t.next, q.ID)
+			}
+			return m.emitQueue(ctx, t)
+		}
 		return errors.Join(err, m.pauseQueue(ctx, t))
 	}
 	if _, err := m.opt.Store.Dequeue(ctx, t.t.ID, q.ID); err != nil {

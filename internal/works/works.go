@@ -84,6 +84,9 @@ type Work struct {
 	Closing *Closing            `json:"closing,omitempty"`
 }
 
+// Busy is whether its folders are being made or done away with: nobody is to begin in them.
+func (w Work) Busy() bool { return w.Making || w.Closing != nil }
+
 // Open is whether its folders are still to be kept from everything else.
 func (w Work) Open() bool { return w.ArchivedAt == "" }
 

@@ -22,7 +22,7 @@ type heldError struct{ wait protocol.PlaceWait }
 
 func (e *heldError) Error() string {
 	if e.wait.TaskID == "" {
-		return "「" + e.wait.Place + "」的文件夹还在准备，好了就开始"
+		return "这个工作正在建或者正在归档，先等一下"
 	}
 	if e.wait.Halfway {
 		return fmt.Sprintf("「%s」停在半路，还占着 %s。它做完，或者用户点了“让别的先做”，才能开始", e.wait.Title, e.wait.Place)
@@ -36,7 +36,7 @@ var errNotItsTurn = errors.New("its folder is another task's now")
 // occupy has t take the folder it is about to work in, or says whom it waits for. It is asked as often as there is a chance
 // to begin; once t has the folder, that changes nothing. Caller holds t.mu and defers notBegunIn.
 func (m *Manager) occupy(ctx context.Context, t *task) error {
-	w := m.opt.Works.Take(t.t.ID, realOrClean(t.t.Workdir))
+	w := m.opt.Works.Take(t.t.ID, realOrClean(t.t.Workdir), t.taking)
 	if w == nil {
 		t.taking = true
 		if t.waitsPlace {
@@ -332,7 +332,8 @@ func (m *Manager) withWork(ctx context.Context, t protocol.Task) protocol.Task {
 		return t
 	}
 	t.Work = m.workOf(t.ID)
-	if w := m.opt.Works.WaitOf(t.ID); w != nil {
+	// Without a task to wait for it is over in a moment, and there is nothing to show.
+	if w := m.opt.Works.WaitOf(t.ID); w != nil && w.By != "" {
 		wait := m.placeWait(ctx, *w)
 		t.WaitsFor = &wait
 	}
