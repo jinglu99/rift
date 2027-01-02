@@ -898,6 +898,45 @@ describe('what the board has no more', () => {
   });
 });
 
+describe('what waits for room on the device of the boss', () => {
+  // That device does not keep the work, so it has what is to be changed as the boss called it.
+  it.each([
+    member.places[0].id,
+    member.places[0].name,
+    `「${member.places[0].name}」`,
+    member.places[0].project,
+    member.places[0].name.toUpperCase(),
+  ])('says which project it is to change: %s', (said) => {
+    const w = worksHere({
+      seen: { d1: { list: { works: [{ ...member, tasks: [] }] }, live: true } },
+      boards: {
+        d1: { todos: [] },
+        d2: {
+          todos: [
+            todo('todo_new', {
+              state: 'next',
+              column: 'next',
+              work: {
+                id: member.id,
+                title: member.title,
+                device_id: 'd1',
+                changes: [said],
+              },
+            }),
+          ],
+        },
+      },
+      tasks: [],
+      online,
+    })[0];
+    expect(pieceNote(rows(w)[0])).toBe('web-app · 在排队');
+    expect(placeRows(w, rows(w))[0].note).toBe('1 个任务在排队');
+    expect(workCard(w, { online }).rows.map((r) => r.name)).toEqual([
+      'web-app',
+    ]);
+  });
+});
+
 // The boss is on d2, the work on d1.
 describe('a device that could not say how its works are', () => {
   const ref = { id: member.id, title: member.title, device_id: 'd1' };
@@ -1298,15 +1337,6 @@ describe('a way out of what holds a work up', () => {
       '「新做法」接着做了，这件可以结束吗？',
     ],
     [
-      'that while it could be tried',
-      {
-        column: 'you',
-        wait: 'test',
-        more: { ready: '打开首页', replace_ask: { id: 'x', title: '新做法' } },
-      },
-      '「新做法」接着做了，这件可以结束吗？',
-    ],
-    [
       'whether it is time',
       { column: 'you', wait: 'remind', more: { state: 'later' } },
       '到了你说的日子',
@@ -1318,6 +1348,25 @@ describe('a way out of what holds a work up', () => {
       { act: 'thing', label: '去处理' },
     ]);
   });
+});
+
+it('asks whether something takes its place also while all of it can be tried', () => {
+  const w = made([
+    {
+      column: 'you',
+      wait: 'test',
+      more: { ready: '打开首页', replace_ask: { id: 'x', title: '新做法' } },
+    },
+  ]);
+  expect(rows(w)).toMatchObject([
+    {
+      look: 'asks',
+      note: '「新做法」接着做了，这件可以结束吗？',
+      opens: 'thing',
+      settles: 'board',
+    },
+  ]);
+  expect(sum(w).title).toBe('可以试了');
 });
 
 describe('what a later version may say', () => {

@@ -14,7 +14,7 @@ import { type BossWork, moreText } from './bosswork';
 import { remindsOf } from './cutoff';
 import { ownMachines } from './devices';
 import type { SeenWorks } from './lastworks';
-import { type DeviceTask, taskKey } from './state';
+import { type DeviceTask, dirName, taskKey } from './state';
 import type {
   Device,
   PlaceWait,
@@ -66,6 +66,22 @@ export type HereWork = Work & {
   talkTask?: DeviceTask;
   calls?: TalkCall;
 };
+
+// placeCalled is the id of the place that is meant where only what the boss called it is known, as on a device that does not
+// keep the work: its id, its name or the path of its project. internal/works/works.go has the same.
+function placeCalled(w: Work, name: string): string {
+  const said = name.trim().replace(/^「|」$/g, '');
+  const low = said.toLowerCase();
+  const p =
+    w.places.find((p) => p.id === said || p.project === said) ??
+    w.places.find((p) => p.name === said) ??
+    w.places.find(
+      (p) =>
+        p.name.toLowerCase() === low ||
+        dirName(p.project).toLowerCase() === low,
+    );
+  return p?.id ?? name;
+}
 
 // callOf is what a conversation needs of the user, while they can do something about it.
 function callOf(
@@ -205,7 +221,9 @@ export function worksHere(p: {
               title: t.title,
               changes: t.work?.changes ?? [],
             })),
-        ].map(piece);
+        ].map((t) =>
+          piece({ ...t, changes: t.changes.map((c) => placeCalled(w, c)) }),
+        );
         const talkTask = byId.get(w.talk.task_id);
         const calls = w.archived_at ? undefined : callOf(talkTask, p.online);
         return {
