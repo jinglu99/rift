@@ -245,6 +245,8 @@ func TestCodeIsTakenAwayOnlyOnceItWasTried(t *testing.T) {
 	n := len(d.told(t, d.boss.ID))
 	task := d.give(t, "a/pay", "[[edit pay.go package x]]")
 	d.waitTold(t, d.boss.ID, n+1)
+	// The user speaks once they were told what came of it, not while the boss is still at that.
+	d.wait(t, d.boss.ID, protocol.TaskIdle)
 	x := d.thing(t, task.ID)
 	title := "付款页改版"
 	if _, err := d.says(t, x.ID, protocol.TodoChange{Title: &title}); err != nil {
