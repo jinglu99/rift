@@ -387,8 +387,10 @@ type HubAnswer struct {
 	Projects []BossProject `json:"projects,omitempty"`
 	// Read answers HubCall.Read, without those nobody there knows anything of.
 	Read []ReadOf `json:"read,omitempty"`
-	// AtWork answers HubCall.AtWork with those that are.
+	// AtWork answers HubCall.AtWork with those that are. AtWait are the ones among them that only wait for a folder of a work,
+	// and take no place meanwhile; also the task that was just started, if it does (decision 0296).
 	AtWork []string `json:"at_work,omitempty"`
+	AtWait []string `json:"at_wait,omitempty"`
 	// Project is the project that would be made, or was. Taken says which one here already goes by its name.
 	Project *ProjectPlan `json:"project,omitempty"`
 	Taken   string       `json:"taken,omitempty"`

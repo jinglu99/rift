@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -67,6 +68,50 @@ func (m *Manager) busyAway(ctx context.Context, id string) error {
 	return m.opt.Store.AwayBusy(ctx, id)
 }
 
+// waitsAway notes which of ids, all on device, only wait for a folder of a work there; true when that changed. Unless given
+// is negative, it is from when that was asked, and nothing is noted if more was given or heard since.
+func (m *Manager) waitsAway(device string, given int, ids, waits []string) (changed bool) {
+	m.awayMu.Lock()
+	defer m.awayMu.Unlock()
+	if given >= 0 && m.awayGiven != given {
+		return false
+	}
+	for _, id := range ids {
+		_, was := m.awayWaits[id]
+		switch is := slices.Contains(waits, id); {
+		case is && !was:
+			m.awayWaits[id], changed = device, true
+		case !is && was:
+			delete(m.awayWaits, id)
+			changed = true
+		}
+	}
+	return changed
+}
+
+func (m *Manager) isWaitingAway(id string) bool {
+	m.awayMu.Lock()
+	defer m.awayMu.Unlock()
+	_, is := m.awayWaits[id]
+	return is
+}
+
+// mayHaveBegun is that something came to its end on device: what waited there for the same folder may be at work by now. It
+// counts as that until the device was asked again.
+func (m *Manager) mayHaveBegun(device string) {
+	m.awayMu.Lock()
+	n := len(m.awayWaits)
+	maps.DeleteFunc(m.awayWaits, func(_, at string) bool { return at == device })
+	if n = n - len(m.awayWaits); n > 0 {
+		// What is being asked now is from before.
+		m.awayGiven++
+	}
+	m.awayMu.Unlock()
+	if n > 0 {
+		m.awaySoon()
+	}
+}
+
 func (m *Manager) lookWhatRests(ctx context.Context) error {
 	if m.opt.Peers == nil || m.opt.Peers.Unlisted() || m.closing.Load() {
 		return nil
@@ -89,7 +134,14 @@ func (m *Manager) lookWhatRests(ctx context.Context) error {
 		if !d.Info.TellsWork {
 			over = m.overOnOlder
 		}
-		ids := over(ctx, d, there)
+		ids, waits := over(ctx, d, there)
+		if d.Info.TellsWork && waits != nil {
+			var all []string
+			for _, a := range there {
+				all = append(all, a.TaskID)
+			}
+			freed = m.waitsAway(d.Info.DeviceID, given, all, *waits) || freed
+		}
 		if len(ids) == 0 {
 			continue
 		}
@@ -121,8 +173,9 @@ func (m *Manager) freeAway(ctx context.Context, given int, ids []string) (bool, 
 	return true, nil
 }
 
-// overThere is what of all, which d was given, it is no longer at.
-func (m *Manager) overThere(ctx context.Context, d protocol.Device, all []store.Away) []string {
+// overThere is what of all, which d was given, it is no longer at, and what of the rest only waits; nil waits when it did not
+// answer.
+func (m *Manager) overThere(ctx context.Context, d protocol.Device, all []store.Away) (over []string, waits *[]string) {
 	c := protocol.HubCall{Caller: protocol.HubCaller{TaskID: all[0].ParentID, Mode: protocol.PermissionAsk}}
 	for _, a := range all {
 		c.AtWork = append(c.AtWork, a.TaskID)
@@ -131,13 +184,13 @@ func (m *Manager) overThere(ctx context.Context, d protocol.Device, all []store.
 	defer cancel()
 	ans, err := m.opt.Peers.Call(ctx, d.Info.DeviceID, c)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return slices.DeleteFunc(c.AtWork, func(id string) bool { return slices.Contains(ans.AtWork, id) })
+	return slices.DeleteFunc(c.AtWork, func(id string) bool { return slices.Contains(ans.AtWork, id) }), &ans.AtWait
 }
 
 // overOnOlder is that for a Rift which can only be asked for what an agent would read of a task.
-func (m *Manager) overOnOlder(ctx context.Context, d protocol.Device, all []store.Away) (over []string) {
+func (m *Manager) overOnOlder(ctx context.Context, d protocol.Device, all []store.Away) (over []string, _ *[]string) {
 	for _, a := range all {
 		m.awayMu.Lock()
 		was, had := m.oldLooks[a.TaskID]
@@ -160,7 +213,7 @@ func (m *Manager) overOnOlder(ctx context.Context, d protocol.Device, all []stor
 		}
 		m.awayMu.Unlock()
 	}
-	return over
+	return over, nil
 }
 
 // readsOver is whether what an older Rift says of a task reads as if it was over; known is false when it says nothing.
@@ -206,10 +259,16 @@ func (m *Manager) forgetLooks(away []store.Away) {
 			delete(m.oldLooks, id)
 		}
 	}
+	for id := range m.awayWaits {
+		if !slices.ContainsFunc(away, func(a store.Away) bool { return a.TaskID == id }) {
+			delete(m.awayWaits, id)
+		}
+	}
 }
 
-// atWorkOf answers another device which of ids, given from there, still take a place. One that is not here takes none.
-func (m *Manager) atWorkOf(ctx context.Context, ids []string) (out []string, err error) {
+// atWorkOf answers another device which of ids, given from there, are still to do something, and which of those only wait for
+// a folder of a work: they take no place. One that is not here does nothing.
+func (m *Manager) atWorkOf(ctx context.Context, ids []string) (out, waits []string, err error) {
 	for _, id := range ids {
 		if k, ok := m.kinship(id); !ok || !k.owner {
 			continue
@@ -219,18 +278,25 @@ func (m *Manager) atWorkOf(ctx context.Context, ids []string) (out []string, err
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		keeps, err := m.keepsPlace(ctx, t)
+		lines := !active(t) && t.waitsPlace && !t.paused
+		keeps, err := lines, error(nil)
+		if !lines {
+			keeps, err = m.keepsPlace(ctx, t)
+		}
 		t.mu.Unlock()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if keeps {
 			out = append(out, id)
 		}
+		if lines {
+			waits = append(waits, id)
+		}
 	}
-	return out, nil
+	return out, waits, nil
 }
 
 // keepsPlace is whether t is still at what it was given. One that has just come to rest keeps its place while word on it is

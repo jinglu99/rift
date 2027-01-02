@@ -69,7 +69,7 @@ func (m *Manager) handsOf(ctx context.Context, id string, me kin) (atHand, error
 		return h, err
 	}
 	for _, a := range away {
-		if m.gaveAway(id, me, a.ParentID) && m.mayBeAtIt(a.DeviceID) {
+		if m.gaveAway(id, me, a.ParentID) && m.mayBeAtIt(a.DeviceID) && !m.isWaitingAway(a.TaskID) {
 			h.busy = append(h.busy, protocol.HandTask{TaskID: a.TaskID, DeviceID: a.DeviceID, Title: a.Title})
 		}
 	}
