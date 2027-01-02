@@ -83,13 +83,13 @@ func TestPlacesAreTakenByTheirPath(t *testing.T) {
 	}
 	free := func(task, dir string) {
 		t.Helper()
-		if w := s.Take(task, dir); w != nil {
+		if w := s.Take(task, dir, false); w != nil {
 			t.Errorf("%s waits for %s in %s", task, w.By, dir)
 		}
 	}
 	waits := func(task, dir, by string) {
 		t.Helper()
-		if w := s.Take(task, dir); w == nil || w.By != by {
+		if w := s.Take(task, dir, false); w == nil || w.By != by {
 			t.Errorf("%s in %s: %+v, want it to wait for %s", task, dir, w, by)
 		}
 	}
@@ -119,9 +119,17 @@ func TestPlacesAreTakenByTheirPath(t *testing.T) {
 	}
 	s.Shut("/docs")
 	s.Release("deep")
-	if w := s.Take("wide", "/docs"); w == nil || w.By != "" {
+	if w := s.Take("wide", "/docs", false); w == nil || w.By != "" {
 		t.Errorf("taken although it is shut: %+v", w)
 	}
+	if w := s.Take("wide", "/docs", true); w != nil {
+		t.Errorf("one that is starting is held up by what was shut since: %+v", w)
+	}
+	s.Release("wide")
+	// Two may shut the same one: it is open once both are through.
+	s.Shut("/docs")
+	s.Opened("/docs")
+	waits("wide", "/docs", "")
 	s.Opened("/docs")
 	free("wide", "/docs")
 	// Two that were at it before it was anybody's both have it, and a third waits for both.
@@ -166,10 +174,44 @@ func TestWhatCannotBeReadIsKept(t *testing.T) {
 	}
 }
 
+// What is being made or archived is no place to begin for anybody, also right after a start: nothing but the file says so.
+func TestNobodyBeginsInAWorkThatComesOrGoes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "works.json")
+	s := open(t, path)
+	for _, w := range []Work{
+		{ID: "w_1", Talk: protocol.Asker{TaskID: "talk"}, Closing: &Closing{Goes: []string{"p1"}}, Places: []Place{place("p1", "/w1/app", protocol.WorkCopy), place("p2", "/docs", protocol.WorkDirect)},
+			Tasks: []protocol.WorkTask{{TaskID: "one", Changes: []string{"p1"}}, {TaskID: "look"}, {TaskID: "docs", Changes: []string{"p2"}}}},
+		{ID: "w_2", Talk: protocol.Asker{TaskID: "far", DeviceID: "d_1"}, Making: true, Places: []Place{place("p1", "/w2/app", protocol.WorkCopy)}},
+	} {
+		if err := s.Add(w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s = open(t, path)
+	for task, dir := range map[string]string{"one": "/w1/app", "look": "/w1/app", "docs": "/docs", "talk": "/bosses/work", "fork": "/w1/app", "early": "/w2/app"} {
+		for _, going := range []bool{false, true} {
+			if w := s.Take(task, dir, going); w == nil || w.By != "" {
+				t.Errorf("%s begins in %s: %+v", task, dir, w)
+			}
+		}
+	}
+	for task, dir := range map[string]string{"other": "/code/app", "far": "/bosses/work"} {
+		if w := s.Take(task, dir, false); w != nil {
+			t.Errorf("%s waits in %s: %+v", task, dir, w)
+		}
+	}
+	if _, err := s.Change("w_1", 0, func(w *Work) (bool, error) { w.Closing, w.ArchivedAt = nil, "2027-01-02T00:00:00Z"; return true, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if w := s.Take("talk", "/bosses/work", false); w != nil {
+		t.Errorf("held up by what is archived: %+v", w)
+	}
+}
+
 // Without works everything is as it always was.
 func TestNoWorks(t *testing.T) {
 	var s *Store
-	if s.Take("t", "/a") != nil || s.Release("t") || s.Keeps("/a") || s.Needs("t", "/a") || s.WaitOf("t") != nil || s.Broken() != "" || len(s.All()) != 0 || s.Began("t") != nil || s.Reset() != nil {
+	if s.Take("t", "/a", false) != nil || s.Release("t") || s.Keeps("/a") || s.Needs("t", "/a") || s.WaitOf("t") != nil || s.Broken() != "" || len(s.All()) != 0 || s.Began("t") != nil || s.Reset() != nil {
 		t.Error("nothing is not nothing")
 	}
 }

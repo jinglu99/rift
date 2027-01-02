@@ -333,7 +333,8 @@ func dropLink(at string) string {
 	return ""
 }
 
-// recoverWorks goes on with what the last riftd did not come to the end of.
+// recoverWorks goes on with what the last riftd did not come to the end of. Until it has, nobody begins there: see
+// works.Store.Take.
 func (m *Manager) recoverWorks(ctx context.Context, found []reg.Work) {
 	for _, w := range found {
 		switch {
@@ -343,6 +344,7 @@ func (m *Manager) recoverWorks(ctx context.Context, found []reg.Work) {
 			if _, err := m.closeWork(ctx, w.ID); err != nil {
 				log.Printf("work %s: go on with archiving it: %v", w.ID, err)
 			}
+			m.takeTurns()
 		case w.Ending:
 			if err := m.endThings(ctx, w.ID); err != nil {
 				log.Printf("work %s: go on with ending it: %v", w.ID, err)
