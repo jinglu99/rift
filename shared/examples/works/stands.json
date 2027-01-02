@@ -373,8 +373,133 @@
       }
     ],
     "stand": {
-      "column": "ended",
+      "column": "now",
       "doing": 1,
+      "done": 1
+    }
+  },
+  {
+    "name": "用户说没问题，后来的合并也做完了",
+    "ended": true,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "done"
+      },
+      {
+        "task_id": "t_m",
+        "column": "done"
+      }
+    ],
+    "stand": {
+      "column": "ended",
+      "done": 2
+    }
+  },
+  {
+    "name": "用户说没问题，后来的合并出错了",
+    "ended": true,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "done"
+      },
+      {
+        "task_id": "t_m",
+        "column": "you",
+        "wait": "stopped"
+      }
+    ],
+    "stand": {
+      "column": "you",
+      "wait": "stopped",
+      "task_ids": ["t_m"],
+      "done": 1
+    }
+  },
+  {
+    "name": "用户说没问题，后来的检查在等批准",
+    "ended": true,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "done"
+      },
+      {
+        "task_id": "t_m",
+        "column": "you",
+        "wait": "ask"
+      }
+    ],
+    "stand": {
+      "column": "you",
+      "wait": "ask",
+      "task_ids": ["t_m"],
+      "done": 1
+    }
+  },
+  {
+    "name": "用户说没问题，后来的合并在等文件夹",
+    "ended": true,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "done"
+      },
+      {
+        "task_id": "t_m",
+        "column": "next"
+      }
+    ],
+    "stand": {
+      "column": "now",
+      "waiting": 1,
+      "done": 1
+    }
+  },
+  {
+    "name": "用户说没问题，后来又派的一件做完了，等总管检查",
+    "ended": true,
+    "parts": [
+      {
+        "task_id": "t_a",
+        "todo_id": "todo_a",
+        "column": "done"
+      },
+      {
+        "task_id": "t_b",
+        "todo_id": "todo_b",
+        "column": "finished"
+      }
+    ],
+    "stand": {
+      "column": "checking",
+      "done": 2
+    }
+  },
+  {
+    "name": "用户说没问题，任务后来都删了",
+    "ended": true,
+    "parts": [],
+    "stand": {
+      "column": "ended"
+    }
+  },
+  {
+    "name": "只派过一个不在任务板上的，做完了：用户没说过没问题，不算结束",
+    "ended": false,
+    "parts": [
+      {
+        "task_id": "t_m",
+        "column": "done"
+      }
+    ],
+    "stand": {
+      "column": "checking",
       "done": 1
     }
   }

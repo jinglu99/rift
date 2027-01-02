@@ -23,11 +23,13 @@ type Part struct {
 var waitRank = []protocol.TodoWait{protocol.WaitAsk, protocol.WaitStopped, protocol.WaitMajor, protocol.WaitRemind}
 
 // Stand is where a work stands as a whole: what one of its tasks needs of the user comes first, and that they can try it
-// only once all of them are through.
+// only once all of them are through. ended is that they said it is right, which goes for what there was by then: whatever
+// is given away later counts anew, on the board or not.
 func Stand(ended bool, parts []Part) protocol.WorkStand {
 	var s protocol.WorkStand
 	var see, try []Part
-	over := 0
+	// over are those the board says are over, aside those that were never on it and are through: nobody called them right.
+	over, aside := 0, 0
 	for _, p := range parts {
 		switch {
 		case p.Dropped || p.Column == protocol.ColumnLater:
@@ -40,7 +42,11 @@ func Stand(ended bool, parts []Part) protocol.WorkStand {
 			s.Done++
 		case p.Column == protocol.ColumnDone:
 			s.Done++
-			over++
+			if p.TodoID == "" {
+				aside++
+			} else {
+				over++
+			}
 		case p.Column == protocol.ColumnNext:
 			s.Waiting++
 		default:
@@ -64,18 +70,16 @@ func Stand(ended bool, parts []Part) protocol.WorkStand {
 		return len(waitRank)
 	}
 	switch {
-	case ended:
-		s.Column = protocol.WorkEnded
 	case len(see) > 0:
 		first := slices.MinFunc(see, func(a, b Part) int { return cmp.Compare(rank(a.Wait), rank(b.Wait)) })
 		s.Column, s.Wait = protocol.WorkYou, first.Wait
 		name(see)
 	case s.Doing+s.Waiting > 0:
 		s.Column = protocol.WorkNow
+	case over+aside == s.Done && (ended || over > 0):
+		s.Column = protocol.WorkEnded
 	case s.Done == 0:
 		s.Column = protocol.WorkEmpty
-	case over == s.Done:
-		s.Column = protocol.WorkEnded
 	case len(try) > 0:
 		s.Column, s.Wait, s.Ready = protocol.WorkYou, protocol.WaitTest, try[0].Ready
 		name(try)
