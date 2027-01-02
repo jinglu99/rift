@@ -180,6 +180,15 @@ func (w *working) halt(t *testing.T, id string) {
 	eventuallyTrue(t, id+" stops", func() bool { return !active(&task{t: w.task(t, id)}) })
 }
 
+// stopAsking is halt for one that waits for the user.
+func (w *working) stopAsking(t *testing.T, id string) {
+	t.Helper()
+	if err := w.m.Interrupt(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyTrue(t, id+" stops", func() bool { return !active(&task{t: w.task(t, id)}) })
+}
+
 func (w *working) firstWords(t *testing.T, id string) string {
 	t.Helper()
 	for _, ev := range w.events(t, id) {
@@ -1162,6 +1171,16 @@ func TestWhatComesAfterTheEndCounts(t *testing.T) {
 	w.m.archiveEnded(ctx)
 	if w.work(t, x.ID).ArchivedAt != "" {
 		t.Error("archived although it is not over")
+	}
+	// Neither is on the board, where the user could drop it: they put it in the archive.
+	w.stopAsking(t, check.ID)
+	for _, id := range []string{merge.ID, check.ID} {
+		if _, err := w.m.SetArchived(ctx, id, true, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := stand(); got.Column != protocol.WorkEnded {
+		t.Errorf("the user is through with both: %+v", got)
 	}
 }
 

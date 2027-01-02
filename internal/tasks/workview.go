@@ -159,6 +159,9 @@ func requestOf(t protocol.Todo) protocol.AgentHubRequest {
 // shared/examples/works/columns.json.
 func columnOf(t protocol.Task) (protocol.TodoColumn, protocol.TodoWait) {
 	switch {
+	case t.Archived:
+		// Only one at rest can be: with nothing on the board to drop, this is how the user is through with it.
+		return protocol.ColumnDone, ""
 	case t.Status == protocol.TaskWaiting:
 		return protocol.ColumnYou, protocol.WaitAsk
 	case works(t):

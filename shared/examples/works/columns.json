@@ -88,5 +88,26 @@
       }
     },
     "column": "next"
+  },
+  {
+    "name": "出错了，用户归档了它：不要了",
+    "task": {
+      "status": "error",
+      "archived": true
+    },
+    "column": "done"
+  },
+  {
+    "name": "被打断了，用户归档了它",
+    "task": {
+      "status": "interrupted",
+      "archived": true,
+      "cut_off": {
+        "id": "cut_1",
+        "at": "2027-01-01T00:00:00Z",
+        "break": "b"
+      }
+    },
+    "column": "done"
   }
 ]
